@@ -1,5 +1,5 @@
-//! medulla-wire: wire protocol listeners. Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: handlers.
+//! medulla-wire: wire protocol listeners.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

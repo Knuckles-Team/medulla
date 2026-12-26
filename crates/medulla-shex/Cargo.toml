@@ -17,9 +17,9 @@ name = "medulla-shex"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust ShEx (Shape Expressions) Core validation engine for the medulla-engine engine (CONCEPT:MEDULLA-133) — parses a ShExJ schema (node constraints: nodeKind/datatype/string+numeric facets/value sets; triple constraints with cardinality; EachOf/OneOf/AND/OR/NOT combinators; shape references; CLOSED/EXTRA) and validates focus nodes of an RDF data graph against a shape map, producing a serde-serializable ShexReport. Reuses medulla-rdf's oxrdf term/graph model; NO C/native deps."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_shex"

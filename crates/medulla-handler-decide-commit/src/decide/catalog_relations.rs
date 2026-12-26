@@ -16,7 +16,7 @@ use medulla_catalog_types::connector_pack::ids::unescape_pack_name;
 use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
 use medulla_persistence_records::agent_library::{shared_agent_library, AgentLibraryStore};
 use medulla_persistence_records::catalog_snapshot::CatalogSnapshot;
-use medulla_protocol_types::change_envelope::shown_address;
+use medulla_protocol_value_rules::change_envelope::material::shown_address;
 use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_tables::schema::{Cell, Column, ColumnType, TableSchema};
 use medulla_tables::system_relation::{SystemRelations, SystemScan};

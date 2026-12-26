@@ -37,8 +37,11 @@ pub(super) async fn downtime_worker_loop(
     store: Arc<JobStore>,
     timing: AnalyticsWorkerTiming,
 ) {
-    let worker_ref =
-        medulla_server_api::batch_compile::opaque_coordinator_key("downtime-worker", "native", "0");
+    let worker_ref = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+        "downtime-worker",
+        "native",
+        "0",
+    );
     let capabilities = vec![opaque_worker_capability(DOWNTIME_CAPABILITY)];
     let quota = TenantJobQuota {
         max_active: usize::MAX,

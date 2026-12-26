@@ -21,15 +21,14 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::knob_families::retention;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::StatisticalPolicy;
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::{evaluation_key, record_key};
 #[cfg(feature = "blob")]
 use medulla_server_blob::blob::BlobStateExt;
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
 use {
     medulla_decision_run_types::decision::statistical::log::DecisionLogCompacted,
     medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
@@ -65,7 +64,7 @@ impl Retention {
     /// The served blob store and the caller's carrier authority.
     pub fn of(
         state: &medulla_server_api::state::ServerState,
-        verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+        verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     ) -> Self {
         #[cfg(not(feature = "blob"))]
         let _ = (state, verified);

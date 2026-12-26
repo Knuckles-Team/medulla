@@ -2,9 +2,9 @@
 name = "medulla-image"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust governed PNG decode, spatial indexing, perceptual hashing, and image evidence for medulla-engine."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_image"

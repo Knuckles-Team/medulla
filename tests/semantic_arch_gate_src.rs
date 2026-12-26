@@ -45,7 +45,7 @@ const FORBIDDEN: [&str; 12] = [
 /// The root-binary regions the semantic slice cleared, relative to the package
 /// root. Every durable leg in these is the mutation kernel's.
 const REGIONS: [&str; 2] = [
-    "crates/medulla-server-graph/src/semantic_activation.rs",
+    "crates/medulla-server-graph-upkeep/src/semantic_activation.rs",
     "crates/medulla-handler-graph-operations/src/graph_ops/semantic.rs",
 ];
 

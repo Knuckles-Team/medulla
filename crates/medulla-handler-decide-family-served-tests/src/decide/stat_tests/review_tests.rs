@@ -16,7 +16,7 @@ use medulla_handler_decide_execution_answer_tests::decide::stat_tests::log_tests
 use medulla_handler_decide_ladder::decide::stat_proposals::record_revision;
 use medulla_method_contract::contract::Digest256;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 const AUTHOR: &str = "author";
 const REVIEWER: &str = "reviewer";

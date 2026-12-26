@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-decision-friction: modules split from medulla-decision-program-types: friction.
 //!
 //! Budget: 15,000 lines of Rust.

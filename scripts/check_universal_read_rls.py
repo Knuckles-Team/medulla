@@ -370,12 +370,12 @@ def main() -> None:
     # of the compiler-owned authority seam.
     auth = "\n".join(
         (
-            read("crates/medulla-server-auth/src/auth.rs"),
-            read("crates/medulla-server-request-context/src/authority_context.rs"),
+            read("crates/medulla-server-authentication/src/auth.rs"),
+            read("crates/medulla-server-request-identity/src/authority_context.rs"),
         )
     )
     jobs = read_module_tree("crates/medulla-handler-jobs/src/jobs.rs", root_dir=ROOT)
-    blob_handler = read("crates/medulla-handler-ingest-repository/src/blob.rs")
+    blob_handler = read("crates/medulla-handler-ingest-intake/src/blob.rs")
     blob_state = read("crates/medulla-server-blob/src/blob/mod.rs")
     # `store.rs` split into holders/gc/manifest/policy/uploads/format submodules
     # (PB4, blob CAS hardening): walk the declared tree, as `jobs` already does

@@ -6,6 +6,7 @@ use crate::redb_store::work_item::test_shard::{
 use crate::redb_store::work_item::*;
 use medulla_store::redb_store::open_items;
 use medulla_types::keyset_page::{KeysetListing, KeysetPage};
+use medulla_work_item_records::redb_store::work_item::read::list_work_items;
 use medulla_work_types_orchestration::control_lease::{
     ControlLeaseStatus, ControlLeaseView, ListControlLeasesRequest,
 };
@@ -70,7 +71,14 @@ fn items(limit: u32) -> WorkItemListRequest {
 }
 
 fn page<L: KeysetListing>(shard: &Shard, listing: &L, after: Option<&str>) -> KeysetPage<L::Item> {
-    super::read::scan_keyset_page(shard, GRAPH, listing, after, plain()).unwrap()
+    medulla_work_item_records::redb_store::work_item::read::scan_keyset_page(
+        shard,
+        GRAPH,
+        listing,
+        after,
+        plain(),
+    )
+    .unwrap()
 }
 
 fn ids(page: &KeysetPage<ControlLeaseView>) -> Vec<&str> {

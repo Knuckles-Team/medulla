@@ -145,13 +145,14 @@ async fn try_handle_rdf(
             replace_named,
         } => {
             #[cfg(feature = "shacl")]
-            let entailments =
-                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
-                    .await
-                {
-                    Ok(entailments) => entailments,
-                    Err(error) => return Some(Response::err(req_id, error)),
-                };
+            let entailments = match medulla_server_batch_compile::icv_guard::resolve_entailments(
+                state, core, graph_name,
+            )
+            .await
+            {
+                Ok(entailments) => entailments,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             Some(
                 super::triples::handle_add_triples(
                     req_id,
@@ -179,13 +180,14 @@ async fn try_handle_rdf(
         }
         Method::RemoveTriples { turtle, ntriples } => {
             #[cfg(feature = "shacl")]
-            let entailments =
-                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
-                    .await
-                {
-                    Ok(entailments) => entailments,
-                    Err(error) => return Some(Response::err(req_id, error)),
-                };
+            let entailments = match medulla_server_batch_compile::icv_guard::resolve_entailments(
+                state, core, graph_name,
+            )
+            .await
+            {
+                Ok(entailments) => entailments,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             Some(
                 super::triples::handle_remove_triples(
                     #[cfg(feature = "shacl")]
@@ -203,13 +205,14 @@ async fn try_handle_rdf(
         }
         Method::DropNamedGraph => {
             #[cfg(feature = "shacl")]
-            let entailments =
-                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
-                    .await
-                {
-                    Ok(entailments) => entailments,
-                    Err(error) => return Some(Response::err(req_id, error)),
-                };
+            let entailments = match medulla_server_batch_compile::icv_guard::resolve_entailments(
+                state, core, graph_name,
+            )
+            .await
+            {
+                Ok(entailments) => entailments,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             Some(
                 super::triples::handle_drop_named_graph(
                     req_id,
@@ -287,7 +290,7 @@ async fn try_handle_sparql(
             // the query runs.
             let graph_media_type = match graph_media_type.as_deref() {
                 None => None,
-                Some(requested) => match medulla_rdf::graph_media::graph_media_type(requested) {
+                Some(requested) => match medulla_rdf_update::graph_media::graph_media_type(requested) {
                     Some(media_type) => Some(media_type),
                     None => {
                         return Some(Response::err(
@@ -836,7 +839,7 @@ async fn try_handle_validation(
             let (checked, name) = (Arc::clone(core), graph_name.to_string());
             let unevaluable = medulla_server_api::api::dispatch_support::blocking_task(
                 "integrity policy status",
-                move || medulla_server_api::icv_guard::unevaluable_shapes(&checked, &name),
+                move || medulla_server_batch_compile::icv_guard::unevaluable_shapes(&checked, &name),
             )
             .await;
             let unevaluable = match unevaluable {
@@ -855,7 +858,7 @@ async fn try_handle_validation(
                         .map(|authority| authority.hidden_rows(core, graph_name))
                         .unwrap_or_default();
                     let mut records =
-                        medulla_server_api::icv_guard::icv_violations(core, usize::MAX);
+                        medulla_server_batch_compile::icv_guard::icv_violations(core, usize::MAX);
                     records.retain(|record| !hidden.contains(&record.focus_node));
                     records.truncate(limit);
                     records

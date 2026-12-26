@@ -10,7 +10,7 @@ use medulla_persistence::AsRedb;
 use medulla_protocol_types::protocol::*;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
 use medulla_store::redb_layout::shard_filename;
 use medulla_store::redb_store::shard::Shard;
 
@@ -19,7 +19,7 @@ const TEST_AGENT: &str = "unit-test-agent";
 #[cfg(feature = "tsdb")]
 fn scoped_series_key(graph: &str, series: &str, principal: &str) -> String {
     use sha2::Digest;
-    let tenant_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let tenant_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "carrier-tenant",
         "verified",
         "tenant-shared",
@@ -28,12 +28,12 @@ fn scoped_series_key(graph: &str, series: &str, principal: &str) -> String {
         "principal:sha256:{}",
         hex::encode(sha2::Sha256::digest(principal.as_bytes()))
     );
-    let owner_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let owner_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "carrier-owner",
         &tenant_scope,
         &actor_scope,
     );
-    let graph_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let graph_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "timeseries-graph",
         &owner_scope,
         graph,
@@ -65,7 +65,9 @@ fn new_state(persist_dir: Option<String>) -> Arc<RwLock<ServerState>> {
 }
 
 fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Request {
-    medulla_server_auth::auth::build_shared_test_request(secret, id, graph, TEST_AGENT, method)
+    medulla_server_authentication::auth::build_shared_test_request(
+        secret, id, graph, TEST_AGENT, method,
+    )
 }
 
 use medulla_handler_txn::txn::try_handle as txn_try_handle;
@@ -74,7 +76,7 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 // MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
 // `protocol::*` glob no longer provides it, so import it explicitly.
 use medulla_protocol_contracts::support_04::GraphType;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 fn cm_dir(tag: &str) -> String {
     // The cross-modal handler-commit path seals its transaction recovery plan

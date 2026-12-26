@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-tsdb — native time-series store + TS query primitives for the medulla
 //! engine (CONCEPT:AU-KG.retrieval.god-nodes-communities store + primitives, CONCEPT:MEDULLA-KG.compute.handled-outside-single-anchor decay unification +
 //! Time-ops sketch).

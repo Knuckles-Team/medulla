@@ -11,24 +11,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_decision_task_plan_types::decision::task_plan::{
+    call::TaskPlanCall,
+    control::{
+        ApprovalSpec, BranchArm, BranchCondition, BranchDecisionCondition, BranchKind, BranchSpec,
+        DecisionSpec, JoinSpec, MAX_DECISION_IRI_BYTES,
+    },
+    limits::PlanLimits,
+    TaskPlanProposal, TaskPlanTask,
+};
 use medulla_method_contract::contract::BoundedVec;
 use medulla_types::process_import::{
     workflow_digest_hex, CanonicalStep, CanonicalWorkflow, GateKind, StepKind,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::ApprovalSpec,
-    medulla_decision_program_types::decision::task_plan::BranchArm,
-    medulla_decision_program_types::decision::task_plan::BranchCondition,
-    medulla_decision_program_types::decision::task_plan::BranchDecisionCondition,
-    medulla_decision_program_types::decision::task_plan::BranchKind,
-    medulla_decision_program_types::decision::task_plan::BranchSpec,
-    medulla_decision_program_types::decision::task_plan::DecisionSpec,
-    medulla_decision_program_types::decision::task_plan::JoinSpec,
-    medulla_decision_program_types::decision::task_plan::PlanLimits,
-    medulla_decision_program_types::decision::task_plan::TaskPlanCall,
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-    medulla_decision_program_types::decision::task_plan::MAX_DECISION_IRI_BYTES,
 };
 use {
     medulla_decision_statistical_types::decision::process_plan::BindingTarget,

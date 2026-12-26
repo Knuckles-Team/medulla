@@ -12,7 +12,7 @@ pub fn commit_work_item_lease_is_valid(
     now_ms: u64,
 ) -> bool {
     property_string(props, "lease_owner") == worker_id
-        && super::machine::holds_lease_row(props)
+        && medulla_work_item_records::redb_store::work_item::machine::holds_lease_row(props)
         && property_u64(props, "lease_epoch") == lease_epoch
         && property_u64(props, "fencing_token") == fencing_token
         && property_f64(props, "lease_expires_at") >= now_ms as f64 / 1000.0
@@ -40,7 +40,7 @@ pub fn commit_work_item_result_precheck(
             None,
         ));
     }
-    if super::machine::is_terminal_row(props) {
+    if medulla_work_item_records::redb_store::work_item::machine::is_terminal_row(props) {
         return Some(unchanged_transition(
             medulla_protocol_contracts::result_contract::coordination::WorkItemCommitOutcome::Noop,
             Some(work_item_id),
@@ -77,9 +77,13 @@ pub fn commit_work_item_apply_status(
     let attempts = property_u64(props, "attempt");
     let facts = WorkItemFacts {
         fence_matches: true,
-        ..super::machine::row_facts(props, now_s, true)
+        ..medulla_work_item_records::redb_store::work_item::machine::row_facts(props, now_s, true)
     };
-    let next = super::machine::fire(props, WorkItemEvent::Commit(commit), &facts)?;
+    let next = medulla_work_item_records::redb_store::work_item::machine::fire(
+        props,
+        WorkItemEvent::Commit(commit),
+        &facts,
+    )?;
     if !next.is_terminal() {
         let backoff = property_f64(props, "backoff_base_s").max(1.0)
             * 2f64.powi(attempts.saturating_sub(1).min(31) as i32);
@@ -163,11 +167,16 @@ pub fn commit_work_item_release_downstream(
         child_props.insert("dep_count".into(), serde_json::Value::from(count));
         // W01: the last open dependency cleared.
         if count == 0
-            && super::machine::stored_status(&child_props)?
-                == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
+            && medulla_work_item_records::redb_store::work_item::machine::stored_status(
+                &child_props,
+            )? == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
         {
-            let facts = super::machine::row_facts(&child_props, now_s, false);
-            super::machine::fire(
+            let facts = medulla_work_item_records::redb_store::work_item::machine::row_facts(
+                &child_props,
+                now_s,
+                false,
+            );
+            medulla_work_item_records::redb_store::work_item::machine::fire(
                 &mut child_props,
                 medulla_work_types_orchestration::work_item_machine::WorkItemEvent::DepsSatisfied,
                 &facts,
@@ -878,7 +887,7 @@ fn validate_ordinary_completion(
 ) -> Result<(), String> {
     if let Some(completion) = input.run_completion {
         completion.validate()?;
-        run_owner::validate_completion_owner(
+        medulla_work_item_records::redb_store::work_item::run_owner::validate_completion_owner(
             props,
             input.graph,
             input.tenant,
@@ -898,7 +907,6 @@ fn validate_ordinary_completion(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
     use crate::redb_store::work_item::test_shard::{
         apply, open, with_node_rows, with_write, GRAPH,
     };
@@ -906,6 +914,7 @@ mod tests {
         CommitOutcomeBundle, OutcomeCompleteness, ReceiptNode, ReceiptNodeKind, RunEvent,
         TerminalOutcomeExtension, OUTCOME_BUNDLE_VERSION,
     };
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
     use sha2::{Digest, Sha256};
 
     const ITEM: &str = "work-trace";
@@ -1290,7 +1299,7 @@ mod tests {
             all_items: false,
         };
         let none = DurableCrypto::none();
-        crate::redb_store::work_item::read_trace_critique(
+        medulla_work_item_records::redb_store::work_item::trace_critique::read_trace_critique(
             shard, GRAPH, &query, &reader, false, 8, none,
         )
         .map(|page| page.nodes.len())

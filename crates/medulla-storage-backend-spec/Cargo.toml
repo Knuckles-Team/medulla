@@ -2,8 +2,7 @@
 name = "medulla-storage-backend-spec"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the typed durable-store backend specification (local redb or S3-compatible object storage by secret reference) and its pure admission against the owner-store lineage."
+description = "The typed durable-store backend specification (local redb or S3-compatible object storage by secret reference) and its pure admission against the owner-store lineage."
 license = "MIT"
 publish = false
 autotests = false

@@ -10,7 +10,7 @@ Branch state has two homes, both existing surfaces: a registry row in the owner-
 caller (arbora)
   -> Method::CreateBranch / BranchMerge / BranchDiff / BranchReadAt   crates/medulla-protocol-types/src/protocol/method/method_11.rs
   -> dispatch_graph_lifecycle_methods   crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs
-  -> graph_ops::branch                  crates/medulla-handler-graph/src/graph_ops/branch.rs
+  -> graph_ops::branch                  crates/medulla-handler-graph-branch/src/graph_ops/branch.rs
   -> PersistenceBackend::commit_mutation_batch_crossmodal   crates/medulla-server-api/src/api/persistence.rs
 ```
 
@@ -44,7 +44,7 @@ crates/medulla-mutation-types/src/versioning.rs                 new: KgTransacti
 crates/medulla-storage-layout/src/owner/branch_registry.rs    new: BranchRegistry owner layout
 crates/medulla-storage/src/owner/lineage.rs            existing: ALL_LAYOUTS gains the layout
 crates/medulla-server-api/src/api/conflict_decider.rs  new: ConflictDecider trait
-crates/medulla-handler-graph/src/graph_ops/branch.rs         new: handlers and merge_conflicts
+crates/medulla-handler-graph-branch/src/graph_ops/branch.rs         new: handlers and merge_conflicts
 crates/medulla-handler-graph/src/graph_ops/branch/           new: merge.rs, conflict.rs, publish.rs, line_merge.rs
 crates/medulla-compute-assemble/src/line_merge.rs               new: merge_lines
 crates/medulla-protocol-types/src/protocol/method/method_11.rs  existing: four new Method variants
@@ -100,9 +100,9 @@ none
 
 ## Production caller chain
 
-- `Method::CreateBranch`, `Method::BranchMerge`, `Method::BranchDiff` and `Method::BranchReadAt` arms in `dispatch_graph_lifecycle_methods` (`crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:7`, chained at `router.rs:145`) to the handlers in `crates/medulla-handler-graph/src/graph_ops/branch.rs` (`BranchDiff` and `BranchReadAt`: `branch/time_travel.rs`).
+- `Method::CreateBranch`, `Method::BranchMerge`, `Method::BranchDiff` and `Method::BranchReadAt` arms in `dispatch_graph_lifecycle_methods` (`crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:7`, chained at `router.rs:145`) to the handlers in `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs` (`BranchDiff` and `BranchReadAt`: `branch/time_travel.rs`).
 - `handle_branch_merge` to `merge_entities` (`branch/merge.rs`), `resolve` (`branch/conflict.rs`) and `publish_merge` (`branch/publish.rs`) to `commit_mutation_batch_crossmodal` (`crates/medulla-server-api/src/api/persistence.rs:314`).
-- `Method::BranchWrite` in `dispatch_graph_lifecycle_methods` to `handle_branch_write` (`crates/medulla-server-router/src/dispatch/router/branch_write.rs`), which resolves the target with `resolve_target`, commits the mutation to the branch target graph through `dispatch_graph_op`, then appends the commit with `BranchRegistry::append_commit`.
+- `Method::BranchWrite` in `dispatch_graph_lifecycle_methods` to `handle_branch_write` (`crates/medulla-server-router-arms/src/dispatch/router/branch_write.rs`), which resolves the target with `resolve_target`, commits the mutation to the branch target graph through `dispatch_graph_op`, then appends the commit with `BranchRegistry::append_commit`.
 - Obsolete paths to delete: none; every path above is new.
 
 ### 3.3.7 hardening decisions

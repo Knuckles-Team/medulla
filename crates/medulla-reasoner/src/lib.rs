@@ -1,7 +1,7 @@
+//! Layer: engine.
 //! medulla-reasoner: OWL, tableau and rule reasoning plus reasoning closure.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (reasoning), durable-graph-kernel (forward chaining).
+//! Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (reasoning), durable-graph-kernel (forward chaining).
 
 #![deny(unsafe_code)]
 #![deny(missing_docs)]

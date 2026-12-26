@@ -8,10 +8,10 @@ use serde_json::{json, Value};
 
 use super::contract::ontology;
 use super::templates::prompt;
-use super::{
-    bind, build_pack, head_of, imported, ok, refused, skill, tool, Content, Response, Served,
-    ADMIN, TENANT,
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, head_of, imported, ok, refused, skill, tool, Content, Served, ADMIN, TENANT,
 };
+use medulla_protocol_contracts::support_04::Response;
 
 const CLASS: &str = "ex:Order a owl:Class ; rdfs:subClassOf kg:Agreement .\n";
 
@@ -198,8 +198,8 @@ async fn the_catalog_relations_keep_the_rights() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_table_under_the_name_of_a_relation_can_go() {
     use medulla_server_auth::sql_catalog_acl::plant_owned_table;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::CarrierAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
     let name = "sql-names";

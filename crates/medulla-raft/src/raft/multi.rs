@@ -1187,13 +1187,14 @@ impl MultiRaft {
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
             graph_type: medulla_protocol_contracts::support_04::GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-placement",
-                placement::PLACEMENT_GRAPH,
-                coordinator_id,
-                0,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-placement",
+                    placement::PLACEMENT_GRAPH,
+                    coordinator_id,
+                    0,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 method.clone(),
                 &server_secret,
@@ -1213,12 +1214,13 @@ impl MultiRaft {
     }
 
     async fn commit_placement_method(&self, method: &Method) -> Result<RaftResponse, String> {
-        let coordinator_id = medulla_server_api::batch_compile::opaque_request_key(
-            "placement-operation",
-            placement::PLACEMENT_GRAPH,
-            0,
-            method,
-        );
+        let coordinator_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
+                "placement-operation",
+                placement::PLACEMENT_GRAPH,
+                0,
+                method,
+            );
         self.commit_placement_method_with_coordinator(&coordinator_id, method)
             .await
     }
@@ -1229,12 +1231,13 @@ impl MultiRaft {
         ordinal: u64,
         method: &Method,
     ) -> Result<RaftResponse, String> {
-        let coordinator_id = medulla_server_api::batch_compile::opaque_request_key(
-            "placement-plan",
-            operation_id,
-            ordinal,
-            method,
-        );
+        let coordinator_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
+                "placement-plan",
+                operation_id,
+                ordinal,
+                method,
+            );
         self.commit_placement_method_with_coordinator(&coordinator_id, method)
             .await
     }
@@ -1319,13 +1322,14 @@ impl MultiRaft {
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
             graph_type: medulla_protocol_contracts::support_04::GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-node-info",
-                placement::PLACEMENT_GRAPH,
-                &format!("node-{node_id}"),
-                0,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-node-info",
+                    placement::PLACEMENT_GRAPH,
+                    &format!("node-{node_id}"),
+                    0,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::Native { command },
         };
         let response = self.client_write_group(DEFAULT_GROUP, req).await?;
@@ -1721,19 +1725,19 @@ mod placement_identity_tests {
     #[test]
     fn identical_methods_from_distinct_plans_get_distinct_child_keys() {
         let method = PlacementCatalog::epoch_cas_method(4, 5);
-        let first = medulla_server_api::batch_compile::opaque_request_key(
+        let first = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "placement-plan",
             "plan-a",
             0,
             &method,
         );
-        let second = medulla_server_api::batch_compile::opaque_request_key(
+        let second = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "placement-plan",
             "plan-b",
             0,
             &method,
         );
-        let later_step = medulla_server_api::batch_compile::opaque_request_key(
+        let later_step = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "placement-plan",
             "plan-a",
             1,

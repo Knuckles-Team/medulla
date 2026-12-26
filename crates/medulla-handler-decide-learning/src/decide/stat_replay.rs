@@ -410,7 +410,7 @@ pub fn replay_request(
 /// replay reads no graph.
 pub async fn replay_view(
     state: &medulla_handler_decide_ladder::decide::SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     record: &StatisticalDecisionRecord,
 ) -> Result<Option<GraphView>, String> {
     // A `merge_arming` answer re-reads the delivery, verdicts and approvals it concluded from.

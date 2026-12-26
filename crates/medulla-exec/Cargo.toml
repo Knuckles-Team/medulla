@@ -3,8 +3,7 @@ name = "medulla-exec"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Physical plan execution: optimizer, cost models, runtime, DAG, incremental and streamed results"
+description = "Physical plan execution: optimizer, cost models, runtime, DAG, incremental and streamed results"
 license = "MIT"
 publish = false
 
@@ -46,6 +45,7 @@ medulla-finance = { path = "../medulla-finance" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-mining = { path = "../medulla-mining", features = ["mining"] }
 medulla-reasoner = { path = "../medulla-reasoner" }

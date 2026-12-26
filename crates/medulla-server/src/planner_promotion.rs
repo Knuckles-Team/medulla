@@ -27,12 +27,15 @@ use medulla_decision_outcome_types::policy_evolution::{
     SafetyOutcome, MAX_HELD_OUT_TRAJECTORIES,
 };
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
-use medulla_decision_program_types::decision::statistical::body::encode_body;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningWrite, PointerMovement, PointerRef,
 };
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_exec_incremental::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowComparison};
 use medulla_method_contract::contract::{BoundedVec, Digest256, Nonce, OpaqueId};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -40,19 +43,12 @@ use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde::Serialize;
 use tokio::sync::RwLock;
 use {
     medulla_decision_policy_types::decision::held_out::GraderKind,
     medulla_decision_policy_types::decision::held_out::RevisionSubject,
-};
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
 };
 use {
     medulla_decision_statistical_types::decision::planner_cost_head::COMPONENT_DIGEST_PREFIX,

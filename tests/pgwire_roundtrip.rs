@@ -1456,16 +1456,16 @@ async fn wire_reason_iri_bridges_string_typed_node() {
     //
     // FIXED (A18 -- was the KNOWN GAP this test used to document): the two axiom class
     // nodes (`<http://ex/Sensor>`, `<http://ex/Device>`) land with an EMPTY property
-    // blob (`lower_triples`/`medulla_rdf::update::insert_triple` only populate ordinary
+    // blob (`lower_triples`/`medulla_rdf_update::update::insert_triple` only populate ordinary
     // properties for a subject/object that also carries a literal-valued triple) --
     // untagged and unowned in the ABox sense. Row-level default-deny RLS
     // (`IsolationLayer::can_see_row`) exists to protect ABox rows, but an OWL axiom is
     // SCHEMA (TBox), not a row about anyone -- applying row-level default-deny to it was
     // a category error, and its consequence was exactly this: `REASON <http://ex/Device>`
-    // never saw the axiom for the pgwire "tester" actor. `medulla_rdf::update::insert_triple`
+    // never saw the axiom for the pgwire "tester" actor. `medulla_rdf_update::update::insert_triple`
     // (and `mapping::lower_triples` for bulk RDF load) now stamps BOTH endpoints of a
     // recognized RDFS/OWL schema predicate (`rdfs:subClassOf` here) with
-    // `medulla_graph_core::rls::RLS_SCHEMA_KEY`, and `can_see_row` treats a schema-marked row
+    // `medulla_graph_row_rules::rls::RLS_SCHEMA_KEY`, and `can_see_row` treats a schema-marked row
     // as visible -- narrowly: ONLY rows the RDF/OWL lowering structurally identified as
     // schema, never merely because they are untagged. Graph-level ACL
     // (`check_graph_access`, exercised in the SECOND connection below) is completely
@@ -1573,8 +1573,10 @@ async fn a_sparql_update_over_the_wire_equals_the_native_update() {
     let nothing = serde_json::Map::new();
     assert!(native.compare_and_set_fields(a, &nothing, newer.as_object().unwrap()));
     for update in [&one, &more] {
-        let triples = medulla_rdf::update::insert_data_triples(update).expect("triples");
-        medulla_rdf::update::insert_triples(&native, &triples).expect("native update");
+        let triples =
+            medulla_rdf_update::update::parse::insert_data_triples(update).expect("triples");
+        medulla_rdf_update::update::triples::insert_triples(&native, &triples)
+            .expect("native update");
     }
     for id in [a, b] {
         assert_eq!(unstamped_row(&core, id), unstamped_row(&native, id), "{id}");
@@ -4777,8 +4779,8 @@ fn introspection_statements() -> Vec<&'static str> {
 /// (MEDULLA-ENGINE-PARITY-R008.2, R008.3).
 async fn introspection_reader() -> (String, tokio_postgres::Client) {
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::CarrierAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     let state = login_state(&["intro-owner", "intro-reader"]);
     let persist_dir = state.read().await.persist_dir.clone().expect("persist dir");
@@ -4906,8 +4908,8 @@ async fn introspection_fixture_total_latency() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::CarrierAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     let persist_dir = sql_test_persist_dir();
     let state = test_support::seeded_wire_state_with_admin(

@@ -78,7 +78,7 @@ fn iri_param<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Stri
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub async fn concentration_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     filtered_view(state, verified, iri_param(request, PARAM_GRAPH)?).await

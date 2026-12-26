@@ -14,7 +14,7 @@ use medulla_server_blob::blob::BlobStateExt;
 async fn registry_serves_one_method_per_domain() {
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::sign_current_test_request;
+    use medulla_server_authentication::auth::sign_current_test_request;
     use std::sync::Arc;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
@@ -78,7 +78,7 @@ async fn a_graph_with_unreadable_vectors_serves_rows_and_refuses_a_search() {
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::sign_current_test_request;
+    use medulla_server_authentication::auth::sign_current_test_request;
     use std::sync::Arc;
 
     const SECRET: &str = "unreadable-vectors-secret";
@@ -157,7 +157,7 @@ mod admin_scope_tests {
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::sign_current_test_request;
+    use medulla_server_authentication::auth::sign_current_test_request;
     use std::sync::Arc;
 
     const SECRET: &str = "admin-scope-test-secret";
@@ -572,7 +572,7 @@ mod blob_dispatch_tests {
     use super::*;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::sign_current_test_request;
+    use medulla_server_authentication::auth::sign_current_test_request;
     use medulla_server_blob::blob::store::DEFAULT_UPLOAD_TTL_MS;
     use medulla_server_blob::blob::BlobCursors;
     use medulla_server_blob::blob::BlobRetentionPolicy;
@@ -996,8 +996,8 @@ mod placement_route_carrier_tests {
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::compute_verified_envelope_token;
-    use medulla_server_auth::auth::VerifiedEnvelopeParams;
+    use medulla_server_authentication::auth::compute_verified_envelope_token;
+    use medulla_server_authentication::auth::VerifiedEnvelopeParams;
     use std::sync::Arc;
     use std::time::{SystemTime, UNIX_EPOCH};
 

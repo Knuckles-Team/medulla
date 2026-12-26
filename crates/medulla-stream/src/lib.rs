@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-stream — the event-stream + complex-event-processing (CEP) modality (CONCEPT:MEDULLA-KG.query.pipelined-execution)
 //!
 //! A pure-Rust leaf crate (a sibling of `medulla-ann` / `medulla-geo` / `medulla-tensor`) giving the

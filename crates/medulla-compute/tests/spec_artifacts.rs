@@ -2,10 +2,7 @@
 
 use std::path::PathBuf;
 
-use {
-    medulla_catalog_source_types::ontology_inspection::RdfObject,
-    medulla_catalog_source_types::ontology_inspection::RdfTriple,
-};
+use medulla_attached_source_types::ontology_inspection::{RdfObject, RdfTriple};
 use {
     medulla_compute_assemble::parser::spec_artifacts::parse_spec_dir,
     medulla_compute_assemble::parser::spec_artifacts::parse_spec_file,

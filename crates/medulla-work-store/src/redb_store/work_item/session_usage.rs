@@ -32,10 +32,15 @@ pub fn read_session_usage(
     let mut timings = Vec::new();
     let mut complete = true;
     let mut bytes = 0usize;
-    for item in nodes.scope_rows_from((graph, run_owner::RUN_ID_PREFIX))? {
+    for item in nodes.scope_rows_from((
+        graph,
+        medulla_work_item_records::redb_store::work_item::run_owner::RUN_ID_PREFIX,
+    ))? {
         let (key, value) = item?;
         let id = key.value().1;
-        if !id.starts_with(run_owner::RUN_ID_PREFIX) {
+        if !id
+            .starts_with(medulla_work_item_records::redb_store::work_item::run_owner::RUN_ID_PREFIX)
+        {
             break;
         }
         let plain = crypto.unseal(value.value())?;
@@ -60,7 +65,9 @@ pub fn read_session_usage(
         }
         expected.push(run.clone());
         let Some(completion) =
-            run_owner::completion_from_snapshot(&snapshot, &row, tenant, &run, id)?
+            medulla_work_item_records::redb_store::work_item::run_owner::completion_from_snapshot(
+                &snapshot, &row, tenant, &run, id,
+            )?
         else {
             continue;
         };
@@ -115,8 +122,9 @@ fn session_membership(
     else {
         return Ok(SessionMembership::Other);
     };
-    if !run_owner::owned(row, graph, tenant, run, id, principal)
-        || !super::machine::is_terminal_row(row)
+    if !medulla_work_item_records::redb_store::work_item::run_owner::owned(
+        row, graph, tenant, run, id, principal,
+    ) || !medulla_work_item_records::redb_store::work_item::machine::is_terminal_row(row)
     {
         return Ok(SessionMembership::Other);
     }
@@ -151,7 +159,9 @@ fn validate_session_admission(
         || admission.context.tenant_id != tenant
         || sanitize(&admission.context.graph) != graph
         || admission.work_item_id.is_some()
-        || run_owner::work_item_id(graph, tenant, run)? != id
+        || medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+            graph, tenant, run,
+        )? != id
     {
         return Err("session usage admission binding mismatch".into());
     }

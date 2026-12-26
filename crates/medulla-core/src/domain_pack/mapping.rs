@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_catalog_types::domain_pack::{
+use medulla_catalog_schema_types::domain_pack::manifest::{
     DomainPackManifest, ManifestMapping, ProposedFact, SourceRow,
 };
 use serde_json::Value;
@@ -169,7 +169,9 @@ pub fn fragment_markdown(artifact_id: &str, text: &str) -> Vec<ProposedFact> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::domain_pack::{ManifestCase, ManifestClass, SourceKind};
+    use medulla_catalog_schema_types::domain_pack::manifest::{
+        ManifestCase, ManifestClass, SourceKind,
+    };
     use std::collections::BTreeMap;
 
     fn row(id: &str, kind: SourceKind, fields: &[(&str, Value)]) -> SourceRow {

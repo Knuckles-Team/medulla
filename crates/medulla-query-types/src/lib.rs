@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-query-types: Query plan AST and wire DTO types
 //!
 //! Layer `contract` (MEDULLA-SDLC-R021). Depends on `medulla-types` only (R021.4 adds `medulla-identity-types`).

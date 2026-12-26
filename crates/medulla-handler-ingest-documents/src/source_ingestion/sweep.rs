@@ -546,7 +546,7 @@ impl medulla_document::cascade::CascadeReader for CoreReader<'_> {
 
 fn node_type(core: &medulla_graph_core::graph::GraphCore, node_id: &str) -> Option<String> {
     let blob = core.get_node_properties(node_id)?;
-    let value = medulla_graph_core::unreadable::decoded(
+    let value = medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_value(&blob),
     )?;
@@ -685,7 +685,7 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
                         let (methods, count) = sweep_methods(&core, &plan, now_ms)?;
                         Ok((plan, methods, count))
                     });
-                    medulla_graph_core::unreadable::refuse_commit().map(|()| planned)
+                    medulla_graph_row_rules::unreadable::refuse_commit().map(|()| planned)
                 })
                 .and_then(|planned| planned)
             });

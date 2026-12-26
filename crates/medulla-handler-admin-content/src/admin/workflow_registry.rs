@@ -15,8 +15,8 @@ use medulla_protocol_contracts::result_contract::coordination::{
 };
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types_orchestration::orchestration::workflows::{
     read_registration, steps_timetable, TimetableSource, WorkflowIdentity,
     WorkflowRegistrationEntry, WorkflowRegistryError, WorkflowRegistryOp, WorkflowTimetable,

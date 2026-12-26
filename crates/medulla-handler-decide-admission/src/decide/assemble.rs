@@ -15,7 +15,7 @@ use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_contracts::support_04::Response;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The audit target every Decide-layer decision line is written under.
 #[cfg(feature = "decide")]

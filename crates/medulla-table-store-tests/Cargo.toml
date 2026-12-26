@@ -2,8 +2,7 @@
 name = "medulla-table-store-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: User-table store tests: DDL, DML, constraints, transactions, schema migrations and crash recovery over the table store crate."
+description = "Tests of the table store over real files"
 license = "MIT"
 publish = false
 

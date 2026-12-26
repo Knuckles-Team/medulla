@@ -8,7 +8,6 @@ pub mod domain;
 pub mod grant;
 pub mod graph_rows;
 pub mod graph_shard;
-pub mod graph_source_bindings;
 pub mod handle;
 pub mod identity;
 pub mod jobs_upgrade;
@@ -18,9 +17,7 @@ pub mod manifest_io;
 pub mod offline_upgrade;
 pub mod persisted_layout;
 pub mod registry;
-pub mod retrieval_state;
 pub mod row_key;
-pub mod scheduler_config;
 pub mod sql_checkpoint_upgrade;
 pub mod table_api;
 

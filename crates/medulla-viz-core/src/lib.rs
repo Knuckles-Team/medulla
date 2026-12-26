@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-viz-core` — native visualization contracts (D-VZ-1, lane V0).
 //!
 //! Neither `agent-utilities` nor `medulla` has a visualization library,

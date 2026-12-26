@@ -11,15 +11,14 @@ use medulla_decision_statistical_types::decision::knobs::KnobName;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::DecisionPolicy;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureSchemaBody, FEATURE_SCHEMA_VERSION,
+};
 #[cfg(test)]
 use medulla_decision_types::decision::harness_contrast::HarnessContrastAbstainReason;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::StatisticalOutcome;
 use medulla_method_contract::contract::BoundedVec;
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
-};
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredText,
@@ -39,7 +38,7 @@ use super::*;
 use medulla_handler_decide_ladder::decide::stat_executor::ExecutionContext;
 #[cfg(test)]
 use medulla_persistence_records::agent_component::test_component_draft;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_program_types::decision::program_store::RunRecord,
     medulla_decision_program_types::decision::program_store::RunRecordStored,

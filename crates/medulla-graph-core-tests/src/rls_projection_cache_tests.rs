@@ -1,7 +1,8 @@
 //! White-box tests of `medulla_graph_core::rls_projection_cache`.
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::test_access::{ProjectionCache, CAPACITY};
+use medulla_graph_core::test_access::ProjectionCache;
+use medulla_graph_row_rules::per_actor_cache::CAPACITY;
 
 mod tests {
     use std::sync::Arc;

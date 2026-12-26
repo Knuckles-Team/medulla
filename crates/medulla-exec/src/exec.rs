@@ -1652,7 +1652,7 @@ fn filter_op(ctx: &PlanCtx, preds: &[Pred], input: StageInput) -> Result<RowSet,
 
 // ── the document/JSON leg — medulla-core::jsonpath over the GraphView blobs (MEDULLA-084) ──
 
-/// Is `pred` a JSONPath predicate (evaluated per-row by `medulla_graph_core::jsonpath`, NOT lowered
+/// Is `pred` a JSONPath predicate (evaluated per-row by `medulla_graph_row_rules::jsonpath`, NOT lowered
 /// to SQL)? (CONCEPT:MEDULLA-KG.compute.json-deep-indexing.)
 fn is_jsonpath_pred(pred: &Pred) -> bool {
     matches!(pred, Pred::JsonPath { .. })
@@ -1660,7 +1660,7 @@ fn is_jsonpath_pred(pred: &Pred) -> bool {
 
 /// FILTER (document/JSON, CONCEPT:MEDULLA-KG.compute.json-deep-indexing): keep rows whose stored JSON satisfies the
 /// JSONPath predicate `pred`. Each row's blob is decoded to a `serde_json::Value` and the
-/// path/op is evaluated by `medulla_graph_core::jsonpath` (existence / `->>`-equality / `@>`
+/// path/op is evaluated by `medulla_graph_row_rules::jsonpath` (existence / `->>`-equality / `@>`
 /// containment). Rows with no/undecodable blob are dropped. Order- and score-preserving
 /// via [`RowSet::intersect_keep_order`] — the same shape as `spatial_filter`.
 fn jsonpath_filter(view: &GraphView, input: RowSet, pred: &Pred) -> Result<RowSet, String> {
@@ -1674,10 +1674,12 @@ fn jsonpath_filter(view: &GraphView, input: RowSet, pred: &Pred) -> Result<RowSe
         .iter()
         .filter(|r| {
             row_value(view, &r.id).is_some_and(|v| match op {
-                JsonPathOp::Exists => medulla_graph_core::jsonpath::path_exists(&v, path),
-                JsonPathOp::Eq { value } => medulla_graph_core::jsonpath::path_eq(&v, path, value),
+                JsonPathOp::Exists => medulla_graph_row_rules::jsonpath::path_exists(&v, path),
+                JsonPathOp::Eq { value } => {
+                    medulla_graph_row_rules::jsonpath::path_eq(&v, path, value)
+                }
                 JsonPathOp::Contains { value } => {
-                    medulla_graph_core::jsonpath::path_contains(&v, path, value)
+                    medulla_graph_row_rules::jsonpath::path_contains(&v, path, value)
                 }
             })
         })
@@ -1716,7 +1718,7 @@ fn spatial_scan(ctx: &PlanCtx, layer: &str, bbox: [f64; 4]) -> RowSet {
             ctx.view
                 .node_properties
                 .get(id)
-                .is_some_and(|blob| !medulla_graph_core::rls::is_withheld(blob))
+                .is_some_and(|blob| !medulla_graph_row_rules::rls::is_withheld(blob))
         }));
     }
     let view = ctx.view;

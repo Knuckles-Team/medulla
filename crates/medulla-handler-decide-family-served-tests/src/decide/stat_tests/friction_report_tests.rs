@@ -3,6 +3,7 @@
 //! group walks the whole machine with an actor and evidence on every step.
 
 use super::*;
+use medulla_decision_memory_types::failure_patterns::{FailureIngestResult, FailureOp};
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
 use medulla_handler_decide::decide::failure_ingest::handle_failure_ingest;
@@ -28,10 +29,6 @@ use {
     medulla_decision_friction::friction::FRICTION_SKILL_UNKNOWN,
     medulla_decision_friction::friction::FRICTION_TEXT_TOO_LARGE,
     medulla_decision_friction::friction::FRICTION_TRANSITION_ILLEGAL,
-};
-use {
-    medulla_decision_statistical_types::failure_patterns::FailureIngestResult,
-    medulla_decision_statistical_types::failure_patterns::FailureOp,
 };
 
 const GRAPH: &str = "__commons__";

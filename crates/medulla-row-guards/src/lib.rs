@@ -1,9 +1,10 @@
+//! Layer: engine.
 //! medulla-row-guards: who may write a stored row, judged on the row as it is stored.
 //!
 //! Every writer asks these rules at the one place its commit meets the others: the sealed records,
 //! the records of governance, the rows that confer authority and the state of a stateful record.
 //!
-//! Layer F2 (MEDULLA-CONTRACT-R056.11); it may depend only on crates of a lower level. Budget:
+//! Budget:
 //! 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]

@@ -2,9 +2,9 @@
 name = "medulla-ann"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native IVF-PQ + OPQ + SQ8-refine approximate-nearest-neighbour index for the medulla-engine engine (CONCEPT:KG-2.207)"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_ann"

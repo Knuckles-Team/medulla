@@ -319,10 +319,10 @@ pub(crate) fn request(id: u64, graph: &str, agent_id: Option<&str>, method: Meth
         std::process::id(),
         NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
-    request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+    request.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
         SECRET,
         &request,
-        &medulla_server_auth::auth::VerifiedEnvelopeParams {
+        &medulla_server_authentication::auth::VerifiedEnvelopeParams {
             context: &claims,
             timestamp: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -337,7 +337,7 @@ pub(crate) fn request(id: u64, graph: &str, agent_id: Option<&str>, method: Meth
 
 /// The signed claims [`request`] issues for `agent` in the deployment's one tenant.
 fn test_claims(agent: &str) -> RequestContextClaims {
-    medulla_server_request_context::authority_context::signed_test_claims(agent)
+    medulla_server_request_identity::authority_context::signed_test_claims(agent)
 }
 
 /// The verified carrier the server derives for a [`request`] made as `agent`
@@ -345,7 +345,7 @@ fn test_claims(agent: &str) -> RequestContextClaims {
 #[cfg(any(feature = "federation", feature = "wasm-udf"))]
 fn carrier_as(agent: &str) -> medulla_server_request_context::carrier::CarrierAuthority {
     let context =
-        medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims(
+        medulla_server_request_identity::authority_context::VerifiedRequestContext::from_verified_claims(
             test_claims(agent),
             "carrier-as".to_string(),
         );
@@ -1397,8 +1397,8 @@ fn sent_batch(
     (id, version): (u64, u64),
     method: Method,
 ) -> medulla_protocol_types::mutation_batch::MutationBatch {
-    medulla_server_api::batch_compile::compile_methods_with_outbox(
-        medulla_server_api::batch_compile::CompileBatch {
+    medulla_server_batch_compile::batch_compile::compile::compile_methods_with_outbox(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &draft.mutation.batch_id,
             request_id: id,
@@ -2926,7 +2926,7 @@ async fn bug193_native_write_is_owner_stamped_and_visible_legacy_shape_stays_hid
     core.mark_dirty();
 
     let context =
-        medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test("worker1");
+        medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test("worker1");
     let authority = medulla_server_request_context::carrier::GraphReadAuthority::from_verified(
         &context, &isolation,
     )

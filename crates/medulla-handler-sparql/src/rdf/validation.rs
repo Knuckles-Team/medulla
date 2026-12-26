@@ -11,7 +11,7 @@ use tokio::sync::RwLock;
 #[cfg(feature = "shacl")]
 pub(super) struct ShaclData<'a> {
     pub(super) turtle: &'a str,
-    pub(super) triples: Option<&'a [medulla_catalog_source_types::ontology_inspection::RdfTriple]>,
+    pub(super) triples: Option<&'a [medulla_attached_source_types::ontology_inspection::RdfTriple]>,
     /// A stored graph read as the data graph (MEDULLA-FEDERATED-QUERY-R753.1).
     pub(super) stored: Option<&'a StoredGraph>,
 }

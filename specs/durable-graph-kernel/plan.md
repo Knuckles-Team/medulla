@@ -249,7 +249,7 @@ The reviewed base is `3477a5da33d4593b0248558d0501c40685f6c9f7`.
 `crates/medulla-server-auth/src/access.rs::check_graph_access` owns graph authority checks.
 `crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` routes durable mutations.
 Its `commit_gateway` is an existing commit entry point.
-`crates/medulla-server-api/src/batch_compile/compile.rs::authoritative_graph_version` reads the durable version.
+`crates/medulla-server-batch-compile/src/batch_compile/compile.rs::authoritative_graph_version` reads the durable version.
 `CompileBatch::expected_graph_version` carries the existing optimistic concurrency condition.
 `compile_methods_with_outbox` compiles mutation and outbox changes together.
 `src/server/mutation_batch/commit/` owns durable commit and projection publication.
@@ -708,7 +708,7 @@ available. A caller that no longer has authority cannot obtain the receipt.
 
 Existing attachment points, reviewed at Medulla `11a1aa62`:
 `crates/medulla-server-mutation/src/mutation_batch/commit/work_item.rs::derive_work_item_identity`,
-`crates/medulla-server-api/src/batch_compile/digest.rs::work_item_batch_identity` and
+`crates/medulla-server-batch-compile/src/batch_compile/digest.rs::work_item_batch_identity` and
 `terminal_work_item_identity`, and the native durable `MutationBatch` replay
 receipt. `crates/medulla-work-types/src/work_item_command_log.rs` documents same-key,
 same-digest replay and changed-digest conflict, but its reference map is not
@@ -1217,7 +1217,7 @@ none
 
 ## Production caller chain
 
-- Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-handler-jobs/src/work_item.rs`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
+- Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-handler-work-items/src/work_item.rs`) to `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
 - Step effects: `Method::MarkRunStepStarted` to `apply_work_item_rows` to `crates/medulla-work-store/src/redb_store/work_item/step_effect.rs` (`MEDULLA-DURABLE-KERNEL-R820.7`).
 - Cross-modal batch: `compile_methods` to `Cmd::CrossModalBatchCommit` to `commit_mutation_batch_crossmodal` (`MEDULLA-DURABLE-KERNEL-R891`).
 - Ordered append: `Method::StreamAppend` and `Method::StreamTrim` to `try_handle_stream` (`crates/medulla-handler-graph-gateway/src/graph_ops/gateway_broker.rs`) to `crates/medulla-core/src/broker.rs`; `Method::StreamRead` to `crates/medulla-handler-graph/src/graph_ops/broker.rs` (MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898).
@@ -1225,7 +1225,7 @@ none
 - Mutation outbox: the local owner writes delivery rows through `claim` (`crates/medulla-transaction/src/outbox/claim.rs:57`) and `ack` (`crates/medulla-transaction/src/outbox/cursor.rs:42`) on its own owner store handle; the replicated log never carries them (`MEDULLA-DURABLE-KERNEL-R005`).
 - Change envelope and feed: `ApplyChangeEnvelope` to `apply_one_change_envelope_inner` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:611`) next to `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`); the feed reads are downstream (`MEDULLA-DURABLE-KERNEL-R043.100`).
 - Lazy agent library open: admin handlers (`crates/medulla-handler-admin-content/src/admin/agent.rs:51`) to `ensure_agent_library` (`crates/medulla-persistence-records/src/agent_library.rs:709`); boot never calls it before the listeners bind (`MEDULLA-DURABLE-KERNEL-R006`).
-- Run checkpoint: `Method::PublishRunCheckpoint` to `try_handle` (`crates/medulla-handler-jobs/src/work_item.rs:40`) to `commit_verified_work_item` (`work_item.rs:104`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs::publish` (`MEDULLA-DURABLE-KERNEL-R028.1`).
+- Run checkpoint: `Method::PublishRunCheckpoint` to `try_handle` (`crates/medulla-handler-work-items/src/work_item.rs:40`) to `commit_verified_work_item` (`work_item.rs:104`) to `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs::publish` (`MEDULLA-DURABLE-KERNEL-R028.1`).
 - Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-handler-jobs-workers/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
 - KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).

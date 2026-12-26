@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use medulla_attached_source_types::allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
 use medulla_federation_foreign_sources::federation::source_for;
 use medulla_federation_foreign_sources::federation_ssrf::OutboundAllow;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
@@ -31,9 +32,7 @@ use medulla_query_types::warehouse_federation::{WarehouseSourceConfig, Warehouse
 use medulla_query_types::wire::{
     ForeignColumnComparison, ForeignColumnPredicate, ForeignColumnRow, ForeignSourceSpec,
 };
-use medulla_server_request_context::knob_config::{
-    install_allowed_roots, FOREIGN_DUCKDB_ALLOWED_ROOTS,
-};
+use medulla_server_request_context::knob_config::install_allowed_roots;
 use medulla_sql::sql::{
     read_iceberg_table, IcebergCompare, IcebergFilter, IcebergReadError, IcebergReadRequest,
 };

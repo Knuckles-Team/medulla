@@ -19,9 +19,9 @@ name = "medulla-shacl"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust SHACL Core validation engine for the medulla-engine engine (CONCEPT:MEDULLA-132) — parses an RDF shapes graph (node/property shapes, targets, predicate paths, cardinality/datatype/class/nodeKind/range/string/in/hasValue/logical/node constraints) and validates an RDF data graph, producing a serde-serializable sh:ValidationReport. Reuses medulla-rdf's oxrdf term/graph model; NO C/native deps."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_shacl"

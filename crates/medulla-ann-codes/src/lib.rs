@@ -1,7 +1,7 @@
+//! Layer: storage.
 //! medulla-ann-codes: Semantic ANN code books: quantisation, encode and decode.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
+//! Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

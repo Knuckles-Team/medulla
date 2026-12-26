@@ -81,7 +81,7 @@ async fn serve_the_test_policy(state: &Shared, dir: &str) {
             .map(|(_, value)| value.clone())
     };
     let context =
-        medulla_server_request_context::server_context::ServerContext::build(Some(dir), &lookup);
+        medulla_server_request_identity::server_context::ServerContext::build(Some(dir), &lookup);
     state.write().await.context = Arc::new(context);
 }
 

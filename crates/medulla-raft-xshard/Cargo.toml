@@ -2,8 +2,7 @@
 name = "medulla-raft-xshard"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Cross-shard transactions and reads, elasticity and the raft test harnesses"
+description = "Cross-shard transactions and reads, elasticity and the raft test harnesses"
 license = "MIT"
 publish = false
 
@@ -19,9 +18,11 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 futures = { version = "0.3", optional = true }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-persistence = { path = "../medulla-persistence" }
+medulla-persistence-state-stores = { path = "../medulla-persistence-state-stores" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -53,6 +54,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-raft-membership = { path = "../medulla-raft-membership" }
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["compute-dist"] }
 
 [features]
@@ -60,18 +62,20 @@ calvin = ["nonblocking", "medulla-raft/calvin", "medulla-raft-command/calvin"]
 compute-dist = ["raft", "medulla-raft/compute-dist", "medulla-raft-command/compute-dist", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-types/compute-dist"]
 harness = ["raft", "medulla-raft/harness", "medulla-raft-command/harness", "medulla-kernel/test-support"]
 nonblocking = ["raft", "medulla-raft/nonblocking", "medulla-raft-command/nonblocking"]
-query = ["redb", "dep:medulla-plan", "medulla-plan/query", "medulla-raft/query", "medulla-raft-command/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-types/query", "medulla-query-types/query"]
-raft = ["redb", "dep:openraft", "dep:futures", "medulla-raft/raft", "medulla-raft-command/raft", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft"]
-redb = ["dep:medulla-transaction", "medulla-raft/redb", "medulla-raft-command/redb", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb"]
+query = ["redb", "dep:medulla-plan", "medulla-plan/query", "medulla-raft/query", "medulla-raft-command/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-authentication/query", "medulla-server-cdc/query", "medulla-types/query", "medulla-query-types/query"]
+raft = ["redb", "dep:openraft", "dep:futures", "medulla-raft/raft", "medulla-raft-command/raft", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-authentication/raft"]
+redb = ["dep:medulla-transaction", "medulla-raft/redb", "medulla-raft-command/redb", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-persistence-state-stores/redb", "medulla-server-api/redb"]
 security = ["redb", "medulla-raft/security", "medulla-raft-command/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-types/security"]
 streaming = ["medulla-raft/streaming", "medulla-raft-command/streaming", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
-test-support = ["harness", "dep:tracing-subscriber", "medulla-raft/test-support", "medulla-raft-command/test-support", "medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-exec/test-support"]
+test-support = ["harness", "dep:tracing-subscriber", "medulla-raft/test-support", "medulla-raft-command/test-support", "medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-server-authentication/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-exec/test-support"]
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
+medulla-persistence-state-stores = { path = "../medulla-persistence-state-stores" }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }

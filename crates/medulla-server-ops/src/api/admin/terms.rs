@@ -9,12 +9,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use medulla_catalog_types::{
-    graph_schema::term_local_name, graph_schema::validate_term_page_limit,
-    graph_schema::GraphSchemaClassesView, graph_schema::GraphSchemaInterfaceView,
-    graph_schema::GraphSchemaTermKind, graph_schema::GraphSchemaTermPosition,
-    graph_schema::GraphSchemaTermView, graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
-    graph_schema::MAX_GRAPH_SCHEMA_INTERFACE_REPORTS,
+use medulla_catalog_schema_types::graph_schema::{
+    terms::{
+        term_local_name, validate_term_page_limit, GraphSchemaClassesView,
+        GraphSchemaInterfaceView, GraphSchemaTermKind, GraphSchemaTermPosition,
+        GraphSchemaTermView, MAX_GRAPH_SCHEMA_INTERFACE_REPORTS,
+    },
+    GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
 };
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
@@ -106,10 +107,10 @@ pub async fn handle_classes(
 /// declarations `GraphSchemaClasses` serves.
 pub fn composed_vocabulary(
     sources: &GraphSchemaSources,
-) -> Result<medulla_catalog_types::domain_pack::ComposedVocabulary, String> {
+) -> Result<medulla_catalog_schema_types::domain_pack::manifest::ComposedVocabulary, String> {
     let terms = declared_terms(sources)?;
     Ok(
-        medulla_catalog_types::domain_pack::ComposedVocabulary::from_terms(
+        medulla_catalog_schema_types::domain_pack::manifest::ComposedVocabulary::from_terms(
             terms
                 .keys()
                 .map(|position| (position.iri.as_str(), position.kind)),
@@ -197,7 +198,7 @@ fn object_model(
     sources: &GraphSchemaSources,
 ) -> Result<medulla_core_lifecycle::ontology::object_model::ObjectModel, String> {
     let documents: Vec<&str> = sources.ontologies().map(|(_, text)| text).collect();
-    medulla_rdf::pack::extract_object_model(&documents).map_err(|error| {
+    medulla_rdf_update::pack::object_model::extract_object_model(&documents).map_err(|error| {
         format!(
             "OBJECT_MODEL_INVALID: {}: {}",
             error.subject(),

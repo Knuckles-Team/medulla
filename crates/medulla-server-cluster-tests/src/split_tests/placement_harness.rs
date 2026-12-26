@@ -91,7 +91,7 @@ async fn write_via_owner(multi: &Arc<MultiRaft>, graph: &str, node_id: &str) -> 
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_request_context::RaftMutationContext::internal(
+        mutation: medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
             "raft-placement-harness",
             graph,
             node_id,
@@ -117,13 +117,14 @@ fn epoch_cas_request(
     nonce: u8,
     method: Method,
 ) -> Result<RaftRequest, String> {
-    let mut mutation = medulla_server_request_context::RaftMutationContext::internal(
-        "raft-placement-contention",
-        medulla_raft::raft::placement::PLACEMENT_GRAPH,
-        coordinator_id,
-        0,
-        0,
-    );
+    let mut mutation =
+        medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+            "raft-placement-contention",
+            medulla_raft::raft::placement::PLACEMENT_GRAPH,
+            coordinator_id,
+            0,
+            0,
+        );
     mutation.attempt_nonce = Some(medulla_method_contract::contract::Nonce::from_bytes(
         [nonce; 32],
     ));

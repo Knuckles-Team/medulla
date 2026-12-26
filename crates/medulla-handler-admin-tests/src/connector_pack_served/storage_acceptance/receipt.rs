@@ -17,8 +17,9 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::PackWriteEffects;
 use medulla_persistence_records::connector_pack_rows::admitted::PackWriteIdentity;
 
-use super::{
-    bind, build_pack, head_of, imported, snapshot, tool, Served, ADMIN, CONNECTOR, TENANT,
+use super::{snapshot, CONNECTOR};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, head_of, imported, tool, Served, ADMIN, TENANT,
 };
 
 fn evidence(store: &AgentLibraryStore, batch_id: &str) -> (MutationBatchRecord, MutationReceipt) {
@@ -154,11 +155,11 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
         None,
     )
     .await;
-    let mut server = super::super::server(CONNECTOR);
+    let mut server = medulla_handler_admin_test_harness::connector_pack_served::server(CONNECTOR);
     server.body =
         format!(r#"{{"contract_version":"1","instructions":"Changed.","name":"{CONNECTOR}"}}"#)
             .into_bytes();
-    let pack = super::super::build_pack_with_server(
+    let pack = medulla_handler_admin_test_harness::connector_pack_served::build_pack_with_server(
         CONNECTOR,
         &server,
         &[
@@ -259,7 +260,12 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     assert_eq!(snapshot(&served).await, before);
 
     // This served replay is a catalog shortcut, distinct from typed admission above.
-    let repeated = super::imported(&served, &pack, Some(head_of(&initial))).await;
+    let repeated = medulla_handler_admin_test_harness::connector_pack_served::imported(
+        &served,
+        &pack,
+        Some(head_of(&initial)),
+    )
+    .await;
     assert_eq!(repeated, imported);
     assert_eq!(evidence(&store, &imported.batch_id).1, receipt);
     assert_eq!(snapshot(&served).await, before);

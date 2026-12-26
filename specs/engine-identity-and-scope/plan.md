@@ -7,7 +7,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 The engine verifies callers against an ordered multi-issuer trust list, mutates identity and RBAC state with the role recompute and the audit entry in one durable transaction, holds the identity mode as a compare-and-set singleton, classifies every capability scope in one generated registry, bounds a run's scope by a stored policy node, segments knowledge per principal with one sharing enum, and serves share, ownership, session-record and approval-key operations through the one identity method. This plan adds no second identity store, no second visibility store and no second policy path.
 
 ```text
-request -> admission (crates/medulla-server-request-context/src/oidc.rs, crates/medulla-server-auth/src/auth.rs)
+request -> admission (crates/medulla-server-request-identity/src/oidc.rs, crates/medulla-server-authentication/src/auth.rs)
         -> Method::Identity / RbacAdmin   crates/medulla-server-router/src/dispatch/router/identity_access.rs
         -> IsolationLayer                 crates/medulla-isolation/src/isolation.rs
         -> durable policy store + audit   crates/medulla-kernel/src/audit.rs
@@ -38,9 +38,9 @@ request -> admission (crates/medulla-server-request-context/src/oidc.rs, crates/
 ## Project Structure
 
 ```text
-crates/medulla-server-request-context/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
+crates/medulla-server-request-identity/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
 crates/medulla-server-api/src/read_audit.rs                  new: read and claim audit sink
-crates/medulla-server-auth/src/auth.rs                       existing: admission, mode epoch, issuer material
+crates/medulla-server-authentication/src/auth.rs                       existing: admission, mode epoch, issuer material
 crates/medulla-isolation/src/isolation/                      existing: identity admin, scope_bound.rs; new: ownership.rs, share.rs
 crates/medulla-identity-types/src/identity/                  existing: ops, store, segment; new: mode.rs, ownership.rs, metadata.rs, delegation.rs
 crates/medulla-identity-relations/src/tenancy.rs                 existing: tenant tree, secured read, scope predicate
@@ -64,7 +64,7 @@ No unknowns that block planning; no research.md. The replicated tenant provision
 
 The rules below bind every row.
 
-1. **One identity store, one visibility store.** `row_visibility` in `crates/medulla-graph-core/src/rls.rs` reads the committed node keys; no second store exists.
+1. **One identity store, one visibility store.** `row_visibility` in `crates/medulla-graph-row-rules/src/rls.rs` reads the committed node keys; no second store exists.
 2. **Authority comes from the verified context.** Principal, tenant and owner are never read from a request field or from query text.
 3. **Fail closed.** A missing policy node is the empty bound; an unscopable query is refused; a refusal changes no state.
 4. **Audit with the write.** Role changes, mode transitions, share changes and ownership applies append an audit entry in the same commit.
@@ -74,13 +74,13 @@ The rules below bind every row.
 
 One line per answer.
 
-- **Owner.** Medulla. Admission in `crates/medulla-server-request-context/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-core/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
+- **Owner.** Medulla. Admission in `crates/medulla-server-request-identity/src/oidc.rs` and `crates/medulla-server-authentication/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-row-rules/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
 - **Cohesion.** Identity and RBAC mutations, the mode singleton and their audit entry commit in one control transaction, so they share one owner; visibility has one store, `row_visibility`.
 - **Dependency direction.** Admission and dispatch point down to `medulla-isolation`, `medulla-graph-core` and `medulla-kernel`; the tenancy model of `crates/medulla-identity-relations/src/tenancy.rs` sits below all of them. No lower crate reads a request field.
 - **Interface depth.** One served identity method (`Method::Identity`, with `RbacAdmin`) carries share, ownership, session-record and approval-key operations. Scopes come from one generated registry of capability declarations. Rows extend `ScopeBound`, `KnowledgeUnit`, `ShareScope` and `visible_units`.
 - **Special cases.** None per caller. Authority comes only from the verified context, and a missing policy node is the empty bound.
 - **State.** The identity mode is a compare-and-set singleton with an epoch, following the mode state machine below; role sets, the audit chain and unit ownership keyed by the (tenant, principal) pair are durable. User lifecycle follows the `UserStatus` machine of `crates/medulla-identity-core-types/src/identity/model.rs`.
-- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-request-context/src/oidc.rs`. Handlers read no environment variable.
+- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-request-identity/src/oidc.rs`. Handlers read no environment variable.
 
 ### Existing system and reuse
 
@@ -92,8 +92,8 @@ The identity store, the isolation layer, the scope registry and the policy store
 
 | Component | Reuse |
 |---|---|
-| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-request-context/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
-| `primary_oidc_validator`, `bind_verified_identity` in `crates/medulla-server-auth/src/auth.rs` | Keep envelope subject/tenant binding after cryptographic verification. |
+| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-request-identity/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
+| `primary_oidc_validator`, `bind_verified_identity` in `crates/medulla-server-authentication/src/auth.rs` | Keep envelope subject/tenant binding after cryptographic verification. |
 | `identity_access.rs`, `IsolationLayer::try_register_agent` | Route typed identity mutations through one ControlRedb transaction. |
 | `rbac_persist.rs` | Store complete role set, mode singleton and epoch under one owner; migration is versioned and restart-safe. |
 | `crates/medulla-kernel/src/audit.rs` | Reuse chain hash/verification pattern. Add identity audit rows to the RBAC control transaction, because graph audit currently covers a different store. |
@@ -200,10 +200,10 @@ Metadata reads use the graph authority and R023 principal scope; metadata cannot
 #### Existing code and production wiring
 
 The reviewed source is c0b952776129fd509b9f87b411a298593c2591ec.
-Existing code: `crates/medulla-server-auth/src/auth.rs:901` binds the verified caller; `crates/medulla-server-auth/src/access.rs:702` checks graph access.
+Existing code: `crates/medulla-server-authentication/src/auth.rs:901` binds the verified caller; `crates/medulla-server-auth/src/access.rs:702` checks graph access.
 `crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs:72` routes structural graph mutations through the existing commit gateway.
 `crates/medulla-handler-graph-operations/src/graph_ops/gateway_graph.rs:151` handles ApplyMutation application.
-`crates/medulla-server-api/src/batch_compile/compile.rs:126` defines compile_methods_with_outbox for the canonical write set.
+`crates/medulla-server-batch-compile/src/batch_compile/compile.rs:126` defines compile_methods_with_outbox for the canonical write set.
 `crates/medulla-server-mutation/src/mutation_batch/commit/` owns durable commit and projection publication.
 `crates/medulla-handler-graph/src/graph_ops/nodes.rs:85` serves GetNodeProperties through the authorized read path.
 `crates/medulla-server-api/src/schema_compose.rs` uses validate_and_compose for existing named schema sources.
@@ -272,7 +272,7 @@ Replaces: `agent_utilities/knowledge_graph/core/tenant_sharing.py` (`share_with_
 
 Meristem acceptance case (in the Meristem repository): `test_org_share_revocation_persists_across_a_real_restart`.
 
-Call path: served `RbacAdmin` -> `crates/medulla-server-router/src/dispatch/router/identity_access.rs` (arm at line 314) -> `apply_rbac_admin` (`lifecycle.rs:621`) -> `share_transition` (`crates/medulla-isolation/src/isolation/share.rs`, new) -> mutation gateway commit -> `row_visibility` (`crates/medulla-graph-core/src/rls.rs:146`) on every read.
+Call path: served `RbacAdmin` -> `crates/medulla-server-router/src/dispatch/router/identity_access.rs` (arm at line 314) -> `apply_rbac_admin` (`lifecycle.rs:621`) -> `share_transition` (`crates/medulla-isolation/src/isolation/share.rs`, new) -> mutation gateway commit -> `row_visibility` (`crates/medulla-graph-row-rules/src/rls.rs:146`) on every read.
 
 Crate: `medulla-isolation` for the transition, `medulla-identity-types` (`acl.rs`) for the wire operations.
 
@@ -359,12 +359,12 @@ none
 
 ## Production caller chain
 
-- Request admission: `crates/medulla-server-request-context/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
+- Request admission: `crates/medulla-server-request-identity/src/oidc.rs` verifier to `crates/medulla-server-authentication/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
 - `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-store/src/store.rs`).
 - `Method::RbacAdmin` to the arm at `identity_access.rs:305`, which gains the share and ownership apply calls.
 - `Method::Uql` and `Method::UnifiedQuery` to `handle_uql` (`crates/medulla-handler-query/src/query/uql_statement.rs`) to `run_unified_off_lock_with` (`crates/medulla-handler-query-sql/src/query/planning.rs`), which gains the tenant predicate and the visible-unit filter.
 - `Method::AgentAssemble` to `handle_agent_assemble` (`crates/medulla-handler-decide-admission/src/decide/assemble.rs:25`) to `assemble_for` (line 46), which gains `enforce_scope`.
-- `Method::ApplyMutation` to `compile_methods` (`crates/medulla-server-api/src/batch_compile/compile.rs:124`), which gains `identity_metadata::admit`.
+- `Method::ApplyMutation` to `compile_methods` (`crates/medulla-server-batch-compile/src/batch_compile/compile.rs:124`), which gains `identity_metadata::admit`.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
 ### Machine wiring
@@ -373,9 +373,9 @@ none
 - `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-store/src/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
 - `RbacElevationMachine`: entry point served elevation methods → `move_to` → `ElevationLedger::move_to` at `crates/medulla-identity-types/src/rbac_elevation/ledger.rs:133`, the one assign site (`:137`) → stored state field. Attach points: `rbac_elevation/ledger.rs:133,137`. Wiring row: MEDULLA-IDENTITY-R722.2. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R722.2.
 - `ApplicationAdmissionMachine`: entry point `AdmissionRunner` methods → `ApplicationAdmission::advance(event)` → `AdmissionStage::apply` in `crates/medulla-identity-types/src/application_admission_machine.rs` → the `stage` field of `crates/medulla-identity-types/src/platform_admission.rs`. Edges A01 to A05. Wiring and proof row: MEDULLA-IDENTITY-R724.1 (`no_writer_sets_stage_outside_apply`).
-- `MEDULLA-IDENTITY-R770`: `CreateGraph` (`crates/medulla-core/src/registry.rs`) → owner check; the memory sweep `enforce_memory_budgets` (`crates/medulla-persistence/src/cost/budget.rs`) → `owning_tenant`; `ResourceStats` (`crates/medulla-persistence/src/cost/resource_stats.rs`); `set_graph_memory` (`crates/medulla-kernel/src/metrics/record.rs`); retention (`crates/medulla-server/src/retention_cleanup.rs`).
+- `MEDULLA-IDENTITY-R770`: `CreateGraph` (`crates/medulla-core/src/registry.rs`) → owner check; the memory sweep `enforce_memory_budgets` (`crates/medulla-persistence-auxiliary-stores/src/cost/budget.rs`) → `owning_tenant`; `ResourceStats` (`crates/medulla-persistence-auxiliary-stores/src/cost/resource_stats.rs`); `set_graph_memory` (`crates/medulla-kernel/src/metrics/record.rs`); retention (`crates/medulla-server-workers/src/retention_cleanup.rs`).
 - `MEDULLA-IDENTITY-R771`: `Method::ShredTenant` (`crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → the dispatch chokepoint → the new tenant key provider (`crates/medulla-kernel/src/tenant_keys.rs`) → `SealHeader` and `EncryptionKeyRef` (`crates/medulla-kernel/src/crypto.rs`); every sealed read → the same provider lookup by the graph's owning tenant (MEDULLA-IDENTITY-R770).
-- `MEDULLA-IDENTITY-R772`: request boundary (`crates/medulla-server-auth/src/auth.rs`) → the new policy check (`crates/medulla-server-auth/src/access/graph_policy.rs`) → dispatch; the sweep `crates/medulla-server/src/retention_cleanup.rs` → graph gateway purge (`crates/medulla-handler-graph-gateway/src/graph_ops/retention_cleanup.rs`); a cold graph → `ObjectStoreBackend` purge of its root (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
+- `MEDULLA-IDENTITY-R772`: request boundary (`crates/medulla-server-authentication/src/auth.rs`) → the new policy check (`crates/medulla-server-auth/src/access/graph_policy.rs`) → dispatch; the sweep `crates/medulla-server-workers/src/retention_cleanup.rs` → graph gateway purge (`crates/medulla-handler-graph-gateway/src/graph_ops/retention_cleanup.rs`); a cold graph → `ObjectStoreBackend` purge of its root (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
 
 ### Withdrawn verification evidence
 

@@ -14,10 +14,10 @@
 - Vocabulary: `crates/medulla-core/ontology/data_platform-v1.ttl:20` imports the virtual-graph module, and `crates/medulla-core/ontology/data_platform-v1.ttl:48` declares `dp:StoreMapping`.
 - Shapes: `crates/medulla-core/ontology/data_platform-v1.shapes.ttl:17` (document field), `:53` (partition lag), `:76` to `:127` (closed secret shapes), `:149` (`dp:StoreMappingShape`).
 - Source kinds: `crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl:20` lists `document` in the `sh:in` list (MEDULLA-DATAPLAT-VOCAB-R001.3).
-- Write-path enforcement: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) checks a write against the composed shapes.
-- Untyped rejection: `crates/medulla-server-api/src/icv_guard.rs:564` gives stable codes to three catalog shapes only, so a data-platform violation carries no code.
+- Write-path enforcement: `crates/medulla-server-batch-compile/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) checks a write against the composed shapes.
+- Untyped rejection: `crates/medulla-server-batch-compile/src/icv_guard.rs:564` gives stable codes to three catalog shapes only, so a data-platform violation carries no code.
 - Mirror: `crates/medulla-plan/src/virtual_graph_mapping.rs:72` (`REFUSED_VALUE_OPERATIONS`) and `:99` (`validate_via_operation`).
-- Attach path: `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`), with codes at `crates/medulla-catalog-types/src/graph_schema.rs:573`.
+- Attach path: `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`), with codes at `crates/medulla-catalog-schema-types/src/graph_schema.rs:573`.
 - Read path: `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`) reads through the operation of `MEDULLA-FEDERATED-QUERY-R073`.
 - Tests: `crates/medulla-core/tests/data_platform_vocab.rs:242` (`load_data_platform`), `:692` (`store_mapping_fixture`), `:841` (`validate_fixture`), `:1411` (`assert_alignment_resolves`).
 - Machines: `crates/medulla-method-contract/src/transition_refused.rs` defines `TRANSITION_REFUSED`, and `crates/medulla-types/src/access_request_machine.rs:18` is the first machine of MEDULLA-DATAPLAT-VOCAB-R009.
@@ -32,7 +32,7 @@
 ## Assumptions
 
 - A-1: The vocabulary loads once per process from compiled-in text. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:489`. Decision: no migration path; a new binary replaces the whole core set.
-- A-2: The data-platform shapes run on the enforcing write path. Status: resolved-by-fact `crates/medulla-server-api/src/icv_guard.rs:273`. Decision: shape rows state the guard rejection as their outcome.
+- A-2: The data-platform shapes run on the enforcing write path. Status: resolved-by-fact `crates/medulla-server-batch-compile/src/icv_guard.rs:273`. Decision: shape rows state the guard rejection as their outcome.
 - A-3: A shape violation of this module has no stable refusal code. Status: decided D-1. Decision: shape rows write `Refuses: none.` and the outcome names the guard rejection.
 - A-4: Fixtures reach production only through the approved-mapping attach path. Status: decided D-2. Decision: fixture rows name the attach refusal codes, and the gap is C-3.
 - A-5: The state-machine files of MEDULLA-DATAPLAT-VOCAB-R009 exist. Status: resolved-by-fact `crates/medulla-types/src/access_request_machine.rs:18`. Decision: their clauses state the built code.

@@ -9,7 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ChangeEnvelope, MaterialClass};
+use super::ChangeEnvelope;
+use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
 // contract; the drafts stay and reach them through the dependency edge.
 use crate::mutation_batch::MutationBatch;

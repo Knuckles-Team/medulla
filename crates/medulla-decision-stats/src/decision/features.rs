@@ -9,13 +9,11 @@
 use medulla_agent_types::agent_component::FactQuality;
 use medulla_agent_types::agent_ontology::satisfies;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, MissingValue,
+};
 use medulla_decision_types::{
     decision::statistical::TypedParam, decision::statistical::TypedValue,
-};
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
 };
 
 use super::quant::{q32, q32_integer};

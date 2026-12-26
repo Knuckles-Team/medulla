@@ -427,7 +427,7 @@ pub async fn handle_recompute_materialization(
         };
         let graph_fname = medulla_kernel::persist::sanitize(graph_name);
         let authoritative_graph_version =
-            match medulla_server_api::batch_compile::read_authoritative_graph_version(
+            match medulla_server_batch_compile::batch_compile::compile::read_authoritative_graph_version(
                 &persistence,
                 &graph_fname,
                 &core,
@@ -463,7 +463,7 @@ pub async fn handle_recompute_materialization(
                 Ok(payload) => payload,
                 Err(error) => return Ok(Response::err(req_id, error)),
             };
-        let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "reasoning-recompute",
             graph_name,
             req_id,

@@ -221,7 +221,7 @@ fn head_readable(
 /// The bytes of the unowned head `blob` with the caller as its owner, when the caller wrote it.
 #[cfg(feature = "security")]
 fn owned_by_its_writer(authority: &GraphReadAuthority, blob: &[u8]) -> Option<Vec<u8>> {
-    use medulla_graph_core::rls;
+    use medulla_graph_row_rules::rls;
     if rls::row_visibility(blob).owner.is_some() {
         return None;
     }

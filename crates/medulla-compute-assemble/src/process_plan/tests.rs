@@ -392,7 +392,7 @@ fn sealed(
     callee: super::plan::CalleeOf<'_>,
     max_call_depth: u32,
 ) -> Result<
-    medulla_decision_program_types::decision::task_plan::TaskPlan,
+    medulla_decision_task_plan_types::decision::task_plan::TaskPlan,
     medulla_decision_statistical_types::decision::process_plan::ProcessPlanRefusal,
 > {
     let drafted = super::plan::plan_from_workflow(
@@ -403,7 +403,7 @@ fn sealed(
         86_400,
         &Default::default(),
     )?;
-    medulla_decision_program_types::decision::task_plan::plan_explicit_tasks(&drafted.proposal)
+    medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks(&drafted.proposal)
         .map_err(|message| super::plan::engine_refusal(&message))
 }
 
@@ -481,9 +481,8 @@ fn invoice() -> (CanonicalWorkflow, Vec<StepBinding>) {
 // spec: MEDULLA-CQ-ORCH-R704.4
 #[test]
 fn workflow_maps_to_canonical_plan() {
-    use {
-        medulla_decision_program_types::decision::task_plan::BranchCondition,
-        medulla_decision_program_types::decision::task_plan::BranchKind,
+    use medulla_decision_task_plan_types::decision::task_plan::control::{
+        BranchCondition, BranchKind,
     };
     let (wf, bindings) = invoice();
     let plan = sealed(&wf, &bindings, &no_callee, 4).unwrap();
@@ -645,9 +644,8 @@ fn plan_refuses_loops_unbound_steps_and_deep_calls() {
 // spec: MEDULLA-CQ-ORCH-R704.4
 #[test]
 fn several_boundaries_on_one_activity_split_normal_and_trigger_arms() {
-    use {
-        medulla_decision_program_types::decision::task_plan::BranchCondition,
-        medulla_decision_program_types::decision::task_plan::BranchKind,
+    use medulla_decision_task_plan_types::decision::task_plan::control::{
+        BranchCondition, BranchKind,
     };
     let mut wf = workflow(vec![
         step("s1", StepKind::Start, None, None),

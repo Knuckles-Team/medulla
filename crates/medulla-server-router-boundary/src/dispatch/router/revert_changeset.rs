@@ -19,7 +19,7 @@ mod served {
     use super::super::read_path_history::RegistryHistory;
     use super::super::submit_changeset::{submit_changeset_with, SubmitChangesetFields};
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_revert::{
         plan_revert, RevertPlan, MAX_REVERT_WINDOW,
     };

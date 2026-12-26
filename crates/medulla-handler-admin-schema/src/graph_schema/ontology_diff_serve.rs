@@ -8,7 +8,7 @@
 //! opens one `ontology.breaking_change` change request under the importer's
 //! tenant. The import still commits.
 
-use medulla_catalog_types::graph_schema::{
+use medulla_catalog_schema_types::graph_schema::{
     ontology_source_key, DiffTarget, GraphSchemaCommitted, GraphSchemaOp,
     GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
 };
@@ -94,7 +94,7 @@ fn committed(
 /// The candidate Turtle may declare only the ontology IRI the diff names
 /// (MEDULLA-TYPED-PACKS-R804.4): a candidate that declares another is not a revision of it.
 fn candidate_iri_matches(turtle: &str, ontology_iri: &str) -> Result<(), String> {
-    let (_, declared) = medulla_rdf::pack::declared_classes_and_ontologies(turtle);
+    let (_, declared) = medulla_rdf_update::pack::declared_classes_and_ontologies(turtle);
     match declared.iter().find(|iri| iri.as_str() != ontology_iri) {
         Some(other) => Err(refuse(
             ServerErrorCode::OntologyDiffIriMismatch,

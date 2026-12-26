@@ -7,15 +7,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use medulla_decision_program_types::decision::task_plan::{
-    plan_tasks_within, proposal_of_plan, PlanLimits, TaskPlanProposal, TaskPlanTask,
-};
 use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
     AgentChoice, AgentPlanKnobs, AgentPlanQuery, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
 };
 use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats::decision::skill_plan::relevance_reaches;
 use medulla_decision_stats_records::decision::bm25::WordIndex;
+use medulla_decision_task_plan_types::decision::task_plan::{
+    limits::PlanLimits, plan_tasks_within, proposal_of_plan, TaskPlanProposal, TaskPlanTask,
+};
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_library::offered::OfferedAgent;
 use medulla_persistence_records::agent_library::AgentLibraryStore;

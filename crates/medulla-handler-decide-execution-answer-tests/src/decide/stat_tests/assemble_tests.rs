@@ -47,7 +47,7 @@ use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 #[cfg(test)]
 use medulla_types::evidence_class::EvidenceClass;
 use {
@@ -138,12 +138,12 @@ pub fn publish_with(
             body_sha256: Some(hex),
             ..
         } => Some(
-            medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit {
+            medulla_connector_pack_records::connector_pack_rows::ConnectorPackHolderCommit {
                 body_sha256: medulla_method_contract::contract::Digest256::parse(hex)
                     .expect("pinned body digest"),
                 component_id: draft.component_id.clone(),
                 entry_revision: 1,
-                row: medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow {
+                row: medulla_connector_pack_records::connector_pack_rows::ConnectorPackBodyHolderRow {
                     engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
                     length: 12,
                 },

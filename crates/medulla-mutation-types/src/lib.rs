@@ -1,7 +1,7 @@
+//! Layer: contract.
 //! medulla-mutation-types: Mutation, batch, change envelope, commit descriptor, outbox, lease record types.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (types).
+//! Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (types).
 //!
 //! The harness metrics, governance change records, transaction coordination and
 //! pg operational surface live in the new crate `medulla-harness-records` (same layer).

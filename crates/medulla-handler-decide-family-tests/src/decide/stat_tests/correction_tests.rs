@@ -675,7 +675,7 @@ async fn a_rule_candidate_promotes_on_its_independent_correction_outcomes() {
 
     let (view, _) = medulla_handler_decide_ladder::decide::stat_support::filtered_view_versioned(
         &h.state,
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
         GRAPH,
     )
     .await

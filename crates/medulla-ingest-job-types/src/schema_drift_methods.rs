@@ -9,9 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_catalog_types::graph_schema::drift::{DriftReport, InferredRecordShape};
-use medulla_catalog_types::graph_schema::repair::RecordContract;
-use medulla_catalog_types::graph_schema::shadow_branch::ShadowCheckSummary;
+use medulla_catalog_schema_types::graph_schema::drift::{DriftReport, InferredRecordShape};
+use medulla_catalog_schema_types::graph_schema::repair::RecordContract;
+use medulla_catalog_schema_types::graph_schema::shadow_branch::ShadowCheckSummary;
 use medulla_method_contract::contract::ResourceId;
 
 /// The node type of a quarantined delivery (MEDULLA-INGEST-WORKER-R003.10.1).
@@ -184,7 +184,7 @@ impl SchemaRepairApproveRequest {
                 "{REPAIR_APPROVAL_MISSING}: an activation names its approval receipt"
             ));
         }
-        medulla_catalog_types::graph_schema::approval::validate_approval_lease_id(
+        medulla_catalog_schema_types::graph_schema::approval::validate_approval_lease_id(
             &self.approval_lease_id,
         )
     }

@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-identity-store: the identity store.
 //!
 //! `IdentityStore`, its one `apply` entry point and every transition, the RBAC
@@ -5,7 +6,6 @@
 //! `medulla-identity-core-types`, which keeps the data model, ops, requests and
 //! views this crate applies.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it depends on `medulla-identity-core-types`.
 //! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]

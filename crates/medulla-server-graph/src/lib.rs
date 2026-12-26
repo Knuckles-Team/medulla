@@ -1,7 +1,7 @@
+//! Layer: server.
 //! medulla-server-graph: Graph pipeline dispatch, SPARQL update dispatch and change envelopes.
 //!
-//! Layer F10 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
+//! Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![recursion_limit = "256"]
 #![forbid(unsafe_code)]
@@ -13,14 +13,6 @@
 // sweep is a no-op when nothing has registered.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod handlers;
-// Semantic ANN index activation (W0.4, CONCEPT:MEDULLA-KG.storage.semantic-index-directory): the ONE
-// reopen-else-build-else-activate body plus the two triggers the boot-time task
-// cannot supply — the post-write hook and the periodic backstop — for a graph
-// created, or crossing `ANN_BUILD_THRESHOLD`, after boot. Gated with the `ann`
-// feature the mechanism requires; its durable tier additionally needs `ann-redb`.
-#[cfg(feature = "ann")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod semantic_activation;
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod dispatch;

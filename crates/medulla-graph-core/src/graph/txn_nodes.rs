@@ -259,7 +259,7 @@ impl<'a> GraphTxn<'a> {
             .node_row_map(node_id)
             .and_then(|row| row.get(field).and_then(serde_json::Value::as_i64));
         if held.is_none() && self.node_properties.contains_key(node_id) {
-            crate::unreadable::note(node_id, "the counter holds no number");
+            medulla_graph_row_rules::unreadable::note(node_id, "the counter holds no number");
         }
         held.unwrap_or(0)
     }

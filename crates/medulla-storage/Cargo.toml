@@ -3,9 +3,9 @@ name = "medulla-storage"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Sole physical-state authority: durable opens, owner-table registry, scoped capabilities, snapshots, backup/restore/adoption, recovery validation"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_storage"

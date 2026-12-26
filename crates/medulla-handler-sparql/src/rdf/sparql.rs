@@ -737,7 +737,7 @@ fn graph_body_of(
 ) -> Result<Option<String>, String> {
     match (outcome, media_type) {
         (medulla_rdf::sparql::QueryOutcome::Graph(triples), Some(media_type)) => {
-            medulla_rdf::graph_media::serialize_graph(media_type, triples).map(Some)
+            medulla_rdf_update::graph_media::serialize_graph(media_type, triples).map(Some)
         }
         _ => Ok(None),
     }

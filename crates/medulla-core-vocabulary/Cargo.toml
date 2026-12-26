@@ -2,8 +2,7 @@
 name = "medulla-core-vocabulary"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the ecosystem, glossary, approval and spec-folder vocabulary of medulla-core, split out"
+description = "The ecosystem, glossary, approval and spec-folder vocabulary of medulla-core"
 license = "MIT"
 publish = false
 

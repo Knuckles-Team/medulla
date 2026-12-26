@@ -9,7 +9,9 @@ use medulla_catalog_types::connector_pack::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
-use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, import, ok, tool, Content, Served, ADMIN,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
@@ -219,8 +221,8 @@ async fn an_orphan_class_refuses_the_import_by_name() {
 // spec: MEDULLA-FEDERATED-QUERY-R722.1
 #[tokio::test]
 async fn source_claims_persist_held_and_old_or_other_tenant_members_stay_unbound() {
-    use super::{head_of, imported, TENANT};
     use medulla_catalog_types::connector_pack::PackSourceApproval;
+    use medulla_handler_admin_test_harness::connector_pack_served::{head_of, imported, TENANT};
     use medulla_method_contract::contract::ResourceId;
     let connector = "held-source";
     let served = Served::new();
@@ -255,7 +257,7 @@ async fn source_claims_persist_held_and_old_or_other_tenant_members_stay_unbound
         .as_object_mut()
         .unwrap()
         .remove("source_registrations");
-    let legacy: medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow =
+    let legacy: medulla_connector_pack_records::connector_pack_rows::ConnectorPackMemberRow =
         serde_json::from_value(legacy).unwrap();
     assert!(legacy.source_registrations.is_empty());
     let unchanged = ok(
@@ -264,7 +266,7 @@ async fn source_claims_persist_held_and_old_or_other_tenant_members_stay_unbound
     );
     assert!(matches!(unchanged, PackImportResult::Unchanged { .. }));
     assert_eq!(store.connector_pack_members(TENANT, &key).unwrap(), rows);
-    let super::Served { dir, state } = served;
+    let medulla_handler_admin_test_harness::connector_pack_served::Served { dir, state } = served;
     drop(store);
     drop(state);
     let reopened = medulla_persistence_records::agent_library::AgentLibraryStore::open(

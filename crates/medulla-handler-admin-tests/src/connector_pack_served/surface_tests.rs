@@ -11,10 +11,10 @@ use medulla_catalog_types::connector_pack::{
 use medulla_method_contract::contract::ResourceId;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
-use super::{
+use medulla_handler_admin::connector_pack_projection::worker::sweep;
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, head_of, import, imported, ok, tool, Content, Served, ADMIN, TENANT,
 };
-use medulla_handler_admin::connector_pack_projection::worker::sweep;
 
 const CP: &str = "https://knuckles-team.github.io/ontology/connector-pack#";
 
@@ -227,7 +227,8 @@ async fn plain_warnings(served: &Served, connector: &str) -> Vec<(String, String
     let response = served
         .pack("plain-status", ConnectorPackOp::Status { request })
         .await;
-    let status: serde_json::Value = super::ok("plain status", response);
+    let status: serde_json::Value =
+        medulla_handler_admin_test_harness::connector_pack_served::ok("plain status", response);
     let warnings = status["warnings"].as_array().expect("warnings");
     let text = |value: &serde_json::Value| value.as_str().unwrap().to_string();
     warnings

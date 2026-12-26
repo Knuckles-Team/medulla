@@ -1154,22 +1154,18 @@ async fn enrich_wide(
 async fn committed_executed_retrieval_record(state: &test_support::SharedState) -> String {
     use medulla_agent_types::agent_component::AgentComponentKind;
     use medulla_agent_types::agent_component::DecisionPolicyRef;
-    use medulla_decision_program_types::decision::statistical::body::encode_body;
     use medulla_decision_run_types::decision::statistical::log::{
         DecisionLogCommitted, DecisionLogEntry, DecisionLogOp,
     };
     use medulla_decision_statistical_types::decision::UnitRationalWire;
+    use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
+    use medulla_decision_task_plan_types::decision::statistical::features::{
+        FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+    };
     use medulla_handler_decide::decide::stat_test_support::Harness;
     use medulla_method_contract::contract::BoundedVec;
     use medulla_persistence_records::agent_component::test_component_draft;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use {
-        medulla_decision_program_types::decision::statistical::features::FeatureKind,
-        medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-        medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-        medulla_decision_program_types::decision::statistical::features::MissingValue,
-        medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
-    };
     use {
         medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
         medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

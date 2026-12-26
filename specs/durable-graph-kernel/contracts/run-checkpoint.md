@@ -16,7 +16,7 @@ The caller sends `PublishRunCheckpoint` with `CheckpointContent`: the run id, th
 
 ## Authoritative types
 
-`CheckpointMemoryRef`, `CheckpointContent` and `PublishRunCheckpointRequest` in `crates/medulla-work-types/src/run_checkpoint.rs`. The publish code is `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs`.
+`CheckpointMemoryRef`, `CheckpointContent` and `PublishRunCheckpointRequest` in `crates/medulla-work-types/src/run_checkpoint.rs`. The publish code is `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs`.
 
 ## Test vectors
 

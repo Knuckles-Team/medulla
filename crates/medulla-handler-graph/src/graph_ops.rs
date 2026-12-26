@@ -20,11 +20,6 @@ mod memory_surface_tests;
 #[cfg(test)]
 mod participant_memory_tests;
 // MEDULLA-DECISION-ENGINE-R617.9 — served participant writes.
-pub mod participant_card;
-mod participant_read;
-// MEDULLA-BRANCH-MERGE-R001 — served branch registry.
-#[cfg(feature = "redb")]
-pub mod branch;
 mod broker;
 mod context_facts;
 #[cfg(test)]
@@ -40,6 +35,8 @@ mod finance_regime_gate;
 mod graph_change_feed;
 mod hierarchy;
 mod memory;
+pub mod participant_card;
+mod participant_read;
 // MEDULLA-CONTRACT-R067.15: the module embeds through `medulla_server_ops`'s
 // embedder, which exists only with `query`; the module and its one caller
 // (server-graph's SourceIngest route) are gated the same way.

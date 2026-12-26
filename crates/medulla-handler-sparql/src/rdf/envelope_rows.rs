@@ -25,12 +25,17 @@ use medulla_rdf::mapping::{subject_id, term_node_id};
 use medulla_rdf::oxrdf::Triple;
 use medulla_resource::side_by_side::side_by_side;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::batch_compile::{
-    batch_actor, lowered_from, replace_with_committed, replace_with_rows, submitted_payload_digest,
-    SourceDirtyBasis,
-};
-use medulla_server_api::icv_guard::EntailmentFreshness;
 use medulla_server_api::state::ServerState;
+use medulla_server_batch_compile::batch_compile::{
+    compile::{
+        graph_source_dirty::SourceDirtyBasis,
+        relower::{
+            lowered_from, replace_with_committed, replace_with_rows, submitted_payload_digest,
+        },
+    },
+    digest::batch_actor,
+};
+use medulla_server_batch_compile::icv_guard::EntailmentFreshness;
 use medulla_server_request_context::caller_rows::{AccessKeys, CallerRows};
 use medulla_server_request_context::carrier::GraphReadAuthority;
 use medulla_server_request_context::mutation_batch::node_stamp::{
@@ -300,9 +305,12 @@ async fn unlowered(
     index: usize,
     envelope: &ChangeEnvelope,
 ) -> Result<Unlowered, String> {
-    let entailments =
-        medulla_server_api::icv_guard::resolve_entailments(write.state, write.core, write.graph)
-            .await?;
+    let entailments = medulla_server_batch_compile::icv_guard::resolve_entailments(
+        write.state,
+        write.core,
+        write.graph,
+    )
+    .await?;
     let agent = write
         .read_authority
         .and_then(GraphReadAuthority::actor)
@@ -796,13 +804,13 @@ impl RdfRowStage {
                 // An RDF graph is a set: a triple the graph holds is not written again, and a
                 // second value of a predicate joins the first.
                 RdfOperation::Add(triples) => {
-                    medulla_rdf::update::insert_triples(rows.core(), &triples)?;
+                    medulla_rdf_update::update::triples::insert_triples(rows.core(), &triples)?;
                 }
                 RdfOperation::Remove(triples) => {
-                    medulla_rdf::update::remove_triples(rows.core(), &triples);
+                    medulla_rdf_update::update::triples::remove_triples(rows.core(), &triples);
                 }
                 RdfOperation::Replaced(triples) => {
-                    medulla_rdf::update::remove_replaced(rows.core(), &triples);
+                    medulla_rdf_update::update::triples::remove_replaced(rows.core(), &triples);
                 }
             }
         }
@@ -927,7 +935,7 @@ fn check(
     let removed: Vec<Triple> = removed.into_values().collect();
     let mut held = vec![write.core.as_ref()];
     held.extend(before.map(|before| before.staged.rows.as_ref()));
-    medulla_server_api::icv_guard::check_seen_rows_logged(
+    medulla_server_batch_compile::icv_guard::check_seen_rows_logged(
         visible,
         &held,
         write.graph,
@@ -960,7 +968,8 @@ fn parse(
                 return Ok(vec![RdfOperation::Add(triples)]);
             }
             // The values held by the graph, and the ones this envelope added before.
-            let mut replaced = medulla_rdf::update::replaced_triples(visible, &triples)?;
+            let mut replaced =
+                medulla_rdf_update::update::triples::replaced_triples(visible, &triples)?;
             let added = earlier.iter().filter_map(|operation| match operation {
                 RdfOperation::Add(added) => Some(added),
                 _ => None,

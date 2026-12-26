@@ -124,7 +124,7 @@ pub(super) fn validate_options(options: &[DeclaredOption]) -> Result<(), String>
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub(super) async fn team_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     filtered_view(state, verified, text_param(request, PARAM_GRAPH)?).await

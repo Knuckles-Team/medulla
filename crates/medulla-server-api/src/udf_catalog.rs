@@ -155,7 +155,7 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R018
     #[test]
     fn udf_ids_are_tenant_scoped_for_run_and_shadowing() {
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
         let carrier_in = |tenant: &str| {
             CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(
                 "agent-a", tenant,

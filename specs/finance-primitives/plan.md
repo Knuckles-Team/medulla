@@ -67,7 +67,7 @@ No unknowns; no research.md.
 
 Design answers:
 
-- **Owner.** Medulla. Typed finance facts and deterministic calculations live in `crates/medulla-handler-compute` (`src/finance.rs`, `src/finance/routes.rs`); the evaluation registry in `crates/medulla-numeric`; served methods in `crates/medulla-server-router` and `crates/medulla-server-graph`; the `finance-v1` ontology in `crates/medulla-core`.
+- **Owner.** Medulla. Typed finance facts and deterministic calculations live in `crates/medulla-handler-compute` (`src/finance.rs`, `crates/medulla-handler-compute/src/finance/routes.rs`); the evaluation registry in `crates/medulla-numeric`; served methods in `crates/medulla-server-router` and `crates/medulla-server-graph`; the `finance-v1` ontology in `crates/medulla-core`.
 - **Cohesion.** One `finance-v1` vocabulary and one calculation pass, so every displayed number resolves to its source and as-of time through the same sealed-record guard and graph authorization.
 - **Dependency direction.** The handler crates point down to `medulla-numeric`, `medulla-protocol-types` and `medulla-core`; bars stay in the time-series store and are never copied into graph nodes.
 - **Interface depth.** Extend the existing `FinanceMarket` operations (resolve revisions, compute indicators, seal backtests and snapshots) rather than adding methods; each new primitive is one case in the existing operations.

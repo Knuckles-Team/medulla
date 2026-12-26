@@ -1167,7 +1167,7 @@ mod dashboard_purge_tick_tests {
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
-    use medulla_server_auth::auth::{
+    use medulla_server_authentication::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
 
@@ -1364,7 +1364,7 @@ mod schedule_lifecycle_tick_tests {
     use medulla_protocol_contracts::result_contract::coordination::ScheduleTickList;
     use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
-    use medulla_server_auth::auth::{
+    use medulla_server_authentication::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
     use medulla_types::clock::ManualClock;

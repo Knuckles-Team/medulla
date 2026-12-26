@@ -947,7 +947,9 @@ pub fn committed_sql_replay_receipt(
     // The identity already carries the actor, so an equal digest proves the same
     // caller. This is the POSITIVE check RF-RULING-004's application note also
     // requires: a refusal must NAME the owner rather than be anonymous.
-    let caller = medulla_server_api::batch_compile::principal_fingerprint(authority.actor_scope())?;
+    let caller = medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+        authority.actor_scope(),
+    )?;
     if record.committing_actor()? != caller {
         return Err(SQL_REPLAY_OWNER_CONFLICT.to_string());
     }
@@ -1040,8 +1042,8 @@ fn commit_table_txn_under_source(
     // the commit, which is the property it needs.
     let created_at_ms = medulla_server_api::txn::now_ms();
     let expected_version = store.mutation_version(tenant, graph)?;
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: *request_id,
@@ -1701,14 +1703,15 @@ impl WireSession {
             let state = self.state.read().await;
             (state.auth_secret.clone(), state.context.clone())
         };
-        let context = medulla_server_auth::auth::verify_request(&server, &secret, request)
-            .map_err(|message| {
-                medulla_kernel::metrics::process().auth_failure();
-                WireError {
-                    code: "28000".to_string(),
-                    message,
-                }
-            })?;
+        let context =
+            medulla_server_authentication::auth::verify_request(&server, &secret, request)
+                .map_err(|message| {
+                    medulla_kernel::metrics::process().auth_failure();
+                    WireError {
+                        code: "28000".to_string(),
+                        message,
+                    }
+                })?;
         let verified_authority = CarrierAuthority::from_verified(&context).map_err(|message| {
             medulla_kernel::metrics::process().access_denied();
             WireError {
@@ -1753,7 +1756,7 @@ impl WireSession {
             let state = self.state.read().await;
             (state.auth_secret.clone(), state.context.clone())
         };
-        let context = medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+        let context = medulla_server_request_identity::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
             &server, &secret, protocol, actor, scopes,
         )
         .map_err(|message| WireError {
@@ -1894,7 +1897,7 @@ impl WireSession {
         self.carrier_authority()?;
         let server = self.state.read().await.context.clone();
         let fixed =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
                 &server, service, scopes,
             )
             .map_err(|message| WireError {
@@ -1902,7 +1905,7 @@ impl WireSession {
                 message,
             })?;
         let context =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixed.claims().clone(),
                 format!("{service}:{}", uuid::Uuid::new_v4()),
                 Some(medulla_method_contract::contract::Nonce::minted()),
@@ -1935,7 +1938,7 @@ impl WireSession {
     async fn login_context(
         &self,
     ) -> WireResult<(
-        medulla_server_request_context::authority_context::VerifiedRequestContext,
+        medulla_server_request_identity::authority_context::VerifiedRequestContext,
         String,
     )> {
         let bound = self.carrier_authority()?;
@@ -1954,7 +1957,7 @@ impl WireSession {
             (state.auth_secret.clone(), state.context.clone())
         };
         let context =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
                 &server, &secret, &protocol, &actor, &scopes,
             )
             .map_err(|message| WireError {
@@ -4529,11 +4532,12 @@ impl WireSession {
             return Ok(());
         };
         if self.attempt_nonce.lock().is_some() {
-            let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-                "crossmodal",
-                &txn.graph,
-                coordinator_id,
-            );
+            let batch_id =
+                medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                    "crossmodal",
+                    &txn.graph,
+                    coordinator_id,
+                );
             let persistence = self.state.read().await.persistence.clone();
             if let Some(persistence) = persistence {
                 let graph = medulla_kernel::persist::sanitize(&txn.graph);
@@ -5168,11 +5172,12 @@ impl WireSession {
         } else {
             operation_id.simple().to_string()
         };
-        let coordinator_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "wire-graph-owner",
-            authority.owner_scope(),
-            &coordinator_seed,
-        );
+        let coordinator_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "wire-graph-owner",
+                authority.owner_scope(),
+                &coordinator_seed,
+            );
         if by_statement {
             self.refuse_taken_ids(&core, &mut txn, &coordinator_id)
                 .await?;
@@ -5336,7 +5341,7 @@ impl WireSession {
         } else {
             operation_id.simple().to_string()
         };
-        let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "wire-sql-owner",
             authority.owner_scope(),
             &batch_seed,
@@ -5843,11 +5848,12 @@ impl WireSession {
         mut ts: medulla_server_api::txn::GraphTxnState,
     ) -> WireResult<()> {
         let authority = self.carrier_authority()?;
-        let coordinator_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "wire-crossmodal-owner",
-            authority.owner_scope(),
-            &uuid::Uuid::new_v4().simple().to_string(),
-        );
+        let coordinator_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "wire-crossmodal-owner",
+                authority.owner_scope(),
+                &uuid::Uuid::new_v4().simple().to_string(),
+            );
         let core = self.graph_core(&ts.graph).await?;
         self.refuse_taken_ids(&core, &mut ts, &coordinator_id)
             .await?;

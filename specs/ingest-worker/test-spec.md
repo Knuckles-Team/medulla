@@ -25,7 +25,7 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R001.4.1` | `crates/medulla-storage-tests/src/lineage_tests.rs::jobs_before_task_queue_is_a_frozen_predecessor`; `crates/medulla-jobs/src/store/task_queue.rs::tests::task_queue_load_counts_queued_running_and_oldest`; `crates/medulla-handler-jobs-workers/src/task_queue.rs::tests::ingest_task_keeps_its_digest_id_and_reserved_queue_refuses` | L2 | planned |
 | `MEDULLA-INGEST-WORKER-R001.9` | `tests/ingest/test_ingest_queue_served.py::test_failed_job_retries_then_dead_letters`; `crates/medulla-ingest-job-types/src/ingest_job.rs::tests::ack_decision_redelivers_then_dead_letters`; `crates/medulla-jobs/src/store/task_queue.rs::tests::dead_letter_ack_fails_task_and_parks_item_in_one_commit`; `crates/medulla-storage-tests/src/lineage_tests.rs::jobs_before_task_dead_letter_is_a_frozen_predecessor` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R001.10` | `tests/ingest/test_ingest_queue_served.py::test_hydration_kinds_use_hydration_queue` | L4 | planned |
-| `MEDULLA-INGEST-WORKER-R001.11` | `tests/ingest/test_ingest_queue_served.py::test_full_queue_refuses_and_depth_is_unchanged`; `crates/medulla-handler-ingest-repository/src/ingest_queue.rs::tests::depth_report_orders_queues_and_saturates_age` | L4 | planned |
+| `MEDULLA-INGEST-WORKER-R001.11` | `tests/ingest/test_ingest_queue_served.py::test_full_queue_refuses_and_depth_is_unchanged`; `crates/medulla-handler-ingest-intake/src/ingest_queue.rs::tests::depth_report_orders_queues_and_saturates_age` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R001.12` | `tests/ingest/test_ingest_queue_served.py::test_lapsed_lease_redelivers_then_exhausts`; `crates/medulla-ingest-job-types/src/ingest_job.rs::tests::claim_exhaustion_is_after_max_attempts` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R001.13` | `crates/medulla-kernel/src/metrics/tests.rs::ingest_metrics_after_success_retry_dead_letter` | L3 | exists |
 | `MEDULLA-INGEST-WORKER-R001.14` | `tests/ingest/test_ingest_worker_contract_served.py::test_runner_call_sequence` | L4 | planned |
@@ -69,8 +69,8 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R604.5` | `crates/medulla-kernel/src/metrics/tests.rs::lane_gauges_after_success_and_refusal` | L3 | exists |
 | `MEDULLA-INGEST-WORKER-R604.6` | `benches/ingest_claim_admit.rs` | L5 | exists |
 | `MEDULLA-INGEST-WORKER-R605.1` | `crates/medulla-ingestion-types/src/ingest_drain.rs::tests::types_round_trip_and_reject_bad_ids` | L1 | planned |
-| `MEDULLA-INGEST-WORKER-R605.2` | `crates/medulla-handler-ingest-repository/src/ingest_drain.rs::tests::ack_with_cursor_enqueues_next_page` | L3 | planned |
-| `MEDULLA-INGEST-WORKER-R605.2` | `crates/medulla-handler-ingest-repository/src/ingest_drain.rs::tests::a_crash_between_ack_steps_never_stalls_the_drain` | L3 | planned |
+| `MEDULLA-INGEST-WORKER-R605.2` | `crates/medulla-handler-ingest-intake/src/ingest_drain.rs::tests::ack_with_cursor_enqueues_next_page` | L3 | planned |
+| `MEDULLA-INGEST-WORKER-R605.2` | `crates/medulla-handler-ingest-intake/src/ingest_drain.rs::tests::a_crash_between_ack_steps_never_stalls_the_drain` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R605.3` | `tests/ingest/test_source_drain_served.py::test_ingest_lands_in_the_routed_graph` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R605.4` | `tests/ingest/test_source_drain_served.py::test_redelivered_page_is_dropped` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R605.5` | `tests/ingest/test_source_drain_served.py::test_drain_chains_pages_and_reports` | L4 | planned |

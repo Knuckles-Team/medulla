@@ -1,3 +1,4 @@
+//! Layer: graph-core.
 //! medulla-graph-neighborhood: the bounded neighborhood walk behind
 //! `Method::GetNeighborhood` (MEDULLA-DURABLE-KERNEL-R876.2) — one pure walk,
 //! `NeighborhoodSource` adjacency, order, limits, hidden counts and the

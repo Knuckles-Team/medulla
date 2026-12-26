@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the crate graph against the split standard and the stability layers.
 
-Three checks, each a function returning one finding per violation (empty means
+Four checks, each a function returning one finding per violation (empty means
 pass):
 
 * ``no_contract_modules`` (R056.1): no server or persistence crate holds a
@@ -13,6 +13,9 @@ pass):
 * ``layer_findings`` (MEDULLA-SDLC-R021): every workspace crate sits in exactly
   one ``cargo_layers`` entry of the coupling policy in ``pyproject.toml`` and
   depends only on crates of its own or an earlier layer.
+* ``test_layer_findings`` (MEDULLA-CONTRACT-R085.5): every test crate sits in the
+  ``tests`` layer, and that layer holds test crates only. A dev-dependency on a crate
+  of a later layer is not checked here.
 
 The crate set comes from ``cargo metadata`` when cargo is on the path, else
 from the workspace members in the root ``Cargo.toml``.
@@ -44,6 +47,8 @@ MOD_DECL = re.compile(
 SPLIT_CRATE = re.compile(r"^medulla-(?:handler-[a-z0-9-]+|wire(?:-[a-z0-9-]+)?)$")
 LAYERS_FILE = Path("pyproject.toml")
 LAYERED_TABLES = ("dependencies", "build-dependencies")
+TESTS_LAYER = "tests"
+TEST_CRATE = re.compile(r"-(?:tests|test-harness|test-ambient-auth)$")
 
 
 def workspace_crates(root: Path) -> dict[str, Path]:
@@ -194,6 +199,20 @@ def layer_findings(root: Path = ROOT) -> list[str]:
     return findings
 
 
+def test_layer_findings(root: Path = ROOT) -> list[str]:
+    """R085.5: the tests have a layer of their own, the last a shipped crate can see."""
+    # spec: MEDULLA-CONTRACT-R085.5
+    policy = tomllib.loads((root / LAYERS_FILE).read_text(encoding="utf-8"))
+    findings: list[str] = []
+    for layer in policy["tool"]["pipelines_hooks"]["coupling"]["cargo_layers"]:
+        for crate in layer["units"]:
+            if bool(TEST_CRATE.search(crate)) != (layer["name"] == TESTS_LAYER):
+                findings.append(
+                    f"CRATE_TEST_LAYER: {crate} sits in the layer {layer['name']}"
+                )
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -202,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         no_contract_modules(args.root)
         + features_map_one_to_one(args.root)
         + layer_findings(args.root)
+        + test_layer_findings(args.root)
     )
     for finding in findings:
         print(f"FAIL {finding}")

@@ -11,7 +11,10 @@ use medulla_types::tenant_identity::same_tenant;
 
 use super::agent_library_projection::{member_role, register, MEMBER};
 use super::catalog::{describe, served, statement, tools, work, GRAPH};
-use super::{bind, build_pack, imported, Response, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, imported, Served, ADMIN, TENANT,
+};
+use medulla_protocol_contracts::support_04::Response;
 
 const CONNECTOR: &str = "files";
 const TOOL: &str = "list";

@@ -20,6 +20,13 @@ use {
 use medulla_decision_program_types::decision::program_store::preplan::PrePlanError;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_task_plan_types::decision::task_plan::horizon::{
+    HORIZON_CHECKPOINT_MISSING, HORIZON_PLAN_STALE,
+};
+use medulla_decision_task_plan_types::decision::task_plan::{
+    compute_plan_digest,
+    horizon::{attach_horizons, check_horizon_checkpoint, checkpoint_key, HorizonKnobs},
+};
 use medulla_persistence_records::decision_jobs::record_key as decision_record_key;
 use {
     medulla_decision_program_types::decision::program_store::compile_program,
@@ -56,17 +63,6 @@ use {
     medulla_decision_statistical_types::decision::program_store::replay::StoredReplay,
 };
 use {
-    medulla_decision_program_types::decision::task_plan::attach_horizons,
-    medulla_decision_program_types::decision::task_plan::check_horizon_checkpoint,
-    medulla_decision_program_types::decision::task_plan::checkpoint_key,
-    medulla_decision_program_types::decision::task_plan::compute_plan_digest,
-    medulla_decision_program_types::decision::task_plan::HorizonKnobs,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::horizon::HORIZON_CHECKPOINT_MISSING,
-    medulla_decision_program_types::decision::task_plan::horizon::HORIZON_PLAN_STALE,
-};
-use {
     medulla_decision_program_types::decision::trajectory_ladder::PairedVerdict,
     medulla_decision_program_types::decision::trajectory_ladder::TrajectoryLadderRequest,
     medulla_decision_program_types::decision::trajectory_ladder::TRAJECTORY_DECISION_UNKNOWN,
@@ -85,7 +81,7 @@ use super::stat_support::{graph_at_level, refusal, resolve_policy};
 use super::stat_vectors::GraphVectors;
 use super::SharedState;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The vectors one committed program carries into the graph (MEDULLA-DECISION-ENGINE-R135.16.3):
 /// internal to the commit, never on the wire.

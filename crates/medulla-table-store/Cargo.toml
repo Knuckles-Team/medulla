@@ -2,8 +2,7 @@
 name = "medulla-table-store"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Physical table store under the table model"
+description = "Physical table store under the table model"
 license = "MIT"
 publish = false
 

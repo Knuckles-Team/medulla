@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use duckdb::types::Value as DuckValue;
 use duckdb::{AccessMode, Config, Connection};
-use medulla_catalog_source_types::allowed_files::AllowedFile;
+use medulla_attached_source_types::allowed_files::AllowedFile;
 use medulla_federation_foreign_sources::federation_opt::{
     ColumnPredicate, Comparison, ForeignRow, ForeignRows,
 };
@@ -264,7 +264,7 @@ pub fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_source_types::allowed_files;
+    use medulla_attached_source_types::allowed_files;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R020.2.2
     #[test]

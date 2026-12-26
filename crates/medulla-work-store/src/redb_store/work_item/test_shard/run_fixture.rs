@@ -1,7 +1,7 @@
 //! Shared owner-bound run admission and live-claim fixtures for private views.
 
 use super::*;
-use crate::redb_store::graph_row_tables::GraphRowTables;
+use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
 use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 
 type Row = serde_json::Map<String, serde_json::Value>;
@@ -30,11 +30,14 @@ pub fn with_rows<R>(
 /// Seed the canonical owner-bound live lease, including its private native
 /// claim record. Each view supplies only the additional row fields it needs.
 pub fn seed_claim(shard: &Shard, customize: impl FnOnce(&mut Row)) {
-    let id = run_owner::work_item_id(GRAPH, "tenant", "run").unwrap();
+    let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        GRAPH, "tenant", "run",
+    )
+    .unwrap();
     with_rows(shard, "seed", 1000, |rows| {
         let mut row = serde_json::json!({"node_type":"WorkItem", "tenant":"tenant", "status":"running", "lease_owner":"worker", "lease_epoch":1, "fencing_token":2, "lease_expires_at":10.0, "run_owner_binding":{"graph":GRAPH,"tenant":"tenant","run_id":"run","work_item_id":id,"principal":"owner"}}).as_object().unwrap().clone();
         customize(&mut row);
-        work_item_capability::record_native_claim_in_wtx(
+        medulla_work_item_records::redb_store::work_item_capability::record_native_claim_in_wtx(
             &mut rows.native_work_items, GRAPH, &id, &row, 1000, DurableCrypto::none(),
         )?;
         write_work_item_props(

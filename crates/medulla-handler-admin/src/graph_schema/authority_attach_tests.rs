@@ -1,7 +1,7 @@
 //! A generic attach of an authority document is validated against the core
 //! virtual-graph shapes before anything is attached (MEDULLA-SRC-AUTH-R002.5).
 
-use medulla_catalog_types::graph_schema::GraphSchemaOp;
+use medulla_catalog_schema_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
 
 /// One SQL connection, its contract, an approved mapping and an authority row ending in

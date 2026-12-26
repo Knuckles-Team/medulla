@@ -24,8 +24,8 @@ use medulla_protocol_contracts::result_contract::coordination::{
 };
 use medulla_protocol_contracts::result_contract::MethodResult;
 use medulla_protocol_types::protocol::Request;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::{CarrierAuthority, GraphReadAuthority};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Map, Value};
 
 use super::submit::resolve_submit_graph_core;

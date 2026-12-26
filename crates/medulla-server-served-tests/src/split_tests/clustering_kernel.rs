@@ -76,7 +76,7 @@ mod activation {
     use super::*;
     use medulla_decision_statistical_types::decision::DecisionPolicy;
     use medulla_numeric::cluster::{Progress, ProgressSink};
-    use medulla_server_graph::semantic_activation::{
+    use medulla_server_graph_upkeep::semantic_activation::{
         activate_one, cluster_config, graph_build_running, sweep_resident_graphs_with,
     };
     use std::sync::atomic::{AtomicBool, Ordering};

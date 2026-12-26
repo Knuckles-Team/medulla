@@ -228,7 +228,7 @@ fn idempotency_retention_ms() -> u64 {
 /// verified principal, the key and the generation, so two principals (or tenants) that
 /// use the same key never share a record.
 fn keyed_parent_id(tenant: &str, principal: &str, key: &str, generation: u32) -> String {
-    medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
+    medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
         "sparql-http-key-parent",
         tenant,
         &format!("generation:{generation}"),
@@ -500,7 +500,7 @@ async fn sync_projection_to_authority(
         return Ok(());
     };
     for (graph, core) in cores {
-        medulla_server_api::batch_compile::read_authoritative_graph_version(
+        medulla_server_batch_compile::batch_compile::compile::read_authoritative_graph_version(
             &persistence,
             &medulla_kernel::persist::sanitize(&graph),
             &core,
@@ -1411,7 +1411,7 @@ pub async fn coordinated_sparql_http_update(
                 Err(error) => return Response::err(req_id, error),
             }
         }
-        None => medulla_server_api::batch_compile::opaque_request_key(
+        None => medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "sparql-http-parent",
             default_graph,
             req_id,
@@ -1419,11 +1419,12 @@ pub async fn coordinated_sparql_http_update(
         ),
     };
     let request_sha256 = sparql_request_sha256(&query);
-    let compensation_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-        "sparql-http-compensation",
-        default_graph,
-        &parent_id,
-    );
+    let compensation_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+            "sparql-http-compensation",
+            default_graph,
+            &parent_id,
+        );
     let coord = SparqlUpdateCoordination {
         state,
         req_id,
@@ -1791,8 +1792,8 @@ mod coordinator_restart_tests {
         digest: &str,
         event_type: &str,
     ) -> medulla_protocol_types::mutation_batch::MutationBatch {
-        medulla_server_api::batch_compile::compile_opaque_digest(
-            medulla_server_api::batch_compile::CompileBatch {
+        medulla_server_batch_compile::batch_compile::compile::compile_opaque_digest(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: id,
                 request_id: 41,

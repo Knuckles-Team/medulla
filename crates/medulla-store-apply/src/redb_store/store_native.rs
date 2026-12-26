@@ -446,7 +446,7 @@ fn apply_native_publication(
             .envelope
             .operation()
             .map(|op| op.authority.actor.as_str());
-        let result = medulla_work_store::redb_store::work_item::checkpoint::publish(
+        let result = medulla_work_item_records::redb_store::work_item::checkpoint::publish(
             graph_fname,
             request,
             actor,
@@ -468,7 +468,7 @@ fn apply_native_publication(
             .envelope
             .operation()
             .map(|op| op.authority.actor.as_str());
-        let result = medulla_work_store::redb_store::work_item::current_plan::publish(
+        let result = medulla_work_item_records::redb_store::work_item::current_plan::publish(
             graph_fname,
             request,
             actor,

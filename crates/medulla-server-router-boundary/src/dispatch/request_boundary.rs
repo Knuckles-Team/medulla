@@ -278,7 +278,7 @@ async fn stamp_work_item_actor(
     req: &mut Request,
     verified_context: &VerifiedRequestContext,
 ) -> Result<(), Box<Response>> {
-    use medulla_server_request_context::work_item_submitter as actor;
+    use medulla_server_request_identity::work_item_submitter as actor;
     actor::refuse_client_actor(&req.method)
         .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
     let any_item = match actor::wanted_right(&req.method) {

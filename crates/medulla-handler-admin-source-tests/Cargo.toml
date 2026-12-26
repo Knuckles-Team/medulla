@@ -1,0 +1,61 @@
+[package]
+name = "medulla-handler-admin-source-tests"
+version = "0.1.0"
+edition = "2021"
+description = "The served tests of the sources a connector pack declares: approval, sync and the source of a pack"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_handler_admin_source_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-handler-admin-test-harness = { path = "../medulla-handler-admin-test-harness" }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+rmp-serde = "1.3"
+serde_json = "1.0"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-isolation = { path = "../medulla-isolation" }
+medulla-source-types = { path = "../medulla-source-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-server-ops = { path = "../medulla-server-ops" }
+medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["sparql"] }
+
+[dev-dependencies]
+medulla-handler-sparql = { path = "../medulla-handler-sparql" }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
+medulla-virtual-graph = { path = "../medulla-virtual-graph", features = ["rdf"] }
+
+[features]
+blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-handler-admin-test-harness/blob"]
+federation = ["medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "query", "redb", "server"]
+federation-sql = ["medulla-server-api/federation-sql", "medulla-server-ops/federation-sql", "federation", "query", "redb", "server"]
+owl = ["medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-handler-admin-test-harness/owl"]
+owl-dl = ["medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql", "medulla-handler-admin-test-harness/owl-dl"]
+query = ["medulla-decision-program-types/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "redb"]
+rdf = ["medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "server", "medulla-persistence-catalog-ledgers/rdf", "medulla-handler-admin-test-harness/rdf"]
+redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-ops/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-handler-admin-test-harness/redb"]
+server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-handler-admin-test-harness/server"]
+shacl = ["rdf", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-handler-admin-test-harness/shacl"]
+sparql = ["medulla-kernel/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server", "medulla-handler-admin-test-harness/sparql"]

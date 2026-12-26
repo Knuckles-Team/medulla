@@ -51,7 +51,7 @@
 // cached entry without cloning first — see this module's `get` doc.
 
 use crate::graph::GraphView;
-use crate::per_actor_cache::PerActorCache;
+use medulla_graph_row_rules::per_actor_cache::PerActorCache;
 
 /// The per-actor RLS-filtered `GraphView` cache. One instance lives on each
 /// [`crate::graph::GraphCore`], gated behind the `security` feature — the only build where

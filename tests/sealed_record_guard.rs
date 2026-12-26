@@ -289,7 +289,9 @@ async fn retirement_is_the_owning_op_and_leaves_an_audited_tombstone() {
 /// left to do. A secured sweep whose install names no operator retires nothing.
 #[tokio::test]
 async fn retention_policy_expires_records_through_the_owning_op() {
-    use medulla_server::sealed_retention::{expire_sealed_records_with_installer, parse_policy};
+    use medulla_server_workers::sealed_retention::{
+        expire_sealed_records_with_installer, parse_policy,
+    };
 
     let mut served = Served::new();
     let mut young = snapshot("{}");
@@ -315,8 +317,10 @@ async fn retention_policy_expires_records_through_the_owning_op() {
     assert_eq!(tombstone["type"], "SealedRecordTombstone");
     assert_eq!(
         tombstone["retired_by"],
-        medulla_server_api::batch_compile::principal_fingerprint("operator:install")
-            .expect("the installer fingerprints"),
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            "operator:install"
+        )
+        .expect("the installer fingerprints"),
         "the tombstone names the installing operator, never a service actor"
     );
     assert_eq!(tombstone["retired_at_ms"], 1_500);

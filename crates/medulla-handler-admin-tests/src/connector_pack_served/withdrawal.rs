@@ -1,9 +1,5 @@
 //! Signed current-discovery and historical-content acceptance.
 
-use super::{
-    bind, build_pack, context, head_of, import_uploaded_with, imported, ok, persistence_id, tool,
-    Served, ADMIN, TENANT,
-};
 use medulla_agent_types::agent_component::{
     AgentComponentContentRequest, AgentComponentContentResult, AgentComponentKind,
     AgentComponentOp, AgentComponentPublishRequest, AgentComponentSearchPage,
@@ -11,6 +7,10 @@ use medulla_agent_types::agent_component::{
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::{connector_pack::PackImportResult, connector_pack::PackViolationCode};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, context, head_of, import_uploaded_with, imported, ok, persistence_id, tool,
+    Served, ADMIN, TENANT,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -194,10 +194,11 @@ async fn an_approved_mass_withdrawal_that_moves_every_uri_imports() {
         None,
     )
     .await;
-    let moved = |mut content: super::Content| {
-        content.uri = format!("tool://renamed-server/{}", content.name);
-        content
-    };
+    let moved =
+        |mut content: medulla_handler_admin_test_harness::connector_pack_served::Content| {
+            content.uri = format!("tool://renamed-server/{}", content.name);
+            content
+        };
     let tools = [moved(alpha), moved(beta)];
     let renamed = build_pack(connector, &tools);
 
@@ -212,12 +213,15 @@ async fn an_approved_mass_withdrawal_that_moves_every_uri_imports() {
     // With the approval it lands. The tool bodies are unchanged, the failing
     // production case; a revised server entry gives the request its own pack
     // digest and so its own deterministic operation key.
-    let mut server = super::server(connector);
+    let mut server = medulla_handler_admin_test_harness::connector_pack_served::server(connector);
     server.body = format!(
         r#"{{"contract_version":"1","instructions":"Renamed server.","name":"{connector}"}}"#
     )
     .into_bytes();
-    let approved = super::build_pack_with_server(connector, &server, &tools);
+    let approved =
+        medulla_handler_admin_test_harness::connector_pack_served::build_pack_with_server(
+            connector, &server, &tools,
+        );
     let receipt = match import_approved(&served, &approved, head_of(&first), true).await {
         PackImportResult::Imported { receipt } => receipt,
         other => panic!("approved import did not land: {other:?}"),

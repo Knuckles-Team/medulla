@@ -2,7 +2,6 @@
 name = "medulla-test-ambient-auth"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Test harness: switches a test binary to the ambient auth posture before any test runs. A dev-dependency only."
 license = "MIT"
 publish = false
@@ -13,6 +12,6 @@ path = "src/lib.rs"
 
 [dependencies]
 ctor = "1"
-medulla-server-auth = { path = "../medulla-server-auth", features = ["test-ambient-auth"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-ambient-auth"] }
 medulla-test-own-writes = { path = "../medulla-test-own-writes" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

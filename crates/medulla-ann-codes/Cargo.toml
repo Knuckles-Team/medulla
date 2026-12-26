@@ -2,8 +2,7 @@
 name = "medulla-ann-codes"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Semantic ANN code books: quantisation, encode and decode"
+description = "Semantic ANN code books: quantisation, encode and decode"
 license = "MIT"
 publish = false
 
@@ -24,6 +23,7 @@ medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 sha2 = { version = "0.10", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
@@ -38,4 +38,5 @@ test-support = []
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 tempfile = "3"

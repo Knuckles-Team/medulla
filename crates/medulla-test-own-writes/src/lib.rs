@@ -1,3 +1,4 @@
+//! Layer: adapters.
 //! Test harness: the name of the writes that a test makes itself.
 //!
 //! A store refuses a write that names neither its request nor the work of the engine

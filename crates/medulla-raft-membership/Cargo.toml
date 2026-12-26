@@ -2,8 +2,7 @@
 name = "medulla-raft-membership"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-raft-membership: moved partition of medulla-raft"
+description = "The membership changes of a Raft group and their refusals"
 license = "MIT"
 publish = false
 

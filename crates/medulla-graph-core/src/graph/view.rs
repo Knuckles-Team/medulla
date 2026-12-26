@@ -100,7 +100,7 @@ pub struct GraphView {
     /// for any id missing here. Only ever populated under `security` — the only
     /// build where [`crate::isolation::RowVisibility`] exists at all.
     #[cfg(feature = "security")]
-    pub visibility_index: HashMap<String, crate::rls::RowVisibility>,
+    pub visibility_index: HashMap<String, medulla_graph_row_rules::rls::RowVisibility>,
     /// Whom this copy was narrowed for: the key of everything the narrowing decided by. Empty for
     /// a copy nobody narrowed. What is kept under a name of its own (a named projection) is kept
     /// under this too (MEDULLA-IDENTITY-R943).
@@ -162,6 +162,23 @@ impl Clone for GraphView {
 }
 
 impl GraphView {
+    /// The member sets of the source groups the view holds: every `source_group:` node of it.
+    /// `is_system` says whether an identity is one of `System`.
+    pub fn source_groups(
+        &self,
+        is_system: &dyn Fn(&str) -> bool,
+    ) -> medulla_graph_row_rules::rls::SourceGroups {
+        medulla_graph_row_rules::rls::SourceGroups::from_nodes(
+            self.node_properties
+                .iter()
+                .filter(|(id, _)| {
+                    id.starts_with(medulla_graph_row_rules::rls::SOURCE_GROUP_NODE_PREFIX)
+                })
+                .map(|(_, blob)| blob.as_slice()),
+            is_system,
+        )
+    }
+
     /// The key of a name the reader of this copy gives to something it keeps on the graph. Two
     /// readers never meet under one name, and nothing outlives the time the copy may be kept.
     pub fn owned_name(&self, name: &str) -> String {

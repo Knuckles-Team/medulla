@@ -2,8 +2,7 @@
 name = "medulla-graph-core"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: In-memory property graph, its indexes, paths, projections and JSONPath"
+description = "In-memory property graph, its indexes, paths, projections and JSONPath"
 license = "MIT"
 publish = false
 
@@ -12,6 +11,7 @@ name = "medulla_graph_core"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-method-contract = { path = "../medulla-method-contract" }
 # Bounded neighborhood walk split from here: graph-core implements its NeighborhoodSource trait.
 medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
@@ -56,7 +56,7 @@ cold-tier = ["medulla-graph-durable-tier/cold-tier"]
 contract = ["dep:medulla-modality"]
 path-persist = ["medulla-graph-durable-tier/path-persist"]
 result-cache = ["medulla-query-cache/result-cache"]
-security = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
+security = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security", "medulla-graph-row-rules/security"]
 # Test-only accessors for the white-box tests in medulla-graph-core-tests.
 test-support = []
 

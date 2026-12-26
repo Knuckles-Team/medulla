@@ -47,7 +47,7 @@
 - Every outbound client site is named by rows MEDULLA-DURABLE-KERNEL-R886.3, R886.4 and R886.5.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R068.2 -->
-- A Prepared saga record holds only `sha256:<digest>` of the request: `crates/medulla-server-api/src/batch_compile/compile.rs:413`.
+- A Prepared saga record holds only `sha256:<digest>` of the request: `crates/medulla-server-batch-compile/src/batch_compile/compile.rs:413`.
 - The ledger scan: `crates/medulla-transaction/src/read.rs:94` (`read_batches`).
 - The sealed-plan precedent and the whole-graph before image: `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:119` (`SparqlRecoveryPlan`) and `:688` (`sparql_rollback_methods`).
 - The idempotent coordinated child commit: `crates/medulla-handler-txn/src/txn/commit_multi_graph.rs:100`.
@@ -94,7 +94,7 @@
 - The stamp differs on every attempt, so every comparison of two attempts excludes it: the canonical payload digest, the replay comparison of the replicated store, the projection payload digest and the sealed-record rewrite.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R078.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R888 -->
-- Process-wide knob slots at the branch head: `crates/medulla-server-request-context/src/knob_config.rs:1450` (`install`), `crates/medulla-graph-core/src/rls.rs:353` (`SOURCE_ACL_STALE_AFTER_S`) and `crates/medulla-graph-core/src/graph/node_history.rs:29` (`NODE_HISTORY_LIMIT`).
+- Process-wide knob slots at the branch head: `crates/medulla-server-request-context/src/knob_config.rs:1450` (`install`), `crates/medulla-graph-row-rules/src/rls.rs:353` (`SOURCE_ACL_STALE_AFTER_S`) and `crates/medulla-graph-core/src/graph/node_history.rs:29` (`NODE_HISTORY_LIMIT`).
 - Process-wide registries: `crates/medulla-core/src/view_status.rs:83`, `crates/medulla-federation/src/federation_opt/limiter.rs:114`, `crates/medulla-handler-decide-ladder/src/decide/drift_registry.rs:444`.
 - The knob that the retention test shares across tests: `tests/memory_sync_served.rs:28` (`install_knobs`), row MEDULLA-DURABLE-KERNEL-R085.7.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R888 -->
@@ -125,11 +125,11 @@
 - Manifest feature lists: `Cargo.toml:1800`, `crates/medulla-wire/Cargo.toml:44`, `crates/medulla-wire-core/Cargo.toml:56`.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R860.8 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
-- The durable ledger and its table keys: `crates/medulla-server-request-context/src/request_replay.rs:171` (`REPLAY_TABLE`), `:229` (`RedbReplayLedger`), `:261` (`seal`), `:282` (`cover`), `:312` (`restore`); the in-memory cap at `:49`.
+- The durable ledger and its table keys: `crates/medulla-server-request-identity/src/request_replay.rs:171` (`REPLAY_TABLE`), `:229` (`RedbReplayLedger`), `:261` (`seal`), `:282` (`cover`), `:312` (`restore`); the in-memory cap at `:49`.
 - The path `crates/medulla-server-api/src/request_replay.rs` cited by the draft row does not exist; the ledger lives in `crates/medulla-server-request-context`. (row MEDULLA-DURABLE-KERNEL-R885)
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R885.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
-- Non-mutating-only ledger use: `crates/medulla-server-auth/src/auth.rs:1126` (`!medulla_capabilities::policy(&req.method).mutates && !replay.check_and_record(presented)?`).
+- Non-mutating-only ledger use: `crates/medulla-server-authentication/src/auth.rs:1126` (`!medulla_capabilities::policy(&req.method).mutates && !replay.check_and_record(presented)?`).
 - Closed code list: `crates/medulla-method-contract/src/contract/server_error_code.rs:8` (`ServerErrorCode`).
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R885.2 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R083.10.1 -->
@@ -205,7 +205,7 @@
 - C-7: R024.1, R024.6, R024.7 and R024.8 name `register_*` functions the served source path does not call. Resolution: decided D-3; the served path is `foreign_source_handlers::try_handle`.
 - C-8: R028.3, R028.5.x and R861.3 name refusal text the code returns uncoded. Resolution: decided D-3; `Refuses:` lists only declared codes, per A-1.
 - C-10: Article R-III requires a latency budget, a memory budget and a benchmark per row. Most rows here state none. Resolution: decided D-6.
-- C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-method-contract/src/contract/server_error_code.rs` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
+- C-11: R028.1 names `CHECKPOINT_STALE_REVISION` as registered, but `crates/medulla-method-contract/src/contract/server_error_code.rs` registers only three checkpoint codes. Resolution: decided D-3; `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs:263` refuses a stale revision as `CONFLICT`, and R028.1.3.2 states that.
 - C-9: R028.1 and R028.1.2.3 named consumers by identifiers that the cross-repository index lacks. Resolution: resolved MERISTEM-RUN-R001.8 and MERISTEM-RUN-R001.9.2.1, the host checkpoint port and selection rows, now named in both rows.
 - C-12: the assignment named one effect receipt per step through R820, but the receipt is one per `(work_item_id, attempt)` and ends the item. Resolution: decided D-3; R820.7 adds a step-keyed journal.
 - C-13: the assignment called the cross-modal commit one redb transaction, but the semantic owner and the blob store are separate files. Resolution: decided D-3; R891 stores vector deltas and the reference in the graph shard.

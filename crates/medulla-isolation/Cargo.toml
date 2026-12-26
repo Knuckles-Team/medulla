@@ -3,8 +3,7 @@ name = "medulla-isolation"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Tenant isolation, RBAC persistence and dependency scopes"
+description = "Tenant isolation, RBAC persistence and dependency scopes"
 license = "MIT"
 publish = false
 
@@ -34,13 +33,14 @@ medulla-identity-store = { path = "../medulla-identity-store" }
 medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 test-support = ["medulla-identity-core-types/test-support", "medulla-identity-store/test-support", "medulla-identity-types/test-support"]
-security = ["medulla-graph-core/security", "dep:redb", "dep:sha2", "dep:hmac", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
+security = ["medulla-graph-core/security", "medulla-graph-row-rules/security", "dep:redb", "dep:sha2", "dep:hmac", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
 [[test]]

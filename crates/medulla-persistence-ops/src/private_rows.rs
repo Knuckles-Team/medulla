@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use medulla_graph_core::rls::row_visibility;
+use medulla_graph_row_rules::rls::row_visibility;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_types::tenant_identity::tenant_scope_of;
 

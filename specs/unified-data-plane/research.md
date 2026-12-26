@@ -178,7 +178,7 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - C-4: Article R-III asks every row for latency and memory budgets, but most rows of this spec state none. Resolution: decided D-3.
 - C-5: Medulla does not own connector transports, but R038.7.9 reaches connector tools. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R038.7.9; the engine calls the gateway port and holds no connector client.
 - C-6: R024.2.1 says the runner refuses to record retirement while the connector writes. `retire_connector` moves the stage to `ConnectorRetired` before it returns `ConnectorStillWriting` (`crates/medulla-identity-types/src/platform_admission.rs:145`). Resolution: decided D-4.
-- C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-handler-jobs/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
+- C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-handler-work-items/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
 - C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-handler-jobs-workers/src/quality_rule.rs`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
 - C-9: R760.3 lists `INCIDENT_STATUS_SKIP`, which no code emits. An illegal status edge refuses `TRANSITION_REFUSED` under `MEDULLA-ORCH-VOCAB-R815.6`, as R760.4 states (`crates/medulla-stream/src/telemetry/incident_authority.rs:37`). Resolution: decided D-6.
 - C-10: R651.1 says `index_pending` goes away. `OrphanReport` still carries it (`crates/medulla-document/src/cascade.rs:130`), and `DocumentDeleteRequest` also carries `tenant` and `max_nodes` (`crates/medulla-query-types/src/document_ops.rs`). Resolution: decided D-5.
@@ -237,8 +237,8 @@ Our engine closes edges that way for contradicted facts, but the re-extraction p
 ## Grounding
 
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs` (the `SourceIngest` route) for `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8` and `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
-- Caller: `admit_facts` in `crates/medulla-handler-ingest-repository/src/source_ingestion/facts.rs` and `admit_against_ontology` in `crates/medulla-handler-ingest-repository/src/source_ingestion/ontology_admission.rs`.
-- Existing code: `supersede_claim`, `supersede_chunk_claims` and `supersede_removed_chunks` emit removals; `resolve_mentions` and `apply_resolution` in `crates/medulla-handler-ingest-repository/src/source_ingestion/entity_resolve.rs` score and act on candidate pairs; `InvalidateEdge` in `crates/medulla-graph-core/src/graph/txn_edges.rs` closes an edge.
+- Caller: `admit_facts` in `crates/medulla-handler-ingest-source/src/source_ingestion/facts.rs` and `admit_against_ontology` in `crates/medulla-handler-ingest-source/src/source_ingestion/ontology_admission.rs`.
+- Existing code: `supersede_claim`, `supersede_chunk_claims` and `supersede_removed_chunks` emit removals; `resolve_mentions` and `apply_resolution` in `crates/medulla-handler-ingest-source/src/source_ingestion/entity_resolve.rs` score and act on candidate pairs; `InvalidateEdge` in `crates/medulla-graph-core/src/graph/txn_edges.rs` closes an edge.
 - Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.7` (extraction and supersession), `MEDULLA-UNIFIED-DATA-PLANE-R030.9`, `MEDULLA-UNIFIED-DATA-PLANE-R030.11` and `MEDULLA-UNIFIED-DATA-PLANE-R030.12` (resolution), `MEDULLA-DURABLE-KERNEL-R078.1` and `MEDULLA-DURABLE-KERNEL-R079` (stamps and `AS OF`).
 - Cross-repo rows: `SCION-SOURCE-INGEST-R931` (coreference before extraction) and `SCION-SOURCE-INGEST-R932` (the verifier helper).
 
@@ -282,7 +282,7 @@ Target derivation. The second extraction drops exactly one fact, so the gate cou
 
 ## Grounding
 
-- Entry point: served `CreateNodeIfAbsent` and `Method::IncidentCorrelate` (`crates/medulla-server-router-arms/src/dispatch/incident.rs`).
+- Entry point: served `CreateNodeIfAbsent` and `Method::IncidentCorrelate` (`crates/medulla-server-router-boundary/src/dispatch/incident.rs`).
 - Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R760.3` (correlate), `MEDULLA-DURABLE-KERNEL-R039.2` (control lease checks), `MEDULLA-OBSERVE-R008` (retention sweep pattern).
 - Cross-repo row: `ARBORA-OPS-R999` (the receiver writes the event) and `ARBORA-OPS-R069`.
 

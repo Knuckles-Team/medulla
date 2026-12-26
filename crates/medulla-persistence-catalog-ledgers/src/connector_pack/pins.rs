@@ -69,7 +69,7 @@ pub(super) fn resolve_pack_pins_in_write(
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| "agent component head points to a missing revision".to_string())?;
             let head: medulla_agent_types::agent_component::AgentComponentEntry =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
+                medulla_connector_pack_records::connector_pack_rows::decode_stored(
                     head.value(),
                     "agent component",
                 )?;

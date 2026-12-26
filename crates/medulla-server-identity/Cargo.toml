@@ -2,8 +2,7 @@
 name = "medulla-server-identity"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Identity store dispatch, request boundary and policy evolution dispatch"
+description = "Identity store dispatch, request boundary and policy evolution dispatch"
 license = "MIT"
 publish = false
 
@@ -12,7 +11,7 @@ name = "medulla_server_identity"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-method-contract = { path = "../medulla-method-contract" }
 argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 hex = "0.4"
@@ -57,6 +56,7 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]

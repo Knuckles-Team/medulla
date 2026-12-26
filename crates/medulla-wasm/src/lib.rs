@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! WASM-sandboxed UDF runtime (CONCEPT:MEDULLA-KG.query.rowset-execution).
 //!
 //! An agent pushes a custom compute function as a WebAssembly module; the engine

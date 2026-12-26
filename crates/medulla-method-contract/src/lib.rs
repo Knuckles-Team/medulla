@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-method-contract: modules split from medulla-types.
 //!
 //! Budget: 15,000 lines of Rust.

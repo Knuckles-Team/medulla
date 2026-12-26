@@ -1,3 +1,5 @@
+//! Layer: engine.
+
 // Compute primitives built ahead of their wire exposure (e.g. parametric_var,
 // inv_norm) are kept; matches the facade's long-standing crate-level posture.
 

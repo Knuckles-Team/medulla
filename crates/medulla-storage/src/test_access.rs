@@ -11,6 +11,7 @@ use crate::owner::handle::OwnedStoreHandle;
 use crate::owner::layout::OwnerLayout;
 use crate::owner::persisted_layout::LayoutPredecessor;
 use crate::owner::table_api::OwnerTableAccess;
+use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::PhysicalStore;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
@@ -59,4 +60,24 @@ pub fn graph_shard_frozen_digest(source: GraphShardSource) -> [u8; 32] {
 /// The access class of one declared owner table.
 pub fn owner_table_access(table: &str) -> OwnerTableAccess {
     crate::owner::table_api::owner_table_access(table)
+}
+
+/// The file `store` stands in.
+pub fn physical_path(store: &PhysicalStore) -> &std::path::Path {
+    store.physical_path()
+}
+
+/// A store over an open `database`, with the latch its file sets when it has one.
+pub fn physical_store(
+    database: redb::Database,
+    handle: crate::physical::root::StoreHandle,
+    path: std::path::PathBuf,
+    manifest: OwnerManifest,
+    fault: Option<std::sync::Arc<StorageFaultLatch>>,
+) -> PhysicalStore {
+    let store = PhysicalStore::from_parts(database, handle, path, None, manifest);
+    match fault {
+        Some(fault) => store.with_fault(fault),
+        None => store,
+    }
 }

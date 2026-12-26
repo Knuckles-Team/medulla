@@ -1,7 +1,7 @@
 //! Ontology diff and impact (MEDULLA-TYPED-PACKS-R804.2).
 
+use medulla_catalog_schema_types::graph_schema::{DiffTarget, GraphSchemaOp};
 use medulla_catalog_source_types::ontology_diff::ChangeImpact;
-use medulla_catalog_types::graph_schema::{DiffTarget, GraphSchemaOp};
 use medulla_graph_core::graph::GraphCore;
 use medulla_handler_admin_schema::graph_schema::ontology_diff_serve::{
     diff_ontology, CHANGE_REQUEST_LABEL,

@@ -4,8 +4,7 @@
 name = "medulla-handler-decide-served-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (decide)"
+description = "Served tests of Decide over a running dispatch chain"
 license = "MIT"
 publish = false
 
@@ -27,6 +26,7 @@ medulla-core = { path = "../medulla-core" }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
@@ -76,6 +76,7 @@ medulla-handler-decide-commit = { path = "../medulla-handler-decide-commit" }
 medulla-handler-decide-execution-answer-tests = { path = "../medulla-handler-decide-execution-answer-tests" }
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
@@ -131,6 +132,7 @@ medulla-agent-types = { path = "../medulla-agent-types", features = ["test-suppo
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }

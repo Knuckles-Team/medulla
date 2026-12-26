@@ -35,7 +35,7 @@ This file describes the entities of the refusal taxonomy that `MEDULLA-DECISION-
 ### FactPair and ContradictionCandidate
 
 - Fields: `FactPair { subject, predicate, left, right }` with `left` and `right` as `FactEdgeRef { source_id, target_id, relationship }`; `ContradictionCandidate { pair_id, fact_pair, left_id, right_id, signals, verification }`.
-- Owner: `crates/medulla-decision-statistical-types/src/belief_revision.rs` (`MEDULLA-DECISION-ENGINE-R700.9`).
+- Owner: `crates/medulla-decision-memory-types/src/belief_revision.rs` (`MEDULLA-DECISION-ENGINE-R700.9`).
 - Rule: `pair_id` is a digest of the two ids, so one pair has one record; `verification` is `unverified` until a caller verdict is cited.
 
 ### EpisodeKind and ProducedEdge
@@ -150,7 +150,7 @@ Deadlines: every non-terminal state has a deadline (`MEDULLA-DECISION-ENGINE-R91
 ### ReviewDueFacts and ReviewDueVerdict
 
 - Fields: plan digest, cleared steps, steps left, cleared count at the last review, horizon-closed flag, asked flag; due flag, reasons, next review count.
-- Owner: `crates/medulla-decision-program-types/src/decision/task_plan/horizon.rs`.
+- Owner: `crates/medulla-decision-task-plan-types/src/decision/task_plan/horizon.rs`.
 
 ### CompletionFacts and CompletionVerdict
 

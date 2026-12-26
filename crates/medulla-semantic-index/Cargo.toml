@@ -3,8 +3,7 @@ name = "medulla-semantic-index"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Semantic ANN codes and the semantic index service"
+description = "Semantic ANN codes and the semantic index service"
 license = "MIT"
 publish = false
 

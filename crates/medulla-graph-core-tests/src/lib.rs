@@ -1,8 +1,9 @@
+//! Layer: tests.
 //! medulla-graph-core-tests: the white-box tests of medulla-graph-core — the graph
 //! store, its write transaction, the derived indexes and the index manager, under
 //! single-threaded and concurrent load.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11). Every module is a test module: the crate is
+//! Every module is a test module: the crate is
 //! empty outside the test build. It reads the origin's private state only through the
 //! accessors medulla-graph-core exposes under its `test-support` feature.
 

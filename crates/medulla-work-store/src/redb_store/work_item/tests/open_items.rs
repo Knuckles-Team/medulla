@@ -78,7 +78,9 @@ fn scanned(shard: &Shard, tag: &str) -> Vec<String> {
             let (key, value) = row?;
             let props: Props = decode_durable(value.value())?;
             if property_string(&props, "node_type") == "WorkItem"
-                && !super::machine::is_terminal_row(&props)
+                && !medulla_work_item_records::redb_store::work_item::machine::is_terminal_row(
+                    &props,
+                )
             {
                 found.push(key.value().1.to_string());
             }

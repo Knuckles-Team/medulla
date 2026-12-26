@@ -13,7 +13,7 @@ No new code. A verdict that names no stored record of the verified tenant is ign
 
 ## Authoritative types
 
-`PairVerifier`, `EntityVerdict` and `VerificationRequest` in `crates/medulla-handler-ingest-repository/src/source_ingestion/entity_resolve.rs`, and `QuestionKind::VerifyEntityMatch` in `crates/medulla-decision-statistical-types/src/decision/statistical/question_kind.rs`.
+`PairVerifier`, `EntityVerdict` and `VerificationRequest` in `crates/medulla-handler-ingest-source/src/source_ingestion/entity_resolve.rs`, and `QuestionKind::VerifyEntityMatch` in `crates/medulla-decision-statistical-types/src/decision/statistical/question_kind.rs`.
 
 ## Test vectors
 

@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! medulla-storage-schema: the closed per-table schema facts of the physical
 //! owner manifest (MEDULLA-CONTRACT-R077.3).
 //!

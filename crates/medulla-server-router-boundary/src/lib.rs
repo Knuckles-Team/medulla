@@ -1,3 +1,4 @@
+//! Layer: server.
 //! medulla-server-router-boundary: the moved partition of `medulla-server-router-arms`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

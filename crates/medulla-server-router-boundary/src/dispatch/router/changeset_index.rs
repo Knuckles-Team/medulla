@@ -15,7 +15,7 @@ use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_source_types::source_changeset::{Changeset, ChangesetIndex, PathOp};
 use serde_json::{json, Value};
 use tokio::sync::RwLock;

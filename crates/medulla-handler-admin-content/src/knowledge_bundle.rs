@@ -21,8 +21,8 @@ use medulla_server_blob::blob::engine_bodies::read_owned_blob;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_blob::blob::stream::stream_blob_put_owned;
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::{CarrierAuthority, GraphReadAuthority};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::knowledge_bundle::{
     digest_text, Bundle, BundleError, BundleExportReceipt, BundleImportReceipt, BundleManifest,
     BundleOnConflict, DocumentRef, EmbeddingRecord, EmbeddingsPart, GraphParts, ImportedGraph,

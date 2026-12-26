@@ -15,8 +15,8 @@ use medulla_handler_retrieve::bookmark_binding::{
 };
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// Author the `bookmark` binding of the verified tenant when `connector`'s current pack declares

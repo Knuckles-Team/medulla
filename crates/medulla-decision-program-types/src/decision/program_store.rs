@@ -114,9 +114,10 @@ pub enum RunRecord {
     /// `plan` is the plan `Decide` answered; the commit re-derives its horizon
     /// partition under `policy` and refuses a checkpoint of another revision.
     HorizonCheckpoint {
-        plan: Box<super::task_plan::TaskPlan>,
+        plan: Box<medulla_decision_task_plan_types::decision::task_plan::TaskPlan>,
         policy: medulla_agent_types::agent_component::DecisionPolicyRef,
-        checkpoint: super::task_plan::HorizonCheckpoint,
+        checkpoint:
+            medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonCheckpoint,
     },
     /// Store one branch's outcome (MEDULLA-DECISION-ENGINE-R134.14).
     BranchRecord {
@@ -162,7 +163,8 @@ pub enum StoredRun {
     },
     /// The checkpoint as stored.
     HorizonCheckpoint {
-        checkpoint: super::task_plan::HorizonCheckpoint,
+        checkpoint:
+            medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonCheckpoint,
     },
     /// The branch record as stored.
     BranchRecord {
@@ -275,10 +277,18 @@ pub const REFUSALS: &[RefusalCode] = &[
     semantic::PROGRAM_SLOTS_UNBOUND,
     semantic::PROGRAM_NOT_EXECUTABLE,
     semantic::PROGRAM_EMBEDDING_UNAVAILABLE,
-    RefusalCode::new(super::task_plan::horizon::HORIZON_BUDGET_RULE_INVALID),
-    RefusalCode::new(super::task_plan::horizon::HORIZON_OVER_CREDIT),
-    RefusalCode::new(super::task_plan::horizon::HORIZON_CHECKPOINT_MISSING),
-    RefusalCode::new(super::task_plan::horizon::HORIZON_PLAN_STALE),
+    RefusalCode::new(
+        medulla_decision_task_plan_types::decision::task_plan::horizon::HORIZON_BUDGET_RULE_INVALID,
+    ),
+    RefusalCode::new(
+        medulla_decision_task_plan_types::decision::task_plan::horizon::HORIZON_OVER_CREDIT,
+    ),
+    RefusalCode::new(
+        medulla_decision_task_plan_types::decision::task_plan::horizon::HORIZON_CHECKPOINT_MISSING,
+    ),
+    RefusalCode::new(
+        medulla_decision_task_plan_types::decision::task_plan::horizon::HORIZON_PLAN_STALE,
+    ),
 ];
 
 /// The `program.*` knob (MEDULLA-DECISION-ENGINE-R135.2). The hard cap

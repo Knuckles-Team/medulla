@@ -1,7 +1,7 @@
 //! The correction labels of the decision log, split out above the corrections they read.
 
 use medulla_handler_decide_ladder::decide::SharedState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_run_types::decision::statistical::log::CorrectionLabel,
     medulla_decision_run_types::decision::statistical::log::DecisionLogOp,

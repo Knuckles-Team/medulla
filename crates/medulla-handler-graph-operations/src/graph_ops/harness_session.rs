@@ -10,7 +10,7 @@
 
 use super::process_compile::batch;
 use super::*;
-use medulla_handler_ingest_repository::harness_session::admit_batch;
+use medulla_handler_ingest_intake::harness_session::admit_batch;
 use medulla_protocol_contracts::result_contract::coordination::IndexHarnessSessionBatch;
 use medulla_server_request_context::knob_config::knobs;
 

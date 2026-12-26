@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! The engine release version, in one place.
 //!
 //! Every workspace crate under `crates/` carries its own placeholder package

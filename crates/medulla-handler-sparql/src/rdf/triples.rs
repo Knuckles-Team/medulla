@@ -29,7 +29,8 @@ pub(super) async fn handle_add_triples(
     core: &Arc<GraphCore>,
     read_authority: Option<&medulla_server_request_context::carrier::GraphReadAuthority>,
     bodies: &AddTriplesBodies<'_>,
-    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
+    #[cfg(feature = "shacl")]
+    entailments: medulla_server_batch_compile::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -59,7 +60,7 @@ pub(super) async fn handle_add_triples(
     // MEDULLA-FEDERATED-QUERY-R752.5: the old values are read here, on the staged image the
     // gateway publishes once, so the removal and the addition are one commit.
     let replaced = if bodies.replace_named {
-        match medulla_rdf::update::replaced_triples(core, &triples) {
+        match medulla_rdf_update::update::triples::replaced_triples(core, &triples) {
             Ok(replaced) => replaced,
             Err(error) => return Response::err(req_id, error),
         }
@@ -70,7 +71,7 @@ pub(super) async fn handle_add_triples(
     // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): reject BEFORE the write
     // lands. Missing feature, policy, or invalid policy all fail closed.
     #[cfg(feature = "shacl")]
-    if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+    if let Err(rej) = medulla_server_batch_compile::icv_guard::check_before_write(
         core,
         graph_name,
         &triples,
@@ -83,7 +84,7 @@ pub(super) async fn handle_add_triples(
     // Record the named-graph marker linking this RDF dataset to its registry graph.
     medulla_rdf::mapping::register_named_graph(core, graph_name);
 
-    medulla_rdf::update::remove_replaced(core, &replaced);
+    medulla_rdf_update::update::triples::remove_replaced(core, &replaced);
     let mut iris = medulla_rdf::mapping::IriStore::default();
     let report = medulla_rdf::mapping::load_triples(core, &mut iris, graph_name, triples).map(
         |mut report| {
@@ -120,11 +121,11 @@ pub(super) fn guard_refusal(
     ]
     .iter()
     .any(|code| rejection.message.starts_with(code));
-    if typed && !medulla_server_api::icv_guard::may_pass_when_repeated(&rejection) {
+    if typed && !medulla_server_batch_compile::icv_guard::may_pass_when_repeated(&rejection) {
         return rejection.message;
     }
     // Uncoded text would be masked as an unclassified INTERNAL.
-    medulla_server_api::icv_guard::shape_refusal(operation, &rejection)
+    medulla_server_batch_compile::icv_guard::shape_refusal(operation, &rejection)
 }
 
 /// Serialize the target graph back OUT to N-Triples (unioning the lossless extras).
@@ -145,7 +146,7 @@ pub(super) async fn handle_get_rdf(
 }
 
 /// Physically RETRACT triples from the target graph (CONCEPT:MEDULLA-KG.query.named-graph-support) — the durable
-/// inverse of `AddTriples`. Routes through the reusable `medulla_rdf::update::remove_triples`
+/// inverse of `AddTriples`. Routes through the reusable `medulla_rdf_update::update::remove_triples`
 /// engine op (surgical: literal cells + the one matching typed edge). Returns the count.
 #[cfg(feature = "rdf")]
 pub(super) async fn handle_remove_triples(
@@ -155,7 +156,8 @@ pub(super) async fn handle_remove_triples(
     core: &Arc<GraphCore>,
     turtle: String,
     ntriples: String,
-    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
+    #[cfg(feature = "shacl")]
+    entailments: medulla_server_batch_compile::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -172,7 +174,7 @@ pub(super) async fn handle_remove_triples(
     // removal lands — see `handle_add_triples`.
     #[cfg(feature = "shacl")]
     {
-        if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+        if let Err(rej) = medulla_server_batch_compile::icv_guard::check_before_write(
             core,
             graph_name,
             &[],
@@ -181,12 +183,12 @@ pub(super) async fn handle_remove_triples(
         ) {
             return Response::err(
                 req_id,
-                medulla_server_api::icv_guard::shape_refusal("RemoveTriples", &rej),
+                medulla_server_batch_compile::icv_guard::shape_refusal("RemoveTriples", &rej),
             );
         }
     }
 
-    let removed = medulla_rdf::update::remove_triples(core, &triples);
+    let removed = medulla_rdf_update::update::triples::remove_triples(core, &triples);
     Response::ok(
         req_id,
         ResultPayload::scalar::<medulla_protocol_contracts::result_contract::graph::RemoveTriples>(
@@ -203,7 +205,8 @@ pub(super) async fn handle_drop_named_graph(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
-    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
+    #[cfg(feature = "shacl")]
+    entailments: medulla_server_batch_compile::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -217,7 +220,7 @@ pub(super) async fn handle_drop_named_graph(
             Ok(removals) => removals,
             Err(error) => return Response::err(req_id, error),
         };
-        if let Err(rejection) = medulla_server_api::icv_guard::check_before_write(
+        if let Err(rejection) = medulla_server_batch_compile::icv_guard::check_before_write(
             core,
             graph_name,
             &[],
@@ -226,7 +229,10 @@ pub(super) async fn handle_drop_named_graph(
         ) {
             return Response::err(
                 req_id,
-                medulla_server_api::icv_guard::shape_refusal("DropNamedGraph", &rejection),
+                medulla_server_batch_compile::icv_guard::shape_refusal(
+                    "DropNamedGraph",
+                    &rejection,
+                ),
             );
         }
     }

@@ -92,7 +92,7 @@ fn a_save_writes_every_row_with_the_stored_access() {
     let plan_of =
         |request: &SyncRequest| decide_sync(&core, request, &stamp(), true, &Default::default()).1;
     store::apply_plan(&core, &plan_of(&submit("k1", None, "one")));
-    let keys = medulla_graph_core::rls::HELD_KEYS;
+    let keys = medulla_graph_row_rules::rls::HELD_KEYS;
     let check = |plan: &medulla_mutation_types::memory_sync::SnapshotPlan,
                  access: &serde_json::Value| {
         assert!(!plan.writes.is_empty());

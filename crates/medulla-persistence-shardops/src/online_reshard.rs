@@ -1454,7 +1454,9 @@ pub fn export_graph_raw(shard: &Shard, graph: &str) -> Result<RawGraphRows, Stri
 /// work-item authority is purged in this same transaction — otherwise a shard
 /// reuse/retry could make an old capability valid against a replacement image.
 fn clear_graph_scope(write: &impl OwnerPayloadWrite, graph: &str) -> Result<(), String> {
-    medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
+    medulla_work_item_records::redb_store::work_item_capability::clear_graph_rows_in_payload(
+        write,
+    )?;
     {
         // `redb` refuses a second open of a table whose first handle is alive, so
         // the three projection tables are opened once, cleared together by the
@@ -1610,7 +1612,9 @@ fn apply_graph_delta(
     // The destination's private work-item authority is invalidated on EVERY delta
     // import for the same reason as on a raw import: a retry into a reused shard
     // must not leave an old capability valid against copied WorkItem rows.
-    medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
+    medulla_work_item_records::redb_store::work_item_capability::clear_graph_rows_in_payload(
+        write,
+    )?;
     {
         let mut nodes = write.open_scoped_table(NODES)?;
         for (id, blob) in &delta.upsert_nodes {

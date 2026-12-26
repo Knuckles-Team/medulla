@@ -2,8 +2,7 @@
 name = "medulla-transaction-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Mutation-kernel tests: admission, ledger, replay, fault restart, backup, confinement, graft, scope-group and outbox-protocol tests over the transaction crate."
+description = "Mutation-kernel tests: admission, ledger, replay, fault restart, backup, confinement, graft, scope-group and outbox-protocol tests over the transaction crate."
 license = "MIT"
 publish = false
 

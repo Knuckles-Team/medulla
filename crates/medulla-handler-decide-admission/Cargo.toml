@@ -4,8 +4,7 @@
 name = "medulla-handler-decide-admission"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (decide)"
+description = "The admission of a decision run: budget, delegation, context and the run log"
 license = "MIT"
 publish = false
 
@@ -22,6 +21,7 @@ medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-decision-plan = { path = "../medulla-decision-plan" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
@@ -65,6 +65,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-handler-graph-operations = { path = "../medulla-handler-graph-operations" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
@@ -118,6 +119,7 @@ medulla-agent-types = { path = "../medulla-agent-types", features = ["test-suppo
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }

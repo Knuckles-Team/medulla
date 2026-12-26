@@ -2,9 +2,9 @@
 name = "medulla-viz-core"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native visualization contracts (D-VZ-1 / lane V0): the declarative ViewSpec chart IR, ViewResult exact-vs-approximated result metadata, the mark capability matrix, and the primitives/bytes LOD tier-selection rules. Reimplements the architecture of open-source-libraries/xy in-tree; no dependency on the xy PyPI package."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_viz_core"

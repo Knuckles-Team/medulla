@@ -64,7 +64,7 @@ fn required<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Strin
 /// caller's row-level filter.
 pub async fn admission_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     filtered_view(state, verified, required(request, "graph")?).await

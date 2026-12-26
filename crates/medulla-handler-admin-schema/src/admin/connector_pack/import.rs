@@ -18,17 +18,10 @@ use medulla_server_api::request_scope::interruptible;
 use medulla_server_api::request_scope::RequestCancel;
 use medulla_server_blob::blob::engine_bodies::EngineBody;
 use medulla_server_blob::blob::BlobCursors;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod annotations;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod catalog_attributes;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod concept_path;
-#[cfg(feature = "rdf")]
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod contract_rdf;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod crosswalk;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -36,42 +29,25 @@ pub mod desired;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod external_schema;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod facts;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod front_matter;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod json;
-#[cfg(feature = "rdf")]
-pub mod nutrition;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod planning;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod release;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod seed_entries;
-pub mod skill_files;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod skill_graph;
 pub mod target_vocabulary;
 /// The agent templates of a pack, derived from its prompts.
 pub mod templates;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod validation;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod vocabulary;
 
-#[cfg(test)]
-use json::{json_size, parse_bounded_json, MAX_JSON_DEPTH};
 use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitExt;
 use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
 #[cfg(all(test, feature = "rdf"))]
-use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
+use medulla_rdf_update::pack::{declared_shape_iris, validate_ontology_imports};
 use planning::{check_pack, prepare, CheckedPack, Prepared};
 use release::{ClassUsage, Verdict};
-#[cfg(test)]
-use validation::section_bytes;
-#[cfg(test)]
-use validation::valid_skill_frontmatter;
 
 /// How many packs this process has checked before the lock.
 static CHECKED_BEFORE_LOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -284,6 +260,10 @@ fn still_wanted(cancel: &RequestCancel) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_handler_admin_pack_validation::admin::connector_pack::import::{
+        json::{json_size, parse_bounded_json, MAX_JSON_DEPTH},
+        validation::{section_bytes, valid_skill_frontmatter},
+    };
 
     fn mapping(
         class: &str,

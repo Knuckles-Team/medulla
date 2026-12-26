@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Process resource capacity resolution shared by the engine and optional providers.
 //!
 //! Linux containers commonly expose the host's CPU count and `MemTotal` through

@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-viz-columnstore` — the native visualization ColumnStore (D-VZ-1, lane V1).
 //!
 //! Implements the trait V0 (`medulla-viz-core`) defined for this lane

@@ -10,8 +10,8 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{commit_work_item, publish_envelopes, WorkItemCommitRequest};
 use medulla_protocol_contracts::result_contract::coordination::changed_work_item_ids;
-use medulla_server_api::batch_compile::digest::work_item_batch_identity;
-use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
+use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
+use medulla_server_batch_compile::batch_compile::digest::work_item_batch_identity;
 use medulla_server_request_context::routed_write_coalescer::lock_graph;
 
 struct LockProbePersistence {
@@ -367,7 +367,8 @@ fn change_envelope_projection_failure_never_partially_publishes() {
             sanitizer_version: "sanitizer-v1".into(),
             sanitized_payload_digest: "b".repeat(64),
         },
-        material_class: medulla_protocol_types::change_envelope::MaterialClass::Attested,
+        material_class:
+            medulla_protocol_value_rules::change_envelope::material::MaterialClass::Attested,
         commit_seq: None,
         commit_descriptor_ref: None,
     };
@@ -392,9 +393,8 @@ fn change_envelope_projects_declare_embedding_space() {
     use medulla_protocol_contracts::change_envelope::{
         ContentVersion, ContentVersionPosition, PrivacyAttestation,
     };
-    use medulla_protocol_types::change_envelope::{
-        ChangeEnvelope, MaterialClass, CHANGE_ENVELOPE_VERSION,
-    };
+    use medulla_protocol_types::change_envelope::{ChangeEnvelope, CHANGE_ENVELOPE_VERSION};
+    use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
 
     let core = Arc::new(GraphCore::new());
     let source_version = core.version();
@@ -926,7 +926,9 @@ fn a_graph_batch_names_the_serving_principal_and_carries_the_caller_actor() {
         }],
     )
     .unwrap();
-    let actor = medulla_server_api::batch_compile::principal_fingerprint("agent:a").unwrap();
+    let actor =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint("agent:a")
+            .unwrap();
     assert_eq!(
         batch.serving_principal(),
         medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL,
@@ -959,7 +961,9 @@ fn a_graph_batch_names_the_serving_principal_and_carries_the_caller_actor() {
 /// the two arms that happened to be exercised above.
 #[test]
 fn no_compiled_batch_on_any_domain_carries_the_caller_as_its_context_principal() {
-    let actor = medulla_server_api::batch_compile::principal_fingerprint("agent:a").unwrap();
+    let actor =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint("agent:a")
+            .unwrap();
     let compile = |batch_id: &str, methods: Vec<Method>| {
         compile_methods(
             CompileBatch {
@@ -1010,7 +1014,7 @@ fn no_compiled_batch_on_any_domain_carries_the_caller_as_its_context_principal()
 #[cfg(feature = "kv")]
 #[test]
 fn owner_store_batch_names_the_serving_principal_and_carries_the_caller_actor() {
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: "kv-principal",
@@ -1045,7 +1049,10 @@ fn owner_store_batch_names_the_serving_principal_and_carries_the_caller_actor() 
     );
     assert_eq!(
         batch.outbox[0].headers.get("actor"),
-        Some(&medulla_server_api::batch_compile::principal_fingerprint("agent:a").unwrap()),
+        Some(
+            &medulla_server_batch_compile::batch_compile::digest::principal_fingerprint("agent:a")
+                .unwrap()
+        ),
         "the verified caller is not lost: it is the outbox row's actor"
     );
 }
@@ -1060,7 +1067,7 @@ fn compile_sql_source_dirty_batch(
         query: "CREATE TABLE semantic_dirty_rows (id BIGINT PRIMARY KEY)".into(),
         params_msgpack: Vec::new(),
     };
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: "sql-source-dirty-stable-batch",
@@ -1142,7 +1149,7 @@ fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
     );
     assert_eq!(retry_source_dirty.key, source_dirty[0].key);
 
-    let non_sql = medulla_server_api::batch_compile::compile_opaque_method(
+    let non_sql = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: "non-sql-opaque",
@@ -1290,7 +1297,7 @@ fn served_owner_store_batch_commits_and_its_actor_survives_in_the_ledger() {
     let owner = kernel.bind_serving_scope(grant, 0).unwrap();
     mutations.bootstrap_ledger(&owner).unwrap();
 
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: "kv-served",
@@ -1347,7 +1354,10 @@ fn served_owner_store_batch_commits_and_its_actor_survives_in_the_ledger() {
     );
     assert_eq!(
         record.batch.outbox[0].headers.get("actor"),
-        Some(&medulla_server_api::batch_compile::principal_fingerprint("agent:a").unwrap()),
+        Some(
+            &medulla_server_batch_compile::batch_compile::digest::principal_fingerprint("agent:a")
+                .unwrap()
+        ),
         "the verified caller must be recoverable from the durable record"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -1526,18 +1536,22 @@ async fn the_authoritative_version_accounts_a_durable_write_the_projection_misse
     }
     let ahead: Arc<dyn PersistenceBackend> = Arc::new(DurableVersion(7));
     let version =
-        medulla_server_api::batch_compile::authoritative_graph_version(&ahead, "g", &core)
-            .await
-            .expect("a durable version ahead of the projection is accounted");
+        medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+            &ahead, "g", &core,
+        )
+        .await
+        .expect("a durable version ahead of the projection is accounted");
     assert_eq!(version, 7);
     assert_eq!(
         core.version(),
         7,
         "the serving projection now equals the authority"
     );
-    let agreed = medulla_server_api::batch_compile::authoritative_graph_version(&ahead, "g", &core)
-        .await
-        .expect("an agreeing version reads back");
+    let agreed = medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+        &ahead, "g", &core,
+    )
+    .await
+    .expect("an agreeing version reads back");
     assert_eq!(agreed, 7);
     assert_eq!(
         core.version(),
@@ -1546,9 +1560,11 @@ async fn the_authoritative_version_accounts_a_durable_write_the_projection_misse
     );
 
     let behind: Arc<dyn PersistenceBackend> = Arc::new(DurableVersion(3));
-    let error = medulla_server_api::batch_compile::authoritative_graph_version(&behind, "g", &core)
-        .await
-        .expect_err("a projection ahead of its authority is refused");
+    let error = medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+        &behind, "g", &core,
+    )
+    .await
+    .expect_err("a projection ahead of its authority is refused");
     assert!(
         error.contains("does not match the serving projection"),
         "{error}"

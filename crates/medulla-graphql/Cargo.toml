@@ -14,9 +14,9 @@
 name = "medulla-graphql"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native GraphQL read surface for the medulla-engine engine: schema-from-graph + a resolver that compiles a GraphQL query to GraphView scans/traversals (pure-Rust, no async-graphql)"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_graphql"
@@ -51,7 +51,7 @@ hardening = ["dep:sha2"]
 # Build a cross-modal-free surface with `--no-default-features`. The facade enables
 # `crossmodal-tsdb` from its tsdb-bearing GraphQL tier and owns the sole authoritative
 # `commitTransaction` path (see crossmodal.rs module docs).
-crossmodal = ["dep:medulla-uql", "medulla-uql/query", "medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql"]
+crossmodal = ["dep:medulla-uql", "medulla-uql/query", "medulla-exec/query", "dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/sparql", "medulla-rdf-update/sparql"]
 # MEDULLA-381 — the tsdb leg of the cross-modal seam: `addMeasurement` staging + the in-txn
 # `medulla_plan::StagedSeries` read-your-own-writes overlay (CONCEPT:MEDULLA-374 parity). Pulls
 # `medulla-plan/timeseries` (→ medulla-tsdb). Default-OFF (parity with the facade's `tsdb`-gated
@@ -71,6 +71,7 @@ medulla-core = { path = "../medulla-core" }
 # (`insert_data_triples`) + the RDF term model (`oxrdf`, `mapping::literal_to_cell`).
 # Optional + gated by `crossmodal` (pulls `medulla-rdf/sparql`).
 medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-rdf-update = { path = "../medulla-rdf-update", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rmp-serde = "1.3"
@@ -84,6 +85,7 @@ petgraph = { version = "0.8.3", features = ["serde-1"] }
 sha2 = { version = "0.10", optional = true }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-cypher = { path = "../medulla-cypher", features = ["cypher"] }
 medulla-exec = { path = "../medulla-exec" }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }

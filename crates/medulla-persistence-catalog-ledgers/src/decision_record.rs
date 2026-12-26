@@ -49,6 +49,7 @@ use {
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
 
+use medulla_connector_pack_records::connector_pack_rows::visibility::pack_connector;
 use medulla_persistence_records::agent_component::{
     component_tables, AgentComponentWriteResult, ComponentLayer,
 };
@@ -56,7 +57,6 @@ use medulla_persistence_records::agent_library::{validate_context, AgentLibraryS
 use medulla_persistence_records::agent_revision::{
     decode_revision, revision_scope, write_revision_with_rows, RevisionWrite,
 };
-use medulla_persistence_records::connector_pack_rows::pack_connector;
 
 /// Media type a committed record's body is served under.
 pub const DECISION_RECORD_MEDIA_TYPE: &str = "application/vnd.medulla.decision-record+json";

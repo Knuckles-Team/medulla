@@ -319,8 +319,8 @@ pub(super) async fn compile_prepared_batch(
         }
     };
     let principal = txn_receipt_principal(caller).map_err(|error| Response::err(req_id, error))?;
-    let batch = match medulla_server_api::batch_compile::compile_methods(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = match medulla_server_batch_compile::batch_compile::compile::compile_methods(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: req_id,
@@ -397,7 +397,7 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
         attempt_nonce,
     } = args;
     let committed_at_ms = now_ms();
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "txn",
         &graph_name,
         &coordinator_id,

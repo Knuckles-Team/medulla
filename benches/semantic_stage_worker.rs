@@ -73,7 +73,7 @@ async fn run() -> Vec<f64> {
     )
     .await;
     let wake = served.state().read().await.semantic_wake.clone();
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     let mut samples = Vec::with_capacity(SAMPLES);
     // Each write starts a generation that indexes every bookmark written so far, so the
     // finished S5 count after sample `n` is the nth triangular number.

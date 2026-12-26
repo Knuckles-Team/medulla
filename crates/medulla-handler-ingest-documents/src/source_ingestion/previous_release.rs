@@ -14,7 +14,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::{
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// `response` as a client of release 3.3.5 reads it: the plain receipt of an accepted batch. That
 /// release has no answer for a quarantined batch, so it gets a refusal.

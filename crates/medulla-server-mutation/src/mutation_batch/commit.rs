@@ -66,9 +66,9 @@ use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 #[cfg(test)]
 use medulla_protocol_types::protocol::Method;
 #[cfg(test)]
-use medulla_server_api::batch_compile::compile::compile_methods;
+use medulla_server_batch_compile::batch_compile::compile::compile_methods;
 #[cfg(test)]
-use medulla_server_api::batch_compile::compile::CompileBatch;
+use medulla_server_batch_compile::batch_compile::compile::CompileBatch;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 

@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! medulla-served-test-harness: the fixtures the served test crates share.
 //!
 //! The refusal tap, the log capture, the connector-pack harness and the semantic live-generation

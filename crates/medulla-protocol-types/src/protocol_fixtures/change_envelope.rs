@@ -129,7 +129,8 @@ pub fn minimal_envelope() -> ChangeEnvelope {
             sanitizer_version: "sanitizer-v1".into(),
             sanitized_payload_digest: "b".repeat(64),
         },
-        material_class: crate::change_envelope::MaterialClass::Attested,
+        material_class:
+            medulla_protocol_value_rules::change_envelope::material::MaterialClass::Attested,
         commit_seq: None,
         commit_descriptor_ref: None,
     }

@@ -744,7 +744,7 @@ mod tests {
     async fn try_handle_pins_admin_gate_refusals_and_lifecycle() {
         let authority = |scopes: &[&str]| {
             CarrierAuthority::from_verified(
-                &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+                &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                     "cep-admin",
                     "tenant-cep",
                     scopes,

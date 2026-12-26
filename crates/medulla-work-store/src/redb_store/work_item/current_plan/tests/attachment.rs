@@ -1,6 +1,7 @@
 use super::*;
 use medulla_decision_outcome_types::current_plan::sample_task_plan_publish_request;
-use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
+use medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks;
+use medulla_work_item_records::redb_store::work_item::current_plan::Row;
 
 fn attached_request(revision: u64) -> PublishCurrentPlanRequest {
     let mut request = request(revision);
@@ -70,11 +71,18 @@ fn current_plan_attachment_refusals_preserve_rows() {
     let shard = &tmp.shard;
     seed(shard);
     apply(shard, "attach", &attached_request(0), "owner", 2000).unwrap();
-    let id = run_owner::work_item_id(GRAPH, "tenant", "run").unwrap();
-    let row_before =
-        super::super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none())
-            .unwrap()
-            .1;
+    let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        GRAPH, "tenant", "run",
+    )
+    .unwrap();
+    let row_before = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard,
+        GRAPH,
+        &id,
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .1;
     let private_before = stored_plan(shard);
 
     let mut changed = attached_request(1);
@@ -135,9 +143,14 @@ fn current_plan_attachment_refusals_preserve_rows() {
     assert_eq!(private_before, stored_plan(shard));
     assert_eq!(
         row_before,
-        super::super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none())
-            .unwrap()
-            .1
+        medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+            shard,
+            GRAPH,
+            &id,
+            DurableCrypto::none()
+        )
+        .unwrap()
+        .1
     );
     assert!(read(shard, "other", 2000).is_none());
 }
@@ -159,7 +172,9 @@ fn terminal_or_superseded_lease_hides_but_does_not_erase_attachment() {
         apply(shard, "attach", &attached_request(0), "owner", 2000).unwrap();
         let private_before = stored_plan(shard);
         with_node_rows(shard, "lifecycle", |nodes, transitions| {
-            let id = run_owner::work_item_id(GRAPH, "tenant", "run")?;
+            let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+                GRAPH, "tenant", "run",
+            )?;
             let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
             let mut row: Row = decode_durable(bytes.value())?;
             drop(bytes);

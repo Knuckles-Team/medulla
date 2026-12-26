@@ -765,12 +765,12 @@ mod worker {
     use std::time::Duration;
 
     use medulla_mutation_types::mutation_scope::MutationOutboxLease;
-    use medulla_protocol_types::change_envelope::MaterialClass;
     use medulla_protocol_types::protocol::{Method, Request};
+    use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use medulla_server_api::state::ServerState;
     use medulla_server_cdc::cdc::CdcStateExt;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use tokio::sync::RwLock;
 
     use crate::repository_enrichment_retry::{exhausted, set_aside, Sweeps};
@@ -949,7 +949,7 @@ mod worker {
         .await
         .map_err(|_| format!("UNAVAILABLE: repository enrichment exceeded {timeout_ms} ms"))?
         .map_err(|error| format!("repository enrichment run failed: {error}"))??;
-        medulla_graph_core::unreadable::refuse_commit()?;
+        medulla_graph_row_rules::unreadable::refuse_commit()?;
         commit(state, graph, &item, write_set)
             .await
             .map_err(|error| uncommitted(error, lease.attempt))
@@ -1000,7 +1000,7 @@ mod worker {
         originator: &str,
         index: &medulla_protocol_types::mutation_batch::MutationBatch,
     ) -> Result<(), String> {
-        let actor = medulla_server_api::batch_compile::batch_actor(index);
+        let actor = medulla_server_batch_compile::batch_compile::digest::batch_actor(index);
         if batch_id == index.batch_id && actor == Some(originator) {
             return Ok(());
         }
@@ -1108,7 +1108,7 @@ mod worker {
         // which takes it itself.
         let graph_version = match persistence {
             Some(persistence) => {
-                medulla_server_api::batch_compile::locked_authoritative_graph_version(
+                medulla_server_batch_compile::batch_compile::compile::locked_authoritative_graph_version(
                     &persistence,
                     graph,
                     &core,
@@ -1161,7 +1161,10 @@ mod worker {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use medulla_server_api::batch_compile::{batch_actor, compile_methods, CompileBatch};
+        use medulla_server_batch_compile::batch_compile::{
+            compile::{compile_methods, CompileBatch},
+            digest::batch_actor,
+        };
 
         /// The enrichment runs as the actor who committed the index, and only for the work item
         /// that came with that commit.
@@ -1294,7 +1297,7 @@ mod tests {
     #[test]
     fn the_follow_on_mints_its_originator_with_the_rows_scope_set() {
         use medulla_jobs::actor_authority::{actor_authority, REPOSITORY_ENRICH_SCOPES};
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
         // The registry set is the classification table's Repository enrich
         // index follow-on row.

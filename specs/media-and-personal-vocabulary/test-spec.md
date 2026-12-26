@@ -84,8 +84,8 @@ Focused: `cargo test -p medulla-core --test media_vocab_a`, `cargo test -p medul
 - `MEDULLA-MEDIA-VOCAB-R657.2`: `crates/medulla-server-blob/src/blob/media.rs::tests::a_foreign_missing_and_malformed_digest_refuse_alike` (L1).
 - `MEDULLA-MEDIA-VOCAB-R657.3`: `crates/medulla-server-blob/src/blob/media.rs::tests::a_tombstone_makes_the_digest_read_as_missing_and_is_idempotent` (L1).
 - `MEDULLA-MEDIA-VOCAB-R001.102.5`: `crates/medulla-server-served-observability-tests/src/split_tests/bookmark_served_tests.rs::a_text_query_is_embedded_with_the_index_model_and_binds_the_embedder` (L3).
-- `MEDULLA-MEDIA-VOCAB-R001.103`: `crates/medulla-server-served-tests/src/split_tests/code_explanation_served_tests.rs::explanation_and_notes_read_back_by_revision_and_refuse_stale` (planned, L3); `crates/medulla-core/tests/ontology_explanation_design.rs::explanation_classes_are_declared_and_reach_core` (planned, L1).
-- `MEDULLA-MEDIA-VOCAB-R001.104`: `crates/medulla-server-served-tests/src/split_tests/design_read_served_tests.rs::sequence_and_artifact_reads_are_tenant_scoped` (planned, L3); `crates/medulla-core/tests/ontology_explanation_design.rs::design_classes_are_declared_and_reach_core` (planned, L1).
+- `MEDULLA-MEDIA-VOCAB-R001.103`: `crates/medulla-server-served-query-tests/src/split_tests/code_explanation_served_tests.rs::explanation_and_notes_read_back_by_revision_and_refuse_stale` (planned, L3); `crates/medulla-core/tests/ontology_explanation_design.rs::explanation_classes_are_declared_and_reach_core` (planned, L1).
+- `MEDULLA-MEDIA-VOCAB-R001.104`: `crates/medulla-server-served-query-tests/src/split_tests/design_read_served_tests.rs::sequence_and_artifact_reads_are_tenant_scoped` (planned, L3); `crates/medulla-core/tests/ontology_explanation_design.rs::design_classes_are_declared_and_reach_core` (planned, L1).
 
 ## Failure modes
 

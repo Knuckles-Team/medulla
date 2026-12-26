@@ -137,14 +137,14 @@ macro_rules! __eg_method_chunk_10 {
     /// callers read the twelve measures of a skill, a quality rank, peer skills and the run traces
     /// of a skill by eval outcome. No invocation holds free text.
     SkillTelemetry {
-        op: Box<medulla_decision_statistical_types::skill_telemetry::SkillTelemetryOp>,
+        op: Box<medulla_decision_memory_types::skill_telemetry::SkillTelemetryOp>,
     },
     /// Failure-pattern mining (MEDULLA-DECISION-ENGINE-R701.3): read the failed
     /// runs of a caller graph, cluster them by signature and file one gap per
     /// recurring pattern; mark a gap addressed; read one gap. The
     /// `FailureIngest` handler is the single writer of gap nodes.
     FailureIngest {
-        op: Box<medulla_decision_statistical_types::failure_patterns::FailureOp>,
+        op: Box<medulla_decision_memory_types::failure_patterns::FailureOp>,
     },
     /// The per-tenant usage ledger (MEDULLA-DECISION-ENGINE-R801.8): append
     /// observed model calls or store a price catalog under the verified tenant.
@@ -163,7 +163,7 @@ macro_rules! __eg_method_chunk_10 {
     /// on five channels, compile a sealed research artifact and read them back.
     /// The `Claims` handler is the single writer of claim state.
     Claims {
-        op: Box<medulla_decision_statistical_types::claims::ClaimOp>,
+        op: Box<medulla_decision_memory_types::claims::ClaimOp>,
     },
     /// Improvement loops: the fenced lease, gaps, the gap-to-work-offer market,
     /// stage beacons, the improvement ledger, the failure-sequence miner and
@@ -177,7 +177,7 @@ macro_rules! __eg_method_chunk_10 {
     /// handler is the single writer of belief revisions, friction findings and
     /// contradiction records.
     BeliefRevise {
-        request: Box<medulla_decision_statistical_types::belief_revision::BeliefReviseRequest>,
+        request: Box<medulla_decision_memory_types::belief_revision::BeliefReviseRequest>,
     },
     /// Publish a rendered skill package when the run history `DecisionLog`
     /// `learn` recorded for its digest validates it (MEDULLA-DECISION-ENGINE-R160.3).
@@ -359,7 +359,7 @@ macro_rules! __eg_method_chunk_10 {
     // ── Graph schema sources and the mutation outbox (X9, X10) ─────────────
     /// Attach, replace or detach one keyed schema source on the request graph.
     GraphSchema {
-        op: Box<medulla_catalog_types::graph_schema::GraphSchemaOp>,
+        op: Box<medulla_catalog_schema_types::graph_schema::GraphSchemaOp>,
     },
     /// List the request graph's schema sources and its composed digest. Read only, scope
     /// `owl:read` (MEDULLA-TYPED-PACKS-R813).
@@ -377,7 +377,7 @@ macro_rules! __eg_method_chunk_10 {
     /// 1..=`MAX_GRAPH_SCHEMA_TERMS_PAGE`.
     GraphSchemaClasses {
         #[serde(default)]
-        kind: Option<medulla_catalog_types::graph_schema::GraphSchemaTermKind>,
+        kind: Option<medulla_catalog_schema_types::graph_schema::terms::GraphSchemaTermKind>,
         #[serde(default)]
         cursor: Option<String>,
         limit: u32,

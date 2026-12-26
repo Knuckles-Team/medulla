@@ -140,7 +140,7 @@ pub fn kept_from(
 /// The agent the row rules hold as the owner of the row.
 #[cfg(feature = "security")]
 fn row_owner(row: &Map<String, Value>) -> Option<&str> {
-    use medulla_graph_core::rls::{RLS_OWNER_ID_KEY, RLS_OWNER_KEY};
+    use medulla_graph_row_rules::rls::{RLS_OWNER_ID_KEY, RLS_OWNER_KEY};
     text(row, RLS_OWNER_KEY).or_else(|| text(row, RLS_OWNER_ID_KEY))
 }
 
@@ -382,7 +382,7 @@ mod tests {
         });
         let blob = b"\xc1KnowledgeUnit";
         assert!(!blob_kept_from("u", blob, || Some(reader("bob")), "agent"));
-        let visibility = medulla_graph_core::rls::row_visibility(blob);
+        let visibility = medulla_graph_row_rules::rls::row_visibility(blob);
         assert!(!visibility.public && !visibility.tagged);
         assert!(!layer.can_see_row("agent", &visibility));
     }

@@ -247,10 +247,11 @@ async fn populate_served(state: &Arc<RwLock<ServerState>>, queue_status: &str) {
         });
     }
     for (id, method) in (1_u64..).zip(writes) {
-        let request = medulla_server_auth::auth::build_shared_test_request(
+        let request = medulla_server_authentication::auth::build_shared_test_request(
             SECRET, id, "ops", OPERATOR, method,
         );
-        let response = medulla_server_auth::auth::dispatch_test_on_heap(state, request).await;
+        let response =
+            medulla_server_authentication::auth::dispatch_test_on_heap(state, request).await;
         assert!(
             response.error.is_none(),
             "fixture write: {:?}",
@@ -307,7 +308,7 @@ async fn without_sign_in_a_watch_acts_as_the_program_that_declared_it() {
     use medulla_identity_core_types::acl::{
         AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector,
     };
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     let state = persisted_state();
     {
         let mut state = state.write().await;

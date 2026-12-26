@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-quantum-core` — Quantum as a governed medulla capability, Lane Q0
 //! contracts (register `D-QN-1`).
 //!

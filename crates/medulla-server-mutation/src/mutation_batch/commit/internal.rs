@@ -20,11 +20,10 @@ use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
 
-use medulla_server_api::{
-    batch_compile::compile::authoritative_graph_version,
-    batch_compile::compile::compile_methods_with_source_dirty,
-    batch_compile::compile::recorded_source_dirty_input, batch_compile::compile::CompileBatch,
-    batch_compile::compile::SourceDirtyBasis,
+use medulla_server_batch_compile::batch_compile::compile::{
+    authoritative_graph_version, compile_methods_with_source_dirty,
+    graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis},
+    CompileBatch,
 };
 
 /// What a commit of a writer that is, or is not, the System identity may write; who answers for
@@ -1814,7 +1813,8 @@ mod tests {
     fn writer(
         state: &medulla_server_api::state::ServerState,
     ) -> Result<medulla_server_request_context::caller_rows::StatementWriter, String> {
-        use medulla_server_request_context::{authority_context, caller_rows, carrier};
+        use medulla_server_request_context::{caller_rows, carrier};
+        use medulla_server_request_identity::authority_context;
         let agent = "agent:staged-test";
         let context = authority_context::VerifiedRequestContext::verified_for_test(agent);
         Ok(caller_rows::StatementWriter {

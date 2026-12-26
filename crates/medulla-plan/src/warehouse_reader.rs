@@ -92,7 +92,7 @@ fn row_id(
 
 #[cfg(feature = "source-duckdb")]
 fn read_duckdb(request: &WarehouseRead<'_>) -> Result<ForeignRows, String> {
-    use medulla_catalog_source_types::allowed_files::{self, FOREIGN_DUCKDB_ALLOWED_ROOTS};
+    use medulla_attached_source_types::allowed_files::{self, FOREIGN_DUCKDB_ALLOWED_ROOTS};
     use medulla_plan_uql::duckdb_foreign::{fetch, DuckdbReadError};
     use std::path::Path;
     let path = request

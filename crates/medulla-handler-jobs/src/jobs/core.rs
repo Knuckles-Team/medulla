@@ -138,36 +138,37 @@ pub(super) fn compile_job_batch(
     let expected = store
         .mutation_version(authority.tenant_scope(), &scope)
         .map_err(|error| error.to_string())?;
-    let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
         "analytics-job",
         &scope,
         req_id,
         method,
     );
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let batch = medulla_server_api::batch_compile::compile_opaque_method_in_scope(
-        medulla_server_api::batch_compile::CompileBatch {
-            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-            batch_id: &batch_id,
-            request_id: req_id,
-            attempt_nonce,
-            principal: Some(authority.actor_scope()),
-            tenant: identity.tenant().as_str(),
-            graph: &scope,
-            placement_epoch: 0,
-            idempotency_key: &batch_id,
-            expected_graph_version: Some(expected),
-            fencing_token: None,
-            created_at_ms: now,
-            default_surface: MutationSurface::Job,
-            authoritative_state: None,
-        },
-        method,
-        MutationSurface::Job,
-        DurabilityDomain::AnalyticsJob,
-        "analytics_job_operation",
-        Some(identity.clone()),
-    )?;
+    let batch =
+        medulla_server_batch_compile::batch_compile::compile::compile_opaque_method_in_scope(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
+                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                batch_id: &batch_id,
+                request_id: req_id,
+                attempt_nonce,
+                principal: Some(authority.actor_scope()),
+                tenant: identity.tenant().as_str(),
+                graph: &scope,
+                placement_epoch: 0,
+                idempotency_key: &batch_id,
+                expected_graph_version: Some(expected),
+                fencing_token: None,
+                created_at_ms: now,
+                default_surface: MutationSurface::Job,
+                authoritative_state: None,
+            },
+            method,
+            MutationSurface::Job,
+            DurabilityDomain::AnalyticsJob,
+            "analytics_job_operation",
+            Some(identity.clone()),
+        )?;
     Ok((batch, now))
 }
 

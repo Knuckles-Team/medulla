@@ -1,11 +1,11 @@
+//! Layer: contract.
 //! medulla-identity-relations: authority and replay evidence,
 //! source-authority audits, credential-use receipts, served source coverage,
 //! knowledge-unit sharing scope, tenancy, denial samples and derived
 //! tenancy claims — the self-contained data half split out of
 //! medulla-identity-core-types.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it depends only on
-//! `medulla-method-contract`. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

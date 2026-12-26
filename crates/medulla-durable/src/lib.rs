@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! `medulla-durable` — the durable-execution ROUTING CONTRACT (register `D-DE-0`, lane
 //! `w6-de0-contracts`, parent program `D-DE-1` /
 //! `plans/au-medulla-program/program/durable-execution-native.md`).

@@ -554,7 +554,7 @@ mod http {
 
     async fn handle(
         stream: &mut TcpStream,
-        validator: Option<Arc<medulla_server_request_context::oidc::JwtValidator>>,
+        validator: Option<Arc<medulla_server_request_identity::oidc::JwtValidator>>,
     ) {
         let Ok(Some(req)) =
             tokio::time::timeout(READ_TIMEOUT, http1::read_request(stream, HTTP_LIMITS)).await
@@ -683,24 +683,24 @@ mod http {
             tracing::error!("policy-export listener refused: {error}");
             return;
         }
-        let validator = match medulla_server_request_context::oidc::JwtValidator::from_env_primary()
-        {
-            Ok(Some(v)) => Some(Arc::new(v)),
-            Ok(None) => {
-                tracing::warn!(
-                    "policy-export: no OIDC issuer configured; every request will be denied \
+        let validator =
+            match medulla_server_request_identity::oidc::JwtValidator::from_env_primary() {
+                Ok(Some(v)) => Some(Arc::new(v)),
+                Ok(None) => {
+                    tracing::warn!(
+                        "policy-export: no OIDC issuer configured; every request will be denied \
                      (fail-closed, no static-secret fallback exists for this surface)"
-                );
-                None
-            }
-            Err(error) => {
-                tracing::error!(
-                    "policy-export: OIDC configuration is invalid ({error}); every request \
+                    );
+                    None
+                }
+                Err(error) => {
+                    tracing::error!(
+                        "policy-export: OIDC configuration is invalid ({error}); every request \
                      will be denied"
-                );
-                None
-            }
-        };
+                    );
+                    None
+                }
+            };
         loop {
             let Ok((mut stream, _)) = listener.accept().await else {
                 continue;
@@ -1010,8 +1010,8 @@ mod tests {
     mod live_token_proof {
         use super::super::*;
         use medulla_isolation::isolation::IsolationLayer;
-        use medulla_server_request_context::oidc::tests::now;
-        use medulla_server_request_context::oidc::tests::sign;
+        use medulla_server_request_identity::oidc::tests::now;
+        use medulla_server_request_identity::oidc::tests::sign;
 
         // Reuse the OIDC test-only RSA signer while exercising a distinct
         // issuer and key id for this policy-bundle proof.
@@ -1019,8 +1019,8 @@ mod tests {
         const AUDIENCE: &str = "medulla";
         const KID: &str = "ca16-test-kid-1";
 
-        fn validator() -> medulla_server_request_context::oidc::JwtValidator {
-            medulla_server_request_context::oidc::tests::validator_for(ISSUER, AUDIENCE, KID)
+        fn validator() -> medulla_server_request_identity::oidc::JwtValidator {
+            medulla_server_request_identity::oidc::tests::validator_for(ISSUER, AUDIENCE, KID)
         }
 
         /// A real RS256-signed, issuer/audience/expiry-verified token shaped

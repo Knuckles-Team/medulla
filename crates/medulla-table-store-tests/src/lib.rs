@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! medulla-table-store-tests: the white-box tests of the user-table store, moved out
 //! of medulla-table-store so the store crate holds its code within the line budget.
 //!

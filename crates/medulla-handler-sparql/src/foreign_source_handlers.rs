@@ -14,7 +14,7 @@
 //! source returns are not RLS-filtered. A lightweight, non-blocking insert — no
 //! off-reactor work needed.
 
-use medulla_catalog_source_types::source_refusals::{refusal_of_read, with_source};
+use medulla_attached_source_types::source_refusals::{refusal_of_read, with_source};
 use medulla_catalog_types::foreign_read::{
     ForeignReadAbortRequest, ForeignReadChunkRequest, ForeignReadCompleteRequest,
     ForeignReadOpenRequest, ForeignReadSubmission, ForeignReadSubmissionEvidence,
@@ -50,7 +50,7 @@ pub struct ContractWriteTarget<'a> {
     /// verification reads, and its authority is recomputed against the stored grant
     /// (MEDULLA-FEDERATED-QUERY-R085.3).
     pub verified_context:
-        &'a medulla_server_request_context::authority_context::VerifiedRequestContext,
+        &'a medulla_server_request_identity::authority_context::VerifiedRequestContext,
     /// The engine clock a lease's liveness is judged on (MEDULLA-FEDERATED-QUERY-R085.3); a
     /// proof hands a manual clock, production hands the engine clock.
     pub clock: &'a dyn medulla_types::clock::Clock,
@@ -123,7 +123,7 @@ async fn write_contract(
         node_id,
         properties_msgpack,
     };
-    let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
         "foreign-contract",
         target.graph,
         req_id,

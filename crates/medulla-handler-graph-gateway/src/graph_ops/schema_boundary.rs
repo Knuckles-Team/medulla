@@ -10,14 +10,11 @@
 //! never reaches this module.
 
 use super::*;
+use medulla_attached_source_types::schema_boundary::{
+    SchemaBoundary, SchemaProjectionsOp, SCHEMA_BOUNDARY_LABEL, SCHEMA_BOUNDARY_TENANT_KEY,
+};
 use medulla_method_contract::contract::ServerErrorCode;
 use medulla_protocol_contracts::result_contract::graph::SchemaProjectionsPut;
-use {
-    medulla_catalog_source_types::schema_boundary::SchemaBoundary,
-    medulla_catalog_source_types::schema_boundary::SchemaProjectionsOp,
-    medulla_catalog_source_types::schema_boundary::SCHEMA_BOUNDARY_LABEL,
-    medulla_catalog_source_types::schema_boundary::SCHEMA_BOUNDARY_TENANT_KEY,
-};
 
 /// The node classes a `mapping_ref` may resolve to.
 const MAPPING_CLASSES: &[&str] = &[

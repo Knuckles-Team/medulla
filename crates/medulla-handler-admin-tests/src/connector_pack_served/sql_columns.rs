@@ -12,8 +12,8 @@ use medulla_ingest_job_types::source_ingestion::{
 };
 use medulla_method_contract::contract::{BoundedVec, ResourceId};
 
-use super::ok;
 use super::scale::{first_ingest, ingest, pack_graph};
+use medulla_handler_admin_test_harness::connector_pack_served::ok;
 
 /// The accepted receipt of a served `SourceIngest` outcome.
 pub(super) fn accepted(outcome: SourceIngestionOutcome) -> SourceIngestionReceipt {

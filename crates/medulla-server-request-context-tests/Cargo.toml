@@ -2,8 +2,7 @@
 name = "medulla-server-request-context-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the white-box tests of medulla-server-request-context (row rules of a writer, write stamps, batch outcomes, knobs)."
+description = "The white-box tests of medulla-server-request-context (row rules of a writer, write stamps, batch outcomes, knobs)."
 license = "MIT"
 publish = false
 
@@ -13,9 +12,12 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-server-request-context = { path = "../medulla-server-request-context", features = ["test-support"] }
+medulla-server-request-identity = { path = "../medulla-server-request-identity", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-isolation = { path = "../medulla-isolation" }
@@ -39,4 +41,4 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 broker = ["medulla-server-request-context/broker"]
 rdf = ["medulla-server-request-context/rdf"]
-security = ["medulla-server-request-context/security"]
+security = ["medulla-server-request-context/security", "medulla-server-request-identity/security"]

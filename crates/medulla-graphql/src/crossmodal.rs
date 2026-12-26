@@ -30,7 +30,7 @@
 //!     plan — byte-for-byte the executor `run_unified` wraps. Read-your-own-writes off the
 //!     overlay; off-txn / another request reads the committed store (empty overlay).
 //!   * **CONSTRUCT / SPARQL-UPDATE lowering** → `medulla_rdf::sparql::execute` /
-//!     `medulla_rdf::update::insert_data_triples` + the canonical triples→property-graph
+//!     `medulla_rdf_update::update::insert_data_triples` + the canonical triples→property-graph
 //!     projection (`medulla_rdf::mapping::lower_triples`), shared by every RDF mutation surface.
 //!   * **commit** → the facade takes the owner-bound staged transaction and lands every
 //!     modality through its authoritative `MutationBatch` commit. This lower crate has no
@@ -335,7 +335,7 @@ fn add_measurement(
 }
 
 /// `sparqlUpdate(txnId, update)` → lower an `INSERT DATA` update's triples to staged graph
-/// writes (CONCEPT:MEDULLA-KG.query.medulla-9), reusing `medulla_rdf::update::insert_data_triples`.
+/// writes (CONCEPT:MEDULLA-KG.query.medulla-9), reusing `medulla_rdf_update::update::insert_data_triples`.
 fn sparql_update(
     registry: &CrossModalTxnRegistry,
     owner_scope: &str,
@@ -343,7 +343,7 @@ fn sparql_update(
 ) -> Result<Value, String> {
     let txn_id = arg_str(field, "txnId")?;
     let update = arg_str(field, "update")?;
-    let triples = medulla_rdf::update::insert_data_triples(&update)
+    let triples = medulla_rdf_update::update::parse::insert_data_triples(&update)
         .map_err(|e| format!("GraphQL sparqlUpdate: {e}"))?;
     let writes = lower_triples(&triples)?;
     with_txn(registry, owner_scope, &txn_id, |txn| {

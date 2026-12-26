@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Pure-Rust SQLite `.db` file-format reader + bulk-load writer — no C, no libsqlite3.
 //!
 //! This is a leaf crate at the bottom of the medulla DAG (positioned like

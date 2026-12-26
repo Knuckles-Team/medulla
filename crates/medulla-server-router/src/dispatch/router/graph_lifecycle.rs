@@ -300,14 +300,14 @@ async fn create_branch(
     #[cfg(feature = "redb")]
     {
         let (tenant, graph, name, base_engine_version) = fields;
-        let request = medulla_handler_graph::graph_ops::branch::CreateBranchRequest {
+        let request = medulla_handler_graph_branch::graph_ops::branch::CreateBranchRequest {
             tenant,
             graph,
             name,
             base_engine_version,
         };
         dispatch_boxed(
-            medulla_handler_graph::graph_ops::branch::handle_create_branch(
+            medulla_handler_graph_branch::graph_ops::branch::handle_create_branch(
                 state,
                 req_id,
                 verified_context,
@@ -333,16 +333,17 @@ async fn branch_diff(
     #[cfg(feature = "redb")]
     {
         let (tenant, graph, branch, from_version, to_version, offset) = fields;
-        let request = medulla_handler_graph::graph_ops::branch::time_travel::BranchDiffRequest {
-            tenant,
-            graph,
-            branch,
-            from_version,
-            to_version,
-            offset,
-        };
+        let request =
+            medulla_handler_graph_branch::graph_ops::branch::time_travel::BranchDiffRequest {
+                tenant,
+                graph,
+                branch,
+                from_version,
+                to_version,
+                offset,
+            };
         dispatch_boxed(
-            medulla_handler_graph::graph_ops::branch::time_travel::handle_branch_diff(
+            medulla_handler_graph_branch::graph_ops::branch::time_travel::handle_branch_diff(
                 state,
                 req_id,
                 verified_context,
@@ -368,14 +369,15 @@ async fn branch_read_at(
     #[cfg(feature = "redb")]
     {
         let (tenant, graph, branch, engine_version) = fields;
-        let request = medulla_handler_graph::graph_ops::branch::time_travel::BranchReadAtRequest {
-            tenant,
-            graph,
-            branch,
-            engine_version,
-        };
+        let request =
+            medulla_handler_graph_branch::graph_ops::branch::time_travel::BranchReadAtRequest {
+                tenant,
+                graph,
+                branch,
+                engine_version,
+            };
         dispatch_boxed(
-            medulla_handler_graph::graph_ops::branch::time_travel::handle_branch_read_at(
+            medulla_handler_graph_branch::graph_ops::branch::time_travel::handle_branch_read_at(
                 state,
                 req_id,
                 verified_context,

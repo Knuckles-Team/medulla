@@ -1,5 +1,5 @@
-//! medulla-handler-admin-schema: method handlers (admin): the connector-pack admin surface and the graph schema. Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: handlers.
+//! medulla-handler-admin-schema: method handlers (admin): the connector-pack admin surface and the graph schema.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -9,15 +9,9 @@
 pub mod admin;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod connector_pack_projection;
-
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "shacl")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod graph_schema;
-
-pub mod retired_terms;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]

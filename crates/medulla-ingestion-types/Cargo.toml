@@ -3,8 +3,7 @@ name = "medulla-ingestion-types"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Ingestion wire types: parse and index results, ingest rules, drains, readback and capabilities, knowledge atoms and streams, extracted facts, ontology proposals, source governance and skill plans"
+description = "Ingestion wire types: parse and index results, ingest rules, drains, readback and capabilities, knowledge atoms and streams, extracted facts, ontology proposals, source governance and skill plans"
 license = "MIT"
 publish = false
 

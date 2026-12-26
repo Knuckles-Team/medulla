@@ -255,7 +255,7 @@ pub fn explain_belief_redacted_capped(
 mod tests {
     use super::*;
     use crate::model::EdgeKind;
-    use medulla_graph_core::rls::RowVisibility;
+    use medulla_graph_row_rules::rls::RowVisibility;
     use medulla_isolation::isolation::IsolationLayer;
     use {
         medulla_identity_core_types::acl::AgentIdentity,

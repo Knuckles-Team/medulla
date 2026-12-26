@@ -7,7 +7,9 @@ use medulla_catalog_types::connector_pack::{
 use medulla_method_contract::contract::Digest256;
 use serde_json::{json, Value};
 
-use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, import, ok, tool, Content, Served, ADMIN,
+};
 
 const EX: &str = "http://example.org/ext#";
 

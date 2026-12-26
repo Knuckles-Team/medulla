@@ -16,7 +16,7 @@ use tokio::sync::RwLock;
 #[cfg(all(feature = "redb", feature = "shacl", feature = "blob"))]
 use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_catalog_source_types::stewardship::{ChangeRequest, PACK_TARGET_PREFIX};
 use medulla_catalog_types::connector_pack::contract_version::{HoldDecision, HoldRequest};

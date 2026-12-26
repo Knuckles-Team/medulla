@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-quantum-hardware` -- optional third-party quantum hardware/cloud
 //! [`medulla_quantum_core::backend::QuantumBackend`] adapters (register `D-QN-1`, lane
 //! Q10; see `plans/au-medulla-program/program/quantum-external-providers.md` ss1.3).

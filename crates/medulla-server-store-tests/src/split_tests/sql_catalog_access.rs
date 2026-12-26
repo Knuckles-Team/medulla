@@ -11,8 +11,8 @@ use medulla_server_auth::sql_catalog_acl::{
     ACCESS_DENIED,
 };
 use medulla_server_auth::sql_tables::test_persist_dir;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_tables::schema::{Cell, Column, ColumnType, TableSchema};
 use serde_json::Value;
 

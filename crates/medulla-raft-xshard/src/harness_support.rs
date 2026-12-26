@@ -30,8 +30,8 @@ use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::{AppCtx, NodeId};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 
 /// The request policy a harness state serves and its signed requests carry.
 ///
@@ -40,7 +40,7 @@ use medulla_server_auth::auth::VerifiedEnvelopeParams;
 /// the audience, tenant and policy version [`signed_request`] stamps; the process environment is
 /// never read or written, so concurrent harnesses cannot disagree about the policy.
 pub mod test_env {
-    use medulla_server_request_context::server_context::ServerContext;
+    use medulla_server_request_identity::server_context::ServerContext;
 
     /// The audience the harness's signed requests carry.
     pub const AUDIENCE: &str = "medulla-test";

@@ -1,7 +1,7 @@
 //! White-box tests of `medulla_server_request_context::mutation_batch::node_stamp`.
 
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+use medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_request_context::mutation_batch::node_stamp::*;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;

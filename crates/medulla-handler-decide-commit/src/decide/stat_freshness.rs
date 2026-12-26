@@ -525,7 +525,7 @@ pub fn refresh_with(
 /// name is registered): the rows are then held as decision artifacts alone.
 pub async fn open_graph(
     state: &medulla_handler_decide_ladder::decide::SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &FreshnessRefresh,
 ) -> Result<Option<GraphVectors>, String> {
     let graph = request.logical_graph.as_str();

@@ -15,7 +15,7 @@
 //! judgement decides: every commit of a graph row passes it, whatever way it came in, and a
 //! commit that does not carry [`RecordWrites::ADMITTED`] writes no record.
 
-use medulla_graph_core::rls::MARKINGS_KEY;
+use medulla_graph_row_rules::rls::MARKINGS_KEY;
 use medulla_mutation_types::governance_record::{
     governance_kind_of_id, governance_kind_of_row, governance_refusal, GovernanceKind, RecordWrites,
 };

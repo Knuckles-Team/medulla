@@ -83,7 +83,7 @@ impl IsolationLayer {
 mod tests {
     use super::super::IsolationLayer;
     use super::{is_maintenance, maintenance_identity, MAINTENANCE_AGENT};
-    use medulla_graph_core::rls::RowVisibility;
+    use medulla_graph_row_rules::rls::RowVisibility;
     use medulla_identity_core_types::acl::AgentRole;
 
     fn row(owner: Option<&str>, public: bool, tagged: bool, schema: bool) -> RowVisibility {

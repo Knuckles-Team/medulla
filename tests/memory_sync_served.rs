@@ -1176,7 +1176,7 @@ async fn a_sync_never_replaces_the_row_of_another_under_a_document_id() {
 async fn head_access(state: &test_support::SharedState) -> Vec<Option<serde_json::Value>> {
     let rows = memory_rows(state).await;
     let head: serde_json::Value = rmp_serde::from_slice(&rows[&format!("memsnap:{DOC}")]).unwrap();
-    medulla_graph_core::rls::HELD_KEYS
+    medulla_graph_row_rules::rls::HELD_KEYS
         .iter()
         .map(|key| head.get(*key).cloned())
         .collect()

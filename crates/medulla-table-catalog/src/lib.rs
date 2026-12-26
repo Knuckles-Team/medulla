@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-table-catalog: the catalog objects of the user-table store, split from
 //! medulla-table-store — SQL/PGQ property graphs, materialized views and their
 //! incremental programs, embedding bindings and column advice, ANN and scalar index
@@ -5,8 +6,7 @@
 //! schema lookup and side catalogs, schema migrations, the secondary-index directory), and the
 //! commit footprints a transaction validates against.
 //!
-//! Layer L4 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

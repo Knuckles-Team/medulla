@@ -246,7 +246,7 @@ The graph is the one system of record; this is the one-engine rule applied to sy
 
 Sync state lives as `vg:SyncState` graph facts in the same batch as the inbound change, so no second database exists. The engine never writes to a source: arbora approves a proposal (`ARBORA-OPS-R865`) and the connector sink executes the released change set (`SCION-GOVERNED-WRITEBACK-R006`). Format adapters implement `SyncAdapter`: processes (`MEDULLA-CQ-ORCH-R703.2`), architecture models (`MEDULLA-CQ-ORCH-R705.7`) and open metadata (`MEDULLA-TYPED-PACKS-R110.5`). Call path: `Method::SourceSync` → `crates/medulla-handler-graph-gateway/src/graph_ops/source_sync.rs::handle_source_sync` → `reconcile` (`crates/medulla-virtual-graph/src/source_sync.rs`) → one `MutationBatch` and the queued proposals.
 
-Proof level (R012.9): the served sync needs a host-driven foreign read, which only the in-crate `Harness` of `crates/medulla-handler-admin-tests/src/connector_pack_served/source_sync.rs` completes. So the hot-path journey is an L3 test there, and no Python fixture duplicates it.
+Proof level (R012.9): the served sync needs a host-driven foreign read, which only the in-crate `Harness` of `crates/medulla-handler-admin-source-tests/src/connector_pack_served/source_sync.rs` completes. So the hot-path journey is an L3 test there, and no Python fixture duplicates it.
 
 ### Write target and precedence profile (R014)
 
@@ -278,7 +278,7 @@ none
 ## Production caller chain
 
 - `Method::SourceCoverage` (new) → `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs:338` → `medulla_handler_sparql::foreign_source_handlers::try_handle` (`crates/medulla-handler-sparql/src/foreign_source_handlers.rs:30`) → `source_coverage::handle` → `fixture_from_schema_sources` (`crates/medulla-virtual-graph/src/source_selection/live.rs:198`) → `select_sources_with` (`source_selection.rs:596`) → `audit_from` (line 1190).
-- `Method::GraphSchema` with `AttachApproved` → `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs::handle_gateway` → `admit` → `verify_schema_approval` (`crates/medulla-catalog-types/src/graph_schema/approval.rs:93`).
+- `Method::GraphSchema` with `AttachApproved` → `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs::handle_gateway` → `admit` → `verify_schema_approval` (`crates/medulla-catalog-schema-types/src/graph_schema/approval.rs:93`).
 - `Method::AddNode` → `crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` → trust mark stamp (new).
 - Obsolete path to delete: the silent overwrite of a second mapping on one class, already replaced by a list in `CoverageFixture`.
 

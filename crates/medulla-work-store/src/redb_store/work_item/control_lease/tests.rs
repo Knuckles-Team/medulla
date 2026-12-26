@@ -66,7 +66,7 @@ fn native_call_at(
     now_ms: u64,
 ) -> Result<Option<medulla_protocol_contracts::support_04::ResultPayload>, String> {
     use super::super::test_shard::with_write;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, tag, now_ms, |admitted| {
         let member = admitted.graph(GRAPH)?;
         let mut rows = GraphRowTables::open(member)?;
@@ -286,7 +286,7 @@ fn the_pending_approval_queue_lists_only_the_tenants_active_approvals() {
 fn native_record_consumption_checks_commit_time_and_preserves_expired_rows() {
     use super::super::market::{apply_native_record_rows, NativeRecordRequest};
     use super::super::test_shard::with_write;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
 
     let temp = open("lease-commit-expiry");
     for (index, now_ms) in [300_999, 301_000, 301_001, 901_000].into_iter().enumerate() {
@@ -368,12 +368,12 @@ fn native_record_consumption_checks_commit_time_and_preserves_expired_rows() {
 fn pending_fixture(shard: &Shard) -> IssueControlLeaseRequest {
     let request = pending_nodes_fixture(shard);
     use super::super::test_shard::with_write;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, "seed-native-provenance", 1_000, |admitted| {
         let member = admitted.graph(GRAPH)?;
         let mut rows = GraphRowTables::open(member)?;
         let work = load_row(&rows.nodes, GRAPH, "work-a", DurableCrypto::none())?.unwrap();
-        crate::redb_store::work_item_capability::record_native_claim(
+        medulla_work_item_records::redb_store::work_item_capability::record_native_claim(
             &mut rows.native_work_items,
             GRAPH,
             "work-a",
@@ -465,10 +465,15 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
 
 /// Read the WorkItem without allocating a maintenance mutation.
 fn stored_work(shard: &Shard) -> NodeRow {
-    super::super::read::snapshot_row(shard, GRAPH, "work-a", DurableCrypto::none())
-        .unwrap()
-        .1
-        .unwrap()
+    medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard,
+        GRAPH,
+        "work-a",
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .1
+    .unwrap()
 }
 
 fn registered_pending_fixture(
@@ -738,7 +743,7 @@ fn pending_registration_refuses_a_nodes_only_lease_tuple() {
 #[test]
 fn pending_consumption_refuses_missing_native_provenance() {
     use super::super::test_shard::with_write;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
     let (temp, request) = registered_pending_fixture("pending-lost-native-claim");
     with_write(&temp.shard, "remove-native-provenance", 2_000, |admitted| {
         let member = admitted.graph(GRAPH)?;

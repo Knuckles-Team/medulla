@@ -3,8 +3,7 @@ name = "medulla-persistence-shardops"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: shard migration, online resharding, rebalancing, tenant catalog, backup and restore — moved partition of medulla-persistence"
+description = "Shard migration, online resharding, rebalancing, tenant catalog, backup and restore"
 license = "MIT"
 publish = false
 
@@ -37,7 +36,7 @@ tracing = "0.1"
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-store-apply = { path = "../medulla-store-apply" }
 medulla-resource-store = { path = "../medulla-resource-store" }
-medulla-work-store = { path = "../medulla-work-store" }
+medulla-work-item-records = { path = "../medulla-work-item-records" }
 medulla-lane-store = { path = "../medulla-lane-store" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -46,12 +45,12 @@ medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliar
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["security"] }
 
 [features]
-test-support = ["medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-store-apply/test-support", "medulla-resource-store/test-support", "medulla-work-store/test-support", "medulla-server-blob/test-support", "medulla-persistence-auxiliary-stores/test-support"]
+test-support = ["medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-store-apply/test-support", "medulla-resource-store/test-support", "medulla-work-item-records/test-support", "medulla-server-blob/test-support", "medulla-persistence-auxiliary-stores/test-support"]
 compute-dist = ["medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-store-apply/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist"]
 kv = ["server", "redb", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv"]
 matview = ["medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-store-apply/matview", "medulla-store/matview", "medulla-types/matview", "server"]
 redb = ["dep:redb", "server", "medulla-lane-store/server", "medulla-resource-store/server", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-kernel/redb", "medulla-kernel/at-rest", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-store/redb", "medulla-persistence-auxiliary-stores/redb"]
-security = ["redb", "medulla-isolation/security", "medulla-kernel/security", "medulla-lane-store/security", "medulla-protocol-types/security", "medulla-resource-store/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-store-apply/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security", "medulla-persistence-auxiliary-stores/security"]
+security = ["redb", "medulla-isolation/security", "medulla-kernel/security", "medulla-lane-store/security", "medulla-protocol-types/security", "medulla-resource-store/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-store-apply/security", "medulla-store/security", "medulla-types/security", "medulla-work-item-records/security", "medulla-persistence-auxiliary-stores/security"]
 server = ["medulla-kernel/server", "medulla-lane-store/server", "medulla-resource-store/server", "medulla-server-api/server", "medulla-store/server"]
 
 [dev-dependencies]
@@ -63,6 +62,6 @@ medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-resource-store = { path = "../medulla-resource-store", features = ["test-support"] }
-medulla-work-store = { path = "../medulla-work-store", features = ["test-support"] }
+medulla-work-item-records = { path = "../medulla-work-item-records", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

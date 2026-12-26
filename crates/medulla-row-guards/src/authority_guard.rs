@@ -28,7 +28,7 @@ use medulla_catalog_types::fleet_catalog::{
     registry_record_fields, REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE,
 };
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
-use medulla_graph_core::rls::ACCESS_KEYS;
+use medulla_graph_row_rules::rls::ACCESS_KEYS;
 use medulla_method_contract::transition_refused::MachineState;
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
@@ -98,13 +98,13 @@ pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
 const SCHEDULE_LABEL: &str = "Schedule";
 const SCHEDULE_BODY: &str = "schedule_body";
 
-use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
+use medulla_graph_row_rules::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A
 /// row whose content a worker supplies carries none of them (MEDULLA-IDENTITY-R763.2).
 pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
-    use medulla_graph_core::rls;
+    use medulla_graph_row_rules::rls;
     const SHARING: &[&str] = &ACCESS_KEYS;
     const OTHERS: &[&str] = &[
         "owner",
@@ -256,7 +256,7 @@ pub fn refuse_authority_forgery(
         // The members of a source group read what a source closed to the group.
         if write
             .node_id()
-            .starts_with(medulla_graph_core::rls::SOURCE_GROUP_NODE_PREFIX)
+            .starts_with(medulla_graph_row_rules::rls::SOURCE_GROUP_NODE_PREFIX)
             && marked_row_work() != Some(MarkedRowWork::SourceSync)
         {
             return denied("only the ingest of a source writes a source group");

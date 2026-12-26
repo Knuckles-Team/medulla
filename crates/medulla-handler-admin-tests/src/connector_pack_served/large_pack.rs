@@ -15,7 +15,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use super::agent_library_projection::consumer_standing;
 use super::catalog::{describe, served, statement, stored, work, GRAPH};
 use super::templates::prompt;
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, head_of, import, imported, ok, skill, tool, Content, Served, ADMIN, TENANT,
 };
 use medulla_protocol_types::protocol::Method;

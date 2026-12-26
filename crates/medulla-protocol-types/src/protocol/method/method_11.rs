@@ -734,7 +734,7 @@ macro_rules! __eg_method_chunk_11 {
     /// caller's graph view, so a hidden node yields no fact. See
     /// [`medulla_decision_types::context_facts`].
     ContextFacts {
-        request: medulla_decision_statistical_types::context_facts::ContextFactsRequest,
+        request: medulla_decision_memory_types::context_facts::ContextFactsRequest,
     },
     // ── Source spans (MEDULLA-DECISION-ENGINE-R153) ──
     /// A bounded line range of one ingested text source, located through the

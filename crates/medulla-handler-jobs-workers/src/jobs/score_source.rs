@@ -23,8 +23,8 @@ use medulla_decision_policy_types::decision::held_out::GraderKind;
 use medulla_graph_core::graph::GraphCore;
 use medulla_program::corpus::{ScoreRefusal, StoredScore, StoredScoreSet};
 use medulla_program::{ExampleSplit, MAX_EXAMPLES};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The node label of one stored score.
 const SCORE_LABEL: &str = "Score";

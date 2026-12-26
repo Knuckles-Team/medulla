@@ -61,7 +61,7 @@ This file names the entities that the rows of `requirements.md` add or reuse. Ea
 ### VerificationRequest and EntityVerdict
 
 - Fields: `VerificationRequest { pair_id, mention_label, node_id, probability }`; `EntityVerdict` is `same` or `different`.
-- Owner: `crates/medulla-handler-ingest-repository/src/source_ingestion/entity_resolve.rs` (`MEDULLA-UNIFIED-DATA-PLANE-R030.13`).
+- Owner: `crates/medulla-handler-ingest-source/src/source_ingestion/entity_resolve.rs` (`MEDULLA-UNIFIED-DATA-PLANE-R030.13`).
 - Rule: a request exists only for a probability in the verify band, and a verdict is honoured only through a sealed record of the tenant.
 ### FleetEvent
 

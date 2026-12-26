@@ -1,6 +1,6 @@
-//! White-box tests of `medulla_graph_core::unreadable`.
+//! White-box tests of `medulla_graph_row_rules::unreadable`.
 
-use medulla_graph_core::unreadable::*;
+use medulla_graph_row_rules::unreadable::*;
 use medulla_semantic_index::unreadable::{ROW_FAULTED, ROW_UNAVAILABLE};
 
 mod tests {

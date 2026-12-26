@@ -2,8 +2,7 @@
 name = "medulla-decision-adapter"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Statistical ranking for the decision ladder: fitted heads, calibration, conformal bounds, off-policy evaluation and scores (split: adapter)"
+description = "Statistical ranking for the decision ladder: fitted heads, calibration, conformal bounds, off-policy evaluation and scores (split: adapter)"
 license = "MIT"
 publish = false
 

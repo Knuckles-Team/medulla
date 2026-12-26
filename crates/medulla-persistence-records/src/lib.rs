@@ -1,7 +1,7 @@
+//! Layer: service.
 //! medulla-persistence-records: Persisted agent component, graph, library, revision and template records.
 //!
-//! Layer F6 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
+//! Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -28,22 +28,26 @@ pub mod agent_pin_resolution;
 pub mod agent_revision;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod agent_row;
-#[cfg(feature = "redb")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod agent_template;
 #[cfg(feature = "redb")]
 pub mod catalog_snapshot;
 #[cfg(feature = "redb")]
-pub mod connector_pack_rows;
-#[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod decision_jobs;
-#[cfg(feature = "redb")]
-pub mod decision_retry_allowance;
 #[cfg(feature = "redb")]
 pub mod previous_decision_form;
 // EH-345: the fleet catalog's one read over the AgentComponent owner.
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod fleet_components;
+
+/// What stays here of `connector_pack_rows`.
+#[cfg(feature = "redb")]
+pub mod connector_pack_rows {
+    pub mod admitted;
+    pub mod content_pointer;
+    pub(crate) mod joined;
+    mod source_approval;
+    #[cfg(any(test, feature = "test-support"))]
+    mod test_access;
+}

@@ -6,7 +6,7 @@
 //! credentials. The SQL gate resolves and vets but cannot pin the address inside the SQL
 //! driver (residual resolve-then-connect window, documented in the federation design).
 
-use medulla_catalog_source_types::outbound_host;
+use medulla_attached_source_types::outbound_host;
 
 /// Existing federation SSRF opt-in, shared with the server's peer fan-out. Values are
 /// comma-separated exact bare hosts, `host:port` authorities, or origins. Wildcards and

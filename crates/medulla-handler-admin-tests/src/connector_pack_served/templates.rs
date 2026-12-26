@@ -31,8 +31,10 @@ use medulla_protocol_types::protocol::Method;
 
 use super::catalog::{describe, served, statement, stored, work};
 use super::contract::ontology;
-use super::{bind, build_pack, context, head_of, imported, ok, skill, tool};
-use super::{Content, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, context, head_of, imported, ok, skill, tool,
+};
+use medulla_handler_admin_test_harness::connector_pack_served::{Content, Served, ADMIN, TENANT};
 
 const CLASS: &str = "ex:Order a owl:Class ; rdfs:subClassOf kg:Agreement .\n";
 
@@ -191,7 +193,12 @@ async fn a_prompt_makes_a_template_and_a_new_pack_changes_only_what_it_touches()
     // template stays retired.
     let mut again = three.clone();
     again.push(tool(name, "again", "Does one thing."));
-    let answer = super::import(&served, &build_pack(name, &again), Some(head_of(&fifth))).await;
+    let answer = medulla_handler_admin_test_harness::connector_pack_served::import(
+        &served,
+        &build_pack(name, &again),
+        Some(head_of(&fifth)),
+    )
+    .await;
     let answer: serde_json::Value = ok("Import", answer);
     assert!(
         answer.to_string().contains("RETIRED_ENTRY_RETURNED"),
@@ -416,8 +423,10 @@ fn defaults_of(store: &AgentLibraryStore) -> TemplateDefaults {
 /// The context of a first revision that the administrator publishes.
 fn first_of(key: &str) -> medulla_agent_types::agent_library::AgentLibraryMutationContext {
     let mut context = context(key);
-    context.principal = super::persistence_id(ADMIN);
-    context.caller_principal = super::persistence_id(ADMIN);
+    context.principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(ADMIN);
+    context.caller_principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(ADMIN);
     context.expected_revision = Some(0);
     context
 }

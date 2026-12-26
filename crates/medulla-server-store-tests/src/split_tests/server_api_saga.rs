@@ -4,8 +4,8 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_ops::api::admin::saga::*;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use sha2::Digest;
 
 fn authority(actor: &str, tenant: &str, key: &str) -> CarrierAuthority {
@@ -336,8 +336,8 @@ fn opaque_recovery_batch(
     payload_digest: &str,
 ) -> MutationBatch {
     let expected = medulla_transaction::version(&backend.admin_mutations_read().unwrap()).unwrap();
-    medulla_server_api::batch_compile::compile_opaque_digest(
-        medulla_server_api::batch_compile::CompileBatch {
+    medulla_server_batch_compile::batch_compile::compile::compile_opaque_digest(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: 90,
@@ -367,8 +367,8 @@ fn legacy_public_batch(
     method: &Method,
 ) -> MutationBatch {
     let expected = medulla_transaction::version(&backend.admin_mutations_read().unwrap()).unwrap();
-    medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: 90,

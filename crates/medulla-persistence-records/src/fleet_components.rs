@@ -59,7 +59,7 @@ impl AgentLibraryStore {
         let read = self.read()?;
         let heads = read.open_owner_table(component_tables().heads)?;
         let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-        let mut packs = super::connector_pack_rows::visibility::PackVisibility::default();
+        let mut packs = medulla_connector_pack_records::connector_pack_rows::visibility::PackVisibility::default();
         let mut found = Vec::new();
         scan_tenant_heads(&heads, tenant_id, "", |component_id, revision| {
             let visible = packs.visible(component_id, |connector| {

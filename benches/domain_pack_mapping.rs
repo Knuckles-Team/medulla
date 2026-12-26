@@ -13,7 +13,7 @@
 
 use std::time::Instant;
 
-use medulla_catalog_types::domain_pack::{
+use medulla_catalog_schema_types::domain_pack::manifest::{
     DomainPackManifest, ManifestClass, ManifestMapping, SourceKind, SourceRow,
 };
 use medulla_core::domain_pack::evaluate_mapping;

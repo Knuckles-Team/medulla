@@ -25,12 +25,12 @@ use medulla_mutation_types::{
     mutation_outbox::OutboxTarget, mutation_outbox::RewindTarget,
 };
 
-use super::{
+use medulla_handler_admin::connector_pack_projection::worker::sweep;
+use medulla_handler_admin::connector_pack_projection::worker::CONSUMER;
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, imported, imported_as, ok, tool, Content, Served, ADMIN, SECOND_APPROVER,
     TENANT,
 };
-use medulla_handler_admin::connector_pack_projection::worker::sweep;
-use medulla_handler_admin::connector_pack_projection::worker::CONSUMER;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionRetryExt;
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
@@ -254,7 +254,7 @@ async fn an_admin_forced_reproject_redrives_a_stale_projection_without_losing_la
     other_ontology.name = "other.ttl".to_string();
     other_ontology.body =
         b"_:b0 <https://example.org/member> <https://example.org/second> .\n".to_vec();
-    let first = super::imported(
+    let first = medulla_handler_admin_test_harness::connector_pack_served::imported(
         &served,
         &build_pack(
             schema,
@@ -282,7 +282,9 @@ async fn an_admin_forced_reproject_redrives_a_stale_projection_without_losing_la
                 key,
                 medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
                     request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
-                        context: super::context(key),
+                        context: medulla_handler_admin_test_harness::connector_pack_served::context(
+                            key,
+                        ),
                         connector: ResourceId::new(schema).unwrap(),
                     },
                 },
@@ -327,7 +329,9 @@ async fn an_admin_forced_reproject_redrives_a_stale_projection_without_losing_la
                 key,
                 medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
                     request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
-                        context: super::context(key),
+                        context: medulla_handler_admin_test_harness::connector_pack_served::context(
+                            key,
+                        ),
                         connector: connector.clone(),
                     },
                 },
@@ -349,7 +353,7 @@ async fn an_admin_forced_reproject_redrives_a_stale_projection_without_losing_la
     // becomes visible once its own projection runs -- the forced reproject did
     // not lose or block it.
     let tool_c = "mcp:schema-pack-reproject/tool/c".to_string();
-    super::imported(
+    medulla_handler_admin_test_harness::connector_pack_served::imported(
         &served,
         &build_pack(
             schema,
@@ -360,7 +364,7 @@ async fn an_admin_forced_reproject_redrives_a_stale_projection_without_losing_la
                 other_ontology,
             ],
         ),
-        Some(super::head_of(&first)),
+        Some(medulla_handler_admin_test_harness::connector_pack_served::head_of(&first)),
     )
     .await;
     let subscribed = AtomicBool::new(false);
@@ -382,7 +386,7 @@ async fn every_native_store_is_reachable_through_its_scope_selector() {
         },
         consumer: "operator-probe".to_string(),
     };
-    let sql = super::refused(
+    let sql = medulla_handler_admin_test_harness::connector_pack_served::refused(
         "unknown SQL resource",
         outbox(
             &served,
@@ -397,7 +401,7 @@ async fn every_native_store_is_reachable_through_its_scope_selector() {
         .await,
     );
     assert_eq!(sql, "OUTBOX_OWNER_UNKNOWN");
-    let unknown = super::refused(
+    let unknown = medulla_handler_admin_test_harness::connector_pack_served::refused(
         "unknown semantic binding",
         outbox(
             &served,
@@ -412,7 +416,7 @@ async fn every_native_store_is_reachable_through_its_scope_selector() {
         .await,
     );
     assert_eq!(unknown, "OUTBOX_OWNER_UNKNOWN");
-    let mismatched = super::refused(
+    let mismatched = medulla_handler_admin_test_harness::connector_pack_served::refused(
         "tenant scope on a semantic index",
         outbox(
             &served,
@@ -495,7 +499,7 @@ async fn failed_projection_records_durable_failed_status() {
             .find(|body| body.kind == PackEntryKind::Ontology)
             .unwrap();
         let caller = medulla_server_request_context::carrier::CarrierAuthority::from_verified(
-            &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(
+            &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test(
                 ADMIN,
             ),
         )
@@ -711,7 +715,9 @@ async fn rejected_projection_is_visible_and_retried() {
                 key,
                 medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
                     request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
-                        context: super::context(key),
+                        context: medulla_handler_admin_test_harness::connector_pack_served::context(
+                            key,
+                        ),
                         connector: ResourceId::new(schema).unwrap(),
                     },
                 },
@@ -742,11 +748,11 @@ pub(super) fn ontology_entry(schema: &str) -> Content {
 /// dark, and attach refuses at once with that code.
 #[tokio::test]
 async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
+    use medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs;
     use medulla_handler_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
     use medulla_handler_admin::connector_pack_projection::worker::test_access::{
         sweep_at, RetryAt,
     };
-    use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
 
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
@@ -882,10 +888,10 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
 /// from its own state, and the work that was given up settles nothing when it could go on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projection_that_never_ends_is_given_up_and_settled_once() {
+    use medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs;
     use medulla_handler_admin::connector_pack_projection::worker::test_access::{
         sweep_within, RetryAt,
     };
-    use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
 
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
@@ -1131,7 +1137,7 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
     };
     assert_eq!(code, "SCHEMA_SOURCES_TOO_LARGE");
     let detail = detail.unwrap();
-    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    let bound = medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     assert!(
         detail.contains(&format!(" bytes, at most {bound}; at ontology://{schema}/")),
         "{detail}"
@@ -1166,7 +1172,7 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
 /// An ontology whose Turtle is small and whose composed form, one full statement per line,
 /// is over the bound of a graph's schema.
 fn ontology_over_the_bound_when_composed(schema: &str) -> Content {
-    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    let bound = medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     let class = format!("https://example.org/{}", "wide".repeat(256));
     let comments = (0..=bound / class.len())
         .map(|index| format!("\"{index}\""))
@@ -1208,7 +1214,7 @@ async fn a_schema_over_its_bound_when_composed_leaves_the_tools_of_the_pack_usab
         other => panic!("the composed schema is over the bound: {other:?}"),
     };
     assert_eq!(code, "ATTACH_PACK_SCHEMA_TOO_LARGE", "{detail}");
-    let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    let bound = medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     assert!(
         detail.contains(&format!(" bytes, at most {bound} (log mark ")),
         "{detail}"
@@ -1290,9 +1296,12 @@ async fn publish_native(
     draft: medulla_agent_types::agent_component::AgentComponentDraft,
     body: Option<medulla_agent_types::agent_component::ComponentBody>,
 ) {
-    let mut publish_context = super::context(key);
-    publish_context.principal = super::persistence_id(ADMIN);
-    publish_context.caller_principal = super::persistence_id(ADMIN);
+    let mut publish_context =
+        medulla_handler_admin_test_harness::connector_pack_served::context(key);
+    publish_context.principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(ADMIN);
+    publish_context.caller_principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(ADMIN);
     publish_context.expected_revision = Some(0);
     let response = served
         .call(
@@ -1427,7 +1436,12 @@ async fn native_component_event_projects() {
         named("prompt:gone", kind, digest),
         named("prompt:greeting", kind, digest),
     ];
-    store.emit_component_event_for_test(TENANT, &super::persistence_id(ADMIN), 78, event);
+    store.emit_component_event_for_test(
+        TENANT,
+        &medulla_handler_admin_test_harness::connector_pack_served::persistence_id(ADMIN),
+        78,
+        event,
+    );
     while native_sweep(&served.state, &subscribed).await.unwrap() {}
     let (_, pending, dead) =
         consumer_standing(&served, "native:gone", "native-component-projection").await;
@@ -1523,9 +1537,9 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
 
     // Without the role the import itself is refused.
     set_pack_admin(&served, ROLE_IMPORTER, false).await;
-    let refused = super::refused(
+    let refused = medulla_handler_admin_test_harness::connector_pack_served::refused(
         "Import",
-        super::import_as(
+        medulla_handler_admin_test_harness::connector_pack_served::import_as(
             &served,
             ROLE_IMPORTER,
             &build_pack(
@@ -1536,7 +1550,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
                     schema_ontology(schema),
                 ],
             ),
-            Some(super::head_of(&first)),
+            Some(medulla_handler_admin_test_harness::connector_pack_served::head_of(&first)),
         )
         .await,
     );
@@ -1556,7 +1570,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
                 schema_ontology(schema),
             ],
         ),
-        Some(super::head_of(&first)),
+        Some(medulla_handler_admin_test_harness::connector_pack_served::head_of(&first)),
     )
     .await;
     set_pack_admin(&served, ROLE_IMPORTER, false).await;
@@ -1671,11 +1685,21 @@ async fn a_system_identity_imports_and_projects_only_for_the_connector_it_is_bou
         &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
     );
     assert_eq!(
-        super::admin::rejected_codes(ok("Import", super::import(&served, &pack, None).await)),
+        super::admin::rejected_codes(ok(
+            "Import",
+            medulla_handler_admin_test_harness::connector_pack_served::import(&served, &pack, None)
+                .await
+        )),
         [medulla_catalog_types::connector_pack::PackViolationCode::ImporterMismatch],
         "the binding, not the role check, refuses a System identity it does not name"
     );
-    super::imported_as(&served, SECOND_APPROVER, &pack, None).await;
+    medulla_handler_admin_test_harness::connector_pack_served::imported_as(
+        &served,
+        SECOND_APPROVER,
+        &pack,
+        None,
+    )
+    .await;
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let subscribed = AtomicBool::new(false);
     while sweep(&served.state, &subscribed).await.unwrap() {}
@@ -1708,14 +1732,26 @@ async fn a_role_holding_agent_imports_first_on_a_fresh_store_and_one_without_the
     );
     bind(&served, schema, ROLE_IMPORTER).await;
     set_pack_admin(&served, ROLE_IMPORTER, false).await;
-    let refused = super::refused(
+    let refused = medulla_handler_admin_test_harness::connector_pack_served::refused(
         "Import",
-        super::import_as(&served, ROLE_IMPORTER, &pack, None).await,
+        medulla_handler_admin_test_harness::connector_pack_served::import_as(
+            &served,
+            ROLE_IMPORTER,
+            &pack,
+            None,
+        )
+        .await,
     );
     assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
 
     set_pack_admin(&served, ROLE_IMPORTER, true).await;
-    super::imported_as(&served, ROLE_IMPORTER, &pack, None).await;
+    medulla_handler_admin_test_harness::connector_pack_served::imported_as(
+        &served,
+        ROLE_IMPORTER,
+        &pack,
+        None,
+    )
+    .await;
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let subscribed = AtomicBool::new(false);
     while sweep(&served.state, &subscribed).await.unwrap() {}
@@ -1765,7 +1801,9 @@ async fn a_forced_reproject_first_on_a_fresh_engine_defines_the_pack_admin_role_
                 key,
                 medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
                     request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
-                        context: super::context(key),
+                        context: medulla_handler_admin_test_harness::connector_pack_served::context(
+                            key,
+                        ),
                         connector: connector.clone(),
                     },
                 },

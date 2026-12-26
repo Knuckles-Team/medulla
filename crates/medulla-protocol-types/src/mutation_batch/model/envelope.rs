@@ -30,7 +30,6 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::BatchList;
 use super::MutationCapability;
 use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
@@ -44,6 +43,7 @@ use medulla_method_contract::{
     contract::TenantId, contract::UtcUnixNanos,
 };
 use medulla_mutation_types::governance_record::RecordWrites;
+use medulla_protocol_value_rules::mutation_batch::model::batch_list::BatchList;
 use {
     medulla_identity_relations::authority::AuthorityContext,
     medulla_identity_relations::authority::AuthorityScope,
@@ -493,9 +493,9 @@ const ENGINE_TOPICS: [&str; 11] = [
     REPOSITORY_ENRICH_CODE_TOPIC,
     super::REPOSITORY_ENRICHMENT_PENDING_TOPIC,
     MEMORY_SNAPSHOT_TOPIC,
-    medulla_decision_statistical_types::memory_events::TOPIC_DERIVATION_COMPLETED,
-    medulla_decision_statistical_types::memory_events::TOPIC_CLAIM_CHANGED,
-    medulla_decision_statistical_types::memory_events::TOPIC_CARD_UPDATED,
+    medulla_decision_memory_types::memory_events::TOPIC_DERIVATION_COMPLETED,
+    medulla_decision_memory_types::memory_events::TOPIC_CLAIM_CHANGED,
+    medulla_decision_memory_types::memory_events::TOPIC_CARD_UPDATED,
     medulla_catalog_source_types::stewardship::TRUST_FLAG_TOPIC,
     medulla_finance_types::finance_event_envelope::FINANCE_EVENTS_TOPIC,
     medulla_work_types_orchestration::run_completion::RUN_COMPLETION_TOPIC,

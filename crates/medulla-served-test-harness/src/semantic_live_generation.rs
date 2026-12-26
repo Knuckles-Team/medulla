@@ -27,7 +27,9 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_semantic_index_service::{
     EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
 };
-use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
+use medulla_server_authentication::auth::{
+    compute_verified_envelope_token, VerifiedEnvelopeParams,
+};
 
 /// The consumer the helper claims its leases as.
 pub const DRIVER: &str = "live-generation-driver";

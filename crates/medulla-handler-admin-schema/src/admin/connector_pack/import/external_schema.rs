@@ -6,19 +6,19 @@
 //! violation and the pack head and active schema stay as they were. Unmapped terms are
 //! never added as platform terms.
 
+use medulla_attached_source_types::external_schema::{
+    admit_external_schema, ExternalSchemaRefusal, ExternalTermResult,
+};
 use medulla_catalog_types::connector_pack::{
     ConnectorPackImportRequest, PackEntry, PackEntryKind, PackViolation, PackViolationCode,
     PackWarning, PackWarningCode,
 };
-use {
-    medulla_catalog_source_types::external_schema::admit_external_schema,
-    medulla_catalog_source_types::external_schema::ExternalSchemaRefusal,
-    medulla_catalog_source_types::external_schema::ExternalTermResult,
-};
 
 use super::vocabulary::PinnedVocabulary;
 
-use super::validation::{section_bytes, violation};
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    section_bytes, violation,
+};
 
 /// The most unmapped IRIs one warning names.
 const WARNED_IRIS: usize = 20;

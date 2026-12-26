@@ -52,10 +52,12 @@ impl GraphCore {
     /// `None` when it closes none. For an answer read from the rows without a copy of the graph
     /// (MEDULLA-IDENTITY-R943); a copy knows it itself (`GraphView::kept_until_ms`).
     pub fn rows_end_at_ms<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Option<u64> {
-        let stale_after_s = crate::rls::source_acl_stale_after_s();
+        let stale_after_s = medulla_graph_row_rules::rls::source_acl_stale_after_s();
         ids.into_iter()
             .filter_map(|id| self.get_node_properties(id))
-            .filter_map(|blob| crate::rls::source_access_ends_at_ms(&blob, stale_after_s))
+            .filter_map(|blob| {
+                medulla_graph_row_rules::rls::source_access_ends_at_ms(&blob, stale_after_s)
+            })
             .min()
     }
 

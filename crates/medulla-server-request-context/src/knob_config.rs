@@ -9,7 +9,7 @@
 
 use std::sync::OnceLock;
 
-use medulla_catalog_source_types::allowed_files;
+use medulla_attached_source_types::allowed_files;
 
 use medulla_method_contract::contract::ServerErrorCode;
 
@@ -1265,24 +1265,6 @@ pub fn resolution_knobs_from(
     }
 }
 
-/// The list-valued server config key naming the directories an attached SQLite file may
-/// live under (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.3). It is a path list, not a scalar, so
-/// it is read here beside the scalar table; the default is the empty list, which refuses
-/// every path.
-pub use allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS;
-
-/// The list-valued key naming the directories an attached DuckDB database file may live
-/// under (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2); the default is the empty list.
-pub use allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
-
-/// The list-valued key naming the directories the data files of a Hive metastore table may
-/// live under (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3); the default is the empty list.
-pub use allowed_files::FOREIGN_METASTORE_ALLOWED_ROOTS;
-
-/// The list-valued key naming the directories the certificate authority file of a SQL source
-/// may live under (MEDULLA-FEDERATED-QUERY-R043.1); the default is the empty list.
-pub use allowed_files::FOREIGN_SQL_ALLOWED_ROOTS;
-
 /// The string-valued server config key naming the graph an ingest is written to when no
 /// connector, repository or tenant routing record names one (MEDULLA-INGEST-WORKER-R605.2).
 pub const DEFAULT_INGEST_GRAPH_KEY: &str = "ingest.default_graph";
@@ -1396,7 +1378,7 @@ pub fn usage_text(key: &str) -> Option<&'static str> {
 }
 
 /// Every list-valued path key, read beside the scalar table.
-pub use allowed_files::ROOT_LIST_KEYS;
+use medulla_attached_source_types::allowed_files::ROOT_LIST_KEYS;
 
 /// The environment name a path-list key falls back to: `foreign.sqlite.allowed_roots`
 /// reads `MEDULLA_FOREIGN_SQLITE_ALLOWED_ROOTS`.
@@ -1437,8 +1419,8 @@ pub fn load_allowed_roots(
 
 /// The list-valued key naming the ports a remote engine may be reached on
 /// (MEDULLA-FEDERATED-QUERY-R043.3); the default is the empty list.
-use medulla_catalog_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
-use medulla_catalog_source_types::source_credentials::{
+use medulla_attached_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
+use medulla_attached_source_types::source_credentials::{
     self, SourceCredential, FOREIGN_CLICKHOUSE_CREDENTIALS,
 };
 
@@ -1454,13 +1436,13 @@ pub fn load_remote_engine_ports(
         (name.trim() == key).then(|| value.to_string())
     });
     let raw = from_cli.or_else(|| env(&root_list_env_name(key)));
-    medulla_catalog_source_types::remote_engine_ports::parse(raw.as_deref().unwrap_or(""))
+    medulla_attached_source_types::remote_engine_ports::parse(raw.as_deref().unwrap_or(""))
         .map_err(|reason| refusal(ServerErrorCode::KnobInvalid, key, reason))
 }
 
 /// Hand the startup-loaded ports to the one check of a remote engine's address.
 pub fn install_remote_engine_ports(ports: std::collections::BTreeSet<u16>) {
-    medulla_catalog_source_types::remote_engine_ports::allow(ports);
+    medulla_attached_source_types::remote_engine_ports::allow(ports);
 }
 
 /// Read the setting [`FOREIGN_CLICKHOUSE_CREDENTIALS`]: the last `--knob` for the key, else its
@@ -1496,7 +1478,7 @@ static INSTALLED: OnceLock<KnobConfig> = OnceLock::new();
 /// first install wins.
 pub fn install(config: KnobConfig) {
     // The source access gate lives below this crate; it reads the resolved staleness bound.
-    medulla_graph_core::rls::install_source_acl_stale_after_s(config.ingest_acl_stale_after_s);
+    medulla_graph_row_rules::rls::install_source_acl_stale_after_s(config.ingest_acl_stale_after_s);
     // The observability registries sit below this crate and cannot read the knobs.
     medulla_observe::runtime_sampler().set_spin_busy_ratio(config.observe_worker_spin_busy_ratio);
     medulla_observe::locks().set_hold_warn_ms(config.observe_lock_hold_warn_ms);

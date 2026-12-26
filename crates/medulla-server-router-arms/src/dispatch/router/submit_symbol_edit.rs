@@ -15,7 +15,7 @@ pub struct SubmitSymbolEditFields {
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_changeset::ChunkStoreBlobs;
     use medulla_handler_ingest_changeset::source_symbol_edit::prepare;
     use medulla_handler_ingest_changeset::source_tree::read_tree;

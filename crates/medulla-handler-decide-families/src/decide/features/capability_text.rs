@@ -92,13 +92,9 @@ pub const FEATURE_NAMES: [&str; 5] = [
 /// body under each point's `feature_schema` component id; the same bytes mean one tenant's
 /// pin is reproducible. `medulla/generated/_catalog_rank_feature_schemas.py` mirrors it.
 pub fn catalog_rank_feature_schema(
-) -> medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody {
-    use {
-        medulla_decision_program_types::decision::statistical::features::FeatureKind,
-        medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-        medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-        medulla_decision_program_types::decision::statistical::features::MissingValue,
-        medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
+) -> medulla_decision_task_plan_types::decision::statistical::features::FeatureSchemaBody {
+    use medulla_decision_task_plan_types::decision::statistical::features::{
+        FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
     };
     use {
         medulla_decision_statistical_types::decision::numeric::QuantScaleTag,
@@ -314,7 +310,7 @@ mod tests {
             .features
             .iter()
             .map(|feature| match &feature.kind {
-                medulla_decision_program_types::decision::statistical::features::FeatureKind::Number {
+                medulla_decision_task_plan_types::decision::statistical::features::FeatureKind::Number {
                     key,
                 } => key.clone(),
                 other => panic!("not a number feature: {other:?}"),
@@ -331,7 +327,7 @@ mod tests {
             ]
         );
         let encoded =
-            medulla_decision_program_types::decision::statistical::body::encode_body(&body)
+            medulla_decision_task_plan_types::decision::statistical::body::encode_body(&body)
                 .unwrap();
         let json: serde_json::Value = serde_json::from_slice(&encoded.bytes).unwrap();
         assert_eq!(json["features"][4]["missing"]["missing"], "impute");

@@ -2,9 +2,9 @@
 name = "medulla-quantum-workloads"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Q7 (epistemic hooks) + Q11 (domain workloads), plans/au-medulla-program/program/quantum-native.md and its quantum-external-providers.md addendum: QAOA Max-Cut over a subgraph pulled from medulla-engine via UQL, run on medulla-quantum-sim, and written back as a TYPED PROPOSAL — never a hard constraint — through the SAME :Claim/:Evidence/SUPPORTS convention medulla-jobs (crates/medulla-jobs/src/claim.rs) already established, so medulla-epistemic's TMS/confidence/Ebbinghaus machinery governs belief instead of a raw confidence value written onto an edge."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_quantum_workloads"

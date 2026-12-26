@@ -25,7 +25,8 @@ use crate::test_support;
 use std::sync::Arc;
 
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
-use medulla_protocol_types::protocol::{AnomalyAlgorithm, Method, SvmKernel};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_value_rules::protocol::support_00::{AnomalyAlgorithm, SvmKernel};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_tsdb::store::SeriesStore;
 

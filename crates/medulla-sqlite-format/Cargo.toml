@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Pure-Rust SQLite .db file-format reader + bulk-load writer (no C, no libsqlite3)"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_sqlite_format"

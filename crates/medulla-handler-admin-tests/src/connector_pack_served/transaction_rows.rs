@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::agent_library_projection::{
     member_role, register, tenant_graph, MEMBER, SCOPES, SECOND_MEMBER,
 };
-use super::Served;
+use medulla_handler_admin_test_harness::connector_pack_served::Served;
 
 /// The private row of [`MEMBER`].
 const PRIVATE: &str = "private";
@@ -393,7 +393,9 @@ async fn a_session_commit_takes_no_row_of_another_member() {
     let api = medulla_server_ops::api::query_txn::txn_seam(&served.state)
         .await
         .expect("the transaction seam");
-    let tenant = medulla_types::tenant_identity::tenant_scope_of(super::TENANT);
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(
+        medulla_handler_admin_test_harness::connector_pack_served::TENANT,
+    );
     let plans = [
         ("replace", add(PRIVATE, json!({"type": "Note"}))),
         ("forge", add("forged", json!({"_owner_id": MEMBER}))),
@@ -505,7 +507,7 @@ async fn a_transaction_over_several_graphs_commits_in_each_on_one_server() {
     let send = |key: String, method: Method| {
         let served = &served;
         async move {
-            let admin = super::ADMIN;
+            let admin = medulla_handler_admin_test_harness::connector_pack_served::ADMIN;
             served
                 .call_as_on(graphs[0], admin, &["*"], &key, method)
                 .await

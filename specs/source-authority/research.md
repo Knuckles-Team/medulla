@@ -14,7 +14,7 @@
 
 ## Decision: where the served sync proof runs, and how an approver finds the queue
 
-**Decision.** The L3 proof of `SourceSync` runs in `medulla-handler-admin`'s served connector-pack harness, not in `medulla-handler-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-handler-admin-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
+**Decision.** The L3 proof of `SourceSync` runs in `medulla-handler-admin`'s served connector-pack harness, not in `medulla-handler-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-handler-admin-source-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
 
 ## Review
 
@@ -22,14 +22,14 @@
 - Reviewer: independent-review-split-B
 - R-1: R012.9 named `Harness`, `pub(in crate::admin)` and `source_sync.rs:187`; the code has `SyncHarness`, `pub(crate)` and line 249. Closed by: MEDULLA-SRC-AUTH-R012.9
 - R-2: R012.10 cited `reconcile` at `source_sync.rs:187` and named no Shape; `reconcile` is at line 249. Closed by: MEDULLA-SRC-AUTH-R012.10
-**Decision.** The L3 proof of `SourceSync` runs in `medulla-handler-admin`'s served connector-pack harness, not in `medulla-handler-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-handler-admin-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
+**Decision.** The L3 proof of `SourceSync` runs in `medulla-handler-admin`'s served connector-pack harness, not in `medulla-handler-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-handler-admin-source-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
 
 ## Grounding
 
 - Vocabulary: `crates/medulla-core/ontology/virtual_graph-v1.ttl:103` declares `vg:authoritativeSource`; `:165` declares `vg:trustMark`; `:173` declares `vg:NativeGraph`.
 - Shapes: `crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl:132` declares `vg:SourceAuthorityShape`.
 - Attach seam: `crates/medulla-graph-schema-sources/src/lib.rs` (`attach_dynamic`) refuses `APPROVAL_CLAIM_REFUSED` at `:675` and `SOURCE_ROLE_UNKNOWN` at `:698`.
-- Approved attach entry: `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`) calls `crates/medulla-catalog-types/src/graph_schema/approval.rs:109` (`verify_schema_approval`).
+- Approved attach entry: `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`) calls `crates/medulla-catalog-schema-types/src/graph_schema/approval.rs:109` (`verify_schema_approval`).
 - Governed kind: `crates/medulla-harness-records/src/governed_change.rs` (`SOURCE_AUTHORITY_KIND`).
 - Selection: `crates/medulla-virtual-graph/src/source_selection.rs:280` (`row_is_effective`), `:287` (`AuthorityRow`), `:675` (`select_sources_with`) and `:1277` (`audit_from`).
 - Live read: `crates/medulla-virtual-graph/src/source_selection/live.rs:267` (`fixture_from_schema_sources`) and `:293` (`connected_sources_from_turtle`).

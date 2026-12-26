@@ -21,8 +21,8 @@ use std::time::Instant;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::DurableCrypto;
+use medulla_work_item_records::redb_store::work_item::{current_plan, run_owner};
 use medulla_work_store::redb_store::work_item::test_shard::{self, run_fixture, GRAPH};
-use medulla_work_store::redb_store::work_item::{current_plan, run_owner};
 
 /// Live and peak heap bytes, for the transient-memory budgets.
 pub struct CountingAlloc;

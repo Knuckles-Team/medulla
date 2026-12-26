@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! medulla-storage-layout: the storage-recovery partition of medulla-storage
 //! (MEDULLA-CONTRACT-R076.3 row 9).
 //!

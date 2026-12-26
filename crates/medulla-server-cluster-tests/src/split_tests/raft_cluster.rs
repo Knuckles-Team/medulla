@@ -274,13 +274,14 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-test",
-                graph,
-                &format!("cluster-write-{k}"),
-                k,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-test",
+                    graph,
+                    &format!("cluster-write-{k}"),
+                    k,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{k}"),
@@ -332,7 +333,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
         graph_name: graph.to_string(),
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
-        mutation: medulla_server_request_context::RaftMutationContext::internal(
+        mutation: medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
             "raft-test",
             graph,
             "after-failover",
@@ -396,8 +397,8 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
 
     use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::compute_verified_envelope_token;
-    use medulla_server_auth::auth::VerifiedEnvelopeParams;
+    use medulla_server_authentication::auth::compute_verified_envelope_token;
+    use medulla_server_authentication::auth::VerifiedEnvelopeParams;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -896,8 +897,8 @@ mod placement_admin_wire_rpc {
         medulla_identity_core_types::acl::RequestContextClaims,
     };
 
-    use medulla_server_auth::auth::compute_verified_envelope_token;
-    use medulla_server_auth::auth::VerifiedEnvelopeParams;
+    use medulla_server_authentication::auth::compute_verified_envelope_token;
+    use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 
     const TEST_AGENT: &str = "placement-admin-wire-test-agent";
     const SECRET: &str = "raft-test"; // matches `make_state`'s `auth_secret`.
@@ -1331,7 +1332,7 @@ mod placement_admin_wire_rpc {
         waited: impl std::future::Future<Output = ()>,
     ) -> Response {
         use medulla_server_router_boundary::dispatch::request_boundary::in_scope;
-        type Context = medulla_server_request_context::authority_context::VerifiedRequestContext;
+        type Context = medulla_server_request_identity::authority_context::VerifiedRequestContext;
         let caller = Context::verified_for_test_as_principal(HOLDER, TENANT, &["*"]);
         let authority =
             medulla_server_request_context::carrier::CarrierAuthority::from_verified(&caller)
@@ -1346,14 +1347,14 @@ mod placement_admin_wire_rpc {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 1,
-            mutation: medulla_server_request_context::RaftMutationContext::from_verified_request(
+            mutation: medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
                 format!("batch-of-{node}"),
                 request_id,
                 None,
                 authority.tenant_scope(),
                 caller.principal_persistence_id(),
                 false,
-                medulla_server_request_context::RaftMutationTiming {
+                medulla_server_request_identity::raft_authority::RaftMutationTiming {
                     placement_epoch: 0,
                     fencing_token: None,
                     created_at_ms: 1,
@@ -1465,7 +1466,7 @@ mod placement_admin_wire_rpc {
         // A right that ends now does not take the entry back, and each replica names who wrote.
         hold_roles(leader, &[]).await;
         assert_eq!(held("in-time").await, replicas.states.len());
-        let person = medulla_server_request_context::authority_context::VerifiedRequestContext::persistence_id_of(HOLDER);
+        let person = medulla_server_request_identity::authority_context::VerifiedRequestContext::persistence_id_of(HOLDER);
         for (id, state) in &replicas.states {
             let store = state.read().await.persistence.clone().expect("a store");
             let fname = medulla_kernel::persist::sanitize(GRAPH);
@@ -1474,7 +1475,8 @@ mod placement_admin_wire_rpc {
                 .await
                 .expect("the record can be read")
                 .unwrap_or_else(|| panic!("replica {id} has no record of the write"));
-            let actor = medulla_server_api::batch_compile::batch_actor(&record.batch);
+            let actor =
+                medulla_server_batch_compile::batch_compile::digest::batch_actor(&record.batch);
             assert_eq!(actor, Some(person.as_str()), "replica {id}");
             let request =
                 medulla_protocol_types::mutation_batch::batch_request_number(&record.batch);
@@ -2029,13 +2031,14 @@ fn make_log_entry(index: u64, term: u64, node_id: &str) -> EntryOf<medulla_raft:
             graph_name: "__commons__".to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-log-test",
-                "__commons__",
-                &format!("{term}:{index}:{node_id}"),
-                index,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-log-test",
+                    "__commons__",
+                    &format!("{term}:{index}:{node_id}"),
+                    index,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: node_id.to_string(),
@@ -2502,13 +2505,14 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
 
     let graph = "records";
     let request = |node: &str, row: serde_json::Value, admits_records: Option<bool>| {
-        let mut mutation = medulla_server_request_context::RaftMutationContext::internal(
-            "raft-record-test",
-            graph,
-            node,
-            1,
-            0,
-        );
+        let mut mutation =
+            medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                "raft-record-test",
+                graph,
+                node,
+                1,
+                0,
+            );
         mutation.admits_records = admits_records;
         RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(graph),
@@ -2681,13 +2685,14 @@ async fn two_groups_one_node_commit_independently() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-group-test",
-                graph,
-                "first-write",
-                gid,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-group-test",
+                    graph,
+                    "first-write",
+                    gid,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("{graph}-n1"),
@@ -3417,13 +3422,14 @@ async fn multi_node_group_join_then_leader_rebalance() {
             graph_name: "graph7".to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-membership-test",
-                "graph7",
-                "joined-write",
-                gid,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-membership-test",
+                    "graph7",
+                    "joined-write",
+                    gid,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: "joined-write".to_string(),
@@ -4086,7 +4092,7 @@ mod dist_compute {
 
     async fn read_authority(state: &Arc<RwLock<ServerState>>) -> GraphReadAuthority {
         let context =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test(
                 "pregel-test-authority",
             );
         let state = state.read().await;
@@ -4389,7 +4395,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_request_context::RaftMutationContext::internal(
+        mutation: medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
             "w12-scale",
             graph,
             node_id,

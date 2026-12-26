@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-numeric — the medulla numeric kernel (CONCEPT:AU-KG.compute.numeric-kernel)
 //!
 //! A slim, **BLAS/LAPACK-free** numeric kernel: `ndarray` (arrays / reductions /

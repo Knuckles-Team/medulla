@@ -1,3 +1,4 @@
+//! Layer: adapters.
 //! medulla-pyengine — the in-process PyO3 embedding of the medulla engine core
 //! (unified-binary program, workstream W-A; see
 //! `docs/architecture/unified-inprocess-engine.md` for the full design, and

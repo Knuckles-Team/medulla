@@ -14,7 +14,7 @@ use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_method_contract::contract::ResourceId;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::change_envelope::asset_name;
+use medulla_protocol_value_rules::change_envelope::material::asset_name;
 
 use super::describe::ConnectorPackDescribeExt;
 use super::importer::require_importer;

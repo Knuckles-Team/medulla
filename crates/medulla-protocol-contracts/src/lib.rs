@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-protocol-contracts: the result-contract partition of
 //! medulla-protocol-types (MEDULLA-CONTRACT-R076.3 row 8).
 //!

@@ -2,7 +2,6 @@
 name = "medulla-method-codec"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "The eg2. canonical method-body codec (medulla-types' own request decoder + canonical encoder) as a dependency-free WebAssembly module for the Go and JavaScript clients."
 license = "MIT"
 
@@ -10,6 +9,8 @@ license = "MIT"
 # (`scripts/build_method_codec_wasm.py` builds it for wasm32-unknown-unknown and
 # copies it into `clients/go` and `clients/js`); `rlib` lets `cargo test` exercise
 # the same exports natively. Nothing in the engine links this crate.
+publish = false
+
 [lib]
 name = "medulla_method_codec"
 crate-type = ["cdylib", "rlib"]

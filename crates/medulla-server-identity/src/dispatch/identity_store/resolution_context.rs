@@ -16,10 +16,10 @@ use {
 
 use super::ElevationStampAuthority;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::RequestContextPolicy;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
-use medulla_server_request_context::identity_view::identity_actor;
-use medulla_server_request_context::server_context::ServerContext;
+use medulla_server_request_identity::authority_context::RequestContextPolicy;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::identity_view::identity_actor;
+use medulla_server_request_identity::server_context::ServerContext;
 
 // Use the existing closed error vocabulary: Response::err must preserve these
 // as classified refusals, not collapse a new undeclared prefix to INTERNAL.

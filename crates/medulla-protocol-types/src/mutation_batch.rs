@@ -5,7 +5,7 @@
 //! fencing, and outbox state atomically before serving projections are published.
 
 mod fault;
-mod model;
+pub mod model;
 mod validation;
 pub use validation::MAX_MUTATION_OPERATIONS;
 

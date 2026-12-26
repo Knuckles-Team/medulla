@@ -14,15 +14,15 @@ fn carrier(tenant: &str) -> CarrierAuthority {
 
 fn phase_authority(
     carrier: &CarrierAuthority,
-) -> medulla_server_request_context::RaftMutationContext {
-    medulla_server_request_context::RaftMutationContext::from_verified_request(
+) -> medulla_server_request_identity::raft_authority::RaftMutationContext {
+    medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
         "phase-authority".into(),
         1,
         None,
         carrier.tenant_scope(),
         carrier.actor_scope().to_string(),
         false,
-        medulla_server_request_context::RaftMutationTiming {
+        medulla_server_request_identity::raft_authority::RaftMutationTiming {
             placement_epoch: 0,
             fencing_token: None,
             created_at_ms: 1,
@@ -35,8 +35,8 @@ async fn check_parent_only_phases(
     state: &Arc<RwLock<ServerState>>,
     redb: &RedbBackend,
     parent_id: &str,
-    owner: &medulla_server_request_context::RaftMutationContext,
-    foreign: &medulla_server_request_context::RaftMutationContext,
+    owner: &medulla_server_request_identity::raft_authority::RaftMutationContext,
+    foreign: &medulla_server_request_identity::raft_authority::RaftMutationContext,
 ) {
     assert!(redb.xshard_prepare_get(parent_id, 7).unwrap().is_none());
     let denied = apply_consensus_participant_abort(state, foreign, parent_id, 7)
@@ -210,7 +210,7 @@ fn malformed_operation_ids_fail_even_with_a_matching_tenant_hash() {
         "transaction-receipt:abcd",
         "transaction-receipt-tenant:",
     ] {
-        let binding = medulla_server_api::batch_compile::opaque_coordinator_key(
+        let binding = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "transaction-receipt-scope",
             "tenant-a",
             malformed,
@@ -243,7 +243,7 @@ async fn delayed_phases(
     state: &Arc<RwLock<ServerState>>,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
 ) -> [Result<bool, String>; 2] {
     let (participant_id, bytes) = participant_plan(parent, txn);
     [
@@ -280,7 +280,7 @@ async fn check_delayed_abort_phases(
     backend: &RedbBackend,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
 ) {
     for result in delayed_phases(state, parent, txn, authority).await {
         assert!(result.unwrap_err().contains("terminal parent outcome"));
@@ -355,7 +355,10 @@ async fn store_committed_child(
     .is_err());
     foreign_authority = authority.clone();
     foreign_authority.principal_fingerprint =
-        medulla_server_api::batch_compile::principal_fingerprint("foreign-principal").unwrap();
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            "foreign-principal",
+        )
+        .unwrap();
     assert!(validate_committed_participant_record(
         &result.record,
         &child_id,
@@ -547,7 +550,7 @@ async fn check_delegated_recovery(state: &Arc<RwLock<ServerState>>, backend: &Ar
             parent
         })
         .await;
-    let child = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let child = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "crossmodal",
         "delegated-graph",
         &parent,
@@ -560,7 +563,10 @@ async fn check_delegated_recovery(state: &Arc<RwLock<ServerState>>, backend: &Ar
     assert_eq!(record.committing_actor().unwrap(), owner.actor_scope());
     assert_ne!(
         record.committing_actor().unwrap(),
-        medulla_server_api::batch_compile::principal_fingerprint("same-principal").unwrap()
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            "same-principal"
+        )
+        .unwrap()
     );
     let denied = medulla_server_ops::api::admin::saga::scope_admin_saga_authority(foreign, async {
         reconcile_committed_txn(

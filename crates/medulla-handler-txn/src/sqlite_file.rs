@@ -401,7 +401,7 @@ fn compile_import_batch_with_nonce(
         created_at_ms: now,
     }
     .compile(store, |context| {
-        medulla_server_api::batch_compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
             context,
             method,
             MutationSurface::Query,
@@ -836,7 +836,7 @@ mod tests {
 
     fn authority(agent: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 agent, tenant,
             ),
         )

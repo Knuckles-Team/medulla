@@ -16,7 +16,7 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_raft_xshard::cross_shard_txn::certificate::{request_digest, OwnerDecision};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::reservation_machine::ReservationState as AdmissionState;
 use medulla_types::reservation_machine::{ReservationEvent, ReservationState};
 use tokio::sync::RwLock;

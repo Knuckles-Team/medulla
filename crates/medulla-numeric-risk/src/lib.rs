@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Risk control: exact binomial tails and Clopper–Pearson intervals over a
 //! deterministic incomplete beta, selective risk control (Learn-then-Test with
 //! fixed-sequence testing), minimum-sample gates, beta–binomial pooling, learned,

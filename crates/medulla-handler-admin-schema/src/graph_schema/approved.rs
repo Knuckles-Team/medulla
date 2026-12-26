@@ -8,7 +8,7 @@
 //! Before an ordinary attach is staged, the handler reads the named approval
 //! lease from the request graph's native control-lease rows (tenant-bound: another
 //! tenant's lease is simply not visible) and checks it with
-//! [`medulla_catalog_types::graph_schema::approval::verify_schema_approval`] against the
+//! [`medulla_catalog_schema_types::graph_schema::approval::verify_schema_approval`] against the
 //! exact candidate digest. Only then does the attach enter the ordinary
 //! GraphSchema gateway commit (audit, CDC, ordering, full entering-schema
 //! validation), under the reserved `approved:` key with an `Approved` origin
@@ -18,13 +18,12 @@
 use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
-use medulla_catalog_types::graph_schema::shadow_branch::ShadowCheckSummary;
-use medulla_catalog_types::graph_schema::GraphSchemaErrorCode;
-use medulla_catalog_types::graph_schema::GraphSchemaOp;
-use medulla_catalog_types::{
-    graph_schema::approval::approved_candidate_digest,
-    graph_schema::approval::verify_schema_approval, graph_schema::approval::SCHEMA_APPROVAL_ACTION,
-    graph_schema::repair::RecordContract,
+use medulla_catalog_schema_types::graph_schema::shadow_branch::ShadowCheckSummary;
+use medulla_catalog_schema_types::graph_schema::GraphSchemaErrorCode;
+use medulla_catalog_schema_types::graph_schema::GraphSchemaOp;
+use medulla_catalog_schema_types::graph_schema::{
+    approval::{approved_candidate_digest, verify_schema_approval, SCHEMA_APPROVAL_ACTION},
+    repair::RecordContract,
 };
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources};
@@ -71,13 +70,14 @@ async fn already_committed(ctx: &MutationCtx<'_>) -> bool {
     let Some(persistence) = ctx.persistence else {
         return false;
     };
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "rpc",
-        ctx.tenant_scope,
-        ctx.graph_name,
-        ctx.caller,
-        ctx.idempotency_key,
-    );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "rpc",
+            ctx.tenant_scope,
+            ctx.graph_name,
+            ctx.caller,
+            ctx.idempotency_key,
+        );
     let fname = medulla_kernel::persist::sanitize(ctx.graph_name);
     matches!(
         persistence.read_mutation_batch(&fname, &batch_id).await,
@@ -123,7 +123,7 @@ async fn admit(tenant_id: &str, ctx: &MutationCtx<'_>, op: &GraphSchemaOp) -> Re
             GraphSchemaErrorCode::CandidateUnknown.as_str()
         ));
     }
-    let executor = medulla_server_api::batch_compile::principal_fingerprint(
+    let executor = medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
         ctx.caller
             .ok_or("ACCESS_DENIED: an approved attach requires a verified caller")?,
     )?;
@@ -304,16 +304,19 @@ fn validate(
     let current = core.schema_sources().composed_digest().to_hex();
     medulla_protocol_contracts::support_04::ResultPayload::of::<
         medulla_protocol_contracts::result_contract::reasoning::GraphSchema,
-    >(medulla_catalog_types::graph_schema::GraphSchemaCommitted {
-        schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
-        graph: graph_name.to_string(),
-        composed_digest: current,
-        graph_version: core.version(),
-        changed: false,
-        edit_head: super::edits::head(core),
-        ontology_diff: None,
-        revision: None,
-    })
+    >(
+        medulla_catalog_schema_types::graph_schema::GraphSchemaCommitted {
+            schema_version:
+                medulla_catalog_schema_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
+            graph: graph_name.to_string(),
+            composed_digest: current,
+            graph_version: core.version(),
+            changed: false,
+            edit_head: super::edits::head(core),
+            ontology_diff: None,
+            revision: None,
+        },
+    )
 }
 
 #[cfg(feature = "redb")]
@@ -349,7 +352,7 @@ async fn read_lease(
 fn approval_store_unavailable() -> String {
     format!(
         "{}: this engine build holds no native approval leases",
-        medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ApprovalRequired.as_str()
+        medulla_catalog_schema_types::graph_schema::GraphSchemaErrorCode::ApprovalRequired.as_str()
     )
 }
 
@@ -375,9 +378,10 @@ pub fn source(
         _ => return Err("approved schema source needs a repair operation".to_string()),
     };
     let name = source_id
-        .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
+        .strip_prefix(medulla_catalog_schema_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
-    let shapes = medulla_catalog_types::graph_schema::repair::render_repair_shapes(name, contract);
+    let shapes =
+        medulla_catalog_schema_types::graph_schema::repair::render_repair_shapes(name, contract);
     Ok(medulla_graph_schema_sources::GraphSchemaSource::new(
         medulla_graph_schema_sources::SchemaSourceOrigin::Approved {
             name: name.to_string(),
@@ -442,9 +446,9 @@ pub fn shadow_check_summary(
 /// Whether `value` has one of the JSON types a field allows.
 fn has_allowed_type(
     value: &serde_json::Value,
-    types: &[medulla_catalog_types::graph_schema::repair::JsonType],
+    types: &[medulla_catalog_schema_types::graph_schema::repair::JsonType],
 ) -> bool {
-    use medulla_catalog_types::graph_schema::repair::JsonType;
+    use medulla_catalog_schema_types::graph_schema::repair::JsonType;
     types.iter().any(|kind| match kind {
         JsonType::Null => value.is_null(),
         JsonType::Boolean => value.is_boolean(),
@@ -459,7 +463,7 @@ fn has_allowed_type(
 /// Whether one node's properties break the candidate's record contract.
 fn breaks_contract(
     properties: &[u8],
-    contract: &medulla_catalog_types::graph_schema::repair::RecordContract,
+    contract: &medulla_catalog_schema_types::graph_schema::repair::RecordContract,
 ) -> bool {
     let Ok(serde_json::Value::Object(record)) =
         rmp_serde::from_slice::<serde_json::Value>(properties)
@@ -518,9 +522,9 @@ pub fn shadow_ingest(core: &GraphCore, op: &GraphSchemaOp) -> Result<ShadowInges
     let mut staged: GraphSchemaSources = (*core.schema_sources()).clone();
     staged.attach_dynamic(source_id.clone(), source(op, None)?)?;
     let name = source_id
-        .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
+        .strip_prefix(medulla_catalog_schema_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
-    let class = medulla_catalog_types::graph_schema::repair::repair_record_class(name);
+    let class = medulla_catalog_schema_types::graph_schema::repair::repair_record_class(name);
     let cap =
         medulla_server_request_context::knob_config::knobs().schema_repair_shadow_sample_nodes;
     let mut ids = core.node_ids();

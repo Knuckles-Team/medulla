@@ -31,8 +31,8 @@ use medulla_persistence::AsRedb;
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 use medulla_server_router::dispatch::request_boundary::dispatch;
 use std::process::Command;
 

@@ -2,8 +2,7 @@
 name = "medulla-handler-mining"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Mining handlers"
+description = "The handlers of the mining methods: clusters, sequences, anomalies and forecasts"
 license = "MIT"
 publish = false
 
@@ -18,6 +17,7 @@ medulla-handler-query-sql = { path = "../medulla-handler-query-sql" }
 hex = "0.4"
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
@@ -52,12 +52,13 @@ medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features 
 [features]
 epistemic = ["query", "dep:medulla-plan", "dep:medulla-modality", "dep:medulla-epistemic", "medulla-exec/epistemic", "medulla-plan?/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
 federation = ["query", "dep:medulla-plan", "medulla-exec/federation", "medulla-plan?/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-handler-query-sql/federation"]
-mining = ["query", "tsdb", "medulla-mining/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-server-api/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining"]
+mining = ["query", "tsdb", "medulla-mining/mining", "medulla-protocol-types/mining", "medulla-protocol-value-rules/mining", "medulla-result-types/mining", "medulla-server-api/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining"]
 query = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-exec/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-query-sql/query"]
 tsdb = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "medulla-handler-query-sql/tsdb"]
 
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }

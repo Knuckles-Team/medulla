@@ -20,11 +20,11 @@ use redb::ReadableTable;
 use super::release::{committed_release, release_row, write_release_row};
 use super::undecodable::UndecodableRows;
 use super::ConnectorPackHeadRow;
+use medulla_connector_pack_records::connector_pack_rows::decode_stored;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackWriteEffects, PackWriteIdentity,
 };
-use medulla_persistence_records::connector_pack_rows::decode_stored;
 
 const CONFORMANCE_REVOKE_RESULT_SCHEMA_ID: &str = "connector-pack-conformance-revoke-result.v1";
 

@@ -7,8 +7,8 @@
 
 use medulla_method_contract::contract::Digest256;
 
-use super::ConnectorPackBodyHolderRow;
 use crate::agent_library::AgentLibraryStore;
+use medulla_connector_pack_records::connector_pack_rows::ConnectorPackBodyHolderRow;
 
 /// One component revision's engine body, resolved with its holder in one snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +63,10 @@ impl AgentLibraryStore {
                     .to_string()
             })?;
         let entry: medulla_agent_types::agent_component::AgentComponentEntry =
-            super::decode_stored(entry.value(), "agent component revision")?;
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
+                entry.value(),
+                "agent component revision",
+            )?;
         let body_hex = entry
             .content_ref
             .as_deref()
@@ -80,7 +83,10 @@ impl AgentLibraryStore {
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "COMPONENT_BODY_UNAVAILABLE: revision has no body holder".to_string())?;
         let holder: ConnectorPackBodyHolderRow =
-            super::decode_stored(holder.value(), "connector pack body holder")?;
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
+                holder.value(),
+                "connector pack body holder",
+            )?;
         let media_type = entry
             .attributes
             .get(medulla_agent_types::agent_component::COMPONENT_MEDIA_TYPE_ATTRIBUTE)

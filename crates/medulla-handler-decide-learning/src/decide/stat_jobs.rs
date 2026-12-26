@@ -17,7 +17,6 @@ use tracing::Instrument;
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
-use medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody;
 use medulla_decision_run_types::{
     decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
     decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
@@ -30,13 +29,13 @@ use medulla_decision_stats::{
     decision::evaluate::evaluate, decision::evaluate::seal_receipt, decision::evaluate::EvalSpec,
 };
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
+use medulla_decision_task_plan_types::decision::statistical::features::FeatureSchemaBody;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_method_contract::contract::BoundedVec;
 use medulla_query_types::solve_scalar::digest_text;
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
 use {
     medulla_decision_run_types::decision::jobs::DecisionEvalOp,
     medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
@@ -75,7 +74,7 @@ use medulla_persistence_records::decision_jobs::receipt_threshold_key;
 use medulla_persistence_records::decision_jobs::receipt_time_key;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_handler_decide_ladder::decide::stat_log::logged_dataset,
     medulla_handler_decide_ladder::decide::stat_log_reader::LogReader,

@@ -20,26 +20,23 @@ use medulla_protocol_contracts::change_envelope::{
 use medulla_protocol_contracts::error_registry;
 
 mod draft;
-mod material;
 pub use draft::{ChangeEnvelopeDraft, ChangeMutationDraft};
-use material::TextRule;
-pub use material::{redacted_attested_text, MaterialClass, REDACTED_HOST_IDENTITY};
+use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
+use medulla_protocol_value_rules::change_envelope::material::TextRule;
 
 /// Whether `value` passes the repository-snapshot material rule (no host
 /// identity: absolute host paths, file URIs, e-mail addresses). Producers of
 /// repository-snapshot envelopes use it to redact a value before lowering
 /// instead of having the whole envelope refused.
 pub fn admits_repository_text(value: &str) -> bool {
-    material::validate_repository_text(value).is_ok()
+    medulla_protocol_value_rules::change_envelope::material::validate_repository_text(value).is_ok()
 }
-
-pub use material::{asset_name, names_a_node, shown_address};
 
 /// Whether `value` passes the caller-attested material rule. Engine producers
 /// that commit through the public envelope method use it to redact a value
 /// before lowering instead of having the whole envelope refused.
 pub fn admits_attested_text(value: &str) -> bool {
-    material::validate_attested_text(value).is_ok()
+    medulla_protocol_value_rules::change_envelope::material::validate_attested_text(value).is_ok()
 }
 
 /// Whether `value` passes the strict rule for node ids and property keys.
@@ -148,6 +145,7 @@ impl ChangeEnvelope {
 
 mod validation {
     use super::*;
+    use medulla_protocol_value_rules::change_envelope::material::TextRule;
 
     // CXA-MEDULLA-03 refactor: `validate` was CCN 90 as one flat sequence of ~20
     // independent must-all-pass checks. A `match`-dispatch's arms collapse to
@@ -721,7 +719,10 @@ fn validate_msgpack_material(bytes: &[u8], rule: TextRule) -> Result<(), String>
 /// Caller-attested material (outbox, evidence, features): the attested
 /// host-identity rule for values, the strict rule for keys.
 fn validate_msgpack_privacy(bytes: &[u8]) -> Result<(), String> {
-    validate_msgpack_material(bytes, material::validate_attested_text)
+    validate_msgpack_material(
+        bytes,
+        medulla_protocol_value_rules::change_envelope::material::validate_attested_text,
+    )
 }
 
 /// Test seam: the MessagePack privacy scan, for the white-box tests in

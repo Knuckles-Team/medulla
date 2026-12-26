@@ -3,8 +3,7 @@ name = "medulla-core-lifecycle"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: derived development lifecycle, ontology edits and object model, dashboard assets, sensitive-value scan, source hierarchy and architecture view, split from medulla-core"
+description = "Derived development lifecycle, ontology edits and object model, dashboard assets, sensitive-value scan, source hierarchy and architecture view"
 license = "MIT"
 publish = false
 

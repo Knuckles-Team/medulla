@@ -81,7 +81,7 @@ pub fn eligible_ids<'r>(ctx: &PlanCtx, input: &'r RowSet) -> HashSet<&'r str> {
         !ctx.view
             .node_properties
             .get(*id)
-            .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob))
+            .is_some_and(|blob| medulla_graph_row_rules::rls::is_withheld(blob))
     });
     if let Some(constraints) = &ctx.constraints {
         ids.retain(|id| constraints.contains(id));

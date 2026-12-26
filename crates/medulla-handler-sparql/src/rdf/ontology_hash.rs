@@ -1,7 +1,7 @@
 //! `OntologyCanonicalHash`: the RDFC-1.0 SHA-256 digest of a Turtle payload
 //! (MEDULLA-TYPED-PACKS-R809). Pure: the payload is the only input.
 
-use medulla_catalog_source_types::ontology_inspection::OntologyCanonicalHashResult;
+use medulla_attached_source_types::ontology_inspection::OntologyCanonicalHashResult;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 
 /// The most triples one payload may carry (the bound of a schema document).
@@ -31,7 +31,7 @@ fn canonical_hash(turtle: &str) -> Result<String, String> {
     if turtle.len() > MAX_BYTES {
         return Err(format!("payload exceeds the maximum of {MAX_BYTES} bytes"));
     }
-    medulla_rdf::ontology_hash::canonical_turtle_hash(turtle, MAX_TRIPLES)
+    medulla_rdf_update::ontology_hash::canonical_turtle_hash(turtle, MAX_TRIPLES)
 }
 
 #[cfg(test)]

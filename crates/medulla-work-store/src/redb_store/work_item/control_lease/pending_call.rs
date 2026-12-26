@@ -28,7 +28,7 @@ pub fn require_claim(
         _ => None,
     };
     if let Some(work_id) = work_id {
-        crate::redb_store::work_item_capability::require_native_claim(
+        medulla_work_item_records::redb_store::work_item_capability::require_native_claim(
             native_work_items,
             graph,
             work_id,

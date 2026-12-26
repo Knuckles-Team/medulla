@@ -8,9 +8,8 @@ use tokio::sync::RwLock;
 use tracing::info;
 
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_auth::auth::verify_multisig_mutation_signatures;
-use medulla_server_auth::auth::verify_register_identity_signature;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_authentication::auth::verify_multisig_mutation_signatures;
+use medulla_server_authentication::auth::verify_register_identity_signature;
 #[cfg(any(
     feature = "redb",
     feature = "blob",
@@ -21,6 +20,7 @@ use medulla_server_request_context::authority_context::VerifiedRequestContext;
 ))]
 use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 // Only the ast-gated ParseFiles handler offloads to the blocking pool here; the
 // graph-op off-lock sites live in handlers/graph_ops.rs.
 // NOT `#[cfg(feature = "redb")]`: `server::persistence` is an unconditional module

@@ -28,7 +28,10 @@ fn admit(shard: &Shard, request: &SubmitWorkItemRequest, owner: &str) -> Result<
 }
 
 fn state(shard: &Shard, run: &str, status: &str) {
-    let id = super::super::run_owner::work_item_id(GRAPH, "tenant", run).unwrap();
+    let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        GRAPH, "tenant", run,
+    )
+    .unwrap();
     with_node_rows(
         shard,
         &format!("state-{run}-{status}"),
@@ -104,21 +107,23 @@ fn admission_reserves_one_ordered_turn_and_refusals_do_not_advance_head() {
             .unwrap_err()
             .contains(refusal));
         assert_eq!(read_head(&temp.shard).revision, 1);
-        assert!(super::super::run_owner::read_admission(
-            &temp.shard,
-            GRAPH,
-            "tenant",
-            next.run_id.as_deref().unwrap(),
-            owner,
-            DurableCrypto::none()
-        )
-        .unwrap()
-        .is_none());
+        assert!(
+            medulla_work_item_records::redb_store::work_item::run_owner::read_admission(
+                &temp.shard,
+                GRAPH,
+                "tenant",
+                next.run_id.as_deref().unwrap(),
+                owner,
+                DurableCrypto::none()
+            )
+            .unwrap()
+            .is_none()
+        );
     }
     state(&temp.shard, "one", "succeeded");
     admit(&temp.shard, &request("two", 1, Some("one")), "owner").unwrap();
     assert_eq!(read_head(&temp.shard).revision, 2);
-    let recovered = super::super::run_owner::read_admission(
+    let recovered = medulla_work_item_records::redb_store::work_item::run_owner::read_admission(
         &temp.shard,
         GRAPH,
         "tenant",
@@ -321,7 +326,10 @@ fn lifecycle(shard: &Shard, run: &str) -> u64 {
     let handle = shard.graph(GRAPH).unwrap();
     let snapshot = shard.read(&handle).unwrap();
     let nodes = snapshot.scoped_owner_table(NODES).unwrap();
-    let id = super::super::run_owner::work_item_id(GRAPH, "tenant", run).unwrap();
+    let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        GRAPH, "tenant", run,
+    )
+    .unwrap();
     let row: serde_json::Map<String, serde_json::Value> =
         decode_durable(nodes.get((GRAPH, id.as_str())).unwrap().unwrap().value()).unwrap();
     property_u64(&row, WORK_ITEM_LIFECYCLE_REVISION)

@@ -330,7 +330,7 @@ fn requires_write_mining_surface(method: &Method) -> Option<bool> {
             *writeback
                 && !matches!(
                     algorithm,
-                    medulla_protocol_types::protocol::TextAlgorithm::Tfidf
+                    medulla_protocol_value_rules::protocol::support_00::TextAlgorithm::Tfidf
                 ),
         );
     }
@@ -346,7 +346,7 @@ fn requires_write_mining_surface(method: &Method) -> Option<bool> {
             *writeback
                 && !matches!(
                     algorithm,
-                    medulla_protocol_types::protocol::SubgraphAlgorithm::Motif
+                    medulla_protocol_value_rules::protocol::support_00::SubgraphAlgorithm::Motif
                 ),
         );
     }

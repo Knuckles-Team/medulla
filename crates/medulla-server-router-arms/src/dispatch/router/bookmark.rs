@@ -16,8 +16,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// Serve one bookmark search over the caller's projected core and the `bookmark` semantic index.

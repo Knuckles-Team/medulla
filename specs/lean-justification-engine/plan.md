@@ -41,7 +41,7 @@ crates/medulla-handler-jobs/src/jobs/proof_check.rs                      new: Ju
 crates/medulla-epistemic/src/claims.rs                             existing: standing delegates to is_proven
 crates/medulla-query-types/src/justify_wire.rs                     existing: JustifyClaimResult {claim_id, job_id, statement_digest}
 crates/medulla-handler-sparql/src/rdf/justification.rs                   deleted: the arm moves to the jobs router arm
-crates/medulla-handler-admin-schema/src/admin/connector_pack/import/validation.rs  existing: payload verification and enqueue
+crates/medulla-handler-admin-pack-validation/src/admin/connector_pack/import/validation.rs  existing: payload verification and enqueue
 crates/medulla-capabilities/src/domains/query.rs                   existing: JustifyClaim mutates, JobsRedb, audited
 crates/medulla-capabilities/src/error_routing.rs                   existing: the PROOF_ families
 tests/reasoning/test_lean_justification_served.py                  existing: served journey with a test worker
@@ -94,8 +94,8 @@ none
 ## Production caller chain
 
 - Served justification: the `Method::JustifyClaim` arm (registered beside the R608 reasoning methods in `crates/medulla-protocol-types/src/protocol/method/method_05.rs`) → `try_handle` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs`) → `handle_justify_claim` (`crates/medulla-handler-sparql/src/rdf/justification.rs`, new) → `dispatch` (`crates/medulla-prover/src/dispatch.rs`, new) → `ProverBackend::check` → the lean-mcp client adapter → `LeanCheckTransport` → `lean_check` through the arbora door (`CONN-LEAN-MCP-R001`) → receipt → `JustifyClaimResult`.
-- Landing: consumer → `Method::Claims` `RecordEvidence` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs`) → `handle_claims` (`crates/medulla-handler-decide-commit/src/decide/claims.rs`) → `Evidence::check` (`crates/medulla-decision-statistical-types/src/claims.rs`, the `R652.10` validation with the `R007` pin) → the `record_evidence` statechart event → `proof_standing` on every read (`crates/medulla-epistemic/src/claims.rs`).
-- Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` (`crates/medulla-handler-admin-schema/src/admin/connector_pack/import/validation.rs`) → `medulla_prover::verify_proof_payloads` (`crates/medulla-prover/src/proof_payload.rs`, new) → `ProverBackend::check_batch` → the same adapter and door.
+- Landing: consumer → `Method::Claims` `RecordEvidence` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs`) → `handle_claims` (`crates/medulla-handler-decide-commit/src/decide/claims.rs`) → `Evidence::check` (`crates/medulla-decision-memory-types/src/claims.rs`, the `R652.10` validation with the `R007` pin) → the `record_evidence` statechart event → `proof_standing` on every read (`crates/medulla-epistemic/src/claims.rs`).
+- Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` (`crates/medulla-handler-admin-pack-validation/src/admin/connector_pack/import/validation.rs`) → `medulla_prover::verify_proof_payloads` (`crates/medulla-prover/src/proof_payload.rs`, new) → `ProverBackend::check_batch` → the same adapter and door.
 - Obsolete paths to delete: the elan toolchain probe and the batched kernel invocation of the first-cut adapter in `crates/medulla-prover/src/lean_adapter.rs` (the spawn path that runs `lean` as a child process); the reshape removes them and nothing else calls them.
 - Request: `Method::JustifyClaim` → the jobs router arm (`crates/medulla-server-router/src/dispatch/router/control_plane.rs`) → `proof_check::handle_justify_claim` → `dispatch` → `proof_check_job` → `JobStore::submit_batch` → audit.
 - Receipt: `AnalyticsJob{WorkerProofReceipt}` → `medulla_handler_jobs::jobs::handle` → `proof_check::handle_worker_proof_receipt` → `registered_host_declaration` → `admit_receipt` → stage and publish → audit.

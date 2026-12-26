@@ -206,12 +206,11 @@ mod served_roots {
     use std::os::unix::fs::symlink;
 
     use crate::{common, test_support};
+    use medulla_attached_source_types::allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS;
     use medulla_protocol_contracts::support_04::{Response, ResultPayload};
     use medulla_protocol_types::protocol::Method;
     use medulla_query_types::wire::{ForeignColumnRow, ForeignSourceSpec};
-    use medulla_server_request_context::knob_config::{
-        install_allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS,
-    };
+    use medulla_server_request_context::knob_config::install_allowed_roots;
 
     const SECRET: &str = "attached-sqlite-secret";
 

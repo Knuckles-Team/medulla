@@ -80,6 +80,7 @@ pub mod worker {
     use medulla_mutation_types::mutation_scope::MutationOutboxLease;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
+    use medulla_connector_pack_records::connector_pack_rows::projection_retry::FailedAttempt;
     use medulla_method_contract::contract::ResourceId;
     use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
     use medulla_persistence_catalog_ledgers::connector_pack::projection::{
@@ -88,9 +89,8 @@ pub mod worker {
     use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
     use medulla_persistence_records::agent_library::arrivals::Arrivals;
     use medulla_persistence_records::agent_library::AgentLibraryStore;
-    use medulla_persistence_records::connector_pack_rows::projection_retry::FailedAttempt;
     use medulla_server_api::state::ServerState;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
 
     #[cfg(feature = "jobs")]
@@ -897,7 +897,7 @@ pub mod worker {
     pub(crate) struct RetryAt {
         pub(crate) now_ms: u64,
         pub(crate) knobs:
-            medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs,
+            medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs,
     }
 
     impl RetryAt {
@@ -906,7 +906,7 @@ pub mod worker {
             Self {
                 now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
                 knobs:
-                    medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs {
+                    medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs {
                         max_attempts: u32::try_from(knobs.connector_pack_projection_max_attempts)
                             .unwrap_or(u32::MAX),
                         backoff_ms: knobs.connector_pack_projection_backoff_ms,
@@ -943,7 +943,7 @@ pub mod worker {
     /// corpus and completes the head, so a re-delivered row converges on the
     /// same head instead of writing twice.
     fn originator_context(
-        server: &medulla_server_request_context::server_context::ServerContext,
+        server: &medulla_server_request_identity::server_context::ServerContext,
         importer: &str,
     ) -> Result<VerifiedRequestContext, String> {
         let tenant = &server.request_policy()?.expected_tenant;
@@ -1015,8 +1015,8 @@ pub mod worker {
         use std::sync::atomic::AtomicBool;
         use std::sync::Arc;
 
+        use medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs;
         use medulla_persistence_records::agent_library::AgentLibraryStore;
-        use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
         use medulla_server_api::state::ServerState;
         use tokio::sync::RwLock;
 
@@ -1089,7 +1089,7 @@ mod tests {
     #[test]
     fn the_projection_commits_as_the_pack_importer_with_the_rows_scope_set() {
         use medulla_jobs::actor_authority::{actor_authority, CONNECTOR_PACK_PROJECTION_SCOPES};
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
         // The registry set is the classification table's Connector-pack row.
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);

@@ -14,7 +14,7 @@ use medulla_handler_decide::decide::stat_test_support::{
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,

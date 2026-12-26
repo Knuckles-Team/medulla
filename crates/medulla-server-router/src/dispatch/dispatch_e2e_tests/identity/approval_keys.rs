@@ -64,7 +64,7 @@ async fn approval_key_stamping_erases_session_secret_and_replaces_untrusted_evid
         assert_eq!(
             stamp.session_tenant,
             medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 &context,
             )
         );

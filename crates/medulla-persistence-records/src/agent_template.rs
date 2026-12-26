@@ -400,13 +400,10 @@ impl AgentLibraryStore {
 
 /// `pub(super)` for [`super::agent_pin_resolution`], which resolves a pin
 /// against this layer and therefore has to read this layer's rows.
-pub(super) fn decode_template(bytes: &[u8]) -> Result<AgentTemplateEntry, String> {
+pub fn decode_template(bytes: &[u8]) -> Result<AgentTemplateEntry, String> {
     decode_revision::<TemplateLayer>(bytes)
 }
 
 /// The shared `Arc` type the server state holds. Re-exported so the handler does
 /// not have to name the library store to reach the template surface.
 pub type AgentTemplateStoreRef = Arc<AgentLibraryStore>;
-
-#[cfg(test)]
-pub mod tests;

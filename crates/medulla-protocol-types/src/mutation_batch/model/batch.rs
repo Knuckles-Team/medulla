@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BatchList, MutationCapability, MutationEnvelope, MutationOperation, MutationOutboxIntent,
+    MutationCapability, MutationEnvelope, MutationOperation, MutationOutboxIntent,
     MutationOutboxRecord, MutationScope, MutationScopeIdentity,
 };
 use medulla_method_contract::contract::Digest256;
+use medulla_protocol_value_rules::mutation_batch::model::batch_list::BatchList;
 
 /// Reserved maintenance kind for one EH-557 replacement intent. Admission of
 /// this shape still requires the private, verified Raft top-up transition.

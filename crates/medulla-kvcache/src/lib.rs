@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! # medulla-kvcache — tiered + shared KV-cache store (CONCEPT:MEDULLA-KG.memory.byte-bounded-tiers / CONCEPT:MEDULLA-KG.enrichment.content-address-separation)
 //!
 //! A pure-Rust, Pi-lean leaf crate (a sibling of `medulla-ann` / `medulla-tensor`) that gives the

@@ -249,7 +249,7 @@ async fn digest_changed_since_uses_known_at() {
 #[tokio::test]
 async fn digest_hides_out_of_scope_nodes() {
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::{
+    use medulla_server_authentication::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
 

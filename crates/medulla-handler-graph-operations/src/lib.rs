@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-graph-operations: graph operation handlers and harness admission, split from `medulla-handler-graph-gateway`.
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

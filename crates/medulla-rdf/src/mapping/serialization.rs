@@ -353,11 +353,11 @@ pub fn is_identity_stamp_key(key: &str) -> bool {
     let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY || key == "tx_from";
     #[cfg(feature = "security")]
     let stamp = stamp
-        || key == medulla_graph_core::rls::RLS_OWNER_KEY
-        || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY
-        || key == medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY
-        || key == medulla_graph_core::rls::RLS_GRANTS_KEY
-        || key == medulla_graph_core::rls::RLS_VISIBILITY_KEY;
+        || key == medulla_graph_row_rules::rls::RLS_OWNER_KEY
+        || key == medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY
+        || key == medulla_graph_row_rules::rls::RLS_SHARED_SCOPE_KEY
+        || key == medulla_graph_row_rules::rls::RLS_GRANTS_KEY
+        || key == medulla_graph_row_rules::rls::RLS_VISIBILITY_KEY;
     stamp
 }
 

@@ -13,7 +13,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::api::persistence::BundledStoreSource;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableDefinition};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -152,10 +152,10 @@ fn signed_agent_library_request(
         method: Method::AgentLibrary { op },
         trace_id: None,
     };
-    request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+    request.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
         secret,
         &request,
-        &medulla_server_auth::auth::VerifiedEnvelopeParams {
+        &medulla_server_authentication::auth::VerifiedEnvelopeParams {
             context: claims,
             timestamp: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -316,10 +316,10 @@ fn agent_library_signed_route_uses_wire_nonce_and_idempotency() {
         },
         trace_id: None,
     };
-    request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+    request.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
         "agent-library-test-secret",
         &request,
-        &medulla_server_auth::auth::VerifiedEnvelopeParams {
+        &medulla_server_authentication::auth::VerifiedEnvelopeParams {
             context: &claims,
             timestamp: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -329,8 +329,8 @@ fn agent_library_signed_route_uses_wire_nonce_and_idempotency() {
             idempotency_key: "wire-agent-library-key",
         },
     );
-    let verified = medulla_server_auth::auth::verify_request(
-        &medulla_server_request_context::server_context::ServerContext::fixture(),
+    let verified = medulla_server_authentication::auth::verify_request(
+        &medulla_server_request_identity::server_context::ServerContext::fixture(),
         "agent-library-test-secret",
         &request,
     )

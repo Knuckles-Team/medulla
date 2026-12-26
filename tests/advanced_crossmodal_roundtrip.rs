@@ -205,7 +205,7 @@ async fn stage_rls_overlay(state: &Arc<RwLock<ServerState>>, first_id: u64, agen
         Method::TxnAddNode {
             txn_id: txn_id.clone(),
             node_id: "stg_pub".into(),
-            // Default-deny RLS (`medulla_graph_core::rls::row_visibility`) hides ANY
+            // Default-deny RLS (`medulla_graph_row_rules::rls::row_visibility`) hides ANY
             // untagged row from a non-`System` actor -- an unowned row needs an
             // EXPLICIT `_visibility: "public"` tag to be seen by `agent_b` at all.
             // BUG-064: a bare `_visibility: "public"` tag on an unowned row with
@@ -1152,9 +1152,11 @@ async fn pgwire_sparql_native_consistent_snapshot_eg393() {
             sparql_http::serve_with_credential(
                 sparql_listener,
                 state,
-                Ok(Some(medulla_server_auth::auth::BearerCredential::Static(
-                    SPARQL_BEARER.to_string(),
-                ))),
+                Ok(Some(
+                    medulla_server_authentication::auth::BearerCredential::Static(
+                        SPARQL_BEARER.to_string(),
+                    ),
+                )),
             )
             .await;
         });
@@ -2081,7 +2083,7 @@ async fn explain_belief_disclosure_level_returns_redacted_skeleton_over_rpc() {
     // Seed the claim/evidence/secret topology as the provisioned system identity.
     // `claim1`/`evidence1` are meant PUBLIC (visible to `stranger` too, so its earned
     // level is `Skeleton` rather than `ExistenceOnly`) -- default-deny RLS
-    // (`medulla_graph_core::rls::row_visibility`) hides an untagged, unowned row from a
+    // (`medulla_graph_row_rules::rls::row_visibility`) hides an untagged, unowned row from a
     // non-`System` actor just like `filter_view` would, so they need an EXPLICIT
     // `_visibility: "public"` tag (see `medulla_epistemic::redact`'s own `untagged_hidden`).
     ok(

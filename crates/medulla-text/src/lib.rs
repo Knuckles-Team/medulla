@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-text — embedded BM25 full-text search over node text fields (CONCEPT:AU-KG.query.text-spatial-time)
 //!
 //! An inverted-index full-text search the engine holds beside the graph: index a

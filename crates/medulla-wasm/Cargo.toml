@@ -15,9 +15,9 @@
 name = "medulla-wasm"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "WASM-sandboxed UDF runtime (wasmtime, fuel + memory limits, no host capabilities) for the medulla-engine engine"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_wasm"

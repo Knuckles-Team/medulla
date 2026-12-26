@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use medulla_catalog_schema_types::graph_schema::GraphSchemaErrorCode;
 use medulla_catalog_types::connector_pack::result::PackWriteErrorCode;
-use medulla_catalog_types::graph_schema::GraphSchemaErrorCode;
 use medulla_decision_policy_types::solve::SolveErrorCode;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
@@ -3815,7 +3815,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if id == "SkillTelemetry" {
         // MEDULLA-DECISION-ENGINE-R713.4: the telemetry refusal table.
         codes.extend(
-            medulla_decision_statistical_types::skill_telemetry::REFUSALS
+            medulla_decision_memory_types::skill_telemetry::REFUSALS
                 .iter()
                 .map(|code| code.as_str()),
         );
@@ -4177,7 +4177,7 @@ mod tests {
     // spec: MEDULLA-TYPED-PACKS-R096.3
     #[test]
     fn a_pack_operation_declares_every_refusal_of_its_projection() {
-        for code in medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ALL {
+        for code in medulla_catalog_schema_types::graph_schema::GraphSchemaErrorCode::ALL {
             assert!(
                 method_allows_error("ConnectorPack", code.as_str()),
                 "{code:?}"

@@ -19,7 +19,7 @@ use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_contracts::support_04::Response;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[cfg(test)]
 tokio::task_local! {

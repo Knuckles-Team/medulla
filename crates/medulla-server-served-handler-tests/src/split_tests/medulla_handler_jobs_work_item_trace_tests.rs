@@ -12,7 +12,9 @@ use medulla_result_types::outcome_bundle::{
     TerminalOutcomeExtension, OUTCOME_BUNDLE_VERSION,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 

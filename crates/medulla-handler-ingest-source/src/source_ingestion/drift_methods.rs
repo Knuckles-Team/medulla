@@ -8,8 +8,8 @@
 
 use serde_json::{Map, Value};
 
-use medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
-use medulla_catalog_types::graph_schema::drift::RepairProposal;
+use medulla_catalog_schema_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
+use medulla_catalog_schema_types::graph_schema::drift::RepairProposal;
 use medulla_ingest_job_types::schema_drift_methods::{
     DriftEvidence, DriftEvidenceRecord, DriftRecordView, DriftStreamView, SchemaDriftListAnswer,
     SchemaRepairTarget, DRIFT_EVIDENCE_PROPERTY, DRIFT_NOT_FOUND, MAX_DRIFT_LIST,
@@ -156,10 +156,10 @@ pub fn approved_proposal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::graph_schema::drift::{
+    use medulla_catalog_schema_types::graph_schema::drift::{
         classify_delivery, EvolutionPolicy, InferredRecordShape,
     };
-    use medulla_catalog_types::graph_schema::repair::RecordContract;
+    use medulla_catalog_schema_types::graph_schema::repair::RecordContract;
 
     fn contract() -> RecordContract {
         serde_json::from_value(serde_json::json!({

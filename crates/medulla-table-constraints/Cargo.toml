@@ -2,8 +2,7 @@
 name = "medulla-table-constraints"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: user-table write-path constraint rules (NOT NULL and CHECK evaluation, foreign keys, PRIMARY KEY/UNIQUE, cell coercion), split from medulla-table-store"
+description = "User-table write-path constraint rules (NOT NULL and CHECK evaluation, foreign keys, PRIMARY KEY/UNIQUE, cell coercion)"
 license = "MIT"
 publish = false
 

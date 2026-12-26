@@ -14,7 +14,7 @@
 //! **What stayed here, and why:** four `Method` families genuinely cannot move
 //! below the facade — `BatchUpdate`'s application calls `medulla_graph_algos::algorithms::
 //! batch_update` (`medulla-compute` depends on `medulla-core`, not the reverse); `AddTriples`/
-//! `RemoveTriples`/`DropNamedGraph` call `medulla_rdf::mapping`/`medulla_rdf::update` (same
+//! `RemoveTriples`/`DropNamedGraph` call `medulla_rdf::mapping`/`medulla_rdf_update::update` (same
 //! direction); the mining/graphlearn write-back replay arms call
 //! `medulla_server::handlers::{mining,graphlearn}::replay` (`src/server` IS this
 //! facade). Their matching `is_durable_mutation` classifier blocks
@@ -228,13 +228,13 @@ pub fn apply(
         } => {
             if let Ok(triples) = parse_replayed_dataset(turtle, ntriples, nquads, trig) {
                 if *replace_named {
-                    let replaced = medulla_rdf::update::replaced_triples(core, &triples).map_err(
-                        |detail| medulla_core::durable_apply::ReplayDivergence {
-                            method: "AddTriples",
-                            detail,
-                        },
-                    )?;
-                    medulla_rdf::update::remove_replaced(core, &replaced);
+                    let replaced =
+                        medulla_rdf_update::update::triples::replaced_triples(core, &triples)
+                            .map_err(|detail| medulla_core::durable_apply::ReplayDivergence {
+                                method: "AddTriples",
+                                detail,
+                            })?;
+                    medulla_rdf_update::update::triples::remove_replaced(core, &replaced);
                 }
                 let mut iris = medulla_rdf::mapping::IriStore::default();
                 // Rebuild the canonical property-graph RDF projection.
@@ -247,7 +247,7 @@ pub fn apply(
         #[cfg(feature = "rdf")]
         Method::RemoveTriples { turtle, ntriples } => {
             if let Ok(triples) = parse_replayed_triples(turtle, ntriples) {
-                let _ = medulla_rdf::update::remove_triples(core, &triples);
+                let _ = medulla_rdf_update::update::triples::remove_triples(core, &triples);
             }
         }
         // `DropNamedGraph` (feature `rdf`, CONCEPT:MEDULLA-KG.query.named-graph-support): the named graph IS this

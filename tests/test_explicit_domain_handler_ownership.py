@@ -9,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDLERS = ROOT / "crates" / "medulla-handler-jobs" / "src"
+WORK_ITEM_HANDLERS = ROOT / "crates" / "medulla-handler-work-items" / "src"
 DEVELOPMENT_LANE_HANDLERS = ROOT / "crates" / "medulla-handler-jobs-workers" / "src"
 
 pytestmark = pytest.mark.no_engine
@@ -57,8 +58,8 @@ def _owned_methods(path: Path) -> set[str]:
 
 
 def test_work_item_handler_explicitly_owns_its_transitions() -> None:
-    source = (HANDLERS / "work_item.rs").read_text()
-    assert _owned_methods(HANDLERS / "work_item.rs") == WORK_ITEM_METHODS
+    source = (WORK_ITEM_HANDLERS / "work_item.rs").read_text()
+    assert _owned_methods(WORK_ITEM_HANDLERS / "work_item.rs") == WORK_ITEM_METHODS
     assert "mutation_batch::commit_work_item" in source
     assert "_ =>" not in source
     assert source.count("other => return Err(other)") == 1
@@ -95,10 +96,10 @@ def test_dispatch_routes_to_handlers_without_domain_classifiers() -> None:
         )
     )
     mutation_batch = "\n".join(path.read_text() for path in mutation_batch_paths)
-    handler_modules = (HANDLERS / "lib.rs").read_text()
+    handler_modules = (WORK_ITEM_HANDLERS / "lib.rs").read_text()
     development_lane_modules = (DEVELOPMENT_LANE_HANDLERS / "lib.rs").read_text()
 
-    assert "medulla_handler_jobs::work_item::try_handle" in dispatch
+    assert "medulla_handler_work_items::work_item::try_handle" in dispatch
     assert "medulla_handler_jobs_workers::development_lane::try_handle" in dispatch
     assert "is_work_item_mutation_method(&method)" not in dispatch
     assert "is_development_lane_method" not in dispatch

@@ -2,8 +2,7 @@
 name = "medulla-handler-compute"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (compute)"
+description = "The handlers of the compute methods: numeric, data science, finance, quantum, charts and sandboxed functions"
 license = "MIT"
 publish = false
 
@@ -48,6 +47,7 @@ medulla-quantum-sim = { path = "../medulla-quantum-sim", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["viz"] }
 
 [features]

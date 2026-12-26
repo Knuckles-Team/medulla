@@ -5,17 +5,14 @@
 //! router commits them after the claim that changed them. `handle_participant_card` is the card
 //! read: a lookup of the stored node, never a model call, under the visibility rule of the ask.
 
+use medulla_decision_memory_types::claims::{ClaimRecord, ObserverRef};
 use medulla_decision_run_types::decision::knob_families::participant::default_u64;
 use medulla_decision_run_types::participant_memory::ParticipantCard;
 use medulla_handler_decide_ladder::decide::SharedState;
 use medulla_protocol_contracts::result_contract::coordination::ParticipantReadCard;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types::participant::ParticipantId;
-use {
-    medulla_decision_statistical_types::claims::ClaimRecord,
-    medulla_decision_statistical_types::claims::ObserverRef,
-};
 use {
     medulla_decision_stats_records::decision::participant_card::card_digest,
     medulla_decision_stats_records::decision::participant_card::rank_card,

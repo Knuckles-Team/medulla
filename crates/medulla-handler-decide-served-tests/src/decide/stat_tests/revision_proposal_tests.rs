@@ -7,7 +7,7 @@ use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::{
     ProgressState, RevisionKeys, RevisionProposalListRequest, RevisionProposalPage, RevisionRow,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use super::*;
 use {

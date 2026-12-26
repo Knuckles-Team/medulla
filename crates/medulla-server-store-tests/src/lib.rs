@@ -1,6 +1,7 @@
+//! Layer: tests.
 //! medulla-server-store-tests: Served mutation, batch, saga, persistence and store run-owner tests across the server API and store crates.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a
+//! Every module is a
 //! test module: the crate is empty outside the test build.
 
 #![recursion_limit = "256"]

@@ -1,0 +1,27 @@
+[package]
+name = "medulla-persistence-records-tests"
+version = "0.1.0"
+edition = "2021"
+description = "Tests of the agent library and its templates over a real store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_persistence_records_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+tempfile = { version = "3", optional = true }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+redb = { workspace = true, optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
+
+[features]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-server-api/redb", "medulla-persistence-records/redb"]

@@ -7,7 +7,9 @@ use medulla_catalog_types::connector_pack::{
 use medulla_method_contract::contract::Digest256;
 use sha2::{Digest, Sha256};
 
-use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, import, ok, tool, Content, Served, ADMIN,
+};
 
 const CONNECTOR: &str = "schema-in-body";
 const SCHEMA: &str = r#"{"properties":{"q":{"type":"string"}},"type":"object"}"#;

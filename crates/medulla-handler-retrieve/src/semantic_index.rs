@@ -61,7 +61,8 @@ pub(super) struct SemanticIndexContext<'a> {
     /// The shared retrieval document-state store, resolved for a document commit
     /// (MEDULLA-FEDERATED-QUERY-R081.101.2).
     #[cfg(feature = "query")]
-    pub(super) doc_state: Option<Arc<medulla_persistence::doc_state_store::DocumentStateStore>>,
+    pub(super) doc_state:
+        Option<Arc<medulla_persistence_state_stores::doc_state_store::DocumentStateStore>>,
     /// The caller's visible nodes of the binding's graph text property, read once for a source
     /// operation over a graph-sourced binding (MEDULLA-MEDIA-VOCAB-R001.102.2).
     pub(super) graph_source: Option<Arc<GraphSourceSnapshot>>,
@@ -71,7 +72,7 @@ pub(super) struct SemanticIndexContext<'a> {
 pub async fn handle_semantic_index(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     graph_sources: &dyn GraphSourceProvider,
     bound_space: &(dyn Fn() -> Option<EmbeddingSpaceRef> + Sync),
     op: Box<SemanticIndexOp>,
@@ -91,7 +92,7 @@ pub async fn handle_semantic_index(
         && medulla_server_request_context::knob_config::knobs().retrieval_state_builtin_encoder
     {
         let guard = state.read().await;
-        medulla_persistence::doc_state_store::shared_doc_state_store(&guard).ok()
+        medulla_persistence_state_stores::doc_state_store::shared_doc_state_store(&guard).ok()
     } else {
         None
     };
@@ -256,7 +257,7 @@ async fn graph_source_for(
 
 fn authorize(
     req_id: u64,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     op: &SemanticIndexOp,
 ) -> Result<CarrierAuthority, Box<Response>> {
     // Echo only the refused shape field and its static reason, never the

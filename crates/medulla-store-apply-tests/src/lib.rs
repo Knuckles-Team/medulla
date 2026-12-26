@@ -1,6 +1,7 @@
+//! Layer: tests.
 //! medulla-store-apply-tests: whole-batch store tests for the store apply composition.
 //!
-//! Layer F2c (MEDULLA-CONTRACT-R056.11). Every module is a
+//! Every module is a
 //! test module: the crate is empty outside the test build. It is a dev-dependency only.
 
 #![recursion_limit = "256"]
@@ -21,7 +22,6 @@ use medulla_store_apply::redb_store::store_cleanup::*;
 use medulla_store_apply::redb_store::store_control::*;
 use medulla_store_apply::redb_store::store_mutation::*;
 use medulla_store_apply::redb_store::store_retry::*;
-use medulla_work_store::redb_store::work_item;
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod commit_ops_phase_measurement;

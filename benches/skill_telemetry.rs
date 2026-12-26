@@ -10,17 +10,15 @@
 
 use std::time::{Duration, Instant};
 
+use medulla_decision_memory_types::skill_telemetry::{
+    principal_pseudonym, SkillTelemetryOp, Window,
+};
 use medulla_handler_decide::decide::stat_test_support::{Harness, TENANT};
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
-use {
-    medulla_decision_statistical_types::skill_telemetry::principal_pseudonym,
-    medulla_decision_statistical_types::skill_telemetry::SkillTelemetryOp,
-    medulla_decision_statistical_types::skill_telemetry::Window,
-};
 
 const GRAPH: &str = "__commons__";
 const INVOCATIONS: usize = 1_000_000;

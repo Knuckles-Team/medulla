@@ -101,7 +101,7 @@ fn capacity() -> usize {
 
 #[cfg(feature = "security")]
 fn identity_generation(persist_dir: &Path) -> u64 {
-    medulla_server_request_context::identity_view::published_generation(persist_dir)
+    medulla_server_request_identity::identity_view::published_generation(persist_dir)
 }
 
 #[cfg(not(feature = "security"))]
@@ -197,7 +197,7 @@ mod tests {
     //! write or a different caller moves the key.
     use super::super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use std::sync::Arc;
 
     const TENANT: &str = "tenant-projection-cache";
@@ -521,7 +521,7 @@ mod tests {
         let alice = who("alice");
         orders(&dir, &alice);
         let first = projection(&dir, &alice, "SELECT id FROM orders");
-        medulla_server_request_context::identity_view::publish(
+        medulla_server_request_identity::identity_view::publish(
             dir.to_str(),
             &medulla_identity_store::store::IdentityStore::default(),
         );

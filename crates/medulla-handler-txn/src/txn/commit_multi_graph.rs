@@ -466,7 +466,7 @@ fn stopped_commit_refusal(
 
 /// The batch id of the child that writes `graph` for the transaction `coordinator_id`.
 pub fn child_batch_id(coordinator_id: &str, graph: &str) -> String {
-    medulla_server_api::batch_compile::opaque_coordinator_key(
+    medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "multi-graph-child",
         graph,
         coordinator_id,

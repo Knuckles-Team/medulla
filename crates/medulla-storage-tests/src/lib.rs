@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! White-box tests of medulla-storage: the owner-table registry and its table
 //! contracts, the graph-shard census, the persisted-layout lineage and its
 //! recorded fixtures, the offline upgrades (agent library, graph shard, jobs,
@@ -17,6 +18,7 @@ mod agent_library_upgrade_tests;
 mod blob_shared_tests;
 mod bounded_preview_tests;
 mod evidence_census_tests;
+mod fault_latch_tests;
 mod graph_rows_tests;
 mod jobs_upgrade_tests;
 mod lineage_fixture_tests;

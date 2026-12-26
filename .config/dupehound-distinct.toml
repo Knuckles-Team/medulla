@@ -378,7 +378,7 @@ reviewed_on = "2026-09-25"
 reason = """This parser accepts freshness classes immutable, slow, fast, and live. Fleet vocabulary parses skill, workflow, graph, and MCP skill declarations. The normalization shape matches but the accepted values and destination enums define unrelated contracts."""
 
 [[pair]]
-left_file = "crates/medulla-catalog-types/src/graph_schema.rs"
+left_file = "crates/medulla-catalog-schema-types/src/graph_schema.rs"
 left_name = "action_token"
 left_digest = "sha256:60e7f75431dcc941ec7f1dc66ab93f48c36a2b3fdc59e7cb849ce68ab8d289e4"
 right_file = "crates/medulla-catalog-types/src/fleet_catalog.rs"
@@ -388,7 +388,7 @@ reviewed_on = "2026-10-30"
 reason = """GraphSchema action tokens name attach, detach, and repair operations. FleetCatalog action names identify discovery and override operations. Both are exhaustive enum label maps but authorize different method families and must evolve with their own enums. Re-reviewed 2026-10-30: the left enum gained variants (new arms only); both sides remain exhaustive accessors over unrelated vocabularies, still not a clone."""
 
 [[pair]]
-left_file = "crates/medulla-catalog-types/src/graph_schema.rs"
+left_file = "crates/medulla-catalog-schema-types/src/graph_schema.rs"
 left_name = "expected_composed_digest"
 left_digest = "sha256:5d02f8556bccec1a518ed789d1563d62e9c0979bfbcc6bc6f28a7ad3eb1990c6"
 right_file = "crates/medulla-tables/src/schema.rs"
@@ -398,7 +398,7 @@ reviewed_on = "2026-10-30"
 reason = """GraphSchema extracts an optimistic concurrency digest from five mutation variants. TableConstraint extracts optional human-readable constraint names. The payload meaning, lifetime, and owner enums differ despite identical Option<&str> projection shape. Re-reviewed 2026-10-30: the left enum gained variants (new arms only); both sides remain exhaustive accessors over unrelated vocabularies, still not a clone."""
 
 [[pair]]
-left_file = "crates/medulla-catalog-types/src/graph_schema.rs"
+left_file = "crates/medulla-catalog-schema-types/src/graph_schema.rs"
 left_name = "validate_source_key_shape"
 left_digest = "sha256:371b623d20e5befd63c36ddd0b251a5ae627917c905a1d3b0bb019e71a8af707"
 right_file = "crates/medulla-catalog-types/src/fleet_catalog/request.rs"

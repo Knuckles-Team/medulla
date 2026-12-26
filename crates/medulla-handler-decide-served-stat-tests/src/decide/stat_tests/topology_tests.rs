@@ -19,7 +19,7 @@ use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use medulla_persistence_catalog_ledgers::decision_record::tests::{decided, seed_library, TENANT};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 use {
     medulla_compute_assemble::assemble::admit_topology,

@@ -33,7 +33,7 @@ pub fn state_of(node_id: &str, properties: &Properties) -> ShareState {
     };
     use medulla_isolation::isolation::share::SCOPE_PRIVATE;
     let shared_scope = text(SHARED_SCOPE_KEY).unwrap_or_else(|| SCOPE_PRIVATE.to_string());
-    let readers = medulla_graph_core::rls::named_readers(properties.get(GRANTS_KEY));
+    let readers = medulla_graph_row_rules::rls::named_readers(properties.get(GRANTS_KEY));
     // A revoke leaves a private node with an empty list: it names nobody any more.
     let named = readers
         .as_ref()

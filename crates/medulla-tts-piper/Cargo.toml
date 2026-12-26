@@ -2,9 +2,9 @@
 name = "medulla-tts-piper"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native Piper-ONNX text-to-speech synthesis provider for medulla-engine's tts.* contract (GOC-34)."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_tts_piper"

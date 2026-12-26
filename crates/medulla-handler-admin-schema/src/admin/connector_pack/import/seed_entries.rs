@@ -12,9 +12,9 @@ use medulla_catalog_types::connector_pack::{
     ConnectorPackImportRequest, PackEntry, PackEntryKind, PackViolation, PackViolationCode,
     SeedImportReceipt,
 };
-use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
+use medulla_connector_pack_records::connector_pack_rows::ConnectorPackMemberRow;
 
-use super::validation::violation;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::violation;
 
 /// The core schema with the pack's own ontology and shapes, which its seed parts are judged
 /// against. It depends on the pack alone, so it is composed before the lock of the tenant
@@ -112,7 +112,7 @@ fn plan_seed(
     };
     use std::collections::BTreeMap;
 
-    use super::validation::section_bytes;
+    use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::section_bytes;
 
     let mut parts = BTreeMap::new();
     for entry in all.iter().filter(|e| e.kind == PackEntryKind::SeedPart) {

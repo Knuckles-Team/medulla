@@ -1,7 +1,7 @@
 #[cfg(any(feature = "mining", feature = "ml-pipeline"))]
-use super::support_00::default_true;
+use medulla_protocol_value_rules::protocol::support_00::default_true;
 #[cfg(feature = "mining")]
-use super::support_00::{
+use medulla_protocol_value_rules::protocol::support_00::{
     default_arima_d, default_arima_p, default_bucket_precision, default_confidence,
     default_damping, default_decay, default_eps, default_horizon, default_hw_alpha,
     default_hw_beta, default_hw_gamma, default_k, default_lda_alpha, default_lda_beta,

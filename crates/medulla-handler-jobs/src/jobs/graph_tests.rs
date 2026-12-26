@@ -113,7 +113,7 @@ mod resolve_core_ref_tests {
 #[cfg(test)]
 mod mine_associate_submission_tests {
     use super::*;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(
@@ -270,7 +270,7 @@ mod colocated_executor_tests {
     use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::{
+    use medulla_server_authentication::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
     use medulla_work_types::jobs::{JobKind, JobOp, SubmitJobSpec};
@@ -1213,7 +1213,7 @@ mod colocated_executor_tests {
     async fn a_members_job_reads_its_tenants_graphs_with_no_grant() {
         use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
         use medulla_server_api::api::reentry::dispatch_verified_request;
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
         let (_dir, state, store) = harness_state_with_graph().await;
 
@@ -1467,7 +1467,7 @@ mod colocated_executor_tests {
     }
 
     fn publication_key(job: &medulla_jobs::AnalyticsJob) -> String {
-        medulla_server_api::batch_compile::opaque_coordinator_key(
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "job-result",
             GRAPH,
             &format!("{}\0{}", job.result_ref(), job.job_id),
@@ -1726,8 +1726,8 @@ mod colocated_executor_tests {
             PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
         };
         use medulla_jobs::model::InputSnapshotHandle;
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
         use medulla_server_request_context::carrier::CarrierAuthority;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
         // ---- The Schedule-tick row ----
         //
@@ -1865,7 +1865,7 @@ mod colocated_executor_tests {
         // mint gives the identity its own context — principal and agent id the originator,
         // the runner kept as the acting host.
         let intake = actor_authority(
-            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+            medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR,
             "tenant-intake",
             PAPER_INTAKE_SCOPES,
         )
@@ -1873,11 +1873,11 @@ mod colocated_executor_tests {
         assert_eq!(intake.scopes.len(), 2, "the row holds its two scopes");
         let intake_context = VerifiedRequestContext::acting_for_job(
             &intake,
-            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+            medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR,
         );
         assert_eq!(
             intake_context.principal(),
-            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR
+            medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR
         );
         assert_eq!(intake_context.agent_id(), intake_context.principal());
         assert_eq!(intake_context.tenant(), "tenant-intake");
@@ -1885,15 +1885,15 @@ mod colocated_executor_tests {
         assert_eq!(
             intake_context.claims().delegation,
             vec![
-                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string(),
-                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string()
+                medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string(),
+                medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string()
             ]
         );
         assert_eq!(
             intake_context
                 .acting_host()
                 .map(|host| host.principal.as_str()),
-            Some(medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR)
+            Some(medulla_server_workers::paper_intake_schedule::PAPER_INTAKE_ACTOR)
         );
 
         // ---- The Planner-promotion row ----

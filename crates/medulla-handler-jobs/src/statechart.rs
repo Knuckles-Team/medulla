@@ -188,7 +188,7 @@ fn op_instantiate(
             context: context.clone(),
         },
     };
-    let request_batch_id = medulla_server_api::batch_compile::opaque_request_key(
+    let request_batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
         "statechart-instantiate",
         &authority.namespace("statechart-instances", "instantiate"),
         req_id,
@@ -339,7 +339,7 @@ mod tests {
     /// `sql_tables.rs`'s own test helper of the same shape.
     fn authority(actor: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 actor, tenant,
             ),
         )

@@ -12,7 +12,7 @@
 //! through the `ConflictDecider` seam, writes the resolution.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_decision_program_types::decision::statistical::features::{
+use medulla_decision_task_plan_types::decision::statistical::features::{
     FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
 };
 use medulla_graph_core::graph::GraphView;

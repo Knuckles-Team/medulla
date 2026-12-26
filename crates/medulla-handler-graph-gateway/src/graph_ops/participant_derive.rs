@@ -8,15 +8,12 @@
 
 use super::participant_surface::read_stored;
 use super::*;
+use medulla_decision_memory_types::memory_events::{DerivationCompleted, MemoryEvent};
 use medulla_decision_run_types::participant_memory::{DeriveInput, DeriveTurn};
 use medulla_handler_graph_operations::graph_ops::assistant_profile::node_blob;
 use medulla_work_types::memory_scope::ObservationConfig;
 use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};
 use medulla_work_types::participant::ParticipantId;
-use {
-    medulla_decision_statistical_types::memory_events::DerivationCompleted,
-    medulla_decision_statistical_types::memory_events::MemoryEvent,
-};
 use {
     medulla_decision_stats_records::decision::participant_derive::conclusion_claim_prefix,
     medulla_decision_stats_records::decision::participant_derive::derivation_targets,
@@ -275,7 +272,7 @@ pub fn advance_checkpoint(
                 "type": CHECKPOINT_LABEL,
                 "tenant_scope": tenant,
                 "json": json,
-                (medulla_graph_core::rls::ENGINE_RECORD_KEY): true,
+                (medulla_graph_row_rules::rls::ENGINE_RECORD_KEY): true,
             },
         }),
         MemoryEvent::DerivationCompleted(completed.clone()).node_operation(tenant, at_ms)?,

@@ -38,7 +38,7 @@ fn msgpack(value: &serde_json::Value) -> Result<Vec<u8>, String> {
 fn read_stored_map(core: &GraphCore, map_id: &str) -> Option<ArgumentMap> {
     let blob = core.get_node_properties(&map_node(map_id))?;
     let id = map_node(map_id);
-    let props = medulla_graph_core::unreadable::decoded(
+    let props = medulla_graph_row_rules::unreadable::decoded(
         &id,
         medulla_types::msgpack::decode_property_object(&blob),
     )?;
@@ -46,8 +46,8 @@ fn read_stored_map(core: &GraphCore, map_id: &str) -> Option<ArgumentMap> {
         .get("json")
         .and_then(|value| value.as_str())
         .map(str::to_string);
-    let json_text = medulla_graph_core::unreadable::required(&id, json_text)?;
-    medulla_graph_core::unreadable::decoded(&id, serde_json::from_str(&json_text))
+    let json_text = medulla_graph_row_rules::unreadable::required(&id, json_text)?;
+    medulla_graph_row_rules::unreadable::decoded(&id, serde_json::from_str(&json_text))
 }
 
 /// The `Route::ArgumentMap` entry: validate, then commit the one atomic batch.
@@ -108,7 +108,7 @@ pub async fn handle_put(
             });
             let row = |mut props: serde_json::Value| {
                 if let Some(props) = props.as_object_mut() {
-                    medulla_graph_core::rls::carry_access(access.as_deref(), props);
+                    medulla_graph_row_rules::rls::carry_access(access.as_deref(), props);
                 }
                 msgpack(&props)
             };

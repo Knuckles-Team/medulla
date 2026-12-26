@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-types — the wire protocol + graph data model. Bottom of the engine crate
 //! DAG. The shared contract surface (`contract/`, `transition_refused`,
 //! `run_metrics`, `refusal_code`, `modality`, the `*_fixtures` modules and the

@@ -256,7 +256,7 @@ where
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,
     };
-    if let Err(refusal) = medulla_graph_core::unreadable::refuse_commit() {
+    if let Err(refusal) = medulla_graph_row_rules::unreadable::refuse_commit() {
         return Response::err(ctx.req_id, refusal);
     }
     if matches!(plan.durability_domain, DurabilityDomain::None) {
@@ -284,13 +284,14 @@ where
     };
 
     let fname = medulla_kernel::persist::sanitize(ctx.graph_name);
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "rpc-async",
-        ctx.tenant_scope,
-        ctx.graph_name,
-        ctx.caller,
-        ctx.idempotency_key,
-    );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "rpc-async",
+            ctx.tenant_scope,
+            ctx.graph_name,
+            ctx.caller,
+            ctx.idempotency_key,
+        );
     if let Some(response) =
         commit_conditional_replay_check(ctx, plan, method, persistence, &fname, &batch_id, &prep)
             .await
@@ -451,7 +452,7 @@ where
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),
     };
-    medulla_graph_core::unreadable::refuse_commit()
+    medulla_graph_row_rules::unreadable::refuse_commit()
         .map_err(|refusal| Response::err(ctx.req_id, refusal))?;
     // X5-enforce, native writes (W4.13, CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): this
     // is the path `CypherQuery` writes actually take (see the doc comment above) —
@@ -461,13 +462,15 @@ where
     // for a native Cypher write it is the ONLY enforcement point.
     // The statement's own rows are checked, so a refusal names nothing it could not read.
     #[cfg(feature = "shacl")]
-    if medulla_server_api::icv_guard::native_write_gate_enabled() {
+    if medulla_server_batch_compile::icv_guard::native_write_gate_enabled() {
         let before = rows
             .before(ctx.core)
             .map_err(|error| Response::err(ctx.req_id, error))?;
-        if let Err(rejection) =
-            medulla_server_api::icv_guard::check_native_write(ctx.graph_name, &before, rows.core())
-        {
+        if let Err(rejection) = medulla_server_batch_compile::icv_guard::check_native_write(
+            ctx.graph_name,
+            &before,
+            rows.core(),
+        ) {
             return Err(Response::err(
                 ctx.req_id,
                 format!("mutation rejected by integrity policy: {rejection}"),

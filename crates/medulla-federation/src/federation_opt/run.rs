@@ -235,7 +235,7 @@ fn is_refusal(error: &str) -> bool {
     ]
     .iter()
     .any(|code| error.starts_with(code))
-        || medulla_catalog_source_types::source_refusals::is_source_refusal(error)
+        || medulla_attached_source_types::source_refusals::is_source_refusal(error)
 }
 
 /// The rows a fragment read and its trace, before the residual decides what is kept.

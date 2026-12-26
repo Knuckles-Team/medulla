@@ -24,11 +24,11 @@ use medulla_types::concept_id::{
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 
+use medulla_connector_pack_records::connector_pack_rows::decode_stored;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
-use medulla_persistence_records::connector_pack_rows::decode_stored;
 
 const CLAIM_SCHEMA: &str = "concept-claim-result.v1";
 const EDGE_SCHEMA: &str = "concept-lineage-edge-result.v1";

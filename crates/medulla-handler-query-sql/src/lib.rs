@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-query-sql: the moved partition of `medulla-handler-query-read`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

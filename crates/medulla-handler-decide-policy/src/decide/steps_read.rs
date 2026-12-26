@@ -11,7 +11,7 @@ use medulla_decision_stats::decision::usage_guidance::{
 };
 use medulla_decision_types::decision::record::AssemblyStep;
 use medulla_method_contract::contract::BoundedVec;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use {
     medulla_handler_decide_ladder::decide::stat_usage_guidance::facts_of_triples,

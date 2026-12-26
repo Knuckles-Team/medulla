@@ -16,7 +16,7 @@
 
 - Entry point: `crates/medulla-handler-sparql/src/rdf/dispatch.rs:41` (`try_handle`, the arm of `JustifyClaim`) is the recipe for the new arms.
 - Caller: `crates/medulla-prover/src/dispatch.rs:154` (`dispatch`) shows the pure-function and budget pattern.
-- Data store: `crates/medulla-decision-statistical-types/src/claims.rs:362` (`RecordEvidence`) is the one evidence path.
+- Data store: `crates/medulla-decision-memory-types/src/claims.rs:362` (`RecordEvidence`) is the one evidence path.
 - Data store: `crates/medulla-epistemic/src/claims.rs:38` (`proof_standing`) is the one standing predicate.
 - Contract: `crates/medulla-shacl/src/icv.rs:164` (`check_write`) guards the writes of the shapes.
 - Config: `crates/medulla-work-types/src/scheduler_config.rs:887` shows where knobs live.

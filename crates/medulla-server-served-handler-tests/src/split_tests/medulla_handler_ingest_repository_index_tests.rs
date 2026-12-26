@@ -4,11 +4,11 @@ use medulla_handler_ingest_repository::repository_index::repository_envelope;
 use std::collections::HashMap;
 
 use medulla_ingestion_types::ingestion_wire::{ExtractedEdge, ExtractedNode, IndexResult};
-use medulla_protocol_types::change_envelope::MaterialClass;
+use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
 
 use medulla_handler_ingest_repository::repository_index::{lower, BATCH_TOO_LARGE};
-use medulla_protocol_types::change_envelope::REDACTED_HOST_IDENTITY;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_value_rules::change_envelope::material::REDACTED_HOST_IDENTITY;
 
 fn node(id: &str, kind: &str, properties: &[(&str, &str)]) -> ExtractedNode {
     ExtractedNode {

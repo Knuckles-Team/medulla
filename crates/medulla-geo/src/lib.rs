@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-geo — the spatial / geospatial modality (CONCEPT:MEDULLA-KG.ontology.singles-concept)
 //!
 //! A pure-Rust leaf crate (a sibling of `medulla-ann`) giving the engine a spatial data

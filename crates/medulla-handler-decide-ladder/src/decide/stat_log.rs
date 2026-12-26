@@ -21,6 +21,9 @@ use medulla_decision_stats::{
     decision::aggregate::JoinedRecord,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody,
+};
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -28,7 +31,7 @@ use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
 use medulla_protocol_contracts::support_04::ResultPayload;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::collections::BTreeMap;
 use {
     super::stat_log_reader::store_once, super::stat_log_reader::visible_entries,
@@ -48,10 +51,6 @@ use {
     medulla_decision_policy_types::decision::transfer::is_digest,
     medulla_decision_policy_types::decision::transfer::TransferEstimate,
     medulla_decision_policy_types::decision::transfer::TransferRequest,
-};
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
 };
 use {
     medulla_decision_run_types::decision::jobs::RecordWindow,
@@ -799,7 +798,7 @@ pub async fn commit_link_as(
     link: super::run_record::StagedLink,
     what: &str,
 ) -> Result<(), String> {
-    let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
         what,
         &link.graph,
         writer.request_id,
@@ -960,7 +959,7 @@ pub async fn commit_run_record(
         let carrier =
             medulla_server_request_context::carrier::CarrierAuthority::from_verified(verified)?;
         let persistence = state.read().await.persistence.clone();
-        let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
             "run-record",
             &link.graph,
             req_id,

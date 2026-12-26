@@ -109,7 +109,7 @@ so they are not specified. Each needs these answers before a row is filed.
 - Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
 - Refusal code: `crates/medulla-method-contract/src/contract/server_error_code.rs:1` (the closed enum of codes; `FORMAL_CHECK_FAILED` is declared at `crates/medulla-prover/src/proof_check.rs` per MEDULLA-FORMAL-VERIFICATION)
   (`SHACL_VIOLATION`).
-- Guard: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
+- Guard: `crates/medulla-server-batch-compile/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
 - Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,
   `MEDULLA-WORLD-VIEW-R001`.
 - Cross-repo row: `ARBORA-FLEET-R084` (the served-read pattern).

@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-image — native governed image serving
 //!
 //! The current pure-Rust runtime validates PNG chunks and CRCs, performs bounded

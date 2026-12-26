@@ -15,7 +15,7 @@
 //! `medulla-core` — `BatchUpdate` calls `medulla_graph_algos::algorithms::batch_update`
 //! (`medulla-compute` depends on `medulla-core`, not the reverse: pulling it in here would
 //! cycle the workspace DAG); `AddTriples`/`RemoveTriples`/`DropNamedGraph` call
-//! `medulla_rdf::mapping`/`medulla_rdf::update` (same direction: `medulla-rdf` depends on
+//! `medulla_rdf::mapping`/`medulla_rdf_update::update` (same direction: `medulla-rdf` depends on
 //! `medulla-core`); the mining/graphlearn write-back replay arms call
 //! `crate::server::handlers::{mining,graphlearn}::replay` — `src/server` IS the
 //! facade, the top of the DAG. Their four matching `is_durable_mutation` classifier
@@ -398,7 +398,7 @@ fn apply_argument_map(core: &GraphCore, m: &Method) -> bool {
     let access = core.get_node_properties(&map_node);
     let row = |mut props: serde_json::Value| {
         if let Some(props) = props.as_object_mut() {
-            medulla_graph_core::rls::carry_access(access.as_deref(), props);
+            medulla_graph_row_rules::rls::carry_access(access.as_deref(), props);
         }
         rmp_serde::to_vec_named(&props).unwrap_or_default()
     };

@@ -80,7 +80,7 @@ fn check_stored(
     let Some(blob) = core.get_node_properties(node_id) else {
         return Ok(Stored::Absent);
     };
-    let props = medulla_graph_core::unreadable::decoded(
+    let props = medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_object(&blob),
     )

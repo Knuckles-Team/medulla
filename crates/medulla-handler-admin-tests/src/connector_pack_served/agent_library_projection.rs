@@ -30,12 +30,15 @@ use medulla_protocol_contracts::change_envelope::{
 };
 use medulla_protocol_contracts::support_04::{GraphType, Response};
 use medulla_protocol_types::change_envelope::{
-    ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
+    ChangeEnvelopeDraft, ChangeMutationDraft, CHANGE_ENVELOPE_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
 
-use super::{context, ok, refused, Served, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    context, ok, refused, Served, TENANT,
+};
 
 /// A principal that holds the tenant role and nothing else.
 pub(super) const MEMBER: &str = "projection-served-member";
@@ -316,8 +319,10 @@ async fn an_originator_without_a_role_ends_as_one_rejected_row() {
 async fn publish_component(served: &Served, component: AgentComponentDraft) {
     let key = format!("publish:{}", component.component_id);
     let mut context = context(&key);
-    context.principal = super::persistence_id(MEMBER);
-    context.caller_principal = super::persistence_id(MEMBER);
+    context.principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(MEMBER);
+    context.caller_principal =
+        medulla_handler_admin_test_harness::connector_pack_served::persistence_id(MEMBER);
     context.expected_revision = Some(0);
     let op = AgentComponentOp::Publish {
         request: Box::new(AgentComponentPublishRequest {
@@ -453,7 +458,7 @@ async fn a_revision_that_is_gone_holds_none_of_its_event_back() {
     let other = named("event-first", kind, &digest('5'));
     store.emit_component_event_for_test(
         TENANT,
-        &super::persistence_id(MEMBER),
+        &medulla_handler_admin_test_harness::connector_pack_served::persistence_id(MEMBER),
         77,
         vec![first, gone, other, last],
     );
@@ -669,7 +674,8 @@ async fn own_node_of_an_envelope(connector: Option<&str>) {
     let _env = served.with_graph_persistence().await;
     register(&served, MEMBER, vec![member_role()]).await;
     if let Some(connector) = connector {
-        super::bind(&served, connector, MEMBER).await;
+        medulla_handler_admin_test_harness::connector_pack_served::bind(&served, connector, MEMBER)
+            .await;
     }
     register(&served, SECOND_MEMBER, vec![member_role()]).await;
     let create = Method::CreateGraph {

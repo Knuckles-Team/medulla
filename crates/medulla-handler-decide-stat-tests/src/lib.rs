@@ -1,5 +1,5 @@
-//! medulla-handler-decide-stat-tests: method handlers (decide). Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: tests.
+//! medulla-handler-decide-stat-tests: method handlers (decide).
 //!
 //! The first test crate of the Decide split (MEDULLA-CONTRACT-R067.7): the shared helpers `decide::stat_tests` and the test modules the other two test crates name, compiled for them behind the `test-support` feature, plus its own test modules. Empty outside the test build.
 

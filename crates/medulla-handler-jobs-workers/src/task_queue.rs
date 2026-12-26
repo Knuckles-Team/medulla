@@ -27,7 +27,7 @@ use medulla_protocol_contracts::result_contract::coordination as contract;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types::task_queue::{
     ClaimedTask, TaskAck, TaskAcked, TaskClaim, TaskEnqueue, TaskEnqueued, TaskOutcome, TaskRenew,
     TaskRenewed,
@@ -498,8 +498,10 @@ async fn ingest_retry_policy(
 ) -> Result<IngestRetryPolicy, String> {
     let store = {
         let current = state.read().await;
-        medulla_persistence::scheduler_config_store::shared_scheduler_config_store(&current)
-            .map_err(|error| format!("INTERNAL: {error}"))?
+        medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store(
+            &current,
+        )
+        .map_err(|error| format!("INTERNAL: {error}"))?
     };
     let config = crate::scheduler_config::effective_config(&store)?;
     Ok(IngestRetryPolicy::from_limits(&config.ingest_retry))

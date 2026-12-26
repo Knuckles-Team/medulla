@@ -1,5 +1,5 @@
-//! medulla-handler-decide-learning: method handlers (decide). Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: handlers.
+//! medulla-handler-decide-learning: method handlers (decide).
 //!
 //! The third handler crate of the Decide split (MEDULLA-CONTRACT-R067.7): the replay, the fit, evaluation and walk-forward jobs, rule promotion, the decision views and the families they reach. It builds on `medulla-handler-decide-ladder` and `medulla-handler-decide-admission`.
 

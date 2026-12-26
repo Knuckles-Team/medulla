@@ -2,7 +2,7 @@
 //! (MEDULLA-DECISION-ENGINE-R113.3.1.1, the storage half of R113.3.2).
 //!
 //! The allowance's state machine and row live in
-//! [`medulla_persistence_records::decision_retry_allowance`]; this module issues, takes and reads it.
+//! [`medulla_connector_pack_records::decision_retry_allowance`]; this module issues, takes and reads it.
 //! Every write goes through the admitted pack write of the Agent Library
 //! (replay identity, staged ledger batch, owner rows in one durable commit).
 
@@ -13,13 +13,13 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use redb::ReadableTable;
 
+use medulla_connector_pack_records::decision_retry_allowance::{
+    decode_row, denial_allowance_transition, DenialAllowanceReceipt, DenialAllowanceRequest,
+    DenialAllowanceRow, DenialAllowanceState, RetryAllowanceError,
+};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
-};
-use medulla_persistence_records::decision_retry_allowance::{
-    decode_row, denial_allowance_transition, DenialAllowanceReceipt, DenialAllowanceRequest,
-    DenialAllowanceRow, DenialAllowanceState, RetryAllowanceError,
 };
 
 const RESULT_SCHEMA: &str = "decision-retry-allowance-result.v1";

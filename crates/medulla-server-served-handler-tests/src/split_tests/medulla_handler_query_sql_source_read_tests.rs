@@ -23,15 +23,15 @@ use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_transaction::OutboxClaimBudget;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::batch_compile::compile_opaque_method;
-use medulla_server_api::batch_compile::CompileBatch;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;
 use medulla_server_auth::sql_catalog_acl::grant;
 use medulla_server_auth::sql_catalog_acl::revoke;
 use medulla_server_auth::sql_catalog_acl::with_source_authority_write;
 use medulla_server_auth::sql_tables::tenant_table_store;
 use medulla_server_auth::sql_tables::test_persist_dir;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_batch_compile::batch_compile::compile::compile_opaque_method;
+use medulla_server_batch_compile::batch_compile::compile::CompileBatch;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_table_catalog::{TableTxn, TxnOp};
 use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};

@@ -406,14 +406,14 @@ fn current_stored_trust_mark(
     let props = core
         .get_node_properties(node_id)
         .and_then(|blob| {
-            medulla_graph_core::unreadable::decoded(
+            medulla_graph_row_rules::unreadable::decoded(
                 node_id,
                 medulla_types::msgpack::decode_property_object(&blob),
             )
         })
         .unwrap_or_default();
     let stored = props.get(TRUST_MARK_KEY).and_then(|value| {
-        medulla_graph_core::unreadable::decoded(
+        medulla_graph_row_rules::unreadable::decoded(
             node_id,
             serde_json::from_value::<TrustMark>(value.clone()),
         )
@@ -538,15 +538,15 @@ pub fn apply_apply_mutation(
     {
         let _ = event_type;
         struct SingleCoreStore(std::sync::Arc<GraphCore>);
-        impl medulla_rdf::update::GraphStore for SingleCoreStore {
+        impl medulla_rdf_update::update::store::GraphStore for SingleCoreStore {
             fn core(&self, graph: Option<&str>) -> Option<std::sync::Arc<GraphCore>> {
                 graph.is_none().then(|| self.0.clone())
             }
         }
         #[cfg(feature = "shacl")]
         {
-            let update = medulla_rdf::update::parse_update(&query)?;
-            if !medulla_rdf::update::referenced_named_graphs(&update).is_empty() {
+            let update = medulla_rdf_update::update::parse::parse_update(&query)?;
+            if !medulla_rdf_update::update::parse::referenced_named_graphs(&update).is_empty() {
                 return Err(
                     "INVALID_ARGUMENT: ApplyMutation: graph-scoped updates cannot address a named RDF graph"
                         .to_string(),
@@ -559,14 +559,15 @@ pub fn apply_apply_mutation(
             let update_core =
                 std::sync::Arc::new(GraphCore::from_snapshot(core.snapshot(), core.version())?);
             let store = SingleCoreStore(update_core.clone());
-            let guard = medulla_server_api::icv_guard::CoreIcvGuard::single(update_core.as_ref());
-            let report = medulla_rdf::update::execute(
+            let guard =
+                medulla_server_batch_compile::icv_guard::CoreIcvGuard::single(update_core.as_ref());
+            let report = medulla_rdf_update::update::engine::execute(
                 &update,
                 &store,
                 &medulla_rdf::sparql::Projection::raw(),
                 &guard,
             )
-            .map_err(medulla_server_api::icv_guard::update_refusal)?;
+            .map_err(medulla_server_batch_compile::icv_guard::update_refusal)?;
             core.replace_snapshot(update_core.snapshot())?;
             ResultPayload::of::<medulla_protocol_contracts::result_contract::graph::ApplyMutation>(
                 medulla_protocol_contracts::result_contract::transactions::SparqlUpdateReport {

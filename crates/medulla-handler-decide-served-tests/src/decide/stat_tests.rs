@@ -38,7 +38,7 @@ use medulla_handler_decide_execution_answer_tests::decide::stat_tests::{
     dataset, decide, decide_and_assert_abstains, log_op, succeeded, verified, window,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 
 mod tool_subset_tests;

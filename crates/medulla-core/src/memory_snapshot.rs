@@ -10,7 +10,7 @@
 //! applied by [`apply_plan`], which the commit and durable replay share.
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::rls::HELD_KEYS;
+use medulla_graph_row_rules::rls::HELD_KEYS;
 use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::memory_sync::{
     revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan, SnapshotRowWrite,

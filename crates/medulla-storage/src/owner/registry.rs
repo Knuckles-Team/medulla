@@ -554,12 +554,14 @@ macro_rules! visit_owner_tables {
             OwnerLayout::BranchRegistry => {
                 $visit!(medulla_storage_layout::owner::branch_registry::BRANCH_REGISTRY)
             }
-            OwnerLayout::RetrievalState => $visit!(crate::owner::retrieval_state::DOC_STATE),
+            OwnerLayout::RetrievalState => {
+                $visit!(medulla_storage_layout::owner::retrieval_state::DOC_STATE)
+            }
             OwnerLayout::SchedulerConfig => {
-                $visit!(crate::owner::scheduler_config::SCHEDULER_CONFIG)
+                $visit!(medulla_storage_layout::owner::scheduler_config::SCHEDULER_CONFIG)
             }
             OwnerLayout::GraphSourceBindings => {
-                $visit!(crate::owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS)
+                $visit!(medulla_storage_layout::owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS)
             }
             OwnerLayout::ObserveStartup => {
                 $visit!(medulla_storage_layout::owner::observe_startup::OBSERVE_STARTUP_REPORT)

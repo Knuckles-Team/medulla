@@ -2,8 +2,7 @@
 name = "medulla-direct-state"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Direct state: the storage owner's in-place state tables and their codecs"
+description = "Direct state: the storage owner's in-place state tables and their codecs"
 license = "MIT"
 publish = false
 

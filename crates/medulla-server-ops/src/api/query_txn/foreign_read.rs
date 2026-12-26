@@ -1096,7 +1096,7 @@ mod tests {
     };
     use medulla_identity_core_types::acl::RequestContextClaims;
     use medulla_method_contract::contract::ResourceId;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     fn limits() -> ForeignReadLimits {
         ForeignReadLimits {

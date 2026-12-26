@@ -20,7 +20,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - Scaling law and memory formula: `crates/medulla-numeric/src/cluster/plan.rs:23` (`plan`) and `plan.rs:63` (`training_bytes`).
 - Run machine: `crates/medulla-numeric/src/cluster/state.rs:222` (`State::apply`) and the one writer `state.rs:299` (`step_to`).
 - Knob defaults: `crates/medulla-numeric/src/cluster/config.rs:7` to `config.rs:23`, mirrored by `crates/medulla-decision-stats-records/src/decision/cluster_knobs.rs:36` (`KNOBS`).
-- Policy read: `cluster_knobs.rs:184` (`config_from_policy`) and `crates/medulla-server-graph/src/semantic_activation.rs:83` (`cluster_config`).
+- Policy read: `cluster_knobs.rs:184` (`config_from_policy`) and `crates/medulla-server-graph-upkeep/src/semantic_activation.rs:83` (`cluster_config`).
 - Served method: `crates/medulla-handler-compute/src/datascience/routes.rs:56` calls `crates/medulla-compute-assemble/src/datascience/primitives.rs:95`.
 - Index training: `crates/medulla-ann/src/ivfpq.rs:153` (`train_with`), `ivfpq.rs:626` (`train_coarse`) and `ivfpq.rs:651` (`train_pq`).
 - Other callers: `crates/medulla-sql-udfs/src/numeric.rs:642`, `crates/medulla-numeric/src/py.rs:431`, `crates/medulla-mining/src/mining/cluster.rs:585`.

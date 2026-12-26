@@ -54,7 +54,7 @@ pub(crate) type StewardMemo = std::cell::OnceCell<std::collections::BTreeSet<Str
 #[derive(Default)]
 pub(crate) struct SourceGroupMemo {
     /// The source-group member sets, built once.
-    groups: std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>,
+    groups: std::cell::OnceCell<std::sync::Arc<medulla_graph_row_rules::rls::SourceGroups>>,
     /// The first millisecond at which time alone closes a record the pass admitted.
     pub(crate) ends_at_ms: std::cell::Cell<Option<u64>>,
     /// The documents of text pieces the pass has decided.
@@ -105,7 +105,7 @@ pub(crate) fn source_gate(
     id: &str,
     groups: &SourceGroupMemo,
 ) -> Option<bool> {
-    use medulla_graph_core::rls;
+    use medulla_graph_row_rules::rls;
     let blob = view.node_properties.get(id)?;
     // Cheap byte probe so ungoverned nodes never pay a property decode.
     let key = rls::SOURCE_ACCESS_PUBLIC_KEY.as_bytes();
@@ -124,7 +124,7 @@ pub(crate) fn source_gate(
         &mut || {
             groups
                 .groups
-                .get_or_init(|| std::sync::Arc::new(rls::SourceGroups::from_view(view, is_system)))
+                .get_or_init(|| std::sync::Arc::new(view.source_groups(is_system)))
                 .clone()
         },
         access_clock_ms(),
@@ -575,9 +575,9 @@ impl IsolationLayer {
         &self,
         agent_id: &str,
         blob: &[u8],
-        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_row_rules::rls::SourceGroups>,
     ) -> Option<bool> {
-        use medulla_graph_core::rls;
+        use medulla_graph_row_rules::rls;
         let key = rls::SOURCE_ACCESS_PUBLIC_KEY.as_bytes();
         if !blob.windows(key.len()).any(|window| window == key) {
             return None;
@@ -613,7 +613,7 @@ impl IsolationLayer {
         agent_id: &str,
         blob: &[u8],
         is_schema: bool,
-        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_row_rules::rls::SourceGroups>,
         stewards: impl FnOnce() -> bool,
     ) -> bool {
         if let Some(allowed) = self.source_gate_for_blob(agent_id, blob, groups) {
@@ -865,8 +865,8 @@ mod source_gate_blob_tests {
         rmp_serde::to_vec_named(&value).unwrap()
     }
 
-    fn no_groups() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups> {
-        std::sync::Arc::new(medulla_graph_core::rls::SourceGroups::default())
+    fn no_groups() -> std::sync::Arc<medulla_graph_row_rules::rls::SourceGroups> {
+        std::sync::Arc::new(medulla_graph_row_rules::rls::SourceGroups::default())
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R085.8
@@ -895,7 +895,7 @@ mod source_gate_blob_tests {
         let teams = ["sync-a".to_string()];
         let grouped = crate::isolation::stamp_team_grants_if_absent(&written, &teams)
             .expect("the group is stamped");
-        let visibility = medulla_graph_core::rls::row_visibility(&grouped);
+        let visibility = medulla_graph_row_rules::rls::row_visibility(&grouped);
         // The owner and the other member of the team read it; a member of another team, a client
         // with no team and an unregistered client read nothing.
         assert!(layer.can_see_row("alpha", &visibility));
@@ -908,7 +908,7 @@ mod source_gate_blob_tests {
         for undeclared in [&[][..], &several[..]] {
             let own = crate::isolation::stamp_team_grants_if_absent(&written, undeclared)
                 .expect("the row is stamped private");
-            let visibility = medulla_graph_core::rls::row_visibility(&own);
+            let visibility = medulla_graph_row_rules::rls::row_visibility(&own);
             assert!(layer.can_see_row("alpha", &visibility));
             for other in ["beta", "gamma", "delta", "stranger"] {
                 assert!(!layer.can_see_row(other, &visibility), "{other}");

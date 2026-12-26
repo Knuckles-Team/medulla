@@ -36,8 +36,6 @@ pub struct WorkItemCommitScope<'crypto, 'outbox> {
     pub outbox_id: &'outbox str,
 }
 
-pub(crate) use medulla_store::redb_store::open_items::is_media_row;
-
 /// The (graph, tenant, worker, lease) identity common to every fenced WorkItem
 /// row transition — `DeferWorkItem` and `RenewWorkItemLease` both validate a
 /// claimed lease against this exact tuple before touching a row. One shared
@@ -52,26 +50,19 @@ pub struct WorkItemFenceKey<'args> {
 }
 
 mod cancel;
-pub mod checkpoint;
 mod claim;
 pub mod commit;
 pub mod control_lease;
 mod conversation;
-pub mod current_plan;
 mod dispatch;
-pub mod effect;
 mod lease;
-pub mod machine;
 mod market;
 mod policy_record;
-pub mod read;
 mod row_guard;
-pub mod run_owner;
 mod session_usage;
-mod trace_critique;
-pub use run_owner::read_admission as read_run_admission;
+
 pub use session_usage::read_session_usage;
-pub use trace_critique::read_trace_critique;
+
 mod sealed_record;
 mod submit;
 #[cfg(any(test, feature = "test-support"))]
@@ -85,9 +76,7 @@ pub use dispatch::*;
 pub use lease::*;
 pub use market::{apply_native_record_rows, list_gaps, read_gap, NativeRecordRequest};
 pub use policy_record::apply_policy_record_rows;
-pub use read::{
-    list_work_item_transitions, list_work_items, read_work_item, read_work_item_outcome,
-};
+
 pub use row_guard::refuse_generic_native_row_write;
 pub use sealed_record::apply_retire_sealed_record_row;
 pub use submit::*;
@@ -98,3 +87,24 @@ mod listing_tests;
 #[cfg(test)]
 #[path = "work_item/tests/open_items.rs"]
 mod open_items_tests;
+
+/// What stays here of `redb_store::work_item::current_plan`.
+pub mod current_plan {
+    #[cfg(test)]
+    mod tests;
+}
+/// What stays here of `redb_store::work_item::effect`.
+pub mod effect {
+    #[cfg(test)]
+    mod tests;
+}
+/// What stays here of `redb_store::work_item::machine`.
+pub mod machine {
+    #[cfg(test)]
+    mod machine_cutover;
+}
+/// What stays here of `redb_store::work_item::read`.
+pub mod read {
+    #[cfg(test)]
+    mod tests;
+}

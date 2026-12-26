@@ -46,13 +46,13 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_auth::auth::verify_request;
+use medulla_server_authentication::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::caller_rows::{seen_rows, StatementCaller};
 use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 mod auth;
 pub mod packstream;
@@ -1106,7 +1106,7 @@ mod tests {
         graph: &str,
         agent: &str,
     ) -> medulla_protocol_types::protocol::Request {
-        medulla_server_auth::auth::sign_current_test_request(
+        medulla_server_authentication::auth::sign_current_test_request(
             "test",
             medulla_protocol_types::protocol::Request {
                 id: next_conn_id(),
@@ -1172,8 +1172,8 @@ mod tests {
         // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
         let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         use medulla_identity_core_types::acl::RequestContextClaims;
-        use medulla_server_auth::auth::compute_verified_envelope_token;
-        use medulla_server_auth::auth::VerifiedEnvelopeParams;
+        use medulla_server_authentication::auth::compute_verified_envelope_token;
+        use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 
         let mut request = medulla_protocol_types::protocol::Request {
             id: next_conn_id(),

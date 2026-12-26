@@ -245,7 +245,7 @@ fn envelope_context_mismatch(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     graph: &str,
     req_id: u64,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
 ) -> Option<&'static str> {
     let identity = &envelope.mutation.identity;
     if identity
@@ -264,7 +264,7 @@ fn envelope_context_mismatch(
     {
         return Some("request number");
     }
-    if medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+    if medulla_server_batch_compile::batch_compile::digest::batch_actor(&envelope.mutation)
         != Some(verified.principal_persistence_id().as_str())
     {
         return Some("actor");

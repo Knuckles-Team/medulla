@@ -1,0 +1,31 @@
+[package]
+name = "medulla-protocol-value-rules"
+version = "0.1.0"
+edition = "2021"
+description = "The values a method carries and the rules they are held to: algorithm parameters with their defaults, inline material and the bounded list of batches"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_protocol_value_rules"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+rmp-serde = "1.3"
+schemars = { version = "1.2.3", optional = true }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
+
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["medulla-protocol-contracts/contract-schema", "dep:schemars"]
+datascience = ["medulla-protocol-contracts/datascience"]
+graphlearn = ["medulla-protocol-contracts/graphlearn", "datascience"]
+mining = ["medulla-protocol-contracts/mining"]
+ml-pipeline = ["medulla-protocol-contracts/ml-pipeline", "mining", "datascience", "graphlearn"]

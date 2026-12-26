@@ -2,8 +2,7 @@
 name = "medulla-row-guards"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Who may write a stored row, judged on the row as it is stored"
+description = "Who may write a stored row, judged on the row as it is stored"
 license = "MIT"
 publish = false
 
@@ -17,6 +16,7 @@ medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }

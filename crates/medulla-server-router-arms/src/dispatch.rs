@@ -8,8 +8,8 @@ use tokio::sync::RwLock;
 use tracing::info;
 
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 // NOT `#[cfg(feature = "redb")]`: `server::persistence` is an unconditional module
 // (server/mod.rs) and three ungated signatures below -- `reconcile_existing_graph_create`,
 // `read_committed_graph_version`, `reconcile_missing_graph_delete` -- name this trait

@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! `medulla-quantum-jobs` — quantum as a durable job, not a synchronous `Op` (lanes
 //! Q5/Q6, register `D-QN-1` family). See
 //! `plans/au-medulla-program/program/quantum-native.md` and its

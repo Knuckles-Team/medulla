@@ -2,8 +2,7 @@
 name = "medulla-mining"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Pattern and process mining over graph records"
+description = "Pattern and process mining over graph records"
 license = "MIT"
 publish = false
 

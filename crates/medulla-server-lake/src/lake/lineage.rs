@@ -299,7 +299,7 @@ pub async fn submit_events(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     events: &[Value],
 ) -> Result<(), String> {
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     if events.is_empty() {
         return Ok(());
     }

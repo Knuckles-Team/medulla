@@ -7,15 +7,11 @@ use medulla_decision_stats::{
     decision::features::MatrixOutcome,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_decision_types::{
     decision::statistical::TypedParam, decision::statistical::TypedValue,
-};
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
 };
 
 use super::common::bounded;

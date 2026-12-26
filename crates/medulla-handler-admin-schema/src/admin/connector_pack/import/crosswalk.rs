@@ -3,18 +3,20 @@
 
 use std::collections::BTreeMap;
 
+use medulla_catalog_schema_types::domain_pack::{
+    crosswalk::{compute_coverage_of, CrosswalkContext, PinnedHierarchy},
+    CrosswalkCoverage, CrosswalkParseError, VocabularyCrosswalk, VocabularyCrosswalkError,
+};
 use medulla_catalog_types::connector_pack::{
     PackEntry, PackEntryKind, PackViolation, PackViolationCode,
-};
-use medulla_catalog_types::domain_pack::{
-    compute_coverage_of, CrosswalkContext, CrosswalkCoverage, CrosswalkParseError, PinnedHierarchy,
-    VocabularyCrosswalk, VocabularyCrosswalkError,
 };
 
 use medulla_method_contract::contract::ServerErrorCode;
 
-use super::validation::{section_bytes, violation};
 use super::vocabulary::PinnedVocabulary;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    section_bytes, violation,
+};
 
 /// The scope name refusal messages carry: the selected source set is the
 /// engine-owned core catalog.
@@ -161,7 +163,7 @@ fn context_of(set: &[VocabularyCrosswalk], vocabulary: &PinnedVocabulary) -> Cro
 fn classify(
     error: &VocabularyCrosswalkError,
 ) -> (PackViolationCode, ServerErrorCode, Option<&str>) {
-    use VocabularyCrosswalkError as E;
+    use medulla_catalog_schema_types::domain_pack::VocabularyCrosswalkError as E;
     match error {
         E::SourceUnknown { source_iri, .. } => (
             PackViolationCode::CrosswalkSourceUnknown,

@@ -1,6 +1,6 @@
-//! White-box tests of `medulla_graph_core::jsonpath`.
+//! White-box tests of `medulla_graph_row_rules::jsonpath`.
 
-use medulla_graph_core::jsonpath::*;
+use medulla_graph_row_rules::jsonpath::*;
 
 mod tests {
     use super::*;

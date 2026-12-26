@@ -141,10 +141,10 @@ mod compose {
             |kind: PackEntryKind| -> Result<Vec<crate::graph_schema::PackSchemaDocument>, String> {
                 let mut documents = Vec::new();
                 for entry in all.iter().filter(|e| e.kind == kind) {
-                    let bytes = super::super::validation::section_bytes(archive, &entry.body)?;
+                    let bytes = medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::section_bytes(archive, &entry.body)?;
                     let text = std::str::from_utf8(bytes)
                         .map_err(|_| "MALFORMED_BODY: schema entry is not UTF-8".to_string())?;
-                    let text = crate::admin::connector_pack::admitted::admitted_text(text)
+                    let text = medulla_handler_admin_pack_validation::admin::connector_pack::admitted::admitted_text(text)
                         .map_err(|error| format!("MALFORMED_BODY: {}: {error}", entry.uri))?;
                     documents.push(crate::graph_schema::PackSchemaDocument {
                         uri: entry.uri.clone(),

@@ -6,10 +6,7 @@
 
 use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use {
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-};
+use medulla_decision_task_plan_types::decision::task_plan::{TaskPlanProposal, TaskPlanTask};
 
 #[cfg(test)]
 fn declared_request(

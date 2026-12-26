@@ -73,7 +73,7 @@ pub async fn handle_record(
         && !readable
             .node_properties
             .get(document_ref.as_str())
-            .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob));
+            .is_some_and(|blob| medulla_graph_row_rules::rls::is_withheld(blob));
     if !readable_document {
         return Some(Response::err(
             ctx.req_id,

@@ -775,7 +775,7 @@ fn resolve_version(core: &GraphCore, name: &str, version: u64) -> Result<u64, St
     }
     let blob = core
         .get_node_properties(&served_node_id(name))
-        .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
+        .filter(|blob| !medulla_graph_row_rules::rls::is_withheld(blob))
         .ok_or_else(|| no_served_version(name))?;
     let v = medulla_types::msgpack::decode_property_value(&blob)
         .map_err(|e| format!("pipeline: decode served pointer: {e:?}"))?;
@@ -788,7 +788,7 @@ fn load_model(core: &GraphCore, name: &str, version: u64) -> Result<LoadedModel,
     let model_id = model_node_id(name, version);
     let blob = core
         .get_node_properties(&model_id)
-        .filter(|blob| !medulla_graph_core::rls::is_withheld(blob))
+        .filter(|blob| !medulla_graph_row_rules::rls::is_withheld(blob))
         .ok_or_else(|| format!("MINING_MODEL_NOT_FOUND: model {model_id:?} not found"))?;
     let v = medulla_types::msgpack::decode_property_value(&blob)
         .map_err(|e| format!("pipeline: decode model {model_id:?}: {e:?}"))?;
@@ -953,8 +953,8 @@ mod tests {
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_contracts::support_01::GraphSource;
     use medulla_query_types::wire::{FeatureStep, ModelSpec, SplitSpec};
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::GraphReadAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     /// An uncoded refusal reaches the wire as `INTERNAL` with only the fixed
     /// head and its cause reference (MEDULLA-OBSERVE-R001.2): no refusal text.

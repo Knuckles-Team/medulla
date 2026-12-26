@@ -11,7 +11,9 @@ use medulla_result_types::compute_result::algorithms::{
     ClusterExpansion, ClusterHierarchySummary, ClusterLevelView,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
 use tokio::sync::RwLock;
 
 const SECRET: &str = "cluster-hierarchy-served-secret"; // sanitizer:ignore

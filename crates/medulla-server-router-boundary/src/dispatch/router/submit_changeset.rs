@@ -24,7 +24,7 @@ pub struct SubmitChangesetFields {
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_changeset::provenance::{self, RunTraceLookup};
     use medulla_handler_ingest_changeset::source_changeset::{
         accept, verify_submission, AcceptContext, AcceptError, ChainView, ChunkStoreBlobs,
@@ -277,7 +277,7 @@ mod served {
             Ok(target) => target,
             Err(error) => return ops::target_error_response(req.id, error),
         };
-        let batch_id = medulla_server_api::batch_compile::branch_batch_id(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::branch_batch_id(
             verified.tenant(),
             &request.repo,
             &request.branch,

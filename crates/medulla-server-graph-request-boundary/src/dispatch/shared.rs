@@ -5,8 +5,8 @@ use std::time::Instant as DispatchLockInstant;
 use tokio::sync::RwLock;
 
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 // NOT `#[cfg(feature = "redb")]`: `server::persistence` is an unconditional module
 // (server/mod.rs) and three ungated signatures below -- `reconcile_existing_graph_create`,
 // `read_committed_graph_version`, `reconcile_missing_graph_delete` -- name this trait
@@ -526,8 +526,8 @@ mod internal_global_graph_residency_tests {
     use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::build_current_test_request;
-    use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+    use medulla_server_authentication::auth::build_current_test_request;
+    use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
 
     const SECRET: &str = "internal-lifecycle-residency";
     const AGENT: &str = "unit-test-agent";

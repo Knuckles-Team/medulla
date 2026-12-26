@@ -12,11 +12,11 @@
 
 use std::sync::Arc;
 
-use medulla_catalog_source_types::ontology_edit::NamingFinding;
-use medulla_catalog_types::graph_schema::{
+use medulla_catalog_schema_types::graph_schema::{
     ontology_source_key, GraphSchemaCommitted, GraphSchemaOp, OntologyRevisionEntry,
     GRAPH_SCHEMA_RESULT_SCHEMA_VERSION, MAX_ONTOLOGY_REVISION_HISTORY,
 };
+use medulla_catalog_source_types::ontology_edit::NamingFinding;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::{
     GraphSchemaSource, SchemaSourceOrigin, MAX_SCHEMA_DOCUMENT_TRIPLES,

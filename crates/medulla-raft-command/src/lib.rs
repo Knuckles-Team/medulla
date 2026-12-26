@@ -1,3 +1,4 @@
+//! Layer: service.
 //! medulla-raft-command: the replicated Raft command schema split out of
 //! `medulla-raft` — the typed, AEAD-sealed [`command::ReplicatedMutation`], its
 //! native command catalog, the sanitized modality command, and the

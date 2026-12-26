@@ -9,7 +9,11 @@ use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 /// replicas applying these in step.
 #[cfg(feature = "raft")]
 fn native_route_opaque_key(label: &str, tenant_scope: &str, kind: &str) -> String {
-    medulla_server_api::batch_compile::opaque_coordinator_key(label, tenant_scope, kind)
+    medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+        label,
+        tenant_scope,
+        kind,
+    )
 }
 
 /// A graph-lifecycle command routes to the graph it NAMES, not to the graph the
@@ -253,7 +257,7 @@ mod consensus_admin_route_tests {
         for method in methods {
             assert!(capability_authority_unavailable(&method));
             assert_eq!(
-                medulla_work_store::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
+                medulla_work_item_records::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
                 "authority_unavailable"
             );
         }
@@ -381,28 +385,30 @@ fn build_native_raft_request(
 ) -> Result<medulla_raft_command::request::RaftRequest, Box<Response>> {
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let graph_fname = medulla_kernel::persist::sanitize(proposal.graph_name);
-    let graph_scope = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "raft-graph-scope",
-        proposal.authority.tenant_scope(),
-        proposal.graph_name,
-        None,
-        &graph_fname,
-    );
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "raft-native",
-        proposal.authority.tenant_scope(),
-        &graph_scope,
-        Some(proposal.authority.actor_scope()),
-        proposal.authority.idempotency_key(),
-    );
-    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
+    let graph_scope =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "raft-graph-scope",
+            proposal.authority.tenant_scope(),
+            proposal.graph_name,
+            None,
+            &graph_fname,
+        );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "raft-native",
+            proposal.authority.tenant_scope(),
+            &graph_scope,
+            Some(proposal.authority.actor_scope()),
+            proposal.authority.idempotency_key(),
+        );
+    let mutation = match medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
         batch_id,
         proposal.request_id,
         proposal.attempt_nonce,
         proposal.authority.tenant_scope(),
         proposal.authority.actor_scope().to_string(),
         identity_bootstrap,
-        medulla_server_request_context::RaftMutationTiming {
+        medulla_server_request_identity::raft_authority::RaftMutationTiming {
             placement_epoch: routed.epoch,
             fencing_token: routed.placed.then_some(routed.group_id),
             created_at_ms: committed_at_ms,
@@ -567,7 +573,7 @@ pub async fn propose_native_mutation(
         // leader routing, barriers, or any private-store mutation.
         return Response::err(
             request_id,
-            medulla_work_store::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
+            medulla_work_item_records::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
         );
     }
     // MEDULLA-IDENTITY-R765.13: a replica knows only the one-way scope of the tenant, so the name

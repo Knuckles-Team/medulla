@@ -5,7 +5,7 @@
 //! and UQL reads them as ordinary labelled nodes. One head node keeps the
 //! chain count and the newest digest, which makes an append O(1).
 
-use medulla_catalog_types::graph_schema::GraphSchemaOp;
+use medulla_catalog_schema_types::graph_schema::GraphSchemaOp;
 use medulla_core_lifecycle::ontology::edits::{
     edit_digest, revert, verify_chain, verify_head, EditDraft, EditRefusal,
 };
@@ -42,7 +42,7 @@ pub fn put(core: &GraphCore, node_id: String, label: &str, mut value: Value) -> 
 
 fn read(core: &GraphCore, node_id: &str) -> Option<Value> {
     let bytes = core.get_node_properties(node_id)?;
-    medulla_graph_core::unreadable::decoded(node_id, rmp_serde::from_slice(&bytes))
+    medulla_graph_row_rules::unreadable::decoded(node_id, rmp_serde::from_slice(&bytes))
 }
 
 fn decode_edit(mut value: Value) -> Option<OntologyEdit> {
@@ -65,11 +65,11 @@ fn read_head(core: &GraphCore) -> (usize, Option<Digest256>) {
     let count = value["count"]
         .as_u64()
         .and_then(|count| usize::try_from(count).ok());
-    let count = medulla_graph_core::unreadable::required(HEAD_NODE, count).unwrap_or(0);
+    let count = medulla_graph_row_rules::unreadable::required(HEAD_NODE, count).unwrap_or(0);
     let head = value["head"]
         .as_str()
         .and_then(|hex| Digest256::parse(hex).ok());
-    let head = medulla_graph_core::unreadable::required(HEAD_NODE, head);
+    let head = medulla_graph_row_rules::unreadable::required(HEAD_NODE, head);
     (count, head)
 }
 
@@ -197,8 +197,8 @@ pub fn after_attach(
 
 /// Naming findings of one ontology document under `mode`.
 pub fn lint(ontology_ttl: &str, mode: NamingMode) -> Result<Vec<NamingFinding>, String> {
-    let (classes, _) = medulla_rdf::pack::declared_classes_and_ontologies(ontology_ttl);
-    let properties = medulla_rdf::pack::declared_properties(ontology_ttl);
+    let (classes, _) = medulla_rdf_update::pack::declared_classes_and_ontologies(ontology_ttl);
+    let properties = medulla_rdf_update::pack::declared_properties(ontology_ttl);
     let findings = medulla_core_lifecycle::ontology::edits::lint_names(&classes, &properties, mode);
     medulla_core_lifecycle::ontology::edits::refuse_naming_errors(&findings).map_err(refusal)?;
     Ok(findings)

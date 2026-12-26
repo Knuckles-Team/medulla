@@ -11,17 +11,17 @@ use medulla_protocol_contracts::support_04::GraphType;
 use std::collections::HashMap;
 
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::row_visibility;
+use medulla_graph_row_rules::rls::row_visibility;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RowVisibility;
+use medulla_graph_row_rules::rls::RowVisibility;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_GRANTS_KEY;
+use medulla_graph_row_rules::rls::RLS_GRANTS_KEY;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+use medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_OWNER_KEY;
+use medulla_graph_row_rules::rls::RLS_OWNER_KEY;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY;
+use medulla_graph_row_rules::rls::RLS_SHARED_SCOPE_KEY;
 
 /// Access level for a graph operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -758,7 +758,7 @@ mod tests {
             // spec: MEDULLA-IDENTITY-R943
             #[test]
             fn a_narrowed_view_names_its_reader_and_the_end_of_its_time() {
-                use medulla_graph_core::rls::source_acl_stale_after_s;
+                use medulla_graph_row_rules::rls::source_acl_stale_after_s;
                 let now = crate::isolation::access_clock_ms();
                 let bound = source_acl_stale_after_s() * 1_000;
                 let view = |records: &[(&str, &str, u64)]| {

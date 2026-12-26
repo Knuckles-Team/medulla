@@ -394,7 +394,7 @@ pub(crate) fn resolve_selection(
             let tn = match node_labels(val)?.into_iter().next() {
                 Some(label) => Value::String(label),
                 // Its content is withheld, its type with it (MEDULLA-IDENTITY-R944).
-                None if val.get(medulla_graph_core::rls::REDACTED_KEY)
+                None if val.get(medulla_graph_row_rules::rls::REDACTED_KEY)
                     == Some(&Value::Bool(true)) =>
                 {
                     Value::Null

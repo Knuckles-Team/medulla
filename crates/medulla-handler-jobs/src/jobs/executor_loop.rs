@@ -22,8 +22,10 @@ pub(super) async fn analytics_pool_config(
 ) -> Result<medulla_work_types::scheduler_config::SchedulerConfig, String> {
     let store = {
         let current = state.read().await;
-        medulla_persistence::scheduler_config_store::shared_scheduler_config_store(&current)
-            .map_err(|error| format!("INTERNAL: {error}"))?
+        medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store(
+            &current,
+        )
+        .map_err(|error| format!("INTERNAL: {error}"))?
     };
     medulla_handler_jobs_workers::scheduler_config::effective_config(&store)
 }
@@ -85,7 +87,7 @@ pub(super) async fn worker_loop(
     slot: usize,
     timing: AnalyticsWorkerTiming,
 ) {
-    let worker_ref = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let worker_ref = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "analytics-worker",
         "native",
         &slot.to_string(),
@@ -108,7 +110,7 @@ pub(super) async fn worker_loop(
         // (MEDULLA-PLACEMENT-R004.3).
         let declared = match super::host_capabilities::declared_for(
             &state,
-            medulla_server_auth::auth::node_identity(),
+            medulla_server_authentication::auth::node_identity(),
         )
         .await
         {
@@ -120,7 +122,7 @@ pub(super) async fn worker_loop(
         };
         let routing = match super::host_capabilities::routing_evidence(
             &state,
-            medulla_server_auth::auth::node_identity(),
+            medulla_server_authentication::auth::node_identity(),
         )
         .await
         {

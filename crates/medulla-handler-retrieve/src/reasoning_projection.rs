@@ -2184,7 +2184,7 @@ mod tests {
             )
             .expect("valid incarnation"),
         );
-        let actor = medulla_server_api::batch_compile::principal_fingerprint(
+        let actor = medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
             "reasoning-projection-budget-test",
         )
         .expect("test actor fingerprint");

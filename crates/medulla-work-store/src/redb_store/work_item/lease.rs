@@ -56,7 +56,7 @@ pub fn apply_renew_work_item_lease_row(
     let valid = property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
         == tenant
         && property_string(&props, "lease_owner") == worker_id
-        && super::machine::holds_lease_row(&props)
+        && medulla_work_item_records::redb_store::work_item::machine::holds_lease_row(&props)
         && property_u64(&props, "lease_epoch") == lease_epoch
         && property_u64(&props, "fencing_token") == fencing_token
         && property_f64(&props, "lease_expires_at") >= now_ms as f64 / 1000.0;
@@ -69,7 +69,7 @@ pub fn apply_renew_work_item_lease_row(
     let now_s = now_ms as f64 / 1000.0;
     // W03 (Leased: the first heartbeat starts the work) or W04 (Running: heartbeat),
     // under the fence validated above.
-    let event = if super::machine::stored_status(&props)?
+    let event = if medulla_work_item_records::redb_store::work_item::machine::stored_status(&props)?
         == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Leased
     {
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Start
@@ -78,9 +78,9 @@ pub fn apply_renew_work_item_lease_row(
     };
     let facts = medulla_work_types_orchestration::work_item_machine::WorkItemFacts {
         fence_matches: true,
-        ..super::machine::row_facts(&props, now_s, true)
+        ..medulla_work_item_records::redb_store::work_item::machine::row_facts(&props, now_s, true)
     };
-    super::machine::fire(&mut props, event, &facts)?;
+    medulla_work_item_records::redb_store::work_item::machine::fire(&mut props, event, &facts)?;
     props.insert("heartbeat_at".into(), serde_json::Value::from(now_s));
     props.insert("updated_at".into(), serde_json::Value::from(now_s));
     props.insert(

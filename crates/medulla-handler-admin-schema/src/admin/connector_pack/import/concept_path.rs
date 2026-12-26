@@ -17,8 +17,10 @@ use medulla_catalog_types::connector_pack::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-use super::validation::{section_bytes, violation};
 use super::vocabulary::PinnedVocabulary;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    section_bytes, violation,
+};
 
 /// Parse a path into its decoded, NFC-normalized segments.
 pub fn parse_path(path: &str) -> Result<Vec<String>, &'static str> {

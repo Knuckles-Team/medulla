@@ -1,6 +1,7 @@
+//! Layer: handlers.
 //! medulla-handler-admin-content: method handlers (admin) for the agent library, component content, skill admission,
 //! introspection, backup, resharding and knowledge bundles. Split out of `medulla-handler-admin-schema`
-//! (MEDULLA-CONTRACT-R077.3); layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! (MEDULLA-CONTRACT-R077.3).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

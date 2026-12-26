@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! # medulla-modality — the `ModalityContract` seam (CONCEPT:E4)
 //!
 //! A tiny leaf crate — deps = `medulla-types` ONLY, deliberately BELOW `medulla-plan`/`medulla-core`

@@ -88,8 +88,9 @@ pub fn claim_reclaim_expired_lease(
         super::cancel::retire_cancel_requested_lease(props, &None, now_s)?;
         return Ok(true);
     }
-    let facts = super::machine::row_facts(props, now_s, false);
-    let next = super::machine::fire(
+    let facts =
+        medulla_work_item_records::redb_store::work_item::machine::row_facts(props, now_s, false);
+    let next = medulla_work_item_records::redb_store::work_item::machine::fire(
         props,
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::LeaseExpire,
         &facts,
@@ -111,7 +112,7 @@ pub fn claim_candidate_is_excluded(
     request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
     now_s: f64,
 ) -> bool {
-    super::machine::stored_status(props).ok()
+    medulla_work_item_records::redb_store::work_item::machine::stored_status(props).ok()
         != Some(medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready)
         || request
             .queue_ref
@@ -133,7 +134,9 @@ pub fn claim_candidate_is_excluded(
         || medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
             .apply(
                 medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
-                &super::machine::row_facts(props, now_s, false),
+                &medulla_work_item_records::redb_store::work_item::machine::row_facts(
+                    props, now_s, false,
+                ),
             )
             .is_err()
         || props
@@ -175,7 +178,8 @@ pub fn classify_claim_row(
         return Ok(ClaimRowOutcome::Skip);
     }
     let status = property_string(&props, "status").to_string();
-    let holds_lease = super::machine::holds_lease_row(&props);
+    let holds_lease =
+        medulla_work_item_records::redb_store::work_item::machine::holds_lease_row(&props);
     if holds_lease && property_f64(&props, "lease_expires_at") > now_s {
         return Ok(ClaimRowOutcome::InFlight);
     }
@@ -305,14 +309,16 @@ pub fn claim_grant_lease(
 ) -> Result<(u64, u64), String> {
     let epoch = next_claim_epoch(props)?;
     // W02: Ready to Leased on Claim; the selection filter already proved the guard.
-    let facts = super::machine::row_facts(props, now_s, false);
-    super::machine::fire(
+    let facts =
+        medulla_work_item_records::redb_store::work_item::machine::row_facts(props, now_s, false);
+    medulla_work_item_records::redb_store::work_item::machine::fire(
         props,
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
         &facts,
     )?;
     // A claim of a `Started` item continues the same attempt.
-    let attempt = if super::effect::effect_started(props) {
+    let attempt = if medulla_work_item_records::redb_store::work_item::effect::effect_started(props)
+    {
         property_u64(props, "attempt")
     } else {
         property_u64(props, "attempt").saturating_add(1)
@@ -420,7 +426,7 @@ fn apply_claimed_work_item(
         .as_ref()
         .and_then(|_| medulla_work_types_orchestration::work_item_read::submitter_of_row(&props));
     write_work_item_props(nodes, transitions, graph, &node_id, &mut props, crypto)?;
-    work_item_capability::record_native_claim_in_wtx(
+    medulla_work_item_records::redb_store::work_item_capability::record_native_claim_in_wtx(
         native_work_items,
         graph,
         &node_id,

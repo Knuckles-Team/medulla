@@ -31,7 +31,7 @@ impl GraphCore {
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => Some(blob),
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent => None,
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(reason) => {
-                crate::unreadable::unavailable(node_id, &reason);
+                medulla_graph_row_rules::unreadable::unavailable(node_id, &reason);
                 None
             }
         }
@@ -106,7 +106,9 @@ impl GraphCore {
         match self.read_through_outcome(node_id) {
             NodeReadOutcome::Present(_) => Ok(true),
             NodeReadOutcome::Absent => Ok(false),
-            NodeReadOutcome::Unavailable(reason) => crate::unreadable::stored(node_id, &reason),
+            NodeReadOutcome::Unavailable(reason) => {
+                medulla_graph_row_rules::unreadable::stored(node_id, &reason)
+            }
         }
     }
 

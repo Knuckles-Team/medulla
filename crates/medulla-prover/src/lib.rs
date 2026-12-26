@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-prover: the prover-backend port, its one lean-mcp client
 //! adapter, the decidability dispatch for machine-checked claim
 //! justification, and the proof-payload verification of pack imports

@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-video — native governed video serving
 //!
 //! The current pure-Rust runtime strictly walks ISOBMFF movie/track/sample tables,

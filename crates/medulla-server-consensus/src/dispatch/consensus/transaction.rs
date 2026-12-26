@@ -40,14 +40,14 @@ pub async fn commit_carrier_native_command(
 ) -> Result<medulla_raft::raft::RaftResponse, String> {
     let asks = asks_the_caller(&proposal.command);
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let mutation = medulla_server_request_context::RaftMutationContext::from_verified_request(
+    let mutation = medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
         proposal.batch_id,
         proposal.request_id,
         proposal.attempt_nonce,
         proposal.authority.tenant_scope(),
         proposal.authority.actor_scope().to_string(),
         false,
-        medulla_server_request_context::RaftMutationTiming {
+        medulla_server_request_identity::raft_authority::RaftMutationTiming {
             placement_epoch: proposal.placement_epoch,
             fencing_token: proposal.fencing_token,
             created_at_ms: committed_at_ms,
@@ -105,12 +105,12 @@ async fn submit_consensus_transaction_command(
         graph_type,
         command,
     } = submission;
-    let route_key = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let route_key = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "raft-consensus-transaction-route",
         coordinator_id,
         operation,
     );
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "raft-consensus-transaction-command",
         coordinator_id,
         operation,

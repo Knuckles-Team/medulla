@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use medulla_attached_source_types::allowed_files::FOREIGN_METASTORE_ALLOWED_ROOTS;
 use medulla_federation_foreign_sources::federation_ssrf::{
     check_metastore_endpoint, OutboundAllow,
 };
@@ -18,7 +19,7 @@ use medulla_lake::metastore::scan::ScanLimits;
 use medulla_lake::metastore::thrift::HmsClient;
 use medulla_lake::metastore::{MetastoreCatalogSpec, MetastoreError};
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_server_request_context::knob_config::{allowed_roots, FOREIGN_METASTORE_ALLOWED_ROOTS};
+use medulla_server_request_context::knob_config::allowed_roots;
 use medulla_sql::sql::metastore_federation::{HiveSource, HiveSources};
 
 /// The metastore client of one registered source, timeout from `metastore.timeout_ms`. The

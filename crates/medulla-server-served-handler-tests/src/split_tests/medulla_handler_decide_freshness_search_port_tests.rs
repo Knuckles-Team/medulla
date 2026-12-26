@@ -8,8 +8,8 @@ use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server::freshness_search_port::FederationSearchPort;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The connector port that tells the federation which tool is a web metasearch tool.
 struct WebPort;

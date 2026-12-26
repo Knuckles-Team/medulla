@@ -13,7 +13,7 @@ Medulla refuses with `FLEET_EVENT_FINGERPRINT_MISSING`, `FLEET_EVENT_STATUS_DOWN
 
 ## Authoritative types
 
-The `FleetEvent` label of the observability pack and `IncidentAuthority` in `crates/medulla-server-router-arms/src/dispatch/incident.rs`.
+The `FleetEvent` label of the observability pack and `IncidentAuthority` in `crates/medulla-server-router-boundary/src/dispatch/incident.rs`.
 
 ## Test vectors
 

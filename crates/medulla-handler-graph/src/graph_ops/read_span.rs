@@ -9,18 +9,14 @@
 //! index, reads the text blob once and writes nothing.
 
 use super::*;
+use medulla_decision_memory_types::source_toc::{
+    ReadSpanResult, SourceToc, SOURCE_DIGEST_PROPERTY, SOURCE_REVISION_PROPERTY,
+    SOURCE_TOTAL_LINES_PROPERTY, TOC_DIGEST_PROPERTY,
+};
 use medulla_document::toc::locate_span;
 use medulla_handler_graph_operations::graph_ops::ops_context::GraphOpsContext;
 use medulla_method_contract::contract::ServerErrorCode;
 use medulla_server_request_context::knob_config::knobs;
-use {
-    medulla_decision_statistical_types::source_toc::ReadSpanResult,
-    medulla_decision_statistical_types::source_toc::SourceToc,
-    medulla_decision_statistical_types::source_toc::SOURCE_DIGEST_PROPERTY,
-    medulla_decision_statistical_types::source_toc::SOURCE_REVISION_PROPERTY,
-    medulla_decision_statistical_types::source_toc::SOURCE_TOTAL_LINES_PROPERTY,
-    medulla_decision_statistical_types::source_toc::TOC_DIGEST_PROPERTY,
-};
 
 /// Content-addressed read access to the stored source text and table blobs.
 pub(super) trait SpanBlobs {

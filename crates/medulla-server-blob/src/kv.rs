@@ -663,7 +663,7 @@ fn compile_kv_batch(
     // `scope_owner` is the verified owner scope for a private namespace and the
     // verified tenant scope for a shared one, so every writer of one namespace
     // advances ONE kernel version sequence.
-    let scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "kv-scope",
         scope_owner,
         namespace,
@@ -674,13 +674,14 @@ fn compile_kv_batch(
     // tenant/scope/actor/idempotency tuple the mutation kernel uses for replay;
     // a fresh nonce with the same stable key therefore replays the stored KV
     // verdict instead of creating a second outbox event.
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "kv",
-        authority.tenant_scope(),
-        &scope,
-        Some(authority.actor_scope()),
-        authority.idempotency_key(),
-    );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "kv",
+            authority.tenant_scope(),
+            &scope,
+            Some(authority.actor_scope()),
+            authority.idempotency_key(),
+        );
     let expected = store.mutation_version(authority.tenant_scope(), &scope)?;
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     // CarrierAuthority is the verified request context's handoff into this
@@ -688,8 +689,8 @@ fn compile_kv_batch(
     // here so KV retries use the kernel's one operation replay authority. The
     // batch id above intentionally has the same stable operation lifetime; the
     // nonce remains the separate attempt-replay guard.
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
             request_id: req_id,

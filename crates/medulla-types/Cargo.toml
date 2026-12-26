@@ -3,9 +3,9 @@ name = "medulla-types"
 autotests = false
 version = "0.27.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Wire protocol + graph data model for the medulla-engine engine (bottom of the crate DAG)"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_types"
@@ -261,6 +261,7 @@ medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-work-types = { path = "../medulla-work-types" }

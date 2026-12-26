@@ -1,0 +1,32 @@
+[package]
+name = "medulla-connector-pack-records"
+version = "0.1.0"
+edition = "2021"
+description = "The stored rows of connector packs and their catalog state"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_connector_pack_records"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types = { path = "../medulla-types" }
+redb = { workspace = true, optional = true }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout"]

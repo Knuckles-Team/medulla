@@ -147,43 +147,23 @@ Four of five security-review findings were authorization defects at the level of
 
 ## 2. Where code goes — the layer model
 
-**48 member crates under `crates/` plus the root facade `medulla-engine`
-(`src/`).** Source of truth: `Cargo.toml` `[workspace] members`, the crates'
-`Cargo.toml` dependencies, and their public interfaces. The current layer model is:
+The layers and the crates in them are the `cargo_layers` table of
+`pyproject.toml`, in this order: `contract`, `kernels`, `storage`, `graph-core`,
+`engine`, `service`, `handlers`, `server`, `adapters`, `tests`, `tools`. The
+first line of each `lib.rs` names the layer of its crate, and the `description`
+of its manifest says what it holds.
 
-**0 contract leaves** (`medulla-types` — the DAG's bottom and the only crate
-everything can see — `medulla-durable`, `medulla-quantum-core`, `medulla-resource`,
-`medulla-sqlite-format`, `medulla-wasm`, `medulla-viz-core`) → **1 shared seams**
-(`medulla-modality`, `medulla-mutation-store`, `medulla-capabilities`) → **2 modality/index
-leaves** (13 crates) → **3 core** (`medulla-core`) → **4 storage/transaction**
-(`medulla-tsdb`, `medulla-jobs`, `medulla-statechart`, `medulla-kvcache`, **plus
-`src/server/persistence/`**) → **replication** (**`src/raft/`**) → **5
-query/reasoning** (`medulla-compute`, `medulla-query`, `medulla-epistemic`, `medulla-plan`,
-`medulla-rdf`, `medulla-shacl`, `medulla-shex`, `medulla-graphql`) → **6 server/protocol adapter**
-(`src/` — there is deliberately **no `medulla-server` crate**) → **7 binary
-composition** (`[[bin]]` targets behind `required-features`). Plus four
-default-off specialty sub-DAGs (quantum ×6, viz ×5, providers ×2, `medulla-pyengine`).
+> **A crate depends on crates of its own layer or an earlier one. No storage or
+> query crate imports server dispatch, and no crate that ships depends on a test
+> crate.**
 
-Two subtrees the layer table used to omit: **`src/server/persistence/`** (13
-files, 21,637 lines) is **Layer-4 storage living inside the Layer-6 facade** —
-the `GraphStore` trait plus its one `redb_backend` implementation, not wire
-code; **`src/raft/`** (32 files, 29,761 lines, declared at `src/lib.rs:154`) is a
-**top-level `src/` module beside the server adapter**, a consensus tier between
-storage and dispatch, and it is **outside the `default` build** so no routine
-gate type-checks it (**G3**). Together they hold **293 of the 687** arch-lint
-blockers (42.6%) — so that burn-down is a storage/consensus workstream.
+`scripts/check_crate_graph.py` enforces it for `[dependencies]` and
+`[build-dependencies]`; a dev-dependency on a later layer is not refused yet
+(MEDULLA-CONTRACT-R085.14). A new crate needs one entry in the table, a layer
+line, `publish = false`, a description of its own job and its first code:
+`cargo xtask crate-names`, `crate-manifests` and `crate-size-budget` check them.
 
-> **A crate may only `use` crates to its left. No storage or query crate imports
-> server dispatch.**
-
-**Enforced by Cargo, not by a lint** — `crates/*` cannot depend on the root
-`medulla-engine` package because the root depends on them, and no
-`crates/*/Cargo.toml` declares it. ⚠ That covers `[dependencies]` only;
-`[dev-dependencies]` cycles exist and build fine. ⚠ The numbering is a
-**target**: three shipped crates already violate it, so use the table to answer
-"which direction should this edge point?", never "is this edge legal?"
-
-**The per-crate "what this crate OWNS" tables for all 48 crates, the specialty
+**The placement argument of an earlier tree, its crate tables, the specialty
 stacks, the three violating crates, the dev-dep cycle, the two stale `AGENTS.md`
 claims, and the full placement argument with the arch-lint distribution by path
 are in

@@ -274,7 +274,7 @@ method_results! {
     FeatureLedgerPlan(FeatureLedger / "plan") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerClose(FeatureLedger / "close") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerGet(FeatureLedger / "get") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
-    BeliefRevise(BeliefRevise) => Raw<medulla_decision_statistical_types::belief_revision::BeliefPassResult>;
+    BeliefRevise(BeliefRevise) => Raw<medulla_decision_memory_types::belief_revision::BeliefPassResult>;
     PublishSkillPackage(PublishSkillPackage) => Raw<medulla_decision_types::decision::package_validation::PublicationReceipt>;
     // MEDULLA-DECISION-ENGINE-R702.3: a recorded correction, its nearest neighbours and a read by receipt.
     CorrectionRecordRun(CorrectionRecord / "record") => Raw<medulla_decision_policy_types::correction::CorrectionRecorded>;
@@ -283,9 +283,9 @@ method_results! {
     // MEDULLA-DECISION-ENGINE-R702.8: the independent outcomes per rule candidate.
     CorrectionRecordOutcomes(CorrectionRecord / "outcomes") => Raw<medulla_decision_policy_types::correction::CorrectionOutcomes>;
     // MEDULLA-DECISION-ENGINE-R701.3: failure-pattern ingest, mark-addressed and get.
-    FailureIngestRun(FailureIngest / "ingest") => Raw<medulla_decision_statistical_types::failure_patterns::FailureIngestResult>;
-    FailureMarkAddressed(FailureIngest / "mark_addressed") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
-    FailureGet(FailureIngest / "get") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
+    FailureIngestRun(FailureIngest / "ingest") => Raw<medulla_decision_memory_types::failure_patterns::FailureIngestResult>;
+    FailureMarkAddressed(FailureIngest / "mark_addressed") => Raw<medulla_decision_memory_types::failure_patterns::GapTopic>;
+    FailureGet(FailureIngest / "get") => Raw<medulla_decision_memory_types::failure_patterns::GapTopic>;
     // MEDULLA-DECISION-ENGINE-R708.3: knowledge flag raise, resolve, get and list.
     KnowledgeFlagRaise(KnowledgeFlag / "raise") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
     KnowledgeFlagResolve(KnowledgeFlag / "resolve") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
@@ -302,22 +302,22 @@ method_results! {
     FrictionReportGroup(FrictionReport / "group") => Raw<medulla_decision_friction::friction::FrictionGroups>;
     FrictionReportGet(FrictionReport / "get") => Raw<medulla_decision_friction::friction::FrictionGroupView>;
     // MEDULLA-DECISION-ENGINE-R713.3: skill telemetry ingest, measures, rank, peers and traces.
-    SkillTelemetryIngest(SkillTelemetry / "ingest") => Raw<medulla_decision_statistical_types::skill_telemetry::IngestReceipt>;
-    SkillTelemetryMeasures(SkillTelemetry / "measures") => Raw<medulla_decision_statistical_types::skill_telemetry::SkillMeasures>;
-    SkillTelemetryRank(SkillTelemetry / "rank") => Raw<medulla_decision_statistical_types::skill_telemetry::RankAnswer>;
-    SkillTelemetryPeers(SkillTelemetry / "peers") => Raw<medulla_decision_statistical_types::skill_telemetry::PeersAnswer>;
-    SkillTelemetryTraces(SkillTelemetry / "traces_by_eval") => Raw<medulla_decision_statistical_types::skill_telemetry::TracesAnswer>;
+    SkillTelemetryIngest(SkillTelemetry / "ingest") => Raw<medulla_decision_memory_types::skill_telemetry::IngestReceipt>;
+    SkillTelemetryMeasures(SkillTelemetry / "measures") => Raw<medulla_decision_memory_types::skill_telemetry::SkillMeasures>;
+    SkillTelemetryRank(SkillTelemetry / "rank") => Raw<medulla_decision_memory_types::skill_telemetry::RankAnswer>;
+    SkillTelemetryPeers(SkillTelemetry / "peers") => Raw<medulla_decision_memory_types::skill_telemetry::PeersAnswer>;
+    SkillTelemetryTraces(SkillTelemetry / "traces_by_eval") => Raw<medulla_decision_memory_types::skill_telemetry::TracesAnswer>;
     // MEDULLA-DECISION-ENGINE-R801.8: the usage ledger append and price put.
     UsageAppend(Usage / "append") => Raw<medulla_decision_policy_types::usage::UsageAppended>;
     UsagePutPrice(Usage / "put_price") => Raw<medulla_decision_policy_types::usage::UsagePriceStored>;
     // MEDULLA-DECISION-ENGINE-R801.7: the tenant-scoped usage read.
     UsageRead(Usage / "read") => Raw<medulla_decision_policy_types::usage::UsageReadResult>;
-    ClaimsPropose(Claims / "propose") => Raw<medulla_decision_statistical_types::claims::ClaimRecord>;
-    ClaimsAdvance(Claims / "advance") => Raw<medulla_decision_statistical_types::claims::ClaimRecord>;
-    ClaimsRecordEvidence(Claims / "record_evidence") => Raw<medulla_decision_statistical_types::claims::ClaimRecord>;
-    ClaimsCompileArtifact(Claims / "compile_artifact") => Raw<medulla_decision_statistical_types::claims::ResearchArtifact>;
-    ClaimsGet(Claims / "get") => Raw<medulla_decision_statistical_types::claims::ClaimGetResult>;
-    ClaimsProvenClaims(Claims / "proven_claims") => Raw<medulla_decision_statistical_types::claims::ProvenClaimsResult>;
+    ClaimsPropose(Claims / "propose") => Raw<medulla_decision_memory_types::claims::ClaimRecord>;
+    ClaimsAdvance(Claims / "advance") => Raw<medulla_decision_memory_types::claims::ClaimRecord>;
+    ClaimsRecordEvidence(Claims / "record_evidence") => Raw<medulla_decision_memory_types::claims::ClaimRecord>;
+    ClaimsCompileArtifact(Claims / "compile_artifact") => Raw<medulla_decision_memory_types::claims::ResearchArtifact>;
+    ClaimsGet(Claims / "get") => Raw<medulla_decision_memory_types::claims::ClaimGetResult>;
+    ClaimsProvenClaims(Claims / "proven_claims") => Raw<medulla_decision_memory_types::claims::ProvenClaimsResult>;
     LoopsClaim(Loops / "claim") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsRelease(Loops / "release") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsBeacon(Loops / "beacon") => Raw<medulla_decision_policy_types::loops::LoopView>;
@@ -359,7 +359,7 @@ method_results! {
     ParticipantAddMember(Participant / "add_member") => Raw<medulla_work_types::participant::Membership>;
     ParticipantPutScope(Participant / "put_scope") => Raw<medulla_work_types::memory_scope::MemoryScope>;
     ParticipantSetObservation(Participant / "set_observation") => Raw<medulla_work_types::memory_scope::ObservationConfig>;
-    ParticipantCompleteDerivation(Participant / "complete_derivation") => Raw<medulla_decision_statistical_types::memory_events::DerivationCompleted>;
+    ParticipantCompleteDerivation(Participant / "complete_derivation") => Raw<medulla_decision_memory_types::memory_events::DerivationCompleted>;
     ParticipantReadGet(ParticipantRead / "get") => Raw<medulla_work_types::participant::Participant>;
     ParticipantReadList(ParticipantRead / "list") => Raw<Vec<medulla_work_types::participant::Participant>>;
     ParticipantReadAsk(ParticipantRead / "ask") => Raw<medulla_decision_run_types::participant_memory::ParticipantAnswer>;

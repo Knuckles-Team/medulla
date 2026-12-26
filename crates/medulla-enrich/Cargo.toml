@@ -3,9 +3,9 @@ name = "medulla-enrich"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Typed code enrichment for indexed repositories: entities, history, links and fingerprints."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_enrich"

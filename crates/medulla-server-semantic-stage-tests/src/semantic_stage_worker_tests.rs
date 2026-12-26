@@ -285,7 +285,7 @@ async fn a_written_bookmark_is_searchable_with_no_stage_calls() {
     )
     .await;
     let before = snapshot().completed_s5;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     write(
         &served,
         &[bookmark("alpha", "ownership borrow lifetimes", 1, "f11e")],
@@ -333,7 +333,7 @@ async fn an_edited_bookmark_is_searchable_by_its_new_text_only() {
         Some(override_of(Arc::new(WordEmbedder))),
     )
     .await;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
 
     // Two bookmarks are indexed in the first generation.
     write(
@@ -429,7 +429,7 @@ async fn a_burst_over_the_batch_cap_is_drained_in_bounded_passes() {
         Some(override_of(Arc::new(WordEmbedder))),
     )
     .await;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     // One commit of seven bookmarks: seven entities over a claim of two.
     let records: Vec<(String, Value)> = texts
         .iter()
@@ -566,7 +566,7 @@ async fn a_restart_reclaims_an_expired_lease_and_finishes_the_generation() {
 
     // The first worker completes S1 to S3 of the three bookmarks, claims their three S4 leases
     // and stops inside the embedding of the first. It is then killed holding all three.
-    let first = medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()))
+    let first = medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()))
         .expect("the worker is enabled");
     let entered_first = tokio::time::timeout(BOUND, entered_rx.recv())
         .await
@@ -592,7 +592,7 @@ async fn a_restart_reclaims_an_expired_lease_and_finishes_the_generation() {
     let lease_ms = knob_config::knobs().semantic_worker_lease_ms;
     let second = tokio::spawn(with_engine_clock_offset(
         lease_ms + 1_000,
-        medulla_server::semantic_stage_worker::run_loop(Arc::clone(served.state())),
+        medulla_server_workers::semantic_stage_worker::run_loop(Arc::clone(served.state())),
     ));
     wait_until(&served, "S5 of the generation after the restart", || {
         snapshot().completed_s5 >= 3
@@ -644,7 +644,7 @@ async fn no_embedder_releases_the_s4_lease_and_counts_it() {
     .await;
     // The index was authored in the embedder's space; the engine then has none bound.
     served.state().write().await.text_embedder_override = None;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     write(&served, &[bookmark("alpha", TEXT, 1, "f11e")]).await;
     wait_until(&served, "the S4 lease refused for no embedder", || {
         refused_count("SEMANTIC_WORKER_NO_EMBEDDER") >= 1
@@ -690,7 +690,7 @@ async fn an_edit_made_while_a_generation_is_building_is_indexed_when_it_settles(
     // With no embedder bound the first generation stays `Building`: S1 to S3 complete and S4
     // has nothing to embed with.
     served.state().write().await.text_embedder_override = None;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     write(&served, &[bookmark("alpha", OLD, 1, "f11e")]).await;
     wait_until(&served, "the first generation building", || {
         refused_count("SEMANTIC_WORKER_NO_EMBEDDER") >= 1
@@ -740,14 +740,14 @@ async fn an_edit_committed_after_the_source_read_is_indexed_without_another_comm
         Some(override_of(Arc::new(WordEmbedder))),
     )
     .await;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     write(&served, &[bookmark("alpha", OLD, 1, "f11e")]).await;
     search_until(&served, OLD, 5, |found| first_is(found, "bookmark:alpha")).await;
 
     // One pass has read the bookmark and has not claimed the wakeups: the edit commits there.
     let wake = served.state().read().await.semantic_wake.clone();
     let passes = wake.subscribe_passes();
-    let (held, go_on) = medulla_server::semantic_stage_worker::test_gate::hold_next_pass();
+    let (held, go_on) = medulla_server_workers::semantic_stage_worker::test_gate::hold_next_pass();
     wake.signal();
     tokio::time::timeout(BOUND, held)
         .await
@@ -889,7 +889,7 @@ async fn three_bookmarks_through_s5(graph: &str) -> (Served, Arc<Mutex<Vec<Strin
         }))),
     )
     .await;
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     let records: Vec<(String, Value)> = THREE
         .iter()
         .enumerate()
@@ -1026,7 +1026,7 @@ async fn an_external_worker_and_the_engine_never_complete_one_intent_twice() {
     .await;
     assert_eq!(held.len(), 1, "the external worker holds one S2 lease");
 
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     wait_until(&served, "S5 of the generation the engine ran", || {
         snapshot().completed_s5 >= 1
     })
@@ -1060,7 +1060,7 @@ async fn boot_registers_the_worker_task() {
         Some(override_of(Arc::new(WordEmbedder))),
     )
     .await;
-    let handle = medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()))
+    let handle = medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()))
         .expect("the worker is enabled by default");
     let row = medulla_observe::global()
         .get("semantic-stage-worker")
@@ -1085,7 +1085,7 @@ async fn a_disabled_knob_starts_nothing() {
     )
     .await;
     assert!(
-        medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state())).is_none(),
+        medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state())).is_none(),
         "a disabled worker starts no task"
     );
     assert!(
@@ -1336,7 +1336,7 @@ async fn written_node_becomes_searchable_with_no_stage_calls(proof: KindProof) {
             Box::new(WordEmbedder),
         )
         .expect("the proof's encoder registers once");
-    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    medulla_server_workers::semantic_stage_worker::spawn(Arc::clone(served.state()));
     add_typed_node(&served, proof.graph, proof.node_id, proof.type_id, TEXT).await;
     wait_until(&served, "S5 of the first generation", || {
         snapshot().completed_s5 > before

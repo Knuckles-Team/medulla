@@ -4,9 +4,9 @@
 name = "medulla-compute-assemble"
 version = "0.27.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Compute domains (graph algorithms, finance, datascience, reasoning, AST) for the medulla-engine engine"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_compute_assemble"
@@ -85,6 +85,7 @@ medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 # Reuse medulla-geo's generic symmetric distance-matrix traversal for t-SNE's
 # squared-vector metric. Optional with the mining domain so slim builds keep
 # the GIS leaf out of their dependency graph.
@@ -179,6 +180,7 @@ rand_chacha = { version = "0.3", optional = true }
 # DEV-only — never linked into the engine binary.
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
@@ -202,8 +204,10 @@ medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", f
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-decision-run-types = { path = "../medulla-decision-run-types", features = ["test-support"] }

@@ -12,7 +12,7 @@
 //! turn integrity off or convert a violation into an advisory write.
 //!
 //! [`IcvPolicyRegistry`] maps graph names → policies and implements [`medulla_rdf::guard::WriteGuard`],
-//! so `medulla_rdf::update::execute` enforces ICV over every write.
+//! so `medulla_rdf_update::update::execute` enforces ICV over every write.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -124,7 +124,7 @@ impl PolicyTargets {
 
 /// A registry of per-graph ICV policies (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard) that implements the medulla-rdf
 /// [`WriteGuard`] hook. Register a policy for the default graph and/or named graphs, then
-/// pass it to `medulla_rdf::update::execute` to enforce ICV on commit.
+/// pass it to `medulla_rdf_update::update::execute` to enforce ICV on commit.
 #[derive(Debug, Clone, Default)]
 pub struct IcvPolicyRegistry {
     /// Policy for the default graph, if any.

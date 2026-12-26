@@ -2,8 +2,7 @@
 name = "medulla-reasoner"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: OWL, tableau and rule reasoning plus reasoning closure"
+description = "OWL, tableau and rule reasoning plus reasoning closure"
 license = "MIT"
 publish = false
 

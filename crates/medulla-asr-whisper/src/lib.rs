@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Native Rust ASR provider (GOC-33, `OWNER-VOICE-ASR`) implementing the
 //! provider seam behind `medulla_audio::asr`'s frozen `asr.*` contract.
 //!

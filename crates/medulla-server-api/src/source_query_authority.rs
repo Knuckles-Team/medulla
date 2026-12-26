@@ -3,8 +3,8 @@
 //! only; a wire value is never read.
 
 use medulla_method_contract::contract::Digest256;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The identity and digests the admission of a source query binds.
 #[derive(Debug, Clone, PartialEq, Eq)]

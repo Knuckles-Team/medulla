@@ -2,8 +2,7 @@
 name = "medulla-query-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Query plan AST and wire DTO types"
+description = "Query plan AST and wire DTO types"
 license = "MIT"
 publish = false
 

@@ -224,7 +224,7 @@ fn current_head(
         .get((tenant, connector.as_str()))
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "PACK_HEAD_CONFLICT: connector has no current pack head".to_string())?;
-    medulla_persistence_records::connector_pack_rows::decode_stored(
+    medulla_connector_pack_records::connector_pack_rows::decode_stored(
         row.value(),
         "connector pack head",
     )
@@ -250,7 +250,7 @@ fn current_member(
             continue;
         }
         let member: ConnectorPackMemberRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 value.value(),
                 "connector pack member",
             )?;

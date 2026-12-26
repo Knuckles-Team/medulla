@@ -1,7 +1,4 @@
 pub mod belief;
-pub mod body;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod features;
 pub mod graph_rows;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod grounded_eval;

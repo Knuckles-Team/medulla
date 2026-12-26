@@ -1,6 +1,6 @@
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::{decode_durable, write_work_item_props, DurableCrypto, Shard};
-use medulla_work_store::redb_store::work_item::run_owner::*;
+use medulla_work_item_records::redb_store::work_item::run_owner::*;
 use medulla_work_store::redb_store::work_item::test_shard::run_request as request;
 use medulla_work_store::{
     redb_store::work_item::test_shard::apply, redb_store::work_item::test_shard::open,
@@ -155,8 +155,8 @@ fn run_admission_recovery_refuses_missing_evidence() {
 #[cfg(feature = "server")]
 #[tokio::test]
 async fn run_admission_unavailable_is_a_declared_wire_refusal() {
-    use medulla_handler_jobs::work_item_read::answer;
-    use medulla_handler_jobs::work_item_read::WorkItemRead;
+    use medulla_handler_work_items::work_item_read::answer;
+    use medulla_handler_work_items::work_item_read::WorkItemRead;
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_result_types::epistemic_operations::WorkItemSubmitter;
     use medulla_server_api::api::persistence::PersistenceBackend;
@@ -180,7 +180,7 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
         let id = admit(&shard);
         change(&shard, &id, "old-evidence", |row| {
             row["run_owner_binding"]["principal"] =
-                medulla_server_api::batch_compile::principal_fingerprint("owner")
+                medulla_server_batch_compile::batch_compile::digest::principal_fingerprint("owner")
                     .unwrap()
                     .into();
             row.remove(ADMISSION_REQUEST);
@@ -227,7 +227,7 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
 fn ordinary_completion_requires_original_run_owner() {
     let temp = open("completion-owner");
     let id = admit(&temp.shard);
-    let (_, row) = medulla_work_store::redb_store::work_item::read::snapshot_row(
+    let (_, row) = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
         &temp.shard,
         GRAPH,
         &id,
@@ -406,7 +406,7 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
     };
 
     let row = |shard: &Shard| {
-        medulla_work_store::redb_store::work_item::read::snapshot_row(
+        medulla_work_item_records::redb_store::work_item::read::snapshot_row(
             shard,
             GRAPH,
             &id,
@@ -498,9 +498,9 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
     use medulla_mutation_types::mutation_scope::MutationSurface;
     use medulla_protocol_types::mutation_batch::MutationBatch;
     use medulla_result_types::epistemic_operations::{ClaimWorkItemRequest, ClaimWorkItemResult};
-    use medulla_server_api::batch_compile::compile_methods;
-    use medulla_server_api::batch_compile::principal_fingerprint;
-    use medulla_server_api::batch_compile::CompileBatch;
+    use medulla_server_batch_compile::batch_compile::compile::compile_methods;
+    use medulla_server_batch_compile::batch_compile::compile::CompileBatch;
+    use medulla_server_batch_compile::batch_compile::digest::principal_fingerprint;
     use medulla_work_types_orchestration::run_completion::*;
     let compile = |shard: &Shard, tag: &str, method: Method, now| {
         compile_methods(
@@ -587,7 +587,7 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
             .collect::<Vec<_>>()
     };
     let row = |shard: &Shard, id: &str| {
-        medulla_work_store::redb_store::work_item::read::snapshot_row(
+        medulla_work_item_records::redb_store::work_item::read::snapshot_row(
             shard,
             GRAPH,
             id,

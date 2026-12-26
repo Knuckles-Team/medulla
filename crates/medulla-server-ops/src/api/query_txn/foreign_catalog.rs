@@ -408,7 +408,7 @@ impl ForeignSourceCatalog {
         validate_search_capability(&spec)?;
         let allow = self.allow.for_tenant(owner.tenant_scope());
         verify_outbound_before_register(&spec, &allow).map_err(|error| {
-            medulla_catalog_source_types::source_refusals::with_source(&name, error)
+            medulla_attached_source_types::source_refusals::with_source(&name, error)
         })?;
         let key = CatalogKey {
             owner_scope: owner.owner_scope().to_string(),
@@ -1226,14 +1226,15 @@ fn verify_outbound_before_register(
     spec: &ForeignSourceSpec,
     allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<(), String> {
+    use medulla_attached_source_types::allowed_files;
     use medulla_method_contract::contract::ServerErrorCode;
     use medulla_server_request_context::knob_config as knobs;
     if let ForeignSourceSpec::SqliteFile { path, .. } = spec {
         return verify_file_root(
             path,
-            knobs::allowed_roots(knobs::FOREIGN_SQLITE_ALLOWED_ROOTS),
+            knobs::allowed_roots(allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS),
             ServerErrorCode::SqliteFileDenied,
-            knobs::FOREIGN_SQLITE_ALLOWED_ROOTS,
+            allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS,
         );
     }
     // MEDULLA-UNIFIED-DATA-PLANE-R020.2.2: a warehouse source's config must be complete for
@@ -1250,9 +1251,9 @@ fn verify_outbound_before_register(
                 .map_or("", String::as_str);
             return verify_file_root(
                 path,
-                knobs::allowed_roots(knobs::FOREIGN_DUCKDB_ALLOWED_ROOTS),
+                knobs::allowed_roots(allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS),
                 ServerErrorCode::DuckdbFileDenied,
-                knobs::FOREIGN_DUCKDB_ALLOWED_ROOTS,
+                allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS,
             );
         }
         return Ok(());
@@ -1285,7 +1286,7 @@ fn verify_outbound_before_register(
             return Err(medulla_federation_foreign_sources::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
-            medulla_catalog_source_types::source_credentials::admit(
+            medulla_attached_source_types::source_credentials::admit(
                 reference,
                 allow.tenant_scope(),
                 host,
@@ -1302,7 +1303,7 @@ fn verify_outbound_before_register(
     }
     // MEDULLA-FEDERATED-QUERY-R043.3: another engine is reached on a named port only.
     if let ForeignSourceSpec::RemoteEngine { endpoint, .. } = spec {
-        return medulla_catalog_source_types::remote_engine_ports::check(endpoint);
+        return medulla_attached_source_types::remote_engine_ports::check(endpoint);
     }
     if let ForeignSourceSpec::Metastore {
         endpoint,
@@ -1337,7 +1338,7 @@ fn verify_file_root(
     denied: medulla_method_contract::contract::ServerErrorCode,
     key: &str,
 ) -> Result<(), String> {
-    use medulla_catalog_source_types::allowed_files;
+    use medulla_attached_source_types::allowed_files;
     allowed_files::resolve(std::path::Path::new(path), roots)
         .map(|_| ())
         .map_err(|refusal| format!("{denied}: {}", refusal.text(key)))
@@ -1495,7 +1496,7 @@ mod tests {
         let catalog = ForeignSourceCatalog::default();
         let in_tenant = |agent: &str, tenant: &str| {
             CarrierAuthority::from_verified(
-                &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+                &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                     agent, tenant,
                 ),
             )

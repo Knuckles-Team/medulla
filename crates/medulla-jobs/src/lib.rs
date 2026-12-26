@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! `medulla-jobs` — the durable analytics-job plane (CONCEPT:INT-P2-1).
 //!
 //! The engine's mining/analytics surface (`medulla-compute::mining`, 18 families) runs

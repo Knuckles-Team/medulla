@@ -314,7 +314,7 @@ Projection read wiring (R026.4): `Method::ProjectionRead` is served by `handle_p
 
 Pre-untangled design, one line per answer.
 
-- Owner. Medulla. The closes are written by `crates/medulla-handler-ingest-repository/src/source_ingestion/facts.rs`, the node close by `crates/medulla-graph-core/src/graph/core_node_mutation.rs`, and the verifier port by `entity_resolve.rs`. The call to a model and coreference belong to scion-sdk (contract [scion-entity-verifier.md](contracts/scion-entity-verifier.md)).
+- Owner. Medulla. The closes are written by `crates/medulla-handler-ingest-source/src/source_ingestion/facts.rs`, the node close by `crates/medulla-graph-core/src/graph/core_node_mutation.rs`, and the verifier port by `entity_resolve.rs`. The call to a model and coreference belong to scion-sdk (contract [scion-entity-verifier.md](contracts/scion-entity-verifier.md)).
 - Cohesion. Closing a fact, its atom and its links changes for one reason, history, and lives in one function family; the verifier changes with the scoring bands and lives beside `PairScorer`.
 - Dependency direction. The ingest crates call the graph core only through `Method` values; the verifier is a port that the server assembly implements from the decision log, so no ingest crate calls a decision handler.
 - Interface depth. One new durable method, `InvalidateNode`, mirroring `InvalidateEdge`; no new method for the verifier.

@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-edge-index: modules split from medulla-cypher: edge_index.
 //!
 //! Budget: 15,000 lines of Rust.

@@ -11,7 +11,7 @@ use medulla_decision_types::decision::record::TemplateFacts;
 use medulla_method_contract::contract::BoundedVec;
 
 use super::{capacity_premise, topology_schema, SharedState};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The rows of the request graph a decision may read for its caller, behind the ordinary read
 /// ACL: a copy without the rows the caller does not see and without marked ones

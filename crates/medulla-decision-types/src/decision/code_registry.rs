@@ -112,11 +112,11 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
     ),
     (
         QuestionKind::TaskPlan,
-        medulla_decision_program_types::decision::task_plan::branch_breadth::REFUSALS,
+        medulla_decision_task_plan_types::decision::task_plan::branch_breadth::REFUSALS,
     ),
     (
         QuestionKind::TaskPlan,
-        medulla_decision_program_types::decision::task_plan::pairwise::REFUSALS,
+        medulla_decision_task_plan_types::decision::task_plan::pairwise::REFUSALS,
     ),
     (
         QuestionKind::ProgramLookup,
@@ -197,7 +197,7 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
     ),
     (
         QuestionKind::TaskPlan,
-        medulla_decision_program_types::decision::task_plan::TASK_PLAN_REFUSALS,
+        medulla_decision_task_plan_types::decision::task_plan::TASK_PLAN_REFUSALS,
     ),
     (QuestionKind::ToolRelevance, super::tool_relevance::REFUSALS),
     (
@@ -222,7 +222,7 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
     ),
     (
         QuestionKind::FanoutAggregate,
-        medulla_decision_program_types::decision::task_plan::fanout::REFUSALS,
+        medulla_decision_task_plan_types::decision::task_plan::fanout::REFUSALS,
     ),
     (
         QuestionKind::DelegationAdmission,
@@ -304,15 +304,10 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
 /// table (MEDULLA-DECISION-ENGINE-R010.100.1).
 pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
+    use medulla_decision_memory_types::{belief_revision, claims, context_facts, source_toc};
     use medulla_ingest_job_types::meeting_transcript;
     use medulla_method_contract::{bookmark_query, media_tag, paper_ingest, transition_refused};
     use medulla_types::{archimate_exchange, code_explanation, design_read, participant_refusals};
-    use {
-        medulla_decision_statistical_types::belief_revision,
-        medulla_decision_statistical_types::claims,
-        medulla_decision_statistical_types::context_facts,
-        medulla_decision_statistical_types::source_toc,
-    };
     let codes = |pairs: &[(RefusalCode, &str)]| pairs.iter().map(|(code, _)| *code).collect();
     vec![
         ("memory_change", medulla_decision_statistical_types::decision::memory_benchmark::REFUSALS.to_vec()),
@@ -321,7 +316,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         ("safety", medulla_decision_statistical_types::decision::safety::REFUSALS.to_vec()),
         ("limits", medulla_decision_statistical_types::decision::limit_types::REFUSALS.to_vec()),
         ("entry_trust", medulla_decision_statistical_types::decision::entry_types::REFUSALS.to_vec()),
-        ("failure", medulla_decision_statistical_types::failure_patterns::REFUSALS.to_vec()),
+        ("failure", medulla_decision_memory_types::failure_patterns::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R702.4: the served correction refusals.
         ("correction", medulla_decision_policy_types::correction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R708.4: the knowledge flag refusals.
@@ -333,7 +328,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         // MEDULLA-DECISION-ENGINE-R714.5, R715.1: the skill tier and always-on refusals.
         ("promotion_tier", medulla_decision_statistical_types::decision::promotion_tier::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R713.4: the skill telemetry refusals.
-        ("skill_telemetry", medulla_decision_statistical_types::skill_telemetry::REFUSALS.to_vec()),
+        ("skill_telemetry", medulla_decision_memory_types::skill_telemetry::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R709.2, R709.4: the knowledge curation refusals.
         (
             "knowledge_curation",
@@ -542,7 +537,7 @@ mod task_plan_registration_tests {
     #[test]
     fn every_planner_code_is_registered_upper_snake() {
         use super::resolve;
-        for code in medulla_decision_program_types::decision::task_plan::TASK_PLAN_REFUSALS {
+        for code in medulla_decision_task_plan_types::decision::task_plan::TASK_PLAN_REFUSALS {
             assert_eq!(resolve(code.as_str()), Some(*code));
             assert!(code
                 .as_str()

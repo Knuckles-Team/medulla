@@ -10,7 +10,7 @@ use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_catalog_ledgers::decision_record::is_connector_kind;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::DecideRequest,

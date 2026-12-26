@@ -107,7 +107,7 @@ pub async fn handle_branch_write(
     verified: &VerifiedRequestContext,
     fields: BranchWriteFields,
 ) -> Response {
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     let BranchWriteFields {
         tenant,
         graph,
@@ -126,7 +126,7 @@ pub async fn handle_branch_write(
         Ok(target) => target,
         Err(error) => return ops::target_error_response(req.id, error),
     };
-    let batch_id = medulla_server_api::batch_compile::branch_batch_id(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::branch_batch_id(
         verified.tenant(),
         &graph,
         &branch,

@@ -1,7 +1,8 @@
+//! Layer: tests.
 //! medulla-handler-decide-family-served-tests: the family-served test partition moved out of
 //! medulla-handler-decide-family-tests.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a test module: the crate
+//! Every module is a test module: the crate
 //! is empty outside the test build.
 //!
 //! Budget: 15,000 lines of Rust.

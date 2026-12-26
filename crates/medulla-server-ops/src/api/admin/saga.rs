@@ -610,8 +610,8 @@ pub fn begin_named_admin_saga_with_nonce(
     let expected = medulla_transaction::version(&read)?;
     let existing = medulla_transaction::read_ledger(&read, batch_id)?;
     let event_type = public_admin_event_type(existing.as_ref(), result_contract);
-    let mut batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let mut batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: req_id,
@@ -681,8 +681,8 @@ pub fn begin_named_admin_saga_with_private_payload_and_nonce(
     let identity = cluster_admin_scope_identity()?;
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let expected = medulla_transaction::version(&backend.admin_mutations_read()?)?;
-    let mut batch = medulla_server_api::batch_compile::compile_opaque_digest(
-        medulla_server_api::batch_compile::CompileBatch {
+    let mut batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_digest(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id,
             request_id: req_id,
@@ -724,9 +724,11 @@ pub fn resume_named_admin_saga(
     batch_id: &str,
     caller: Option<&str>,
 ) -> Result<Option<AdminSaga>, String> {
-    let expected_principal = medulla_server_api::batch_compile::principal_fingerprint(
-        caller.ok_or_else(|| "coordinator recovery requires a verified principal".to_string())?,
-    )?;
+    let expected_principal =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            caller
+                .ok_or_else(|| "coordinator recovery requires a verified principal".to_string())?,
+        )?;
     let identity = cluster_admin_scope_identity()?;
     let Some(record) =
         medulla_transaction::read_ledger(&backend.admin_mutations_read()?, batch_id)?

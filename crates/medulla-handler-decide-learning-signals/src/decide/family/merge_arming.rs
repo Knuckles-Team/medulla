@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
-use medulla_graph_core::rls::bringer;
+use medulla_graph_row_rules::rls::bringer;
 use medulla_sdlc::lifecycle::delivery::arming::arming_verdict;
 use medulla_source_types::delivery::{
     decode_delivery, ArmingFacts, DELIVERY_RECORD_PROPERTY, DELIVERY_TYPE,
@@ -91,7 +91,7 @@ fn required<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Strin
 /// Open the graph holding the delivery before any read, through the caller's row-level filter.
 pub async fn arming_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     filtered_view(state, verified, required(request, PARAM_GRAPH)?).await

@@ -5,7 +5,7 @@
 
 use arrow::array::RecordBatch;
 use bytes::Bytes;
-use medulla_catalog_source_types::allowed_files;
+use medulla_attached_source_types::allowed_files;
 use orc_rust::arrow_reader::ArrowReaderBuilder;
 use orc_rust::projection::ProjectionMask;
 use orc_rust::reader::metadata::FileMetadata;

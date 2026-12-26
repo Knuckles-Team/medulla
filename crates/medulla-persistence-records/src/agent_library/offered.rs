@@ -240,7 +240,3 @@ impl AgentLibraryStore {
         Ok(agents)
     }
 }
-
-#[cfg(test)]
-#[path = "offered/tests.rs"]
-mod tests;

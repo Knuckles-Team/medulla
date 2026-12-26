@@ -1,7 +1,7 @@
+//! Layer: contract.
 //! medulla-identity-types: Issuer, principal, scope, tenancy, ACL and authority types.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: engine-identity-and-scope (types).
+//! Budget: 15,000 lines of Rust. Specs that land here: engine-identity-and-scope (types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

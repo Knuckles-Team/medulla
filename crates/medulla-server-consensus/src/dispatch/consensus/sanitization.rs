@@ -129,7 +129,11 @@ fn sanitize_channel_proposal(
                 creator: authority.actor_scope().to_string(),
                 initial_members: initial_members
                     .into_iter()
-                    .map(|member| medulla_server_api::batch_compile::principal_fingerprint(&member))
+                    .map(|member| {
+                        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+                            &member,
+                        )
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
             })
         }
@@ -184,7 +188,8 @@ pub fn sanitize_native_proposal(
 ) -> Result<Method, String> {
     if capability_authority_unavailable(&method) {
         return Err(
-            medulla_work_store::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE.to_string(),
+            medulla_work_item_records::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE
+                .to_string(),
         );
     }
     // The three groups own disjoint `Method` variants, so each hands an

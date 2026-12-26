@@ -1,7 +1,7 @@
+//! Layer: graph-core.
 //! medulla-graph-core: In-memory property graph, its indexes, paths, projections and JSONPath.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
+//! Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -27,17 +27,6 @@ pub mod inference_keys {
 pub mod graph;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod index;
-/// CONCEPT:MEDULLA-KG.compute.jsonpath-evaluator — pure-Rust JSONPath evaluator + Postgres-`@>` containment.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod jsonpath;
-/// The bounded per-actor, version-and-generation-keyed cache mechanism the two RLS read
-/// caches (`rls_projection_cache`, `rls_view_cache`) share; each of those modules keeps
-/// its own rationale and names this type. Gated with them.
-#[cfg(feature = "security")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub(crate) mod per_actor_cache;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod rls;
 /// CONCEPT:MEDULLA-KG.sharding.row-level-security (D-OP-1 / D-OB-20) — bounded per-actor
 /// cache for `GraphReadAuthority::project_core`'s RLS projection, so a repeat read
 /// by the same actor at an unchanged graph version reuses the materialized
@@ -62,12 +51,11 @@ pub mod row_markings;
 /// (`add_scene_object`, `world_transform`, spatial relations) live in `graph`.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod scene;
-pub mod unreadable;
 
 /// The caches of narrowed copies, for the white-box tests in `medulla-graph-core-tests`.
 #[cfg(all(feature = "security", any(test, feature = "test-support")))]
 pub mod test_access {
-    pub use crate::per_actor_cache::CAPACITY;
+
     pub use crate::rls_projection_cache::ProjectionCache;
     pub use crate::rls_view_cache::FilteredViewCache;
 }

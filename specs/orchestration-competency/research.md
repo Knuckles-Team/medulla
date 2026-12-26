@@ -24,7 +24,7 @@
 - BPMN mutations: `crates/medulla-core-exchange/src/process_exchange/bpmn_graph.rs` (`bpmn_mutations`) (MEDULLA-CQ-ORCH-R702.3).
 - Document export: `crates/medulla-handler-graph-gateway/src/graph_ops/process_document.rs:439` (MEDULLA-CQ-ORCH-R702.10).
 - Process sync adapter: `crates/medulla-handler-graph-gateway/src/graph_ops/source_sync.rs:365` (`process_adapter`) (MEDULLA-CQ-ORCH-R703.2).
-- Task plan: `crates/medulla-decision-program-types/src/decision/task_plan.rs:433` (`plan_explicit_tasks`) (MEDULLA-CQ-ORCH-R704.4).
+- Task plan: `crates/medulla-decision-task-plan-types/src/decision/task_plan.rs:433` (`plan_explicit_tasks`) (MEDULLA-CQ-ORCH-R704.4).
 - Plan family: `crates/medulla-handler-decide-learning/src/decide/family/process_plan.rs:83` (`ProcessPlanFamily`) (MEDULLA-CQ-ORCH-R704.5).
 - Broker machine: `crates/medulla-core/src/broker/message_machine.rs:214` (`MessageState::apply`) (MEDULLA-CQ-ORCH-R810.1).
 - Job machine: `crates/medulla-jobs/src/model.rs:289` (`JobState`) and `crates/medulla-jobs/src/store.rs:853` (`claim_next`) (MEDULLA-CQ-ORCH-R811.1).

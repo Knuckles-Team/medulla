@@ -230,7 +230,7 @@ impl medulla_semantic_index::commit_rights::CommitRights for Lost {
 #[test]
 fn a_key_written_after_a_wait_needs_the_rights_its_caller_holds_then() {
     use medulla_kernel::test_rendezvous::recv_within;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     let dir = tmp_dir("kept-rights");
     let store = KvStore::open(Some(dir.to_str().unwrap())).unwrap();

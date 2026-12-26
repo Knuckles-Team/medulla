@@ -43,13 +43,13 @@ use medulla_server_graph::dispatch::graph_client::{write_attempt_purpose, GraphT
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_server_graph_served_methods::dispatch::stewardship::holds_review_role;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
 use medulla_server_request_context::row_sight::RowSight;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.
-pub const MARKINGS_PROPERTY: &str = medulla_graph_core::rls::MARKINGS_KEY;
+pub const MARKINGS_PROPERTY: &str = medulla_graph_row_rules::rls::MARKINGS_KEY;
 /// The node id prefix of a registered marking.
 pub const MARKING_NODE_PREFIX: &str = "marking:";
 /// Edges fetched per page while building the lineage map.

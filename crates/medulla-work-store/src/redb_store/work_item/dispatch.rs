@@ -37,8 +37,10 @@ pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
     pub committed_at_ms: u64,
     pub crypto: DurableCrypto<'crypto>,
     /// The MEDULLA-DURABLE-KERNEL-R820.1 effect tables, keyed `(graph, work_item_id, attempt)`.
-    pub effect_receipts: &'args mut super::effect::EffectTable<'table>,
-    pub admitted_requests: &'args mut super::effect::EffectTable<'table>,
+    pub effect_receipts:
+        &'args mut medulla_work_item_records::redb_store::work_item::effect::EffectTable<'table>,
+    pub admitted_requests:
+        &'args mut medulla_work_item_records::redb_store::work_item::effect::EffectTable<'table>,
 }
 
 pub fn apply_work_item_rows(
@@ -67,7 +69,7 @@ pub fn apply_work_item_rows(
         Method::MarkWorkItemEffectStarted { request } => effect_result::<
             medulla_protocol_contracts::result_contract::coordination::MarkWorkItemEffectStarted,
         >(
-            super::effect::apply_mark_effect_started_row(
+            medulla_work_item_records::redb_store::work_item::effect::apply_mark_effect_started_row(
                 graph,
                 request,
                 nodes,
@@ -79,11 +81,11 @@ pub fn apply_work_item_rows(
         Method::RecordEffectReceipt { request } => {
             effect_result::<
                 medulla_protocol_contracts::result_contract::coordination::RecordEffectReceipt,
-            >(super::effect::apply_record_effect_receipt_row(
+            >(medulla_work_item_records::redb_store::work_item::effect::apply_record_effect_receipt_row(
                 graph,
                 request,
                 nodes,
-                super::effect::EffectReceiptTables {
+                medulla_work_item_records::redb_store::work_item::effect::EffectReceiptTables {
                     transitions,
                     receipts: effect_receipts,
                     admitted: admitted_requests,
@@ -95,7 +97,7 @@ pub fn apply_work_item_rows(
         Method::SubmitAdmittedRequest { request } => {
             effect_result::<
                 medulla_protocol_contracts::result_contract::coordination::SubmitAdmittedRequest,
-            >(super::effect::apply_submit_admitted_request_row(
+            >(medulla_work_item_records::redb_store::work_item::effect::apply_submit_admitted_request_row(
                 graph,
                 request,
                 nodes,

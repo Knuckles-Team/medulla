@@ -22,7 +22,9 @@ pub fn read_gap(
 ) -> Result<Option<GapView>, String> {
     validate_gap_get(tenant, gap_id)?;
     let key = gap_row_key(tenant, gap_id);
-    let (_, row) = super::super::read::snapshot_row(shard, graph, &key, crypto)?;
+    let (_, row) = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard, graph, &key, crypto,
+    )?;
     row.filter(|row| is_tenant_gap(row, tenant))
         .map(|row| GapView::from_row(&row))
         .transpose()
@@ -37,7 +39,7 @@ pub fn list_gaps(
 ) -> Result<GapPage, String> {
     request.validate()?;
     let resume_after = request.resume_after()?;
-    let page = super::super::read::scan_keyset_page(
+    let page = medulla_work_item_records::redb_store::work_item::read::scan_keyset_page(
         shard,
         graph,
         request,

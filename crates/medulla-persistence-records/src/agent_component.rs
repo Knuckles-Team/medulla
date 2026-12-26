@@ -40,7 +40,7 @@ use super::agent_revision::{
     status_result_bytes, RevisionDefinition, RevisionLayer, RevisionTables, RevisionVerb,
 };
 pub mod events;
-pub(crate) mod pins;
+pub mod pins;
 mod write;
 
 /// The outbox topic every component revision publishes on.
@@ -236,7 +236,8 @@ fn scan_component_search_page(
     let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
     let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
-    let mut visibility = super::connector_pack_rows::visibility::PackVisibility::default();
+    let mut visibility =
+        medulla_connector_pack_records::connector_pack_rows::visibility::PackVisibility::default();
     let mut visible = |component_id: &str| {
         visibility.visible(component_id, |connector| {
             Ok(pack_heads
@@ -271,7 +272,9 @@ fn scan_component_search_page(
             // The server filter reads the connector of the pack id, which only this crate
             // parses (ARBORA-FLEET-R073).
             let on_server = request.server_name.as_deref().is_none_or(|wanted| {
-                super::connector_pack_rows::visibility::pack_connector(component_id) == Some(wanted)
+                medulla_connector_pack_records::connector_pack_rows::visibility::pack_connector(
+                    component_id,
+                ) == Some(wanted)
             });
             if !on_server || !request.matches(&entry) || !visible(component_id)? {
                 return Ok(ControlFlow::Continue(()));
@@ -897,12 +900,12 @@ pub mod tests {
         hex: &str,
         component_id: &str,
         entry_revision: u64,
-    ) -> crate::connector_pack_rows::ConnectorPackHolderCommit {
-        crate::connector_pack_rows::ConnectorPackHolderCommit {
+    ) -> medulla_connector_pack_records::connector_pack_rows::ConnectorPackHolderCommit {
+        medulla_connector_pack_records::connector_pack_rows::ConnectorPackHolderCommit {
             body_sha256: medulla_method_contract::contract::Digest256::parse(hex).unwrap(),
             component_id: component_id.to_string(),
             entry_revision,
-            row: crate::connector_pack_rows::ConnectorPackBodyHolderRow {
+            row: medulla_connector_pack_records::connector_pack_rows::ConnectorPackBodyHolderRow {
                 engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
                 length: 12,
             },

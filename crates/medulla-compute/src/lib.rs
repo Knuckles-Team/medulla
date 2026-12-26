@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-compute — the compute domains layered above the graph core: always-on graph
 //! `algorithms` + `ast`/`parser` (their tree-sitter parts gated by `ast`), plus the
 //! feature-gated `finance`, `datascience`, and `reasoning` domains. Depends on

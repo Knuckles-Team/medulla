@@ -24,8 +24,8 @@ use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWo
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::{jobs_seam, IngestTaskWrite, JobsApi};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::knob_config::knobs;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types::participant::ParticipantId;
 use tokio::sync::RwLock;
 use {

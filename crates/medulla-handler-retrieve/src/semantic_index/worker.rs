@@ -307,7 +307,7 @@ fn committed_document(claim: &AuthorizedSqlSourceClaim) -> Option<(String, Strin
 /// content digest: a stored row of the same key is not rebuilt.
 #[cfg(feature = "query")]
 pub(super) fn build_and_store_state(
-    store: &medulla_persistence::doc_state_store::DocumentStateStore,
+    store: &medulla_persistence_state_stores::doc_state_store::DocumentStateStore,
     document_id: &str,
     text: &str,
 ) -> Result<(), String> {

@@ -11,11 +11,11 @@ use medulla_mutation_types::{mutation::MutationReceipt, mutation::MutationResult
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_transaction::{MutationKernel, ReplayResolution};
 
-use super::receipt::agent_library_effect_digest;
 use super::{
     agent_library_operations, batch_id, AGENT_LIBRARY_OUTBOX_TOPIC, AGENT_LIBRARY_RESULT_SCHEMA_ID,
 };
 use crate::agent_revision::recorded_receipt;
+use medulla_connector_pack_records::agent_library::receipt::agent_library_effect_digest;
 
 /// What the caller believes its idempotency key committed.  A replayed receipt
 /// is only safe to return when the recorded entry matches this expectation.
@@ -368,8 +368,10 @@ pub(super) fn receipt_result(
     if schema_id.as_str() != AGENT_LIBRARY_RESULT_SCHEMA_ID {
         return Err("Agent Library replay receipt has an unexpected result schema".to_string());
     }
-    let result: AgentLibraryCommittedResult =
-        super::super::agent_row::decode(payload.as_slice(), "Agent Library replay result payload")?;
+    let result: AgentLibraryCommittedResult = medulla_connector_pack_records::agent_row::decode(
+        payload.as_slice(),
+        "Agent Library replay result payload",
+    )?;
     result.validate()?;
     Ok(result)
 }
@@ -382,7 +384,7 @@ struct ReplayRecordExpectation<'a> {
     event_bytes: &'a [u8],
 }
 
-pub(super) fn replay_record(
+pub fn replay_record(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     context: &AgentLibraryMutationContext,
     kind: AgentLibraryMutationKind,
@@ -525,14 +527,14 @@ pub(super) fn expected_headers_from_event(
     super::batch::library_outbox_headers(&event.entry, super::batch::ActionHeaders::of_event(event))
 }
 
-pub(super) fn record_result(
+pub fn record_result(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
 ) -> Result<AgentLibraryCommittedResult, String> {
     let bytes = record
         .result_msgpack
         .as_deref()
         .ok_or_else(|| "Agent Library receipt has no typed domain result".to_string())?;
-    let decoded = super::super::agent_row::try_decode::<MutationResult>(bytes);
+    let decoded = medulla_connector_pack_records::agent_row::try_decode::<MutationResult>(bytes);
     let mutation_result = match decoded {
         Ok(mutation_result) => mutation_result,
         // v6 Batch rows encoded the outbox event itself as result_msgpack.
@@ -540,8 +542,10 @@ pub(super) fn record_result(
         // nonce-first operation path remains Receipt-only and therefore cannot
         // silently treat a legacy row as replay authority.
         Err(_) => {
-            let event: AgentLibraryOutboxEvent =
-                super::super::agent_row::decode(bytes, "Agent Library domain result")?;
+            let event: AgentLibraryOutboxEvent = medulla_connector_pack_records::agent_row::decode(
+                bytes,
+                "Agent Library domain result",
+            )?;
             event.validate()?;
             let committed_version = record
                 .committed_version
@@ -564,13 +568,15 @@ pub(super) fn record_result(
     if schema_id.as_str() != AGENT_LIBRARY_RESULT_SCHEMA_ID {
         return Err("Agent Library receipt has an unexpected result schema".to_string());
     }
-    let result: AgentLibraryCommittedResult =
-        super::super::agent_row::decode(payload.as_slice(), "Agent Library domain result payload")?;
+    let result: AgentLibraryCommittedResult = medulla_connector_pack_records::agent_row::decode(
+        payload.as_slice(),
+        "Agent Library domain result payload",
+    )?;
     result.validate()?;
     Ok(result)
 }
 
-pub(super) fn record_event(
+pub fn record_event(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
 ) -> Result<AgentLibraryOutboxEvent, String> {
     if record.batch.outbox.len() != 1 {
@@ -581,8 +587,10 @@ pub(super) fn record_event(
         .outbox
         .first()
         .ok_or_else(|| "Agent Library receipt has no outbox event".to_string())?;
-    let event: AgentLibraryOutboxEvent =
-        super::super::agent_row::decode(intent.payload.as_slice(), "Agent Library outbox event")?;
+    let event: AgentLibraryOutboxEvent = medulla_connector_pack_records::agent_row::decode(
+        intent.payload.as_slice(),
+        "Agent Library outbox event",
+    )?;
     event.validate()?;
     Ok(event)
 }

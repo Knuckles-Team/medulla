@@ -3,9 +3,9 @@ name = "medulla-quantum-core"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Quantum-as-a-governed-medulla-engine-capability contracts (D-QN-1, lane Q0): the versioned QuantumProgram IR, the vendor-neutral QuantumBackend trait with capability flags, the estimate()/planner rule engine (R0-R5), and the exactness-typed QuantumResult that keeps noisy/sampled results out of the epistemic hard-constraint path. Contracts only — no simulator, no vendor SDK, no CUDA/MPI/QuEST/QuantRS2 linked here."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_quantum_core"

@@ -24,9 +24,11 @@ use medulla_method_contract::contract::Digest256;
 use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackTemplateCommit;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
-use super::catalog_attributes::prompt_arguments;
-use super::facts::component_kind;
-use super::validation::{section_bytes, violation};
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::catalog_attributes::prompt_arguments;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::facts::component_kind;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    section_bytes, violation,
+};
 
 /// What the import does with the templates of the pack.
 #[derive(Default)]

@@ -81,7 +81,7 @@ pub const PROOF_CHECKER_IDS: &[&str] = &["lean4"];
 /// (MEDULLA-DECISION-ENGINE-R652.10). Medulla never runs the checker: a
 /// connector runs it and sends the receipt. Anchored here beside the R006
 /// proof contract and re-exported from
-/// `medulla_decision_statistical_types::claims` (MEDULLA-LEAN-JUSTIFICATION-
+/// `medulla_decision_memory_types::claims` (MEDULLA-LEAN-JUSTIFICATION-
 /// R007 rule 2): one receipt type, one anchor, no mirror — the
 /// justification wire (`crates/medulla-query-types/src/justify_wire.rs`)
 /// carries the same type the evidence surface stores, because the query

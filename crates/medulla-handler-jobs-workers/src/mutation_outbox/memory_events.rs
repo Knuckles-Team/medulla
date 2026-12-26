@@ -11,12 +11,12 @@
 
 use std::sync::Arc;
 
+use medulla_decision_memory_types::memory_events::MEMORY_EVENT_TOPICS;
 use medulla_decision_run_types::decision::knob_families::participant::default_u64;
-use medulla_decision_statistical_types::memory_events::MEMORY_EVENT_TOPICS;
 use medulla_mutation_types::mutation_outbox::{OutboxAcked, OutboxPulled, OutboxTarget};
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_transaction::{OutboxClaimBudget, OutboxRejectReason, OutboxWrite};
 
 /// The format identity of a pull answer.

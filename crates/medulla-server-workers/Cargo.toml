@@ -1,0 +1,86 @@
+[package]
+name = "medulla-server-workers"
+version = "0.1.0"
+edition = "2021"
+description = "The background workers that the server starts and stops"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_server_workers"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
+medulla-server-router-boundary = { path = "../medulla-server-router-boundary" }
+medulla-method-contract = { path = "../medulla-method-contract" }
+dashmap = "6.2"
+hex = "0.4"
+medulla-core = { path = "../medulla-core" }
+medulla-handler-graph-gateway = { path = "../medulla-handler-graph-gateway", optional = true }
+medulla-handler-jobs = { path = "../medulla-handler-jobs", optional = true }
+medulla-handler-jobs-workers = { path = "../medulla-handler-jobs-workers", optional = true }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-observe = { path = "../medulla-observe" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-persistence = { path = "../medulla-persistence" }
+medulla-persistence-state-stores = { path = "../medulla-persistence-state-stores" }
+medulla-plan-uql = { path = "../medulla-plan-uql" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
+medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
+medulla-stream = { path = "../medulla-stream", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+redb = { workspace = true, optional = true }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+tracing = "0.1"
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-durable = { path = "../medulla-durable" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-server-ops = { path = "../medulla-server-ops" }
+medulla-server-blob = { path = "../medulla-server-blob" }
+medulla-server-mutation = { path = "../medulla-server-mutation" }
+medulla-server-cdc = { path = "../medulla-server-cdc" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
+medulla-handler-retrieve = { path = "../medulla-handler-retrieve", optional = true }
+medulla-server-graph-request-boundary = { path = "../medulla-server-graph-request-boundary" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["sparql"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+ann = ["medulla-core/ann", "medulla-graph-core/ann"]
+ann-redb = ["ann", "redb", "medulla-semantic-index-service/ann-redb", "medulla-core/ann-redb", "medulla-handler-jobs/ann-redb", "medulla-handler-retrieve/ann-redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
+blob = ["server", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-batch-compile/blob", "medulla-server-blob/blob", "medulla-types/blob"]
+cdc-kafka = ["dep:medulla-stream", "medulla-stream/cdc-kafka", "streaming", "medulla-server-api/cdc-kafka", "medulla-server-cdc/cdc-kafka"]
+epistemic = ["query", "medulla-handler-graph-gateway/epistemic", "medulla-handler-jobs/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-batch-compile/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
+federation = ["query", "server", "medulla-handler-jobs/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation"]
+federation-search = ["server", "federation", "medulla-server-api/federation-search", "medulla-server-ops/federation-search"]
+jobs = ["dep:medulla-jobs", "dep:medulla-handler-jobs-workers", "server", "mining", "epistemic", "medulla-handler-jobs/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-batch-compile/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs"]
+mining = ["query", "tsdb", "medulla-handler-graph-gateway/mining", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-protocol-value-rules/mining", "medulla-server-api/mining", "medulla-server-batch-compile/mining", "medulla-server-cdc/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining"]
+oidc = ["medulla-server-api/oidc", "medulla-server-batch-compile/oidc"]
+query = ["redb", "medulla-handler-graph-gateway/query", "medulla-handler-jobs/query", "medulla-handler-retrieve/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-batch-compile/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-graph-request-boundary/query"]
+rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "server", "medulla-handler-graph-gateway/rdf", "medulla-kernel/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-batch-compile/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "medulla-server-graph-request-boundary/rdf"]
+redb = ["dep:redb", "dep:medulla-transaction", "medulla-handler-graph-gateway/redb", "medulla-handler-jobs/redb", "medulla-handler-retrieve/redb", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-persistence-state-stores/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-server-graph-request-boundary/redb"]
+security = ["redb", "oidc", "medulla-core/security", "medulla-graph-core/security", "medulla-handler-graph-gateway/security", "medulla-handler-jobs/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-server-mutation/security"]
+server = ["medulla-handler-graph-gateway/server", "medulla-handler-jobs/server", "medulla-kernel/server", "medulla-persistence/server", "medulla-persistence-state-stores/server", "medulla-server-api/server", "medulla-server-batch-compile/server"]
+sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "rdf", "medulla-handler-graph-gateway/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-batch-compile/sparql", "medulla-server-ops/sparql", "medulla-types/sparql"]
+streaming = ["server", "medulla-handler-graph-gateway/streaming", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-server-mutation/streaming", "medulla-server-ops/streaming", "medulla-types/streaming", "medulla-query-types/streaming", "medulla-server-graph-request-boundary/streaming"]
+test-support = ["medulla-identity-core-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support"]
+tsdb = ["server", "redb", "medulla-handler-graph-gateway/tsdb", "medulla-handler-jobs/tsdb", "medulla-handler-retrieve/tsdb", "medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-server-batch-compile/tsdb", "medulla-server-ops/tsdb"]

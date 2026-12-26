@@ -21,8 +21,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
-use medulla_catalog_source_types::allowed_files::{self, FOREIGN_SQL_ALLOWED_ROOTS};
-use medulla_catalog_source_types::source_refusals::{SOURCE_TLS_REQUIRED, TLS_REFUSAL};
+use medulla_attached_source_types::allowed_files::{self, FOREIGN_SQL_ALLOWED_ROOTS};
+use medulla_attached_source_types::source_refusals::{SOURCE_TLS_REQUIRED, TLS_REFUSAL};
 use medulla_method_contract::readiness_report::{
     note_source_refused, source_registered, source_removed,
 };

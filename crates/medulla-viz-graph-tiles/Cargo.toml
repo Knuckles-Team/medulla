@@ -2,9 +2,9 @@
 name = "medulla-viz-graph-tiles"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Binary tile/streaming protocol for graph payloads (VIZ-2): a compact, chunk-streamable wire encoding for {nodes, edges} tiles addressed by cluster id, carrying edges as node-index pairs (never repeated string ids). This is the wire form of the shared `clusters(graph, level, parent?)` / `expand(graph, cluster_id)` contract VIZ-1's server-side hierarchical clustering and VIZ-3's client both build against. A leaf crate: depends only on `medulla-viz-core` (mirrors the sibling `medulla-viz-columnstore`/`medulla-viz-kernels` DAG position), zero new external crates.io dependencies beyond serde/serde_json already resolved workspace-wide."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_viz_graph_tiles"

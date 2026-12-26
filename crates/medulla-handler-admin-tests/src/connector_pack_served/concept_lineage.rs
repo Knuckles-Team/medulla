@@ -1,9 +1,11 @@
 //! Served acceptance of `Method::ConceptLineage` through the real signed
 //! dispatch: claims, edges, reads and every refusal by registered code.
 
-use super::{context, ok, refused, Served, TENANT};
 use medulla_agent_graph_types::concept_lineage::{
     ConceptEdgeRecord, ConceptLineageOp, ConceptReadResult, ConceptRecord,
+};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    context, ok, refused, Served, TENANT,
 };
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;

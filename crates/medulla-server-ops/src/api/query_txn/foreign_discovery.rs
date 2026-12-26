@@ -121,7 +121,7 @@ async fn live_catalog_hash(
 #[cfg(feature = "federation-sql")]
 fn sql_refusal(name: &str, detail: &str) -> DiscoveryRefusal {
     let setting = detail
-        .strip_prefix(medulla_catalog_source_types::source_refusals::SOURCE_TLS_REQUIRED)
+        .strip_prefix(medulla_attached_source_types::source_refusals::SOURCE_TLS_REQUIRED)
         .and_then(|rest| rest.strip_prefix(": "));
     let (code, detail) = match setting {
         Some(reason) => (

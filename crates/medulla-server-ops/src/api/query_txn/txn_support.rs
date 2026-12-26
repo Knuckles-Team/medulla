@@ -64,7 +64,7 @@ pub fn construct_view_to_methods(
 /// axiom path. Used by the pgwire cross-modal txn seam's `SPARQL UPDATE` verb.
 #[cfg(feature = "sparql")]
 pub fn sparql_update_to_methods(update_str: &str) -> Result<Vec<Method>, String> {
-    let triples = medulla_rdf::update::insert_data_triples(update_str)?;
+    let triples = medulla_rdf_update::update::parse::insert_data_triples(update_str)?;
     triples_to_methods(&triples)
 }
 

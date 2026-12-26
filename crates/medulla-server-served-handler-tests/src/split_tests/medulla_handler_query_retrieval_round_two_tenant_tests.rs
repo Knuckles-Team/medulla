@@ -29,8 +29,10 @@ use medulla_result_types::retrieval_verdict::{
     RETRIEVAL_FEEDBACK_INVALID,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 

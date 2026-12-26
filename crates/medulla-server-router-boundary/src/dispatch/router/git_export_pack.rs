@@ -21,7 +21,7 @@ mod served {
     use super::super::read_tree::RegistryTree;
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_changeset::git::{
         export_pack_with_format, resolve_revs,
     };

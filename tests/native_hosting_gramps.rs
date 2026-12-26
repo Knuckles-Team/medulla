@@ -274,10 +274,10 @@ impl Native {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock")
             .as_secs();
-        request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+        request.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
             AUTH_SECRET,
             &request,
-            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+            &medulla_server_authentication::auth::VerifiedEnvelopeParams {
                 context,
                 timestamp,
                 nonce: &nonce,

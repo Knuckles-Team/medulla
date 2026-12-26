@@ -12,17 +12,17 @@ Today there are fifteen fixed service actors, two of them registered as `System`
 |---|---|---|---|---|
 | Schedule tick (`service:scheduler`) | Originator-caused | The schedule owner, the `_owner` of the `Schedule` node | `work:submit`, `jobs:write`, `node:write` | `crates/medulla-handler-jobs/src/jobs/schedule_tick.rs:678`, grant at `:666`; owner substitution already exists at `crates/medulla-handler-jobs/src/jobs/submit.rs:62-80` |
 | Dashboard purge (schedule tick, `service:scheduler`) | Originator-caused (open) | Proposed: the dashboard's owner, the `_owner_id` of the `DashboardAsset` node. Today the purge commits as `service:scheduler`, and the row rule hides the owner's node from it (`node 'dashboard:<id>' does not exist`). Open: one job per owner, or one per graph under a system principal the row rule grants. Under `MEDULLA-PLACEMENT-R790.3` | `node:write` on the dashboard's graph | `crates/medulla-handler-jobs/src/jobs/schedule_tick.rs::purge_due_dashboards`; `MEDULLA-TYPED-PACKS-R109.2` names only the tick |
-| Paper intake registration | Originator-caused | The owner recorded on the `paper_intake` schedule, the operator who configured `paper_intake.interval` | `node:read`, `node:write` on the commons graph | `crates/medulla-server/src/paper_intake_schedule.rs:68` through `commons_reconcile.rs:80` |
-| Downtime scheduler (leases and submits downtime jobs) | Originator-caused | The principal that submitted each downtime job; the tick only leases | `analytics:submit` | `crates/medulla-server/src/downtime.rs` called from `src/main.rs:2087`; no actor is minted today |
+| Paper intake registration | Originator-caused | The owner recorded on the `paper_intake` schedule, the operator who configured `paper_intake.interval` | `node:read`, `node:write` on the commons graph | `crates/medulla-server-workers/src/paper_intake_schedule.rs:68` through `commons_reconcile.rs:80` |
+| Downtime scheduler (leases and submits downtime jobs) | Originator-caused | The principal that submitted each downtime job; the tick only leases | `analytics:submit` | `crates/medulla-server-workers/src/downtime.rs` called from `src/main.rs:2087`; no actor is minted today |
 | Planner promotion (`engine:planner-evolution`) | Originator-caused | The principal that enabled the planner policy evolution (owner of the `planner` knob set evaluation) | The policy-evolution scopes of `PLANNER_SCOPES` | `crates/medulla-server/src/planner_promotion.rs:269` |
 | Repository enrichment worker (`service:repository-enrichment-v1`) | Originator-caused | The principal that registered the repository source whose snapshot the lease names | `work:submit`, `repository:enrichment:submit` | `crates/medulla-handler-ingest-repository/src/repository_enrichment_worker.rs:237`, grant `repository_enrichment_worker/grant.rs:21` |
 | Repository enrich index follow-on | Originator-caused | The same source registrant | `graph:write`, `ingest:write`, `repository:enrich:commit` | `crates/medulla-handler-ingest-repository/src/repository_index/enrich.rs:882`, grant `:872` |
 | Connector-pack projection (`connector-pack-projection`) | Originator-caused | The principal that imported the pack, named on the import outbox row | `kg:read`, `kg:write` on the `pack__<connector>` graph | `crates/medulla-handler-admin/src/connector_pack_projection.rs:662`, grant `connector_pack_projection/grant.rs:36` |
 | Agent Library projection (`agent-library-projection`) | Originator-caused | The principal that published or retired the entry, named on the outbox row | `ingest:write`, `ingest:read` | `crates/medulla-handler-admin-content/src/agent_library_projection.rs:715`, grant `:552` |
 | Native-component projection (`native-component-projection`) | Originator-caused | The principal that published the component revision, named by persistence id on the outbox event and resolved to its registered agent id | `kg:read`, `kg:write` on the tenant's `component__<digest>` graph | `crates/medulla-handler-admin/src/connector_pack_projection/worker/native.rs`, scopes `NATIVE_COMPONENT_PROJECTION_SCOPES` |
-| Attached poll (`attached-poll`) | Originator-caused | The principal that attached the source; foreign sources are keyed by owner and name (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:13`) | `ingest:write`, `ingest:read` | `crates/medulla-server/src/attached_poll.rs:189`, grant `:264`; sweep `src/main.rs:2005` |
+| Attached poll (`attached-poll`) | Originator-caused | The principal that attached the source; foreign sources are keyed by owner and name (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:13`) | `ingest:write`, `ingest:read` | `crates/medulla-server-workers/src/attached_poll.rs:189`, grant `:264`; sweep `src/main.rs:2005` |
 | Impact watch (`impact-watch`) | Originator-caused | The writer of the `ImpactWatch` node, its `_owner_id`, which is written for a `System` writer too; without sign-in the `tenant` of the node names the tenant it acts in | `mining:write` | `crates/medulla-server-cdc/src/impact_watch.rs:285`, grant `impact_watch/grant.rs:11` |
-| Memory snapshot consumer (`engine:memory-snapshot`) | Originator-caused | The owner of the synced document, named in the `memory_snapshot_synced` intent | `memory:write` | `crates/medulla-server/src/memory_snapshot_consumer.rs:156` |
+| Memory snapshot consumer (`engine:memory-snapshot`) | Originator-caused | The owner of the synced document, named in the `memory_snapshot_synced` intent | `memory:write` | `crates/medulla-server-workers/src/memory_snapshot_consumer.rs:156` |
 | Bundle import recovery | Originator-caused | The principal recorded on the `BundleImport` record | `kg:write` on the import's graphs | `crates/medulla-handler-jobs-workers/src/bundle_import_recovery.rs:55`, grant `:42`; it carries `graph:admin` today |
 | Delivery recovery (`engine:delivery-recovery`) | Originator-caused | The principal that sent the delivery whose assignment lost its lease | `delivery:write` (the scope its recovery path checks, today `kg:admin`) | `crates/medulla-server/src/delivery_recovery.rs:32` |
 | Bundle import recovery | Originator-caused | The principal recorded on the `BundleImport` record | `kg:write` on the import's graphs | `crates/medulla-handler-jobs-workers/src/bundle_import_recovery.rs:55`, grant `:42`; it carries `graph:admin` today |
@@ -66,13 +66,13 @@ These are not background actors. A shared credential (a SigV4 key pair, a bearer
 
 | Surface | Mint site |
 |---|---|
-| S3-compatible REST, key-value cache HTTP, SPARQL HTTP graph store and SPARQL HTTP | `crates/medulla-server-auth/src/auth.rs:88` through `mint_fixed_service_carrier` (callers `crates/medulla-wire-msg/src/s3/mod.rs:993`, `crates/medulla-wire-msg/src/kvcache_http/mod.rs:882`, `crates/medulla-server-blob/src/sparql_http.rs:368`, `crates/medulla-server-blob/src/sparql_http/graph_store.rs:57`) |
+| S3-compatible REST, key-value cache HTTP, SPARQL HTTP graph store and SPARQL HTTP | `crates/medulla-server-authentication/src/auth.rs:88` through `mint_fixed_service_carrier` (callers `crates/medulla-wire-msg/src/s3/mod.rs:993`, `crates/medulla-wire-msg/src/kvcache_http/mod.rs:882`, `crates/medulla-server-blob/src/sparql_http.rs:368`, `crates/medulla-server-blob/src/sparql_http/graph_store.rs:57`) |
 | Replication slot service of the Postgres wire listener | `crates/medulla-wire-core/src/wire/mod.rs:1845`, caller `crates/medulla-wire/src/pgwire/replication.rs:450` |
 
 ## Existing parts the design reuses
 
 - The scheduler already submits a fired window on behalf of the schedule owner (`crates/medulla-handler-jobs/src/jobs/submit.rs:62-80`). The job record already stores the owning tenant and actor (`JobPolicy` in `crates/medulla-jobs/src/model.rs`). The design widens this from the scheduler alone to every job.
-- A verified agent-run delegation already makes a context act as the delegation's principal with the signing host recorded (`VerifiedRequestContext::acting_under_delegation`, `crates/medulla-server-request-context/src/authority_context.rs`). The execution context of a job uses the same shape: the originator's scopes, with the runner recorded as the acting host.
+- A verified agent-run delegation already makes a context act as the delegation's principal with the signing host recorded (`VerifiedRequestContext::acting_under_delegation`, `crates/medulla-server-request-identity/src/authority_context.rs`). The execution context of a job uses the same shape: the originator's scopes, with the runner recorded as the acting host.
 - `RbacAdmin` already refuses to change a share except as owner or `kg:admin`; the job runner re-check uses the same current-grant reads.
 
 
@@ -96,7 +96,7 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 ## Nodes that confer authority (MEDULLA-IDENTITY-R760.4)
 
 - `cat:StewardshipAssignment` (constant `ASSIGNMENT_LABEL`): a steward row rule reads it as access, so a forged one is an escalation.
-- The row keys `_owner_id`, `_shared_scope` and `_grants`: `row_visibility` (`crates/medulla-graph-core/src/rls.rs`) reads them, so writing one is writing access.
+- The row keys `_owner_id`, `_shared_scope` and `_grants`: `row_visibility` (`crates/medulla-graph-row-rules/src/rls.rs`) reads them, so writing one is writing access.
 - Owner-bearing records read as authority by background jobs (a `Schedule`, an `ImpactWatch`, a `BundleImport`): their owner key is the originator of `MEDULLA-IDENTITY-R761.1`, so it is guarded as `_owner_id` is.
 - Roles, grants, delegations and tenant links live in the policy and identity stores, not as graph nodes, so no node class carries them.
 
@@ -113,7 +113,7 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 ## Grounding
 
 - Entry point: `crates/medulla-server-router/src/dispatch/router/identity_access.rs:10` (`dispatch_identity_and_access_methods`) serves `Method::Identity`, `Method::RbacAdmin` and the identity reads.
-- Trust list: `crates/medulla-server-request-context/src/oidc.rs` (`IssuerTrustList`) holds the ordered issuers of `MEDULLA-IDENTITY-R001`. Admission still reads `JwtValidator::from_env_primary` at `crates/medulla-server-request-context/src/oidc.rs`.
+- Trust list: `crates/medulla-server-request-identity/src/oidc.rs` (`IssuerTrustList`) holds the ordered issuers of `MEDULLA-IDENTITY-R001`. Admission still reads `JwtValidator::from_env_primary` at `crates/medulla-server-request-identity/src/oidc.rs`.
 - Anonymous mode: `crates/medulla-server-api/src/anonymous.rs:92` (`request_authority`) binds the fixed anonymous authority of `MEDULLA-IDENTITY-R003.1`.
 - Sandbox admission: `crates/medulla-server-router-boundary/src/dispatch/request_boundary.rs` (`admit_sandbox_agent`) serves `MEDULLA-IDENTITY-R003.9`.
 - Identity store writes: `crates/medulla-isolation/src/isolation/identity_store_admin.rs:107` (`try_apply_identity`) applies every identity operation in one save.
@@ -123,8 +123,8 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 - Unit visibility: `crates/medulla-identity-relations/src/segment.rs` (`visible_units`). Row MEDULLA-IDENTITY-R023.2 owns it.
 - Read audit: `crates/medulla-server-request-context/src/knob_config.rs` declares `identity.read_audit_queue_depth` of `MEDULLA-IDENTITY-R610.5`.
 - Operation audit: `crates/medulla-store/src/redb_store/operation_audit.rs:442` (`operation_audit_list`) serves `MEDULLA-IDENTITY-R023.14`.
-- Delegation: `crates/medulla-server-request-context/src/authority_context.rs` (`acting_under_delegation`) and `crates/medulla-server-router-boundary/src/dispatch/request_boundary/authorization.rs` (`check_agent_run_delegation`). Row MEDULLA-IDENTITY-R742 owns it.
-- Fixed service actors: `crates/medulla-server-request-context/src/authority_context.rs` (`authenticated_fixed_service_actor`) is the mint site `MEDULLA-IDENTITY-R762` removes.
+- Delegation: `crates/medulla-server-request-identity/src/authority_context.rs` (`acting_under_delegation`) and `crates/medulla-server-router-boundary/src/dispatch/request_boundary/authorization.rs` (`check_agent_run_delegation`). Row MEDULLA-IDENTITY-R742 owns it.
+- Fixed service actors: `crates/medulla-server-request-identity/src/authority_context.rs` (`authenticated_fixed_service_actor`) is the mint site `MEDULLA-IDENTITY-R762` removes.
 - Row visibility: `crates/medulla-isolation/src/isolation/access_policy.rs:274` (`can_see_node`).
 - Row write guard: `crates/medulla-server-mutation/src/mutation/row_write_guard.rs:22` (`refuse_row_writes`) of `MEDULLA-IDENTITY-R760.5`.
 - Job authority: `crates/medulla-handler-jobs-workers/src/jobs/executor_claim.rs` calls `job_authority::gate` for `MEDULLA-IDENTITY-R761.1`.
@@ -165,7 +165,7 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 
 ## Assumptions
 
-- A-1: The arbora issuer is one entry of the engine trust list, not a second verifier. Status: resolved-by-fact `crates/medulla-server-request-context/src/oidc.rs:307` (`IssuerTrustList`, the ordered multi-issuer list of MEDULLA-IDENTITY-R001). Decision: `MEDULLA-IDENTITY-R001` wires the one list, and its entry holds the service-only kind.
+- A-1: The arbora issuer is one entry of the engine trust list, not a second verifier. Status: resolved-by-fact `crates/medulla-server-request-identity/src/oidc.rs:307` (`IssuerTrustList`, the ordered multi-issuer list of MEDULLA-IDENTITY-R001). Decision: `MEDULLA-IDENTITY-R001` wires the one list, and its entry holds the service-only kind.
 - A-2: One engine serves one tenant per door, and sharing across engines goes through arbora federation. Status: resolved-by-fact `MEDULLA-IDENTITY-R727.1`. Decision: the retired rows `R727.2` to `R727.4` stay retired.
 - A-3: A refusal clause names the code the caller receives on the wire. Status: decided D-4. Decision: an internal error type that maps to a wire code is not a refusal code of the row.
 - A-4: A commons share keeps no copy. Status: decided D-1. Decision: `MEDULLA-IDENTITY-R023.13.7` holds, and the copy text of `R023.13.2` is historical.
@@ -189,18 +189,18 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 - cross-repo-index: C-10
 - constitution: C-11
 - ecosystem-boundaries: none found. The engine keeps facts, policy tables and scope registration. Arbora reads them through served methods
-- C-1: `MEDULLA-IDENTITY-R001` and `crates/medulla-server-request-context/src/oidc.rs` say one trust list, but `crates/medulla-server/src/issuer_trust.rs:51` holds a second `IssuerTrustList`, and neither is wired to admission. Resolution: decided D-3; the wiring keeps one list
+- C-1: `MEDULLA-IDENTITY-R001` and `crates/medulla-server-request-identity/src/oidc.rs` say one trust list, but `crates/medulla-server/src/issuer_trust.rs:51` holds a second `IssuerTrustList`, and neither is wired to admission. Resolution: decided D-3; the wiring keeps one list
 - C-2: Rows `R720.1`, `R721.1`, `R721.3` and `R722.2` name `TRANSITION_REFUSED`, but callers receive `GOVERNED_CONFLICT`, `IDENTITY_PRECONDITION_FAILED` and `ELEVATION_CONFLICT`. Resolution: decided D-4; the clauses name the wire codes
 - C-3: Refusal text disagrees with the code in `R700.4` (`IDENTITY_STORE_MANAGED`), `R702` (`IDENTITY_FULL`, `IDENTITY_NOT_FOUND`), `R023.3` (`QUERY_UNSCOPABLE`, `AUDIT_UNAVAILABLE`), `R760.1` (`ACCESS_DENIED`) and `R760.2` (`INVALID_ARGUMENT`). Resolution: decided D-4; the clauses name the wire codes
 - C-4: `MEDULLA-IDENTITY-R706` names `ACCESS_DENIED`, but a filtered read hides the node (`crates/medulla-isolation/src/isolation/access_policy.rs:348`, `filter_view`). Resolution: decided D-5; the row refuses nothing
 - C-5: `MEDULLA-IDENTITY-R023.13.2` describes a commons copy, and `MEDULLA-IDENTITY-R023.13.7` and the code keep none. Resolution: decided D-1; the share keeps no copy
 - C-6: `MEDULLA-IDENTITY-R610.5` says one audit line per read, but `crates/medulla-handler-query-sql/src/query/segment_filter.rs` queues a reservation and an outcome. Resolution: resolved `MEDULLA-IDENTITY-R023.5` states the two-phase audit, and the R610.5 clauses follow the code
 - C-7: `MEDULLA-IDENTITY-R760.4` says the durable applier judges again and only `kg:admin` may write. The code judges once in `commit_prepare` and admits a system or admin caller. Resolution: decided D-6; the clauses state the specified behaviour
-- C-8: `MEDULLA-IDENTITY-R003.6` says the serving handler calls `IssuerMaterial::rotate`, which exists only in a test module (`crates/medulla-server-auth/src/auth.rs:1901`). Resolution: decided D-6; the clauses state the specified behaviour
+- C-8: `MEDULLA-IDENTITY-R003.6` says the serving handler calls `IssuerMaterial::rotate`, which exists only in a test module (`crates/medulla-server-authentication/src/auth.rs:1901`). Resolution: decided D-6; the clauses state the specified behaviour
 - C-9: `MEDULLA-IDENTITY-R006` says tenant provisioning grants commons Read, but the identity-store path at `crates/medulla-identity-store/src/store/tenant.rs` grants none. Resolution: decided D-6; the clauses state the specified behaviour
 - C-10: Three references resolved to no row: `IDENTITY-R004.10.1`, `CONTRACT-R062.5` and `MEDULLA-PLACEMENT-R023`. Resolution: resolved `MEDULLA-IDENTITY-R003.9` now names `ARBORA-IDENTITY-R004.10.1`, `MEDULLA-IDENTITY-R725` names `MEDULLA-CONTRACT-R062.5`, and `MEDULLA-IDENTITY-R610` drops the placement consumer, since no placement crate uses `ShareScope`
 - C-12: `MEDULLA-IDENTITY-R760.5` exempts System and a consensus apply. `refuse_row_writes` also exempts an admin-capability holder (`crates/medulla-server-mutation/src/mutation/row_write_guard.rs:26`). Resolution: decided D-11; the code is the contract
-- C-13: `MEDULLA-IDENTITY-R723` named every served node write. `admit_node_write` gates `AddNode` and `CreateNodeIfAbsent` only (`crates/medulla-server-request-context/src/client_session.rs`). Resolution: resolved `MEDULLA-IDENTITY-R723` names the two methods, and D-8 records the gap
+- C-13: `MEDULLA-IDENTITY-R723` named every served node write. `admit_node_write` gates `AddNode` and `CreateNodeIfAbsent` only (`crates/medulla-server-request-identity/src/client_session.rs`). Resolution: resolved `MEDULLA-IDENTITY-R723` names the two methods, and D-8 records the gap
 - C-14: `MEDULLA-IDENTITY-R704.2` to `R704.6` named the deny reasons as refusals. The served method answers them in an ok reply (`crates/medulla-capabilities/src/domains/security.rs:25`). Resolution: decided D-4; the clauses name the wire codes only
 - C-11: Constitution article R-III asks every row for two budgets and a benchmark. Most rows of this spec state none. Resolution: decided D-7; the hot-path rows carry the budgets
 - C-15: `MEDULLA-IDENTITY-R764.1` proves that no operation of one tenant observes another tenant's state, but the tenant tree shares a parent tenant's graph with its child tenants, so a child tenant does observe shared parent state. Resolution: decided D-12; the theorem speaks of unauthorised observation, and a tenant-tree shared link is an authorised exception decided at the chokepoint (`MEDULLA-IDENTITY-R765.3`, `MEDULLA-IDENTITY-R765.4`).
@@ -209,7 +209,7 @@ A write right per row does not exist: `_shared_scope` and `_grants` open reading
 
 - D-1: A commons share is the node's own `_shared_scope = commons`. The copy in the commons graph had no reader. The visibility rule already reads the source node's keys. The copy made two writes that can diverge. Removing it removes the divergence and the sweep.
 - D-2: The steward rule belongs in the row filter, not in a service identity. The filter already decides what a caller sees, and the stewardship store already names who stewards which dataset. A general write-time row rule is `MEDULLA-IDENTITY-R760.5`.
-- D-3: The one trust list is `IssuerTrustList` in `crates/medulla-server-request-context/src/oidc.rs`. The wiring of `MEDULLA-IDENTITY-R001` deletes the copy in `crates/medulla-server` in the same change.
+- D-3: The one trust list is `IssuerTrustList` in `crates/medulla-server-request-identity/src/oidc.rs`. The wiring of `MEDULLA-IDENTITY-R001` deletes the copy in `crates/medulla-server` in the same change.
 - D-4: A `Refuses:` clause lists the wire codes the cited code returns. The row prose keeps its historical names, and the clause is the contract.
 - D-5: A hidden row is absent, not refused, so a read reveals no existence. `MEDULLA-IDENTITY-R706` refuses nothing.
 - D-6: Where the cited code is partly built, the clauses state the specified behaviour of the row. The unbuilt half stays in the row, and its status is computed from the tests.

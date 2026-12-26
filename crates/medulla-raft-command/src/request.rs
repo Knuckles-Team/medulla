@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_direct_state::direct_state::GroupId;
-use medulla_server_request_context::RaftMutationContext;
+use medulla_server_request_identity::raft_authority::RaftMutationContext;
 
 use crate::command::{NativeMutationCommand, ReplicatedMutation};
 

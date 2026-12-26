@@ -392,7 +392,7 @@ pub enum Cmd {
     MintWorkItemClaimCapability {
         graph: String,
         request: medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityMintRequest,
-        authority: medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority,
+        authority: medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority,
         done: oneshot::Sender<
             Result<
                 medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult,
@@ -404,7 +404,7 @@ pub enum Cmd {
         graph: String,
         request:
             medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest,
-        authority: medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority,
+        authority: medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority,
         done: oneshot::Sender<
             Result<
                 medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult,
@@ -575,14 +575,14 @@ pub enum Cmd {
         txn_id: String,
         commit: bool,
         retain_for_parent: bool,
-        certificate: Option<super::xshard_certificate::DecisionCertificate>,
+        certificate: Option<medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate>,
         done: oneshot::Sender<Result<bool, String>>,
     },
     /// Durably mark the start of a parent-recoverable protocol before phase 1, with the
     /// certificate request (`decided_ms = 0`) in the same control write.
     XshardRecoverablePendingPut {
         txn_id: String,
-        certificate: Option<super::xshard_certificate::DecisionCertificate>,
+        certificate: Option<medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Read one transaction's verified decision certificate for `tenant`.
@@ -590,7 +590,7 @@ pub enum Cmd {
         txn_id: String,
         tenant: String,
         reply: std::sync::mpsc::SyncSender<
-            Result<Option<super::xshard_certificate::DecisionCertificate>, String>,
+            Result<Option<medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate>, String>,
         >,
     },
     /// Clear ONE participant's prepare record after the txn is resolved.

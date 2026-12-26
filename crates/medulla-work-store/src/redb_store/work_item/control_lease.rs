@@ -234,7 +234,9 @@ pub fn read_control_lease(
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<ControlLeaseView>, String> {
     validate_control_lease_get(tenant, lease_id)?;
-    let (_, row) = super::read::snapshot_row(shard, graph, lease_id, crypto)?;
+    let (_, row) = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard, graph, lease_id, crypto,
+    )?;
     row.filter(|row| is_tenant_control_lease(row, tenant))
         .map(|row| ControlLeaseView::from_row(lease_id, &row))
         .transpose()
@@ -249,8 +251,13 @@ pub fn list_control_leases(
 ) -> Result<ControlLeasePage, String> {
     request.validate()?;
     let resume_after = request.resume_after()?;
-    let page =
-        super::read::scan_keyset_page(shard, graph, request, resume_after.as_deref(), crypto)?;
+    let page = medulla_work_item_records::redb_store::work_item::read::scan_keyset_page(
+        shard,
+        graph,
+        request,
+        resume_after.as_deref(),
+        crypto,
+    )?;
     Ok(ControlLeasePage {
         leases: page.items,
         next_cursor: page.next_cursor,

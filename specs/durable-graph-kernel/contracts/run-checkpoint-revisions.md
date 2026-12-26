@@ -13,7 +13,7 @@ Consumer: arbora ARBORA-A2A-R028
 
 ## Authoritative types
 
-`GetRunCheckpointRequest`, `ListRunCheckpointsRequest`, `RunCheckpointRevisionInfo` and `RunCheckpointList` in `crates/medulla-work-types/src/run_checkpoint.rs`. The read code is `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs`.
+`GetRunCheckpointRequest`, `ListRunCheckpointsRequest`, `RunCheckpointRevisionInfo` and `RunCheckpointList` in `crates/medulla-work-types/src/run_checkpoint.rs`. The read code is `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs`.
 
 ## Test vectors
 

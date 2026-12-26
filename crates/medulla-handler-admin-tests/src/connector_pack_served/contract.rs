@@ -9,7 +9,9 @@ use medulla_catalog_types::connector_pack::{
 use medulla_method_contract::contract::ResourceId;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
-use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, import, ok, tool, Content, Served, ADMIN, TENANT,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const PREFIXES: &str = "@prefix cp: <https://knuckles-team.github.io/ontology/connector-pack#> .\n\

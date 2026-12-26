@@ -201,20 +201,20 @@ impl GraphCore {
     ) -> (HashMap<String, Vec<String>>, Vec<String>) {
         let mut by_value: HashMap<String, Vec<String>> = HashMap::new();
         let mut present: Vec<String> = Vec::new();
-        let Some(segs) = crate::jsonpath::parse_path(path) else {
+        let Some(segs) = medulla_graph_row_rules::jsonpath::parse_path(path) else {
             return (by_value, present);
         };
         for entry in self.node_properties.iter() {
             let Ok(val) = decode_property_value(entry.value().as_slice()) else {
                 continue;
             };
-            let matches = crate::jsonpath::eval(&val, &segs);
+            let matches = medulla_graph_row_rules::jsonpath::eval(&val, &segs);
             if matches.is_empty() {
                 continue;
             }
             present.push(entry.key().clone());
             for m in matches {
-                if let Some(vk) = crate::jsonpath::canonical_scalar(m) {
+                if let Some(vk) = medulla_graph_row_rules::jsonpath::canonical_scalar(m) {
                     by_value.entry(vk).or_default().push(entry.key().clone());
                 }
             }

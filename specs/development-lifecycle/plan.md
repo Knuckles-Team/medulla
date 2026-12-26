@@ -1,7 +1,7 @@
 # MEDULLA-SDLC — Implementation plan
 
 Governing spec: [spec.md](spec.md).
-Code: ../../crates/medulla-compute/src/parser/tree_sitter.rs ../../crates/medulla-server-router/src/dispatch/router/source_ingest.rs
+Code: ../../crates/medulla-compute/src/parser/tree_sitter.rs ../../crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs
 
 ## Summary
 
@@ -46,7 +46,7 @@ crates/medulla-decision-outcome-types/src/decision/defect_triage.rs  existing  t
 crates/medulla-decision-stats/src/decision/defect_triage.rs        new       triage kernel (R004.8)
 crates/medulla-competency/src/spec_artifact_questions.rs           new       spec artifact competency questions (R014.6, R018.2)
 crates/medulla-sdlc/src/lifecycle/                                 new       scenario, proposals, research and delivery logic (R013, R017, R019)
-crates/medulla-server-router/src/dispatch/router/sdlc.rs           new       served lifecycle method arms (R002.3, R019.14)
+crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs           new       served lifecycle method arms (R002.3, R019.14)
 crates/medulla-protocol-types/src/protocol/method/method_10.rs     existing  new Method variants (R002.3, R019.14)
 scripts/ci_full_suite.py                                           new       complete-suite landing gate (R010)
 specs/development-lifecycle/contracts/                             existing  seam contracts
@@ -226,7 +226,7 @@ The layers file names every crate. The gate reads the `[dependencies]` and `[bui
 
 #### Explicit server state (R023)
 
-`ServerContext` (`crates/medulla-server-request-context/src/server_context.rs`) owns the state that a process-wide static holds today. `src/main.rs` builds it once, `ServerContext::build(persist_dir, env)`, with the environment passed in as a lookup function, so the library reads no environment variable. `ServerState` holds it as `context: Arc<ServerContext>`, and every listener, handler and worker reaches it through the state it already holds. A test builds its own context with `ServerContext::fixture()`.
+`ServerContext` (`crates/medulla-server-request-identity/src/server_context.rs`) owns the state that a process-wide static holds today. `src/main.rs` builds it once, `ServerContext::build(persist_dir, env)`, with the environment passed in as a lookup function, so the library reads no environment variable. `ServerState` holds it as `context: Arc<ServerContext>`, and every listener, handler and worker reaches it through the state it already holds. A test builds its own context with `ServerContext::fixture()`.
 
 The first two fields set the pattern. The request-context policy is a `Result<RequestContextPolicy, String>`, resolved when the context is built; a missing variable stays a refusal at startup validation and on each request, as today. The replay ledger is a per-context lazy cell: the durable ledger opens on its first use under the context's state directory, so a server without authentication creates no ledger file, as today. `seal_replay_ledger` hands the window off at graceful shutdown. Each consumer takes the context as a parameter: `verify_request_with_security_dir(secret, req, dir)` becomes `verify_request_in(context, secret, req)`, and the `VerifiedRequestContext` constructors for service, broker, local-query, SQL-wire, Iceberg and replicated actors take `&ServerContext`. Two contexts in one process share no replay window, which the bound test proves. The fixture and test variants keep their current behaviour inside `build` (fixed policy triple, in-memory window). The test-harness state constructor (`ServerState::new_for_test`) shares one context built from the environment, `ServerContext::shared_for_tests`, because the integration tests provision their policy and ledger directory through the environment and build many states over one ledger. Once each test builds its own context, that shared context and the `request-policy-fixture` feature are deleted.
 
@@ -352,7 +352,7 @@ The delivery budget gates are the bench groups `lifecycle/delivery`, `lifecycle/
 2. The re-index hook calls `derive_lifecycle_edges` in `crates/medulla-core-lifecycle/src/lifecycle/derive.rs`.
 3. For an ingested git repository, the `Method::IndexRepository` arm (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:403`) calls `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`), which calls the same function.
 4. `RecordGateVerdict` of MEDULLA-SCM-R008 calls the defect intake on a failed verdict.
-5. arbora serves the methods above through `ARBORA-OPS-R853`. Each served lifecycle method enters at `dispatch_sdlc_methods` (`crates/medulla-server-router/src/dispatch/router/sdlc.rs`, chained at `crates/medulla-server-router/src/dispatch/router.rs:142`) and runs in `crates/medulla-source-types/src/lifecycle.rs`. `TriageDefect` enters beside `Method::Decide` (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) and runs in `crates/medulla-handler-decide/src/decide/triage.rs`.
+5. arbora serves the methods above through `ARBORA-OPS-R853`. Each served lifecycle method enters at `dispatch_sdlc_methods` (`crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs`, chained at `crates/medulla-server-router/src/dispatch/router.rs:142`) and runs in `crates/medulla-source-types/src/lifecycle.rs`. `TriageDefect` enters beside `Method::Decide` (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) and runs in `crates/medulla-handler-decide/src/decide/triage.rs`.
 6. The repository-manager ingest job calls `SourceIngest` (`native_routes.rs:399`). The scoped index commit in `crates/medulla-handler-ingest-repository/src/repository_index.rs` calls `reingest_changed_artifacts` in `crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`, which parses and links the spec artifacts (R014.8).
 7. arbora serves the artifact reads, the run dispatch, the mode and the proposal operations through `ARBORA-OPS-R896`.
 8. `run.dispatch` calls `Decide` with `TaskPlan`. The engine hands each task to a run through the MERISTEM-SCM task-run row. The result returns through `SubmitChangeset` and the gates.

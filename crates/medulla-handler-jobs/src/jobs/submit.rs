@@ -36,7 +36,7 @@ fn build_submit_policy(
 ) -> JobPolicy {
     let (tenant, actor) = job_owner(authority, spec);
     let job_authority = captured_authority(authority, &tenant, spec);
-    let purpose = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let purpose = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "job-purpose",
         "native",
         &spec.purpose,
@@ -867,7 +867,7 @@ mod tests {
     #[test]
     fn a_served_submit_records_the_verified_agent_as_the_originator() {
         let context =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "agent:submitter",
                 "tenant-shared",
                 &["work:submit"],

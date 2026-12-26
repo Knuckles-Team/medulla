@@ -2,8 +2,7 @@
 name = "medulla-ann-codes-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: White-box tests of the durable semantic ANN code tier: the write-door census, the stage pipeline, refusals, S6 finalization and the promotion gate."
+description = "White-box tests of the durable semantic ANN code tier: the write-door census, the stage pipeline, refusals, S6 finalization and the promotion gate."
 license = "MIT"
 publish = false
 

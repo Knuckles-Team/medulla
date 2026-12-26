@@ -2,9 +2,9 @@
 name = "medulla-geo"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust spatial / geospatial modality for the medulla-engine engine (CONCEPT:MEDULLA-083) — geometry (point/line/polygon), WKT parse/serialize, planar spatial predicates, and an in-house packed Hilbert R-tree bbox index. NO GEOS/PROJ/C deps (the Pi contract)."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_geo"

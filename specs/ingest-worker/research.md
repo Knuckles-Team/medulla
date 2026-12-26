@@ -130,19 +130,19 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
 <!-- frag:MEDULLA-INGEST-WORKER-R605.7 -->
-- Drain model and ack path: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`), `crates/medulla-handler-ingest-repository/src/ingest_drain.rs:137` (`on_ingest_drain_ack`).
+- Drain model and ack path: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`), `crates/medulla-handler-ingest-intake/src/ingest_drain.rs:137` (`on_ingest_drain_ack`).
 - Wire: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`).
 - Knob neighbour: `crates/medulla-server-request-context/src/knob_config.rs:591`.
 - Table: MEDULLA-INGEST-WORKER-R605.7 `State machine: source-drain` in `specs/ingest-worker/data-model.md:84`.
 <!-- /frag:MEDULLA-INGEST-WORKER-R605.7 -->
 <!-- frag:MEDULLA-INGEST-WORKER-R605.8 -->
-- Ack and status path: `crates/medulla-handler-ingest-repository/src/ingest_drain.rs:137` (`on_ingest_drain_ack`), `crates/medulla-ingestion-types/src/ingest_drain.rs:226` (`DrainAck`) and `:270` (`DrainStatus`).
+- Ack and status path: `crates/medulla-handler-ingest-intake/src/ingest_drain.rs:137` (`on_ingest_drain_ack`), `crates/medulla-ingestion-types/src/ingest_drain.rs:226` (`DrainAck`) and `:270` (`DrainStatus`).
 - Extraction enqueue: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:516` (`enqueue_extraction`).
 - Dependencies: MEDULLA-INGEST-WORKER-R605.7, MEDULLA-INGEST-WORKER-R001.9.
 <!-- /frag:MEDULLA-INGEST-WORKER-R605.8 -->
 <!-- frag:MEDULLA-INGEST-WORKER-R605.9 -->
 - Method neighbour: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1066` (`SourceDrainStatus`).
-- Plan reuse: `crates/medulla-handler-ingest-repository/src/ingest_drain.rs:181` (`drain_ack_plan`).
+- Plan reuse: `crates/medulla-handler-ingest-intake/src/ingest_drain.rs:181` (`drain_ack_plan`).
 - Client: `medulla/client.py:5318` (`start_source_drain`).
 - Dependencies: MEDULLA-INGEST-WORKER-R605.7, MEDULLA-INGEST-WORKER-R605.4.
 <!-- /frag:MEDULLA-INGEST-WORKER-R605.9 -->
@@ -195,7 +195,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - same-repo: C-1 MEDULLA-UNIFIED-DATA-PLANE-R030.4 names `handle_approve` the only `owl:sameAs` writer, and R030.7 adds policy links. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R030.7, which extracts the one writer `write_same_as` that both call.
 - same-repo: C-2 MEDULLA-UNIFIED-DATA-PLANE-R030.2 and R030.3 cited a handler file that does not exist. Resolution: resolved: the rows now cite the `resolve_entity` decision family file.
 - same-repo: C-3 R904.2 and R904.3 derive a container id from tenant, connector and container id. The container path hashes each item's own `source` field (`crates/medulla-core-lifecycle/src/source_hierarchy.rs`). The record edge hashes the batch connector (`crates/medulla-handler-ingest/src/source_ingestion.rs:3424`). No check ties the item `source` to the batch connector (`crates/medulla-handler-ingest/src/source_ingestion.rs:1182`). Resolution: decided D-3.
-- same-repo: C-4 R001.3 says the claim orders by the partition key, but enqueue stores the key only in its receipt (`crates/medulla-handler-ingest-repository/src/ingest_queue.rs:154`). Resolution: decided D-4.
+- same-repo: C-4 R001.3 says the claim orders by the partition key, but enqueue stores the key only in its receipt (`crates/medulla-handler-ingest-intake/src/ingest_queue.rs:154`). Resolution: decided D-4.
 - same-repo: C-5 R605.3 routes before graph resolution, and `ingest_reroute` returns no route for an unusable record (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:721`). Resolution: decided D-5.
 - same-repo: C-6 R903.5 states the fixed 20 percent guard. The lifted-guard check repeats the literal `20` instead of `MASS_DELETE_PERCENT` (`crates/medulla-handler-ingest/src/source_ingestion.rs:984`, `crates/medulla-ingestion-types/src/ingest_rules.rs:32`). Resolution: decided D-6.
 - same-repo: C-7 R911.1 and R911.2 route stage writes through `apply`, and constructors set the initial stage directly (`crates/medulla-compute/src/parser/enrichment_admission.rs:680`). Resolution: decided D-7.

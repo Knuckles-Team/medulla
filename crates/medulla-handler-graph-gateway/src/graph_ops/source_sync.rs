@@ -344,7 +344,7 @@ fn architecture_adapter(
     let Some(label) = class_iri.strip_prefix(CORE_CLASS_BASE) else {
         return Ok(None);
     };
-    if medulla_rdf::archimate_types::archimate_type_map()
+    if medulla_rdf_update::archimate_types::archimate_type_map()
         .element_type_of(label)
         .is_none()
     {
@@ -390,7 +390,7 @@ fn open_metadata_adapter(
     class_iri: &str,
     _scope: Option<&str>,
 ) -> Result<Option<Box<dyn medulla_virtual_graph::source_sync::SyncAdapter>>, String> {
-    let view = medulla_rdf::open_metadata_types::open_metadata_type_view();
+    let view = medulla_rdf_update::open_metadata_types::open_metadata_type_view();
     if view.type_for(class_iri).is_none() {
         return Ok(None);
     }

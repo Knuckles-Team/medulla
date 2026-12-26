@@ -24,14 +24,8 @@ mod connector_competency_vocab;
 mod connector_parent_classes;
 #[path = "domain_modules_classes.rs"]
 mod domain_modules_classes;
-#[path = "graph_media_types.rs"]
-mod graph_media_types;
 #[path = "icv_eg146.rs"]
 mod icv_eg146;
-#[path = "icv_enforce_eg300.rs"]
-mod icv_enforce_eg300;
-#[path = "icv_graph_management.rs"]
-mod icv_graph_management;
 #[path = "infrastructure_host_limits.rs"]
 mod infrastructure_host_limits;
 #[path = "link_keys_census.rs"]
@@ -46,8 +40,6 @@ mod media_vocab_cross_source;
 mod media_vocab_shapes;
 #[path = "metadata_catalog_classes.rs"]
 mod metadata_catalog_classes;
-#[path = "object_model_extract.rs"]
-mod object_model_extract;
 #[path = "open_metadata.rs"]
 mod open_metadata;
 #[path = "orchestration_competency.rs"]
@@ -72,10 +64,6 @@ mod source_authority_fixture;
 mod source_sync;
 #[path = "sparql_builtin_conformance.rs"]
 mod sparql_builtin_conformance;
-#[path = "sparql_update.rs"]
-mod sparql_update;
-#[path = "sparql_update_visible_to_reasoning.rs"]
-mod sparql_update_visible_to_reasoning;
 #[path = "state_machine_vocabulary.rs"]
 mod state_machine_vocabulary;
 #[path = "supply_chain_declarations.rs"]

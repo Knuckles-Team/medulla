@@ -17,7 +17,7 @@ pub struct SetPathGrantFields {
 #[cfg(feature = "redb")]
 mod served {
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_ingest_job_types::source_path_grant::{PathGrant, PathGrantRefusal};
     use medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry;
 

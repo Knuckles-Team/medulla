@@ -15,7 +15,7 @@ pub const REGISTRY: &[&[KnobSpec]] = &[
     medulla_decision_statistical_types::decision::knob_families::criterion_review::KNOBS,
     medulla_decision_program_types::decision::knob_families::decision_reads::KNOBS,
     medulla_decision_program_types::decision::knob_families::episodes::KNOBS,
-    medulla_decision_program_types::decision::knob_families::fanout::KNOBS,
+    medulla_decision_task_plan_types::decision::knob_families::fanout::KNOBS,
     medulla_decision_program_types::decision::knob_families::indexless::KNOBS,
     medulla_decision_policy_types::decision::knob_families::context_search::KNOBS,
     medulla_decision_program_types::decision::knob_families::grounded::KNOBS,

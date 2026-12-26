@@ -489,7 +489,7 @@ fn eg084_path_index_containment_selectivity() {
         .filter(|id| {
             let blob = core.get_node_properties(id).unwrap();
             let v: serde_json::Value = rmp_serde::from_slice(&blob).unwrap();
-            medulla_graph_core::jsonpath::path_contains(
+            medulla_graph_row_rules::jsonpath::path_contains(
                 &v,
                 "$",
                 &serde_json::json!({"meta": {"lang": "rust"}}),

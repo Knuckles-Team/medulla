@@ -12,9 +12,9 @@ name = "medulla-rdf"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native RDF/SPARQL surface for the medulla-engine engine: RDF<->property-graph mapping (oxrdf/oxttl) + SPARQL 1.1 compiled to GraphView scans (spargebra)"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_rdf"
@@ -24,7 +24,7 @@ default = []
 # The RLS owner keys live in medulla-graph-core behind that crate's `security` feature — the
 # same gate the write-time identity stamp (MEDULLA-IDENTITY-R727.1) rides. This feature lets
 # the SPARQL literal projection skip those stamps in exactly the builds that write them.
-security = ["medulla-graph-core/security"]
+security = ["medulla-graph-core/security", "medulla-graph-row-rules/security"]
 # W1 — RDF term model + Turtle/N-Triples parse+serialize (oxrdf + oxttl). Pure Rust.
 rdf = ["dep:oxrdf", "dep:oxttl", "dep:sha2", "medulla-types/rdf", "oxrdf/rdfc-10", "oxrdf/rdf-12", "oxttl/rdf-12"]
 # W2 — SPARQL 1.1 algebra (spargebra). Parser + algebra ONLY; we provide the
@@ -82,7 +82,6 @@ contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "m
 [dependencies]
 medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-core = { path = "../medulla-core" }
-medulla-core-exchange = { path = "../medulla-core-exchange" }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 # GeoSPARQL functions and spatial index (feature `geosparql`, CONCEPT:MEDULLA-261), over the pure-Rust
 # medulla-geo leaf crate — REUSED, adds NO external dep. Optional so a non-geosparql
@@ -124,6 +123,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }

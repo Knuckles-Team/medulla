@@ -7,7 +7,7 @@ authorization.
 
 ## First stage: shared engine code
 
-`medulla_rdf::pack` (feature `rdf`) now owns the former connector-pack server helpers:
+`medulla_rdf_update::pack` (feature `rdf`) now owns the former connector-pack server helpers:
 
 | API | Preserved behavior |
 | --- | --- |

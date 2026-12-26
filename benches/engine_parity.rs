@@ -682,8 +682,8 @@ fn pgwire_prepared_read(rt: &tokio::runtime::Runtime) -> Record {
 /// 200 ms. The grantee holds `SqlPrivilege::Select` on one of two tables of another principal.
 fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::CarrierAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     const QUERIES: &str = include_str!("../tests/fixtures/pg_introspection/queries.sql");
     const PASSWORD: &str = "bench-introspection-pass"; // sanitizer:ignore

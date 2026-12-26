@@ -9,10 +9,10 @@ use medulla_agent_types::agent_component::{
     ComponentDependency, DraftPublication, DraftSubject,
 };
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_decision_program_types::decision::statistical::body::encode_body;
 use medulla_decision_statistical_types::decision::resolve_conflict::{
     conflict_feature_schema_component_id, CONFLICT_SCHEMA_MISSING,
 };
+use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
 use medulla_handler_decide_policy::decide::family::resolve_conflict::conflict_feature_schema_body;
 use medulla_method_contract::contract::Nonce;
 use medulla_persistence_records::agent_library::{

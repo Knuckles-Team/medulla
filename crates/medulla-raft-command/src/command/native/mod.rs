@@ -5,8 +5,8 @@ use medulla_server_api::api::reentry::TransactionParticipantPhase;
 
 #[cfg(feature = "modality-serving")]
 use crate::modality::SanitizedModalityRaftCommand;
-use medulla_server_request_context::deserialize_required_option;
-use medulla_server_request_context::opaque_scope_is_valid;
+use medulla_server_request_identity::raft_authority::deserialize_required_option;
+use medulla_server_request_identity::raft_authority::opaque_scope_is_valid;
 
 mod catalog;
 mod sealed;

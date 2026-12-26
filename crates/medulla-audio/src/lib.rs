@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-audio — native governed audio serving
 //!
 //! The current pure-Rust runtime strictly decodes bounded 8/16-bit PCM/WAV into a

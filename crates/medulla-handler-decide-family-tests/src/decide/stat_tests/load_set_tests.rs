@@ -673,9 +673,9 @@ const RUN: &str = "agent:run-7";
 /// The person asks by themselves, a run asks on their behalf.
 fn asker(
     agent_id: &str,
-) -> medulla_server_request_context::authority_context::VerifiedRequestContext {
+) -> medulla_server_request_identity::authority_context::VerifiedRequestContext {
     let run = agent_id == RUN;
-    medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims(
+    medulla_server_request_identity::authority_context::VerifiedRequestContext::from_verified_claims(
         medulla_identity_core_types::acl::RequestContextClaims {
             principal: "decider".to_string(),
             tenant: TENANT.to_string(),

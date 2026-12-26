@@ -1,6 +1,7 @@
+//! Layer: tests.
 //! medulla-server-served-tests: End-to-end served tests: the full dispatch chain, handler and wire protocol round trips through the assembled server.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a
+//! Every module is a
 //! test module: the crate is empty outside the test build.
 
 #![recursion_limit = "256"]

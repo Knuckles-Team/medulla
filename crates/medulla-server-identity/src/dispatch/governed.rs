@@ -23,7 +23,7 @@ use medulla_protocol_contracts::support_04::Response;
 #[cfg(feature = "security")]
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The actor of a verified request: its identities (hashed), whether it is
 /// delegated, and its EXACT `governance:*` scopes.

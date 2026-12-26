@@ -10,9 +10,8 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
-use medulla_server_api::{
-    batch_compile::compile::authoritative_graph_version, batch_compile::compile::compile_methods,
-    batch_compile::compile::CompileBatch,
+use medulla_server_batch_compile::batch_compile::compile::{
+    authoritative_graph_version, compile_methods, CompileBatch,
 };
 use medulla_server_request_context::routed_write_coalescer::lock_graph;
 
@@ -24,7 +23,7 @@ fn derive_work_item_identity(
     method: &Method,
 ) -> Result<
     (
-        medulla_server_api::batch_compile::digest::WorkItemBatchIdentity,
+        medulla_server_batch_compile::batch_compile::digest::WorkItemBatchIdentity,
         String,
     ),
     String,
@@ -59,7 +58,7 @@ fn derive_work_item_identity(
     } else {
         request_id
     };
-    let identity = medulla_server_api::batch_compile::digest::work_item_batch_identity(
+    let identity = medulla_server_batch_compile::batch_compile::digest::work_item_batch_identity(
         graph,
         tenant,
         identity_request_id,
@@ -191,7 +190,7 @@ struct WorkItemCommitPlan<'a> {
     placement_fencing_token: Option<u64>,
     method: Method,
     tenant: String,
-    identity: medulla_server_api::batch_compile::digest::WorkItemBatchIdentity,
+    identity: medulla_server_batch_compile::batch_compile::digest::WorkItemBatchIdentity,
     batch_idempotency_key: String,
 }
 
@@ -246,7 +245,7 @@ async fn commit_work_item_inner(
     let tenant = work_item_tenant(&method)?;
     // MEDULLA-IDENTITY-R763.2: only a replica applies what the log holds as it is.
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
-        medulla_server_request_context::work_item_submitter::require_actor(&method)?;
+        medulla_server_request_identity::work_item_submitter::require_actor(&method)?;
     }
     if stable_idempotency_key.is_some_and(|key| key.trim().is_empty()) {
         return Err(

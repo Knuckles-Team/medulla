@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-shex — a pure-Rust **ShEx (Shape Expressions) Core** validation engine
 //! (CONCEPT:MEDULLA-KG.compute.concept-2).
 //!

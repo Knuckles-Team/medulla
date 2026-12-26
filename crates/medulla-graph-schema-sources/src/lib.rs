@@ -1,8 +1,8 @@
+//! Layer: graph-core.
 //! medulla-graph-schema-sources: the durable, keyed schema authority for one graph,
 //! split from medulla-graph-core.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
+//! Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
 //!
 //! Core sources are compiled into the engine and replaced only as one catalog
 //! during an engine upgrade. Dynamic sources are graph-local operator, pack, or
@@ -53,7 +53,7 @@ pub struct LegacyIntegrityPolicy {
 /// the generated decision-contract ontology and shapes (57, MEDULLA-DECISION-ENGINE-R054.1).
 /// It is deliberately independent of the dynamic
 /// 32-source tenant quota, and equal to the wire bound
-/// `medulla_catalog_types::graph_schema::MAX_CORE_GRAPH_SCHEMA_SOURCES`.
+/// `medulla_catalog_schema_types::graph_schema::MAX_CORE_GRAPH_SCHEMA_SOURCES`.
 pub const MAX_CORE_SCHEMA_SOURCES: usize = 96;
 /// Byte budget across every dynamic source's documents in one graph.
 pub const MAX_TOTAL_DYNAMIC_SCHEMA_BYTES: usize = 8 << 20;
@@ -143,7 +143,9 @@ pub enum SchemaSourceOrigin {
     },
 }
 
-use medulla_catalog_types::graph_schema::{OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY};
+use medulla_catalog_schema_types::graph_schema::{
+    OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY,
+};
 
 /// What a schema source's vocabulary may describe in a connector seed graph
 /// (MEDULLA-TYPED-PACKS-R104.4). Only `Domain` vocabulary is bulk data and is
@@ -246,20 +248,21 @@ pub struct GraphSchemaSource {
     /// (MEDULLA-TYPED-PACKS-R071.1.3). They are references between governed
     /// vocabularies, never schema axioms, so they are outside the composed digest.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub crosswalks: Vec<medulla_catalog_types::domain_pack::VocabularyCrosswalk>,
+    pub crosswalks: Vec<medulla_catalog_schema_types::domain_pack::VocabularyCrosswalk>,
     /// The typed record contract an `approved:<name>` source was rendered from
     /// (MEDULLA-TYPED-PACKS-R714). The rendered SHACL is lossy (type sets), so
     /// the delivery drift gate reads the contract itself. The shapes document is
     /// rendered from it, so it is outside the composed digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub contract: Option<medulla_catalog_types::graph_schema::repair::RecordContract>,
+    pub contract: Option<medulla_catalog_schema_types::graph_schema::repair::RecordContract>,
     /// The crosswalk coverage of the core revision these crosswalks were
     /// validated against, computed by the pack activation
     /// (MEDULLA-TYPED-PACKS-R097.2.3), with the tenant, graph, pack record and schema
     /// digest it was bound to (R097.2.5). Derived from `crosswalks` and the pinned
     /// revision, so it is outside both the composed digest and document identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crosswalk_coverage: Option<medulla_catalog_types::domain_pack::BoundCrosswalkCoverage>,
+    pub crosswalk_coverage:
+        Option<medulla_catalog_schema_types::domain_pack::BoundCrosswalkCoverage>,
     /// The coverage of each external schema this pack source carries, computed by the
     /// pack activation with `compute_external_coverage`
     /// (MEDULLA-TYPED-PACKS-R097.2.7.3). Derived from the pack's `external_schema`
@@ -267,7 +270,7 @@ pub struct GraphSchemaSource {
     /// and document identity.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_coverage:
-        Vec<medulla_catalog_source_types::external_schema::ExternalOntologyCoverage>,
+        Vec<medulla_attached_source_types::external_schema::ExternalOntologyCoverage>,
     /// Deterministic provenance time. Replicated handlers must never read the
     /// local wall clock; until the commit envelope exposes a consensus time,
     /// live attachments use the documented sentinel `0`.
@@ -357,7 +360,7 @@ impl GraphSchemaSource {
     /// The same source carrying the typed contract its shapes were rendered from.
     pub fn with_contract(
         mut self,
-        contract: medulla_catalog_types::graph_schema::repair::RecordContract,
+        contract: medulla_catalog_schema_types::graph_schema::repair::RecordContract,
     ) -> Self {
         self.contract = Some(contract);
         self
@@ -366,7 +369,7 @@ impl GraphSchemaSource {
     /// The same source carrying the crosswalks the importer validated.
     pub fn with_crosswalks(
         mut self,
-        crosswalks: Vec<medulla_catalog_types::domain_pack::VocabularyCrosswalk>,
+        crosswalks: Vec<medulla_catalog_schema_types::domain_pack::VocabularyCrosswalk>,
     ) -> Self {
         self.crosswalks = crosswalks;
         self
@@ -375,7 +378,7 @@ impl GraphSchemaSource {
     /// The same source carrying the coverage its activation computed.
     pub fn with_crosswalk_coverage(
         mut self,
-        coverage: Option<medulla_catalog_types::domain_pack::BoundCrosswalkCoverage>,
+        coverage: Option<medulla_catalog_schema_types::domain_pack::BoundCrosswalkCoverage>,
     ) -> Self {
         self.crosswalk_coverage = coverage;
         self
@@ -401,11 +404,11 @@ impl GraphSchemaSource {
             ("ontology", self.ontology_ttl.as_deref()),
         ] {
             if document.is_some_and(|value| {
-                value.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
+                value.len() > medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             }) {
                 return Err(over_schema_bound(format!(
                     "schema source {label} exceeds {} bytes",
-                    medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
+                    medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
                 )));
             }
         }
@@ -686,7 +689,7 @@ impl GraphSchemaSources {
     pub fn set_dynamic_crosswalk_coverage(
         &mut self,
         source_id: &str,
-        coverage: Option<medulla_catalog_types::domain_pack::BoundCrosswalkCoverage>,
+        coverage: Option<medulla_catalog_schema_types::domain_pack::BoundCrosswalkCoverage>,
     ) -> bool {
         match self.dynamic.get_mut(source_id) {
             Some(source) if source.crosswalk_coverage != coverage => {
@@ -702,7 +705,7 @@ impl GraphSchemaSources {
     pub fn set_dynamic_external_coverage(
         &mut self,
         source_id: &str,
-        coverage: Vec<medulla_catalog_source_types::external_schema::ExternalOntologyCoverage>,
+        coverage: Vec<medulla_attached_source_types::external_schema::ExternalOntologyCoverage>,
     ) -> bool {
         match self.dynamic.get_mut(source_id) {
             Some(source) if source.external_coverage != coverage => {
@@ -786,10 +789,10 @@ fn over_schema_bound(detail: String) -> String {
 }
 
 fn validate_dynamic_sources(dynamic: &BTreeMap<String, GraphSchemaSource>) -> Result<(), String> {
-    if dynamic.len() > medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES {
+    if dynamic.len() > medulla_catalog_schema_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES {
         return Err(over_schema_bound(format!(
             "dynamic schema source count exceeds {}",
-            medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES
+            medulla_catalog_schema_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES
         )));
     }
     let mut total = 0usize;
@@ -863,12 +866,12 @@ fn reject_claims(source_id: &str, source: &GraphSchemaSource) -> Result<(), Stri
 
 fn validate_dynamic_identity(source_id: &str, origin: &SchemaSourceOrigin) -> Result<(), String> {
     if source_id.is_empty()
-        || source_id.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_SOURCE_ID_BYTES
+        || source_id.len() > medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_SOURCE_ID_BYTES
         || source_id.chars().any(char::is_control)
     {
         return Err(format!(
             "schema source id must be printable and 1..={} bytes",
-            medulla_catalog_types::graph_schema::MAX_SCHEMA_SOURCE_ID_BYTES
+            medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_SOURCE_ID_BYTES
         ));
     }
     if origin_owns_key(source_id, origin) {
@@ -2069,7 +2072,7 @@ mod tests {
     #[test]
     fn low_level_source_seam_enforces_the_document_bound() {
         let oversized =
-            "x".repeat(medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1);
+            "x".repeat(medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1);
         let source = GraphSchemaSource::new(
             SchemaSourceOrigin::Admin {
                 name: "oversized".to_string(),
@@ -2091,7 +2094,7 @@ mod tests {
     #[test]
     fn dynamic_quota_excludes_the_immutable_core_catalog() {
         let mut sources = GraphSchemaSources::default();
-        for index in 0..medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES {
+        for index in 0..medulla_catalog_schema_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES {
             sources
                 .attach_dynamic(
                     format!("admin:admin-{index:02}"),
@@ -2101,7 +2104,8 @@ mod tests {
         }
         assert_eq!(
             sources.all().count(),
-            sources.core.len() + medulla_catalog_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES
+            sources.core.len()
+                + medulla_catalog_schema_types::graph_schema::MAX_GRAPH_SCHEMA_SOURCES
         );
         let error = sources
             .attach_dynamic("admin:overflow".to_string(), admin_source("overflow", 0))

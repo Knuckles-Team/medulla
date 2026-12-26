@@ -2,8 +2,7 @@
 name = "medulla-store-apply"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Store apply composition over work, resource and lane rows"
+description = "Store apply composition over work, resource and lane rows"
 license = "MIT"
 publish = false
 
@@ -41,6 +40,7 @@ medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-resource-store = { path = "../medulla-resource-store" }
 medulla-work-store = { path = "../medulla-work-store" }
+medulla-work-item-records = { path = "../medulla-work-item-records" }
 medulla-lane-store = { path = "../medulla-lane-store" }
 
 medulla-statechart = { path = "../medulla-statechart", optional = true }
@@ -52,9 +52,9 @@ compute-dist = ["raft", "medulla-store/compute-dist", "medulla-protocol-types/co
 matview = ["medulla-store/matview", "medulla-protocol-types/matview", "medulla-types/matview"]
 metrics = ["medulla-store/metrics", "medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-types/metrics"]
 raft = ["medulla-store/raft", "medulla-kernel/raft"]
-security = ["medulla-store/security", "medulla-work-store/security", "medulla-resource-store/security", "medulla-lane-store/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
+security = ["medulla-store/security", "medulla-work-store/security", "medulla-work-item-records/security", "medulla-resource-store/security", "medulla-lane-store/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
 statechart = ["dep:medulla-statechart", "medulla-store/statechart", "medulla-work-store/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
-test-support = ["dep:tempfile", "medulla-store/test-support", "medulla-work-store/test-support", "medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-resource-store/test-support"]
+test-support = ["dep:tempfile", "medulla-store/test-support", "medulla-work-store/test-support", "medulla-work-item-records/test-support", "medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-resource-store/test-support"]
 tsdb = ["dep:medulla-tsdb", "medulla-store/tsdb"]
 
 [dev-dependencies]
@@ -66,3 +66,4 @@ medulla-work-types = { path = "../medulla-work-types", features = ["test-support
 tempfile = "3"
 medulla-resource-store = { path = "../medulla-resource-store", features = ["test-support"] }
 medulla-work-store = { path = "../medulla-work-store", features = ["test-support"] }
+medulla-work-item-records = { path = "../medulla-work-item-records", features = ["test-support"] }

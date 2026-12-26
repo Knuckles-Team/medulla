@@ -75,7 +75,9 @@ async fn load_previous_startup_reports(state: &Arc<RwLock<ServerState>>) {
         if guard.persist_dir.is_none() {
             return;
         }
-        medulla_persistence::observe_startup_store::shared_observe_startup_store(&guard)
+        medulla_persistence_state_stores::observe_startup_store::shared_observe_startup_store(
+            &guard,
+        )
     };
     match store.and_then(|store| store.list()) {
         Ok(previous) => medulla_observe::startup().load_previous(previous),
@@ -107,7 +109,9 @@ fn spawn_startup_report_persist(state: Arc<RwLock<ServerState>>) {
             if guard.persist_dir.is_none() {
                 return Ok(());
             }
-            medulla_persistence::observe_startup_store::shared_observe_startup_store(&guard)?
+            medulla_persistence_state_stores::observe_startup_store::shared_observe_startup_store(
+                &guard,
+            )?
         };
         let report = medulla_observe::startup().finish();
         let keep = medulla_observe::settings::startup_reports_kept();

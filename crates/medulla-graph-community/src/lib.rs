@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-graph-community: modules split from medulla-graph-algos: graph, components, louvain, leiden.
 //!
 //! Budget: 15,000 lines of Rust.

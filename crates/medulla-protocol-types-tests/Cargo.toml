@@ -2,8 +2,7 @@
 name = "medulla-protocol-types-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: white-box tests of the method registry, mutation batch and change envelope, split from medulla-protocol-types"
+description = "White-box tests of the method registry, mutation batch and change envelope"
 license = "MIT"
 publish = false
 
@@ -13,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
@@ -43,21 +43,21 @@ asr-native = ["medulla-protocol-types/asr-native"]
 blob = ["medulla-protocol-types/blob"]
 broker = ["medulla-protocol-types/broker"]
 compute-dist = ["medulla-protocol-types/compute-dist"]
-contract-schema = ["medulla-protocol-types/contract-schema"]
+contract-schema = ["medulla-protocol-types/contract-schema", "medulla-protocol-value-rules/contract-schema"]
 cost = ["medulla-protocol-types/cost"]
-datascience = ["medulla-protocol-types/datascience"]
+datascience = ["medulla-protocol-types/datascience", "medulla-protocol-value-rules/datascience"]
 epistemic = ["medulla-protocol-types/epistemic"]
 federation = ["medulla-protocol-types/federation"]
 finance = ["medulla-protocol-types/finance"]
-graphlearn = ["medulla-protocol-types/graphlearn"]
+graphlearn = ["medulla-protocol-types/graphlearn", "medulla-protocol-value-rules/graphlearn"]
 graphql = ["medulla-protocol-types/graphql"]
 jobs = ["medulla-protocol-types/jobs"]
 knowledge-batch = ["medulla-protocol-types/knowledge-batch"]
 kv = ["medulla-protocol-types/kv"]
 matview = ["medulla-protocol-types/matview"]
 metrics = ["medulla-protocol-types/metrics"]
-mining = ["medulla-protocol-types/mining"]
-ml-pipeline = ["medulla-protocol-types/ml-pipeline"]
+mining = ["medulla-protocol-types/mining", "medulla-protocol-value-rules/mining"]
+ml-pipeline = ["medulla-protocol-types/ml-pipeline", "medulla-protocol-value-rules/ml-pipeline"]
 modality-serving = ["medulla-protocol-types/modality-serving"]
 obda = ["medulla-protocol-types/obda"]
 owl = ["medulla-protocol-types/owl"]

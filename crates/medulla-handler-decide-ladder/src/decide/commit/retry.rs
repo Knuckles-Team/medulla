@@ -8,11 +8,11 @@
 //! same request replays instead of conflicting.
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
+use medulla_connector_pack_records::decision_retry_allowance::RetryAllowanceError;
 use medulla_method_contract::contract::Nonce;
 use medulla_persistence_catalog_ledgers::decision_record::retry_allowance::DenialAllowanceExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::decision_retry_allowance::RetryAllowanceError;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use sha2::{Digest, Sha256};
 
 /// Hash domain of an allowance write's derived attempt nonce.

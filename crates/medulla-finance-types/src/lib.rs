@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-finance-types — the finance slice of the contract layer
 //! (MEDULLA-SDLC-R021.6): the finance wire DTOs the protocol enum embeds and
 //! the finance records around them. It depends on `medulla-types` only; the

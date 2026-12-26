@@ -162,8 +162,8 @@ fn graph_request(
         )
         .unwrap(),
         committed_at_ms: 19,
-        mutation: medulla_server_request_context::RaftMutationContext {
-            batch_id: medulla_server_api::batch_compile::opaque_coordinator_key(
+        mutation: medulla_server_request_identity::raft_authority::RaftMutationContext {
+            batch_id: medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
                 "raft-graph-test",
                 graph_name,
                 "batch",
@@ -172,16 +172,18 @@ fn graph_request(
             attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
                 [3; 32],
             )),
-            tenant_scope: medulla_server_api::batch_compile::opaque_coordinator_key(
-                "carrier-tenant",
-                "verified",
-                "tenant-a",
-            ),
-            principal_fingerprint: medulla_server_api::batch_compile::opaque_coordinator_key(
-                "principal:sha256",
-                "principal-a",
-                "authority",
-            ),
+            tenant_scope:
+                medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                    "carrier-tenant",
+                    "verified",
+                    "tenant-a",
+                ),
+            principal_fingerprint:
+                medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                    "principal:sha256",
+                    "principal-a",
+                    "authority",
+                ),
             identity_bootstrap: false,
             placement_epoch: 11,
             fencing_token: Some(group_id),
@@ -218,11 +220,12 @@ fn ordinary_graph_command_is_bound_to_request_group_and_authenticated_authority(
         .is_err());
 
     let mut fresh_identity = request.clone();
-    fresh_identity.mutation.batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-        "raft-graph-test",
-        "tenant-a:graph-a",
-        "fresh-batch",
-    );
+    fresh_identity.mutation.batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+            "raft-graph-test",
+            "tenant-a:graph-a",
+            "fresh-batch",
+        );
     assert!(fresh_identity
         .validate_graph_command("cluster-test-key", 2)
         .is_err());
@@ -247,18 +250,19 @@ fn ordinary_graph_command_is_bound_to_request_group_and_authenticated_authority(
         .is_err());
 
     let mut wrong_tenant = request.clone();
-    wrong_tenant.mutation.tenant_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
-        "carrier-tenant",
-        "verified",
-        "tenant-b",
-    );
+    wrong_tenant.mutation.tenant_scope =
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+            "carrier-tenant",
+            "verified",
+            "tenant-b",
+        );
     assert!(wrong_tenant
         .validate_graph_command("cluster-test-key", 2)
         .is_err());
 
     let mut wrong_principal = request;
     wrong_principal.mutation.principal_fingerprint =
-        medulla_server_api::batch_compile::opaque_coordinator_key(
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "principal:sha256",
             "principal-b",
             "authority",
@@ -328,32 +332,34 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
         .validate_graph_command("cluster-test-key", 0)
         .is_err());
 
-    request.mutation = medulla_server_request_context::RaftMutationContext::internal(
-        "raft-placement",
-        "__placement_catalog__",
-        "internal-node",
-        0,
-        0,
-    );
+    request.mutation =
+        medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+            "raft-placement",
+            "__placement_catalog__",
+            "internal-node",
+            0,
+            0,
+        );
     request
         .validate_graph_command("cluster-test-key", 0)
         .expect("typed internal command accepts only engine-owned authority");
 
-    let claimed = medulla_server_request_context::RaftMutationContext::from_verified_request(
-        "caller-batch".to_string(),
-        1,
-        Some(medulla_method_contract::contract::Nonce::from_bytes(
-            [8; 32],
-        )),
-        &request.mutation.tenant_scope,
-        request.mutation.principal_fingerprint.clone(),
-        false,
-        medulla_server_request_context::RaftMutationTiming {
-            placement_epoch: 0,
-            fencing_token: None,
-            created_at_ms: 1,
-        },
-    );
+    let claimed =
+        medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
+            "caller-batch".to_string(),
+            1,
+            Some(medulla_method_contract::contract::Nonce::from_bytes(
+                [8; 32],
+            )),
+            &request.mutation.tenant_scope,
+            request.mutation.principal_fingerprint.clone(),
+            false,
+            medulla_server_request_identity::raft_authority::RaftMutationTiming {
+                placement_epoch: 0,
+                fencing_token: None,
+                created_at_ms: 1,
+            },
+        );
     assert!(
         claimed.is_err(),
         "verified callers cannot claim internal authority"

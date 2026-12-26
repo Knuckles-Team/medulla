@@ -7,9 +7,9 @@ use medulla_isolation::isolation::IsolationLayer;
 use serde_json::{json, Map, Value};
 
 use super::SeenRows;
-use crate::authority_context::VerifiedRequestContext;
 use crate::caller_rows::{seen_rows, StatementCaller};
 use crate::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// A small deterministic source of choices, so a failure names its graph by the seed.
 struct Choices(u64);

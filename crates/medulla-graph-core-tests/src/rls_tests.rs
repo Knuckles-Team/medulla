@@ -1,6 +1,6 @@
-//! White-box tests of `medulla_graph_core::rls`.
+//! White-box tests of `medulla_graph_row_rules::rls`.
 
-use medulla_graph_core::rls::*;
+use medulla_graph_row_rules::rls::*;
 
 #[cfg(feature = "security")]
 mod named_readers_tests {

@@ -27,13 +27,12 @@ use medulla_decision_run_types::decision::statistical::log::{
     AbstentionResolver, RulePromotionResult, StoredResolution,
 };
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
 use medulla_method_contract::contract::{BoundedVec, Nonce};
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;
 use medulla_query_types::solve_scalar::digest_text;
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
 
 use medulla_handler_decide_ladder::decide::stat_executor::ExecutionContext;
 use medulla_handler_decide_ladder::decide::stat_support::refusal;

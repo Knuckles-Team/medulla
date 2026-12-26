@@ -62,7 +62,7 @@ impl SequenceSource for CallerSequences {
 mod tests {
     use super::super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     fn who(agent: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(

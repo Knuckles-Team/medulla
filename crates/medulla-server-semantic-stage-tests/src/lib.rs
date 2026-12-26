@@ -1,7 +1,8 @@
+//! Layer: tests.
 //! medulla-server-semantic-stage-tests: the served proofs of the engine's semantic stage worker
 //! (MEDULLA-FEDERATED-QUERY-R756), split from medulla-server-served-tests.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a test module: the crate
+//! Every module is a test module: the crate
 //! is empty outside the test build.
 //!
 //! Budget: 15,000 lines of Rust.

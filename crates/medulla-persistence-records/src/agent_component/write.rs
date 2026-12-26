@@ -14,7 +14,9 @@ use super::super::agent_revision::{
     RevisionWrite,
 };
 use super::*;
-use crate::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
+use medulla_connector_pack_records::connector_pack_rows::{
+    apply_holders, ConnectorPackHolderCommit,
+};
 
 /// The refusal a publish returns when its staged body does not match its pin
 /// (MEDULLA-TYPED-PACKS-R002.7).

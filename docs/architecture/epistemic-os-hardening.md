@@ -160,7 +160,7 @@ classifiers agreeing with each other by convention.
   pass every gate while silently absent.
 - **Default-on:** part of the `redb`-backed durable server; not a separate feature flag.
 
-### Fail-secure checked request context (`crates/medulla-server-auth/src/auth.rs`)
+### Fail-secure checked request context (`crates/medulla-server-authentication/src/auth.rs`)
 
 - **Only posture:** a served engine accepts only the `eg2.` envelope. It
   binds principal, tenant, audience, effective agent, roles, scopes, policy

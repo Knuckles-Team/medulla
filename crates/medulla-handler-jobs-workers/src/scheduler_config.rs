@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use medulla_method_contract::contract::ServerErrorCode;
-use medulla_persistence::scheduler_config_store::{
+use medulla_persistence_state_stores::scheduler_config_store::{
     shared_scheduler_config_store, SchedulerConfigStore,
 };
 use medulla_protocol_contracts::result_contract::coordination as contract;

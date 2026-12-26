@@ -520,7 +520,9 @@ mod tests {
     #[test]
     fn the_guard_accepts_every_projected_kind() {
         use medulla_agent_types::agent_template::TemplateInstanceRef;
-        use medulla_server_api::icv_guard::{check_before_write_logged, EntailmentFreshness};
+        use medulla_server_batch_compile::icv_guard::{
+            check_before_write_logged, EntailmentFreshness,
+        };
 
         let agent = super::super::tests::entry(1, AgentLibraryLifecycle::Published);
         let mut instance = agent.clone();

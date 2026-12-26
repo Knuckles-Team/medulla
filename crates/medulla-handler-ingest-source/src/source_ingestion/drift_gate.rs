@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
-use medulla_catalog_types::graph_schema::drift::{
+use medulla_catalog_schema_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
+use medulla_catalog_schema_types::graph_schema::drift::{
     classify_delivery, EvolutionPolicy, InferredRecordShape,
 };
 use medulla_graph_schema_sources::GraphSchemaSources;
@@ -89,8 +89,8 @@ pub fn check_detailed(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::graph_schema::drift::{DriftAction, DriftClass};
-    use medulla_catalog_types::graph_schema::repair::RecordContract;
+    use medulla_catalog_schema_types::graph_schema::drift::{DriftAction, DriftClass};
+    use medulla_catalog_schema_types::graph_schema::repair::RecordContract;
     use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
     use medulla_ingest_job_types::source_ingestion::{SourceJson, SourceRecordProvenance};
     use std::sync::Arc;

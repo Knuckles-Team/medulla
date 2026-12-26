@@ -1,8 +1,7 @@
 //! White-box tests of `medulla_server_request_context::knob_config`.
 
-use allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
-use allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS;
-use medulla_catalog_source_types::allowed_files;
+use medulla_attached_source_types::allowed_files::FOREIGN_DUCKDB_ALLOWED_ROOTS;
+use medulla_attached_source_types::allowed_files::FOREIGN_SQLITE_ALLOWED_ROOTS;
 use medulla_method_contract::contract::ServerErrorCode;
 use medulla_server_request_context::knob_config::test_access::resolve_all;
 use medulla_server_request_context::knob_config::*;

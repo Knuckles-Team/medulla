@@ -2,8 +2,7 @@
 name = "medulla-mutation-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Mutation, batch, change envelope, commit descriptor, outbox, lease record types"
+description = "Mutation, batch, change envelope, commit descriptor, outbox, lease record types"
 license = "MIT"
 publish = false
 

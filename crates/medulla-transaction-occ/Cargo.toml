@@ -3,8 +3,7 @@ name = "medulla-transaction-occ"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: optimistic concurrency footprints (KeyRange, TxnFootprint, CommittedWrites, TxnConflict), split from medulla-transaction"
+description = "Optimistic concurrency footprints (KeyRange, TxnFootprint, CommittedWrites, TxnConflict)"
 license = "MIT"
 publish = false
 

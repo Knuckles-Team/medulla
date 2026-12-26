@@ -8,15 +8,15 @@
 //! ([`decide`]), and every owner is resolved from that durable decision
 //! ([`recover`]), never from the local result of the commit that ran. The
 //! stored type and its sealing are `DecisionCertificate` in
-//! `medulla_persistence::redb_backend::xshard_certificate` (layer 3, because the
+//! `medulla_persistence_state_stores::redb_backend::xshard_certificate` (layer 3, because the
 //! storage writer stores it); this module builds and checks it.
 //!
 //! The decision itself is the existing coordinator row (`Free` -> pending ->
 //! COMMIT or ABORT, written only by the storage writer); the owner-only driver
 //! here has no second copy of that state.
 
-use medulla_persistence::redb_backend::xshard_certificate::DecisionCertificate;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -238,7 +238,8 @@ mod tests {
     }
 
     fn far() -> u64 {
-        medulla_persistence::redb_backend::xshard_certificate::writer_now_ms() + 600_000
+        medulla_persistence_state_stores::redb_backend::xshard_certificate::writer_now_ms()
+            + 600_000
     }
 
     #[test]

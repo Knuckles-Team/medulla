@@ -16,10 +16,10 @@ use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
 };
-use medulla_decision_program_types::decision::statistical::body::decode_body;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_decision_task_plan_types::decision::statistical::body::decode_body;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::DecisionPolicy,
     medulla_decision_statistical_types::decision::StatisticalPolicy,
@@ -123,7 +123,7 @@ pub async fn historical_views(
             let readable = image.and_then(|blob| {
                 authority
                     .readable_image(&core, id, None, &blob)
-                    .filter(|image| !medulla_graph_core::rls::is_withheld(image))
+                    .filter(|image| !medulla_graph_row_rules::rls::is_withheld(image))
                     .map(|_| blob)
             });
             match readable {

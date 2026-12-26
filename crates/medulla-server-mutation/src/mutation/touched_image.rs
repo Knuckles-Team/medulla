@@ -99,7 +99,7 @@ fn image_of(
         return Err(WholeImage::Counter);
     }
     #[cfg(feature = "shacl")]
-    if medulla_server_api::icv_guard::native_write_gate_enabled() {
+    if medulla_server_batch_compile::icv_guard::native_write_gate_enabled() {
         return Err(WholeImage::Policy);
     }
     if !complete_in_memory(ctx) {

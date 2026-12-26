@@ -13,8 +13,8 @@ use medulla_handler_decide_learning::decide::stat_replay::replay_view;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::time::Instant;
 use tracing::Instrument;
 use {

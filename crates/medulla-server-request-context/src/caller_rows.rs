@@ -17,13 +17,13 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
-use medulla_graph_core::rls::ENGINE_RECORD_KEY;
-use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
-use medulla_graph_core::rls::{
+use medulla_graph_core::row_markings::{missing_markings, piece_of};
+use medulla_graph_row_rules::rls::ENGINE_RECORD_KEY;
+use medulla_graph_row_rules::rls::{carry_access, ACCESS_KEYS};
+use medulla_graph_row_rules::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
     MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
 };
-use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
@@ -806,7 +806,7 @@ struct RowReader<'a> {
     stewarded: OnceCell<BTreeSet<String>>,
     reach: OnceCell<BTreeSet<String>>,
     #[cfg(feature = "security")]
-    groups: OnceCell<Arc<medulla_graph_core::rls::SourceGroups>>,
+    groups: OnceCell<Arc<medulla_graph_row_rules::rls::SourceGroups>>,
 }
 
 impl<'a> RowReader<'a> {
@@ -1983,8 +1983,8 @@ fn encode(row: Row) -> Result<Vec<u8>, String> {
 
 /// The stamps of the engine that say whose row it is.
 const OWN_STAMPS: [&str; 3] = [
-    medulla_graph_core::rls::RLS_OWNER_ID_KEY,
-    medulla_graph_core::rls::RLS_OWNER_KEY,
+    medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY,
+    medulla_graph_row_rules::rls::RLS_OWNER_KEY,
     NODE_TENANT_PROPERTY,
 ];
 

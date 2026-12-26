@@ -1,0 +1,61 @@
+[package]
+name = "medulla-server-request-identity"
+version = "0.1.0"
+edition = "2021"
+description = "Who asks and on whose authority: OIDC, authority, server context and replay protection"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_server_request_identity"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+hex = "0.4"
+hmac = "0.12"
+jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-store = { path = "../medulla-store" }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types = { path = "../medulla-types" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+parking_lot = "0.12"
+redb = { workspace = true, optional = true }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tracing = "0.1"
+ureq = { version = "3.4.2", optional = true }
+medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-store = { path = "../medulla-identity-store" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+blob = ["server", "redb", "medulla-protocol-types/blob", "medulla-types/blob"]
+epistemic = ["query", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-types/epistemic"]
+federation = ["query", "server", "medulla-protocol-types/federation", "medulla-types/federation"]
+federation-search = ["dep:ureq", "server", "federation"]
+jobs = ["dep:medulla-jobs", "server", "mining", "epistemic", "medulla-protocol-types/jobs", "medulla-types/jobs"]
+lake = ["dep:ureq", "server", "blob", "tsdb"]
+metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-store/metrics", "medulla-types/metrics"]
+mining = ["query", "tsdb", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-types/mining"]
+obs = ["server", "tsdb", "text", "blob"]
+oidc = ["dep:ureq", "dep:jsonwebtoken"]
+otel-export = ["dep:ureq", "obs", "metrics", "traces"]
+query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-store/query", "medulla-types/query"]
+raft = ["server", "redb", "medulla-kernel/raft", "medulla-store/raft"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-store/redb"]
+request-policy-fixture = ["test-support"]
+security = ["redb", "oidc", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-store/security", "medulla-types/security"]
+server = ["medulla-kernel/server", "medulla-store/server"]
+test-support = ["medulla-kernel/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-catalog-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-store/test-support", "medulla-protocol-types/test-support"]
+text = ["query", "medulla-types/text"]
+traces = ["medulla-store/traces", "blob", "obs", "query", "redb", "server", "text", "tsdb"]
+tsdb = ["server", "redb", "medulla-store/tsdb"]

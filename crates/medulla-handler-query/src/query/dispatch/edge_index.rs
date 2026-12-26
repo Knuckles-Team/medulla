@@ -189,7 +189,7 @@ fn search(
             !view
                 .node_properties
                 .get(*end)
-                .is_some_and(|blob| medulla_graph_core::rls::is_withheld(blob))
+                .is_some_and(|blob| medulla_graph_row_rules::rls::is_withheld(blob))
         })
     });
     let scope = EdgeScope {

@@ -71,13 +71,17 @@ fn preceding_run(
     {
         return Err("CONVERSATION_CONFLICT: expected conversation head changed".into());
     }
-    let id = super::run_owner::work_item_id(&head.graph, &head.tenant, &head.run_id)?;
+    let id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        &head.graph,
+        &head.tenant,
+        &head.run_id,
+    )?;
     let bytes = nodes
         .get((head.graph.as_str(), id.as_str()))?
         .ok_or("CONVERSATION_UNAVAILABLE: predecessor is missing")?;
     let row: serde_json::Map<String, serde_json::Value> =
         decode_durable(&crypto.unseal(bytes.value())?)?;
-    if !super::run_owner::owned(
+    if !medulla_work_item_records::redb_store::work_item::run_owner::owned(
         &row,
         &head.graph,
         &head.tenant,
@@ -98,7 +102,7 @@ fn preceding_run(
     }
     // A stored status no lifecycle state names fails closed with the machine's typed decode
     // refusal, never a default (MEDULLA-ORCH-VOCAB-R812.2).
-    match super::machine::stored_status(&row)? {
+    match medulla_work_item_records::redb_store::work_item::machine::stored_status(&row)? {
         medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Succeeded => Ok(()),
         status if status.is_terminal() => {
             Err("CONVERSATION_PREDECESSOR_FAILED: explicit recovery is required".into())
@@ -265,14 +269,25 @@ pub fn reserve_child_input(
         }
         return Ok(Some(id));
     }
-    let child_id = super::run_owner::work_item_id(graph, tenant, &input.child_run_id)?;
+    let child_id = medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+        graph,
+        tenant,
+        &input.child_run_id,
+    )?;
     let bytes = nodes
         .get((graph, child_id.as_str()))?
         .map(|value| crypto.unseal(value.value()))
         .transpose()?
         .ok_or("ACCESS_DENIED: child run is unavailable")?;
     let row: serde_json::Map<String, serde_json::Value> = decode_durable(&bytes)?;
-    if !super::run_owner::owned(&row, graph, tenant, &input.child_run_id, &child_id, owner) {
+    if !medulla_work_item_records::redb_store::work_item::run_owner::owned(
+        &row,
+        graph,
+        tenant,
+        &input.child_run_id,
+        &child_id,
+        owner,
+    ) {
         return Err("ACCESS_DENIED: child run is unavailable".into());
     }
     if medulla_work_types_orchestration::work_item_machine::WorkItemStatus::is_terminal_text(

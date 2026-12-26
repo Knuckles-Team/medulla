@@ -11,18 +11,18 @@ use medulla_ingest_job_types::source_ingestion::column_profile::{
 };
 use medulla_ingest_job_types::source_ingestion::SourceIngestionRequest;
 use medulla_method_contract::contract::ResourceId;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use super::scale::{first_ingest, pack_graph};
 use super::sql_columns::profiled_request;
-use super::{Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{Served, ADMIN, TENANT};
 
 /// Run `prepare` on the pack graph `pack_graph` created, as the ingest route does.
 async fn prepared_embedding_set(
     served: &Served,
     request: SourceIngestionRequest,
-) -> medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet {
+) -> medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet {
     let verified = VerifiedRequestContext::verified_for_test_with_scopes(ADMIN, TENANT, &["*"]);
     let tenant_scope = CarrierAuthority::from_verified(&verified)
         .expect("verified carrier authority")

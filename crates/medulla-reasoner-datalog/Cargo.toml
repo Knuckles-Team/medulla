@@ -2,8 +2,7 @@
 name = "medulla-reasoner-datalog"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Datalog rules and forward-chaining reasoning closure — moved partition of medulla-reasoner"
+description = "Datalog rules and forward-chaining reasoning closure"
 license = "MIT"
 publish = false
 

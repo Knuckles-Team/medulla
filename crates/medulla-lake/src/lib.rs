@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-lake — LTAP lakehouse interop for medulla (CONCEPT:MEDULLA-KG.storage.lsn-as-snapshot-returns)
 //!
 //! Makes the engine an **LTAP** (Lakehouse for Transactional + Analytical Processing)

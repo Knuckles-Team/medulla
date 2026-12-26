@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! medulla-transaction-tests: the white-box suite of the mutation kernel.
 //!
 //! Admission, ledger, replay, fault restart, backup, confinement, graft, scope

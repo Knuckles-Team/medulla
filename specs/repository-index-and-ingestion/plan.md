@@ -257,7 +257,7 @@ unchanged; the R002.1.3 row carries the clarified comparison.
 R002.100 writes the `:ReadbackReceipt` node owned (`_owner_id`) by the reading
 principal, and R002.101 gives the bound `:HydrationRun` the same stamp. The
 write site in `crates/medulla-handler-ingest-changeset/src/ingest_readback.rs` named
-`medulla_graph_core::rls::RLS_OWNER_ID_KEY` ungated, but that constant sits
+`medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY` ungated, but that constant sits
 behind graph-core's `security` feature (as every RLS key has since the 3.0.0
 split), so every feature-less build of the crate failed E0425 — and the scoped
 `cargo test -p medulla-handler-ingest --lib` proofs in tests/sdlc compile the engine

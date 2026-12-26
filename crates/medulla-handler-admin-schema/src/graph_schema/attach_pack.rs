@@ -84,7 +84,7 @@ pub async fn resolve(
             let text = match body.kind {
                 medulla_catalog_types::connector_pack::PackEntryKind::Shapes
                 | medulla_catalog_types::connector_pack::PackEntryKind::Ontology => {
-                    crate::admin::connector_pack::admitted::admitted_text(&text)
+                    medulla_handler_admin_pack_validation::admin::connector_pack::admitted::admitted_text(&text)
                         .map_err(|error| {
                             format!("ATTACH_PACK_SCHEMA_INVALID: {}: {error}", body.uri)
                         })?

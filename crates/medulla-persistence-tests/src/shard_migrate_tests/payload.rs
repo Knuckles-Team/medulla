@@ -11,7 +11,7 @@ use medulla_store::redb_store::PLAN_MATVIEWS;
 #[cfg(feature = "security")]
 use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
 use medulla_store::redb_store::RESOURCE_RESERVATIONS;
-use medulla_work_store::redb_store::work_item_capability;
+use medulla_work_item_records::redb_store::work_item_capability;
 
 /// Re-pinned from `migration_routes_mutation_and_change_authority_with_its_graph`:
 /// the eight private `mutation_*` tables it planted rows in are retired, and the

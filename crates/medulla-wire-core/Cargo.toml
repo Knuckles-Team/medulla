@@ -2,8 +2,7 @@
 name = "medulla-wire-core"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Shared wire listener framework"
+description = "Shared wire listener framework"
 license = "MIT"
 publish = false
 
@@ -32,6 +31,7 @@ medulla-persistence = { path = "../medulla-persistence" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -47,6 +47,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-graph-request-boundary = { path = "../medulla-server-graph-request-boundary" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation", features = ["federation-sql"] }
@@ -59,6 +60,7 @@ pgwire = { version = "0.43", optional = true, default-features = false, features
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
@@ -71,22 +73,24 @@ redis-wire = ["medulla-server-api/redis-wire"]
 federation = ["query", "dep:medulla-plan", "medulla-plan/federation", "medulla-exec/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-uql/federation"]
 mysql-wire = ["query", "dep:sha1"]
 pgwire = ["query", "dep:rustix", "dep:pgwire", "dep:futures"]
-query = ["redb", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-sql-system-catalog/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "dep:medulla-plan", "medulla-plan/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
-redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-ops/redb", "medulla-server-graph-request-boundary/redb"]
-security = ["redb", "dep:sha1", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-ops/security", "medulla-types/security"]
-sparql = ["medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql"]
-test-support = ["medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-ops/test-support", "medulla-server-auth/test-support", "medulla-exec/test-support"]
-tsdb = ["redb", "dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-server-ops/tsdb"]
+query = ["redb", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-sql-system-catalog/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "dep:medulla-plan", "medulla-plan/query", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-batch-compile/query", "medulla-server-auth/query", "medulla-server-authentication/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
+redb = ["medulla-kernel/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-server-ops/redb", "medulla-server-graph-request-boundary/redb"]
+security = ["redb", "dep:sha1", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-server-auth/security", "medulla-server-ops/security", "medulla-types/security"]
+sparql = ["medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-batch-compile/sparql", "medulla-server-ops/sparql", "medulla-types/sparql"]
+test-support = ["medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-ops/test-support", "medulla-server-auth/test-support", "medulla-server-authentication/test-support", "medulla-exec/test-support"]
+tsdb = ["redb", "dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-server-batch-compile/tsdb", "medulla-server-ops/tsdb"]
 [dev-dependencies]
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-server = { path = "../medulla-server", features = ["amqp-wire", "federation", "full", "mqtt-wire", "mssql-wire", "mysql-wire", "query", "redb", "redis-wire", "security", "sparql", "stomp-wire", "test-support", "tsdb"] }

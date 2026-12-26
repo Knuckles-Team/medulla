@@ -14,7 +14,7 @@ pub struct LoweredTripleGraph {
     /// as subject or object (BUG A3, 2026-08-12) -- a duplicate id for every
     /// distinct axiom about it, mirroring exactly how many
     /// `GraphCore::mark_schema_ref` calls the equivalent incremental SPARQL
-    /// UPDATE inserts (`medulla_rdf::update::insert_triple`) would make for the
+    /// UPDATE inserts (`medulla_rdf_update::update::insert_triple`) would make for the
     /// SAME triple set. The caller (`load_triples`) feeds each entry to
     /// `GraphCore::mark_schema_ref` once, in the SAME transaction as the node
     /// writes, so a bulk load and an equivalent sequence of incremental
@@ -316,7 +316,7 @@ pub fn load_triples(
     // BUG A3 (2026-08-12): mark every schema-defining triple occurrence this
     // bulk load contributed, so a bulk-loaded ontology is exactly as
     // TBox-exempt as the same triples inserted one at a time via SPARQL
-    // UPDATE (`medulla_rdf::update::insert_triple`) would be -- see
+    // UPDATE (`medulla_rdf_update::update::insert_triple`) would be -- see
     // `LoweredTripleGraph::schema_refs`'s doc.
     for id in &lowered.schema_refs {
         core.mark_schema_ref(id);
@@ -334,7 +334,7 @@ pub fn load_triples(
 /// (MEDULLA-FEDERATED-QUERY-R752.4): the first value stays at its key, every further value
 /// joins [`RDF_MULTI_VALUE_KEY`], and a held value is not added again. Answers whether `map`
 /// changed.
-pub(crate) fn join_cell(
+pub fn join_cell(
     map: &mut serde_json::Map<String, serde_json::Value>,
     key: &str,
     cell: serde_json::Value,

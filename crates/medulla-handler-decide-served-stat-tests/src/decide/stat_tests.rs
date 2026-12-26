@@ -11,9 +11,6 @@ use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
 use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-use medulla_decision_program_types::decision::statistical::features::{
-    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
-};
 use medulla_decision_run_types::decision::jobs::{
     DecisionEvalOp, DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord,
 };
@@ -25,6 +22,9 @@ use medulla_decision_run_types::{
 };
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
@@ -43,7 +43,7 @@ use medulla_handler_decide_execution_answer_tests::decide::stat_tests::{
 };
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 mod reasoning_paradigm_tests;
 mod retention_tests;

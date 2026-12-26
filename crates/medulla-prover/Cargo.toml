@@ -2,8 +2,7 @@
 name = "medulla-prover"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the prover-backend port, its one Lean adapter, and the decidability dispatch for machine-checked claim justification"
+description = "The prover-backend port, its one Lean adapter, and the decidability dispatch for machine-checked claim justification"
 license = "MIT"
 publish = false
 

@@ -160,7 +160,7 @@ pub struct AuditDraw {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum FamilyAnswer {
     /// The evaluate-only explicit task DAG of the `task_plan` family.
-    TaskPlan(Box<medulla_decision_program_types::decision::task_plan::TaskPlan>),
+    TaskPlan(Box<medulla_decision_task_plan_types::decision::task_plan::TaskPlan>),
     /// The proven swarm topology of the `topology` family (MEDULLA-DECISION-ENGINE-R111.1).
     Topology(Box<medulla_agent_graph_types::agent_topology::TopologyPlan>),
     /// The expansion choice or stop of the `thought_search` family
@@ -241,7 +241,7 @@ impl FamilyAnswer {
     /// The task plan this answer carries.
     pub fn task_plan(
         &self,
-    ) -> Option<&medulla_decision_program_types::decision::task_plan::TaskPlan> {
+    ) -> Option<&medulla_decision_task_plan_types::decision::task_plan::TaskPlan> {
         match self {
             Self::TaskPlan(plan) => Some(plan),
             _ => None,

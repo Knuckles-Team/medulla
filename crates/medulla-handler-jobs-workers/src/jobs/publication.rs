@@ -146,7 +146,9 @@ async fn holds_publication(
         return Ok(false);
     };
     let expected = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
-    let actor = medulla_server_api::batch_compile::principal_fingerprint(&job.policy.actor)?;
+    let actor = medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+        &job.policy.actor,
+    )?;
     if receipt.status != medulla_protocol_types::mutation_batch::MutationBatchStatus::Committed
         || receipt.result_msgpack != Some(expected)
         || receipt.committing_actor()? != actor
@@ -223,7 +225,7 @@ pub async fn publish_staged_result(
     let (confidence, calibration) = result_quality(&job);
     let plan = medulla_jobs::plan_result_claim(&job, confidence, calibration)?;
     let coordinator = format!("{}\0{}", job.result_ref(), job.job_id);
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "job-result",
         &target_graph,
         &coordinator,

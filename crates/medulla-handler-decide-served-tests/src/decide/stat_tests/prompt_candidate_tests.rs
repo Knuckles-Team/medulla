@@ -11,7 +11,7 @@ use medulla_decision_policy_types::decision::knob_families::prompt_candidate::KN
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types::decision::record::{outcome::AbstainReason, DecisionRecord};
 use medulla_method_contract::contract::BoundedVec;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_handler_decide_execution_answer_tests::decide::stat_tests::assemble_tests::assemble_with_policy,
     medulla_handler_decide_execution_answer_tests::decide::stat_tests::assemble_tests::harness,

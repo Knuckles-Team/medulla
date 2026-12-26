@@ -367,7 +367,7 @@ const CLOSE_PROGRESS: std::time::Duration = std::time::Duration::from_secs(10);
 /// Commit the writer work that is not answered yet and close every store, once the accept loop has
 /// exited. It waits as long as the stores need.
 pub fn flush_durable_state(
-    server: &medulla_server_request_context::server_context::ServerContext,
+    server: &medulla_server_request_identity::server_context::ServerContext,
     persistence: Persistence,
     persist_dir: Option<&str>,
 ) {
@@ -971,7 +971,7 @@ pub fn compose_server_state(
     if let Some(hub) = state.cdc_hub() {
         // CA-11 (DEC-CA-03): install the optional Kafka sink exactly once,
         // after pure state composition and before any listener can serve.
-        crate::cdc_sink::install_from_env(hub);
+        medulla_server_workers::cdc_sink::install_from_env(hub);
     }
     #[cfg(feature = "redb")]
     {
@@ -1063,7 +1063,7 @@ fn report_undecided_governed_changes(isolation: &medulla_isolation::isolation::I
 /// before any row is exposed.
 #[cfg(feature = "security")]
 pub fn open_isolation_layer(
-    server: &medulla_server_request_context::server_context::ServerContext,
+    server: &medulla_server_request_identity::server_context::ServerContext,
     auth_secret: &str,
     persist_dir: Option<&str>,
     anonymous: bool,
@@ -1209,7 +1209,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
     spawn_archiver(state.clone());
     // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
     #[cfg(feature = "redb")]
-    crate::observer_drain::spawn(state.clone());
+    medulla_server_workers::observer_drain::spawn(state.clone());
     #[cfg(feature = "owl")]
     spawn_owl_core_fill(&state).await;
     #[cfg(all(feature = "decide", feature = "redb"))]
@@ -1542,10 +1542,12 @@ pub async fn budget_tick(
 
 pub async fn sealed_expiry_tick(
     state: SharedState,
-    policy: Vec<crate::sealed_retention::Retention>,
+    policy: Vec<medulla_server_workers::sealed_retention::Retention>,
 ) {
     let now_ms = medulla_server_api::txn::now_ms();
-    let n = crate::sealed_retention::expire_sealed_records(&state, &policy, now_ms).await;
+    let n =
+        medulla_server_workers::sealed_retention::expire_sealed_records(&state, &policy, now_ms)
+            .await;
     if n > 0 {
         tracing::info!("Sealed records: retired {} expired record(s) (EH-558)", n);
     }
@@ -1556,7 +1558,7 @@ pub async fn sealed_expiry_tick(
 /// skipped; the next tick retries it.
 #[cfg(feature = "federation")]
 pub async fn attached_poll_tick(state: SharedState) {
-    for report in crate::attached_poll::run(&state).await {
+    for report in medulla_server_workers::attached_poll::run(&state).await {
         match report {
             Ok(report) if report.captured > 0 => tracing::info!(
                 source = %report.source,
@@ -1582,8 +1584,11 @@ pub async fn attached_poll_tick(state: SharedState) {
     feature = "redb"
 ))]
 pub async fn retention_cleanup_tick(state: SharedState) {
-    let removed =
-        crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;
+    let removed = medulla_server_workers::retention_cleanup::run_tick(
+        &state,
+        medulla_server_api::txn::now_ms(),
+    )
+    .await;
     if removed > 0 {
         tracing::info!(removed, "Retention cleanup: removed aged node(s) (R700.3)");
     }
@@ -1615,7 +1620,7 @@ pub async fn resume_job_workers(state: SharedState) {
 /// only when the schedule is absent or its interval changed.
 #[cfg(feature = "jobs")]
 pub async fn paper_intake_register_tick(state: SharedState) {
-    match crate::paper_intake_schedule::register(&state).await {
+    match medulla_server_workers::paper_intake_schedule::register(&state).await {
         Ok(true) => tracing::info!("Paper intake: schedule registered (R006.6)"),
         Ok(false) => {}
         Err(error) => tracing::error!(%error, "Paper intake: registration refused"),
@@ -1705,7 +1710,7 @@ mod paper_intake_registration_tests {
 #[cfg(all(feature = "jobs", feature = "sparql"))]
 pub async fn downtime_tick(state: SharedState) {
     let now_ms = medulla_server_api::txn::now_ms() as i64;
-    let submitted = crate::downtime::run_tick(&state, now_ms).await;
+    let submitted = medulla_server_workers::downtime::run_tick(&state, now_ms).await;
     if submitted > 0 {
         tracing::info!(
             submitted,
@@ -2022,7 +2027,7 @@ mod replication_settings_tests {
     fn every_setting_the_replication_reads_is_in_the_list() {
         let sources = [
             include_str!("../../medulla-raft/src/raft/config.rs"),
-            include_str!("replica.rs"),
+            include_str!("../../medulla-server-workers/src/replica.rs"),
         ];
         // These tune a read replica and ask for none.
         let tuning = [
@@ -2413,16 +2418,20 @@ mod sweep_lane_tests {
             .clone();
         let fname = medulla_kernel::persist::sanitize(GRAPH);
         let before =
-            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
-                .await
-                .expect("the authoritative read");
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                &backend, &fname, &core,
+            )
+            .await
+            .expect("the authoritative read");
         for _ in 0..3 {
             capacity_sweep_tick(Arc::clone(&shared)).await;
         }
         let after =
-            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
-                .await
-                .expect("the authoritative read");
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                &backend, &fname, &core,
+            )
+            .await
+            .expect("the authoritative read");
         assert_eq!(after, before, "an idle sweep advanced the scope");
         assert_eq!(core.version(), after);
 
@@ -2497,13 +2506,14 @@ mod sweep_lane_tests {
             .clone();
         // Reconcile the projection to the seeded durable version first: the
         // serving and the authoritative version start equal (R031.2).
-        let version_zero = medulla_server_api::batch_compile::authoritative_graph_version(
-            &backend,
-            &medulla_kernel::persist::sanitize(GRAPH),
-            &core,
-        )
-        .await
-        .expect("reconcile the seeded version");
+        let version_zero =
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                &backend,
+                &medulla_kernel::persist::sanitize(GRAPH),
+                &core,
+            )
+            .await
+            .expect("reconcile the seeded version");
 
         // A writer holds the graph's lane. The sweep must wait for it: a
         // maintenance batch may not land inside another writer's window.
@@ -2541,13 +2551,14 @@ mod sweep_lane_tests {
         // the serving projection accounted it: after the commit the serving
         // write version equals the authoritative scope version.
         assert_eq!(core.version(), version_zero + 1);
-        let authoritative = medulla_server_api::batch_compile::authoritative_graph_version(
-            &backend,
-            &medulla_kernel::persist::sanitize(GRAPH),
-            &core,
-        )
-        .await
-        .expect("the authoritative read");
+        let authoritative =
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                &backend,
+                &medulla_kernel::persist::sanitize(GRAPH),
+                &core,
+            )
+            .await
+            .expect("the authoritative read");
         assert_eq!(core.version(), authoritative);
     }
 }

@@ -5,8 +5,7 @@ name = "medulla-handler-ingest-documents"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-handler-ingest-documents: moved partition of medulla-handler-ingest"
+description = "Source documents taken into the graph: transcripts, media tags, quality, sweeps and deletion"
 license = "MIT"
 publish = false
 
@@ -28,6 +27,7 @@ medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 medulla-document = { path = "../medulla-document", features = ["reader-pdf", "reader-ooxml", "reader-spreadsheet", "reader-email", "reader-epub"] }
 medulla-enrich = { path = "../medulla-enrich" }
 medulla-row-guards = { path = "../medulla-row-guards" }
@@ -35,7 +35,9 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-stream = { path = "../medulla-stream" }
 medulla-modality = { path = "../medulla-modality" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-types = { path = "../medulla-types" }
 unicode-normalization = "0.1"
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
@@ -47,6 +49,7 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
@@ -64,33 +67,35 @@ medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 
 medulla-handler-ingest-repository = { path = "../medulla-handler-ingest-repository" }
+medulla-handler-ingest-intake = { path = "../medulla-handler-ingest-intake" }
 medulla-handler-ingest-source = { path = "../medulla-handler-ingest-source" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 test-support = ["medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-compute/test-support", "medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support", "medulla-ingest-job-types/test-support", "medulla-persistence-records/test-support", "medulla-persistence-catalog-ledgers/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-handler-ingest-repository/test-support"]
-asr-whisper = ["medulla-server-api/asr-whisper", "server", "medulla-handler-ingest-repository/asr-whisper"]
+asr-whisper = ["medulla-server-api/asr-whisper", "server", "medulla-handler-ingest-repository/asr-whisper", "medulla-handler-ingest-intake/asr-whisper"]
 ast = ["medulla-compute/ast", "medulla-compute-assemble/ast", "medulla-server-api/ast", "medulla-handler-ingest-repository/ast"]
-blob = ["dep:jiff", "dep:medulla-rdf", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-handler-ingest-repository/blob", "medulla-handler-ingest-source/blob"]
+blob = ["dep:jiff", "dep:medulla-rdf", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-batch-compile/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-handler-ingest-repository/blob", "medulla-handler-ingest-intake/blob", "medulla-handler-ingest-source/blob"]
 decide = ["medulla-decision-stats/decision", "redb", "medulla-compute/decide", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-persistence-catalog-ledgers/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "query", "server", "medulla-handler-ingest-repository/decide"]
-modality-serving = ["medulla-document/serving", "redb", "security", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-mutation/modality-serving", "medulla-server-ops/modality-serving", "medulla-types/modality-serving", "server", "medulla-handler-ingest-repository/modality-serving"]
-query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-ingest-repository/query"]
-raft = ["redb", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-mutation/raft", "server", "medulla-handler-ingest-repository/raft"]
-redb = ["dep:medulla-transaction", "dep:medulla-transaction-occ", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-handler-ingest-repository/redb", "medulla-handler-ingest-source/redb"]
-security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-ingest-repository/security", "medulla-server-mutation/security"]
+modality-serving = ["medulla-document/serving", "redb", "security", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-mutation/modality-serving", "medulla-server-ops/modality-serving", "medulla-types/modality-serving", "server", "medulla-handler-ingest-repository/modality-serving", "medulla-handler-ingest-intake/modality-serving"]
+query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-batch-compile/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-ingest-repository/query", "medulla-handler-ingest-intake/query"]
+raft = ["redb", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-batch-compile/raft", "medulla-server-mutation/raft", "server", "medulla-handler-ingest-repository/raft", "medulla-handler-ingest-intake/raft"]
+redb = ["dep:medulla-transaction", "dep:medulla-transaction-occ", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-handler-ingest-repository/redb", "medulla-handler-ingest-intake/redb", "medulla-handler-ingest-source/redb"]
+security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-graph-row-rules/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-server-blob/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-ingest-repository/security", "medulla-handler-ingest-intake/security", "medulla-server-mutation/security"]
 tts-piper = ["medulla-handler-ingest-repository/tts-piper"]
-epistemic = ["medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "query", "redb", "medulla-handler-ingest-repository/epistemic"]
+epistemic = ["medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-batch-compile/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "query", "redb", "medulla-handler-ingest-repository/epistemic"]
 alignment = ["medulla-server-api/alignment", "medulla-server-blob/alignment", "blob", "redb", "server", "medulla-handler-ingest-repository/alignment"]
 knowledge-batch = ["medulla-kernel/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch", "query", "redb", "medulla-handler-ingest-repository/knowledge-batch"]
 numeric = ["medulla-kernel/numeric", "medulla-server-api/numeric", "medulla-handler-ingest-repository/numeric"]
 cypher = ["medulla-kernel/cypher", "medulla-server-api/cypher", "medulla-server-mutation/cypher", "medulla-handler-ingest-repository/cypher"]
 cypher-plan = ["medulla-kernel/cypher-plan", "medulla-server-api/cypher-plan", "cypher", "medulla-handler-ingest-repository/cypher-plan"]
 result-cache = ["medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-server-api/result-cache", "medulla-server-ops/result-cache", "medulla-handler-ingest-repository/result-cache"]
-server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-handler-ingest-repository/server"]
+server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-server-batch-compile/server", "medulla-handler-ingest-repository/server", "medulla-handler-ingest-intake/server"]
 
 [dev-dependencies]
 medulla-test-own-writes = { path = "../medulla-test-own-writes" }
@@ -102,7 +107,9 @@ medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-sdlc = { path = "../medulla-sdlc" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }

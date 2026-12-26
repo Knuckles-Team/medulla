@@ -28,8 +28,8 @@ use super::super::agent_revision::{
     decode_revision, require_physical_key, RevisionLayer, RevisionTables,
 };
 use super::super::agent_template::{template_tables, TemplateLayer};
-use super::super::connector_pack_rows::visibility::PackVisibility;
 use super::*;
+use medulla_connector_pack_records::connector_pack_rows::visibility::PackVisibility;
 
 /// Most agents a retirement names; the count is of all of them.
 const MAX_NAMED_AGENTS: usize = 100;

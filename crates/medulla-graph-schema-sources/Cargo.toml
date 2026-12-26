@@ -2,8 +2,7 @@
 name = "medulla-graph-schema-sources"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the durable, keyed schema-source authority of one graph and the engine's immutable core schema catalog, split from medulla-graph-core"
+description = "The durable, keyed schema-source authority of one graph and the engine's immutable core schema catalog"
 license = "MIT"
 publish = false
 
@@ -21,8 +20,8 @@ medulla-decision-run-types = { path = "../medulla-decision-run-types", features 
 parking_lot = "0.12"
 medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-types = { path = "../medulla-types" }
-medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
-medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 # The claims of a document are judged on its triples (MEDULLA-SRC-AUTH-R003.2). The features are
 # those of `medulla-rdf`, so both read the same documents.
@@ -32,6 +31,6 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
-medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
-medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 rmp-serde = "1.3"

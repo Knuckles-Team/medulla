@@ -114,8 +114,8 @@ async fn route_native_lifecycle_ops(
     // admission transaction. The retained Agent Library owner is resolved
     // before lowering to the existing consensus/local WorkItem authority.
     #[cfg(feature = "redb")]
-    let method = match medulla_handler_jobs::delegation::try_handle(
-        medulla_handler_jobs::delegation::HandleContext {
+    let method = match medulla_handler_work_items::delegation::admission::try_handle(
+        medulla_handler_work_items::delegation::admission::HandleContext {
             state: ctx.state,
             req_id,
             graph_name,
@@ -144,8 +144,8 @@ async fn route_native_lifecycle_ops(
 
     // Governed actions (MEDULLA-UNIFIED-DATA-PLANE-R700.3): register a spec, submit
     // against it; the effects and the run commit as one request-graph batch.
-    let method = match medulla_handler_jobs::action::try_handle(
-        medulla_handler_jobs::action::HandleContext {
+    let method = match medulla_handler_work_items::action::try_handle(
+        medulla_handler_work_items::action::HandleContext {
             state: ctx.state,
             req_id,
             graph_name,
@@ -166,8 +166,8 @@ async fn route_native_lifecycle_ops(
     // without `federation-sql` has no admission, so it refuses rather than commit a wire
     // admission.
     #[cfg(feature = "federation-sql")]
-    let method = match medulla_handler_jobs::source_query_approval::try_handle(
-        medulla_handler_jobs::source_query_approval::HandleContext {
+    let method = match medulla_handler_work_items::source_query_approval::try_handle(
+        medulla_handler_work_items::source_query_approval::HandleContext {
             state: ctx.state,
             req_id,
             graph_name,
@@ -196,8 +196,8 @@ async fn route_native_lifecycle_ops(
     // The WorkItem handler owns its six lifecycle Methods explicitly and keeps
     // their authoritative MutationBatch effect. Submission and reservation
     // operations deliberately fall through to their existing native route.
-    let method = match medulla_handler_jobs::work_item::try_handle(
-        medulla_handler_jobs::work_item::HandleContext {
+    let method = match medulla_handler_work_items::work_item::try_handle(
+        medulla_handler_work_items::work_item::HandleContext {
             req_id,
             graph_name,
             caller,
@@ -270,7 +270,7 @@ pub async fn route_native_store_ops(
         &method,
     ) {
         return Ok(dispatch_op_workitem_submission_or_resources(
-            medulla_handler_jobs::work_item::HandleContext {
+            medulla_handler_work_items::work_item::HandleContext {
                 req_id,
                 graph_name,
                 caller,
@@ -328,7 +328,7 @@ async fn route_work_item_reads(
             work_item_id,
             include_submitter,
             include_lease_expiry,
-        } => medulla_handler_jobs::work_item_read::WorkItemRead::Get {
+        } => medulla_handler_work_items::work_item_read::WorkItemRead::Get {
             tenant,
             work_item_id,
             extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
@@ -341,7 +341,7 @@ async fn route_work_item_reads(
             work_item_id,
             cursor,
             limit,
-        } => medulla_handler_jobs::work_item_read::WorkItemRead::Transitions {
+        } => medulla_handler_work_items::work_item_read::WorkItemRead::Transitions {
             tenant,
             work_item_id,
             cursor,
@@ -356,7 +356,7 @@ async fn route_work_item_reads(
             submitter,
             include_submitter,
             include_lease_expiry,
-        } => medulla_handler_jobs::work_item_read::WorkItemRead::List(
+        } => medulla_handler_work_items::work_item_read::WorkItemRead::List(
             medulla_work_types_orchestration::work_item_read::WorkItemListRequest {
                 tenant,
                 cursor,
@@ -374,30 +374,33 @@ async fn route_work_item_reads(
         Method::GetWorkItemOutcome {
             tenant,
             work_item_id,
-        } => medulla_handler_jobs::work_item_read::WorkItemRead::Outcome {
+        } => medulla_handler_work_items::work_item_read::WorkItemRead::Outcome {
             tenant,
             work_item_id,
         },
         Method::GetEffectReceipt { request } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::EffectReceipt(request)
+            medulla_handler_work_items::work_item_read::WorkItemRead::EffectReceipt(request)
         }
         Method::GetAdmittedRequest { request } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::AdmittedRequest(request)
+            medulla_handler_work_items::work_item_read::WorkItemRead::AdmittedRequest(request)
         }
         Method::TraceCritique { query } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::TraceCritique {
+            medulla_handler_work_items::work_item_read::WorkItemRead::TraceCritique {
                 query,
                 content_authorized: ctx.verified_context.allows_action("trace:read-content"),
             }
         }
         Method::ListControlLeases { request } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::ControlLeases(request)
+            medulla_handler_work_items::work_item_read::WorkItemRead::ControlLeases(request)
         }
         Method::GetControlLease { tenant, lease_id } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::ControlLease { tenant, lease_id }
+            medulla_handler_work_items::work_item_read::WorkItemRead::ControlLease {
+                tenant,
+                lease_id,
+            }
         }
         Method::GetRunCheckpoint { request } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::Checkpoint {
+            medulla_handler_work_items::work_item_read::WorkItemRead::Checkpoint {
                 request,
                 actor: ctx.verified_context.principal().to_string(),
             }
@@ -411,10 +414,10 @@ async fn route_work_item_reads(
 async fn route_gap_reads(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Box<Method>> {
     let read = match method {
         Method::GapGet { tenant, gap_id } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::Gap { tenant, gap_id }
+            medulla_handler_work_items::work_item_read::WorkItemRead::Gap { tenant, gap_id }
         }
         Method::GapList { request } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::Gaps(request)
+            medulla_handler_work_items::work_item_read::WorkItemRead::Gaps(request)
         }
         other => return Err(Box::new(other)),
     };
@@ -429,21 +432,21 @@ async fn route_owner_bound_work_item_reads(
     let actor = ctx.verified_context.principal().to_string();
     let read = match method {
         Method::GetRunWorkItem { tenant, run_id } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::RunAdmission {
+            medulla_handler_work_items::work_item_read::WorkItemRead::RunAdmission {
                 tenant,
                 run_id,
                 actor,
             }
         }
         Method::GetSessionUsage { tenant, context_id } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::SessionUsage {
+            medulla_handler_work_items::work_item_read::WorkItemRead::SessionUsage {
                 tenant,
                 context_id,
                 actor,
             }
         }
         Method::GetCurrentPlan { tenant, run_id } => {
-            medulla_handler_jobs::work_item_read::WorkItemRead::CurrentPlan {
+            medulla_handler_work_items::work_item_read::WorkItemRead::CurrentPlan {
                 tenant,
                 run_id,
                 actor,
@@ -471,7 +474,7 @@ fn work_item_reader(
     #[cfg(not(feature = "security"))]
     let all_items = true;
     medulla_work_types_orchestration::work_item_read::WorkItemReader {
-        submitter: medulla_server_request_context::work_item_submitter::submitter_of(
+        submitter: medulla_server_request_identity::work_item_submitter::submitter_of(
             ctx.verified_context,
         ),
         all_items,
@@ -481,7 +484,7 @@ fn work_item_reader(
 #[cfg(feature = "redb")]
 async fn answer_work_item_read(
     ctx: GraphOpRouting<'_>,
-    read: medulla_handler_jobs::work_item_read::WorkItemRead,
+    read: medulla_handler_work_items::work_item_read::WorkItemRead,
 ) -> Response {
     #[cfg(feature = "raft")]
     if let Err(response) = enforce_native_read_leadership(
@@ -497,7 +500,7 @@ async fn answer_work_item_read(
         return *response;
     }
     let reader = work_item_reader(&ctx);
-    medulla_handler_jobs::work_item_read::answer(
+    medulla_handler_work_items::work_item_read::answer(
         ctx.req_id,
         ctx.graph_name,
         &reader,
@@ -1119,27 +1122,28 @@ async fn route_source_ingestion_request(
                 "ontology entailments maintained"
             );
         }
-        let (entailed, pending) = match medulla_server_api::icv_guard::resolve_entailments(
-            ctx.state,
-            ctx.core,
-            ctx.graph_name,
-        )
-        .await
-        {
-            // The maintainer above has just derived those of the batch: the projection that follows
-            // the commit changes nothing about them.
-            Ok(
-                medulla_server_api::icv_guard::EntailmentFreshness::Fresh
-                | medulla_server_api::icv_guard::EntailmentFreshness::Behind,
-            ) => (
-                medulla_server_api::icv_guard::stored_entailment_count(
-                    ctx.core,
-                    prepared.entailment_focus(),
+        let (entailed, pending) =
+            match medulla_server_batch_compile::icv_guard::resolve_entailments(
+                ctx.state,
+                ctx.core,
+                ctx.graph_name,
+            )
+            .await
+            {
+                // The maintainer above has just derived those of the batch: the projection that follows
+                // the commit changes nothing about them.
+                Ok(
+                    medulla_server_batch_compile::icv_guard::EntailmentFreshness::Fresh
+                    | medulla_server_batch_compile::icv_guard::EntailmentFreshness::Behind,
+                ) => (
+                    medulla_server_batch_compile::icv_guard::stored_entailment_count(
+                        ctx.core,
+                        prepared.entailment_focus(),
+                    ),
+                    false,
                 ),
-                false,
-            ),
-            _ => (0, true),
-        };
+                _ => (0, true),
+            };
         prepared.record_entailments(entailed, pending);
     }
     let new_chunks = prepared.new_chunks().to_vec();

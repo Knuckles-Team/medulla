@@ -3,8 +3,7 @@ name = "medulla-core-exchange"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: BPMN, DMN and ArchiMate open-exchange readers, graph mappings and writers, and the canonical process form, split from medulla-core"
+description = "BPMN, DMN and ArchiMate open-exchange readers, graph mappings and writers, and the canonical process form"
 license = "MIT"
 publish = false
 

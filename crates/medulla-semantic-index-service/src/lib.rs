@@ -1,9 +1,8 @@
+//! Layer: storage.
 //! medulla-semantic-index-service: the callable semantic index service, native
 //! semantic-index admission and consumer fencing over the durable ANN code tier.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11), above `medulla-ann-codes`, whose
-//! `semantic_ann_codes::SemanticCodeStore` it drives; it may depend only on
-//! crates of a lower level. The whole crate is behind the `ann-redb` feature.
+//! The whole crate is behind the `ann-redb` feature.
 //!
 //! This is the EG side of the semantic lifecycle boundary.  It owns typed
 //! binding/S1 admission and the proof checks a future S2-S6 consumer must make

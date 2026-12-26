@@ -2,9 +2,9 @@
 name = "medulla-alignment"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Dependency-light alignment graph and resolver seam over the universal governed medulla_modality::EvidenceLocus protocol."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_alignment"

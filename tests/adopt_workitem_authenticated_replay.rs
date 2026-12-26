@@ -28,8 +28,8 @@ use medulla_result_types::epistemic_operations::{
     RequestContextAuthenticationMethod, RequestContextSchemaVersion,
 };
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemResult,
@@ -844,7 +844,7 @@ async fn current_plan_native_publish_read_and_receipt_replay() {
     let mut changed = updated.clone();
     changed.task_plan_proposal.as_mut().unwrap().max_concurrency = 1;
     changed.snapshot.task_plan = Some(
-        medulla_decision_program_types::decision::task_plan::plan_explicit_tasks(
+        medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks(
             changed.task_plan_proposal.as_ref().unwrap(),
         )
         .unwrap(),

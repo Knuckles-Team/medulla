@@ -183,7 +183,7 @@ pub async fn handle_revision_proposal_list(
     _state: &SharedState,
     req_id: u64,
     _graph: &str,
-    _verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    _verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     _request: medulla_decision_outcome_types::decision::revision_list::RevisionProposalListRequest,
 ) -> medulla_protocol_contracts::support_04::Response {
     medulla_protocol_contracts::support_04::Response::err(

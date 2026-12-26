@@ -113,7 +113,7 @@ pub mod current_auth_test_support {
     use medulla_protocol_types::protocol::Request;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::build_shared_test_request;
+    use medulla_server_authentication::auth::build_shared_test_request;
     use std::sync::Arc;
     use tokio::sync::RwLock;
 
@@ -206,7 +206,7 @@ pub mod current_auth_test_support {
         pub(in super::super) use medulla_protocol_types::protocol::Method;
         pub(in super::super) use medulla_protocol_types::protocol::Request;
         pub(in super::super) use medulla_server_api::state::ServerState;
-        pub(in super::super) use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+        pub(in super::super) use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
         pub(in super::super) use std::sync::Arc;
         pub(in super::super) use tokio::sync::RwLock;
     }
@@ -1032,10 +1032,10 @@ mod dispatch_write_tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("test clock after epoch")
             .as_secs();
-        request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+        request.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
             SECRET,
             &request,
-            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+            &medulla_server_authentication::auth::VerifiedEnvelopeParams {
                 context: &context,
                 timestamp,
                 nonce,
@@ -1360,7 +1360,7 @@ mod dispatch_write_tests {
     /// completes`) gets this right by going through a real `CarrierAuthority`;
     /// this derives the same scope the same way production does.
     fn carrier_tenant_scope(tenant: &str) -> String {
-        medulla_server_api::batch_compile::opaque_coordinator_key(
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "carrier-tenant",
             "verified",
             tenant,

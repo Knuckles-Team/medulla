@@ -5,16 +5,13 @@
 //! second aggregation authority. `Decide` is evaluate-only and writes nothing;
 //! a caller commits the record through the decision log for readback.
 
-use medulla_decision_program_types::decision::knob_families::fanout::knob_values;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_decision_task_plan_types::decision::knob_families::fanout::knob_values;
+use medulla_decision_task_plan_types::decision::task_plan::fanout::{
+    aggregate_fanout, FanoutRefusal, ARTIFACT_DIGEST_MISMATCH, FANOUT_CHILD_UNKNOWN,
+};
 use medulla_decision_types::decision::statistical::{DecideRequest, TypedValue};
 use medulla_graph_core::graph::GraphView;
-use {
-    medulla_decision_program_types::decision::task_plan::fanout::aggregate_fanout,
-    medulla_decision_program_types::decision::task_plan::fanout::FanoutRefusal,
-    medulla_decision_program_types::decision::task_plan::fanout::ARTIFACT_DIGEST_MISMATCH,
-    medulla_decision_program_types::decision::task_plan::fanout::FANOUT_CHILD_UNKNOWN,
-};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
@@ -50,7 +47,7 @@ pub struct FanoutAggregateFamily;
 fn fanout(
     request: &DecideRequest,
 ) -> Result<
-    &medulla_decision_program_types::decision::task_plan::fanout::FanoutAggregateRequest,
+    &medulla_decision_task_plan_types::decision::task_plan::fanout::FanoutAggregateRequest,
     String,
 > {
     match param(request, PARAM_FANOUT)? {
@@ -66,7 +63,7 @@ fn fanout(
 /// the same code, so the refusal never confirms a row exists.
 pub async fn fanout_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     tenant: &str,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
@@ -114,9 +111,9 @@ pub async fn fanout_view(
 }
 
 fn premises(
-    body: &medulla_decision_program_types::decision::task_plan::fanout::FanoutAggregateRequest,
-    aggregate: &medulla_decision_program_types::decision::task_plan::fanout::FanoutAggregate,
-    knobs: &medulla_decision_program_types::decision::knob_families::fanout::FanoutKnobs,
+    body: &medulla_decision_task_plan_types::decision::task_plan::fanout::FanoutAggregateRequest,
+    aggregate: &medulla_decision_task_plan_types::decision::task_plan::fanout::FanoutAggregate,
+    knobs: &medulla_decision_task_plan_types::decision::knob_families::fanout::FanoutKnobs,
 ) -> Vec<FamilyPremise> {
     let mut out = Vec::new();
     for result in body.results.iter() {
@@ -226,7 +223,7 @@ fn premises(
 /// The delivered artifact's digest must be the `digest` of the stored readback
 /// node. A delivery with no readback node in the view does not match.
 fn readback_matches(
-    aggregate: &medulla_decision_program_types::decision::task_plan::fanout::FanoutAggregate,
+    aggregate: &medulla_decision_task_plan_types::decision::task_plan::fanout::FanoutAggregate,
     graph_view: Option<&GraphView>,
 ) -> bool {
     let Some(delivery) = &aggregate.delivery else {

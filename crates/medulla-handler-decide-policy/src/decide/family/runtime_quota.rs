@@ -110,7 +110,7 @@ fn check_ceilings(request: &DecideRequest) -> Result<(), String> {
 /// a request above a ceiling is refused before any graph is opened.
 pub async fn quota_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     check_ceilings(request)?;

@@ -5,7 +5,7 @@ use super::harness_edit::{admit_transition, create_batch, read_op};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
+use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
 use medulla_server_mutation::mutation::apply_coalescable_write;
 use medulla_types::edit_machine::{
     EditEvent, EditStatus, StatusWriter, EDIT_STATUS_ENGINE_OWNED_MESSAGE,

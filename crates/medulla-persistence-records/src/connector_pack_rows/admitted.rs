@@ -17,7 +17,6 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use crate::agent_library::admitted_context;
 use crate::agent_library::agent_library_operation_identity;
 use crate::agent_library::native_lifecycle_batch;
-use crate::agent_library::owner_batch_receipt;
 use crate::agent_library::resolve_nonce_first;
 use crate::agent_library::validate_context;
 use crate::agent_library::AgentLibraryStore;
@@ -28,6 +27,7 @@ use crate::agent_revision::policy_admitted_context;
 use crate::agent_revision::recorded_receipt;
 use crate::agent_revision::stage_batch;
 use crate::agent_revision::within_write;
+use medulla_connector_pack_records::agent_library::receipt::owner_batch_receipt;
 
 /// The owner-row capability one pack write applies its rows through.
 pub type PackOwnerWrite<'w> =
@@ -282,8 +282,11 @@ impl AgentLibraryStore {
         })?;
         let result =
             applied.ok_or_else(|| format!("{} owner rows produced no result", identity.noun))?;
-        let mutation_result =
-            crate::agent_row::domain_result(&result, identity.result_schema, identity.noun)?;
+        let mutation_result = medulla_connector_pack_records::agent_row::domain_result(
+            &result,
+            identity.result_schema,
+            identity.noun,
+        )?;
         let result_bytes = medulla_storage_layout::codec::encode_bounded(
             &mutation_result,
             &format!("{} domain result", identity.noun),
@@ -370,7 +373,7 @@ fn decode_recorded<R: DeserializeOwned>(
             "CORRUPT_MUTATION_LEDGER: {noun} result schema differs"
         ));
     }
-    crate::agent_row::decode(payload.as_slice(), noun)
+    medulla_connector_pack_records::agent_row::decode(payload.as_slice(), noun)
 }
 
 /// Name the method the batch envelope will carry. A single-operation batch is

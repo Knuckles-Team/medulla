@@ -453,7 +453,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-ORCH-VOCAB-R802.4`: `crates/medulla-types/tests/harness_lessons.rs::supersession_keeps_old_readable`.
 - `MEDULLA-ORCH-VOCAB-R802.5`: `crates/medulla-types/tests/harness_lessons.rs::evidence_and_condition_refusals`.
 - `MEDULLA-ORCH-VOCAB-R802.6`: `tests/orchestration/test_harness_lessons_served.py::test_contrast_lesson_and_retrieval_served`.
-- `MEDULLA-ORCH-VOCAB-R819.1`: `crates/medulla-persistence-records/src/agent_template/tests.rs::the_tenant_listing_pages_heads_in_id_order_and_never_crosses_tenants`, `crates/medulla-agent-types/src/agent_template.rs::tests::a_template_list_cursor_resumes_only_for_its_tenant`.
+- `MEDULLA-ORCH-VOCAB-R819.1`: `crates/medulla-persistence-records-tests/src/agent_template/tests.rs::the_tenant_listing_pages_heads_in_id_order_and_never_crosses_tenants`, `crates/medulla-agent-types/src/agent_template.rs::tests::a_template_list_cursor_resumes_only_for_its_tenant`.
 - `MEDULLA-ORCH-VOCAB-R819.2`: `crates/medulla-agent-types/src/agent_template.rs::tests::a_widening_binding_refuses_with_its_declared_code`.
 - `MEDULLA-ORCH-VOCAB-R820.1.1`: `crates/medulla-method-contract/src/run_metrics.rs::a_technique_measure_is_latency_cost_and_score_of_one_technique_arm_and_config`, `tests/orchestration/test_run_metrics_served.py::test_run_metrics_filters_one_technique_arm_and_config`.
 - `MEDULLA-ORCH-VOCAB-R821`: see each child (rollup).

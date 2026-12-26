@@ -9,12 +9,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_method_contract::contract::BoundedVec;
-use {
-    medulla_decision_program_types::decision::task_plan::independent_ids,
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
+use medulla_decision_task_plan_types::decision::task_plan::{
+    decompose::independent_ids, TaskPlanProposal, TaskPlanTask,
 };
+use medulla_method_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanKnobs,
     medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanQuery,
@@ -291,8 +289,8 @@ pub fn plan_over_skills(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
     use medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillSubtask;
+    use medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks;
 
     fn knobs() -> SkillPlanKnobs {
         SkillPlanKnobs {

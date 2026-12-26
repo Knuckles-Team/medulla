@@ -2,8 +2,7 @@
 name = "medulla-method-contract"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: wire protocol contract — the shared canonical contract values, wire DTO enums and test-support fixtures (split: contract)"
+description = "Wire protocol contract — the shared canonical contract values, wire DTO enums and test-support fixtures (split: contract)"
 license = "MIT"
 publish = false
 autotests = false

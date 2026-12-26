@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Runtime observability for the engine (MEDULLA-OBSERVE).
 //!
 //! The crate holds the process-wide task registry, the explicit task state machine, the

@@ -3,8 +3,7 @@ name = "medulla-server-blob"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Served blob and key-value storage"
+description = "Served blob and key-value storage"
 license = "MIT"
 publish = false
 
@@ -15,6 +14,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 dashmap = "6.2"
 hex = "0.4"
 medulla-alignment = { path = "../medulla-alignment", optional = true }
@@ -23,6 +23,7 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-rdf-update = { path = "../medulla-rdf-update", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-store = { path = "../medulla-store" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
@@ -46,6 +47,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 
 medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-federation = { path = "../medulla-federation" }
 
 object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring"] }
@@ -56,23 +58,24 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
-blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]
+blob = ["redb", "medulla-server-api/blob", "medulla-server-batch-compile/blob", "medulla-protocol-types/blob", "medulla-types/blob"]
 blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store", "dep:rustls", "dep:jiff"]
 # Runs the live object-store round trip; the CI leg that enables it provides a disposable S3-compatible store.
 live-object-store = ["blob-s3"]
 kv = ["redb", "medulla-server-api/kv", "medulla-kernel/kv", "medulla-kernel/security", "medulla-protocol-types/kv", "medulla-types/kv"]
 nl-query = ["dep:medulla-plan", "medulla-server-api/nl-query", "medulla-plan?/nl-query", "redb"]
-rdf-xml = ["dep:medulla-rdf", "medulla-server-api/rdf-xml", "medulla-rdf?/rdf-xml"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-server-api/redb", "medulla-kernel/redb", "medulla-store/redb"]
-security = ["redb", "medulla-server-api/security", "medulla-server-auth/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-store/security", "medulla-types/security"]
-shacl = ["dep:medulla-shacl", "dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-server-api/shacl", "medulla-kernel/shacl"]
-sparql-http = ["shacl", "security", "dep:medulla-rdf", "medulla-rdf/sparql", "medulla-server-api/sparql", "medulla-server-api/sparql-http", "medulla-federation-foreign-sources/federation"]
+rdf-xml = ["dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-server-api/rdf-xml", "medulla-rdf?/rdf-xml", "medulla-rdf-update?/rdf-xml"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-kernel/redb", "medulla-store/redb"]
+security = ["redb", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-server-auth/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-store/security", "medulla-types/security"]
+shacl = ["dep:medulla-shacl", "dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/owl-dl", "medulla-server-api/shacl", "medulla-server-batch-compile/shacl", "medulla-kernel/shacl"]
+sparql-http = ["shacl", "security", "dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/sparql", "medulla-rdf-update/sparql", "medulla-server-api/sparql", "medulla-server-batch-compile/sparql", "medulla-server-api/sparql-http", "medulla-server-batch-compile/sparql-http", "medulla-federation-foreign-sources/federation"]
 sparql-service = ["sparql-http", "dep:ureq", "medulla-server-api/sparql-service", "medulla-federation/sparql-service"]
-test-support = ["medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-kernel/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-protocol-types/test-support", "medulla-federation/test-support"]
+test-support = ["medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-server-authentication/test-support", "medulla-kernel/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-protocol-types/test-support", "medulla-federation/test-support"]
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
 [[test]]
 name = "integration"
@@ -88,10 +91,12 @@ medulla-agent-types = { path = "../medulla-agent-types", features = ["test-suppo
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
 medulla-server = { path = "../medulla-server", features = ["alignment", "blob", "full", "kv", "nl-query", "rdf-xml", "redb", "security", "shacl", "sparql-http", "test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 tempfile = "3"
 
 # MEDULLA-DURABLE-KERNEL-R102.5: the served key-value latency budgets, enforced in the release profile.

@@ -71,7 +71,7 @@ pub struct UnevaluableShape {
     /// Why its evaluation fails.
     pub cause: String,
 }
-/// What a SPARQL Update run (`medulla_rdf::update::execute`) changed.
+/// What a SPARQL Update run (`medulla_rdf_update::update::execute`) changed.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct UpdateReport {

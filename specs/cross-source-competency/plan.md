@@ -60,7 +60,7 @@ No unknowns that block planning; no research.md. Which connected sources exist o
 
 Design answers:
 
-- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-ingest-job-types` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-handler-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
+- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-ingest-job-types` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-handler-query` (`crates/medulla-handler-query/src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
 - **Cohesion.** One class-only selection path: every competency question resolves through `select_sources_with`, and one answer family per question, so all reports share the same authority resolution and abstention.
 - **Dependency direction.** `medulla-handler-query` and the report builders point down into `medulla-virtual-graph` and `medulla-ingest-job-types`; no kernel crate depends on a handler.
 - **Interface depth.** Few entry points: `select_sources_with` for selection and the served competency answer. A new question family adds a case to the existing dispatch, not a new method.

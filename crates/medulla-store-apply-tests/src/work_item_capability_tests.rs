@@ -12,7 +12,7 @@ use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerif
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
 use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
-use medulla_work_store::redb_store::work_item_capability::*;
+use medulla_work_item_records::redb_store::work_item_capability::*;
 use redb::TableDefinition;
 use std::path::{Path, PathBuf};
 

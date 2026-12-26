@@ -54,7 +54,7 @@ pub async fn handle_list(
 
 fn list_response(
     req_id: u64,
-    result: Result<medulla_catalog_types::graph_schema::GraphSchemaSourcesView, String>,
+    result: Result<medulla_catalog_schema_types::graph_schema::GraphSchemaSourcesView, String>,
 ) -> Response {
     match result {
         Ok(body) => Response::ok(
@@ -72,9 +72,9 @@ pub fn list(
     graph_name: &str,
     core: &GraphCore,
     view: ProvenanceView,
-) -> Result<medulla_catalog_types::graph_schema::GraphSchemaSourcesView, String> {
-    use medulla_catalog_types::{
-        graph_schema::GraphSchemaSourcesView, graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
+) -> Result<medulla_catalog_schema_types::graph_schema::GraphSchemaSourcesView, String> {
+    use medulla_catalog_schema_types::graph_schema::{
+        GraphSchemaSourcesView, GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
     };
     let sources = disclosed_sources(core);
     let project = |source_id: &str, source: &medulla_graph_schema_sources::GraphSchemaSource| {
@@ -105,12 +105,12 @@ fn project_source(
     source_id: &str,
     source: &medulla_graph_schema_sources::GraphSchemaSource,
     view: ProvenanceView,
-) -> medulla_catalog_types::graph_schema::GraphSchemaSourceView {
+) -> medulla_catalog_schema_types::graph_schema::GraphSchemaSourceView {
     let mut origin = origin_view(&source.origin);
     if view == ProvenanceView::Redacted {
         redact_origin(&mut origin);
     }
-    medulla_catalog_types::graph_schema::GraphSchemaSourceView {
+    medulla_catalog_schema_types::graph_schema::GraphSchemaSourceView {
         source_id: source_id.to_string(),
         origin,
         shapes_sha256: source.shapes_sha256.map(|digest| digest.to_hex()),
@@ -125,8 +125,8 @@ fn project_source(
 /// Withhold who imported or approved a source: importer principals (the origin's and every
 /// history entry's), the approval lease id and the shadow-report digest. The kind, names,
 /// versions and digests of the sources stay, so the documents remain addressable.
-fn redact_origin(origin: &mut medulla_catalog_types::graph_schema::SchemaSourceOriginView) {
-    use medulla_catalog_types::graph_schema::SchemaSourceOriginView as View;
+fn redact_origin(origin: &mut medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView) {
+    use medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView as View;
     match origin {
         View::Approved {
             approval_lease_id,
@@ -179,8 +179,8 @@ pub fn get(
     core: &GraphCore,
     source_id: &str,
     view: ProvenanceView,
-) -> Result<medulla_catalog_types::graph_schema::GraphSchemaSourceDocumentsView, String> {
-    use medulla_catalog_types::graph_schema::{
+) -> Result<medulla_catalog_schema_types::graph_schema::GraphSchemaSourceDocumentsView, String> {
+    use medulla_catalog_schema_types::graph_schema::{
         GraphSchemaErrorCode, GraphSchemaSourceDocumentsView, GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
     };
     let sources = disclosed_sources(core);
@@ -207,8 +207,8 @@ pub fn get(
 /// The wire view of one source's authority origin.
 fn origin_view(
     origin: &medulla_graph_schema_sources::SchemaSourceOrigin,
-) -> medulla_catalog_types::graph_schema::SchemaSourceOriginView {
-    use medulla_catalog_types::graph_schema::SchemaSourceOriginView as View;
+) -> medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView {
+    use medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView as View;
     use medulla_graph_schema_sources::SchemaSourceOrigin as Origin;
     match origin {
         Origin::Core {
@@ -308,7 +308,7 @@ mod get_tests {
     }
 
     fn approved_and_ontology_sources() -> (GraphSchemaSource, GraphSchemaSource) {
-        use medulla_catalog_types::graph_schema::OntologyRevisionEntry;
+        use medulla_catalog_schema_types::graph_schema::OntologyRevisionEntry;
         let approved = GraphSchemaSource::new(
             SchemaSourceOrigin::Approved {
                 name: "ap".to_string(),
@@ -349,7 +349,7 @@ mod get_tests {
     // spec: MEDULLA-TYPED-PACKS-R813.4
     #[test]
     fn the_redacted_view_withholds_importers_and_lease_ids_the_full_view_keeps_them() {
-        use medulla_catalog_types::graph_schema::SchemaSourceOriginView as View;
+        use medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView as View;
         let (approved, ontology) = approved_and_ontology_sources();
         let redacted = project_source("approved:ap", &approved, ProvenanceView::Redacted);
         let full = project_source("approved:ap", &approved, ProvenanceView::Full);

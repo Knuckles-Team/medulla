@@ -2,8 +2,7 @@
 name = "medulla-query-cache"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Dependency scopes, the version-keyed query-result cache and the projection catalog"
+description = "Dependency scopes, the version-keyed query-result cache and the projection catalog"
 license = "MIT"
 publish = false
 

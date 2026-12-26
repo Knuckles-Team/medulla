@@ -2,8 +2,7 @@
 name = "medulla-plan-uql"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the UQL serving, temporal rules and proof-suite partition of medulla-plan split into medulla-plan-uql"
+description = "UQL serving, temporal rules and the proof suite over the query planner"
 license = "MIT"
 publish = false
 
@@ -244,6 +243,7 @@ knowledge-batch = ["query", "dep:arrow", "medulla-retrieval/knowledge-batch", "m
 
 [dependencies]
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-compute = { path = "../medulla-compute", optional = true }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["query"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["query"] }

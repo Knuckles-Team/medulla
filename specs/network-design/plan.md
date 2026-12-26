@@ -61,7 +61,7 @@ Pure functions return the same output for the same input. Each behaviour row nam
 ## Production caller chain
 
 - Entry: served `DesignNetwork` -> `try_handle` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs:41`) -> `handle_design_network` (planned, `crates/medulla-handler-sparql/src/rdf/network_design.rs`) -> `generate_candidates` -> `eliminate` -> `rank_survivors` -> `apply` -> mutation gateway.
-- Evidence: `RecordNetworkEvent` -> `record_check_result` -> `Claims::RecordEvidence` (`crates/medulla-decision-statistical-types/src/claims.rs:362`).
+- Evidence: `RecordNetworkEvent` -> `record_check_result` -> `Claims::RecordEvidence` (`crates/medulla-decision-memory-types/src/claims.rs:362`).
 - Finality: `RecordNetworkEvent` -> `finality_facts` -> `validate` (`crates/medulla-shacl/src/validate.rs:40`).
 
 ### Amendments 2026-12-18 (3.3.7 hardening)

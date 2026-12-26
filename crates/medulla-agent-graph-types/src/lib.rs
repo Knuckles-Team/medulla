@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-agent-graph-types: Agent graphs, topology, delegation, policy
 //! documents, concept lineages and agent fixtures (split from medulla-agent-types).
 //!

@@ -11,7 +11,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_decision_statistical_types::claims::ObserverRef;
+use medulla_decision_memory_types::claims::ObserverRef;
 use medulla_method_contract::contract::{ResourceId, TenantId};
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;

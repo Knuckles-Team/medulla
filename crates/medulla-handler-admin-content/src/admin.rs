@@ -130,7 +130,7 @@ impl medulla_server_ops::api::admin::AdminApi for AdminSeam {
         ctx: &medulla_server_mutation::mutation::MutationCtx<'_>,
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
-        op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
+        op: &medulla_catalog_schema_types::graph_schema::GraphSchemaOp,
     ) -> medulla_protocol_contracts::support_04::Response {
         medulla_handler_admin_schema::graph_schema::handle_gateway(
             state, tenant_id, ctx, plan, method, op,

@@ -322,7 +322,7 @@ impl GraphSlice {
                     // lost.  A deterministic child authority makes every replicated
                     // operation an exact MutationBatch replay rather than applying it
                     // twice after the prepare/decision rows are eventually collected.
-                    mutation: medulla_server_request_context::RaftMutationContext::internal(
+                    mutation: medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
                         "raft-xshard-child",
                         &self.graph_name,
                         &format!("{txn_id}:{ordinal}"),

@@ -78,7 +78,7 @@ mod worker {
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_mutation::mutation_batch::CommitOrigin;
     use medulla_server_mutation::mutation_batch::WorkItemCommitRequest;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest;
 
     const IDLE: Duration = Duration::from_millis(500);
@@ -164,7 +164,7 @@ mod worker {
                             .get(&graph)
                             .map(|entry| Arc::clone(&entry.core));
                         if let Some(core) = core {
-                            medulla_server_api::batch_compile::publish_committed_version(
+                            medulla_server_batch_compile::batch_compile::compile::publish_committed_version(
                                 &persistence,
                                 &medulla_kernel::persist::sanitize(&graph),
                                 &core,
@@ -286,7 +286,7 @@ mod worker {
                 .clone();
             let backend = Some(persistence);
             let mut method = Method::SubmitWorkItems { request };
-            medulla_server_request_context::work_item_submitter::stamp_actor(
+            medulla_server_request_identity::work_item_submitter::stamp_actor(
                 &mut method,
                 &verified,
                 false,

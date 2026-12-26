@@ -2,8 +2,7 @@
 name = "medulla-server-lake"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Lake serving, GraphQL subscriptions and policy export"
+description = "Lake serving, GraphQL subscriptions and policy export"
 license = "MIT"
 publish = false
 
@@ -17,6 +16,7 @@ hex = "0.4"
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-lake = { path = "../medulla-lake", optional = true }
@@ -38,6 +38,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 
 sha1 = { version = "0.10", optional = true }
 
@@ -54,6 +55,7 @@ medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
@@ -68,9 +70,9 @@ lineage-transport = ["lake"]
 lineage-transport-kafka = ["lineage-transport", "cdc-kafka"]
 mqtt-wire = ["server", "medulla-server-api/mqtt-wire"]
 mssql-wire = ["query", "server", "medulla-server-api/mssql-wire"]
-oidc = ["dep:jsonwebtoken", "medulla-server-api/oidc", "medulla-server-auth/oidc"]
+oidc = ["dep:jsonwebtoken", "medulla-server-api/oidc", "medulla-server-auth/oidc", "medulla-server-authentication/oidc"]
 policy_export = ["security"]
-query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-types/query", "medulla-query-types/query"]
+query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-authentication/query", "medulla-types/query", "medulla-query-types/query"]
 redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-blob/redb"]
 redis-wire = ["kv", "server", "medulla-server-api/redis-wire"]
 security = ["oidc", "dep:sha1", "redb", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-types/security"]
@@ -83,6 +85,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }

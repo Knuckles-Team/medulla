@@ -2,9 +2,9 @@
 name = "medulla-transaction"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Sole mutation authority: admission, ordering, fencing, commit, replay identity, outbox, and consensus-transaction intent records"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_transaction"

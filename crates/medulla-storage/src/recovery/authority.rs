@@ -238,7 +238,7 @@ pub fn verify_copied_store(
     if !store_closed_cleanly(path)? {
         return Err("it was not closed cleanly".to_string());
     }
-    super::copy_check::pages_match_their_checksums(path)?;
+    medulla_storage_layout::recovery::copy_check::pages_match_their_checksums(path)?;
     let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = require_persisted_root(

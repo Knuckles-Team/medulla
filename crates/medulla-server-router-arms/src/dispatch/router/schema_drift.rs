@@ -12,8 +12,8 @@ use super::*;
 
 use std::sync::Arc;
 
-use medulla_catalog_types::graph_schema::approval::approved_candidate_digest;
-use medulla_catalog_types::graph_schema::GraphSchemaOp;
+use medulla_catalog_schema_types::graph_schema::approval::approved_candidate_digest;
+use medulla_catalog_schema_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
 use medulla_ingest_job_types::schema_drift_methods::{
     SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
@@ -28,7 +28,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use {
@@ -133,7 +133,7 @@ fn composed_digest_of(response: &Response) -> Result<String, String> {
     match &response.result {
         Some(ResultPayload::Raw(bytes)) => {
             let committed = rmp_serde::from_slice::<
-                medulla_catalog_types::graph_schema::GraphSchemaCommitted,
+                medulla_catalog_schema_types::graph_schema::GraphSchemaCommitted,
             >(bytes)
             .map_err(|error| {
                 format!("INVALID_ARGUMENT: the schema answer does not decode: {error}")

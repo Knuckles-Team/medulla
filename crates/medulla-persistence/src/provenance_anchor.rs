@@ -122,12 +122,13 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
             continue;
         }
         let fname = medulla_kernel::persist::sanitize(&name);
-        if let Err(error) = medulla_server_api::batch_compile::authoritative_graph_version(
-            &persistence,
-            &fname,
-            &core,
-        )
-        .await
+        if let Err(error) =
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                &persistence,
+                &fname,
+                &core,
+            )
+            .await
         {
             tracing::warn!(graph = %name, %error, "provenance anchor: version preflight failed");
             continue;
@@ -154,7 +155,7 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
                 // The admitted maintenance group advances this graph exactly
                 // once. Publish only after that transaction is durable; an
                 // unchanged root or failed commit must not move the RAM fence.
-                medulla_server_api::batch_compile::publish_committed_version(
+                medulla_server_batch_compile::batch_compile::compile::publish_committed_version(
                     &persistence,
                     &fname,
                     &core,

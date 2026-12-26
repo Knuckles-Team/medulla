@@ -1,7 +1,7 @@
+//! Layer: server.
 //! medulla-server-router-arms: the router arms and request-boundary checks of the served dispatch.
 //!
-//! Layer F10 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
+//! Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![recursion_limit = "256"]
 #![forbid(unsafe_code)]

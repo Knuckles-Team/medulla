@@ -97,7 +97,7 @@ fn declared_trace(option: &DeclaredOption) -> Result<Option<String>, String> {
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
 pub async fn contrast_evidence_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<medulla_graph_core::graph::GraphView, String> {
     let graph = typed_param(request, PARAM_GRAPH, "text")?;

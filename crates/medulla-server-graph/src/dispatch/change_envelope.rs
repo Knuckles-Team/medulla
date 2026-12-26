@@ -140,7 +140,7 @@ fn change_envelope_batch_authority_error(
             // `Option<String>` that could only ever have refused every
             // caller-supplied envelope; the real policy revision is inside the
             // stable replay identity, where a change conflicts.
-            || medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+            || medulla_server_batch_compile::batch_compile::digest::batch_actor(&envelope.mutation)
                 != Some(principal.as_str())
         {
             return Some(Response::err(
@@ -380,7 +380,7 @@ async fn try_replicate_change_envelope(
         .operation()
         .and_then(|operation| operation.nonce_replay_key().ok())
         .map(|key| key.nonce);
-    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
         envelope.mutation.batch_id.clone(),
         // The dispatch request number the batch was compiled for, read back
         // through the one encoder rather than from a second field.
@@ -391,11 +391,11 @@ async fn try_replicate_change_envelope(
         // The CALLER, which under RF-RULING-004's application note is the outbox
         // `actor` header -- never the serving principal, which is this engine's
         // own and would compare equal for every caller.
-        medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+        medulla_server_batch_compile::batch_compile::digest::batch_actor(&envelope.mutation)
             .unwrap_or_default()
             .to_string(),
         false,
-        medulla_server_request_context::RaftMutationTiming {
+        medulla_server_request_identity::raft_authority::RaftMutationTiming {
             placement_epoch: envelope.mutation.placement_epoch,
             fencing_token: envelope.mutation.fencing_token,
             created_at_ms: envelope.mutation.created_at_ms,
@@ -817,7 +817,10 @@ fn keep_envelope_markings(
             )
         })
         .collect();
-    medulla_server_api::batch_compile::replace_methods(&mut envelope.mutation, methods)
+    medulla_server_batch_compile::batch_compile::compile::relower::replace_methods(
+        &mut envelope.mutation,
+        methods,
+    )
 }
 
 /// Put a missing id in the place of every end of an edge of `envelope` that `writer` cannot read.
@@ -836,7 +839,10 @@ fn replace_unreadable_ends(
     if ends.is_empty() {
         return Ok(());
     }
-    medulla_server_api::batch_compile::replace_methods(&mut envelope.mutation, methods)
+    medulla_server_batch_compile::batch_compile::compile::relower::replace_methods(
+        &mut envelope.mutation,
+        methods,
+    )
 }
 
 pub async fn apply_one_change_envelope(
@@ -1380,13 +1386,14 @@ async fn lower_rdf_envelopes(
         // The version these envelopes were compiled at was a guess: others may have written
         // before the lock was taken. They follow the version the graph has now, which is the
         // durable one (MEDULLA-DURABLE-KERNEL-R031.2).
-        version = medulla_server_api::batch_compile::authoritative_graph_version(
-            persistence,
-            &medulla_kernel::persist::sanitize(ctx.graph_name),
-            ctx.core,
-        )
-        .await
-        .map_err(|error| (0, error))?;
+        version =
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+                persistence,
+                &medulla_kernel::persist::sanitize(ctx.graph_name),
+                ctx.core,
+            )
+            .await
+            .map_err(|error| (0, error))?;
         for (index, envelope) in envelopes.iter_mut().enumerate() {
             envelope.mutation.version_expectation =
                 medulla_protocol_types::mutation_batch::VersionExpectation::Graph(

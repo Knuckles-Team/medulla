@@ -9,7 +9,7 @@ use medulla_catalog_types::connector_pack::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, build_pack_with_server, head_of, import, imported, ok,
     seed_server_only_import, server, skill, tool, Content, Served, ADMIN, TENANT,
 };
@@ -299,7 +299,7 @@ async fn chain_components(served: &Served) -> Vec<AgentComponentEntry> {
 }
 
 type PackSnapshot = Vec<(
-    medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow,
+    medulla_connector_pack_records::connector_pack_rows::ConnectorPackMemberRow,
     AgentComponentEntry,
     Vec<medulla_persistence_records::connector_pack_rows::content_pointer::ConnectorPackContentPointer>,
 )>;

@@ -2,8 +2,7 @@
 name = "medulla-graph-core-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the white-box tests of medulla-graph-core (graph store, write transaction, derived indexes, index manager, concurrency)."
+description = "The white-box tests of medulla-graph-core (graph store, write transaction, derived indexes, index manager, concurrency)."
 license = "MIT"
 publish = false
 
@@ -14,6 +13,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-core = { path = "../medulla-core" }
 medulla-graph-core = { path = "../medulla-graph-core", features = ["test-support"] }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -21,7 +21,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-types = { path = "../medulla-types" }
 medulla-method-contract = { path = "../medulla-method-contract" }
-medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
@@ -39,11 +39,11 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 ann = ["medulla-graph-core/ann"]
 result-cache = ["medulla-graph-core/result-cache"]
 cold-tier = ["medulla-graph-core/cold-tier", "medulla-graph-durable-tier/cold-tier"]
-security = ["medulla-graph-core/security"]
+security = ["medulla-graph-core/security", "medulla-graph-row-rules/security"]
 
 [dev-dependencies]
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
-medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }

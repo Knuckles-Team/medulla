@@ -2,7 +2,7 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
-use medulla_catalog_source_types::source_refusals::with_source;
+use medulla_attached_source_types::source_refusals::with_source;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec_incremental::exec::PlanCtx;

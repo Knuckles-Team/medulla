@@ -12,9 +12,9 @@ use medulla_mutation_types::mutation_outbox::{
     MutationOutboxOp, OutboxDeadLetterView, OutboxTarget, RewindTarget,
 };
 use medulla_protocol_contracts::support_04::GraphType;
-use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
 use medulla_server_api::repository_enrichment::RepositoryEnrichmentPolicy;
-use medulla_server_auth::auth::{build_shared_test_request, dispatch_test_on_heap};
+use medulla_server_authentication::auth::{build_shared_test_request, dispatch_test_on_heap};
+use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
 use medulla_server_blob::blob::BlobStateExt;
 use sha2::{Digest, Sha256};
 

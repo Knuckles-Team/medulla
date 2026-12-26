@@ -28,7 +28,7 @@ pub trait AdminApi: Send + Sync {
         ctx: &medulla_server_mutation::mutation::MutationCtx<'_>,
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
-        op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
+        op: &medulla_catalog_schema_types::graph_schema::GraphSchemaOp,
     ) -> medulla_protocol_contracts::support_04::Response {
         let _ = (state, tenant_id, plan, method, op);
         medulla_protocol_contracts::support_04::Response::err(

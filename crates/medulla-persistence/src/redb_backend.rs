@@ -116,7 +116,6 @@ mod writer_commands;
 pub mod writer_thread;
 #[cfg(feature = "raft")]
 mod xshard_api;
-pub mod xshard_certificate;
 
 pub use commands::{
     ChangeEnvelopePayload, ChangeEnvelopesPayload, Cmd, CrossModalBatchPayload, CrossModalPayload,

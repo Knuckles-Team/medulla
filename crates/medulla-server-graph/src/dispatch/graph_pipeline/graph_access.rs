@@ -350,8 +350,12 @@ pub async fn finalize_graph_op_response(
     // version past the authoritative MutationBatch version. So would counting one up for
     // a write whose record lies in another store, such as the catalog of an edge index.
     if matches!(access, AccessLevel::Write) && response.error.is_none() && !gateway_routed {
-        medulla_server_api::batch_compile::publish_unnamed_write(persistence, graph_name, core)
-            .await;
+        medulla_server_batch_compile::batch_compile::compile::publish_unnamed_write(
+            persistence,
+            graph_name,
+            core,
+        )
+        .await;
     }
 
     // W0.4 semantic-ANN activation (CONCEPT:MEDULLA-KG.storage.semantic-index-directory): a graph created, or
@@ -362,7 +366,10 @@ pub async fn finalize_graph_op_response(
     // never inline on the request path — covers them all. No-op below the threshold.
     #[cfg(feature = "ann")]
     if matches!(access, AccessLevel::Write) && response.error.is_none() {
-        crate::semantic_activation::maybe_activate_after_write(state, graph_name, core).await;
+        medulla_server_graph_upkeep::semantic_activation::maybe_activate_after_write(
+            state, graph_name, core,
+        )
+        .await;
     }
 
     response

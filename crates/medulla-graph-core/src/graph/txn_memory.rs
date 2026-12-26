@@ -33,7 +33,7 @@ impl<'a> GraphTxn<'a> {
     fn mergeable_object(&self, node_id: &str) -> serde_json::Map<String, serde_json::Value> {
         let held = self.node_object(node_id);
         if held.is_none() && self.node_properties.contains_key(node_id) {
-            crate::unreadable::note(node_id, "the row is no object");
+            medulla_graph_row_rules::unreadable::note(node_id, "the row is no object");
         }
         held.unwrap_or_default()
     }

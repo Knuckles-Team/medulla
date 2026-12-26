@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-quantum-sim` -- minimal pure-Rust `QuantumBackend` implementations (register
 //! D-QN-1, lane Q1: "get a minimal pure-Rust statevector + stabilizer path
 //! compiling and passing smoke tests").

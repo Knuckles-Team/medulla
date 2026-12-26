@@ -18,7 +18,7 @@ use medulla_protocol_contracts::result_contract::cluster::ServerDesiredState;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
 
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, context, head_of, import, imported, ok, refused, tool, Served, ADMIN, TENANT,
 };
 

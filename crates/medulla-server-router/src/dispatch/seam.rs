@@ -12,7 +12,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_server_api::api::reentry::DispatchApi;
 use medulla_server_api::api::reentry::SeamFuture;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Routes lower-crate re-entry calls to the real method router and its consensus callbacks.
 pub struct DispatchSeam;
@@ -179,7 +179,7 @@ impl DispatchApi for DispatchSeam {
         graph: String,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         method: Method,
     ) -> SeamFuture<'a, Response> {
         Box::pin(
@@ -200,7 +200,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         phase: medulla_server_api::api::reentry::TransactionParticipantPhase,
         participant: medulla_server_api::api::reentry::ReplicatedParticipantRef<'a>,
@@ -224,7 +224,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         txn_id: &'a str,
         idempotency_key: Option<&'a str>,
         expected_tenant: Option<&'a str>,
@@ -247,7 +247,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -267,7 +267,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -288,7 +288,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         coordinator_id: &'a str,
         plan: &'a [u8],
@@ -312,7 +312,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_request_context::RaftMutationContext,
+        authority: &'a medulla_server_request_identity::raft_authority::RaftMutationContext,
         coordinator_id: &'a str,
         receipt: &'a [u8],
     ) -> SeamFuture<'a, Result<medulla_protocol_contracts::support_04::ResultPayload, String>> {
@@ -353,7 +353,7 @@ impl DispatchApi for DispatchSeam {
         >,
     > {
         Box::pin(
-            medulla_server_graph::dispatch::graph_pipeline::plan_held_underfunded_park(
+            medulla_server_graph_upkeep::dispatch::graph_pipeline::repository_index::consumer::plan_held_underfunded_park(
                 persistence,
                 graph_fname,
                 lease,
@@ -374,7 +374,7 @@ impl DispatchApi for DispatchSeam {
         intent: &medulla_mutation_types::mutation_scope::MutationOutboxIntent,
     ) -> Result<medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot, String>
     {
-        medulla_server_graph::dispatch::graph_pipeline::decode_pending_enrichment_intent(intent)
+        medulla_server_graph_upkeep::dispatch::graph_pipeline::repository_index::consumer::decode_pending_intent(intent)
     }
 
     #[cfg(all(
@@ -410,7 +410,7 @@ impl DispatchApi for DispatchSeam {
             });
         };
         Box::pin(
-            medulla_server_graph::dispatch::graph_pipeline::drain_repository_enrichment_once(
+            medulla_server_graph_upkeep::dispatch::graph_pipeline::repository_index::consumer::drain_once(
                 persistence,
                 graph_fname,
                 store,

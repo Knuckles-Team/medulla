@@ -1,3 +1,5 @@
+//! Layer: kernels.
+
 // Portions of this file (the dense unitary matrix definitions below) are ported,
 // with adaptation, from QuantRS2 (`open-source-libraries/quantrs`,
 // `core/src/gate/functions.rs`), Copyright 2026 COOLJAPAN OU (Team KitaSan),

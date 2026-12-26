@@ -2,8 +2,7 @@
 name = "medulla-table-catalog"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: user-table catalog objects (property graphs, materialized views, embedding bindings, index plans, staged transaction ops, schema migrations, the secondary-index directory), split from medulla-table-store"
+description = "User-table catalog objects (property graphs, materialized views, embedding bindings, index plans, staged transaction ops, schema migrations, the secondary-index directory)"
 license = "MIT"
 publish = false
 

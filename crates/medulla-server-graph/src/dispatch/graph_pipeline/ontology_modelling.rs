@@ -31,7 +31,7 @@ fn held(ctx: &GraphOpRouting<'_>, node_id: &str) -> Option<serde_json::Value> {
     if !visible(ctx, node_id) {
         return None;
     }
-    medulla_graph_core::unreadable::decoded(
+    medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_value(&ctx.core.get_node_properties(node_id)?),
     )

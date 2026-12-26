@@ -2,8 +2,7 @@
 name = "medulla-server-cluster-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Cluster tests: raft clusters and commands, cross-shard harness, placement and resource acceptance."
+description = "Cluster tests: raft clusters and commands, cross-shard harness, placement and resource acceptance."
 license = "MIT"
 publish = false
 
@@ -29,6 +28,7 @@ medulla-raft-command = { path = "../medulla-raft-command" }
 medulla-raft-xshard = { path = "../medulla-raft-xshard" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-store = { path = "../medulla-store" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
@@ -49,7 +49,7 @@ medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
-medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-server-router = { path = "../medulla-server-router" }
 medulla-server-router-boundary = { path = "../medulla-server-router-boundary" }
 
@@ -70,17 +70,18 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["compute-dist"] }
 
 [features]
 ast = ["medulla-server-router/blob", "medulla-server-router/ast", "medulla-server/ast", "medulla-compute-assemble/ast", "medulla-handler-ingest-repository/ast", "medulla-server-api/ast", "medulla-store/ast"]
 compute-dist = ["medulla-server/compute-dist", "raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-raft/compute-dist", "medulla-raft-command/compute-dist", "medulla-raft-xshard/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist", "medulla-server-ops/compute-dist"]
 harness = ["medulla-server/harness", "raft", "medulla-raft/harness", "medulla-raft-command/harness", "medulla-raft-xshard/harness", "medulla-raft-xshard/test-support"]
-oidc = ["medulla-server-router/oidc", "medulla-server/oidc", "dep:jsonwebtoken", "medulla-server-api/oidc", "medulla-server-auth/oidc"]
-raft = ["medulla-server-router/raft", "medulla-server/raft", "redb", "dep:openraft", "server", "medulla-handler-ingest-repository/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft/raft", "medulla-raft-command/raft", "medulla-raft-xshard/raft", "medulla-server-api/raft", "medulla-store/raft", "medulla-server-auth/raft"]
-redb = ["medulla-server-router/redb", "medulla-server/redb", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-handler-ingest-repository/redb", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-raft-command/redb", "medulla-raft-xshard/redb", "medulla-server-api/redb", "medulla-store/redb", "medulla-persistence-records/redb", "medulla-server-ops/redb"]
-security = ["medulla-server-router/security", "medulla-server/security", "redb", "dep:sha1", "dep:argon2", "oidc", "medulla-handler-ingest-repository/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft/security", "medulla-raft-command/security", "medulla-raft-xshard/security", "medulla-server-api/security", "medulla-store/security", "medulla-types/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-server-ops/security", "medulla-server-auth/security"]
-server = ["medulla-server-router/server", "medulla-server/server", "medulla-handler-ingest-repository/server", "medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-raft-command/server", "medulla-server-api/server", "medulla-store/server"]
+oidc = ["medulla-server-router/oidc", "medulla-server/oidc", "dep:jsonwebtoken", "medulla-server-api/oidc", "medulla-server-batch-compile/oidc", "medulla-server-authentication/oidc"]
+raft = ["medulla-server-router/raft", "medulla-server/raft", "redb", "dep:openraft", "server", "medulla-handler-ingest-repository/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft/raft", "medulla-raft-command/raft", "medulla-raft-xshard/raft", "medulla-server-api/raft", "medulla-server-batch-compile/raft", "medulla-store/raft", "medulla-server-authentication/raft"]
+redb = ["medulla-server-router/redb", "medulla-server/redb", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-handler-ingest-repository/redb", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-raft-command/redb", "medulla-raft-xshard/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-store/redb", "medulla-persistence-records/redb", "medulla-server-ops/redb"]
+security = ["medulla-server-router/security", "medulla-server/security", "redb", "dep:sha1", "dep:argon2", "oidc", "medulla-handler-ingest-repository/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft/security", "medulla-raft-command/security", "medulla-raft-xshard/security", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-store/security", "medulla-types/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-server-ops/security"]
+server = ["medulla-server-router/server", "medulla-server/server", "medulla-handler-ingest-repository/server", "medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-raft-command/server", "medulla-server-api/server", "medulla-server-batch-compile/server", "medulla-store/server"]
 
 [dev-dependencies]
 medulla-semantic-index = { path = "../medulla-semantic-index" }
@@ -94,12 +95,13 @@ medulla-raft = { path = "../medulla-raft", features = ["test-support"] }
 medulla-raft-command = { path = "../medulla-raft-command", features = ["test-support"] }
 medulla-raft-xshard = { path = "../medulla-raft-xshard", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
-medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }

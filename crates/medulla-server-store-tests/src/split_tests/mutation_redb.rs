@@ -827,13 +827,14 @@ async fn touch_nodes_commits_authoritative_state_without_audit_or_cdc() {
     );
 
     let fname = medulla_kernel::persist::sanitize(graph_name);
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "rpc",
-        "opaque-test-tenant",
-        graph_name,
-        Some("system-agent"),
-        "test-idempotency",
-    );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "rpc",
+            "opaque-test-tenant",
+            graph_name,
+            Some("system-agent"),
+            "test-idempotency",
+        );
     let record = persistence
         .read_mutation_batch(&fname, &batch_id)
         .await
@@ -915,7 +916,7 @@ async fn mining_family_writeback_gates_durability_and_authz() {
         source: None,
         min_support: 0.5,
         min_confidence: 0.5,
-        algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
+        algorithm: medulla_protocol_value_rules::protocol::support_00::MineAlgorithm::default(),
         writeback: false,
         #[cfg(feature = "epistemic")]
         as_claim: false,
@@ -952,7 +953,8 @@ async fn mining_family_writeback_gates_durability_and_authz() {
                 source: None,
                 min_support: 0.5,
                 min_confidence: 0.5,
-                algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
+                algorithm:
+                    medulla_protocol_value_rules::protocol::support_00::MineAlgorithm::default(),
                 writeback: medulla_handler_mining::mining::WritebackOptions {
                     enabled: false,
                     #[cfg(feature = "epistemic")]
@@ -988,7 +990,7 @@ async fn mining_family_writeback_gates_durability_and_authz() {
         source: None,
         min_support: 0.5,
         min_confidence: 0.5,
-        algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
+        algorithm: medulla_protocol_value_rules::protocol::support_00::MineAlgorithm::default(),
         writeback: true,
         #[cfg(feature = "epistemic")]
         as_claim: false,
@@ -1027,7 +1029,8 @@ async fn mining_family_writeback_gates_durability_and_authz() {
                 source: None,
                 min_support: 0.5,
                 min_confidence: 0.5,
-                algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
+                algorithm:
+                    medulla_protocol_value_rules::protocol::support_00::MineAlgorithm::default(),
                 writeback: medulla_handler_mining::mining::WritebackOptions {
                     enabled: true,
                     #[cfg(feature = "epistemic")]

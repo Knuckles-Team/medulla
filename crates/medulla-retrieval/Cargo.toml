@@ -2,8 +2,7 @@
 name = "medulla-retrieval"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Retrieval and expansion: knowledge assembly, LeanRAG, verdicts and stop rules"
+description = "Retrieval and expansion: knowledge assembly, LeanRAG, verdicts and stop rules"
 license = "MIT"
 publish = false
 
@@ -27,6 +26,7 @@ medulla-result-types = { path = "../medulla-result-types", features = ["query"] 
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }

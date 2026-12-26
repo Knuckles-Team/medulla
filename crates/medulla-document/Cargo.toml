@@ -3,9 +3,9 @@ name = "medulla-document"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust document modality for the medulla-engine engine (CONCEPT:MEDULLA-P1-3): typed pages, layout blocks, tables, spans, and an EvidenceAddress::CharacterRange contract without heavyweight PDF/OCR dependencies."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_document"
@@ -29,8 +29,8 @@ medulla-modality = { path = "../medulla-modality" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
-medulla-decision-program-types = { path = "../medulla-decision-program-types" }
-medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 thiserror = "2.0"
 # Reader parsers (MEDULLA-INGEST-WORKER-R700.7 to MEDULLA-INGEST-WORKER-R700.10). `default-features = false`
 # keeps every date-time feature (and so `chrono`) off, which the manifest rule of

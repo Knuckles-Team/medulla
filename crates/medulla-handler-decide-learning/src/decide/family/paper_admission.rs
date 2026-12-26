@@ -11,15 +11,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_decision_program_types::decision::statistical::features::FeatureKind;
 use medulla_decision_statistical_types::decision::codes::UNCALIBRATED_CANDIDATE;
 use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
+use medulla_decision_task_plan_types::decision::statistical::features::FeatureKind;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 use tokio::sync::RwLock;
 use {

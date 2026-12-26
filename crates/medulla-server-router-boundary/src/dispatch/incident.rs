@@ -26,8 +26,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::{timed_read, typed_response};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_stream::telemetry::incident_authority::{IncidentAuthority, IncidentRefusal};
 use serde_json::Value;
 use tokio::sync::RwLock;
@@ -223,7 +223,7 @@ async fn incident_defect_operations(
                 )
                 .into_iter()
                 .filter_map(|(id, blob)| {
-                    medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
+                    medulla_graph_row_rules::unreadable::listed(&id, &blob, Some(tenant), |node| {
                         medulla_source_types::lifecycle::defect_from_node(node, tenant)
                     })
                 })

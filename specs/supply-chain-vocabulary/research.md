@@ -14,7 +14,7 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 - Data store: none; the terms compile into the binary, and `crates/medulla-core-vocabulary/src/ecosystem.rs` reads the graph only.
 - Refusal: `crates/medulla-handler-mining/src/mining/impact.rs:357` maps `PackageRefusal::UnknownPackage` to `ECOSYSTEM_PACKAGE_UNKNOWN`.
 - Refusal: `crates/medulla-handler-mining/src/mining/impact.rs:310` declares `ECOSYSTEM_DEPTH_OUT_OF_RANGE`, and `insight.rs:226` refuses empty `nodes` with `INVALID_ARGUMENT`.
-- Refusal: `crates/medulla-server-api/src/icv_guard.rs:580` gives typed codes to catalog and object-model shapes only.
+- Refusal: `crates/medulla-server-batch-compile/src/icv_guard.rs:580` gives typed codes to catalog and object-model shapes only.
 - Report type: `crates/medulla-ingest-job-types/src/supply_chain_report.rs` declares `ContractCoverage`.
 - Report handler: `crates/medulla-handler-sparql/src/supply_chain_impact.rs:102` reads `analysis_snapshot` and filters by `node_visible`.
 - Contract: `contracts/connector-class-resolution.md:1` and `contracts/commercial-mapping-acceptance.md:1`.

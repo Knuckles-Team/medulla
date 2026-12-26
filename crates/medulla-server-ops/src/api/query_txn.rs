@@ -137,7 +137,7 @@ pub trait TxnApi: Send + Sync {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
     ) -> Result<
         medulla_protocol_contracts::support_04::Response,
@@ -382,7 +382,7 @@ mod foreign_state_tests {
             "secret",
             IsolationLayer::new(),
             std::sync::Arc::new(
-                medulla_server_request_context::server_context::ServerContext::fixture(),
+                medulla_server_request_identity::server_context::ServerContext::fixture(),
             ),
         );
         assert!(state.foreign_sources().is_empty());

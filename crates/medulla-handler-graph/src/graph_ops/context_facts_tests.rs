@@ -1,16 +1,13 @@
 //! Served `ContextFacts` proofs (MEDULLA-DECISION-ENGINE-R152.3 .. R152.6).
 
 use super::context_facts::{select_facts, serve_context_facts};
+use medulla_decision_memory_types::context_facts::{
+    fact_id, ContextFactsRequest, ContextFactsResult, CONTEXT_FACTS_SCHEMA_VERSION,
+};
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_types::evidence_class::EvidenceClass;
 use serde_json::json;
-use {
-    medulla_decision_statistical_types::context_facts::fact_id,
-    medulla_decision_statistical_types::context_facts::ContextFactsRequest,
-    medulla_decision_statistical_types::context_facts::ContextFactsResult,
-    medulla_decision_statistical_types::context_facts::CONTEXT_FACTS_SCHEMA_VERSION,
-};
 
 fn blob(value: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&value).unwrap()
@@ -100,8 +97,8 @@ fn served_context_facts_returns_cited_facts_within_budget() {
 #[cfg(feature = "security")]
 #[test]
 fn context_facts_respects_visibility() {
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::GraphReadAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use std::sync::Arc;
 
     let raw = Arc::new(GraphCore::new());

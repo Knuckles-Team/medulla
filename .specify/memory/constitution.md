@@ -38,9 +38,9 @@ A requirement row states a latency budget and a memory budget and names the benc
 
 ### R-IV. Crates are small, layered and cut over hard
 
-Each crate has one responsibility and stays at or below the crate size limit. A crate that grows past the limit is split before new features land in it. Crate dependencies are acyclic and layered downward, as `scripts/crate_split/manifest.toml` states. The facade crate holds only re-exports, bindings and binaries. Handler crates are siblings with no edges between them. A change never adds a re-export to preserve an old path. The change updates every caller instead.
+Each crate has one responsibility and stays at or below the crate size limit. A crate that grows past the limit is split before new features land in it. Crate dependencies are acyclic and layered downward, in the layers of `cargo_layers` in `pyproject.toml`. The facade crate holds only re-exports, bindings and binaries. Handler crates are siblings with no edges between them. A change never adds a re-export to preserve an old path. The change updates every caller instead.
 
-**Enforced by:** `scripts/check_crate_graph.py` for the layers, the sibling rule and the facade rule. `cargo xtask crate-size-budget` enforces the size limit.
+**Enforced by:** `scripts/check_crate_graph.py` for the layers and the place of test crates. `cargo xtask crate-size-budget` enforces the size limit, `cargo xtask crate-names` the names.
 
 **Plan check:** Does the change keep each touched crate under the size limit, add no dependency edge against the layers and leave no re-export of an old path?
 
@@ -63,6 +63,6 @@ The Rust KISS limits below replace the Python limits of the organization table f
 | Functions per file | 40 | `.config/kiss.toml` |
 | Import cycle size | 0 | `.config/kiss.toml` |
 | Dependency depth | 4 | `.config/kiss.toml` |
-| Lines of Rust per crate, vendored patches excluded | 25000 | `scripts/check_crate_graph.py` once the split lands |
+| Lines of Rust per crate, vendored patches excluded | 15000 | `cargo xtask crate-size-budget` |
 
 Amend this file in a reviewed change. State the impact in the pull request. When the organization constitution changes its version, update the **Inherits** line in the same change.

@@ -2,8 +2,7 @@
 name = "medulla-work-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Work items, jobs, worker registry, run history and remaining record types"
+description = "Work items, jobs, worker registry, run history and remaining record types"
 license = "MIT"
 publish = false
 

@@ -7,11 +7,9 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
-use medulla_server_api::{
-    batch_compile::compile::compile_methods, batch_compile::compile::CompileBatch,
-};
-use medulla_server_api::{
-    batch_compile::digest::lifecycle_batch_id, batch_compile::digest::principal_fingerprint,
+use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
+use medulla_server_batch_compile::batch_compile::digest::{
+    lifecycle_batch_id, principal_fingerprint,
 };
 
 pub struct LifecycleCommitRequest<'a> {

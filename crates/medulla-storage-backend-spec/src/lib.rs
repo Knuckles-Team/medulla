@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! Typed durable-store backend specification (MEDULLA-OBJECT-STORAGE-BACKEND-R001).
 //!
 //! A [`StorageBackendSpec`] declares the durable-store backend for a graph.

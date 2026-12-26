@@ -227,7 +227,7 @@ fn commit_sql_catalog_work(work: SqlCatalogWork<'_>) -> Result<usize, String> {
     let Some(wire) = wire else {
         return Err("INTERNAL: wire seam is not installed".to_string());
     };
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "sql-catalog",
         authority.owner_scope(),
         authority.idempotency_key(),
@@ -241,28 +241,30 @@ fn commit_sql_catalog_work(work: SqlCatalogWork<'_>) -> Result<usize, String> {
         authority,
         |source| {
             let expected_version = store.mutation_version(tenant_scope, graph_name)?;
-            let batch = medulla_server_api::batch_compile::compile_opaque_method(
-                medulla_server_api::batch_compile::CompileBatch {
-                    status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-                    batch_id: &batch_id,
-                    request_id: req_id,
-                    attempt_nonce: authority.attempt_nonce(),
-                    principal: caller,
-                    tenant: tenant_scope,
-                    graph: graph_name,
-                    placement_epoch: 0,
-                    idempotency_key: authority.idempotency_key(),
-                    expected_graph_version: Some(expected_version),
-                    fencing_token: None,
-                    created_at_ms,
-                    default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Query,
-                    authoritative_state: None,
-                },
-                sql_method,
-                medulla_mutation_types::mutation_scope::MutationSurface::Query,
-                medulla_mutation_types::mutation_scope::DurabilityDomain::SqlCatalog,
-                "sql_catalog_operation",
-            )?;
+            let batch =
+                medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+                    medulla_server_batch_compile::batch_compile::compile::CompileBatch {
+                        status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                        batch_id: &batch_id,
+                        request_id: req_id,
+                        attempt_nonce: authority.attempt_nonce(),
+                        principal: caller,
+                        tenant: tenant_scope,
+                        graph: graph_name,
+                        placement_epoch: 0,
+                        idempotency_key: authority.idempotency_key(),
+                        expected_graph_version: Some(expected_version),
+                        fencing_token: None,
+                        created_at_ms,
+                        default_surface:
+                            medulla_mutation_types::mutation_scope::MutationSurface::Query,
+                        authoritative_state: None,
+                    },
+                    sql_method,
+                    medulla_mutation_types::mutation_scope::MutationSurface::Query,
+                    medulla_mutation_types::mutation_scope::DurabilityDomain::SqlCatalog,
+                    "sql_catalog_operation",
+                )?;
             let committed_replay = wire
                 .committed_sql_replay_receipt(store, authority, &batch)?
                 .is_some();

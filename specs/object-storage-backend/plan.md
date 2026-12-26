@@ -24,7 +24,7 @@ No new consensus, no new writer authority and no parallel layout registry.
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Python 3.14 (floor 3.12) for served tests.
 - **Primary Dependencies**: `crates/medulla-storage`, `crates/medulla-persistence`, `crates/medulla-persistence-ops`, `crates/medulla-server`, and the `object_store` crate already used by `crates/medulla-server-blob`. No new third-party dependency.
 - **Storage**: one object root per deployment, laid out as `<root>/<tenant>/<graph>/{HEAD,manifests,segments}` and `<root>/archive/`; the local redb store stays the cache and the default.
-- **Testing**: Rust tests in `crates/medulla-storage/tests/` (L2) and `crates/medulla-persistence-auxiliary-stores/src/object_store_backend/tests.rs` (L3); served Python tests under `tests/test_object_storage_*.py` (L4); a nightly bench (L6).
+- **Testing**: Rust tests in `crates/medulla-storage/tests/` (L2) and `crates/medulla-persistence/src/object_store_backend/tests.rs` (L3); served Python tests under `tests/test_object_storage_*.py` (L4); a nightly bench (L6).
 - **Target Platform**: Linux x86_64 and aarch64.
 - **Project Type**: Storage and persistence additions to the existing engine crates.
 - **Performance Goals**: A graph copy runs within p50 400 ms and p99 1,500 ms per 100,000 elements; the open cost is guarded by the cost gate.
@@ -47,7 +47,7 @@ crates/medulla-storage/src/object.rs                   new: module root
 crates/medulla-storage/src/object/                     new: manifest.rs, fetch.rs, archive.rs, counting.rs
 crates/medulla-persistence/src/object_store_backend.rs new: ObjectStoreBackend
 crates/medulla-storage-backend-spec/src/lib.rs             existing: StorageBackendSpec and admission
-crates/medulla-storage/src/object/mod.rs               new: module root
+crates/medulla-storage-layout/src/object/mod.rs               new: module root
 crates/medulla-storage/src/object/                     new: fetch.rs, commit.rs, rows.rs, archive.rs, counting.rs
 crates/medulla-persistence/src/object_store_backend/   new: mod.rs (ObjectStoreBackend), client.rs, shard_publisher.rs
 crates/medulla-persistence-ops/src/store_upgrade/graph_copy.rs  new: copy_graph
@@ -57,7 +57,7 @@ benches/object_store_cost.rs, benches/graph_copy.rs    new: nightly benches
 tests/test_object_storage_*.py                         new: served tests
 crates/medulla-persistence/src/graph_tier.rs   new       tier machine (R007)
 benches/cold_tier_scale.rs                     new       tier receipt (R007)
-crates/medulla-persistence/src/cost/resource_stats.rs   existing  per-tenant object accounting (R008)
+crates/medulla-persistence-auxiliary-stores/src/cost/resource_stats.rs   existing  per-tenant object accounting (R008)
 ```
 
 ## Phase 0: Research
@@ -68,7 +68,7 @@ No unknowns block planning. [research.md](research.md) holds the grounding, assu
 
 Design answers:
 
-- **Owner.** Medulla, sole owner. Backend spec in `crates/medulla-storage-backend-spec` (`src/lib.rs`) and object layout in `crates/medulla-storage` (`src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-layout/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
+- **Owner.** Medulla, sole owner. Backend spec in `crates/medulla-storage-backend-spec` (`src/lib.rs`) and object layout in `crates/medulla-storage` (`crates/medulla-storage-layout/src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-layout/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
 - **Cohesion.** One declared, typed backend under the existing multi-raft consensus, placement and resharding authorities: one layout registry, one S3 client, no writer authority beyond Raft.
 - **Dependency direction.** `medulla-persistence` and `medulla-server` point down to `medulla-storage`; the persistence object-store crate stays below the consensus layer. No second engine.
 - **Interface depth.** The backend is chosen by the declared setting at bootstrap, not per call; commit-before-ack over immutable versioned segments is one path all writes share.
@@ -121,7 +121,7 @@ none
 ## Production caller chain
 
 - `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:226`) to `admit_backend_setting` (`shard.rs:1062`) to `StorageBackendSpec::admit` (`crates/medulla-storage-backend-spec/src/lib.rs:143`).
-- `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence-auxiliary-stores/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
+- `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
 - `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:234`) to `admit_backend_setting` (`shard.rs:1274`) to `StorageBackendSpec::admit` (`crates/medulla-storage-backend-spec/src/lib.rs`).
 - `open_persistence` (`crates/medulla-server/src/server_startup.rs:491`) to `resolve_object_store_client` (`crates/medulla-persistence/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
 - Served Python proofs (R002.1, R004.1) start engines through `spawn_object_store_engine` of the loopback object-store fixture `tests/_loopback_object_store.py` (R002.3); `OperatorCommand::run` (`src/operator_command.rs`) to `StoreUpgradeVerb::Layouts` prints the pinned layout digests the fixture's spec names.
@@ -129,7 +129,7 @@ none
 - `OperatorCommand::run` (`src/operator_command.rs:147`) to `copy_graph`.
 - Obsolete paths to delete: none. `StorageBackendSpec::admit` already admits a valid `object_store` spec.
 - `MEDULLA-OBJECT-STORAGE-BACKEND-R007`: the idle sweep `offload_cold_tenants` (`crates/medulla-persistence/src/cold_offload.rs`) → the new tier machine `next_tier` (`crates/medulla-persistence/src/graph_tier.rs`) → `copy_graph` export and `ObjectStoreBackend::restore_into` (`crates/medulla-persistence/src/object_store_backend/mod.rs`); a served request → the registry open (`crates/medulla-core/src/registry.rs`) → the promote hook of the same machine.
-- `MEDULLA-OBJECT-STORAGE-BACKEND-R008`: `CountingObjectStore` (`crates/medulla-storage/src/object/counting.rs`) wrapped around the attached store in `attach_configured_object_store` → the per-tenant counters in `crates/medulla-persistence/src/cost/resource_stats.rs` → served `ResourceStats`; the baseline fill → `benches/object_store_cost.rs`.
+- `MEDULLA-OBJECT-STORAGE-BACKEND-R008`: `CountingObjectStore` (`crates/medulla-storage-layout/src/object/counting.rs`) wrapped around the attached store in `attach_configured_object_store` → the per-tenant counters in `crates/medulla-persistence-auxiliary-stores/src/cost/resource_stats.rs` → served `ResourceStats`; the baseline fill → `benches/object_store_cost.rs`.
 
 ## Cross-repo seams
 

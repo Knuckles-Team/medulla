@@ -603,7 +603,7 @@ pub struct GraphCore {
     /// would have produced. Gated by `security` (the only build where
     /// `crate::isolation::RowVisibility` exists at all).
     #[cfg(feature = "security")]
-    visibility_index: RwLock<Option<HashMap<String, crate::rls::RowVisibility>>>,
+    visibility_index: RwLock<Option<HashMap<String, medulla_graph_row_rules::rls::RowVisibility>>>,
     /// perf/row-visibility-index: count of FULL rebuilds of `visibility_index`
     /// (the row-visibility sibling of [`Self::index_rebuilds`], kept separate so
     /// this new index's own "rebuild count under continuous ingest ~1" signal is
@@ -614,7 +614,7 @@ pub struct GraphCore {
     /// A18 TBox/ABox RLS distinction (BUG A3, 2026-08-12): reverse index counting
     /// LIVE ontology schema-defining triples per node id — `iri -> count of
     /// live schema-defining triples`. A node is TBox (schema-exempt from
-    /// row-level default-deny, `medulla_graph_core::rls::RLS_SCHEMA_KEY`'s
+    /// row-level default-deny, `medulla_graph_row_rules::rls::RLS_SCHEMA_KEY`'s
     /// reasoning) iff its count here is `> 0`, DERIVED fresh on every read via
     /// [`Self::is_schema_node`] — never cached as a settable property flag on
     /// the node itself. `medulla-rdf`'s SPARQL UPDATE insert/delete path
@@ -640,7 +640,7 @@ pub struct GraphCore {
     /// wholesale `GraphSnapshot` replace. Because `schema_refs` is absent
     /// from that struct, `mark_schema_ref`/`unmark_schema_ref` calls made
     /// against the STAGED image (e.g. `medulla_rdf::mapping::load_triples`/
-    /// `medulla_rdf::update::remove_triples` invoked via the native
+    /// `medulla_rdf_update::update::remove_triples` invoked via the native
     /// `Method::AddTriples`/`Method::RemoveTriples` wire methods, which ARE
     /// gateway-routed this way) never reach the live, servable core — a
     /// silent no-op, confirmed via direct instrumentation of

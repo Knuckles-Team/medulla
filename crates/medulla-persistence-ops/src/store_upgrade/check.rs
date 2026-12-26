@@ -9,8 +9,8 @@
 use std::path::Path;
 
 use medulla_storage::{
-    classify_owner_store_format, receipts_no_earlier_release_reads, InspectedStoreUpgrade,
-    OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat,
+    classify_owner_store_format, InspectedStoreUpgrade, OfflineStoreUpgrade, OwnerLayout,
+    OwnerStoreFormat,
 };
 
 use medulla_storage_layout::physical::format_mark::{admit_format, stored_format, unopened};
@@ -231,7 +231,9 @@ pub(super) fn check_receipts(
         Finding::Refused(..) | Finding::Unread(_) | Finding::Empty => return Ok(Vec::new()),
     };
     let name = &store.name;
-    let read = || receipts_no_earlier_release_reads(&store.path);
+    let read = || {
+        medulla_storage_layout::recovery::receipts::receipts_no_earlier_release_reads(&store.path)
+    };
     match told("reading the receipts of", store, staging.progress, read) {
         Ok(too_large) if too_large.is_empty() => Ok(Vec::new()),
         Ok(too_large) => Ok(vec![format!(

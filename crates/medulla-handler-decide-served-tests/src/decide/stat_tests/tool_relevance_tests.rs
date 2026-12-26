@@ -694,7 +694,7 @@ async fn a_named_program_of_an_instance_without_sign_in_names_its_tools() {
     let param = assignment("", 10, u32::MAX, &[], None);
     let asked = relevance_request(&h, TENANT, DecisionPolicyRef::Default, param);
     let program =
-        medulla_server_request_context::authority_context::VerifiedRequestContext::sandbox_tenant(
+        medulla_server_request_identity::authority_context::VerifiedRequestContext::sandbox_tenant(
             "outside",
             TENANT,
             vec!["kg:read".to_string()],
@@ -713,7 +713,7 @@ async fn a_named_program_of_an_instance_without_sign_in_names_its_tools() {
 async fn a_second_parameter_never_stands_for_the_set_of_the_assignment() {
     use medulla_decision_statistical_types::decision::tool_set::{AskedTools, TOOL_SET_PARAM};
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     let mut isolation = ServerState::test_isolation("root");
     for agent_id in ["alice", "host"] {

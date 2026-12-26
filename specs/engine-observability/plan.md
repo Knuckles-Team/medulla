@@ -87,7 +87,7 @@ crates/medulla-capabilities/src/domains/security.rs         existing (R006.1)
 crates/medulla-capabilities/src/scopes.rs                   existing (R006.1, R010.1)
 crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs existing (R001.1)
 crates/medulla-server-router/src/dispatch/request_boundary.rs existing (R002.3, R006.2)
-crates/medulla-server-router/src/dispatch/router/service_control.rs existing (R007.2, R007.3)
+crates/medulla-server-router-arms/src/dispatch/router/service_control.rs existing (R007.2, R007.3)
 crates/medulla-handler-admin-content/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
 crates/medulla-handler-admin-content/src/admin/profile.rs                 new (R010.1, R010.3)
 crates/medulla-handler-admin/src/boot_maintenance.rs              existing (R003.6)
@@ -219,7 +219,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 - Refusal: any handler → `Response::err` (`crates/medulla-protocol-contracts/src/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
 - Lazy paging: `lazy_open` (`crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs:476`) → `observe::spawn` (`cold_offload.rs:526`) → `page_in_remaining` (`cold_offload.rs:541`) → `materialize_page` (`crates/medulla-core/src/registry.rs:401`) → `read_graph_dump_page_blocking` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:174`) → `read_graph_dump_page_nodes` (`crates/medulla-store-apply/src/redb_store/dump.rs:454`).
 - Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-handler-admin/src/boot_maintenance.rs:35`) → the matview reload and the time-series reconcile.
-- Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
+- Health: `Method::Health` → `health_response` (`crates/medulla-server-router-arms/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-handler-admin-content/src/admin.rs:67`) → `introspect::handle`.
 - Locks: `lock_graph` (`crates/medulla-server-request-context/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs`) → `LockSite::acquire`.

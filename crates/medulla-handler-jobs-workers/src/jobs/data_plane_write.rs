@@ -78,8 +78,11 @@ pub(super) async fn commit_job_methods(
         .await
         .ok_or_else(|| "analytics target graph is unavailable".to_string())?;
     let persistence = state.read().await.persistence.clone();
-    let batch_id =
-        medulla_server_api::batch_compile::opaque_coordinator_key(namespace, &graph, &job.job_id);
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+        namespace,
+        &graph,
+        &job.job_id,
+    );
     let result = ResultPayload::Json(serde_json::json!({
         "job_id": job.job_id,
         "write": namespace,

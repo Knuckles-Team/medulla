@@ -213,7 +213,7 @@ def protocol_source() -> str:
 def rdf_update_source() -> str:
     """The compiler-declared guarded SPARQL update family."""
 
-    return read_compiler_family("crates/medulla-rdf/src/update.rs", ROOT).production
+    return read_compiler_family("crates/medulla-rdf-update/src/update.rs", ROOT).production
 
 
 def raft_store_source() -> str:

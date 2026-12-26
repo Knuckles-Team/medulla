@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use medulla_rdf::sparql::Projection;
-use medulla_rdf::update::GraphStore;
+use medulla_rdf_update::update::store::GraphStore;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
@@ -55,8 +55,8 @@ pub struct PlannedGraphUpdate {
 /// Return the complete graph set an update may address. Lifecycle creation stays
 /// in dispatch so it uses the verified caller and durable graph coordinator.
 pub fn update_graphs(update_text: &str, default_graph: &str) -> Result<Vec<String>, String> {
-    let parsed = medulla_rdf::update::parse_update(update_text)?;
-    let mut graphs = medulla_rdf::update::referenced_named_graphs(&parsed);
+    let parsed = medulla_rdf_update::update::parse::parse_update(update_text)?;
+    let mut graphs = medulla_rdf_update::update::parse::referenced_named_graphs(&parsed);
     graphs.push(default_graph.to_string());
     graphs.sort();
     graphs.dedup();
@@ -101,7 +101,8 @@ pub async fn plan_update(
         for (name, existing) in &live {
             if let Some((_, core, _)) = existing {
                 let fresh =
-                    medulla_server_api::icv_guard::resolve_entailments(state, core, name).await?;
+                    medulla_server_batch_compile::icv_guard::resolve_entailments(state, core, name)
+                        .await?;
                 entailments.insert(name.clone(), fresh);
             }
         }
@@ -149,7 +150,7 @@ fn plan_detached_update(
     update_text: &str,
     live: LiveGraphSnapshot,
     default_graph: &str,
-    entailments: &HashMap<String, medulla_server_api::icv_guard::EntailmentFreshness>,
+    entailments: &HashMap<String, medulla_server_batch_compile::icv_guard::EntailmentFreshness>,
     writer: &StatementWriter,
 ) -> Result<
     (
@@ -158,12 +159,13 @@ fn plan_detached_update(
     ),
     String,
 > {
-    let parsed = medulla_rdf::update::parse_update(update_text)?;
+    let parsed = medulla_rdf_update::update::parse::parse_update(update_text)?;
     let mut staged = BTreeMap::new();
     for (name, existing) in &live {
         let graph = stage_graph(name, existing.as_ref(), writer)?;
-        if medulla_rdf::update::clears_graph(&parsed, Some(name))
-            || (name == default_graph && medulla_rdf::update::clears_graph(&parsed, None))
+        if medulla_rdf_update::update::parse::clears_graph(&parsed, Some(name))
+            || (name == default_graph
+                && medulla_rdf_update::update::parse::clears_graph(&parsed, None))
         {
             graph.rows.admit_clear()?;
         }
@@ -179,12 +181,13 @@ fn plan_detached_update(
         .ok_or_else(|| format!("Graph '{default_graph}' not found"))?;
     graphs.insert(String::new(), default);
     let store = EndpointStore { graphs };
-    let mut guard = medulla_server_api::icv_guard::CoreIcvGuard::routed(&store.graphs);
+    let mut guard = medulla_server_batch_compile::icv_guard::CoreIcvGuard::routed(&store.graphs);
     for (graph, fresh) in entailments {
         guard = guard.with_entailments(Some(graph), *fresh);
     }
-    let counts = medulla_rdf::update::execute(&parsed, &store, &Projection::raw(), &guard)
-        .map_err(medulla_server_api::icv_guard::update_refusal)?;
+    let counts =
+        medulla_rdf_update::update::engine::execute(&parsed, &store, &Projection::raw(), &guard)
+            .map_err(medulla_server_batch_compile::icv_guard::update_refusal)?;
     let mut planned = Vec::new();
     for (name, graph) in staged {
         planned.extend(settle_graph(name, graph, writer)?);

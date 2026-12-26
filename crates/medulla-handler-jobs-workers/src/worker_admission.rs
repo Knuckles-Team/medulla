@@ -62,9 +62,9 @@ use std::collections::BTreeMap;
 
 use medulla_ingest_job_types::ingest_job::IngestLane;
 use medulla_jobs::JobStore;
-use medulla_persistence::scheduler_config_store::shared_scheduler_config_store;
+use medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use medulla_work_types::worker_registry::{
     admit_reserved_worker_task, LaneLoad, WorkerAdmission, WorkerAdmissionRefusal, WorkerRegistry,

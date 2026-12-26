@@ -10,7 +10,7 @@
 use super::*;
 use medulla_agent_types::agent_ontology::CAPABILITY_ROOT;
 use medulla_decision_policy_types::decision::playbook::PARAM_EXECUTE;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

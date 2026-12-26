@@ -3,9 +3,9 @@ name = "medulla-statechart"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native finite-state-machine / statechart engine (CONCEPT:INT-P2-2): a formal M=(S, Σ, δ, s₀, F) with extended state (context), guards + actions, a pure deterministic transition function, definition-time completeness/reachability checks, and a durable redb-backed machine-instance store — the disciplined sibling of medulla-jobs' AnalyticsJob state primitive"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_statechart"

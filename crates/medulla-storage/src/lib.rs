@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! Sole physical-state authority for the medulla workspace.
 //!
 //! [`StorageKernel`] alone opens and identifies durable stores, owns the
@@ -65,7 +66,6 @@ pub use owner::grant::{AuthenticatedScopeGrant, ScopeGrantVerifier};
 pub use owner::graph_rows::{
     export_graph_table_rows, visit_graph_scoped_tables, GraphTableVisitor, PAGED_GRAPH_TABLES,
 };
-pub use owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS;
 pub use owner::handle::OwnedStoreHandle;
 pub use owner::identity::PhysicalStoreIdentity;
 pub use owner::layout::OwnerLayout;
@@ -109,12 +109,10 @@ pub use owner::registry::{
     SQL_SOURCE_AUTHORITY, SQL_SOURCE_CHECKPOINTS, SQL_TRIGGER_REACTIONS, WRITE_BACK_CHANGE_SETS,
     WRITE_BACK_IDEMPOTENCY, WRITE_BACK_RECEIPTS, WRITE_BACK_RECEIPT_HEADS,
 };
-pub use owner::retrieval_state::DOC_STATE;
 pub use owner::row_key::{
     is_control_scope, owner_row_key, reserved_control_graph, OwnerRowScope, OwnerRowScopeStart,
     RowKey, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
 };
-pub use owner::scheduler_config::SCHEDULER_CONFIG;
 pub use owner::sql_checkpoint_upgrade::{
     inspect_sql_ann_dirty_upgrade, inspect_sql_ann_generation_upgrade, inspect_sql_matview_upgrade,
     inspect_sql_named_sequence_upgrade, inspect_sql_source_checkpoint_upgrade,
@@ -148,7 +146,6 @@ pub use recovery::evidence::{
     strict_recovery_evidence, strict_recovery_evidence_read_only, StrictRecoveryEvidence,
     StrictTableEvidence,
 };
-pub use recovery::receipts::receipts_no_earlier_release_reads;
 pub use recovery::semantic_merge::{
     merge_semantic_owner_files, prove_semantic_owner_partition_read_only,
     prove_semantic_owner_union_read_only, SemanticOwnerMergeEvidence,

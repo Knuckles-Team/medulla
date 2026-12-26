@@ -19,8 +19,10 @@ use medulla_persistence_catalog_ledgers::connector_pack::describe::ConnectorPack
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 
-use super::{bind, build_pack, context, head_of, imported, ok, refused, skill, tool};
-use super::{Content, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, context, head_of, imported, ok, refused, skill, tool,
+};
+use medulla_handler_admin_test_harness::connector_pack_served::{Content, Served, ADMIN, TENANT};
 
 pub(super) const GRAPH: &str = "catalog-of-packs";
 
@@ -209,7 +211,13 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
     let second = build_pack(name, &[tool(name, "find", "Finds boards.")]);
     let (mut index, archive) = second.clone();
     index.archive.blob_digest = served.upload(&archive).await;
-    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let landed = medulla_handler_admin_test_harness::connector_pack_served::import_uploaded_with(
+        &served,
+        index,
+        Some(head_of(&receipt)),
+        true,
+    )
+    .await;
     let _: serde_json::Value = ok("the second import", landed);
     work(&served).await;
     assert_eq!(browse(&served).await, (expected, 3));
@@ -418,7 +426,13 @@ async fn a_failed_graph_leaves_the_catalog_of_before() {
     let (mut index, archive) = build_pack(name, &many(name, AHEAD));
     index.archive.blob_digest = served.upload(&archive).await;
     let said = statement(&index);
-    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let landed = medulla_handler_admin_test_harness::connector_pack_served::import_uploaded_with(
+        &served,
+        index,
+        Some(head_of(&receipt)),
+        true,
+    )
+    .await;
     let _: serde_json::Value = ok("the second import", landed);
     describe(&served, "describe:after", vec![said]).await;
     let injected = || LockRecovery::lock_or_panic(&INJECT_BLOB_UNAVAILABLE, "injected failure");
@@ -477,7 +491,13 @@ async fn every_resource_of_a_pack_is_an_asset() {
     let second = build_pack(name, &[tool(name, "list", "l"), resource(two)]);
     let (mut index, archive) = second.clone();
     index.archive.blob_digest = served.upload(&archive).await;
-    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let landed = medulla_handler_admin_test_harness::connector_pack_served::import_uploaded_with(
+        &served,
+        index,
+        Some(head_of(&receipt)),
+        true,
+    )
+    .await;
     let _: serde_json::Value = ok("the second import", landed);
     describe(&served, "resources:2", vec![statement(&second.0)]).await;
     work(&served).await;
@@ -722,7 +742,12 @@ async fn a_withdrawn_pack_is_hidden_at_once_and_removed_by_the_next_worker() {
     assert_eq!(browse(&served).await, (kept, 2));
 
     // Bound again, the pack stands again without a new import.
-    bind(&served, names[0], super::SECOND_APPROVER).await;
+    bind(
+        &served,
+        names[0],
+        medulla_handler_admin_test_harness::connector_pack_served::SECOND_APPROVER,
+    )
+    .await;
     work(&served).await;
     assert_eq!(browse(&served).await.1, 5);
 }
@@ -753,7 +778,11 @@ async fn without_sign_in_a_catalog_is_written_on_the_rights_of_who_described_the
             });
         }
         for (agent_id, role, roles) in [
-            (super::OWNER, AgentRole::System, vec![]),
+            (
+                medulla_handler_admin_test_harness::connector_pack_served::OWNER,
+                AgentRole::System,
+                vec![],
+            ),
             (PROGRAM, AgentRole::Agent, vec!["describer".to_string()]),
         ] {
             state.isolation.register_agent(AgentIdentity {

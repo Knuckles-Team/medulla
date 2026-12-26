@@ -3,9 +3,9 @@ name = "medulla-quantum-hardware"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Optional third-party quantum hardware/cloud QuantumBackend adapters (register D-QN-1, lane Q10 -- plans/au-medulla-program/program/quantum-external-providers.md ss1.3): IBM Quantum (Qiskit Runtime REST), Amazon Braket, and Azure Quantum, all implementing medulla-quantum-core's vendor-neutral QuantumBackend trait, all default-off behind their own Cargo feature, none a hard dependency of medulla-quantum-core itself. Never the front door -- medulla-quantum-sim stays the default backend; these exist for validation, noise studies, and workloads exceeding local capacity. Every backend here is BackendFamily::Hardware and, per the Q0 contract's load-bearing exactness rule, NEVER constructs an exact QuantumResult."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_quantum_hardware"

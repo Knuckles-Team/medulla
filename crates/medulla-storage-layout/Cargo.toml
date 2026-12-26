@@ -2,8 +2,7 @@
 name = "medulla-storage-layout"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-storage-layout: moved partition of medulla-storage (MEDULLA-CONTRACT-R076.3 row 9)"
+description = "The physical layout of a store file: codec, tables, payload digests, object archive and recovery reads"
 license = "MIT"
 publish = false
 autotests = false

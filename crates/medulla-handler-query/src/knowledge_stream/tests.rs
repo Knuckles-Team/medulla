@@ -337,7 +337,7 @@ pub(super) struct DurableReadLease {
     pub(super) claims: RequestContextClaims,
     pub(super) carrier: CarrierAuthority,
     pub(super) verified_context:
-        medulla_server_request_context::authority_context::VerifiedRequestContext,
+        medulla_server_request_identity::authority_context::VerifiedRequestContext,
     pub(super) lease: std::sync::Arc<medulla_isolation::isolation::PolicyDecisionLease>,
     pub(super) policy_store: std::sync::Arc<dyn medulla_isolation::rbac_persist::RbacPolicyStore>,
 }
@@ -423,7 +423,7 @@ pub(super) fn durable_read_lease(graph: &str, agent: &str) -> DurableReadLease {
     )
     .expect("reopen isolation layer over durable store");
     let verified_context =
-        medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             agent, "tenant",
         );
     let claims = verified_context.claims().clone();
@@ -579,7 +579,7 @@ fn durable_lease_revocation_rejects_resume_before_any_cursor_metadata() {
     )
     .expect("bind exact durable lease");
     let foreign_carrier = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "bob", "tenant",
         ),
     )
@@ -642,7 +642,7 @@ fn durable_lease_revocation_rejects_resume_before_any_cursor_metadata() {
 fn claims_only_authority_cannot_enter_the_served_path() {
     let authority = authority(2);
     let carrier = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "verified-agent",
             "tenant",
         ),

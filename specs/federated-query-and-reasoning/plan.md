@@ -51,8 +51,8 @@ crates/medulla-handler-sparql/src/foreign_source_handlers.rs  existing, ForeignR
 crates/medulla-result-types/src/argument_map.rs         existing (R700.1, R700.2, R700.4)
 crates/medulla-source-types/src/live_artifact.rs        existing (R701.1, R701.2, R701.4)
 crates/medulla-work-types/src/search_task.rs            existing (R702.1, R702.4)
-crates/medulla-rdf/src/update.rs                        existing, audited (R707.1)
-crates/medulla-server-graph/src/dispatch/sparql_update.rs existing (R707.2)
+crates/medulla-rdf-update/src/update.rs                        existing, audited (R707.1)
+crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs existing (R707.2)
 crates/medulla-cypher/src/cypher/gds_library.rs          new (R947, R948)
 crates/medulla-graph-algos/algorithms.json              new (R947)
 crates/medulla-graph-algos/src/graph_algos/mode.rs      new (R948)
@@ -197,7 +197,7 @@ Candidate EG:2 requires REST catalog schema evolution, time travel, and both rea
 
 Data flow: served authoritative graph mutation -> committed graph version and source LSN -> `LakeManager::drain_series` (`crates/medulla-server-lake/src/lake/mod.rs:602`) -> `materialize_batch` (`:537`) -> `prepare_materialization` (`crates/medulla-server-lake/src/lake/catalog_ops.rs:104`) -> `LakeTable::iceberg_manifests` (`crates/medulla-lake/src/lib.rs:299`) -> `build_iceberg_manifests` (`crates/medulla-lake/src/iceberg_avro.rs:371`) -> durable engine artifact store. Read flow: committed catalog metadata -> authenticated REST load/time-travel -> external reader.
 
-Types: extend `SchemaChangeKind` and introduce `ManifestPublication` in `crates/medulla-catalog-source-types/src/lake_catalog.rs`. Bind tenant, graph version and source LSN to schema and snapshot IDs. Include format version, artifact locations and digests. Schema changes preserve field IDs and retained schema history.
+Types: extend `SchemaChangeKind` and introduce `ManifestPublication` in `crates/medulla-attached-source-types/src/lake_catalog.rs`. Bind tenant, graph version and source LSN to schema and snapshot IDs. Include format version, artifact locations and digests. Schema changes preserve field IDs and retained schema history.
 
 Existing code writes Avro manifests and stages Parquet, manifests, manifest lists and metadata in `prepare_materialization`. `publish_artifacts` publishes artifacts; the table builder supports add-column evolution and retained snapshots. Reuse these owners. Complete graph-version binding, drop/rename/reorder handling and independent-reader acceptance remain unverified. The current REST CommitTable handler compacts; its existence is not permission for external schema or data writes. No complete served graph-to-manifest compatibility proof is established here.
 
@@ -1325,7 +1325,7 @@ Code shapes: new logic goes into the new files listed in Project Structure. No f
 - Graph write mode: `Method::GraphAlgoRun` → `try_handle_algorithms` (`crates/medulla-handler-graph/src/graph_ops/algorithms.rs`) → `run_mode` → one `MutationBatch` commit (R948).
 - Vector delta: `SemanticSearch` and `NEAREST` → `semantic_search_stamped_filtered` (`crates/medulla-semantic-index/src/semantic_hnsw_query.rs`) → `merge_topk` (R951).
 - Distributed compute: `Method::DistributedCompute` → `run_distributed` (`crates/medulla-raft-xshard/src/pregel.rs`) → `run_partition_loop` → exchange operator (R952).
-- Embedding: `run_pass` (`crates/medulla-server/src/semantic_stage_worker.rs`) → `EmbedPipeline::embed_all` → `EmbedderConfig::remote` (R953).
+- Embedding: `run_pass` (`crates/medulla-server-workers/src/semantic_stage_worker.rs`) → `EmbedPipeline::embed_all` → `EmbedderConfig::remote` (R953).
 - Obsolete paths to delete: `gather_shards` in `crates/medulla-raft-xshard/src/pregel.rs` (R952) and the silent hash fallback of `EmbedderConfig::from_env` in the served profile (R953).
 
 ### UQL aggregate, order, skip and edge source (R733 to R735)
@@ -1414,7 +1414,7 @@ Call paths.
 
 - R941: served `Sparql` → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → `try_handle_sparql` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs:122`) → `handle_sparql` (`crates/medulla-handler-sparql/src/rdf/sparql.rs:195`) → `schema_regime_dataset` (new, `crates/medulla-handler-sparql/src/rdf/regime.rs`) → `bound_view_members` (`MEDULLA-UNIFIED-DATA-PLANE-R940.2`) → `overlay_closure` (new, `crates/medulla-reasoner-datalog/src/overlay.rs`) → `reason_triples_bounded` (`crates/medulla-reasoner-datalog/src/rules.rs:158`). UQL `SPARQL … VAR` → `sparql_source` (`crates/medulla-exec/src/exec/dispatch.rs:423`) → the same builder. Stored side: `GraphSchema` → `apply` (`crates/medulla-handler-admin-schema/src/graph_schema.rs:851`) → `ReasoningCascade::arm` → `refresh_one` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:248`).
 - R942: `apply` → `compile_triple_rules` (new, `crates/medulla-shacl/src/rules.rs`); `schema_rules` feeds both `refresh_one` and `overlay_closure`.
-- R943: `execute_explained` (`crates/medulla-rdf/src/sparql/proof.rs:55`) and UQL `attach` (`crates/medulla-plan/src/uql/serve/proof.rs:27`) → `resolve_proof_source` (new) reading the ingest metadata of `insert_source_metadata` (`crates/medulla-handler-ingest/src/source_ingestion.rs:4703`) and the virtual side table of `build_view` (`crates/medulla-virtual-graph/src/obda/eval.rs:30`).
+- R943: `execute_explained` (`crates/medulla-rdf/src/sparql/proof.rs:55`) and UQL `attach` (`crates/medulla-plan-uql/src/uql/serve/proof.rs:27`) → `resolve_proof_source` (new) reading the ingest metadata of `insert_source_metadata` (`crates/medulla-handler-ingest/src/source_ingestion.rs:4703`) and the virtual side table of `build_view` (`crates/medulla-virtual-graph/src/obda/eval.rs:30`).
 - R944: `NlQueryExplain` → `handle_nl_query_explain` (`crates/medulla-handler-query/src/query/nl.rs:525`) → `AnswerStore::put`; `ExplainAnswer` → `handle_explain_answer` → `AnswerStore::get`.
 
 Pre-untangled design, one line per answer.
@@ -1422,7 +1422,7 @@ Pre-untangled design, one line per answer.
 - Owner. Medulla: the reasoner (`medulla-reasoner`), SHACL (`medulla-shacl`), the SPARQL and virtual-graph handlers (`medulla-handler-sparql`, `medulla-virtual-graph`) and the natural-language handlers (`medulla-handler-query`). Arbora serves `ExplainAnswer` and adds no reasoning.
 - Cohesion. Materialization and the overlay share one rule set (`schema_rules`) and one fixpoint (`reason_triples_bounded`); SPARQL, UQL and virtual SPARQL share one dataset builder; every proof path shares one leaf resolver.
 - Dependency direction. Handlers call the reasoner; the reasoner depends on the rule syntax and the RDF triple type only, never on a handler or the store. `medulla-shacl` compiles to the reasoner's `Rule` type, so SHACL depends on the reasoner's rule syntax and not the reverse.
-- Interface depth. `overlay_closure` in `crates/medulla-reasoner-datalog/src/overlay.rs` and `schema_rules` in `crates/medulla-shacl/src/rules.rs` (call sites: `crates/medulla-handler-sparql/src/rdf/regime.rs` and `crates/medulla-server-cdc/src/reasoning_cascade.rs`); `schema_regime_dataset` (call sites: `crates/medulla-handler-sparql/src/rdf/sparql.rs` and `crates/medulla-exec/src/exec/dispatch.rs`); `resolve_proof_source` (call sites: `crates/medulla-rdf/src/sparql/proof.rs` and `crates/medulla-plan/src/uql/serve/proof.rs`). One new method, `ExplainAnswer`.
+- Interface depth. `overlay_closure` in `crates/medulla-reasoner-datalog/src/overlay.rs` and `schema_rules` in `crates/medulla-shacl/src/rules.rs` (call sites: `crates/medulla-handler-sparql/src/rdf/regime.rs` and `crates/medulla-server-cdc/src/reasoning_cascade.rs`); `schema_regime_dataset` (call sites: `crates/medulla-handler-sparql/src/rdf/sparql.rs` and `crates/medulla-exec/src/exec/dispatch.rs`); `resolve_proof_source` (call sites: `crates/medulla-rdf/src/sparql/proof.rs` and `crates/medulla-plan-uql/src/uql/serve/proof.rs`). One new method, `ExplainAnswer`.
 - Special cases. None per language or per source kind: a virtual triple and a stored triple enter the same fixpoint; an asserted leaf is one of three `ProofSource` kinds.
 - State. The answer store holds entries that are live until their time-to-live passes or they are evicted; nothing else gains a lifecycle. Materialization keeps its existing status machine (`crates/medulla-types/src/materialization_status_machine.rs`).
 - Environment. The knobs `MEDULLA_ENTAILMENT_SYNC_REFRESH_MAX_TRIPLES`, `MEDULLA_QUERY_ENTAILMENT_MAX_TRIPLES`, `MEDULLA_INFERENCE_PREMISES_MAX`, `MEDULLA_ANSWER_REF_TTL_SECS` and `MEDULLA_ANSWER_REF_CAPACITY` are configuration of this feature with defaults and ranges in their rows.

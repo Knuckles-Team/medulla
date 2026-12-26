@@ -1,4 +1,4 @@
-use medulla_catalog_types::graph_schema::{DiffTarget, GraphSchemaOp};
+use medulla_catalog_schema_types::graph_schema::{DiffTarget, GraphSchemaOp};
 use medulla_method_contract::contract::ResourceId;
 use {
     medulla_catalog_source_types::ontology_diff::ChangeImpact,

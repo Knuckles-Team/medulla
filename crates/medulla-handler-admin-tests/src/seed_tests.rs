@@ -338,10 +338,10 @@ mod served {
     use medulla_method_contract::contract::ResourceId;
     use medulla_protocol_types::protocol::Method;
 
-    use crate::connector_pack_served::{
+    use medulla_handler_admin::connector_pack_projection::worker::sweep;
+    use medulla_handler_admin_test_harness::connector_pack_served::{
         bind, build_pack, head_of, import, imported, ok, Content, Served, ADMIN, TENANT,
     };
-    use medulla_handler_admin::connector_pack_projection::worker::sweep;
 
     const CONNECTOR: &str = "seed-served";
 

@@ -14,7 +14,9 @@ use medulla_ingest_job_types::{
 use medulla_method_contract::contract::{BoundedVec, ResourceId};
 
 use super::sql_columns::accepted;
-use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
@@ -136,7 +138,7 @@ async fn an_ingested_row_without_a_visibility_is_not_read_by_a_member() {
         let row = medulla_types::msgpack::decode_property_value(&blob).unwrap();
         assert!(row.get("_owner_id").is_none(), "{id}: {row}");
         assert!(row.get("tenant").is_some(), "{id}: {row}");
-        let visibility = medulla_graph_core::rls::row_visibility(&blob);
+        let visibility = medulla_graph_row_rules::rls::row_visibility(&blob);
         assert!(!state.isolation.can_see_row(READER, &visibility), "{id}");
     }
 }

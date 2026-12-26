@@ -707,7 +707,7 @@ impl KvCacheStore {
 // SAME way instead of growing a third bespoke bearer/JWT implementation. The
 // JWT verifier itself still lives in `medulla_server::oidc` (feature `oidc`),
 // shared with the primary `eg2.` protocol's identity binding.
-use medulla_server_auth::auth::BearerCredential as KvAuth;
+use medulla_server_authentication::auth::BearerCredential as KvAuth;
 
 /// Require a valid `Authorization: Bearer <token>` — a static-secret match or a
 /// signature/issuer/audience/expiry-verified Keycloak JWT
@@ -861,7 +861,7 @@ fn release_outcome_response(outcome: ReleaseOutcome) -> KvResponse {
 /// Route + execute one request → a [`KvResponse`]. Pure (sync) so it is fully
 /// unit-testable without a socket (CONCEPT:MEDULLA-KG.backend.is-configured-so-co).
 fn handle(
-    server: &medulla_server_request_context::server_context::ServerContext,
+    server: &medulla_server_request_identity::server_context::ServerContext,
     store: &KvCacheStore,
     auth: &KvAuth,
     req: &HttpMessage,
@@ -880,7 +880,7 @@ fn handle(
     // leg, ...), then gate through the SAME shared check (real now: denies
     // iff no carrier was minted; here it can only be minted once `authorized`
     // passed).
-    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
+    let carrier = medulla_server_authentication::auth::mint_fixed_service_carrier(
         server,
         credential_verified,
         "kvcache-client",
@@ -1405,7 +1405,7 @@ fn promote_knobs() -> PromoteKnobs {
 fn resolve_auth(token: Option<String>) -> std::io::Result<KvAuth> {
     // JWT first — paired with the platform's configured OIDC provider. An issuer
     // selects JWT mode and therefore makes its audience and JWKS URL mandatory.
-    match medulla_server_request_context::oidc::JwtValidator::from_env() {
+    match medulla_server_request_identity::oidc::JwtValidator::from_env() {
         Ok(Some(validator)) => return Ok(KvAuth::Jwt(std::sync::Arc::new(validator))),
         Ok(None) => {}
         Err(message) => {
@@ -1430,7 +1430,7 @@ async fn serve_with_store_inner(
     addr: &str,
     store: Arc<KvCacheStore>,
     auth: KvAuth,
-    server: Arc<medulla_server_request_context::server_context::ServerContext>,
+    server: Arc<medulla_server_request_identity::server_context::ServerContext>,
 ) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)?;
@@ -1576,7 +1576,7 @@ mod tests {
         // No Authorization → 401.
         assert_eq!(
             handle(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("GET", "/kv/stats", b"", &[])
@@ -1586,7 +1586,7 @@ mod tests {
         );
         // Correct bearer → accepted.
         let ok = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req(
@@ -1600,7 +1600,7 @@ mod tests {
         // Wrong token → 401.
         assert_eq!(
             handle(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("GET", "/kv/stats", b"", &[("authorization", "Bearer nope")])
@@ -1622,7 +1622,7 @@ mod tests {
         // Unauthenticated: no bearer token at all → denied (401, from the bearer
         // guard itself — the carrier gate downstream is never even reached).
         let denied = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req("GET", "/kv/stats", b"", &[]),
@@ -1632,7 +1632,7 @@ mod tests {
         // Authenticated: a correct bearer token → the bearer guard AND the A18
         // carrier gate both pass, reaching the real stats response.
         let allowed = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req(
@@ -2045,7 +2045,7 @@ mod tests {
         let auth = KvAuth::Static("sekret".into());
         assert_eq!(
             handle(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("DELETE", "/kv/snapshot/1", b"", &[])
@@ -2055,7 +2055,7 @@ mod tests {
         );
         assert_eq!(
             handle(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("DELETE", "/kv/branch/1", b"", &[])

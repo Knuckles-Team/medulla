@@ -4323,7 +4323,8 @@ fn attested_envelope(
             sanitizer_version: "sanitizer-v1".to_string(),
             sanitized_payload_digest: "d".repeat(64),
         },
-        material_class: medulla_protocol_types::change_envelope::MaterialClass::Attested,
+        material_class:
+            medulla_protocol_value_rules::change_envelope::material::MaterialClass::Attested,
         commit_seq: None,
         commit_descriptor_ref: None,
     }
@@ -5318,15 +5319,16 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
             .count(),
         1
     );
-    let terminal_view = work_item::read_work_item_outcome(
-        &db,
-        "graph-a",
-        "tenant-a",
-        "work-extension-success",
-        DurableCrypto::none(),
-    )
-    .unwrap()
-    .unwrap();
+    let terminal_view =
+        medulla_work_item_records::redb_store::work_item::read::read_work_item_outcome(
+            &db,
+            "graph-a",
+            "tenant-a",
+            "work-extension-success",
+            DurableCrypto::none(),
+        )
+        .unwrap()
+        .unwrap();
     let event_json = serde_json::to_value(&terminal_view.terminal_event).unwrap();
     assert_eq!(event_json["availability"], "available");
     assert_eq!(event_json["tenant"], "tenant-a");
@@ -5342,27 +5344,30 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
     assert_eq!(event_json["ordinal"], outbox[0].ordinal);
     assert!(event_json.get("fence_token").is_none());
     assert!(event_json.get("cursor_token").is_none());
-    assert!(work_item::read_work_item_outcome(
-        &db,
-        "graph-a",
-        "foreign-tenant",
-        "work-extension-success",
-        DurableCrypto::none(),
-    )
-    .unwrap()
-    .is_none());
+    assert!(
+        medulla_work_item_records::redb_store::work_item::read::read_work_item_outcome(
+            &db,
+            "graph-a",
+            "foreign-tenant",
+            "work-extension-success",
+            DurableCrypto::none(),
+        )
+        .unwrap()
+        .is_none()
+    );
     drop(db);
 
     let reopened = reopen(&path);
-    let replay_view = work_item::read_work_item_outcome(
-        &reopened,
-        "graph-a",
-        "tenant-a",
-        "work-extension-success",
-        DurableCrypto::none(),
-    )
-    .unwrap()
-    .unwrap();
+    let replay_view =
+        medulla_work_item_records::redb_store::work_item::read::read_work_item_outcome(
+            &reopened,
+            "graph-a",
+            "tenant-a",
+            "work-extension-success",
+            DurableCrypto::none(),
+        )
+        .unwrap()
+        .unwrap();
     assert_eq!(replay_view.terminal_event, terminal_view.terminal_event);
     let durable_receipt = read_one_node(
         &reopened,

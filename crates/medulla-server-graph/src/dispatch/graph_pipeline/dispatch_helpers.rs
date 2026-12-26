@@ -508,7 +508,7 @@ pub struct ServedModalityCtx<'a> {
     pub cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     #[cfg(feature = "raft")]
     pub routed_raft: Option<medulla_raft::raft::multi::RoutedRaftHandle>,
-    pub modality_authority: Option<medulla_handler_ingest_repository::modality::ModalityAuthority>,
+    pub modality_authority: Option<medulla_handler_ingest_intake::modality::ModalityAuthority>,
 }
 
 #[cfg(feature = "modality-serving")]
@@ -555,7 +555,7 @@ async fn try_replicate_served_modality(
     ctx: &ServedModalityCtx<'_>,
     op: &medulla_method_contract::modality::ServedModalityOp,
     method: &Method,
-    authority: &medulla_handler_ingest_repository::modality::ModalityAuthority,
+    authority: &medulla_handler_ingest_intake::modality::ModalityAuthority,
 ) -> Option<Response> {
     if !op.mutates() {
         return None;
@@ -598,7 +598,7 @@ async fn commit_served_modality(
     ctx: ServedModalityCtx<'_>,
     method: Method,
     op: medulla_method_contract::modality::ServedModalityOp,
-    authority: medulla_handler_ingest_repository::modality::ModalityAuthority,
+    authority: medulla_handler_ingest_intake::modality::ModalityAuthority,
 ) -> Response {
     let ServedModalityCtx {
         req_id,
@@ -647,7 +647,7 @@ async fn commit_served_modality(
         &method,
         op.mutates(),
         move |staged_core| {
-            medulla_handler_ingest_repository::modality::handle(staged_core, &authority, op)
+            medulla_handler_ingest_intake::modality::handle(staged_core, &authority, op)
         },
     )
     .await
@@ -684,14 +684,15 @@ pub fn replicated_graph_batch_id(
     principal_fingerprint: &str,
     idempotency_key: &str,
 ) -> String {
-    let graph_scope = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "raft-graph-scope",
-        tenant_scope,
-        graph_name,
-        None,
-        graph_fname,
-    );
-    medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
+    let graph_scope =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "raft-graph-scope",
+            tenant_scope,
+            graph_name,
+            None,
+            graph_fname,
+        );
+    medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
         namespace,
         tenant_scope,
         &graph_scope,
@@ -736,14 +737,14 @@ pub async fn dispatch_op_raft_write_routing_barrier(
         &principal_fingerprint,
         verified_context.idempotency_key(),
     );
-    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_identity::raft_authority::RaftMutationContext::from_verified_request(
         batch_id,
         req_id,
         verified_context.attempt_nonce(),
         tenant_scope,
         principal_fingerprint,
         false,
-        medulla_server_request_context::RaftMutationTiming {
+        medulla_server_request_identity::raft_authority::RaftMutationTiming {
             placement_epoch: routed.epoch,
             fencing_token: Some(routed.group_id),
             created_at_ms,
@@ -818,7 +819,7 @@ struct BoundGraphRequest<'a> {
     graph_fname: String,
     graph_type: medulla_protocol_contracts::support_04::GraphType,
     committed_at_ms: u64,
-    mutation: medulla_server_request_context::RaftMutationContext,
+    mutation: medulla_server_request_identity::raft_authority::RaftMutationContext,
     method: Method,
     server_secret: &'a str,
     group_id: medulla_direct_state::direct_state::GroupId,
@@ -1130,13 +1131,14 @@ mod write_principal_tests {
                 graph_fname: medulla_kernel::persist::sanitize("ledger_graph"),
                 graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
                 committed_at_ms: 5,
-                mutation: medulla_server_request_context::RaftMutationContext::internal(
-                    "write-principal-test",
-                    "ledger_graph",
-                    "coordinator",
-                    1,
-                    5,
-                ),
+                mutation:
+                    medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                        "write-principal-test",
+                        "ledger_graph",
+                        "coordinator",
+                        1,
+                        5,
+                    ),
                 method,
                 server_secret: "write-principal-secret", // sanitizer:ignore - synthetic test secret
                 group_id: medulla_direct_state::direct_state::DEFAULT_GROUP,
@@ -1158,7 +1160,7 @@ mod write_principal_tests {
         );
         // The apply on a replica reads it back from the log entry.
         let wire = serde_json::to_vec(&counted.mutation).expect("encode context");
-        let replica: medulla_server_request_context::RaftMutationContext =
+        let replica: medulla_server_request_identity::raft_authority::RaftMutationContext =
             serde_json::from_slice(&wire).expect("decode context");
         assert_eq!(replica.write_principal.as_deref(), Some("writer-a"));
         // A write outside a counted request carries no writer.

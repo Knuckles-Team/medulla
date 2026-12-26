@@ -340,7 +340,7 @@ mod tests {
     /// public method -- no new sealed payload variant is added.
     #[test]
     fn graph_schema_records_replicate_as_graph_state() {
-        let op = medulla_catalog_types::graph_schema::GraphSchemaOp::Attach {
+        let op = medulla_catalog_schema_types::graph_schema::GraphSchemaOp::Attach {
             source_id: "admin:r062".to_string(),
             shapes_ttl: None,
             ontology_ttl: Some("@prefix owl: <http://www.w3.org/2002/07/owl#> .".to_string()),

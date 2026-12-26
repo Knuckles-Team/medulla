@@ -6,21 +6,13 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use medulla_decision_memory_types::belief_revision::{
+    BeliefPassResult, BeliefReviseRequest, ContradictionMove, ContradictionStatus, PremiseRef,
+};
+use medulla_decision_memory_types::claims::{ClaimOp, ClaimRecord, EvidenceChannel};
 use medulla_handler_decide_commit::decide::claims::handle_claims;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_types::evidence_class::EvidenceClass;
-use {
-    medulla_decision_statistical_types::belief_revision::BeliefPassResult,
-    medulla_decision_statistical_types::belief_revision::BeliefReviseRequest,
-    medulla_decision_statistical_types::belief_revision::ContradictionMove,
-    medulla_decision_statistical_types::belief_revision::ContradictionStatus,
-    medulla_decision_statistical_types::belief_revision::PremiseRef,
-};
-use {
-    medulla_decision_statistical_types::claims::ClaimOp,
-    medulla_decision_statistical_types::claims::ClaimRecord,
-    medulla_decision_statistical_types::claims::EvidenceChannel,
-};
 use {
     medulla_handler_decide::decide::belief_revise::enqueue_touched,
     medulla_handler_decide::decide::belief_revise::handle_belief_revise,
@@ -130,7 +122,7 @@ async fn claim_of(h: &Harness, claim_id: &str) -> ClaimRecord {
         },
     )
     .await
-    .map(|got: medulla_decision_statistical_types::claims::ClaimGetResult| got.claim.unwrap())
+    .map(|got: medulla_decision_memory_types::claims::ClaimGetResult| got.claim.unwrap())
     .unwrap()
 }
 
@@ -216,7 +208,7 @@ async fn belief_refusals_leave_state_unchanged() {
         },
     )
     .await
-    .map(|got: medulla_decision_statistical_types::claims::ClaimGetResult| got.claim.unwrap())
+    .map(|got: medulla_decision_memory_types::claims::ClaimGetResult| got.claim.unwrap())
     .unwrap();
 
     let unknown = pass(&h, request(&["no-such-claim"])).await;
@@ -255,7 +247,7 @@ async fn belief_refusals_leave_state_unchanged() {
         },
     )
     .await
-    .map(|got: medulla_decision_statistical_types::claims::ClaimGetResult| got.claim.unwrap())
+    .map(|got: medulla_decision_memory_types::claims::ClaimGetResult| got.claim.unwrap())
     .unwrap();
     assert_eq!(
         after, before,

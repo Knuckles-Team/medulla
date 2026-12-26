@@ -2,9 +2,9 @@
 name = "medulla-viz-kernels"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native visualization LOD/decimation kernels (D-VZ-1 lane V2): M4 (four-point-per-pixel-column: first/min/max/last) and LTTB (Largest Triangle Three Buckets) shape-preserving decimation over raw f64 slices, with a runtime-detected AVX2 fast path (never a compile-time target-feature assumption) and a scalar fallback that is byte-identical in its shape-preservation invariants. Reimplements the ARCHITECTURE of open-source-libraries/xy's LOD ladder in-tree; no dependency on the xy PyPI package."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_viz_kernels"

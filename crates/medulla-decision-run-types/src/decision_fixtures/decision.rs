@@ -119,11 +119,9 @@ pub fn tool_entry_with_cost_latency(
 /// The BM25 text feature over a component's `summary`, scored against the
 /// request's `query` parameter; abstains when either is missing.
 pub fn summary_text_feature(
-) -> medulla_decision_program_types::decision::statistical::features::FeatureSpec {
-    use {
-        medulla_decision_program_types::decision::statistical::features::FeatureKind,
-        medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-        medulla_decision_program_types::decision::statistical::features::MissingValue,
+) -> medulla_decision_task_plan_types::decision::statistical::features::FeatureSpec {
+    use medulla_decision_task_plan_types::decision::statistical::features::{
+        FeatureKind, FeatureSpec, MissingValue,
     };
     FeatureSpec {
         name: "text".to_string(),

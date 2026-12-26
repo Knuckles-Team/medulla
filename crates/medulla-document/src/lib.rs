@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-document — native governed document serving
 //!
 //! The current decoder accepts bounded UTF-8, derives form-feed pages, line-level

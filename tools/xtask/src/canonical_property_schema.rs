@@ -23,7 +23,7 @@ const STRUCTURAL_READERS: [&str; 20] = [
     "crates/medulla-cypher/src/cypher/proc.rs",
     "crates/medulla-exec/src/exec.rs",
     "crates/medulla-rdf/src/mapping.rs",
-    "crates/medulla-rdf/src/update.rs",
+    "crates/medulla-rdf-update/src/update.rs",
     "crates/medulla-rdf/src/sparql.rs",
     "crates/medulla-reasoner/src/owl.rs",
     "crates/medulla-reasoner-datalog/src/reasoning.rs",

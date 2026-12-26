@@ -1,6 +1,6 @@
 //! The source access gate: who reads a governed record, and until when.
 
-use medulla_graph_core::rls::*;
+use medulla_graph_row_rules::rls::*;
 use serde_json::json;
 
 fn blob(value: serde_json::Value) -> Vec<u8> {

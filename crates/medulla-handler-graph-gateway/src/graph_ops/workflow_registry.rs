@@ -9,7 +9,7 @@
 //! `medulla-handler-admin` and never reaches this module.
 
 use super::*;
-use medulla_decision_program_types::decision::task_plan::workflow::check_startable;
+use medulla_decision_task_plan_types::decision::task_plan::workflow::check_startable;
 use medulla_protocol_contracts::result_contract::coordination::WorkflowRegistryRegister;
 use medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE;
 use medulla_work_types_orchestration::orchestration::workflows::{
@@ -75,7 +75,7 @@ pub fn admit_registration(
     };
     let node_id = WorkflowRegistrationEntry::node_id(identity);
     let stored = core.get_node_properties(&node_id).and_then(|blob| {
-        medulla_graph_core::unreadable::decoded(
+        medulla_graph_row_rules::unreadable::decoded(
             &node_id,
             medulla_types::msgpack::decode_property_object(&blob),
         )

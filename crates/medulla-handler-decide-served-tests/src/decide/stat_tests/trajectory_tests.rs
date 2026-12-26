@@ -5,6 +5,16 @@
 
 use super::*;
 use medulla_decision_run_types::decision::statistical::log::{EntryInputs, RecordVisibility};
+use medulla_decision_task_plan_types::decision::task_plan::branch_breadth::{
+    BranchHistory, BreadthRequest, OutcomeRef, ResultClass,
+};
+use medulla_decision_task_plan_types::decision::task_plan::pairwise::{
+    PairwiseCandidate, PairwisePolicyPin, PairwiseRecord, PairwiseRequest, Verdict,
+    PAIRWISE_POLICY_ID, PAIRWISE_POLICY_REVISION,
+};
+use medulla_decision_task_plan_types::decision::task_plan::trajectory::{
+    TrajectoryAnswer, TrajectoryQuery, TRAJECTORY_PARAM,
+};
 use medulla_handler_decide_execution_answer_tests::decide::stat_tests::task_plan_tests::task_request;
 use medulla_persistence_records::decision_jobs::{encode_artifact, evaluation_key, record_key};
 use {
@@ -20,26 +30,6 @@ use {
     medulla_decision_policy_types::decision::task_plan::trajectory_projection::ProjectionRequest,
     medulla_decision_policy_types::decision::task_plan::trajectory_projection::SourceTrajectory,
     medulla_decision_policy_types::decision::task_plan::trajectory_projection::TokenRange,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::branch_breadth::BranchHistory,
-    medulla_decision_program_types::decision::task_plan::branch_breadth::BreadthRequest,
-    medulla_decision_program_types::decision::task_plan::branch_breadth::OutcomeRef,
-    medulla_decision_program_types::decision::task_plan::branch_breadth::ResultClass,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::pairwise::PairwiseCandidate,
-    medulla_decision_program_types::decision::task_plan::pairwise::PairwisePolicyPin,
-    medulla_decision_program_types::decision::task_plan::pairwise::PairwiseRecord,
-    medulla_decision_program_types::decision::task_plan::pairwise::PairwiseRequest,
-    medulla_decision_program_types::decision::task_plan::pairwise::Verdict,
-    medulla_decision_program_types::decision::task_plan::pairwise::PAIRWISE_POLICY_ID,
-    medulla_decision_program_types::decision::task_plan::pairwise::PAIRWISE_POLICY_REVISION,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::trajectory::TrajectoryAnswer,
-    medulla_decision_program_types::decision::task_plan::trajectory::TrajectoryQuery,
-    medulla_decision_program_types::decision::task_plan::trajectory::TRAJECTORY_PARAM,
 };
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

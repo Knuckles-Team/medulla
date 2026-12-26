@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! `medulla-statechart` — a native finite-state-machine / statechart engine
 //! (CONCEPT:INT-P2-2).
 //!

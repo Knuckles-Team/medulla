@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use medulla_catalog_source_types::allowed_files::{
+use medulla_attached_source_types::allowed_files::{
     self, FileRefusal, FOREIGN_SQLITE_ALLOWED_ROOTS,
 };
 use medulla_exec_incremental::rowset::RowSet;

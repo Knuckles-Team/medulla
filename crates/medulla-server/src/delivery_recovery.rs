@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use medulla_method_contract::engine_hold_machine::EngineWork;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// The acting host the recovery's captured contexts record (MEDULLA-PLACEMENT-R790.3):

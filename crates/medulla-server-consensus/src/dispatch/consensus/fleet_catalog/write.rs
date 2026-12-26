@@ -112,7 +112,7 @@ async fn current_meta(state: &Arc<RwLock<ServerState>>, write: &RecordWrite) -> 
         .get(REGISTRY_GRAPH)?
         .core
         .get_node_properties(&write.node_id)?;
-    medulla_graph_core::unreadable::required(
+    medulla_graph_row_rules::unreadable::required(
         &write.node_id,
         decode_record::<serde_json::Value>(write.node_type, &properties),
     )

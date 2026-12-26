@@ -474,11 +474,11 @@ Every code below is named in a `Refusal triggers` line of its row with a `declar
 | `RELEASE_GATES_UNMET` | `crates/medulla-source-types/src/lifecycle.rs` | `MEDULLA-SCM-R016.2` |
 | `RELEASE_SUBJECT_UNKNOWN` | `crates/medulla-source-types/src/lifecycle.rs` | `MEDULLA-SDLC-R018.3` |
 | `RELEASE_WITH_DEMOTED_ROW` | `scripts/spec_status_demotion.py` | `MEDULLA-CONTRACT-R096` |
-| `REVIEW_FACTS_INCOHERENT` | `crates/medulla-decision-program-types/src/decision/task_plan/horizon.rs` | `MEDULLA-DECISION-ENGINE-R134.11.1` |
+| `REVIEW_FACTS_INCOHERENT` | `crates/medulla-decision-task-plan-types/src/decision/task_plan/horizon.rs` | `MEDULLA-DECISION-ENGINE-R134.11.1` |
 | `ROW_NOT_READY` | `scripts/check_row_readiness.py` | `MEDULLA-CONTRACT-R097` |
 | `RUN_PLAN_UNKNOWN` | `crates/medulla-decision-statistical-types/src/decision/codes.rs` | `MEDULLA-DECISION-ENGINE-R903` |
 | `SENDBACK_LOOP_DETECTED` | `crates/medulla-decision-statistical-types/src/decision/completion_verdict.rs` | `MEDULLA-DECISION-ENGINE-R121.101.4` |
-| `SHACL_RULE_UNSUPPORTED` | `crates/medulla-catalog-types/src/graph_schema.rs` | `MEDULLA-FEDERATED-QUERY-R942.1` |
+| `SHACL_RULE_UNSUPPORTED` | `crates/medulla-catalog-schema-types/src/graph_schema.rs` | `MEDULLA-FEDERATED-QUERY-R942.1` |
 | `SHIPPED_SERVER_REFUSED` | `scripts/check_shipped_server.py` | `MEDULLA-CONTRACT-R060.6` |
 | `SKIP_ON_DESIGNATED_HOST` | `tests/conftest.py` | `MEDULLA-CONTRACT-R090` |
 | `SKIP_WITHOUT_HOST` | `scripts/check_skip_inventory.py` | `MEDULLA-CONTRACT-R090` |

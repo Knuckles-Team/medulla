@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-rdf — native RDF/SPARQL surface over the medulla property-graph
 //! (Lane W increment 1: W1 `CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql`, W2 `CONCEPT:MEDULLA-KG.ontology.concept-11`).
 //!
@@ -25,23 +26,7 @@
 pub use oxrdf;
 
 #[cfg(feature = "rdf")]
-pub mod archimate_types;
-
-#[cfg(feature = "rdf")]
-pub mod graph_media;
-#[cfg(feature = "rdf")]
 pub mod mapping;
-
-#[cfg(feature = "rdf")]
-pub mod open_metadata_types;
-
-/// Served canonical hash of a Turtle payload (MEDULLA-TYPED-PACKS-R809).
-#[cfg(feature = "rdf")]
-pub mod ontology_hash;
-
-/// Pure connector-pack RDF preprocessing shared with admission.
-#[cfg(feature = "rdf")]
-pub mod pack;
 
 #[cfg(feature = "rdf-xml")]
 mod rdfxml;
@@ -51,14 +36,6 @@ mod rdfxml;
 /// can IMPLEMENT it without a dependency cycle. See [`update::execute`].
 #[cfg(feature = "rdf")]
 pub mod guard;
-
-/// MEDULLA-136 — hand-rolled JSON-LD 1.1 serialization + parse over the medulla-rdf term model,
-/// built directly on `serde_json` (NO heavy JSON-LD crate). Expanded + compacted
-/// (`@context`) writers and an expanded/compacted parser (`@id`/`@type`/`@value`/
-/// `@graph`). Behind `rdf` — so it links under plain `rdf`/`sparql` (and is pi-safe),
-/// unlike the `oxjsonld`-backed [`mapping::to_jsonld`] (out-of-pi `json-ld` feature).
-#[cfg(feature = "rdf")]
-pub mod jsonld;
 
 /// Re-export the spargebra SPARQL algebra/term/update model so the engine (the
 /// `/sparql` HTTP endpoint) can name `Update` / `GraphUpdateOperation` without taking
@@ -72,9 +49,3 @@ pub mod sparql;
 /// `ModalityContract` for SPARQL bindings (MEDULLA-FEDERATED-QUERY-R721.1).
 #[cfg(feature = "contract")]
 mod contract;
-
-/// SPARQL 1.1 UPDATE executed over the native property-graph write ops (CONCEPT:MEDULLA-KG.query.named-graph-support):
-/// INSERT/DELETE DATA, DELETE/INSERT … WHERE, CLEAR/CREATE/DROP GRAPH, with named-graph
-/// routing through the `GraphStore` trait. Behind `sparql` (needs spargebra's Update).
-#[cfg(feature = "sparql")]
-pub mod update;

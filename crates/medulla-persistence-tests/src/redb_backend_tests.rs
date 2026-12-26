@@ -93,8 +93,8 @@ use medulla_protocol_types::protocol::Request;
 // MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
 // `protocol::*` glob no longer provides it, so import it explicitly.
 use medulla_protocol_contracts::support_04::GraphType;
-use medulla_server_auth::auth::build_shared_test_request;
-use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+use medulla_server_authentication::auth::build_shared_test_request;
+use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
 const TEST_AGENT: &str = "unit-test-agent";
 
 /// A task of its own that writes to the store: its writes carry the name of the test, which holds

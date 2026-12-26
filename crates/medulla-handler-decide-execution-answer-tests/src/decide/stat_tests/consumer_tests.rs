@@ -691,7 +691,7 @@ mod topology_question {
     use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
     use medulla_mutation_types::capacity_lease::CapacityResourceClass;
     use medulla_persistence_records::agent_graph::tests::publish_topology_template;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_types::evidence_class::EvidenceClass;
     use {
         medulla_decision_statistical_types::decision::statistical::topology::TopologyQuestion,

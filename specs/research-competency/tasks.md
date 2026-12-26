@@ -151,7 +151,7 @@
   - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
   - Accept: `pytest tests/research_competency/test_competency_served.py -q -k status_report_cites` and `pytest tests/research_competency/test_competency_client.py -q -k exit_gate`.
 - [ ] T011 [US4] MEDULLA-CQ-RESEARCH-R008 The machine-checked question projects ProvenClaims (depends T008)
-  - Files: `crates/medulla-handler-sparql/src/research_evidence.rs` (new: `crates/medulla-handler-sparql/src/research_evidence.rs`), `crates/medulla-epistemic/src/claims.rs`, `crates/medulla-decision-statistical-types/src/claims.rs`, `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`)
+  - Files: `crates/medulla-handler-sparql/src/research_evidence.rs` (new: `crates/medulla-handler-sparql/src/research_evidence.rs`), `crates/medulla-epistemic/src/claims.rs`, `crates/medulla-decision-memory-types/src/claims.rs`, `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`)
   - Types: `fn join_proven(claims: &[ProvenClaim], facts: &[ResearchFact]) -> Vec<ResearchClaimRow>` in `research_evidence.rs`; `ProvenClaim { claim_id, declaration, checker_id, toolchain_version, artifact_digest, axioms, standing }` is the existing type of `ClaimOp::ProvenClaims` (`MEDULLA-DECISION-ENGINE-R652.13`).
   - Wire: n/a: the row adds no served method or field. Wire change: no.
   - Refusal triggers: none. The row declares no refusal code.
@@ -166,7 +166,7 @@
   - Docs: `specs/research-competency/data-model.md` and `specs/research-competency/quickstart.md`.
   - Accept: `pytest tests/research_competency/test_competency_served.py -q -k machine_checked` and `cargo nextest run -p medulla-handler-sparql --features sparql,epistemic research_evidence`.
 - [ ] T012 [US1] MEDULLA-CQ-RESEARCH-R009 Hot-path proof for the research questions (depends T010, T011)
-  - Files: `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency/test_competency_client.py` (new: `tests/research_competency/test_competency_client.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`), `crates/medulla-decision-statistical-types/src/claims.rs`, `medulla/client.py`
+  - Files: `tests/research_competency/test_competency_served.py` (new: `tests/research_competency/test_competency_served.py`), `tests/research_competency/test_competency_client.py` (new: `tests/research_competency/test_competency_client.py`), `tests/research_competency` (new: `tests/research_competency`), `tests/research_competency/fixtures` (new: `tests/research_competency/fixtures`), `crates/medulla-decision-memory-types/src/claims.rs`, `medulla/client.py`
   - Types: n/a: the row adds no Rust or Python type beyond the ones named in Files.
   - Wire: n/a: the row adds no served method or field. Wire change: no.
   - Refusal triggers: PROOF_RECEIPT_INVALID: the journey records a malformed receipt through `Method::Claims` (declared in `crates/medulla-method-contract/src/contract/server_error_code.rs`); RESEARCH_CLAIM_UNSOURCED: the journey ingests a status fact with no quote (declared in `crates/medulla-method-contract/src/contract/server_error_code.rs`).

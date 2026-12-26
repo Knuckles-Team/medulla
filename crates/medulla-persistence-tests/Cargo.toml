@@ -2,8 +2,7 @@
 name = "medulla-persistence-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Persistence tests: the redb backend, shard migration, backup, cold offload and cost proofs over the persistence crate."
+description = "Persistence tests: the redb backend, shard migration, backup, cold offload and cost proofs over the persistence crate."
 license = "MIT"
 publish = false
 
@@ -57,11 +56,12 @@ medulla-work-types = { path = "../medulla-work-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-store-apply = { path = "../medulla-store-apply" }
 medulla-resource-store = { path = "../medulla-resource-store" }
-medulla-work-store = { path = "../medulla-work-store" }
+medulla-work-item-records = { path = "../medulla-work-item-records" }
 medulla-lane-store = { path = "../medulla-lane-store" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
@@ -77,17 +77,17 @@ decide = ["medulla-persistence/decide", "medulla-capabilities/decide", "medulla-
 kv = ["medulla-persistence/kv", "medulla-protocol-types/kv", "medulla-kernel/kv", "medulla-server-api/kv", "medulla-types/kv", "medulla-server-blob/kv", "redb", "server", "medulla-server/kv"]
 matview = ["medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-store/matview", "medulla-types/matview", "medulla-store-apply/matview", "medulla-server-ops/matview", "query", "redb", "result-cache", "server", "medulla-server/matview"]
 metrics = ["medulla-persistence/metrics", "medulla-protocol-types/metrics", "medulla-kernel/metrics", "medulla-server-api/metrics", "medulla-store/metrics", "medulla-types/metrics", "medulla-store-apply/metrics", "medulla-server/metrics"]
-query = ["medulla-persistence/query", "medulla-result-types/query", "medulla-protocol-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-server-api/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-ops/query", "medulla-server-auth/query", "redb", "medulla-server/query"]
-raft = ["medulla-persistence/raft", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-store/raft", "medulla-store-apply/raft", "medulla-server-auth/raft", "redb", "server", "medulla-server/raft"]
+query = ["medulla-persistence/query", "medulla-result-types/query", "medulla-protocol-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-server-api/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-ops/query", "medulla-server-auth/query", "medulla-server-authentication/query", "redb", "medulla-server/query"]
+raft = ["medulla-persistence/raft", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-store/raft", "medulla-store-apply/raft", "medulla-server-auth/raft", "medulla-server-authentication/raft", "redb", "server", "medulla-server/raft"]
 rdf = ["medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-kernel/rdf", "medulla-rdf/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "server", "medulla-server/rdf"]
 redb = ["medulla-persistence/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-store/redb", "medulla-server-ops/redb", "medulla-server-blob/redb", "medulla-server/redb"]
-security = ["medulla-persistence/security", "medulla-protocol-types/security", "medulla-core/security", "medulla-kernel/security", "medulla-server-api/security", "medulla-store/security", "medulla-types/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-store-apply/security", "medulla-resource-store/security", "medulla-work-store/security", "medulla-lane-store/security", "medulla-server-ops/security", "medulla-server-blob/security", "medulla-server-auth/security", "redb", "medulla-server/security"]
+security = ["medulla-persistence/security", "medulla-protocol-types/security", "medulla-core/security", "medulla-kernel/security", "medulla-server-api/security", "medulla-store/security", "medulla-types/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-store-apply/security", "medulla-resource-store/security", "medulla-work-item-records/security", "medulla-lane-store/security", "medulla-server-ops/security", "medulla-server-blob/security", "medulla-server-auth/security", "redb", "medulla-server/security"]
 server = ["medulla-persistence/server", "medulla-kernel/server", "medulla-server-api/server", "medulla-store/server", "medulla-resource-store/server", "medulla-lane-store/server", "medulla-server/server"]
 shacl = ["medulla-persistence/shacl", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-ops/shacl", "medulla-server-blob/shacl", "owl", "owl-dl", "rdf", "server", "sparql", "medulla-server/shacl"]
 sparql = ["medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-kernel/sparql", "medulla-rdf/sparql", "medulla-server-api/sparql", "medulla-types/sparql", "medulla-server-ops/sparql", "rdf", "server", "medulla-server/sparql"]
 tsdb = ["medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-store/tsdb", "medulla-store-apply/tsdb", "medulla-server-ops/tsdb", "redb", "server", "medulla-server/tsdb"]
 jobs = ["medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-agent-types/jobs", "medulla-capabilities/jobs", "medulla-server-api/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "medulla-server-ops/jobs", "query", "redb", "server", "medulla-server/jobs"]
-statechart = ["medulla-persistence/statechart", "medulla-protocol-types/statechart", "medulla-capabilities/statechart", "medulla-server-api/statechart", "medulla-store/statechart", "medulla-work-types/statechart", "medulla-store-apply/statechart", "medulla-work-store/statechart", "server", "medulla-server/statechart"]
+statechart = ["medulla-persistence/statechart", "medulla-protocol-types/statechart", "medulla-capabilities/statechart", "medulla-server-api/statechart", "medulla-store/statechart", "medulla-work-types/statechart", "medulla-store-apply/statechart", "server", "medulla-server/statechart"]
 viz = ["medulla-persistence/viz", "medulla-protocol-types/viz", "medulla-capabilities/viz", "medulla-server-api/viz", "medulla-query-types/viz", "medulla-server/viz"]
 modality-serving = ["medulla-persistence/modality-serving", "medulla-protocol-types/modality-serving", "medulla-capabilities/modality-serving", "medulla-kernel/modality-serving", "medulla-server-api/modality-serving", "medulla-types/modality-serving", "medulla-server-ops/modality-serving", "medulla-server-auth/modality-serving", "redb", "security", "server", "medulla-server/modality-serving"]
 asr-whisper = ["medulla-persistence/asr-whisper", "medulla-server-api/asr-whisper", "server", "medulla-server/asr-whisper"]
@@ -123,10 +123,11 @@ medulla-work-types = { path = "../medulla-work-types", features = ["test-support
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", features = ["test-support"] }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-resource-store = { path = "../medulla-resource-store", features = ["test-support"] }
-medulla-work-store = { path = "../medulla-work-store", features = ["test-support"] }
+medulla-work-item-records = { path = "../medulla-work-item-records", features = ["test-support"] }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 tempfile = "3"

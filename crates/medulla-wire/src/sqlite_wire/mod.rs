@@ -364,7 +364,7 @@ mod tests {
     fn req(sql: &str) -> String {
         static REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let signed = medulla_server_auth::auth::sign_current_test_request(
+        let signed = medulla_server_authentication::auth::sign_current_test_request(
             "test-sqlite-wire-secret",
             Request {
                 id,
@@ -390,7 +390,7 @@ mod tests {
 
     #[cfg(feature = "redb")]
     fn signed_req(sql: &str, id: u64, agent: &str, nonce: &str, idempotency_key: &str) -> String {
-        let context = medulla_server_request_context::authority_context::signed_test_claims(agent);
+        let context = medulla_server_request_identity::authority_context::signed_test_claims(agent);
         let mut signed = Request {
             id,
             graph: "__commons__".to_string(),
@@ -402,10 +402,10 @@ mod tests {
             },
             trace_id: None,
         };
-        signed.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+        signed.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
             "test-sqlite-wire-secret",
             &signed,
-            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+            &medulla_server_authentication::auth::VerifiedEnvelopeParams {
                 context: &context,
                 timestamp: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

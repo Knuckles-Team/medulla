@@ -188,8 +188,8 @@ async fn cep_identifiers() {
 #[cfg(feature = "wasm-udf")]
 #[tokio::test]
 async fn udf_identifiers() {
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_request_context::carrier::CarrierAuthority;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     const IDENTITY_WAT: &str = r#"(module
         (memory (export "memory") 1)

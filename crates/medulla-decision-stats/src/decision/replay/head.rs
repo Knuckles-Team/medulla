@@ -7,15 +7,14 @@
 //! outcome for the executed option only, so it is refused here.
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,
-};
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 
 use super::{ReplayPolicy, ReplayStep};

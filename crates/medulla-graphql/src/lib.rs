@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-graphql — a native GraphQL surface over the engine's property-graph
 //! (CONCEPT:MEDULLA-KG.query.sparql-completeness reads; CONCEPT:MEDULLA-KG.query.mutation writes), all pure-Rust (NO async-graphql):
 //!   * [`Schema::from_view`] — derives a GraphQL schema by introspecting a live

@@ -8,7 +8,7 @@ use medulla_work_types::{jobs::JobKind, jobs::JobOp};
 
 mod mine_associate_wire_tests {
     use super::*;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(

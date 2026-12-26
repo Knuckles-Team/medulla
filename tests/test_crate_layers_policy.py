@@ -39,6 +39,8 @@ def test_every_workspace_crate_is_in_exactly_one_layer_entry() -> None:
         "handlers",
         "server",
         "adapters",
+        "tests",
+        "tools",
     ]
     listed = [unit for entry in entries for unit in entry["units"]]
     assert len(listed) == len(set(listed)), "a crate sits in more than one entry"

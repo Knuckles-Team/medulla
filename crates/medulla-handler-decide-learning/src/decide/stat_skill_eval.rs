@@ -47,7 +47,7 @@ use {
 };
 
 use medulla_method_contract::contract::Digest256;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 
 use super::knowledge_flag::served::edge_operation;

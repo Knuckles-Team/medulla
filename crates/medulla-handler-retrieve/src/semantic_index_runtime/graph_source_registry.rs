@@ -10,7 +10,7 @@
 //! restarted process still wakes its index.
 
 use medulla_index_types::semantic_index::{bind_graph_source, GraphTextPropertyRef};
-use medulla_persistence::graph_source_binding_store::shared_graph_source_binding_store;
+use medulla_persistence_state_stores::graph_source_binding_store::shared_graph_source_binding_store;
 use medulla_server_api::state::ServerState;
 
 /// Record that `binding_id` of `tenant` is built from `selector` in the owner table.

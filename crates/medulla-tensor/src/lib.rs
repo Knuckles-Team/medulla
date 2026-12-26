@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! # medulla-tensor — the array / tensor modality (CONCEPT:MEDULLA-KG.storage.content-addressed-dedup)
 //!
 //! A pure-Rust leaf crate (a sibling of `medulla-ann` / `medulla-geo`) giving the engine a dense

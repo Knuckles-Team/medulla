@@ -123,12 +123,12 @@ fn assert_nonce_rejected(response: &Response) {
 
 fn lifecycle_authority(key: &str, nonce: [u8; 32]) -> CarrierAuthority {
     let base =
-        medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+        medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
             CALLER,
             TENANT,
             &["*"],
         );
-    let context = medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+    let context = medulla_server_request_identity::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
         base.claims().clone(),
         key.to_string(),
         Some(Nonce::from_bytes(nonce)),
@@ -868,7 +868,7 @@ async fn a_committed_child_is_recognised_by_its_authority() {
     let (state, backend, ledger, dir) = two_graphs("txn-child-authority").await;
     open_txn(&state, &ledger, "child", vec![node("account", 2)], vec![]).await;
     assert!(committed(&commit_txn(&state, "child").await));
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "txn",
         LEDGER,
         &commit_receipt_id("child", None, Some(TENANT)),

@@ -21,7 +21,7 @@ use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_types::decision::request::AssemblyRequirements,

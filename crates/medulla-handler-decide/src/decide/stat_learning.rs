@@ -42,8 +42,8 @@ use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityDemand, NativeControlSchemaVersion,
 };
@@ -898,7 +898,7 @@ async fn acquire_cycle_lease(
         token_budget: None,
         queue_ttl_ms: None,
     };
-    medulla_server_api::batch_compile::commit_capacity_lease_published(
+    medulla_server_batch_compile::batch_compile::compile::commit_capacity_lease_published(
         state,
         &persistence,
         &eval.logical,
@@ -991,13 +991,14 @@ async fn acquire_drift_lease(
     };
     tracing::debug!(target: "medulla::drift", graph = logical, cell, refreshing = refreshing.is_some(), "drift lease requested");
     let started = std::time::Instant::now();
-    let committed = medulla_server_api::batch_compile::commit_capacity_lease_published(
-        state,
-        &persistence,
-        logical,
-        Method::AcquireCapacity { request: acquire },
-    )
-    .await;
+    let committed =
+        medulla_server_batch_compile::batch_compile::compile::commit_capacity_lease_published(
+            state,
+            &persistence,
+            logical,
+            Method::AcquireCapacity { request: acquire },
+        )
+        .await;
     tracing::debug!(target: "medulla::drift", graph = logical, elapsed_ms = started.elapsed().as_millis() as u64, granted = committed.is_ok(), "drift lease answered");
     committed.map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
     Ok(lease_id)

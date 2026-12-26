@@ -15,7 +15,7 @@
 - Bookmarks: `crates/medulla-handler-retrieve/src/bookmark.rs:269` (`search`) and `crates/medulla-handler-query/src/query/bookmark_relations.rs:77` (`relations`).
 - Papers: `crates/medulla-handler-ingest/src/paper_ingest/validate.rs:119` (`validate_paper`) and `crates/medulla-handler-ingest/src/paper_ingest/cites.rs:37` (`write_citations`).
 - Media memory: `crates/medulla-work-types/src/memory.rs:607` (`MediaAttachment`), `crates/medulla-modality/src/media_memory.rs:116` (`plan_media_write`) and `crates/medulla-handler-graph-gateway/src/graph_ops/memory_surface.rs:565` (`admit_remember`).
-- Media store: `crates/medulla-handler-ingest-repository/src/blob.rs:573` (`handle_media_tombstone`) and `crates/medulla-server-blob/src/blob/media.rs:21` (`media_holder`).
+- Media store: `crates/medulla-handler-ingest-intake/src/blob.rs:573` (`handle_media_tombstone`) and `crates/medulla-server-blob/src/blob/media.rs:21` (`media_holder`).
 - Refusal registry: `crates/medulla-decision-types/src/decision/code_registry.rs:305` (`module_tables`), owned by MEDULLA-DECISION-ENGINE-R010.100.
 - Existing rows: MEDULLA-TYPED-PACKS-R105.8 (media module in the parent catalog) and MEDULLA-TYPED-PACKS-R105.10.4 (content module registration).
 - Cross-repo rows: SCION-SOURCE-INGEST-R005.8, ARBORA-OPS-R065.4, OVERSTORY-APPS-R001.6, MERISTEM-HARNESS-CYCLE-R068 and CONN-POSTIZ-AGENT-R009; each has a document in `contracts/`, except the post-to-stream link.

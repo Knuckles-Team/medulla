@@ -7,7 +7,9 @@ use medulla_catalog_types::connector_pack::{
 use medulla_method_contract::contract::ResourceId;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
-use super::{bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackPlantRowExt;
 
 const CONNECTOR: &str = "pack-undecodable";

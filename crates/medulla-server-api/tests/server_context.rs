@@ -2,10 +2,9 @@
 //! its replay ledger, so two contexts in one process share neither
 //! (MEDULLA-SDLC-R023).
 #![cfg(feature = "security")]
-
-use medulla_server_request_context::authority_context::RequestContextPolicy;
-use medulla_server_request_context::request_replay::PresentedNonce;
-use medulla_server_request_context::server_context::ServerContext;
+use medulla_server_request_identity::authority_context::RequestContextPolicy;
+use medulla_server_request_identity::request_replay::PresentedNonce;
+use medulla_server_request_identity::server_context::ServerContext;
 
 fn policy(tenant: &str) -> RequestContextPolicy {
     RequestContextPolicy {

@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 use medulla_catalog_types::connector_pack::overview::ConnectorPackOverviewRequest;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[cfg(not(feature = "redb"))]
 pub(crate) async fn serve(

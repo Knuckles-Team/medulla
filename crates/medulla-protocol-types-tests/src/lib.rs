@@ -1,7 +1,8 @@
+//! Layer: tests.
 //! medulla-protocol-types-tests: the white-box tests of the method registry, the mutation
 //! batch and the change envelope, split from `medulla-protocol-types`.
 //!
-//! Layer F5b (MEDULLA-CONTRACT-R056.11). Every module is a test module: the crate is empty
+//! Every module is a test module: the crate is empty
 //! outside the test build. It is a dev-dependency only and turns on the origin's
 //! `test-support` feature for its own test build.
 

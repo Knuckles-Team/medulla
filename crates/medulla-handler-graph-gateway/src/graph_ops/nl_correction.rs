@@ -101,7 +101,7 @@ fn node_blob(tenant_scope: &str, correction: &NlCorrection) -> Result<Vec<u8>, S
 /// as absent.
 fn read_stored(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<NlCorrection> {
     let blob = core.get_node_properties(node_id)?;
-    let props = medulla_graph_core::unreadable::decoded(
+    let props = medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_object(&blob),
     )?;
@@ -110,11 +110,11 @@ fn read_stored(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<Nl
     {
         return None;
     }
-    let json = medulla_graph_core::unreadable::required(
+    let json = medulla_graph_row_rules::unreadable::required(
         node_id,
         props.get("json").and_then(|v| v.as_str()),
     )?;
-    medulla_graph_core::unreadable::decoded(node_id, serde_json::from_str(json))
+    medulla_graph_row_rules::unreadable::decoded(node_id, serde_json::from_str(json))
 }
 
 /// The `Route::NlCorrection` entry: admit the correction, then commit the node

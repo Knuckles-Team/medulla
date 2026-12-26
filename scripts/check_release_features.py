@@ -52,7 +52,8 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
         frozenset(
             (
                 "medulla-handler-admin medulla-handler-txn medulla-persistence "
-                "medulla-raft-command medulla-raft-xshard medulla-server-api "
+                "medulla-persistence-state-stores medulla-raft-command "
+                "medulla-raft-xshard medulla-server-api "
                 "medulla-server-graph medulla-server-ops medulla-store "
                 "medulla-store-apply"
             ).split()
@@ -74,7 +75,7 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
             (
                 "medulla-engine medulla-handler-admin-content medulla-handler-admin-schema "
                 "medulla-handler-graph medulla-handler-ingest-repository medulla-handler-jobs "
-                "medulla-handler-jobs-workers "
+                "medulla-handler-jobs-workers medulla-handler-work-items "
                 "medulla-handler-query-sql medulla-handler-txn "
                 "medulla-server-consensus medulla-server-graph "
                 "medulla-server-graph-served-methods medulla-server-router "

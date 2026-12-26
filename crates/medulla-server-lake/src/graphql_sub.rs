@@ -43,12 +43,12 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_auth::auth::verify_request;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_authentication::auth::verify_request;
 use medulla_server_request_context::carrier::GraphReadAuthority;
 use medulla_server_request_context::http1;
 use medulla_server_request_context::http1::HttpMessage;
 use medulla_server_request_context::http1::RequestLimits;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Environment/CLI address used by `main.rs` to opt into this listener.
 pub const GRAPHQL_ADDR_ENV: &str = "MEDULLA_GRAPHQL_ADDR";
@@ -772,8 +772,8 @@ mod tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_identity_core_types::acl::RequestContextClaims;
-    use medulla_server_auth::auth::compute_verified_envelope_token;
-    use medulla_server_auth::auth::VerifiedEnvelopeParams;
+    use medulla_server_authentication::auth::compute_verified_envelope_token;
+    use medulla_server_authentication::auth::VerifiedEnvelopeParams;
     use serde_json::json;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -897,7 +897,7 @@ mod tests {
 
         let mut tampered = request.clone();
         tampered.graph = "agent:actor-b".into();
-        let server = medulla_server_request_context::server_context::ServerContext::fixture();
+        let server = medulla_server_request_identity::server_context::ServerContext::fixture();
         assert!(verify_request(&server, "graphql-test-secret", &tampered).is_err());
         let verified = verify_request(&server, "graphql-test-secret", &request).unwrap();
         assert_eq!(verified.agent_id(), "actor-a");

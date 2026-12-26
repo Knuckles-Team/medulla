@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-viz-kernels` — LOD/decimation kernels (D-VZ-1 lane V2).
 //!
 //! Fills the gap `crates/medulla-viz-export/src/reduce.rs` documents explicitly as

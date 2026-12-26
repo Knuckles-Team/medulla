@@ -30,8 +30,6 @@ pub mod skill_workflow;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod statistical;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod task_plan;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod team_coordination;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod temporal_query;

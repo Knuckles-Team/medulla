@@ -2,8 +2,7 @@
 name = "medulla-graph-durable-tier"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the in-memory graph's durable-tier seams (read-through, Bloom guard, cold tier, JSONPath index persistence), split from medulla-graph-core"
+description = "The in-memory graph's durable-tier seams (read-through, Bloom guard, cold tier, JSONPath index persistence)"
 license = "MIT"
 publish = false
 

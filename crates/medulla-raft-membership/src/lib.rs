@@ -1,3 +1,4 @@
+//! Layer: service.
 //! medulla-raft-membership: the moved partition of `medulla-raft`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

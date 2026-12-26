@@ -2,8 +2,7 @@
 name = "medulla-handler-decide-family-served-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: family served test partition split from medulla-handler-decide-family-tests"
+description = "Served tests of the question families of Decide"
 license = "MIT"
 publish = false
 
@@ -18,8 +17,10 @@ medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-kernel = { path = "../medulla-kernel" }
@@ -64,6 +65,7 @@ medulla-handler-decide-commit = { path = "../medulla-handler-decide-commit" }
 medulla-handler-decide-learning-signals = { path = "../medulla-handler-decide-learning-signals" }
 medulla-handler-decide-execution-answer-tests = { path = "../medulla-handler-decide-execution-answer-tests" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
@@ -119,8 +121,10 @@ medulla-handler-graph-gateway = { path = "../medulla-handler-graph-gateway", fea
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }

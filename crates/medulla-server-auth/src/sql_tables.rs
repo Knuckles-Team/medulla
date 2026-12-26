@@ -57,33 +57,38 @@ impl SqlOwnerMutation<'_> {
     pub fn compile<T>(
         &self,
         store: &TableStore,
-        compile: impl FnOnce(medulla_server_api::batch_compile::CompileBatch<'_>) -> Result<T, String>,
+        compile: impl FnOnce(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch<'_>,
+        ) -> Result<T, String>,
     ) -> Result<T, String> {
         let authority = self.authority;
         let expected = store.mutation_version(authority.tenant_scope(), self.scope)?;
-        let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-            self.kind,
-            authority.tenant_scope(),
-            self.scope,
-            Some(authority.actor_scope()),
-            authority.idempotency_key(),
-        );
-        compile(medulla_server_api::batch_compile::CompileBatch {
-            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-            batch_id: &batch_id,
-            request_id: self.request_id,
-            attempt_nonce: self.attempt_nonce,
-            principal: Some(authority.actor_scope()),
-            tenant: authority.tenant_scope(),
-            graph: self.scope,
-            placement_epoch: 0,
-            idempotency_key: authority.idempotency_key(),
-            expected_graph_version: Some(expected),
-            fencing_token: None,
-            created_at_ms: self.created_at_ms,
-            default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Query,
-            authoritative_state: None,
-        })
+        let batch_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+                self.kind,
+                authority.tenant_scope(),
+                self.scope,
+                Some(authority.actor_scope()),
+                authority.idempotency_key(),
+            );
+        compile(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
+                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                batch_id: &batch_id,
+                request_id: self.request_id,
+                attempt_nonce: self.attempt_nonce,
+                principal: Some(authority.actor_scope()),
+                tenant: authority.tenant_scope(),
+                graph: self.scope,
+                placement_epoch: 0,
+                idempotency_key: authority.idempotency_key(),
+                expected_graph_version: Some(expected),
+                fencing_token: None,
+                created_at_ms: self.created_at_ms,
+                default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Query,
+                authoritative_state: None,
+            },
+        )
     }
 }
 
@@ -386,7 +391,7 @@ pub fn test_persist_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     fn authority(actor: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(
@@ -452,7 +457,7 @@ mod tests {
     fn same_verified_actor_shares_catalog_across_native_protocols() {
         let pg = CarrierAuthority::from_verified(
             &VerifiedRequestContext::authenticated_sql_wire_actor(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 "native-test-key",
                 "pgwire",
                 "actor-a",
@@ -463,7 +468,7 @@ mod tests {
         .unwrap();
         let mysql = CarrierAuthority::from_verified(
             &VerifiedRequestContext::authenticated_sql_wire_actor(
-                &medulla_server_request_context::server_context::ServerContext::fixture(),
+                &medulla_server_request_identity::server_context::ServerContext::fixture(),
                 "native-test-key",
                 "mysql-wire",
                 "actor-a",

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use medulla_protocol_contracts::support_04::GraphType;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::BearerCredential;
+use medulla_server_authentication::auth::BearerCredential;
 use medulla_server_request_context::http1::HttpMessage;
 use medulla_test_ambient_auth as _;
 use tokio::sync::RwLock;

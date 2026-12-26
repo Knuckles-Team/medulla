@@ -14,7 +14,7 @@ Consumer: arbora ARBORA-OPS-R868.1
 ## Authoritative types
 
 - `crates/medulla-protocol-types/src/protocol/method/method_11.rs`: `Method::ReadSpan`.
-- `crates/medulla-decision-statistical-types/src/source_toc.rs`: `ReadSpanResult`.
+- `crates/medulla-decision-memory-types/src/source_toc.rs`: `ReadSpanResult`.
 
 ## Test vectors
 

@@ -10,7 +10,7 @@
 //! (`medulla_reasoner_datalog::rules`), and stores them where both readers look:
 //!
 //! * the receipt counts the `inferred_types` / `inferred_links` entries on the focus node blobs
-//!   (`medulla_server_api::icv_guard::stored_entailment_count`), and
+//!   (`medulla_server_batch_compile::icv_guard::stored_entailment_count`), and
 //! * served SPARQL reads the same keys (`Projection::node_type_objects` /
 //!   `node_entailed_links`) — plus explicit edges: under the identity projection a derived
 //!   `rdf:type` answers `a ?Class` only from an edge row, so each derived type also gets one,

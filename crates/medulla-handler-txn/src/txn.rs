@@ -29,9 +29,9 @@ use medulla_server_api::txn::IsolationLevel;
 use medulla_server_api::txn::StagedMeasurement;
 use medulla_server_api::txn::{now_ms, parse_isolation, GraphTxnState, NewTxnArgs};
 use medulla_server_auth::access::{check_graph_access, TRANSACTION_NOT_OF_CALLER};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 const MAX_TXN_RESULT_BYTES: usize = 1024 * 1024;
 const MAX_TXN_NESTED_BYTES: usize = 64 * 1024 * 1024;

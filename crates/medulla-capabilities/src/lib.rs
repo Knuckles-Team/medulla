@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! MethodPolicy: the machine-checked capability ledger for every `medulla_protocol_types::protocol::Method`
 //! wire-protocol operation (CONCEPT:MEDULLA-P0-1).
 //!

@@ -2,8 +2,7 @@
 name = "medulla-resource-store"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Resource reservations, capacity leases and enrichment budgets"
+description = "Resource reservations, capacity leases and enrichment budgets"
 license = "MIT"
 publish = false
 

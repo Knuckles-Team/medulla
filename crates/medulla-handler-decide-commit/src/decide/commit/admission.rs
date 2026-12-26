@@ -11,7 +11,7 @@ use medulla_decision_types::decision::record::DecisionRecord;
 use medulla_persistence_records::agent_library::admission::{AdmissionIntent, ComponentHead};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_raft_xshard::cross_shard_txn::certificate::OwnerDecision;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::reservation_machine::ReservationEvent as AdmissionEvent;
 
 use medulla_handler_decide_ladder::decide::SharedState;

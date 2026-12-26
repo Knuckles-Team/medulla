@@ -155,7 +155,7 @@ fn load_rule(
 ) -> Option<StoredRule> {
     let node_id = tenant_node_id("quality_rule", tenant, &[rule_id]);
     let blob = core.get_node_properties(&node_id)?;
-    let node = medulla_graph_core::unreadable::decoded(
+    let node = medulla_graph_row_rules::unreadable::decoded(
         &node_id,
         medulla_types::msgpack::decode_property_value(&blob),
     )?;
@@ -163,11 +163,11 @@ fn load_rule(
     if properties.get("tenant_id").and_then(Value::as_str) != Some(tenant) {
         return None;
     }
-    let rule: QualityRule = medulla_graph_core::unreadable::decoded(
+    let rule: QualityRule = medulla_graph_row_rules::unreadable::decoded(
         &node_id,
         serde_json::from_str(properties.get(RULE_BODY_PROPERTY)?.as_str()?),
     )?;
-    let state: RuleState = medulla_graph_core::unreadable::decoded(
+    let state: RuleState = medulla_graph_row_rules::unreadable::decoded(
         &node_id,
         serde_json::from_value(properties.get(RULE_STATE_PROPERTY)?.clone()),
     )?;

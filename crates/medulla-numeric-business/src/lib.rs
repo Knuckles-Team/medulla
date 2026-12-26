@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! medulla-numeric-business: the deterministic business rule kinds (recurrence,
 //! threshold, reconcile, reorder and phrase policy) — integer arithmetic, explicit
 //! as-of times, one trace on every result (MEDULLA-BUSINESS-OPS-R002).

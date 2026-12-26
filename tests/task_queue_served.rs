@@ -568,7 +568,7 @@ async fn served_methods_enqueue_claim_and_ack_behind_their_scopes() {
 async fn who_queued_a_task_cancels_it_and_nobody_else_sees_it() {
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
     use medulla_work_types::jobs::JobOp;
 

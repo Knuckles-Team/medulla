@@ -293,7 +293,7 @@ mod admit_served {
 
     use medulla_protocol_contracts::support_04::{Response, ResultPayload};
     use medulla_protocol_types::protocol::Method;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_work_types::worker_registry::WorkerRegistration;
 
     use super::{common, test_support};
@@ -340,7 +340,7 @@ mod admit_served {
         // The stored scheduler policy: two workers, one slot reserved for `general`.
         {
             let current = state.read().await;
-            let store = medulla_persistence::scheduler_config_store::shared_scheduler_config_store(
+            let store = medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store(
                 &current,
             )
             .expect("scheduler config store");

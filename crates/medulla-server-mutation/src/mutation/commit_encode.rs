@@ -166,7 +166,7 @@ pub(super) async fn commit_staged_with_receipt(
         ),
         receipt.methods,
         &payload,
-        medulla_server_api::batch_compile::SourceDirtyBasis::RowDelta {
+        medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis::RowDelta {
             operations: row_delta.operations(),
             replaces_existing_node: row_delta.replaces_existing_node(),
         },

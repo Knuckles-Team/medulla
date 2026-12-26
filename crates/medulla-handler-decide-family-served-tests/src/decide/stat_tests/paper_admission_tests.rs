@@ -7,14 +7,12 @@
 
 use super::*;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSpec, MissingValue,
+};
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_handler_decide_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated;
-use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
-};
 use {
     medulla_decision_statistical_types::decision::paper_admission::PARAM_GOALS,
     medulla_decision_statistical_types::decision::paper_admission::PARAM_GRAPH_VERSION,

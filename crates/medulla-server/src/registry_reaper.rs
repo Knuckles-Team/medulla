@@ -134,7 +134,7 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         match remove_durably(&backend, &fname, &core, &method, now_ms).await {
             Ok(()) => {
                 core.remove_node(node_id.clone());
-                medulla_server_api::batch_compile::publish_committed_version(
+                medulla_server_batch_compile::batch_compile::compile::publish_committed_version(
                     &backend, &fname, &core,
                 )
                 .await;
@@ -173,7 +173,7 @@ fn removal_id(method: &Method, version: u64) -> String {
         Method::RemoveNode { node_id } => node_id.as_str(),
         _ => "",
     };
-    medulla_server_api::batch_compile::opaque_coordinator_key(
+    medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "expired-server",
         "__commons__",
         &format!("{version}:{node}"),
@@ -189,13 +189,13 @@ async fn remove_durably(
     method: &Method,
     now_ms: u64,
 ) -> Result<(), String> {
-    use medulla_server_api::batch_compile::{
+    use medulla_server_batch_compile::batch_compile::compile::{
         authoritative_graph_version, compile_methods, CompileBatch,
     };
     let version = authoritative_graph_version(backend, fname, core).await?;
     let id = removal_id(method, version);
     let principal =
-        medulla_server_request_context::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_request_identity::raft_authority::RaftMutationContext::internal_principal_fingerprint();
     let batch = compile_methods(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
@@ -268,8 +268,8 @@ fn damaged_registrations(core: &medulla_graph_core::graph::GraphCore) -> Vec<Str
 mod tests {
     use super::*;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_auth::auth::build_shared_test_request;
-    use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+    use medulla_server_authentication::auth::build_shared_test_request;
+    use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
 
     const SECRET: &str = "registry-reaper-test";
     const TEST_AGENT: &str = "unit-test-agent";

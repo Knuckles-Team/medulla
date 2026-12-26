@@ -89,7 +89,7 @@ These limits are part of the spec's honesty contract, not caveats:
 - Job path: `crates/medulla-quantum-jobs/src/job.rs:94` (`QuantumJobPayload`), `:182` (`submit_quantum_job`), `:266` (`claim_and_run_quantum_job`); claim state: `crates/medulla-jobs/src/claim.rs:59` (`CLAIM_VALIDATION_STATE`).
 - Epistemic edges: `crates/medulla-epistemic/src/model.rs:25` (`classify_relationship`).
 - Hardware crate: `crates/medulla-quantum-hardware/src/registry.rs:611` (`impl_hardware_backend`), plus `ibm.rs`, `braket.rs`, `azure.rs`, `credentials.rs`, `quota.rs`, `job_machine.rs` — no registration outside the crate.
-- Write guard (SHACL verification path): `crates/medulla-server-api/src/icv_guard.rs:286` (`CoreIcvGuard::check_graph`).
+- Write guard (SHACL verification path): `crates/medulla-server-batch-compile/src/icv_guard.rs:286` (`CoreIcvGuard::check_graph`).
 - Cross-repo rows: CONN-LEAN-MCP-R001 (the proof-checking surface), SCION-SOURCE-INGEST-R001 (the source-adapter lifecycle).
 
 ## Assumptions

@@ -66,8 +66,8 @@ use medulla_work_types::jobs::SubmitJobSpec;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 /// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
 /// version from `medulla-version`.
 const CODE_VERSION: &str = medulla_version::VERSION;

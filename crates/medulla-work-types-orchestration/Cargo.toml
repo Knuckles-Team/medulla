@@ -2,8 +2,7 @@
 name = "medulla-work-types-orchestration"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: orchestration, market, control lease, work-item read, native control and run completion records, split from work types"
+description = "Orchestration, market, control lease, work-item read, native control and run completion records"
 license = "MIT"
 publish = false
 

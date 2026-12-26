@@ -18,15 +18,15 @@ use medulla_catalog_types::connector_pack::ids::escape_pack_name;
 use medulla_catalog_types::connector_pack::{
     PackEntryKind, PackImportRecord, CONNECTOR_PACK_SCHEMA_VERSION,
 };
+use medulla_connector_pack_records::connector_pack_rows::catalog_state::{
+    CatalogWork, PackCatalogState, StatedCatalog,
+};
+use medulla_connector_pack_records::connector_pack_rows::decode_stored;
 use medulla_method_contract::contract::{Digest256, ResourceId};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
-use medulla_persistence_records::connector_pack_rows::catalog_state::{
-    CatalogWork, PackCatalogState, StatedCatalog,
-};
-use medulla_persistence_records::connector_pack_rows::decode_stored;
 use redb::ReadableTable;
 
 use super::{ConnectorPackCatalogExt, ConnectorPackHeadRow, ConnectorPackMemberRow};

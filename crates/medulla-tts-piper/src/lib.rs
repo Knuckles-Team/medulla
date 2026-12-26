@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-tts-piper — native Piper-ONNX text-to-speech provider (GOC-34, `OWNER-VOICE-TTS`)
 //!
 //! Implements a real, streaming, cancellable synthesis provider behind the frozen

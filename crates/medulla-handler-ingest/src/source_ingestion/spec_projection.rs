@@ -11,15 +11,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_attached_source_types::ontology_inspection::{RdfObject, RdfTriple};
 use medulla_method_contract::contract::EngineErrorCode;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_source_types::source_changeset::Changeset;
-use {
-    medulla_catalog_source_types::ontology_inspection::RdfObject,
-    medulla_catalog_source_types::ontology_inspection::RdfTriple,
-};
 use {
     medulla_compute_assemble::parser::spec_artifacts::is_row_id,
     medulla_compute_assemble::parser::spec_artifacts::parse_spec_file,

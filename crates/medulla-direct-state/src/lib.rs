@@ -1,7 +1,7 @@
+//! Layer: storage.
 //! medulla-direct-state: Direct state: the storage owner's in-place state tables and their codecs.
 //!
-//! Layer L2a (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![deny(unsafe_code)]
 #![deny(missing_docs)]

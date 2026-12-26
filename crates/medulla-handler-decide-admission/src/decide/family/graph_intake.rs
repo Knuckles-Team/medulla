@@ -82,7 +82,7 @@ fn graph_param(request: &DecideRequest) -> Result<Option<&str>, String> {
 /// `PARAMETER_INVALID`.
 pub async fn intake_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     if !reads_graph(sources(request)?) {

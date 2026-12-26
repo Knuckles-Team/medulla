@@ -14,7 +14,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Compiles client change-envelope drafts into governed envelopes under the verified context.
 pub mod change_envelope_draft;

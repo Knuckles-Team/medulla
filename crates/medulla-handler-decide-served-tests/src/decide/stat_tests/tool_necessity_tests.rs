@@ -6,7 +6,7 @@ use super::*;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_handler_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_handler_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,
     medulla_handler_decide_stat_tests::decide::stat_tests::path_preference_tests::OTHER,

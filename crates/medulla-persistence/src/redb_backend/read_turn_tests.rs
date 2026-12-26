@@ -1,7 +1,7 @@
 use super::*;
 use medulla_semantic_index::commit_rights::{CommitRights, WORK_UNNAMED};
 use medulla_semantic_index::unreadable::Watched;
-use medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority;
+use medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority;
 
 const GRAPH: &str = "graph";
 

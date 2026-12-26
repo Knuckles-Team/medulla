@@ -1,9 +1,9 @@
+//! Layer: contract.
 //! medulla-harness-records: harness/session metrics, governance
 //! change records, transaction coordination and pg operational surface — the
 //! self-contained data half split out of medulla-mutation-types.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it depends only on crates of the same or
-//! an earlier entry. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

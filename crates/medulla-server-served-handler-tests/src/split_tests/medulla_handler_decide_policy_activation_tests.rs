@@ -12,7 +12,7 @@ use medulla_method_contract::contract::Digest256;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::policy_document::{PolicyActivated, PolicyBinding, PolicyChange, PolicyReview};
 use serde_json::json;
 

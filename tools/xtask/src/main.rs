@@ -1,3 +1,4 @@
+//! Layer: tools.
 //! `cargo xtask <check>`: engine-specific repository checks and certification campaigns.
 //!
 //! One module per check; each module exposes `NAME`, `SUMMARY` and `run`. A check that every
@@ -10,6 +11,8 @@ mod ci_affected_crates;
 mod ci_change_scope;
 mod crate_digest;
 mod crate_isolation;
+mod crate_manifests;
+mod crate_names;
 mod crate_size_budget;
 mod decide_budgets;
 mod dispatch_decomposition;
@@ -34,6 +37,7 @@ mod verify_release_wheels;
 mod wheel_completeness;
 mod wheel_privacy;
 mod workspace_hack;
+mod workspace_members;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -219,6 +223,20 @@ const CHECKS: &[Check] = &[
         summary: crate_isolation::SUMMARY,
         run: crate_isolation::run,
         standalone: true,
+        needs_git: false,
+    },
+    Check {
+        name: crate_names::NAME,
+        summary: crate_names::SUMMARY,
+        run: crate_names::run,
+        standalone: false,
+        needs_git: false,
+    },
+    Check {
+        name: crate_manifests::NAME,
+        summary: crate_manifests::SUMMARY,
+        run: crate_manifests::run,
+        standalone: false,
         needs_git: false,
     },
     Check {

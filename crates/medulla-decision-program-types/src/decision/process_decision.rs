@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_method_contract::refusal_code::RefusalCode;
 
-use super::task_plan::TaskPlan;
+use medulla_decision_task_plan_types::decision::task_plan::TaskPlan;
 
 /// One typed value of a decision input or output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +148,7 @@ mod tests {
             "{json}"
         );
 
-        let proposal: crate::decision::task_plan::TaskPlanProposal =
+        let proposal: medulla_decision_task_plan_types::decision::task_plan::TaskPlanProposal =
             serde_json::from_value(serde_json::json!({
                 "tasks": [{"task_id": "t1", "prompt": "do t1", "depends_on": []}],
                 "output_task_id": "t1",
@@ -157,7 +157,10 @@ mod tests {
             }))
             .unwrap();
         let branch = BranchSelectRequest {
-            plan: crate::decision::task_plan::plan_explicit_tasks(&proposal).unwrap(),
+            plan: medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks(
+                &proposal,
+            )
+            .unwrap(),
             branch_task_id: "t1".into(),
             inputs: inputs(),
         };

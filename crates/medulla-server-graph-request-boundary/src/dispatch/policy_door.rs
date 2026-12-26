@@ -13,8 +13,8 @@ use medulla_isolation::isolation::{access_clock_ms, AccessLevel, AccessQuery};
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::{CarrierAuthority, GraphReadAuthority};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// The reads that apply the policies of their graph themselves, or refuse.

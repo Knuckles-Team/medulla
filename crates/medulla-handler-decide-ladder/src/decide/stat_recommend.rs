@@ -99,7 +99,7 @@ impl CatalogRead {
 /// `recommend` param names; `None` for every other kind.
 pub async fn read_for_question(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<CatalogRead>, String> {
     if request.question.kind != QuestionKind::ItemRecommendation {

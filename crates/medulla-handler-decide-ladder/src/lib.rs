@@ -1,5 +1,5 @@
-//! medulla-handler-decide-ladder: method handlers (decide). Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: handlers.
+//! medulla-handler-decide-ladder: method handlers (decide).
 //!
 //! The lowest of the four handler crates of the Decide split (MEDULLA-CONTRACT-R067.7): the decision executor and its support, the decision-log reader, the pointers and the candidate sources, and the families that need nothing above them.
 

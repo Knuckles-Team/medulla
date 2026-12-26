@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! medulla-ann — native IVF-PQ + OPQ + SQ8-refine approximate-nearest-neighbour index
 //! (CONCEPT:MEDULLA-KG.sharding.semantic-embedding-store-backed).
 //!

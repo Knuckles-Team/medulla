@@ -13,7 +13,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_blob::blob::BlobStateExt;
 use sha2::{Digest, Sha256};
 
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, context, head_of, import, imported, ok, persistence_id, refused, tool,
     Served, ADMIN, TENANT,
 };
@@ -500,7 +500,7 @@ async fn withdraw_engine_body(served: &Served, manifest_digest: &str, body_sha25
         )
     };
     let caller = medulla_server_request_context::carrier::CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
     )
     .unwrap();
     let method = medulla_protocol_types::protocol::Method::BlobUnref {
@@ -616,9 +616,9 @@ async fn pack_import_refusals_leave_state_unchanged() {
         drop(store);
         let before = refusal_snapshot(&served, connector).await;
         let base =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(ADMIN);
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test(ADMIN);
         let verified =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 base.claims().clone(),
                 "r041-stale-projection".to_string(),
                 Some(medulla_method_contract::contract::Nonce::minted()),

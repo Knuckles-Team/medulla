@@ -19,8 +19,8 @@ use medulla_method_contract::contract::Digest256;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::test_support::decode_raw_response as ok;
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 
 /// Synthetic HMAC fixture for `ServerState::new_for_test`; never a live credential.
 const SECRET: &str = "meeting-transcript-served-fixture-secret"; // sanitizer:ignore

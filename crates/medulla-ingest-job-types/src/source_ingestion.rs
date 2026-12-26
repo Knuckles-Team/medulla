@@ -592,7 +592,7 @@ pub struct SourceIngestionReceipt {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct StreamDrift {
     pub stream: ResourceId,
-    pub report: medulla_catalog_types::graph_schema::drift::DriftReport,
+    pub report: medulla_catalog_schema_types::graph_schema::drift::DriftReport,
 }
 
 /// Read-only restart/failover key. Tenant and graph remain verified server

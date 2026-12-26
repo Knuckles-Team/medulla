@@ -13,7 +13,7 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 - Existing row: `MEDULLA-UNIFIED-DATA-PLANE-R030` and `MEDULLA-FEDERATED-QUERY-R653` are the identity and retrieval capabilities under test.
 - Contract: `contracts/scion-recorded-batches.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R921.6` records the worker batches; `SCION-CONNECTOR-CONTROL-R936.7` records the codec output.
-- Existing code for `MEDULLA-CQ-DOC-R012`: `Discover` and `SemanticSearch` in `crates/medulla-handler-graph-gateway/src/graph_ops/semantic.rs` are the served arms; `rrf_fuse` in `crates/medulla-text/src/lib.rs` is the rank fusion the engine already carries.
+- Existing code for `MEDULLA-CQ-DOC-R012`: `Discover` and `SemanticSearch` in `crates/medulla-handler-graph-operations/src/graph_ops/semantic.rs` are the served arms; `rrf_fuse` in `crates/medulla-text/src/lib.rs` is the rank fusion the engine already carries.
 
 ## Assumptions
 

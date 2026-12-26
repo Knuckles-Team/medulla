@@ -68,8 +68,8 @@ mod run_rules_dispatch_tests {
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::build_shared_test_request;
-    use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+    use medulla_server_authentication::auth::build_shared_test_request;
+    use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
     use std::sync::Arc;
     use tokio::sync::RwLock;
 

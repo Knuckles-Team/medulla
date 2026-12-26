@@ -31,11 +31,11 @@ use super::commit::{
 };
 use super::{ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackMemberRow};
 use crate::connector_pack::ConnectorPackCatalogExt;
+use medulla_connector_pack_records::connector_pack_rows::ConnectorPackHolderCommit;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
-use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
 
 /// Typed mutation-result schema of a binding change.
 pub(crate) const CONNECTOR_PACK_BINDING_RESULT_SCHEMA_ID: &str = "connector-pack-binding-result.v1";

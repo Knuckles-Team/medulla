@@ -273,7 +273,8 @@ impl DebeziumChangeEvent {
                 sanitizer_version: "none".to_string(),
                 sanitized_payload_digest: row_digest,
             },
-            material_class: medulla_protocol_types::change_envelope::MaterialClass::Attested,
+            material_class:
+                medulla_protocol_value_rules::change_envelope::material::MaterialClass::Attested,
         })
     }
 }

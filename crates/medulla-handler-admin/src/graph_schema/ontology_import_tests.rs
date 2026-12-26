@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use medulla_catalog_types::graph_schema::{
+use medulla_catalog_schema_types::graph_schema::{
     ontology_source_key, GraphSchemaOp, OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY,
 };
 use medulla_graph_core::graph::GraphCore;
@@ -277,13 +277,14 @@ mod served {
 
     use tokio::sync::RwLock;
 
-    use medulla_catalog_types::graph_schema::{
-        GraphSchemaClassesView, GraphSchemaOp, GraphSchemaSourcesView, SchemaSourceOriginView,
+    use medulla_catalog_schema_types::graph_schema::{
+        terms::GraphSchemaClassesView, GraphSchemaOp, GraphSchemaSourcesView,
+        SchemaSourceOriginView,
     };
     use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::state::ServerState;
-    use medulla_server_auth::auth::{build_current_test_request, dispatch_test_on_heap};
+    use medulla_server_authentication::auth::{build_current_test_request, dispatch_test_on_heap};
 
     use super::{import_op, withdraw_op, EX_A, EX_B};
 

@@ -244,7 +244,7 @@ graph that another writer has changed since is left as it is, and the answer nam
 
 ## Authentication Protocol
 
-`eg2.` is the only request envelope accepted by `crates/medulla-server-auth/src/auth.rs`. It binds
+`eg2.` is the only request envelope accepted by `crates/medulla-server-authentication/src/auth.rs`. It binds
 the request id, graph, canonical method/body digest, timestamp, nonce,
 idempotency key, authenticated principal, tenant, audience, effective agent,
 roles, scopes, policy version, and delegation path under HMAC-SHA256. Tokens are

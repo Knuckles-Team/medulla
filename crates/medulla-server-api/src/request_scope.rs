@@ -107,7 +107,7 @@ pub fn refused_for_rights() -> Option<String> {
 pub async fn admitted_rights(
     state: &tokio::sync::RwLock<crate::state::ServerState>,
     agent: &str,
-    context: Option<&medulla_server_request_context::authority_context::VerifiedRequestContext>,
+    context: Option<&medulla_server_request_identity::authority_context::VerifiedRequestContext>,
 ) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
     use medulla_isolation::rbac_persist::kept_rights::ActingDelegation;
     let acting = context.filter(|context| context.acting_host().is_some());
@@ -145,7 +145,7 @@ pub async fn judged_after<F: Future>(
 /// judged, or those it holds now when nothing judged it before.
 pub async fn held_when_judged(
     state: &tokio::sync::RwLock<crate::state::ServerState>,
-    caller: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    caller: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
 ) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
     let before = HELD_BEFORE
         .try_with(|(agent, rights)| (agent == caller.agent_id()).then(|| rights.clone()));
@@ -160,7 +160,7 @@ pub async fn held_when_judged(
 pub async fn admitted_rights(
     _state: &tokio::sync::RwLock<crate::state::ServerState>,
     _agent: &str,
-    _context: Option<&medulla_server_request_context::authority_context::VerifiedRequestContext>,
+    _context: Option<&medulla_server_request_identity::authority_context::VerifiedRequestContext>,
 ) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
     None
 }

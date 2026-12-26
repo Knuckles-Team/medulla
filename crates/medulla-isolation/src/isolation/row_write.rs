@@ -35,7 +35,7 @@ impl IsolationLayer {
     {
         #[cfg(feature = "security")]
         {
-            let visibility = medulla_graph_core::rls::row_visibility(stored);
+            let visibility = medulla_graph_row_rules::rls::row_visibility(stored);
             if self.can_see_row(agent_id, &visibility) {
                 return true;
             }

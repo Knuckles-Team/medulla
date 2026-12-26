@@ -2,8 +2,7 @@
 name = "medulla-result-freshness"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Answer, result contract, verdict, epistemic node, argument and query predicate types (split: freshness)"
+description = "Answer, result contract, verdict, epistemic node, argument and query predicate types (split: freshness)"
 license = "MIT"
 publish = false
 

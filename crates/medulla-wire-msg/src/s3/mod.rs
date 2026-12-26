@@ -975,7 +975,7 @@ fn split_bucket_key(path: &str) -> (String, String) {
 /// Route + execute one S3 request → an [`S3Response`]. Pure (sync) so it is fully
 /// unit-testable without a socket (CONCEPT:MEDULLA-KG.ontology.object-put-get-head).
 fn handle(
-    server: &medulla_server_request_context::server_context::ServerContext,
+    server: &medulla_server_request_identity::server_context::ServerContext,
     store: &S3Store,
     auth: &S3Auth,
     req: &S3Request,
@@ -990,7 +990,7 @@ fn handle(
     // Denied" (an S3 client expects the standard error code/message, not
     // custom prose — unlike the KV-cache/observability surfaces, which own
     // their own wire protocol).
-    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
+    let carrier = medulla_server_authentication::auth::mint_fixed_service_carrier(
         server,
         authorized(auth, req),
         S3_SERVICE_NAME,
@@ -1229,7 +1229,7 @@ pub async fn serve_with_blob_store_and_auth(
 ) -> std::io::Result<()> {
     let persist_dir = { state.read().await.persist_dir.clone() };
     let server = state.read().await.context.clone();
-    let owner_scope = medulla_server_auth::auth::mint_fixed_service_carrier(
+    let owner_scope = medulla_server_authentication::auth::mint_fixed_service_carrier(
         &server,
         true,
         S3_SERVICE_NAME,
@@ -1303,7 +1303,7 @@ async fn serve_with_store_inner(
     addr: &str,
     store: Arc<S3Store>,
     auth: S3Auth,
-    server: Arc<medulla_server_request_context::server_context::ServerContext>,
+    server: Arc<medulla_server_request_identity::server_context::ServerContext>,
 ) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)?;
@@ -1591,7 +1591,7 @@ mod tests {
         };
         // No Authorization header → 403.
         let r = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[]),
@@ -1601,7 +1601,7 @@ mod tests {
         // authentication; the former incomplete signature path accepted this forgery.
         let good = "AWS4-HMAC-SHA256 Credential=AKIA_TEST/20130524/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=abc123";
         let r = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[("authorization", good)]),
@@ -1611,7 +1611,7 @@ mod tests {
         let bad =
             "AWS4-HMAC-SHA256 Credential=WRONG/20130524/us-east-1/s3/aws4_request, Signature=abc";
         let r = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[("authorization", bad)]),
@@ -1693,7 +1693,7 @@ mod tests {
 
         // Unauthenticated: no Authorization header at all → still denied.
         let denied = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[]),
@@ -1705,7 +1705,7 @@ mod tests {
         // the AccessDenied error the stub always returned).
         let (authorization, host, payload_hash, amz_date) = sign_sigv4(&auth, "GET", "/", "", b"");
         let allowed = handle(
-            &medulla_server_request_context::server_context::ServerContext::fixture(),
+            &medulla_server_request_identity::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req(

@@ -3,9 +3,9 @@ name = "medulla-kvcache"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Tiered (hot/warm/cold) KV-cache store (CONCEPT:MEDULLA-185) + a content-addressed shared multi-instance KV-cache backend (CONCEPT:MEDULLA-186) for the medulla-engine engine — the vLLM/LMCache shared-KV / OOM-offload substrate. Pure-Rust, Pi-lean; the durable cold rung is a kv-store namespace supplied by the server."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_kvcache"

@@ -273,7 +273,7 @@ def test_rdf_update_check_follows_compiler_declared_children(
     tmp_path: Path, monkeypatch
 ) -> None:
     module = _gate_module()
-    update_dir = tmp_path / "crates/medulla-rdf/src/update"
+    update_dir = tmp_path / "crates/medulla-rdf-update/src/update"
     update_dir.mkdir(parents=True)
     (update_dir.parent / "update.rs").write_text("mod engine;\n", encoding="utf-8")
     child = update_dir / "engine.rs"

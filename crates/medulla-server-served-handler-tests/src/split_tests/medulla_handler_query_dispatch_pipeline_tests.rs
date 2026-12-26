@@ -33,8 +33,8 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::test_support::decode_raw_response as ok;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// `auth::request_context_policy` is a FIXED triple under `cfg(test)`:
 /// audience `medulla-test`, tenant `tenant-shared`, policy version

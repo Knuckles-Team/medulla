@@ -2,8 +2,7 @@
 name = "medulla-identity-store"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the identity store (IdentityStore, its apply transitions, projection, SQL relations and policy bundle binding), split from medulla-identity-core-types"
+description = "The identity store (IdentityStore, its apply transitions, projection, SQL relations and policy bundle binding)"
 license = "MIT"
 publish = false
 

@@ -32,11 +32,8 @@ use {
     medulla_decision_policy_types::decision::ingestion_admission::ContentClass,
 };
 
+use medulla_handler_ingest_intake::ingestion_admission::{admit_unit, exact_digest};
 use medulla_protocol_types::protocol::Method;
-use {
-    medulla_handler_ingest_repository::ingestion_admission::admit_unit,
-    medulla_handler_ingest_repository::ingestion_admission::exact_digest,
-};
 use {
     medulla_handler_ingest_repository::repository_index::stored_value,
     medulla_handler_ingest_repository::repository_index::EnvelopeLabels,

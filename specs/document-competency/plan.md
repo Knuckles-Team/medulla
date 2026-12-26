@@ -86,7 +86,7 @@ None.
 - Q8: `Method::OntologySample`, `Method::ProposalRevise` and `Method::CompetencyCheck` through the `route_web_ingest` arms.
 - Q9: `Method::StartSourceDrain`, `Method::SourceDrainControl` and `Method::SourceDrainStatus` through `dispatch_source_ingest_methods`.
 - Q10: `Method::GraphSchema` `ImportOntology` and `GraphSchemaGet`.
-- Q11: `Method::SemanticSearch` and `Method::Discover` (`crates/medulla-handler-graph-gateway/src/graph_ops/semantic.rs`) after `SourceIngest` has chunked and embedded the corpus; citations from `verify_citation` (MEDULLA-INGEST-WORKER-R925).
+- Q11: `Method::SemanticSearch` and `Method::Discover` (`crates/medulla-handler-graph-operations/src/graph_ops/semantic.rs`) after `SourceIngest` has chunked and embedded the corpus; citations from `verify_citation` (MEDULLA-INGEST-WORKER-R925).
 
 ## Cross-repo seams
 

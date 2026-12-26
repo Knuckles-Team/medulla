@@ -2,8 +2,7 @@
 name = "medulla-decision-run-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: decision run contracts (admin jobs, knob families, replay records, context bundles, statistical outcomes) and decision fixtures, split from medulla-decision-types"
+description = "Decision run contracts (admin jobs, knob families, replay records, context bundles, statistical outcomes) and decision fixtures"
 license = "MIT"
 publish = false
 
@@ -17,7 +16,9 @@ medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-task-plan-types = { path = "../medulla-decision-task-plan-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 medulla-types = { path = "../medulla-types" }
 medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -34,7 +35,7 @@ schemars = { version = "1.2.3", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-contract-schema = ["dep:schemars", "medulla-decision-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-agent-graph-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-types/contract-schema", "medulla-method-contract/contract-schema", "medulla-query-types/contract-schema", "medulla-work-types/contract-schema", "medulla-work-types-orchestration/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-decision-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-agent-graph-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-task-plan-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-memory-types/contract-schema", "medulla-types/contract-schema", "medulla-method-contract/contract-schema", "medulla-query-types/contract-schema", "medulla-work-types/contract-schema", "medulla-work-types-orchestration/contract-schema"]
 test-support = ["medulla-method-contract/test-support", "medulla-agent-graph-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-types/test-support"]
 
 [dev-dependencies]

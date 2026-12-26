@@ -227,7 +227,7 @@ pub(super) fn node_object(
     match decode_property(&blob) {
         Ok(serde_json::Value::Object(o)) => Some(o),
         _ => {
-            medulla_graph_core::unreadable::note(id, "the row is no object");
+            medulla_graph_row_rules::unreadable::note(id, "the row is no object");
             None
         }
     }

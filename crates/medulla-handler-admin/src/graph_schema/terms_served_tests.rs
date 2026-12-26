@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_catalog_types::graph_schema::{GraphSchemaClassesView, GraphSchemaSourcesView};
+use medulla_catalog_schema_types::graph_schema::{
+    terms::GraphSchemaClassesView, GraphSchemaSourcesView,
+};
 use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
@@ -17,8 +19,8 @@ use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::build_current_test_request;
-use medulla_server_auth::auth::dispatch_test_on_heap;
+use medulla_server_authentication::auth::build_current_test_request;
+use medulla_server_authentication::auth::dispatch_test_on_heap;
 
 const SECRET: &str = "graph-schema-classes-served-secret";
 const AGENT: &str = "schema-vocabulary-reader";
@@ -199,7 +201,7 @@ async fn a_served_class_term_carries_its_direct_superclasses() {
         ));
     }
     let method = Method::GraphSchemaClasses {
-        kind: Some(medulla_catalog_types::graph_schema::GraphSchemaTermKind::Class),
+        kind: Some(medulla_catalog_schema_types::graph_schema::terms::GraphSchemaTermKind::Class),
         cursor: None,
         limit: 1000,
     };
@@ -231,7 +233,7 @@ async fn a_served_class_term_carries_its_direct_superclasses() {
 // spec: MEDULLA-TYPED-PACKS-R813, MEDULLA-TYPED-PACKS-R813.1, MEDULLA-TYPED-PACKS-R813.2
 #[tokio::test]
 async fn get_serves_one_source_of_the_request_graph_and_refuses_the_rest() {
-    use medulla_catalog_types::graph_schema::GraphSchemaSourceDocumentsView;
+    use medulla_catalog_schema_types::graph_schema::GraphSchemaSourceDocumentsView;
 
     let state = state_with_two_graphs().await;
     let get = |source_id: &str| Method::GraphSchemaGet {
@@ -293,10 +295,10 @@ async fn get_serves_one_source_of_the_request_graph_and_refuses_the_rest() {
 // spec: MEDULLA-TYPED-PACKS-R813.4
 #[tokio::test]
 async fn schema_reads_redact_provenance_below_security_admin() {
-    use medulla_catalog_types::graph_schema::{
+    use medulla_catalog_schema_types::graph_schema::{
         GraphSchemaSourceDocumentsView, SchemaSourceOriginView,
     };
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     let state = state_with_two_graphs().await;
     {

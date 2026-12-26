@@ -29,7 +29,7 @@ use medulla_types::archimate_exchange::{
 /// The ontology-derived type map, or the refusal that it is not compiled in.
 #[cfg(feature = "rdf")]
 fn type_map() -> Result<&'static ArchimateTypeMap, String> {
-    Ok(medulla_rdf::archimate_types::archimate_type_map())
+    Ok(medulla_rdf_update::archimate_types::archimate_type_map())
 }
 
 #[cfg(not(feature = "rdf"))]

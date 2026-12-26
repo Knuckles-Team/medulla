@@ -2,8 +2,7 @@
 name = "medulla-semantic-index-service"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: The callable semantic index service: binding and S1 admission, source reconciliation and the S2-S6 stage lifecycle over the durable ANN code tier"
+description = "The callable semantic index service: binding and S1 admission, source reconciliation and the S2-S6 stage lifecycle over the durable ANN code tier"
 license = "MIT"
 publish = false
 

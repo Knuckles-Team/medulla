@@ -1,7 +1,7 @@
+//! Layer: contract.
 //! medulla-catalog-types: Connector pack, schema, catalog, source ingestion, lineage and release record types.
 //!
-//! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: typed-packs-and-catalog (types), ingest-worker (types).
+//! Budget: 15,000 lines of Rust. Specs that land here: typed-packs-and-catalog (types), ingest-worker (types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -17,12 +17,6 @@ pub mod pitr_schedule;
 // validation rules live in the server.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod connector_pack;
-// MEDULLA-TYPED-PACKS-R097.1 — one typed, versioned domain vocabulary (classes,
-// enumerations, properties, alignment to an upper ontology), published through
-// the pack import boundary above `connector_pack`. Pure data; validation lives
-// here, import wiring lands in a later child requirement.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod domain_pack;
 // EH-345 — the fleet catalog: discovery observations and operator overrides
 // beside the server registry, and the typed projection that joins them with
 // connector-pack `AgentComponent`s. Pure serde; the handler lives in the server.
@@ -62,10 +56,6 @@ pub mod gramps_gap_fix;
 // data; actually running the comparison is a later child.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod document_conformance;
-// X9 — keyed schema sources (shapes + ontology) on one request graph, and the
-// composed digest that identifies the set in force.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod graph_schema;
 // MEDULLA-UNIFIED-DATA-PLANE-R760 — the served incident records.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod incident;

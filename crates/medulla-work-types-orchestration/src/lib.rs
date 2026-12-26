@@ -1,10 +1,10 @@
+//! Layer: contract.
 //! medulla-work-types-orchestration: orchestration, market, control leases,
 //! work-item reads, native control, run completion, host start, source query
 //! approval, observation state and downtime — the orchestration half split out
 //! of medulla-work-types.
 //!
-//! Layer L1a (MEDULLA-CONTRACT-R056.11); it depends only on crates of the same
-//! or an earlier entry. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

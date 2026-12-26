@@ -8,7 +8,7 @@ use medulla_protocol_contracts::support_04::{GraphType, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
-use medulla_server_api::batch_compile::lifecycle_batch_id;
+use medulla_server_batch_compile::batch_compile::digest::lifecycle_batch_id;
 use medulla_server_mutation::mutation_batch::commit_lifecycle;
 use medulla_server_mutation::mutation_batch::lifecycle_identity_matches;
 use medulla_server_mutation::mutation_batch::lifecycle_was_committed;
@@ -191,7 +191,7 @@ async fn create_lifecycle_replay_keeps_one_stable_receipt() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_changed_method_catalog_refuses_no_repeat() {
     use medulla_method_contract::contract::Digest256;
-    use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
+    use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-replay", "catalog");
     let graph = "catalog-moved";

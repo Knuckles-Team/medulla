@@ -67,7 +67,7 @@ crates/medulla-semantic-index/src/semantic_ann.rs           existing (R002.6, R0
 crates/medulla-semantic-index/src/semantic_ann_index.rs     existing (R011.1)
 crates/medulla-semantic-index/src/semantic_ann_mutation.rs  existing (R009.3)
 crates/medulla-semantic-index/src/semantic_store_ann.rs     existing (R008.2, R009.3)
-crates/medulla-server-graph/src/semantic_activation.rs      existing (R002.6, R009.4, R011.3 to R011.5)
+crates/medulla-server-graph-upkeep/src/semantic_activation.rs      existing (R002.6, R009.4, R011.3 to R011.5)
 crates/medulla-table-store/src/tables/ann_authority/generation.rs existing (R008.1)
 crates/medulla-sql/src/sql/ann.rs                           existing (R008.1)
 crates/medulla-sql-udfs/src/numeric.rs                      existing (R008.5)
@@ -153,7 +153,7 @@ Code shapes: the kernel files stay under 900 lines. No function takes more than 
 - Served method: `Method::DsKMeans` arm (`crates/medulla-handler-compute/src/datascience/routes.rs:55`) → `primitives::kmeans` (`crates/medulla-compute-assemble/src/datascience/primitives.rs:152`) → `cluster::fit`.
 - SQL aggregate: `kmeans_result` (`crates/medulla-sql-udfs/src/numeric.rs:642`) → `cluster::kmeans_labels` → `fit`.
 - Python kernel: `kmeans` (`crates/medulla-numeric/src/py.rs:431`) → `fit`.
-- Index build: `activate_one` (`crates/medulla-server-graph/src/semantic_activation.rs:69`) → `SemanticStore::warm` (`crates/medulla-semantic-index/src/semantic_ann_index.rs:8`) → `build_index` (`semantic_ann_index.rs:52`) → `AnnIndex::build` (`crates/medulla-semantic-index/src/semantic_ann.rs:73`) → `IvfPq::train` (`crates/medulla-ann/src/ivfpq.rs:140`) → `fit` (`ivfpq.rs:213`, `ivfpq.rs:586`).
+- Index build: `activate_one` (`crates/medulla-server-graph-upkeep/src/semantic_activation.rs:69`) → `SemanticStore::warm` (`crates/medulla-semantic-index/src/semantic_ann_index.rs:8`) → `build_index` (`semantic_ann_index.rs:52`) → `AnnIndex::build` (`crates/medulla-semantic-index/src/semantic_ann.rs:73`) → `IvfPq::train` (`crates/medulla-ann/src/ivfpq.rs:140`) → `fit` (`ivfpq.rs:213`, `ivfpq.rs:586`).
 - Table-store index: `generation.rs:264` → `IvfPq::train` → `fit`.
 - SQL index: `crates/medulla-sql/src/sql/ann.rs:184` → `IvfPq::train` → `fit`.
 - Spectral: `spectral_partition` (`crates/medulla-graph-algos/src/graph_algos/spectral.rs:153`) → `fit`.

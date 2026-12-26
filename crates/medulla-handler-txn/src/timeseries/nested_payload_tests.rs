@@ -24,19 +24,19 @@ fn point_decoder_rejects_bombs_ragged_rows_and_non_finite_values() {
 #[test]
 fn same_series_name_isolated_by_actor_and_tenant() {
     let alice = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-a",
         ),
     )
     .unwrap();
     let bob = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "bob", "tenant-a",
         ),
     )
     .unwrap();
     let cross_tenant = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-b",
         ),
     )
@@ -77,19 +77,19 @@ fn cross_actor_and_cross_tenant_reads_see_no_points_through_the_real_store() {
     .expect("open test store");
 
     let alice = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-a",
         ),
     )
     .unwrap();
     let bob = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "bob", "tenant-a",
         ),
     )
     .unwrap();
     let cross_tenant_alice = CarrierAuthority::from_verified(
-        &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-b",
         ),
     )
@@ -122,11 +122,15 @@ fn cross_actor_and_cross_tenant_reads_see_no_points_through_the_real_store() {
         field_names: vec!["value".to_string()],
         points_msgpack: Vec::new(),
     };
-    let batch_id =
-        medulla_server_api::batch_compile::opaque_request_key("timeseries", &scope, 1, &method);
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
+        "timeseries",
+        &scope,
+        1,
+        &method,
+    );
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
             request_id: 1,

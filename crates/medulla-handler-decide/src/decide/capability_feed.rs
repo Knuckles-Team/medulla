@@ -105,7 +105,7 @@ async fn deployment_tenant(
     };
     if anonymous {
         Ok(
-            medulla_server_request_context::authority_context::VerifiedRequestContext::anonymous_local(None)
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::anonymous_local(None)
                 .tenant()
                 .to_string(),
         )

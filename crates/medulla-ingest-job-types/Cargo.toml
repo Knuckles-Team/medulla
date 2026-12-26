@@ -2,8 +2,7 @@
 name = "medulla-ingest-job-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: source ingestion, ingest jobs, machine identity, transcripts and schema drift records, split from source types"
+description = "Source ingestion, ingest jobs, machine identity, transcripts and schema drift records"
 license = "MIT"
 publish = false
 
@@ -18,6 +17,7 @@ medulla-types = { path = "../medulla-types" }
 # participant and task-queue types (the split left this as a dev-dep).
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -36,7 +36,7 @@ schemars = { version = "1.2.3", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-identity-relations/contract-schema", "medulla-ingestion-types/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-catalog-schema-types/contract-schema", "medulla-identity-relations/contract-schema", "medulla-ingestion-types/contract-schema"]
 test-support = ["medulla-types/test-support", "medulla-ingestion-types/test-support"]
 
 [dev-dependencies]

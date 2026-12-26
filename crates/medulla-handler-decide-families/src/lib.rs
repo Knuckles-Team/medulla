@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-decide-families: the concrete Decide question families, split
 //! out of `medulla-handler-decide-ladder` — one `DecisionFamily` implementation per
 //! question kind, the candidate sources that feed them and the capability

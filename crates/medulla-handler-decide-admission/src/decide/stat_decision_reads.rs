@@ -314,7 +314,7 @@ fn assembly_provenance(
 /// the record is not visible. The async half of [`provenance`].
 pub async fn provenance_graphs(
     state: &medulla_handler_decide_ladder::decide::SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     store: &AgentLibraryStore,
     reader: &LogReader,
     record_id: &str,

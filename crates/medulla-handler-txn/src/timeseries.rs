@@ -295,15 +295,16 @@ impl BatchScope {
                 rmp_serde::to_vec_named(method).unwrap_or_default(),
             ))
         };
-        let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-            "timeseries",
-            self.authority.tenant_scope(),
-            &scope,
-            Some(self.authority.actor_scope()),
-            &format!("{}:{method_digest}", self.authority.idempotency_key()),
-        );
-        medulla_server_api::batch_compile::compile_opaque_method(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+                "timeseries",
+                self.authority.tenant_scope(),
+                &scope,
+                Some(self.authority.actor_scope()),
+                &format!("{}:{method_digest}", self.authority.idempotency_key()),
+            );
+        medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: &batch_id,
                 request_id: self.req_id,

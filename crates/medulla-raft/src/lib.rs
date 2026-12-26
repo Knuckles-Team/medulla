@@ -1,5 +1,5 @@
-//! medulla-raft: consensus and replication. Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 4 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: service.
+//! medulla-raft: consensus and replication.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

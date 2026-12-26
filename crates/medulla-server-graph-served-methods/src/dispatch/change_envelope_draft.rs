@@ -65,37 +65,38 @@ impl DraftAuthority<'_> {
             .iter()
             .map(|operation| self.owned_by_caller(operation.method.clone()))
             .collect();
-        let batch = medulla_server_api::batch_compile::compile_methods_with_outbox(
-            medulla_server_api::batch_compile::CompileBatch {
-                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-                batch_id: &draft.mutation.batch_id,
-                request_id: self.req_id,
-                // One request carries one attempt nonce; the envelopes of a
-                // batch are separate attempts, so they take server-minted ones.
-                attempt_nonce: if position == 0 && !self.batch {
-                    self.verified.attempt_nonce()
-                } else {
-                    None
+        let batch =
+            medulla_server_batch_compile::batch_compile::compile::compile_methods_with_outbox(
+                medulla_server_batch_compile::batch_compile::compile::CompileBatch {
+                    status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                    batch_id: &draft.mutation.batch_id,
+                    request_id: self.req_id,
+                    // One request carries one attempt nonce; the envelopes of a
+                    // batch are separate attempts, so they take server-minted ones.
+                    attempt_nonce: if position == 0 && !self.batch {
+                        self.verified.attempt_nonce()
+                    } else {
+                        None
+                    },
+                    principal: Some(&self.principal),
+                    tenant: self.verified.tenant(),
+                    graph: self.graph,
+                    placement_epoch: draft.mutation.placement_epoch,
+                    idempotency_key: key,
+                    expected_graph_version: Some(
+                        draft
+                            .mutation
+                            .expected_graph_version
+                            .unwrap_or(self.current_version.saturating_add(position)),
+                    ),
+                    fencing_token: draft.mutation.fencing_token,
+                    created_at_ms: self.created_at_ms,
+                    default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+                    authoritative_state: None,
                 },
-                principal: Some(&self.principal),
-                tenant: self.verified.tenant(),
-                graph: self.graph,
-                placement_epoch: draft.mutation.placement_epoch,
-                idempotency_key: key,
-                expected_graph_version: Some(
-                    draft
-                        .mutation
-                        .expected_graph_version
-                        .unwrap_or(self.current_version.saturating_add(position)),
-                ),
-                fencing_token: draft.mutation.fencing_token,
-                created_at_ms: self.created_at_ms,
-                default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
-                authoritative_state: None,
-            },
-            methods,
-            draft.mutation.outbox.clone(),
-        )?;
+                methods,
+                draft.mutation.outbox.clone(),
+            )?;
         Ok(draft.into_envelope(batch))
     }
 
@@ -164,19 +165,20 @@ async fn current_graph(
     // under the graph lock, never between a writer's durable commit and its publication.
     // The guard is released before the draft is dispatched.
     let _held = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
-    let version = medulla_server_api::batch_compile::authoritative_graph_version(
-        &persistence,
-        &medulla_kernel::persist::sanitize(graph),
-        &core,
-    )
-    .await?;
+    let version =
+        medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+            &persistence,
+            &medulla_kernel::persist::sanitize(graph),
+            &core,
+        )
+        .await?;
     Ok((core, version))
 }
 
 /// Hold the finished envelopes of a request to the events the engine gives their operations
 /// (MEDULLA-INCREMENTAL-VIEWS-R018.3).
 fn require_own_events(method: &Method) -> Result<(), String> {
-    use medulla_server_api::batch_compile::require_engine_events;
+    use medulla_server_batch_compile::batch_compile::compile::engine_events::require_engine_events;
     match method {
         Method::ApplyChangeEnvelope { envelope } => require_engine_events(&envelope.mutation),
         Method::ApplyChangeEnvelopes { envelopes } => envelopes
@@ -417,7 +419,7 @@ pub mod tests {
             Some(7)
         );
         assert_eq!(
-            medulla_server_api::batch_compile::batch_actor(&envelope.mutation),
+            medulla_server_batch_compile::batch_compile::digest::batch_actor(&envelope.mutation),
             Some(verified.principal_persistence_id().as_str())
         );
         assert_eq!(envelope.mutation.identity.tenant().as_str(), "tenant-a");

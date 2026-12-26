@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::protocol::Method;
 use crate::sealed_guard::{decode_row, StoredNodeRows};
-use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
+use medulla_graph_row_rules::rls::BROUGHT_IN_BY_KEY;
 
 type Row = Map<String, Value>;
 
@@ -76,7 +76,7 @@ fn ownerless(row: &Row) -> bool {
 }
 
 fn bringer(row: &Row) -> Option<&str> {
-    medulla_graph_core::rls::bringer(|key| row.get(key))
+    medulla_graph_row_rules::rls::bringer(|key| row.get(key))
 }
 
 /// The same of a stored row.

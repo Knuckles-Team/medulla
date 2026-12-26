@@ -2,8 +2,7 @@
 name = "medulla-store-apply-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Store apply tests: whole-batch mutation, reservation, development-lane, capability, control, audit and security tests over the store apply composition."
+description = "Store apply tests: whole-batch mutation, reservation, development-lane, capability, control, audit and security tests over the store apply composition."
 license = "MIT"
 publish = false
 
@@ -18,6 +17,7 @@ medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 hex = "0.4"
 medulla-kernel = { path = "../medulla-kernel" }
@@ -38,6 +38,7 @@ medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-resource-store = { path = "../medulla-resource-store", features = ["server"] }
 medulla-work-store = { path = "../medulla-work-store" }
+medulla-work-item-records = { path = "../medulla-work-item-records" }
 medulla-lane-store = { path = "../medulla-lane-store", features = ["server"] }
 
 medulla-statechart = { path = "../medulla-statechart", optional = true }
@@ -51,16 +52,18 @@ compute-dist = ["raft", "medulla-store-apply/compute-dist", "medulla-store/compu
 matview = ["medulla-store-apply/matview", "medulla-store/matview", "medulla-protocol-types/matview", "medulla-types/matview"]
 metrics = ["medulla-store-apply/metrics", "medulla-store/metrics", "medulla-protocol-types/metrics", "medulla-kernel/metrics", "medulla-types/metrics"]
 raft = ["medulla-store-apply/raft", "medulla-store/raft", "medulla-kernel/raft"]
-security = ["medulla-store-apply/security", "medulla-store/security", "medulla-protocol-types/security", "medulla-kernel/security", "medulla-types/security", "medulla-graph-core/security", "medulla-resource-store/security", "medulla-work-store/security", "medulla-lane-store/security"]
+security = ["medulla-store-apply/security", "medulla-store/security", "medulla-protocol-types/security", "medulla-kernel/security", "medulla-types/security", "medulla-graph-core/security", "medulla-resource-store/security", "medulla-work-store/security", "medulla-work-item-records/security", "medulla-lane-store/security"]
 statechart = ["dep:medulla-statechart", "medulla-store-apply/statechart", "medulla-store/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart", "medulla-work-store/statechart"]
 tsdb = ["dep:medulla-tsdb", "medulla-store-apply/tsdb", "medulla-store/tsdb"]
 [dev-dependencies]
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-protocol-value-rules = { path = "../medulla-protocol-value-rules" }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 tempfile = "3"
 medulla-resource-store = { path = "../medulla-resource-store", features = ["test-support"] }
 medulla-work-store = { path = "../medulla-work-store", features = ["test-support"] }
+medulla-work-item-records = { path = "../medulla-work-item-records", features = ["test-support"] }

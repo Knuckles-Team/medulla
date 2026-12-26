@@ -13,10 +13,6 @@ use medulla_agent_types::{
 use medulla_decision_policy_types::decision::statistical::dataset::{
     ItemLabel, LabelSource, OutcomeFidelity,
 };
-use medulla_decision_program_types::decision::statistical::body::encode_body;
-use medulla_decision_program_types::decision::statistical::features::{
-    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
-};
 use medulla_decision_run_types::decision::jobs::{
     DatasetSource, DecisionEvalOp, DecisionFitOp, DecisionFitRequest, DecisionJobOutcome,
     DecisionJobOutput, DecisionJobRecord, LabelRegime,
@@ -30,6 +26,10 @@ use medulla_decision_run_types::{
 use medulla_decision_statistical_types::decision::numeric::{QuantScaleTag, QuantisedValue};
 use medulla_decision_statistical_types::decision::policy::ColdStart;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
@@ -48,7 +48,7 @@ use medulla_handler_decide_execution_answer_tests::decide::stat_tests::{
 };
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 
 mod commit_tests;

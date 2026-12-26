@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use medulla_graph_durable_tier::read_through::ReadThroughError;
 
 use crate::graph::{GraphCore, GraphView};
-use crate::rls::{
+use medulla_graph_row_rules::rls::{
     required_markings, RequiredMarkings, MARKINGS_UNREADABLE_KEY, MISSING_MARKINGS_KEY,
     REDACTED_KEY,
 };

@@ -1562,8 +1562,9 @@ async fn seed_state_docs(
     if build {
         // The build job (run once per content digest at the document commit) fills the store.
         let guard = state.read().await;
-        let store = medulla_persistence::doc_state_store::shared_doc_state_store(&guard)
-            .expect("state store opens under the persist dir");
+        let store =
+            medulla_persistence_state_stores::doc_state_store::shared_doc_state_store(&guard)
+                .expect("state store opens under the persist dir");
         for (id, text) in docs {
             let built = medulla_plan::doc_state::build_document_state(
                 &medulla_plan::doc_state::HashSegmentsEncoder,
@@ -1648,7 +1649,8 @@ async fn missing_state_refuses_stale_and_writes_nothing() {
     );
     // The refused read built nothing: the store still has no row for any document.
     let guard = state.read().await;
-    let store = medulla_persistence::doc_state_store::shared_doc_state_store(&guard).unwrap();
+    let store =
+        medulla_persistence_state_stores::doc_state_store::shared_doc_state_store(&guard).unwrap();
     for (id, text) in &docs {
         let digest = medulla_plan::doc_state::content_digest(text);
         assert!(store

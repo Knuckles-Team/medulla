@@ -21,10 +21,6 @@ use medulla_decision_policy_types::decision::statistical::dataset::{
     ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
     LABELLED_DATASET_SCHEMA_VERSION,
 };
-use medulla_decision_program_types::decision::statistical::body::encode_body;
-use medulla_decision_program_types::decision::statistical::features::{
-    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
-};
 use medulla_decision_run_types::decision::jobs::{
     DatasetSource, DecisionEvalOp, DecisionEvalRequest, DecisionFitOp, DecisionFitRequest,
     DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord, EvalCandidate, LabelRegime,
@@ -39,6 +35,10 @@ use medulla_decision_statistical_types::decision::numeric::{
 };
 use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::{
@@ -50,7 +50,7 @@ use medulla_types::evidence_class::EvidenceClass;
 
 use medulla_handler_decide::decide::stat_test_support::*;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }

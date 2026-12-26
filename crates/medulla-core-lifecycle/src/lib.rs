@@ -1,3 +1,4 @@
+//! Layer: graph-core.
 //! medulla-core-lifecycle: the governance-side modules split from medulla-core. It holds
 //! the derived development lifecycle (`lifecycle`: edges, defect intake, requirement
 //! state and trace), the typed ontology edit and object-model layer (`ontology`), dashboard

@@ -105,7 +105,9 @@ fn bound_reranker() -> Option<&'static dyn Reranker> {
 }
 
 /// Reads stored states from the shared durable store.
-struct StoreSource(std::sync::Arc<medulla_persistence::doc_state_store::DocumentStateStore>);
+struct StoreSource(
+    std::sync::Arc<medulla_persistence_state_stores::doc_state_store::DocumentStateStore>,
+);
 
 impl StateSource for StoreSource {
     fn get(
@@ -159,7 +161,7 @@ pub(crate) async fn handle_retrieval_round(
         && medulla_server_request_context::knob_config::knobs().retrieval_state_builtin_encoder
     {
         let guard = ctx.state.read().await;
-        medulla_persistence::doc_state_store::shared_doc_state_store(&guard)
+        medulla_persistence_state_stores::doc_state_store::shared_doc_state_store(&guard)
             .ok()
             .map(StoreSource)
     } else {

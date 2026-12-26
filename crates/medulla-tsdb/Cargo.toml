@@ -3,9 +3,9 @@ name = "medulla-tsdb"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Native time-series store + TS query primitives (time_bucket/ASOF/gap-fill/OHLC/rollup) for the medulla-engine engine"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_tsdb"

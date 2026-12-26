@@ -8,8 +8,10 @@ use medulla_catalog_types::{
     connector_pack::PackSourceApproval, connector_pack::CONNECTOR_PACK_SCHEMA_VERSION,
 };
 
-use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
 use crate::agent_library::AgentLibraryStore;
+use medulla_connector_pack_records::connector_pack_rows::{
+    ConnectorPackHeadRow, ConnectorPackMemberRow,
+};
 
 impl AgentLibraryStore {
     /// Re-read the durable approval that a trusted host binding is about to use.
@@ -48,7 +50,10 @@ impl AgentLibraryStore {
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "PACK_HEAD_CONFLICT: connector has no current pack head".to_string())?;
         let head: ConnectorPackHeadRow =
-            super::decode_stored(head_row.value(), "connector pack head")?;
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
+                head_row.value(),
+                "connector pack head",
+            )?;
         let current_ref = PackHeadRef {
             binding_revision: head.head.binding_revision,
             pack_digest: head.head.pack_digest,
@@ -71,10 +76,11 @@ impl AgentLibraryStore {
             if uri != receipt.registration.resource_uri {
                 continue;
             }
-            current_member = Some(super::decode_stored::<ConnectorPackMemberRow>(
-                value.value(),
-                "connector pack member",
-            )?);
+            current_member = Some(
+                medulla_connector_pack_records::connector_pack_rows::decode_stored::<
+                    ConnectorPackMemberRow,
+                >(value.value(), "connector pack member")?,
+            );
             break;
         }
         let member = current_member.ok_or_else(|| {

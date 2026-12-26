@@ -231,7 +231,7 @@ fn normalization_failed(detail: impl std::fmt::Display) -> DocumentIngestError {
 /// authority does not admit reads as absent. Source text is never stored, so it is never returned.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn read_quarantine(
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     core: &medulla_graph_core::graph::GraphCore,
     visible: &dyn Fn(&str) -> bool,
     connector: &medulla_method_contract::contract::ResourceId,
@@ -1624,11 +1624,11 @@ mod tests {
             .batch_digest()
             .unwrap();
         let batch_id = format!("source-ingest:{}", digest.to_hex());
-        let verified = medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        let verified = medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "agent:ingest",
             "t",
         );
-        let scope = medulla_server_api::batch_compile::GraphWriteScope {
+        let scope = medulla_server_batch_compile::batch_compile::GraphWriteScope {
             request_id: 1,
             graph_name: "g",
             tenant_scope: "t",

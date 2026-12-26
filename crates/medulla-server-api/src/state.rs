@@ -194,7 +194,7 @@ pub struct ServerState {
     pub auth_secret: String,
     /// The explicit process state of this server (MEDULLA-SDLC-R023): the
     /// request-context policy and the replay ledger.
-    pub context: Arc<medulla_server_request_context::server_context::ServerContext>,
+    pub context: Arc<medulla_server_request_identity::server_context::ServerContext>,
     /// Explicit local anonymous store mode; never inferred from an empty secret.
     pub local_anonymous: bool,
     /// The memory-sync limits this engine runs under, resolved from the knobs when the engine
@@ -669,7 +669,7 @@ impl ServerState {
     /// Called after every write that can change the store.
     #[cfg(feature = "security")]
     pub fn publish_identity_view(&self) {
-        medulla_server_request_context::identity_view::publish(
+        medulla_server_request_identity::identity_view::publish(
             self.persist_dir.as_deref(),
             self.isolation.rbac().identity_store(),
         );
@@ -678,7 +678,7 @@ impl ServerState {
     pub fn new(
         auth_secret: impl Into<String>,
         isolation: IsolationLayer,
-        context: Arc<medulla_server_request_context::server_context::ServerContext>,
+        context: Arc<medulla_server_request_identity::server_context::ServerContext>,
     ) -> Self {
         medulla_semantic_index::unreadable::name_engine_tasks_by(
             medulla_observe::spawn::current_task_name,
@@ -794,7 +794,7 @@ impl ServerState {
         let state = Self::new(
             auth_secret,
             isolation,
-            medulla_server_request_context::server_context::ServerContext::shared_for_tests(),
+            medulla_server_request_identity::server_context::ServerContext::shared_for_tests(),
         );
         #[cfg(feature = "raft")]
         let state = {
@@ -906,7 +906,7 @@ mod construction_tests {
             "secret",
             IsolationLayer::new(),
             std::sync::Arc::new(
-                medulla_server_request_context::server_context::ServerContext::fixture(),
+                medulla_server_request_identity::server_context::ServerContext::fixture(),
             ),
         );
         assert_eq!(state.auth_secret, "secret");

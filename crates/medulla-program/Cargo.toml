@@ -3,9 +3,9 @@ name = "medulla-program"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Graph-native, governed LM-program and self-improvement contracts for medulla-engine"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_program"

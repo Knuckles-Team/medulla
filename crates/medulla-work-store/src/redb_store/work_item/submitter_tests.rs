@@ -1,7 +1,6 @@
 //! The submitter an item records, the claim that names one, and who may cancel or wait for an
 //! item (MEDULLA-IDENTITY-R763.2, MEDULLA-IDENTITY-R763.3, MEDULLA-IDENTITY-R763.5).
 
-use crate::redb_store::work_item::read::read_work_item;
 use crate::redb_store::work_item::test_shard::{
     apply, check_guard, open, run_request, submit_run_rows, with_nodes, with_write, TempShard,
     GRAPH,
@@ -13,6 +12,7 @@ use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, WorkItemActor,
     WorkItemSubmitter,
 };
+use medulla_work_item_records::redb_store::work_item::read::read_work_item;
 
 const TENANT: &str = "tenant";
 const OWNER: &str = "principal:owner";

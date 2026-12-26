@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use medulla_catalog_schema_types::graph_schema::GraphSchemaOp;
 use medulla_catalog_types::connector_pack::ids::pack_projection_graph_name;
-use medulla_catalog_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
 use medulla_handler_admin_schema::graph_schema::*;
 
@@ -59,7 +59,7 @@ fn attach_list_and_detach_share_one_authoritative_source_set() {
         .core_sources
         .iter()
         .filter_map(|source| match &source.origin {
-            medulla_catalog_types::graph_schema::SchemaSourceOriginView::Core { .. } => {
+            medulla_catalog_schema_types::graph_schema::SchemaSourceOriginView::Core { .. } => {
                 Some(source.source_id.as_str())
             }
             _ => None,
@@ -524,16 +524,17 @@ fn pack_member_failures_name_the_exact_uri_and_enforce_each_bound() {
     .unwrap_err();
     assert!(error.contains("ontology://test/broken.ttl"));
 
-    let error = compose_pack_documents(
-        "SHAPES",
-        vec![PackSchemaDocument {
-            uri: "shapes://test/oversized.ttl".to_string(),
-            body: Arc::from(
-                "x".repeat(medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1),
-            ),
-        }],
-    )
-    .unwrap_err();
+    let error =
+        compose_pack_documents(
+            "SHAPES",
+            vec![PackSchemaDocument {
+                uri: "shapes://test/oversized.ttl".to_string(),
+                body: Arc::from("x".repeat(
+                    medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1,
+                )),
+            }],
+        )
+        .unwrap_err();
     assert!(error.contains("shapes://test/oversized.ttl"));
     assert!(error.contains("TOO_LARGE"));
 }
@@ -839,7 +840,7 @@ async fn two_checked_attaches_that_contradict_each_other_do_not_both_land() {
 
 /// A core-metadata crosswalk record for `local`, pinned to the live core revision.
 fn core_crosswalk_body(local: &str, target: &str, category: &str) -> Arc<str> {
-    use medulla_catalog_types::domain_pack::{
+    use medulla_catalog_schema_types::domain_pack::{
         ApprovedTargetDeclaration, VocabularyCrosswalk, VocabularyCrosswalkRelation,
         VOCABULARY_CROSSWALK_SCHEMA_VERSION,
     };
@@ -1049,7 +1050,7 @@ fn activation_stores_external_coverage_for_inspection() {
         .filter(|term| {
             matches!(
                 term.result,
-                medulla_catalog_source_types::external_schema::ExternalTermResult::Mapped { .. }
+                medulla_attached_source_types::external_schema::ExternalTermResult::Mapped { .. }
             )
         })
         .count();

@@ -1334,7 +1334,7 @@ def mutation_inventory_sources() -> dict[str, str]:
     # families so the classified-inventory markers are read where the
     # compiler declares them.
     batch_compile = _FamilyUnion(
-        "crates/medulla-server-api/src/batch_compile.rs",
+        "crates/medulla-server-batch-compile/src/batch_compile.rs",
         "crates/medulla-server-request-context/src/batch_compile.rs",
     )
     graph_ops = read_compiler_family("crates/medulla-handler-graph-gateway/src/graph_ops.rs")
@@ -1905,7 +1905,7 @@ def _semantic_authority_sources() -> dict[str, str]:
             "crates/medulla-tables/src/migration.rs",
         )
     )
-    server = read("crates/medulla-server-graph/src/semantic_activation.rs")
+    server = read("crates/medulla-server-graph-upkeep/src/semantic_activation.rs")
     return {"query": query, "server": server}
 
 

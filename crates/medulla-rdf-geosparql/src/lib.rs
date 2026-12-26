@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-rdf-geosparql — the OGC GeoSPARQL baseline (CONCEPT:MEDULLA-KG.ontology.concept-10):
 //! the `geo:`/`geof:` vocabulary, `geo:wktLiteral` parsing, the core `geof:` spatial FILTER
 //! functions lowered onto the pure-Rust `medulla-geo` crate, and the per-graph R-tree over the

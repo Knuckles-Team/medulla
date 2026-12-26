@@ -200,7 +200,7 @@ fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
     #[cfg(feature = "security")]
     let properties = {
         let mut stamped = properties;
-        stamped[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        stamped[medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
         stamped
     };
     properties
@@ -332,7 +332,7 @@ pub fn lower(
         #[cfg(feature = "security")]
         let properties = {
             let mut stamped = properties;
-            stamped[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+            stamped[medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
             stamped
         };
         let encode = |value: &serde_json::Value| {
@@ -433,7 +433,7 @@ mod tests {
         {
             let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
             assert_eq!(
-                properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
+                properties[medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY],
                 "alice",
                 "the receipt is owned by the reading principal"
             );

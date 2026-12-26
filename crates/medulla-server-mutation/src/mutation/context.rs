@@ -186,7 +186,7 @@ pub(super) fn idempotency_store() -> &'static IdempotencyStore {
 /// Length-prefixed hashing via `opaque_idempotency_key_for_context`, the same
 /// derivation the durable `MutationBatch` ids use.
 pub(super) fn response_dedup_key(ctx: &MutationCtx<'_>, method: &Method) -> String {
-    medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
+    medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
         "response-dedup",
         ctx.tenant_scope,
         ctx.graph_name,

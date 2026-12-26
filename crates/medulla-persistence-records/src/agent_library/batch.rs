@@ -4,7 +4,7 @@ use super::*;
 use crate::agent_revision::definition_headers;
 use crate::agent_revision::RevisionDefinition;
 
-use medulla_protocol_types::mutation_batch::BatchList;
+use medulla_protocol_value_rules::mutation_batch::model::batch_list::BatchList;
 pub(super) fn build_batch(
     owner: &medulla_storage::OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
     context: &AgentLibraryMutationContext,

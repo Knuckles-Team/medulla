@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedNode, NamedOrBlankNode, Term, Triple};
-use medulla_rdf::pack::{declared_classes_and_ontologies, ontology_orphan_classes};
+use medulla_rdf_update::pack::{declared_classes_and_ontologies, ontology_orphan_classes};
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_SUBCLASS: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";

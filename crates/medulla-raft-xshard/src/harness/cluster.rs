@@ -535,13 +535,14 @@ impl Cluster {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-cluster-harness",
-                GRAPH,
-                &format!("write-{seq}"),
-                seq,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-cluster-harness",
+                    GRAPH,
+                    &format!("write-{seq}"),
+                    seq,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{seq}"),
@@ -587,13 +588,14 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-cluster-harness",
-                graph_name,
-                &format!("create-{seq}"),
-                seq,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-cluster-harness",
+                    graph_name,
+                    &format!("create-{seq}"),
+                    seq,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::Native { command },
         }
     }
@@ -606,13 +608,14 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_request_context::RaftMutationContext::internal(
-                "raft-cluster-harness",
-                graph_name,
-                &format!("write-{seq}"),
-                seq,
-                0,
-            ),
+            mutation:
+                medulla_server_request_identity::raft_authority::RaftMutationContext::internal(
+                    "raft-cluster-harness",
+                    graph_name,
+                    &format!("write-{seq}"),
+                    seq,
+                    0,
+                ),
             command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{seq}"),

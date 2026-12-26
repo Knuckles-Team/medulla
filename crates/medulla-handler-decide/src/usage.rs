@@ -12,7 +12,7 @@
 
 use medulla_decision_policy_types::usage::UsageOp;
 use medulla_protocol_contracts::support_04::Response;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_handler_decide_ladder::decide::SharedState;
 

@@ -21,9 +21,11 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_query_types::wire::UqlResult;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::{ServerState, TextEmbedderOverride};
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

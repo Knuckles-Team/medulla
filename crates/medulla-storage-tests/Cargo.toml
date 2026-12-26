@@ -2,8 +2,7 @@
 name = "medulla-storage-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: white-box tests of the storage crate: owner registry and table contracts, lineage and recorded fixtures, offline upgrades and crash boundaries, physical store, shared blob access, recovery validation."
+description = "White-box tests of the storage crate: owner registry and table contracts, lineage and recorded fixtures, offline upgrades and crash boundaries, physical store, shared blob access, recovery validation."
 license = "MIT"
 publish = false
 
@@ -12,6 +11,7 @@ name = "medulla_storage_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-storage = { path = "../medulla-storage", features = ["test-support"] }
 medulla-storage-layout = { path = "../medulla-storage-layout" }
 medulla-storage-schema = { path = "../medulla-storage-schema" }

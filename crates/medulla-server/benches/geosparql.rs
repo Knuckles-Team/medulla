@@ -26,7 +26,9 @@ use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload}
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
 use tokio::runtime::Runtime;
 use tokio::sync::RwLock;
 

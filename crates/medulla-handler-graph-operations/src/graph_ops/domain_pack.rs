@@ -10,7 +10,7 @@
 //! ordinary node and edge writes. A refusal writes nothing.
 
 use super::*;
-use medulla_catalog_types::domain_pack::{
+use medulla_catalog_schema_types::domain_pack::manifest::{
     ComposedVocabulary, DomainPackInput, DomainPackManifest, DomainPackOp, DomainPackPreview,
     DomainPackRun, ManifestError, ProposedFact,
 };
@@ -22,7 +22,7 @@ use medulla_protocol_contracts::result_contract::graph::{
 };
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -189,7 +189,7 @@ pub async fn handle_domain_pack(
 /// The tenant scope stored on a node, `None` when the node is absent.
 fn stored_scope(core: &GraphCore, node_id: &str) -> Option<Option<String>> {
     let blob = core.get_node_properties(node_id)?;
-    let props = medulla_graph_core::unreadable::decoded(
+    let props = medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_object(&blob),
     )?;
@@ -385,7 +385,7 @@ pub async fn handle_run(ctx: &MutationCtx<'_>, method: &Method) -> Option<Respon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_catalog_types::domain_pack::{
+    use medulla_catalog_schema_types::domain_pack::manifest::{
         DomainPackManifest, ManifestClass, ManifestMapping, SourceKind, SourceRow,
     };
 
@@ -502,7 +502,7 @@ mod tests {
     // spec: MEDULLA-TYPED-PACKS-R097.701
     #[test]
     fn a_mapping_onto_a_composed_class_is_admitted_and_one_in_no_schema_is_refused() {
-        use medulla_catalog_types::graph_schema::GraphSchemaTermKind as Kind;
+        use medulla_catalog_schema_types::graph_schema::terms::GraphSchemaTermKind as Kind;
         let composed = ComposedVocabulary::from_terms([
             (
                 "https://knuckles-team.github.io/ontology/core#Document",

@@ -55,7 +55,7 @@ type Row = Map<String, Value>;
 /// The graph the authority nodes are read from, under the caller's access.
 pub async fn evidence_view(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {

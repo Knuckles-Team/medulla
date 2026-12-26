@@ -7,7 +7,7 @@
 //! `Method::Participant { CompleteDerivation }`, which the router continues to after this check.
 
 use medulla_handler_decide_ladder::decide::SharedState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Refuse a `CompleteDerivation` whose `claims_written` is not the number of claims the claim
 /// store holds for the payload's key and range.

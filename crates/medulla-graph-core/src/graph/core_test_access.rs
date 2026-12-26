@@ -38,7 +38,9 @@ impl GraphCore {
 
     /// A copy of the warm RLS visibility index; `None` while it is cold.
     #[cfg(feature = "security")]
-    pub fn visibility_index_for_test(&self) -> Option<HashMap<String, crate::rls::RowVisibility>> {
+    pub fn visibility_index_for_test(
+        &self,
+    ) -> Option<HashMap<String, medulla_graph_row_rules::rls::RowVisibility>> {
         self.visibility_index.read().clone()
     }
 

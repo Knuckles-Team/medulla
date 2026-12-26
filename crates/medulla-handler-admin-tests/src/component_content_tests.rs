@@ -6,7 +6,7 @@ use medulla_agent_types::agent_component::{
 };
 use medulla_protocol_types::protocol::Method;
 
-use crate::connector_pack_served::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT,
 };
 

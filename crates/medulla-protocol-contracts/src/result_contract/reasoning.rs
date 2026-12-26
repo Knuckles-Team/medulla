@@ -5,19 +5,18 @@
 use crate::support_01::SparqlResult;
 #[cfg(feature = "owl")]
 use crate::support_01::{OwlExplainResult, OwlReasonResult};
-use medulla_catalog_types::{
-    graph_schema::GraphSchemaClassesView, graph_schema::GraphSchemaCommitted,
-    graph_schema::GraphSchemaSourceDocumentsView, graph_schema::GraphSchemaSourcesView,
+use medulla_attached_source_types::ontology_inspection::{
+    OntologyCanonicalHashResult, OntologyInspection,
+};
+use medulla_catalog_schema_types::graph_schema::{
+    terms::GraphSchemaClassesView, GraphSchemaCommitted, GraphSchemaSourceDocumentsView,
+    GraphSchemaSourcesView,
 };
 use medulla_query_types::derived_fact::RunTemporalRulesResult;
 use medulla_query_types::rdf_report::{
     IcvViolationsView, RuleReasonResponse, ShaclValidationReport, ShexValidationReport,
 };
 use medulla_types::types::DatalogReasoningResult;
-use {
-    medulla_catalog_source_types::ontology_inspection::OntologyCanonicalHashResult,
-    medulla_catalog_source_types::ontology_inspection::OntologyInspection,
-};
 
 method_results! {
     visit_reasoning;

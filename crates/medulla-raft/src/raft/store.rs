@@ -311,8 +311,8 @@ mod current_snapshot_schema_tests {
     ) -> medulla_protocol_types::mutation_batch::MutationBatchCommit {
         let conditions = rmp_serde::to_vec_named(&serde_json::json!({"epoch": 0})).unwrap();
         let updates = rmp_serde::to_vec_named(&serde_json::json!({"epoch": 1})).unwrap();
-        let batch = medulla_server_api::batch_compile::compile_methods(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch = medulla_server_batch_compile::batch_compile::compile::compile_methods(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Replicated,
                 batch_id: "raft-store-receipt-cas",
                 request_id: 9,

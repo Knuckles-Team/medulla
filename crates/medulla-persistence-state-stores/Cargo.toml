@@ -1,0 +1,30 @@
+[package]
+name = "medulla-persistence-state-stores"
+version = "0.1.0"
+edition = "2021"
+description = "The small state stores of the server and the certificate of a commit over several shards"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_persistence_state_stores"
+path = "src/lib.rs"
+
+[dependencies]
+tempfile = { version = "3", optional = true }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-observe = { path = "../medulla-observe" }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
+medulla-store = { path = "../medulla-store" }
+medulla-types = { path = "../medulla-types" }
+redb = { workspace = true, optional = true }
+rmp-serde = "1.3"
+sha2 = "0.10"
+medulla-store-apply = { path = "../medulla-store-apply" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+redb = ["dep:redb", "server", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-kernel/redb", "medulla-kernel/at-rest", "medulla-server-api/redb", "medulla-store/redb"]
+server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-store/server"]

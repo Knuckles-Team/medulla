@@ -2,8 +2,7 @@
 name = "medulla-table-scope"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: query-plan scope predicates (PlanScope, ScopePredicate, inject_scope), split from medulla-table-store"
+description = "Query-plan scope predicates (PlanScope, ScopePredicate, inject_scope)"
 license = "MIT"
 publish = false
 

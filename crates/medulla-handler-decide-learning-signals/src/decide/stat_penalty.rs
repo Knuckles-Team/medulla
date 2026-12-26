@@ -97,7 +97,7 @@ pub fn precheck_importance(
     store: &AgentLibraryStore,
     request: &DecisionFitRequest,
 ) -> Result<(), String> {
-    use medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody;
+    use medulla_decision_task_plan_types::decision::statistical::features::FeatureSchemaBody;
     if request.penalty.is_none() {
         return Ok(());
     }

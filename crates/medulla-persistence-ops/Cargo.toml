@@ -2,8 +2,7 @@
 name = "medulla-persistence-ops"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Backup, cold offload, online reshard, shard migration and store upgrade"
+description = "Backup, cold offload, online reshard, shard migration and store upgrade"
 license = "MIT"
 publish = false
 
@@ -39,7 +38,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-method-contract = { path = "../medulla-method-contract" }
-medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-table-store = { path = "../medulla-table-store" }
 
@@ -54,12 +53,12 @@ medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliar
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
-cold-tier = ["medulla-persistence/cold-tier", "medulla-graph-core/cold-tier", "medulla-graph-durable-tier/cold-tier"]
+cold-tier = ["medulla-persistence/cold-tier", "medulla-graph-durable-tier/cold-tier"]
 cold-tier-s3 = ["cold-tier", "medulla-persistence/cold-tier-s3", "dep:object_store", "redb", "server"]
 metrics = ["medulla-persistence/metrics", "medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-server-api/metrics", "medulla-store-apply/metrics", "medulla-store/metrics", "medulla-types/metrics"]
 query = ["redb", "medulla-persistence/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query"]
 raft = ["redb", "medulla-persistence/raft", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-store-apply/raft", "medulla-store/raft", "server"]
-security = ["redb", "medulla-graph-core/security", "medulla-kernel/security", "medulla-store/security"]
+security = ["redb", "medulla-graph-row-rules/security", "medulla-kernel/security", "medulla-store/security"]
 server = ["medulla-persistence/server", "medulla-kernel/server", "medulla-server-api/server", "medulla-store/server"]
 # Offline copy of one graph to an object root (MEDULLA-OBJECT-STORAGE-BACKEND-R003.2).
 graph-copy = ["redb", "dep:object_store", "dep:futures-util", "medulla-storage/object-archive"]

@@ -512,10 +512,12 @@ mod tests {
     #[test]
     fn graph_schema_mutations_have_stable_source_scoped_audit_lines() {
         let detach = Method::GraphSchema {
-            op: Box::new(medulla_catalog_types::graph_schema::GraphSchemaOp::Detach {
-                source_id: "admin:policy".to_string(),
-                if_composed_digest: None,
-            }),
+            op: Box::new(
+                medulla_catalog_schema_types::graph_schema::GraphSchemaOp::Detach {
+                    source_id: "admin:policy".to_string(),
+                    if_composed_digest: None,
+                },
+            ),
         };
         assert_eq!(
             audit_line(&detach).as_deref(),
@@ -523,7 +525,7 @@ mod tests {
         );
         let attach_pack = Method::GraphSchema {
             op: Box::new(
-                medulla_catalog_types::graph_schema::GraphSchemaOp::AttachPack {
+                medulla_catalog_schema_types::graph_schema::GraphSchemaOp::AttachPack {
                     connector: medulla_method_contract::contract::ResourceId::new("meristem")
                         .unwrap(),
                     if_composed_digest: None,

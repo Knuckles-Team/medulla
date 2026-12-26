@@ -44,21 +44,6 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// `skip_serializing_if` predicate for a `usize` field whose default is `0`
-/// (`TransactionSource`/`SequenceSource`/`VectorSource`/`TextSource::limit`,
-/// `GraphSource::limit`). A graph-derived source dict built by hand (the
-/// common case -- callers pass e.g. `{"node_label": "Paper", "direction":
-/// "out"}` with no `limit` key at all) never hashes an unset `limit` into the
-/// `eg2.` MAC's canonical body; without this, the server's own
-/// re-serialization used to recompute that MAC would emit an explicit
-/// `limit: 0` the client never sent, failing every such call with
-/// "Authentication failed" -- the same class of omission bug `is_false` also
-/// fixes for additive query flags such as UQL prepare.
-#[cfg(any(feature = "mining", feature = "graphlearn"))]
-fn is_zero_usize(value: &usize) -> bool {
-    *value == 0
-}
-
 /// serde default for association-rule `min_support` (CONCEPT:MEDULLA-KG.mining.frequent-itemset-mining):
 /// keep an itemset supported by ≥10% of transactions.
 #[cfg(feature = "mining")]
@@ -325,16 +310,12 @@ pub const DEVELOPMENT_LANE_LIFECYCLE_KIND: &str =
 pub const DEVELOPMENT_LANE_CLEANUP_KIND: &str =
     medulla_work_types::work_item_kind::WorkItemKind::LaneCleanup.as_str();
 
-// Lane request DTOs carry `now_ms` for deterministic replay and test vectors.
-// Dispatch must normalize/overwrite that field from the authoritative engine
-// clock before authorization or persistence; a client-supplied timestamp is
-// never trusted as freshness, expiry, or lease authority (RMDD-27 convention).
-// Supporting wire types are split into focused child modules; re-exports preserve
-// every historical `medulla_protocol_types::protocol::*` path used by clients and handlers.
-#[cfg(any(feature = "mining", feature = "ml-pipeline"))]
-mod support_00;
 #[cfg(feature = "mining")]
-pub use support_00::*;
+use medulla_protocol_value_rules::protocol::support_00::{
+    AnomalyAlgorithm, ClusterAlgorithm, CommunityAlgorithm, ForecastAlgorithm, Linkage,
+    MineAlgorithm, MineSeqAlgorithm, RetrievalTraceSpec, SequenceSource, SubgraphAlgorithm,
+    SvmKernel, TextAlgorithm, TextSource, TransactionSource, VectorSource,
+};
 // MEDULLA-CONTRACT-R076.3 row 8: support_01..support_04 moved to
 // medulla-protocol-contracts; their historical `protocol::*`
 // paths are no longer re-exported here.

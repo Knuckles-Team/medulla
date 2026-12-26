@@ -17,8 +17,10 @@ use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::{
 };
 use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
 
-use crate::admin::connector_pack::surface_vocab::{link_object, CP, RDF_TYPE};
 use crate::graph_schema::PackSchemaDocument;
+use medulla_handler_admin_pack_validation::admin::connector_pack::surface_vocab::{
+    link_object, CP, RDF_TYPE,
+};
 
 fn cp(local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{CP}{local}"))
@@ -65,7 +67,7 @@ fn contract_triples(connector: &str, declaration: Option<&str>) -> Result<Vec<Tr
         return Ok(Vec::new());
     }
     let graph =
-        crate::admin::connector_pack::import::contract_rdf::contract_graph(connector, &body)
+        medulla_handler_admin_pack_validation::admin::connector_pack::import::contract_rdf::contract_graph(connector, &body)
             .map_err(|_| {
                 "PACK_PROJECTION_FAILED: contract declaration is not mappable to RDF".to_string()
             })?;
@@ -166,8 +168,8 @@ pub fn write_projection_triples(
     };
     fresh.extend(seed_triples(seed, connector, receipt)?);
     let stale = medulla_rdf::mapping::export_triples(core, graph)?;
-    medulla_rdf::update::remove_triples(core, &stale);
-    medulla_rdf::update::insert_triples(core, &fresh)?;
+    medulla_rdf_update::update::triples::remove_triples(core, &stale);
+    medulla_rdf_update::update::triples::insert_triples(core, &fresh)?;
     Ok(())
 }
 

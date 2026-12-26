@@ -36,15 +36,12 @@ mod opening_wait;
 mod ontology_modelling;
 mod pipeline;
 // EH-280 — the durable, graph-scoped route of a branch-aware IndexRepository.
-mod repository_index;
+pub mod repository_index;
 mod semantic_enrichment;
 // MEDULLA-INGEST-WORKER-R003.17.1 — the stored transcript and quarantine reads.
 mod source_reads;
 mod web_ingest;
-#[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
-pub use repository_index::drain_repository_enrichment_once;
-#[cfg(all(feature = "ast", feature = "redb", feature = "blob", feature = "raft"))]
-pub use repository_index::plan_held_underfunded_park;
+
 #[cfg(all(
     feature = "ast",
     feature = "redb",
@@ -52,7 +49,7 @@ pub use repository_index::plan_held_underfunded_park;
     feature = "raft",
     feature = "security"
 ))]
-pub use repository_index::{decode_pending_enrichment_intent, enrichment_intent_for_snapshot};
+pub use repository_index::enrichment_intent_for_snapshot;
 mod work_governance;
 pub use dispatch_helpers::GraphOpContext;
 use dispatch_helpers::*;
@@ -198,7 +195,7 @@ pub async fn dispatch_served_modality(
     caller: Option<&str>,
     verified_context: &VerifiedRequestContext,
     op: medulla_method_contract::modality::ServedModalityOp,
-    authority: medulla_handler_ingest_repository::modality::ModalityAuthority,
+    authority: medulla_handler_ingest_intake::modality::ModalityAuthority,
 ) -> Response {
     dispatch_graph_op_inner(
         state,
@@ -285,10 +282,10 @@ mod eg318_dispatch_tests {
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_server_auth::auth::build_shared_test_request;
-    use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
+    use medulla_server_authentication::auth::build_shared_test_request;
+    use medulla_server_authentication::auth::dispatch_test_on_heap as dispatch_on_heap;
     #[cfg(feature = "tsdb")]
-    use medulla_server_auth::auth::sign_current_test_request;
+    use medulla_server_authentication::auth::sign_current_test_request;
     use std::ops::Deref;
     use std::path::PathBuf;
     use std::sync::Arc;

@@ -4,8 +4,7 @@
 name = "medulla-handler-query-read"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (query)"
+description = "The handlers of read queries: UQL, natural language, federation and explain"
 license = "MIT"
 publish = false
 
@@ -59,6 +58,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
@@ -116,7 +116,7 @@ raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence
 rdf = ["medulla-handler-sparql/rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "medulla-virtual-graph/rdf", "server", "medulla-handler-query-sql/rdf"]
 redb = ["medulla-handler-sparql/redb", "medulla-handler-retrieve/redb", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-handler-query-sql/redb"]
 result-cache = ["medulla-cypher/result-cache", "medulla-handler-sparql/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-persistence/result-cache", "medulla-query-cache/result-cache", "medulla-server-api/result-cache", "medulla-server-cdc/result-cache", "medulla-server-ops/result-cache", "medulla-handler-query-sql/result-cache"]
-security = ["redb", "medulla-handler-sparql/security", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-query-sql/security", "medulla-server-mutation/security"]
+security = ["redb", "medulla-handler-sparql/security", "medulla-core/security", "medulla-graph-core/security", "medulla-graph-row-rules/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-query-sql/security", "medulla-server-mutation/security"]
 shacl = ["dep:medulla-shacl", "rdf", "medulla-handler-sparql/shacl", "medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "medulla-server-cdc/shacl", "medulla-server-mutation/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-handler-query-sql/shacl"]
 shex = ["rdf", "medulla-handler-sparql/shex", "server", "medulla-handler-query-sql/shex"]
 sparql = ["rdf", "medulla-handler-sparql/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "medulla-virtual-graph/sparql", "server", "medulla-handler-query-sql/sparql"]

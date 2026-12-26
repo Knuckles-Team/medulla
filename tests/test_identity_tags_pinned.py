@@ -232,12 +232,12 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla/partition-move-lock/v1\\0",
     ),
     (
-        "crates/medulla-server-request-context/src/lib.rs",
+        "crates/medulla-server-request-identity/src/raft_authority.rs",
         "epistemic-graph-raft-control-plane",
         "medulla-raft-control-plane",
     ),
     (
-        "crates/medulla-server-api/src/batch_compile/digest.rs",
+        "crates/medulla-server-batch-compile/src/batch_compile/digest.rs",
         "epistemic-graph.work-item-terminal.v1",
         "medulla.work-item-terminal.v1",
     ),
@@ -247,12 +247,12 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla.viz_render_cache_key.v1\\0",
     ),
     (
-        "crates/medulla-server-auth/src/auth.rs",
+        "crates/medulla-server-authentication/src/auth.rs",
         "eg-multisig-mutation-v2",
         "medulla-multisig-mutation-v2",
     ),
     (
-        "crates/medulla-server-auth/src/auth.rs",
+        "crates/medulla-server-authentication/src/auth.rs",
         "eg-register-identity-v2",
         "medulla-register-identity-v2",
     ),
@@ -437,7 +437,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla/wire-signed-operation\\0",
     ),
     (
-        "crates/medulla-work-store/src/redb_store/work_item_capability.rs",
+        "crates/medulla-work-item-records/src/redb_store/work_item_capability.rs",
         "epistemic-graph.work-item-claim-capability.v1\\0",
         "medulla.work-item-claim-capability.v1\\0",
     ),

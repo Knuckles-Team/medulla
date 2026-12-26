@@ -1,8 +1,9 @@
+//! Layer: engine.
 //! medulla-reasoner-datalog: Datalog rules and forward-chaining reasoning closure.
 //!
 //! Moved partition of medulla-reasoner (an ABOVE cut): the rule engine reads the
 //! origin's `owl` module, so this crate's one cross-crate dependency is the origin.
-//! Layer L3 (MEDULLA-CONTRACT-R056.11). Specs that land here:
+//! Specs that land here:
 //! federated-query-and-reasoning (reasoning), durable-graph-kernel (forward chaining).
 
 #![deny(unsafe_code)]

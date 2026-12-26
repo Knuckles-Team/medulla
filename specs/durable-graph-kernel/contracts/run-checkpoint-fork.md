@@ -14,7 +14,7 @@ Consumer: meristem MERISTEM-RUN-R025
 
 ## Authoritative types
 
-`ForkRunCheckpointRequest` and `RunCheckpointForked` in `crates/medulla-work-types/src/run_checkpoint.rs`; the code is `fork` in `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs`.
+`ForkRunCheckpointRequest` and `RunCheckpointForked` in `crates/medulla-work-types/src/run_checkpoint.rs`; the code is `fork` in `crates/medulla-work-item-records/src/redb_store/work_item/checkpoint.rs`.
 
 ## Test vectors
 

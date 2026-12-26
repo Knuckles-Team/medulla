@@ -21,10 +21,10 @@ use medulla_raft_command::command::ReplicatedMutation;
 use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::state::ServerState;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
-use medulla_server_request_context::RaftMutationContext;
-use medulla_server_request_context::RaftMutationTiming;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::raft_authority::RaftMutationContext;
+use medulla_server_request_identity::raft_authority::RaftMutationTiming;
 
 const GRAPH: &str = "tenant__tenant-2dshared__default";
 /// The verified tenant of every context [`verified`] mints.

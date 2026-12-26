@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 pub use crate::emit::encode;
-use medulla_protocol_types::change_envelope::{asset_name, names_a_node, shown_address};
+use medulla_protocol_value_rules::change_envelope::material::{
+    asset_name, names_a_node, shown_address,
+};
 
 use medulla_catalog_types::connector_pack::namespace::is_of_the_engine;
 

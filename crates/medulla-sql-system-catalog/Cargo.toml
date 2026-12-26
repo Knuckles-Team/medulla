@@ -2,8 +2,7 @@
 name = "medulla-sql-system-catalog"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the synthetic pg_catalog and information_schema views and catalog functions of the SQL engine"
+description = "The synthetic pg_catalog and information_schema views and catalog functions of the SQL engine"
 license = "MIT"
 publish = false
 

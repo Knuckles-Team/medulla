@@ -3,20 +3,14 @@
 //! links back to every member run through `DERIVED_FROM` edges.
 
 use super::*;
+use medulla_decision_memory_types::failure_patterns::{
+    FailureIngestResult, FailureOp, GapTopic, Signature, FAILURE_NO_RUN_TRACE,
+    PATTERN_BELOW_MIN_COUNT, TOPIC_NOT_FOUND, TOPIC_SOURCE_UNLINKED,
+};
 use medulla_handler_decide::decide::failure_ingest::handle_failure_ingest;
 use medulla_handler_decide_ladder::decide::planned_write::PlannedWrite;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use serde_json::{json, Value};
-use {
-    medulla_decision_statistical_types::failure_patterns::FailureIngestResult,
-    medulla_decision_statistical_types::failure_patterns::FailureOp,
-    medulla_decision_statistical_types::failure_patterns::GapTopic,
-    medulla_decision_statistical_types::failure_patterns::Signature,
-    medulla_decision_statistical_types::failure_patterns::FAILURE_NO_RUN_TRACE,
-    medulla_decision_statistical_types::failure_patterns::PATTERN_BELOW_MIN_COUNT,
-    medulla_decision_statistical_types::failure_patterns::TOPIC_NOT_FOUND,
-    medulla_decision_statistical_types::failure_patterns::TOPIC_SOURCE_UNLINKED,
-};
 
 const GRAPH: &str = "__commons__";
 

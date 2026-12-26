@@ -3,9 +3,9 @@ name = "medulla-plan"
 autotests = false
 version = "0.33.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Unified cross-modal query planner (CONCEPT:KG-2.208/209) — a RowSet closed algebra sequencing the existing SQL (DataFusion), graph (petgraph BFS) and vector (SemanticStore) legs into ONE plan, with a cost-based filter-vs-vector reorder"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_plan"
@@ -289,6 +289,7 @@ medulla-query-types = { path = "../medulla-query-types" }
 # second type file).
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-core = { path = "../medulla-core" }
 # The `ModalityContract` trait + the `EvidenceLocus` shape (CONCEPT:E4/X1). Sits at
 # the SAME DAG level as `medulla-types` (its own deps = `medulla-types` only, per its crate
@@ -459,6 +460,7 @@ medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-result-types = { path = "../medulla-result-types", features = ["query"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support", "query"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support", "query"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support", "query"] }

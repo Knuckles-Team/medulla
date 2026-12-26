@@ -3,8 +3,7 @@ name = "medulla-numeric-risk"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: deterministic risk control (exact binomial tails, Clopper-Pearson, selective risk, pooling, reputation, barrier first-passage), split from medulla-numeric"
+description = "Deterministic risk control (exact binomial tails, Clopper-Pearson, selective risk, pooling, reputation, barrier first-passage)"
 license = "MIT"
 publish = false
 

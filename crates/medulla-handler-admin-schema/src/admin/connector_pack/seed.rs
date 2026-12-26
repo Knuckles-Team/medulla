@@ -15,8 +15,8 @@ use medulla_method_contract::contract::Digest256;
 use medulla_persistence_catalog_ledgers::connector_pack::surface_stamp::authored_stamp_violation;
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
 
-use super::surface_vocab::foreign_link;
-use crate::retired_terms::first_retired;
+use medulla_handler_admin_pack_validation::admin::connector_pack::surface_vocab::foreign_link;
+use medulla_handler_admin_pack_validation::retired_terms::first_retired;
 
 /// Maximum number of triples emitted by one seed part parser.
 pub const MAX_SEED_TRIPLES: usize = 50_000;

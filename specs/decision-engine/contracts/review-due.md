@@ -13,7 +13,7 @@ The host sends one `Decide` of kind `review_due` with the plan digest, the clear
 
 ## Authoritative types
 
-`ReviewDueFacts` and `ReviewDueVerdict` in `crates/medulla-decision-program-types/src/decision/task_plan/horizon.rs`.
+`ReviewDueFacts` and `ReviewDueVerdict` in `crates/medulla-decision-task-plan-types/src/decision/task_plan/horizon.rs`.
 
 ## Test vectors
 

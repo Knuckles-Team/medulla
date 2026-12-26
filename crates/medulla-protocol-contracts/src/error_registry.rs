@@ -18,7 +18,7 @@ pub fn declared_error_codes() -> impl Iterator<Item = &'static str> {
         .chain(medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode::ALL.iter().map(|item| item.as_str()))
         .chain(medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL.iter().map(|item| item.as_str()))
         .chain(medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode::ALL.iter().map(|item| item.as_str()))
-        .chain(medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_catalog_schema_types::graph_schema::GraphSchemaErrorCode::ALL.iter().map(|item| item.as_str()))
         .chain(medulla_catalog_types::connector_pack::result::PackWriteErrorCode::ALL.iter().map(|item| item.as_str()))
         .chain(medulla_decision_policy_types::solve::SolveErrorCode::ALL.iter().map(|item| item.as_str()))
         .chain(medulla_result_types::evidence_forest::ForestErrorCode::ALL.iter().map(|item| item.as_str()))

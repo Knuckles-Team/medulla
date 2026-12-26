@@ -151,7 +151,7 @@ pub fn chunk_content_hash(text: &str) -> String {
 /// The scope key every `ChunkFacts` record is stored under: the opaque tenant scope of the
 /// verified request. The facts batch handler and the enrichment handler both derive it here.
 pub fn chunk_facts_scope(
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
 ) -> String {
     medulla_types::tenant_identity::tenant_scope_of(verified.tenant())
 }
@@ -1167,8 +1167,8 @@ pub fn focus_reader(
         medulla_shacl::radius::FocusRadius::Bounded(hops) => {
             let focus = medulla_rdf::mapping::expand_write_focus(
                 core,
-                &medulla_server_api::icv_guard::write_focus(additions, &[]),
-                &medulla_server_api::icv_guard::write_classes(additions, &[]),
+                &medulla_server_batch_compile::icv_guard::write_focus(additions, &[]),
+                &medulla_server_batch_compile::icv_guard::write_classes(additions, &[]),
                 hops,
             );
             (
@@ -1185,7 +1185,8 @@ pub fn focus_reader(
     for triple in &triples {
         base.insert(triple);
     }
-    let inferred = medulla_server_api::icv_guard::entailed_triples_for(core, &nodes, &base, &[]);
+    let inferred =
+        medulla_server_batch_compile::icv_guard::entailed_triples_for(core, &nodes, &base, &[]);
     Ok(ontology_admission::FocusRead { base, inferred })
 }
 

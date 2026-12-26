@@ -16,7 +16,7 @@ pub struct ReadTreeFields {
 mod served {
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_tree::read_tree;
     use medulla_ingest_job_types::source_path_grant::PathAccess;
     use medulla_mutation_types::branch::BranchRef;

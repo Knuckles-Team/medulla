@@ -1,14 +1,14 @@
 //! Verified carrier and graph-read authority: tenant, actor and row-level visibility derived from a [`VerifiedRequestContext`].
 
-use crate::authority_context::VerifiedRequestContext;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::row_visibility;
+use medulla_graph_row_rules::rls::row_visibility;
 #[cfg(feature = "security")]
 use medulla_isolation::isolation::principal_rows::ReadPrincipal;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_method_contract::contract::{Digest256, Nonce};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 
 /// Verified ownership carried into stores that are not naturally graph-scoped.
@@ -87,7 +87,7 @@ impl CarrierAuthority {
         } else {
             context.principal_persistence_id()
         };
-        let owner_scope = crate::batch_compile::opaque_coordinator_key(
+        let owner_scope = medulla_server_request_identity::opaque_key::opaque_coordinator_key(
             "carrier-owner",
             &tenant_scope,
             &actor_scope,
@@ -165,7 +165,7 @@ impl CarrierAuthority {
             #[cfg(feature = "security")]
             principal: context.principal().to_string(),
             #[cfg(feature = "security")]
-            identity_actor: crate::identity_view::identity_actor(context),
+            identity_actor: medulla_server_request_identity::identity_view::identity_actor(context),
         })
     }
 
@@ -233,7 +233,11 @@ impl CarrierAuthority {
 
     /// Collision-proof tenant+actor namespace for a caller-controlled local name.
     pub fn namespace(&self, domain: &str, local: &str) -> String {
-        crate::batch_compile::opaque_coordinator_key(domain, &self.owner_scope, local)
+        medulla_server_request_identity::opaque_key::opaque_coordinator_key(
+            domain,
+            &self.owner_scope,
+            local,
+        )
     }
 
     pub fn owns(&self, tenant_scope: &str, actor_scope: &str) -> bool {
@@ -284,7 +288,7 @@ impl CarrierAuthority {
         let tenant = self.log_owner().0;
         let reach = (!isolation.is_system(&self.agent_id))
             .then(|| crate::read_scope::tenant_reach(complete, tenant));
-        let held = medulla_graph_core::rls::markings_of_scopes(self.scopes());
+        let held = medulla_graph_row_rules::rls::markings_of_scopes(self.scopes());
         move |view: &mut GraphView| {
             isolation.filter_rows(&self.agent_id, view, Some(&self.read_principal()));
             if let Some(reach) = reach.as_ref() {
@@ -366,7 +370,7 @@ use medulla_types::tenant_identity::tenant_scope_of;
 /// actor, so the router and the `memory_snapshot_synced` consumer produce the
 /// same holder row and two documents never share an owner scope.
 pub fn memory_snapshot_owner_scope(tenant: &str, doc_id: &str) -> String {
-    crate::batch_compile::opaque_coordinator_key(
+    medulla_server_request_identity::opaque_key::opaque_coordinator_key(
         "memory-snapshot-owner",
         &tenant_scope_of(tenant),
         doc_id,
@@ -680,7 +684,7 @@ impl GraphReadAuthority {
         hidden.extend(
             view.node_properties
                 .iter()
-                .filter(|(_, blob)| medulla_graph_core::rls::is_withheld(blob))
+                .filter(|(_, blob)| medulla_graph_row_rules::rls::is_withheld(blob))
                 .map(|(id, _)| id.clone()),
         );
         hidden.extend(crate::read_scope::withheld_rows(
@@ -1317,6 +1321,7 @@ mod memory_snapshot_owner_tests {
 #[cfg(all(test, feature = "security"))]
 mod reader_key_tests {
     use super::*;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     /// A row judged by its content alone asks its source first, as the copy of the graph does: the
     /// scope the row names opens no record its source closes.

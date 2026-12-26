@@ -105,7 +105,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-server-request-context/src/authority_context.rs",
+        "crates/medulla-server-request-identity/src/authority_context.rs",
         &[
             r#"allows_analytics_worker"#,
             r#"allows_action("analytics:worker")"#,
@@ -424,7 +424,7 @@ impl JobStore {
                 "crates/medulla-jobs/src/model.rs",
                 "crates/medulla-jobs/src/store.rs",
                 "crates/medulla-raft/src/raft/mod.rs",
-                "crates/medulla-server-request-context/src/authority_context.rs",
+                "crates/medulla-server-request-identity/src/authority_context.rs",
                 "crates/medulla-server-consensus/src/dispatch.rs",
                 "crates/medulla-work-types/src/jobs.rs",
             ]

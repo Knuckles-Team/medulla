@@ -100,7 +100,7 @@ pub fn decode_relationship_mappings(
 ) -> BTreeMap<String, ConnectorRelationshipMapping> {
     let mut relations = BTreeMap::new();
     let mut ambiguous = BTreeSet::new();
-    for property in medulla_rdf::pack::declared_object_properties(ontologies) {
+    for property in medulla_rdf_update::pack::declared_object_properties(ontologies) {
         let key = format!("{}/{}", property.domain, property.name);
         let mapping = ConnectorRelationshipMapping {
             source_resource: property.domain,

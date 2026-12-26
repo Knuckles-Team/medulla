@@ -14,7 +14,7 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -243,7 +243,7 @@ async fn commit_schema_projection(
     verified: &VerifiedRequestContext,
     plan: &ConnectorPackProjectionPlan,
     documents: PackProjectionDocuments,
-) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String> {
+) -> Result<medulla_catalog_schema_types::graph_schema::GraphSchemaCommitted, String> {
     medulla_handler_admin_schema::graph_schema::commit_pack_projection(
         state,
         req_id,
@@ -268,7 +268,7 @@ fn finish_projection(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
-    committed: medulla_catalog_types::graph_schema::GraphSchemaCommitted,
+    committed: medulla_catalog_schema_types::graph_schema::GraphSchemaCommitted,
     surface: Vec<medulla_catalog_types::connector_pack::PackSurfaceFacts>,
 ) -> Result<medulla_catalog_types::connector_pack::PackImportReceipt, String> {
     let expected_graph = committed.graph;
@@ -387,13 +387,13 @@ fn projection_documents_from_store(
         let bound = if body.kind == PackEntryKind::SeedPart {
             medulla_handler_admin_schema::admin::connector_pack::seed::MAX_SEED_BYTES
         } else {
-            medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
+            medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
         };
         push_schema_document(target, total_length, &body.uri, text, bound)?;
         if matches!(body.kind, PackEntryKind::Ontology | PackEntryKind::Shapes) {
             // The bound judges the author's bytes; the graph gets the document as admitted.
             let read =
-                medulla_handler_admin_schema::admin::connector_pack::admitted::admitted_text(text)
+                medulla_handler_admin_pack_validation::admin::connector_pack::admitted::admitted_text(text)
                     .map_err(|error| {
                         format!("ATTACH_PACK_SCHEMA_INVALID: {}: {error}", body.uri)
                     })?;
@@ -563,7 +563,7 @@ mod tests {
     fn documents_keep_file_local_blank_node_scopes_and_aggregate_bound() {
         let mut documents = Vec::new();
         let mut length = 0;
-        let schema_bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+        let schema_bound = medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
         push_schema_document(
             &mut documents,
             &mut length,
@@ -584,7 +584,7 @@ mod tests {
         assert_ne!(documents[0].uri, documents[1].uri);
         assert!(documents.iter().all(|doc| doc.body.starts_with("_:b0")));
         let oversized =
-            "x".repeat(medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1);
+            "x".repeat(medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES + 1);
         let mut oversized_docs = Vec::new();
         let mut oversized_length = 0;
         assert!(push_schema_document(

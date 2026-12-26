@@ -1,8 +1,8 @@
+//! Layer: engine.
 //! medulla-sql-system-catalog: the synthetic read-only `pg_catalog` and `information_schema`
 //! views and the catalog scalar functions a SQL read registers into its session context.
 //!
-//! Layer L4c (MEDULLA-CONTRACT-R056.11); it may depend only on crates of a lower level, so it
-//! never names `medulla-sql`: the executor hands it a typed `SystemCatalogInputs`. Budget:
+//! Budget:
 //! 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]

@@ -49,7 +49,7 @@ use medulla_index_types::entity_resolution::{
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::codes::ER_BELOW_THRESHOLD,

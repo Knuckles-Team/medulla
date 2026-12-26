@@ -91,7 +91,7 @@ async fn graph(h: &Harness) -> GraphVectors {
     let isolation = h.state.read().await.isolation.clone();
     GraphVectors::from_parts(
         std::sync::Arc::new(medulla_graph_core::graph::GraphCore::new()),
-        medulla_server_request_context::carrier::GraphReadAuthority::from_verified(&medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT), &isolation).unwrap(),
+        medulla_server_request_context::carrier::GraphReadAuthority::from_verified(&medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT), &isolation).unwrap(),
     )
 }
 

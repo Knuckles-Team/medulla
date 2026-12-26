@@ -419,16 +419,17 @@ mod one_store {
                 .duration_since(std::time::UNIX_EPOCH)
                 .expect("clock")
                 .as_secs();
-            request.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
-                AUTH_SECRET,
-                &request,
-                &medulla_server_auth::auth::VerifiedEnvelopeParams {
-                    context,
-                    timestamp,
-                    nonce: &nonce,
-                    idempotency_key: &idempotency_key,
-                },
-            );
+            request.auth_token =
+                medulla_server_authentication::auth::compute_verified_envelope_token(
+                    AUTH_SECRET,
+                    &request,
+                    &medulla_server_authentication::auth::VerifiedEnvelopeParams {
+                        context,
+                        timestamp,
+                        nonce: &nonce,
+                        idempotency_key: &idempotency_key,
+                    },
+                );
             let body = rmp_serde::to_vec_named(&request).expect("encode request");
             self.stream
                 .write_all(&(body.len() as u32).to_be_bytes())

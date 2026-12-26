@@ -2,8 +2,7 @@
 name = "medulla-identity-relations"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: authority, tenancy, audit, segment and denial data half of the identity-core split"
+description = "Authority, tenancy, audit, segment and denial data half of the identity-core split"
 license = "MIT"
 publish = false
 

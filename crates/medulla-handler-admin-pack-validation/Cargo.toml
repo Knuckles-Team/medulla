@@ -1,0 +1,43 @@
+[package]
+name = "medulla-handler-admin-pack-validation"
+version = "0.1.0"
+edition = "2021"
+description = "The checks a connector pack passes before it is admitted"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_handler_admin_pack_validation"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
+medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-rdf-update = { path = "../medulla-rdf-update", optional = true }
+medulla-shacl = { path = "../medulla-shacl", optional = true }
+medulla-types = { path = "../medulla-types" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tracing = "0.1"
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
+medulla-prover = { path = "../medulla-prover" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+test-support = []
+blob = ["redb", "shacl", "medulla-types/blob", "server"]
+owl = ["dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/owl", "medulla-rdf-update/owl", "medulla-reasoner/owl", "medulla-types/owl", "rdf", "server", "sparql"]
+owl-dl = ["dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/owl-dl", "medulla-reasoner/owl-dl", "owl", "rdf", "server", "sparql"]
+rdf = ["dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/rdf", "medulla-rdf-update/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-reasoner/rdf", "medulla-types/rdf", "server"]
+redb = ["medulla-persistence-catalog-ledgers/redb"]
+server = []
+shacl = ["dep:medulla-shacl", "rdf", "blob", "owl", "owl-dl", "server", "sparql"]
+sparql = ["dep:medulla-rdf", "dep:medulla-rdf-update", "medulla-rdf/sparql", "medulla-rdf-update/sparql", "medulla-types/sparql", "rdf", "server"]

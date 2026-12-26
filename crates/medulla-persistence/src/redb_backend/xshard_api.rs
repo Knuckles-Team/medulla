@@ -92,7 +92,9 @@ impl RedbBackend {
         &self,
         txn_id: &str,
         commit: bool,
-        certificate: Option<xshard_certificate::DecisionCertificate>,
+        certificate: Option<
+            medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate,
+        >,
     ) -> Result<bool, String> {
         let (done, rx) = oneshot::channel();
         let txn_id = txn_id.to_string();
@@ -120,7 +122,9 @@ impl RedbBackend {
     pub async fn xshard_recoverable_pending_put(
         &self,
         txn_id: &str,
-        certificate: Option<xshard_certificate::DecisionCertificate>,
+        certificate: Option<
+            medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate,
+        >,
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();
         let txn_id = txn_id.to_string();
@@ -148,7 +152,12 @@ impl RedbBackend {
         &self,
         txn_id: &str,
         tenant: &str,
-    ) -> Result<Option<xshard_certificate::DecisionCertificate>, String> {
+    ) -> Result<
+        Option<
+            medulla_persistence_state_stores::redb_backend::xshard_certificate::DecisionCertificate,
+        >,
+        String,
+    > {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.shard0()
             .tx

@@ -291,6 +291,20 @@ repos:
     pass_filenames: false
     always_run: true
     stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
+  - id: crate-names
+    name: Every crate name states its domain and its lib.rs names its layer
+    entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check crate-names -- cargo xtask crate-names
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
+  - id: crate-manifests
+    name: Every crate manifest is unpublished and describes its own job
+    entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check crate-manifests -- cargo xtask crate-manifests
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
   - id: crate-size-budget
     name: No workspace crate holds more than 15,000 lines of Rust
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check crate-size-budget -- cargo xtask crate-size-budget

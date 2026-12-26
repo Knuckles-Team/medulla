@@ -216,8 +216,7 @@ async fn enrich(
             ),
         );
     }
-    let chunk_classes =
-        medulla_handler_ingest_repository::ingestion_admission::chunk_classes(&records);
+    let chunk_classes = medulla_handler_ingest_intake::ingestion_admission::chunk_classes(&records);
     let (current, prior) = web::prior_enrichments(&doc_id, &document.digest_hex, records);
     if let Some(record) = current {
         let receipt = web::replay_receipt(&doc_id, &document.digest_hex, &record);
@@ -244,7 +243,7 @@ async fn enrich(
     };
     let demoted_labels: Vec<String> = demoted
         .iter()
-        .map(|class| medulla_handler_ingest_repository::ingestion_admission::class_label(*class))
+        .map(|class| medulla_handler_ingest_intake::ingestion_admission::class_label(*class))
         .collect();
     let max_bytes =
         medulla_server_request_context::knob_config::knobs().scheduler_document_max_bytes;
@@ -407,8 +406,8 @@ async fn demoted_classes(
         now_ms.saturating_sub(knobs.demote_window_ms),
     )?;
     let usage =
-        medulla_handler_ingest_repository::ingestion_admission::class_usage(chunk_classes, &cited);
-    Ok(medulla_handler_ingest_repository::ingestion_admission::demoted_classes(&usage, knobs))
+        medulla_handler_ingest_intake::ingestion_admission::class_usage(chunk_classes, &cited);
+    Ok(medulla_handler_ingest_intake::ingestion_admission::demoted_classes(&usage, knobs))
 }
 
 /// An entity document (`application/json` or `application/ld+json`) lowers to
@@ -563,7 +562,7 @@ pub(super) async fn enqueue_extraction(
     let unavailable = |detail: String| vec![format!("EXTRACTION_ENQUEUE_FAILED: {detail}")];
     let (persist_dir, config_store) = {
         let guard = ctx.state.read().await;
-        let store = match medulla_persistence::scheduler_config_store::shared_scheduler_config_store(
+        let store = match medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store(
             &guard,
         ) {
             Ok(store) => store,
@@ -587,7 +586,7 @@ pub(super) async fn enqueue_extraction(
         },
         None => 0,
     };
-    let caller = medulla_handler_ingest_repository::ingest_queue::IngestCaller {
+    let caller = medulla_handler_ingest_intake::ingest_queue::IngestCaller {
         persist_dir,
         tenant: tenant.to_string(),
         principal: ctx.verified_context.principal().to_string(),
@@ -604,7 +603,7 @@ pub(super) async fn enqueue_extraction(
             attempt: 0,
             page: None,
         };
-        match medulla_handler_ingest_repository::ingest_queue::enqueue_ingest_job(
+        match medulla_handler_ingest_intake::ingest_queue::enqueue_ingest_job(
             jobs.clone(),
             &caller,
             &envelope,

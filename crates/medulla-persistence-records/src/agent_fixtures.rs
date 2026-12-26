@@ -65,12 +65,7 @@ pub fn ledger_record(
 
 /// Which of the four layers hold a record under `record_id` in `tenant_id`:
 /// component, library entry, graph, template.
-#[cfg(test)]
-pub(crate) fn layers_holding(
-    store: &AgentLibraryStore,
-    tenant_id: &str,
-    record_id: &str,
-) -> [bool; 4] {
+pub fn layers_holding(store: &AgentLibraryStore, tenant_id: &str, record_id: &str) -> [bool; 4] {
     [
         store
             .current_component(tenant_id, record_id)

@@ -20,7 +20,7 @@ use std::sync::Arc;
 mod tests {
     use super::*;
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use serde_json::json;
 
     fn blob(row: Value) -> Vec<u8> {
@@ -773,7 +773,7 @@ mod tests {
     // spec: MEDULLA-TYPED-PACKS-R802.11
     #[tokio::test]
     async fn only_the_owner_of_a_row_puts_it_into_a_domain() {
-        use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
+        use medulla_graph_row_rules::rls::BROUGHT_IN_BY_KEY;
         use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
         let relation = medulla_types::ontology_iri!("catalog#inBusinessDomain").to_string();
         let edge = |relation: &str| blob(json!({ "relationship": relation }));

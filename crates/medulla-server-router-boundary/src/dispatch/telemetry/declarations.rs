@@ -32,7 +32,7 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 pub const RESOLUTION_KEYS_PROPERTY: &str = "resolution_keys";
 pub const DECLARED_HEALTH_PROPERTY: &str = "declared_health";

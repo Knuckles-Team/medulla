@@ -56,8 +56,8 @@ use medulla_result_types::epistemic_operations::ResourceReservationStatusRequest
 use medulla_result_types::epistemic_operations::ResourceReservationStatusRequestSchemaVersion;
 use medulla_result_types::epistemic_operations::ResourceReservationStatusResult;
 use medulla_result_types::epistemic_operations::ResourceReservationSummaryState;
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 
 const SECRET: &str = "harness";
 // `cfg(test)` request-context verification deliberately pins the shared harness
@@ -624,8 +624,9 @@ async fn seed_delegation_library(
 ) -> medulla_agent_types::agent_library::AgentLibraryEntry {
     let mut draft = delegation_library_draft();
     let policy_digest = draft.policy_digest.clone();
-    let caller_principal = medulla_server_api::batch_compile::principal_fingerprint(AUTH_AGENT)
-        .expect("harness caller principal fingerprint");
+    let caller_principal =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(AUTH_AGENT)
+            .expect("harness caller principal fingerprint");
     let mut retained: Option<medulla_agent_types::agent_library::AgentLibraryEntry> = None;
     for node_id in cluster.all_ids() {
         let state = state_for(cluster, node_id);
@@ -716,8 +717,9 @@ async fn advance_delegation_library(
     draft.source_revision_digest =
         "sha256:8888888888888888888888888888888888888888888888888888888888888888".to_string();
     let policy_digest = draft.policy_digest.clone();
-    let caller_principal = medulla_server_api::batch_compile::principal_fingerprint(AUTH_AGENT)
-        .expect("harness caller principal fingerprint");
+    let caller_principal =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(AUTH_AGENT)
+            .expect("harness caller principal fingerprint");
     for node_id in cluster.all_ids() {
         let state = state_for(cluster, node_id);
         let store = state
@@ -763,8 +765,9 @@ async fn retire_delegation_library(
     let policy_digest =
         medulla_persistence_records::agent_library::current_agent_library_policy_digest()
             .expect("Agent Library policy digest for retirement");
-    let caller_principal = medulla_server_api::batch_compile::principal_fingerprint(AUTH_AGENT)
-        .expect("harness caller principal fingerprint");
+    let caller_principal =
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(AUTH_AGENT)
+            .expect("harness caller principal fingerprint");
     let expected_revision = retained.entry_revision + 1;
     for node_id in cluster.all_ids() {
         let state = state_for(cluster, node_id);

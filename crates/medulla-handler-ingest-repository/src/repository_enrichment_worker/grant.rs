@@ -31,7 +31,7 @@ fn retained_budget_allows(
 }
 
 fn caller_has_authority(
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
     graph_type: medulla_protocol_contracts::support_04::GraphType,
     graph_owner: Option<&str>,
@@ -59,7 +59,7 @@ fn caller_has_authority(
 /// compare and swap makes that read authoritative at commit time.
 #[allow(dead_code)]
 pub fn bind_top_up_identity(
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
     graph_type: medulla_protocol_contracts::support_04::GraphType,
     graph_owner: Option<&str>,
@@ -121,7 +121,7 @@ mod tests {
     fn top_up_identity_requires_exact_verified_scope_subject_and_key() {
         use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
         use medulla_compute_assemble::parser::TOP_UP_ACTION;
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "operator",
             "tenant-a",

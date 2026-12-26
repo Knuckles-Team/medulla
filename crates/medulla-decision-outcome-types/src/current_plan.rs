@@ -2,12 +2,8 @@
 //! mutation context, never by a principal field in the request.
 use serde::{Deserialize, Serialize};
 
-use {
-    medulla_decision_program_types::decision::task_plan::compute_plan_digest,
-    medulla_decision_program_types::decision::task_plan::plan_tasks_within,
-    medulla_decision_program_types::decision::task_plan::without_derived,
-    medulla_decision_program_types::decision::task_plan::TaskPlan,
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
+use medulla_decision_task_plan_types::decision::task_plan::{
+    compute_plan_digest, plan_tasks_within, without_derived, TaskPlan, TaskPlanProposal,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,7 +155,7 @@ pub fn sample_task_plan_publish_request() -> PublishCurrentPlanRequest {
     }))
     .expect("valid task plan fixture");
     let mut request = sample_publish_request();
-    use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
+    use medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks;
     request.snapshot.task_plan = Some(plan_explicit_tasks(&proposal).expect("valid task plan"));
     request.task_plan_proposal = Some(proposal);
     request

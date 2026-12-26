@@ -223,8 +223,8 @@ impl RowGuard<'_, '_> {
     }
 
     fn batch(&self, operations_msgpack: &[u8]) -> Result<(), String> {
-        use crate::redb_store::work_item_capability::batch_node_touches;
-        use crate::redb_store::work_item_capability::NodeTouch;
+        use medulla_work_item_records::redb_store::work_item_capability::batch_node_touches;
+        use medulla_work_item_records::redb_store::work_item_capability::NodeTouch;
         for touch in batch_node_touches(operations_msgpack)? {
             match touch {
                 NodeTouch::Write {

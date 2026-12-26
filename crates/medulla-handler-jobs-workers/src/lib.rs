@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-jobs-workers: the moved partition of `medulla-handler-jobs`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

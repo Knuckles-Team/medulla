@@ -15,7 +15,9 @@ use serde_json::Value;
 
 use super::scale::{declaration, first_ingest, ingest, pack_graph, CONNECTOR, GRAPH};
 use super::sql_columns::accepted;
-use super::{build_pack, head_of, imported, ok, tool, Served, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    build_pack, head_of, imported, ok, tool, Served, TENANT,
+};
 
 async fn status(served: &Served, full: bool) -> Response {
     let request = ConnectorPackStatusRequest {

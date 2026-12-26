@@ -3,7 +3,6 @@ name = "medulla-observe"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Runtime observability: the task registry, the explicit task state machine, the spawn helper and the progress guard."
 license = "MIT"
 publish = false

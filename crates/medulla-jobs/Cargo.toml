@@ -3,9 +3,9 @@ name = "medulla-jobs"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Durable analytics-job plane (CONCEPT:INT-P2-1): async submit/status/progress/cancel/resume over a redb-backed AnalyticsJob state machine, committing results as provenance'd epistemic claims"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_jobs"

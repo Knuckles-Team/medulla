@@ -76,7 +76,7 @@ const PARAM_GRAPH: &str = "graph";
 /// The graph whose run traces a necessity is measured over, when the request names one.
 pub async fn evidence_view(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {

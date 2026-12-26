@@ -1,0 +1,40 @@
+[package]
+name = "medulla-work-item-records"
+version = "0.1.0"
+edition = "2021"
+description = "The records of a work item: state, checkpoint, effect, plan and capability"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_work_item_records"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-store = { path = "../medulla-store", features = ["redb"] }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+hex = "0.4"
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-storage = { path = "../medulla-storage" }
+medulla-transaction = { path = "../medulla-transaction" }
+medulla-types = { path = "../medulla-types" }
+rand = "0.8"
+redb = { workspace = true }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+serde_bytes = "0.11.19"
+sha2 = "0.10"
+medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+security = ["medulla-store/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
+test-support = ["medulla-store/test-support", "medulla-protocol-types/test-support", "medulla-decision-program-types/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support"]

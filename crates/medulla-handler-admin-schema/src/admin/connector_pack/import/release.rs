@@ -21,10 +21,10 @@ use medulla_catalog_types::connector_pack::{
     ChangeRequestRef, ConnectorPackImportRequest, PackEntryKind, PackImportResult,
     PackReleaseEvidence, PackViolation, PackViolationCode,
 };
+use medulla_connector_pack_records::connector_pack_rows::ConnectorPackMemberRow;
 use medulla_core::stewardship::TargetScopes;
 use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 use tokio::sync::RwLock;
 use {
     medulla_catalog_source_types::stewardship::StewardRole,
@@ -33,10 +33,10 @@ use {
 };
 
 use super::planning::ReadyPlan;
-use super::validation::section_bytes;
 use crate::admin::connector_pack::contract_diff::{
     diff_release, ContractHistory, ReleaseContract, ReleaseDisposition,
 };
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::section_bytes;
 use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
 

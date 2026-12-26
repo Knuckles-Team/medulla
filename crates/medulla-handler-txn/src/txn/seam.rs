@@ -43,7 +43,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
     ) -> Result<
         medulla_protocol_contracts::support_04::Response,

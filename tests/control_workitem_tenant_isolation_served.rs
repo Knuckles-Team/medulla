@@ -30,7 +30,7 @@ use medulla_result_types::epistemic_operations::{
     RequestContextSchemaVersion,
 };
 use medulla_server_auth::access::CONTROL_GRAPH;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 use medulla_work_types::run_checkpoint::GetRunCheckpointRequest;
 use medulla_work_types::run_usage::SessionUsage;

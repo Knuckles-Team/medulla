@@ -19,7 +19,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::Method;
 
-use crate::connector_pack_served::{ok, Served, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{ok, Served, TENANT};
 
 fn package(content: &[u8]) -> RenderedSkillPackage {
     RenderedSkillPackage {

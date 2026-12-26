@@ -1,8 +1,9 @@
+//! Layer: service.
 //! medulla-persistence-shardops: shard operations over the durable redb shard set —
 //! offline shard migration, online resharding, rebalancing plans, the tenant catalog,
 //! online backup and restore, and the durable-store registry. Split out of
 //! `medulla-persistence` (a BELOW cut: the origin depends on this crate, never the
-//! reverse); layer 3 of the crate layering (MEDULLA-CONTRACT-R056).
+//! reverse).
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R077.3).
 //!

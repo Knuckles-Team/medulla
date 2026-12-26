@@ -17,7 +17,7 @@ use medulla_persistence_auxiliary_stores::cold_offload::{
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const TENANT: &str = "observe-tenant";
@@ -1206,12 +1206,14 @@ async fn index_build_task_shows_cursor_in_introspect() {
                 .expect("an embedding of the store's width");
         }
     }
-    let started =
-        medulla_server_graph::semantic_activation::sweep_resident_graphs_with(&served.state, None)
-            .await;
+    let started = medulla_server_graph_upkeep::semantic_activation::sweep_resident_graphs_with(
+        &served.state,
+        None,
+    )
+    .await;
     assert!(started >= 1, "the sweep started a build for the graph");
 
-    let name = medulla_server_graph::semantic_activation::ann_build_task_name(graph);
+    let name = medulla_server_graph_upkeep::semantic_activation::ann_build_task_name(graph);
     let finished = finished_task(&name).await;
     assert_eq!(
         finished.kind,
@@ -1256,8 +1258,10 @@ async fn previous_boot_report_is_queryable_after_restart() {
     medulla_handler_admin::boot_maintenance::spawn_post_bind_maintenance(first.state.clone()).await;
     let store = {
         let state = first.state.read().await;
-        medulla_persistence::observe_startup_store::shared_observe_startup_store(&state)
-            .expect("the startup report store opens under the persist directory")
+        medulla_persistence_state_stores::observe_startup_store::shared_observe_startup_store(
+            &state,
+        )
+        .expect("the startup report store opens under the persist directory")
     };
     eventually("the first boot's report was stored", || {
         store.list().is_ok_and(|boots| !boots.is_empty())

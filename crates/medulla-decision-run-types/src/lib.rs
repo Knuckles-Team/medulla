@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-decision-run-types: decision fixtures, admin jobs,
 //! knob families, replay records and statistical outcome contracts.
 //!

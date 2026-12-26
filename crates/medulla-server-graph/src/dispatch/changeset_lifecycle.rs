@@ -35,8 +35,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_source_types::lifecycle::{
     plan_changeset_node, ChangesetNodeWrite, LifecycleKind, StoredChangesetNode,
 };

@@ -684,7 +684,7 @@ pub fn read_candidates(
 #[cfg(feature = "query")]
 pub async fn filtered_graph_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     source: &CandidateSource,
 ) -> Result<Option<(medulla_graph_core::graph::GraphView, u64)>, String> {
     let CandidateSource::Graph { graph, .. } = source else {
@@ -702,7 +702,7 @@ pub async fn filtered_graph_view(
 #[cfg(not(feature = "query"))]
 pub async fn filtered_graph_view(
     _state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    _verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    _verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     _source: &CandidateSource,
 ) -> Result<Option<(medulla_graph_core::graph::GraphView, u64)>, String> {
     Ok(None)

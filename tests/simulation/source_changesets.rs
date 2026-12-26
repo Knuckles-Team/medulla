@@ -31,7 +31,9 @@ use std::sync::Arc;
 use medulla_ingest_job_types::source_path_grant::SetPathGrantRequest;
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
+use medulla_server_authentication::auth::{
+    compute_verified_envelope_token, VerifiedEnvelopeParams,
+};
 use medulla_server_blob::blob::store::RedbChunkStore;
 use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
 use medulla_source_types::source_changeset::{

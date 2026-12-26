@@ -93,17 +93,19 @@ impl PreparedJobPublication {
             "{}\0{}\0{}\0{}",
             self.job_id, self.worker_ref, self.lease_epoch, self.result_ref
         );
-        let expected_coordinator = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "job-publication",
-            &self.target_graph,
-            &coordinator_material,
-        );
+        let expected_coordinator =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "job-publication",
+                &self.target_graph,
+                &coordinator_material,
+            );
         let batch_material = format!("{}\0{}", self.result_ref, self.job_id);
-        let expected_batch = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "job-result",
-            &self.target_graph,
-            &batch_material,
-        );
+        let expected_batch =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "job-result",
+                &self.target_graph,
+                &batch_material,
+            );
         if self.schema_version != JOB_PUBLICATION_PLAN_VERSION {
             return Err("unsupported job publication plan version".to_string());
         }
@@ -270,13 +272,14 @@ pub(super) async fn prepare_consensus_job_publication(
         "{}\0{}\0{}\0{}",
         job.job_id, worker_ref, lease_epoch, result_ref
     );
-    let coordinator_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-        "job-publication",
-        &target_graph,
-        &coordinator_material,
-    );
+    let coordinator_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+            "job-publication",
+            &target_graph,
+            &coordinator_material,
+        );
     let batch_material = format!("{}\0{}", result_ref, job.job_id);
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "job-result",
         &target_graph,
         &batch_material,
@@ -408,7 +411,7 @@ pub(super) fn decode_finalize_job_publication(
 pub async fn apply_consensus_job_publication_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     expected_coordinator_id: &str,
     plan_bytes: &[u8],
@@ -517,12 +520,13 @@ mod publication_receipt_tests {
         let job_id = "publication-receipt-job";
         let worker_ref = native_opaque_ref("worker", "publication-receipt-worker");
         let lease_epoch = 1;
-        let coordinator_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "job-publication",
-            target_graph,
-            &format!("{job_id}\0{worker_ref}\0{lease_epoch}\0{result_ref}"),
-        );
-        let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        let coordinator_id =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "job-publication",
+                target_graph,
+                &format!("{job_id}\0{worker_ref}\0{lease_epoch}\0{result_ref}"),
+            );
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "job-result",
             target_graph,
             &format!("{result_ref}\0{job_id}"),
@@ -557,8 +561,8 @@ mod publication_receipt_tests {
     fn receipt_for(
         prepared: &PreparedJobPublication,
     ) -> medulla_protocol_types::mutation_batch::MutationBatchCommit {
-        let batch = medulla_server_api::batch_compile::compile_methods(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch = medulla_server_batch_compile::batch_compile::compile::compile_methods(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: &prepared.batch_id,
                 request_id: 11,

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use medulla_decision_policy_types::decision::run_adjustment::WidthKnobs;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types::run_observation::RunObservationWindow;
 
 use {
@@ -26,8 +26,8 @@ const ENGINE_KEYS: [&str; 7] = [
     "error_rate",
     "run_trace_ref",
     medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
-    medulla_graph_core::rls::RLS_OWNER_KEY,
-    medulla_graph_core::rls::RLS_OWNER_ID_KEY,
+    medulla_graph_row_rules::rls::RLS_OWNER_KEY,
+    medulla_graph_row_rules::rls::RLS_OWNER_ID_KEY,
 ];
 
 /// The windows of `run_id` in `graph`: the highest `window_revision` of each

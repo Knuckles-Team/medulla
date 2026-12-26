@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-viz-graph-tiles` — the binary tile/streaming protocol for graph
 //! payloads (VIZ-2 of the million-node-graph-visualization program).
 //!

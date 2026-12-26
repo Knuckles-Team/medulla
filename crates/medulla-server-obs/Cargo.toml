@@ -2,8 +2,7 @@
 name = "medulla-server-obs"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Observability, traces, telemetry and QoS"
+description = "Observability, traces, telemetry and QoS"
 license = "MIT"
 publish = false
 
@@ -69,6 +68,7 @@ medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 [features]
 blob = ["server", "redb", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob"]
 federation = ["dep:medulla-plan", "medulla-plan/federation", "query", "server", "medulla-graphql?/federation", "medulla-server-api/federation", "medulla-types/federation", "medulla-query-types/federation"]

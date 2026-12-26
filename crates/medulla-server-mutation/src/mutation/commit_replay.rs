@@ -39,8 +39,8 @@ pub(super) fn compile_batch_context<'a>(
     created_at_ms: u64,
     default_surface: medulla_mutation_types::mutation_scope::MutationSurface,
     authoritative_state: Option<medulla_protocol_types::mutation_batch::MutationStateDescriptor>,
-) -> medulla_server_api::batch_compile::CompileBatch<'a> {
-    medulla_server_api::batch_compile::CompileBatch {
+) -> medulla_server_batch_compile::batch_compile::compile::CompileBatch<'a> {
+    medulla_server_batch_compile::batch_compile::compile::CompileBatch {
         batch_id,
         request_id: ctx.req_id,
         attempt_nonce: ctx.attempt_nonce,
@@ -137,8 +137,8 @@ async fn commit_staged_replay_found(
             authoritative_state: Some(descriptor),
         },
         methods,
-        medulla_server_api::batch_compile::SourceDirtyBasis::Recorded(
-            medulla_server_api::batch_compile::recorded_source_dirty_input(&record.batch),
+        medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis::Recorded(
+            medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::recorded_source_dirty_input(&record.batch),
         ),
     ) {
         Ok(batch) => batch,
@@ -227,7 +227,7 @@ fn compile_replay_batch(
     ctx: &MutationCtx<'_>,
     identity: ReplayBatchIdentity<'_>,
     methods: Vec<Method>,
-    source_dirty: medulla_server_api::batch_compile::SourceDirtyBasis<'_>,
+    source_dirty: medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatch, Box<Response>> {
     let ReplayBatchIdentity {
         batch_id,
@@ -236,7 +236,7 @@ fn compile_replay_batch(
         default_surface,
         authoritative_state,
     } = identity;
-    medulla_server_api::batch_compile::compile_methods_with_source_dirty(
+    medulla_server_batch_compile::batch_compile::compile::compile_methods_with_source_dirty(
         compile_batch_context(
             ctx,
             batch_id,
@@ -372,7 +372,7 @@ async fn commit_row_replay_found(
             authoritative_state: None,
         },
         vec![method.clone()],
-        medulla_server_api::batch_compile::SourceDirtyBasis::Methods,
+        medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis::Methods,
     ) {
         Ok(batch) => batch,
         Err(response) => return Some(*response),
@@ -415,10 +415,10 @@ fn unexpected_fresh_replay(ctx: &MutationCtx<'_>) -> Response {
 /// [`super::conditional::commit_conditional_commit_staged`].
 pub(super) fn compile_batch_and_encode_result(
     ctx: &MutationCtx<'_>,
-    compile: medulla_server_api::batch_compile::CompileBatch<'_>,
+    compile: medulla_server_batch_compile::batch_compile::compile::CompileBatch<'_>,
     methods: Vec<Method>,
     payload: &ResultPayload,
-    source_dirty: medulla_server_api::batch_compile::SourceDirtyBasis<'_>,
+    source_dirty: medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis<'_>,
 ) -> Result<
     (
         medulla_protocol_types::mutation_batch::MutationBatch,
@@ -431,7 +431,7 @@ pub(super) fn compile_batch_and_encode_result(
     let compiled = medulla_kernel::kernel::dispatch_support::as_record_writer(
         super::row_write_guard::commit_writes(ctx, &methods),
         || {
-            medulla_server_api::batch_compile::compile_methods_with_source_dirty(
+            medulla_server_batch_compile::batch_compile::compile::compile_methods_with_source_dirty(
                 compile,
                 methods,
                 Vec::new(),

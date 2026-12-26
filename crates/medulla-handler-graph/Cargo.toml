@@ -4,8 +4,7 @@
 name = "medulla-handler-graph"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (graph)"
+description = "The handlers of the graph methods: nodes, edges, placement, supersession and write-back"
 license = "MIT"
 publish = false
 
@@ -17,15 +16,12 @@ path = "src/lib.rs"
 medulla-method-contract = { path = "../medulla-method-contract" }
 hex = "0.4"
 hmac = "0.12"
-medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
-medulla-catalog-types = { path = "../medulla-catalog-types" }
-medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
-medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -69,14 +65,12 @@ medulla-server-blob = { path = "../medulla-server-blob", optional = true }
 medulla-document = { path = "../medulla-document" }
 medulla-handler-ingest-repository = { path = "../medulla-handler-ingest-repository" }
 medulla-finance-quant = { path = "../medulla-finance-quant", optional = true }
-medulla-source-types = { path = "../medulla-source-types" }
-medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
 
 medulla-handler-graph-gateway = { path = "../medulla-handler-graph-gateway" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-handler-graph-operations = { path = "../medulla-handler-graph-operations" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
@@ -84,20 +78,20 @@ medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 blob = ["dep:medulla-server-blob", "medulla-server-blob/blob", "redb", "medulla-handler-graph-gateway/blob"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-server-mutation/broker", "medulla-types/broker", "medulla-handler-graph-gateway/broker"]
 cypher = ["medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-server-mutation/cypher", "medulla-handler-graph-gateway/cypher"]
-decide = ["dep:medulla-numeric", "medulla-numeric/decision", "numeric", "redb", "shacl", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-persistence-catalog-ledgers/decide", "medulla-persistence/decide", "medulla-raft/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "mining", "owl", "owl-dl", "query", "server", "sparql", "medulla-handler-graph-gateway/decide"]
+decide = ["dep:medulla-numeric", "medulla-numeric/decision", "numeric", "redb", "shacl", "medulla-persistence-records/decide", "medulla-persistence-catalog-ledgers/decide", "medulla-persistence/decide", "medulla-raft/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "mining", "owl", "owl-dl", "query", "server", "sparql", "medulla-handler-graph-gateway/decide"]
 federation = ["query", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-handler-graph-gateway/federation"]
 finance = ["dep:medulla-numeric", "dep:medulla-finance-quant", "medulla-result-types/finance", "medulla-protocol-types/finance", "medulla-types/finance", "medulla-finance-types/finance", "medulla-handler-graph-gateway/finance"]
 epistemic = ["query", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-raft/epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-handler-graph-gateway/epistemic"]
-graphlearn = ["medulla-compute-assemble/graphlearn", "medulla-graph-algos/graphlearn", "medulla-kernel/graphlearn", "medulla-protocol-types/graphlearn", "medulla-result-types/graphlearn", "medulla-server-api/graphlearn", "medulla-server-mutation/graphlearn", "medulla-types/graphlearn", "medulla-query-types/graphlearn", "medulla-handler-graph-gateway/graphlearn"]
+graphlearn = ["medulla-graph-algos/graphlearn", "medulla-kernel/graphlearn", "medulla-protocol-types/graphlearn", "medulla-result-types/graphlearn", "medulla-server-api/graphlearn", "medulla-server-mutation/graphlearn", "medulla-types/graphlearn", "medulla-query-types/graphlearn", "medulla-handler-graph-gateway/graphlearn"]
 graphql = ["security", "medulla-kernel/graphql", "medulla-protocol-types/graphql", "medulla-raft/graphql", "medulla-server-api/graphql", "medulla-server-auth/graphql", "medulla-server-mutation/graphql", "medulla-server-ops/graphql", "medulla-types/graphql", "server", "medulla-handler-graph-gateway/graphql"]
-mining = ["query", "tsdb", "medulla-compute-assemble/mining", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-server-api/mining", "medulla-server-auth/mining", "medulla-server-cdc/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining", "medulla-handler-graph-gateway/mining"]
+mining = ["query", "tsdb", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-server-api/mining", "medulla-server-auth/mining", "medulla-server-cdc/mining", "medulla-server-mutation/mining", "medulla-server-ops/mining", "medulla-types/mining", "medulla-query-types/mining", "medulla-handler-graph-gateway/mining"]
 ml-pipeline = ["mining", "graphlearn", "medulla-kernel/ml-pipeline", "medulla-protocol-types/ml-pipeline", "medulla-result-types/ml-pipeline", "medulla-server-api/ml-pipeline", "medulla-server-mutation/ml-pipeline", "medulla-types/ml-pipeline", "medulla-query-types/ml-pipeline", "medulla-handler-graph-gateway/ml-pipeline"]
 numeric = ["dep:medulla-numeric", "medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-raft/numeric", "medulla-server-api/numeric", "medulla-handler-graph-gateway/numeric"]
 owl = ["sparql", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-raft/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "server", "medulla-handler-graph-gateway/owl"]
 query = ["redb", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-raft/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-graph-gateway/query"]
 raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "server", "medulla-handler-graph-gateway/raft"]
 rdf = ["medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server", "medulla-handler-graph-gateway/rdf"]
-reasoning = ["medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-raft/reasoning", "medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-server-mutation/reasoning", "medulla-handler-graph-gateway/reasoning"]
+reasoning = ["medulla-kernel/reasoning", "medulla-raft/reasoning", "medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-server-mutation/reasoning", "medulla-handler-graph-gateway/reasoning"]
 redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-server-api/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-handler-graph-gateway/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-graph-gateway/security", "medulla-server-mutation/security"]
 shacl = ["rdf", "medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-raft/shacl", "medulla-server-api/shacl", "medulla-server-cdc/shacl", "medulla-server-mutation/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-handler-graph-gateway/shacl"]
@@ -115,8 +109,6 @@ traces = ["medulla-persistence/traces", "medulla-server-api/traces", "query", "r
 server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-server-api/server", "medulla-handler-graph-gateway/server"]
 
 [dev-dependencies]
-medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
-medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support", "security"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

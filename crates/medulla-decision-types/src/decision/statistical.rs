@@ -125,16 +125,16 @@ pub enum TypedValue {
     IriList(BoundedVec<String, 64>),
     Rational(UnitRationalWire),
     /// Explicit task claims, never policy or authorization.
-    TaskPlan(Box<medulla_decision_program_types::decision::task_plan::TaskPlanProposal>),
+    TaskPlan(Box<medulla_decision_task_plan_types::decision::task_plan::TaskPlanProposal>),
     /// Subtasks and specialist scores the harness produced; medulla derives
     /// the plan (MEDULLA-DECISION-ENGINE-R134.3).
-    TaskDecomposition(Box<medulla_decision_program_types::decision::task_plan::DecomposeFacts>),
+    TaskDecomposition(Box<medulla_decision_task_plan_types::decision::task_plan::decompose::DecomposeFacts>),
     /// Atomic subtasks to cover with library skills (MEDULLA-DECISION-ENGINE-R134.4).
     SkillPlanQuery(Box<medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanQuery>),
     /// A registered workflow to plan by its identity (MEDULLA-DECISION-ENGINE-R134.111.29).
-    Workflow(Box<medulla_decision_program_types::decision::task_plan::workflow::WorkflowStart>),
+    Workflow(Box<medulla_decision_task_plan_types::decision::task_plan::workflow::WorkflowStart>),
     /// A question to answer with a registered workflow (MEDULLA-DECISION-ENGINE-R134.111.31).
-    WorkflowQuery(Box<medulla_decision_program_types::decision::task_plan::workflow::WorkflowQuery>),
+    WorkflowQuery(Box<medulla_decision_task_plan_types::decision::task_plan::workflow::WorkflowQuery>),
     /// Parts of a task to give to agents (MEDULLA-DECISION-ENGINE-R134.111.30).
     AgentPlanQuery(Box<medulla_decision_statistical_types::decision::task_plan::agent_plan::AgentPlanQuery>),
     /// A context-package request (MEDULLA-DECISION-ENGINE-R137.7).
@@ -195,7 +195,7 @@ pub enum TypedValue {
     /// A tool-assignment request (MEDULLA-DECISION-ENGINE-R134.110.1).
     ToolAssignment(Box<super::tool_relevance::ToolAssignmentRequest>),
     /// The complete receipt set of one fan-out (MEDULLA-DECISION-ENGINE-R134.100).
-    FanoutResults(Box<medulla_decision_program_types::decision::task_plan::fanout::FanoutAggregateRequest>),
+    FanoutResults(Box<medulla_decision_task_plan_types::decision::task_plan::fanout::FanoutAggregateRequest>),
     /// A delegation admission request (MEDULLA-DECISION-ENGINE-R134.102).
     DelegationAdmission(medulla_decision_statistical_types::decision::delegation::DelegationAdmissionRequest),
     /// Pairwise caller claims over answer candidates (MEDULLA-DECISION-ENGINE-R134.106).
@@ -213,7 +213,7 @@ pub enum TypedValue {
     /// param `safety.measurements` (MEDULLA-DECISION-ENGINE-R001.100.2).
     SafetyMeasurements(BoundedVec<medulla_decision_statistical_types::decision::safety::SafetyMeasurement, 32>),
     /// One trajectory decision of a task plan (MEDULLA-DECISION-ENGINE-R140.104).
-    Trajectory(Box<medulla_decision_program_types::decision::task_plan::trajectory::TrajectoryQuery>),
+    Trajectory(Box<medulla_decision_task_plan_types::decision::task_plan::trajectory::TrajectoryQuery>),
     /// The stored skill binding a task plan was built from, read from the param
     /// `skill_binding` (MEDULLA-REPO-INGEST-R002.1.3).
     SkillBinding(Box<medulla_decision_policy_types::decision::task_plan::skill_binding::SkillBindingPin>),
@@ -475,7 +475,7 @@ impl StatisticalDecisionRecord {
     /// The explicit task plan the `task_plan` family answered, if any.
     pub fn task_plan(
         &self,
-    ) -> Option<&medulla_decision_program_types::decision::task_plan::TaskPlan> {
+    ) -> Option<&medulla_decision_task_plan_types::decision::task_plan::TaskPlan> {
         self.answer
             .as_ref()
             .and_then(outcome::FamilyAnswer::task_plan)
@@ -557,10 +557,8 @@ mod question_kind_declared_tests {
 mod tests {
     use super::outcome::FamilyAnswer;
     use super::*;
-    use {
-        medulla_decision_program_types::decision::task_plan::plan_explicit_tasks,
-        medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-        medulla_decision_program_types::decision::task_plan::TaskPlanTask,
+    use medulla_decision_task_plan_types::decision::task_plan::{
+        plan_explicit_tasks, TaskPlanProposal, TaskPlanTask,
     };
 
     fn task(id: &str, deps: &[&str]) -> TaskPlanTask {

@@ -2,7 +2,6 @@
 name = "medulla-test-own-writes"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Test harness: names the writes that a test makes itself, without a request. A dev-dependency only."
 license = "MIT"
 publish = false

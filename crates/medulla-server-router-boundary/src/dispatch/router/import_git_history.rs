@@ -21,7 +21,7 @@ pub struct ImportGitHistoryFields {
 mod served {
     use super::super::submit_changeset::{append_changeset, ChangesetAppend};
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_changeset::git::{
         decode_pack, materialize, plan_import, BranchHeadGit,
     };
@@ -223,7 +223,7 @@ mod served {
         let mut imported = 0u32;
         let mut skipped = plan.skipped;
         for planned in plan.commits {
-            let batch_id = medulla_server_api::batch_compile::branch_batch_id(
+            let batch_id = medulla_server_batch_compile::batch_compile::digest::branch_batch_id(
                 verified.tenant(),
                 &request.repo,
                 &request.branch,

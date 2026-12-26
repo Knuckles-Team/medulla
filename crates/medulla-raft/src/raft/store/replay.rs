@@ -28,7 +28,9 @@ impl MedullaStore {
                 != Some(req.mutation.request_id)
             || req.mutation.tenant_scope != expected_tenant_scope
             || Some(req.mutation.principal_fingerprint.as_str())
-                != medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+                != medulla_server_batch_compile::batch_compile::digest::batch_actor(
+                    &envelope.mutation,
+                )
             || req.mutation.placement_epoch != envelope.mutation.placement_epoch
             || req.mutation.fencing_token != envelope.mutation.fencing_token
             || req.mutation.created_at_ms != envelope.mutation.created_at_ms
@@ -65,11 +67,12 @@ impl MedullaStore {
         };
         // The commit recorded the operation with its writer's stamps and without the
         // engine-assigned `tx_from`; compare against that same form.
-        let expected_operation = medulla_server_api::batch_compile::recorded_state_operation(
-            durable_method,
-            Some(expected_principal),
-            &authority.tenant_scope,
-        )?;
+        let expected_operation =
+            medulla_server_batch_compile::batch_compile::compile::recorded_state_operation(
+                durable_method,
+                Some(expected_principal),
+                &authority.tenant_scope,
+            )?;
         let operation_matches =
             Self::idempotent_replay_operation_matches(&record, &expected_operation);
         #[cfg(feature = "modality-serving")]
@@ -121,8 +124,8 @@ impl MedullaStore {
             .checked_add(1)
             .ok_or_else(|| "authoritative graph version overflow".to_string())?;
         let audited = medulla_capabilities::policy(durable_method).audited;
-        let probe = medulla_server_api::batch_compile::compile_methods(
-            medulla_server_api::batch_compile::CompileBatch {
+        let probe = medulla_server_batch_compile::batch_compile::compile::compile_methods(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Replicated,
                 batch_id,
                 request_id: authority.request_id,
@@ -350,8 +353,8 @@ mod tests {
             properties_msgpack: Vec::new(),
         };
         let batch_id = "replay-scope-proof";
-        let batch = medulla_server_api::batch_compile::compile_methods(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch = medulla_server_batch_compile::batch_compile::compile::compile_methods(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Replicated,
                 batch_id,
                 request_id: 9,
@@ -403,7 +406,7 @@ mod tests {
             command: ReplicatedMutation::graph(method, "cluster-test-key")
                 .expect("replay fixture command must seal"),
             committed_at_ms: 11,
-            mutation: medulla_server_request_context::RaftMutationContext {
+            mutation: medulla_server_request_identity::raft_authority::RaftMutationContext {
                 batch_id: batch_id.to_string(),
                 request_id: 9,
                 attempt_nonce: None,

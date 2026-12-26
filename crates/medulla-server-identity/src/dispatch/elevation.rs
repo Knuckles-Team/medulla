@@ -26,7 +26,7 @@ use medulla_protocol_contracts::support_04::Response;
 #[cfg(feature = "security")]
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Whose actor an elevation op carries: one re-derived from this request's
 /// verified context, or the one a leader stamped into a replicated command.

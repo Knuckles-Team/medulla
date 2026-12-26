@@ -2,8 +2,7 @@
 name = "medulla-sql"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: SQL dialect: parse, classify, plan and execute over tables"
+description = "SQL dialect: parse, classify, plan and execute over tables"
 license = "MIT"
 publish = false
 

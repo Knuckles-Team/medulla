@@ -2,15 +2,14 @@
 
 use super::stat_retrieval::{judged_outcomes, Scope};
 use medulla_decision_stats_records::decision::retrieval::Verdict;
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
 use medulla_handler_decide_ladder::decide::stat_executor::ExecutionContext;
 use medulla_handler_decide_ladder::decide::stat_log_reader::LogReader;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use std::collections::BTreeMap;
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
 use {
     medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest,
     medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvaluated,

@@ -2,8 +2,7 @@
 name = "medulla-harness-records"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: harness metrics, governance change records and transaction coordination, split from the mutation-types crate"
+description = "Harness metrics, governance change records and transaction coordination"
 license = "MIT"
 publish = false
 

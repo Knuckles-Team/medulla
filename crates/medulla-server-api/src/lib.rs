@@ -1,5 +1,5 @@
-//! medulla-server-api: server state, auth, access, mutation batch API and the crate-split seam traits. Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 2 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: service.
+//! medulla-server-api: server state, auth, access, mutation batch API and the crate-split seam traits.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -11,10 +11,6 @@ pub mod anonymous;
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod api;
-
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod batch_compile;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
@@ -33,11 +29,6 @@ pub mod denial_sample;
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod handlers;
-
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[cfg(feature = "shacl")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod icv_guard;
 
 /// Foreground activity and the latest downtime selections (MEDULLA-DURABLE-KERNEL-R101.3).
 pub mod downtime;

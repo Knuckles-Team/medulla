@@ -124,7 +124,9 @@ pub fn apply(
     let op_id = format!("work-item-test/{tag}");
     with_write(shard, &op_id, now_ms, |admitted| {
         let member = admitted.graph(GRAPH).unwrap();
-        let mut graph = crate::redb_store::graph_row_tables::GraphRowTables::open(member).unwrap();
+        let mut graph =
+            medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables::open(member)
+                .unwrap();
         let (mut holds, index, mut counters, mut pressure, policies) =
             medulla_lane_store::redb_store::development_lane::open_native_operation_lane_tables(
                 admitted, GRAPH,
@@ -178,7 +180,8 @@ pub fn submit_run_rows(
     owner: &str,
 ) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemResult, String> {
     let member = admitted.graph(GRAPH)?;
-    let mut rows = crate::redb_store::graph_row_tables::GraphRowTables::open(member)?;
+    let mut rows =
+        medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables::open(member)?;
     super::apply_submit_work_item_rows(
         GRAPH,
         request,

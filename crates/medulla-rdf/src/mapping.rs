@@ -76,7 +76,7 @@ const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 /// axiom ABOUT a class/property (TBox), never a fact about an individual (ABox) -- see
 /// the module-level A18 note above. `pub(crate)` so `crate::update` (the SPARQL UPDATE
 /// write path) shares this ONE vocabulary rather than duplicating it.
-pub(crate) const TBOX_SCHEMA_PREDICATES: &[&str] = &[
+pub const TBOX_SCHEMA_PREDICATES: &[&str] = &[
     "http://www.w3.org/2000/01/rdf-schema#subClassOf",
     "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
     "http://www.w3.org/2000/01/rdf-schema#domain",
@@ -101,7 +101,7 @@ pub(crate) const TBOX_SCHEMA_PREDICATES: &[&str] = &[
 /// list), so ordinary instance data is unaffected; only an explicit declaration that
 /// the SUBJECT ITSELF is a class/property/ontology resource is schema. `pub(crate)`,
 /// shared with `crate::update` -- see [`TBOX_SCHEMA_PREDICATES`].
-pub(crate) const TBOX_TYPE_OBJECTS: &[&str] = &[
+pub const TBOX_TYPE_OBJECTS: &[&str] = &[
     "http://www.w3.org/2002/07/owl#Class",
     "http://www.w3.org/2000/01/rdf-schema#Class",
     "http://www.w3.org/2002/07/owl#ObjectProperty",
@@ -195,13 +195,13 @@ pub fn term_node_id(t: &Term) -> Option<String> {
     }
 }
 
-mod canonical;
-mod lowering;
-mod parsing;
-mod serialization;
+pub mod canonical;
+pub mod lowering;
+pub mod parsing;
+pub mod serialization;
 
 pub use canonical::{quad_set_key, triple_set_key};
-pub(crate) use lowering::join_cell;
+
 pub use lowering::{
     joined_node, lay_over_graph, lay_over_view, load_triples, lower_triples, mark_schema_refs,
     register_named_graph, triples_to_methods, LoweredTripleGraph,
@@ -235,7 +235,7 @@ pub use serialization::export_view_projected;
 /// and the SPARQL Update write path must agree on this exactly, so it lives with the
 /// cell shape rather than once per consumer.
 #[cfg(feature = "sparql")]
-pub(crate) fn cell_lexical(cell: &serde_json::Value) -> Option<String> {
+pub fn cell_lexical(cell: &serde_json::Value) -> Option<String> {
     match cell {
         serde_json::Value::Object(m) => m.get("value").and_then(|v| v.as_str()).map(String::from),
         serde_json::Value::String(s) => Some(s.clone()),

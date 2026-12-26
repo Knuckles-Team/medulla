@@ -2,8 +2,7 @@
 name = "medulla-handler-txn"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (txn)"
+description = "The handlers of transactions, time series, SQLite files and spilled materialized views"
 license = "MIT"
 publish = false
 
@@ -36,6 +35,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-raft = { path = "../medulla-raft" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-sqlite-format = { path = "../medulla-sqlite-format", optional = true }
 medulla-store = { path = "../medulla-store" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
@@ -59,6 +59,7 @@ medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-uql = { path = "../medulla-uql" }
@@ -66,26 +67,27 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["compute-dist"] }
 
 [features]
-test-support = ["medulla-server-auth/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-raft/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-raft-xshard/test-support", "medulla-server-ops/test-support", "medulla-server-mutation/test-support", "medulla-exec/test-support"]
+test-support = ["medulla-server-auth/test-support", "medulla-server-authentication/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-raft/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-raft-xshard/test-support", "medulla-server-ops/test-support", "medulla-server-mutation/test-support", "medulla-exec/test-support"]
 compute-dist = ["matview", "raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-raft-xshard/compute-dist", "medulla-raft/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist", "server", "medulla-server/compute-dist"]
-epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "dep:medulla-epistemic", "query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-raft/epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-uql/epistemic"]
+epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "dep:medulla-epistemic", "query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-raft/epistemic", "medulla-server-api/epistemic", "medulla-server-batch-compile/epistemic", "medulla-server-auth/epistemic", "medulla-server-cdc/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-uql/epistemic"]
 graphql = ["dep:medulla-graphql", "medulla-graphql/hardening", "security", "medulla-kernel/graphql", "medulla-protocol-types/graphql", "medulla-raft/graphql", "medulla-server-api/graphql", "medulla-server-auth/graphql", "medulla-server-mutation/graphql", "medulla-server-ops/graphql", "medulla-types/graphql", "server"]
 matview = ["query", "medulla-server-cdc/matview", "medulla-server-ops/matview", "medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-raft/matview", "medulla-server-api/matview", "medulla-store/matview", "medulla-types/matview", "result-cache", "server"]
 metrics = ["medulla-kernel/metrics", "medulla-persistence/metrics", "medulla-protocol-types/metrics", "medulla-server-api/metrics", "medulla-server-mutation/metrics", "medulla-store/metrics", "medulla-types/metrics"]
-owl = ["dep:medulla-rdf", "medulla-rdf/owl", "sparql", "medulla-exec/owl", "medulla-persistence/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-raft/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "medulla-uql/owl", "rdf", "server"]
-query = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-raft-xshard/query", "medulla-raft/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
-raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft-xshard/raft", "medulla-raft/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "medulla-store/raft", "server", "medulla-server/raft"]
-redb = ["dep:medulla-transaction", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-raft-xshard/redb", "medulla-raft/redb", "medulla-server-api/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-store/redb"]
-security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft-xshard/security", "medulla-raft/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-store/security", "medulla-types/security", "medulla-server-mutation/security"]
-sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-raft/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server"]
+owl = ["dep:medulla-rdf", "medulla-rdf/owl", "sparql", "medulla-exec/owl", "medulla-persistence/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-raft/owl", "medulla-server-api/owl", "medulla-server-batch-compile/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "medulla-uql/owl", "rdf", "server"]
+query = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-raft-xshard/query", "medulla-raft/query", "medulla-server-api/query", "medulla-server-batch-compile/query", "medulla-server-auth/query", "medulla-server-authentication/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query", "medulla-uql/query"]
+raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft-xshard/raft", "medulla-raft/raft", "medulla-server-api/raft", "medulla-server-batch-compile/raft", "medulla-server-auth/raft", "medulla-server-authentication/raft", "medulla-server-mutation/raft", "medulla-store/raft", "server", "medulla-server/raft"]
+redb = ["dep:medulla-transaction", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-raft-xshard/redb", "medulla-raft/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-store/redb"]
+security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-raft-xshard/security", "medulla-raft/security", "medulla-server-api/security", "medulla-server-batch-compile/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-store/security", "medulla-types/security", "medulla-server-mutation/security"]
+sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-raft/sparql", "medulla-server-api/sparql", "medulla-server-batch-compile/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server"]
 sqlite-file = ["dep:rustix", "dep:medulla-sqlite-format", "query", "medulla-kernel/sqlite-file", "medulla-protocol-types/sqlite-file", "medulla-raft/sqlite-file", "medulla-types/sqlite-file", "server"]
-tsdb = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "redb", "medulla-persistence/tsdb", "medulla-raft/tsdb", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "medulla-store/tsdb", "server"]
-server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-server-api/server", "medulla-store/server"]
+tsdb = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "redb", "medulla-persistence/tsdb", "medulla-raft/tsdb", "medulla-server-api/tsdb", "medulla-server-batch-compile/tsdb", "medulla-server-ops/tsdb", "medulla-store/tsdb", "server"]
+server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-server-api/server", "medulla-server-batch-compile/server", "medulla-store/server"]
 epistemic-redaction = ["dep:medulla-epistemic", "medulla-epistemic/epistemic-redaction", "medulla-server-api/epistemic-redaction", "epistemic", "query", "redb", "security"]
-epistemic-tms = ["dep:medulla-epistemic", "medulla-epistemic/epistemic-tms", "medulla-kernel/epistemic-tms", "medulla-server-api/epistemic-tms", "medulla-server-mutation/epistemic-tms", "epistemic", "query", "redb"]
+epistemic-tms = ["dep:medulla-epistemic", "medulla-epistemic/epistemic-tms", "medulla-kernel/epistemic-tms", "medulla-server-api/epistemic-tms", "medulla-server-batch-compile/epistemic-tms", "medulla-server-mutation/epistemic-tms", "epistemic", "query", "redb"]
 evidence-graph = ["dep:medulla-epistemic", "medulla-epistemic/evidence-graph", "medulla-server-api/evidence-graph", "epistemic", "query", "redb"]
 epistemic-causal = ["dep:medulla-epistemic", "medulla-epistemic/epistemic-causal", "medulla-server-api/epistemic-causal", "epistemic", "query", "redb"]
 full = ["dep:medulla-graphql", "medulla-graphql/crossmodal-tsdb", "medulla-server-api/full", "cost-opt", "cypher", "cypher-plan", "epistemic", "epistemic-causal", "epistemic-redaction", "epistemic-tms", "evidence-graph", "federation", "federation-sql", "geo", "geosparql", "graphql", "json-ld", "knowledge-batch", "matview", "metrics", "nl-query", "numeric", "owl", "owl-dl", "owl-plan", "pgwire", "query", "rdf", "rdf-xml", "redb", "result-cache", "security", "server", "sparql", "sparql-hash", "sparql-star", "sqlite-file", "stream", "tensor", "text", "tsdb", "wasm-udf"]
@@ -107,13 +109,13 @@ owl-plan = ["dep:medulla-plan", "medulla-plan/owl", "medulla-raft/owl-plan", "me
 cypher = ["medulla-cypher/cypher", "medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-server-mutation/cypher"]
 cypher-plan = ["medulla-cypher/cypher-plan", "medulla-kernel/cypher-plan", "medulla-persistence/cypher-plan", "medulla-server-api/cypher-plan", "cypher"]
 result-cache = ["medulla-cypher/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-persistence/result-cache", "medulla-server-api/result-cache", "medulla-server-cdc/result-cache", "medulla-server-ops/result-cache"]
-rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-kernel/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server"]
+rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-kernel/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-batch-compile/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server"]
 sparql-hash = ["dep:medulla-rdf", "medulla-rdf/sparql-hash", "medulla-persistence/sparql-hash", "medulla-server-api/sparql-hash", "rdf", "server", "sparql"]
 rdf-xml = ["dep:medulla-rdf", "medulla-rdf/rdf-xml", "medulla-persistence/rdf-xml", "medulla-server-api/rdf-xml", "rdf", "server"]
 json-ld = ["dep:medulla-rdf", "medulla-rdf/json-ld", "medulla-persistence/json-ld", "medulla-server-api/json-ld", "rdf", "server"]
 sparql-star = ["dep:medulla-rdf", "medulla-rdf/sparql-star", "medulla-persistence/sparql-star", "medulla-server-api/sparql-star", "rdf", "server", "sparql"]
 geosparql = ["dep:medulla-rdf", "medulla-rdf/geosparql", "medulla-persistence/geosparql", "medulla-server-api/geosparql", "geo", "query", "rdf", "redb", "server", "sparql"]
-owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-persistence/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql"]
+owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-persistence/owl-dl", "medulla-server-api/owl-dl", "medulla-server-batch-compile/owl-dl", "owl", "rdf", "server", "sparql"]
 promql = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/promql", "medulla-persistence/promql", "medulla-server-api/promql", "medulla-store/promql", "query", "redb", "server", "text", "tsdb"]
 traces = ["dep:medulla-numeric", "dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-persistence/traces", "medulla-server-api/traces", "medulla-store/traces", "query", "redb", "server", "text", "tsdb"]
 pgwire = ["dep:rustix", "medulla-raft/pgwire", "query", "redb", "server"]
@@ -124,6 +126,7 @@ medulla-persistence = { path = "../medulla-persistence", features = ["test-suppo
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-raft = { path = "../medulla-raft", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
@@ -133,5 +136,6 @@ medulla-server-mutation = { path = "../medulla-server-mutation", features = ["te
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-server = { path = "../medulla-server", features = ["cost-opt", "cypher", "cypher-plan", "epistemic", "epistemic-causal", "epistemic-tms", "evidence-graph", "federation", "federation-sql", "full", "geo", "geosparql", "graphql", "json-ld", "knowledge-batch", "matview", "metrics", "nl-query", "numeric", "owl", "owl-dl", "owl-plan", "promql", "query", "rdf", "rdf-xml", "redb", "result-cache", "security", "server", "sparql", "sparql-hash", "sparql-star", "sqlite-file", "stream", "tensor", "test-support", "text", "traces", "tsdb", "wasm-udf"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 tempfile = "3"

@@ -1,5 +1,5 @@
-//! medulla-persistence: durable persistence backends. Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 3 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: service.
+//! medulla-persistence: durable persistence backends.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -73,18 +73,6 @@ pub mod node_info_store;
 // MEDULLA-FEDERATED-QUERY-R081.101.1: the derived retrieval document-state owner file.
 #[cfg(feature = "redb")]
 pub mod import_marker;
-
-#[cfg(feature = "redb")]
-pub mod doc_state_store;
-// MEDULLA-DURABLE-KERNEL-R076.2: the durable scheduler policy owner file.
-#[cfg(feature = "redb")]
-pub mod scheduler_config_store;
-// MEDULLA-OBSERVE-R008.2: the durable startup reports of the last boots, one owner file.
-#[cfg(feature = "redb")]
-pub mod observe_startup_store;
-// MEDULLA-MEDIA-VOCAB-R001.102.2: the durable graph-sourced semantic binding registry owner file.
-#[cfg(feature = "redb")]
-pub mod graph_source_binding_store;
 
 /// Test-support: a durable redb backend behind the full cold-offload server-state stack.
 /// The backend construction stayed with `RedbBackend` when the object-store partition

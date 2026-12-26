@@ -11,48 +11,48 @@
 
 ## Grounding
 
-- `CreateBranch` serves in `crates/medulla-handler-graph/src/graph_ops/branch.rs:126` (`handle_create_branch`); the router arm is `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:104` (MEDULLA-BRANCH-MERGE-R001).
+- `CreateBranch` serves in `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs:126` (`handle_create_branch`); the router arm is `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:104` (MEDULLA-BRANCH-MERGE-R001).
 - The name rule is `validate_branch_name` at `crates/medulla-mutation-types/src/branch.rs:65` (MEDULLA-BRANCH-MERGE-R002.1).
-- `resolve_target` at `crates/medulla-handler-graph/src/graph_ops/branch.rs:397` checks the tenant, then the registry row (MEDULLA-BRANCH-MERGE-R002).
+- `resolve_target` at `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs:397` checks the tenant, then the registry row (MEDULLA-BRANCH-MERGE-R002).
 - `BranchWrite` serves in `crates/medulla-server-router-arms/src/dispatch/router/branch_write.rs:92` (MEDULLA-BRANCH-MERGE-R002).
-- The branch idempotency key is `branch_batch_id` at `crates/medulla-server-api/src/batch_compile/digest.rs:86` (MEDULLA-DURABLE-KERNEL-R019).
+- The branch idempotency key is `branch_batch_id` at `crates/medulla-server-batch-compile/src/batch_compile/digest.rs:86` (MEDULLA-DURABLE-KERNEL-R019).
 - `merge_base` and `classify` live at `crates/medulla-mutation-types/src/branch.rs:419` and `crates/medulla-mutation-types/src/branch.rs:466` (MEDULLA-BRANCH-MERGE-R003).
-- `classify_merge` at `crates/medulla-handler-graph/src/graph_ops/branch.rs:227` refuses `BRANCH_NO_COMMON_ANCESTOR` and `MERGE_TARGET_STALE`.
-- `plan_branch_merge` at `crates/medulla-handler-graph/src/graph_ops/branch.rs:292` routes a `main` target to `plan_trunk_merge`.
-- `merge_entities` at `crates/medulla-handler-graph/src/graph_ops/branch/merge.rs:159` returns the `MergePlan` (MEDULLA-BRANCH-MERGE-R004).
-- `candidate_from` and `merge_conflicts` live at `crates/medulla-handler-graph/src/graph_ops/branch/conflict.rs:84` and `crates/medulla-handler-graph/src/graph_ops/branch/conflict.rs:210` (MEDULLA-BRANCH-MERGE-R005).
+- `classify_merge` at `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs:227` refuses `BRANCH_NO_COMMON_ANCESTOR` and `MERGE_TARGET_STALE`.
+- `plan_branch_merge` at `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs:292` routes a `main` target to `plan_trunk_merge`.
+- `merge_entities` at `crates/medulla-handler-graph-branch/src/graph_ops/branch/merge.rs:159` returns the `MergePlan` (MEDULLA-BRANCH-MERGE-R004).
+- `candidate_from` and `merge_conflicts` live at `crates/medulla-handler-graph-branch/src/graph_ops/branch/conflict.rs:84` and `crates/medulla-handler-graph-branch/src/graph_ops/branch/conflict.rs:210` (MEDULLA-BRANCH-MERGE-R005).
 - The conflict seam is `crates/medulla-server-api/src/api/conflict_decider.rs:63`; `CONFLICT_DECIDER_MISSING` is at `crates/medulla-server-api/src/api/conflict_decider.rs:22` (MEDULLA-DECISION-ENGINE-R828).
 - The schema pin is `conflict_schema_pin` at `crates/medulla-handler-decide/src/decide/stat_decide.rs:156`; it refuses `CONFLICT_SCHEMA_MISSING` today.
-- `handle_branch_read_at` and `handle_branch_diff` live at `crates/medulla-handler-graph/src/graph_ops/branch/time_travel.rs:748` and `crates/medulla-handler-graph/src/graph_ops/branch/time_travel.rs:777` (MEDULLA-BRANCH-MERGE-R006).
+- `handle_branch_read_at` and `handle_branch_diff` live at `crates/medulla-handler-graph-branch/src/graph_ops/branch/time_travel.rs:748` and `crates/medulla-handler-graph-branch/src/graph_ops/branch/time_travel.rs:777` (MEDULLA-BRANCH-MERGE-R006).
 - Knob `branch.diff_page_size` is declared at `crates/medulla-server-request-context/src/knob_config.rs` with default 1000 and bounds 1 to 10000. (row MEDULLA-BRANCH-MERGE-R001)
-- `publish_merge` at `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:496` plans and writes nothing (MEDULLA-BRANCH-MERGE-R007).
-- `MergeApplyPlan::commit` at `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:354` checks the head, applies the batch, then the registry step.
-- `plan_trunk_merge` at `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:780` plans a `main` merge with no registry step.
+- `publish_merge` at `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:496` plans and writes nothing (MEDULLA-BRANCH-MERGE-R007).
+- `MergeApplyPlan::commit` at `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:354` checks the head, applies the batch, then the registry step.
+- `plan_trunk_merge` at `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:780` plans a `main` merge with no registry step.
 - The merge router arm is `crates/medulla-server-router-arms/src/dispatch/router/branch_merge.rs:27`.
 - The registry transaction is `BranchRegistry::publish_merge` at `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs` (MEDULLA-DURABLE-KERNEL-R009).
 - The branch codes are registered at `crates/medulla-method-contract/src/contract/server_error_code.rs` through `crates/medulla-method-contract/src/contract/server_error_code.rs`. (row MEDULLA-BRANCH-MERGE-R001)
 - `merge_lines` lives at `crates/medulla-compute-assemble/src/line_merge.rs:111`; its test is at `crates/medulla-compute-assemble/src/line_merge.rs:203` (MEDULLA-BRANCH-MERGE-R008).
-- The landing check is `check` at `crates/medulla-handler-graph/src/graph_ops/branch/landing_policy.rs:61` (MEDULLA-BRANCH-MERGE-R009, MEDULLA-SCM-R008).
-- `merge_file` lives at `crates/medulla-handler-graph/src/graph_ops/branch/line_merge.rs:21` (MEDULLA-BRANCH-MERGE-R010, MEDULLA-SCM-R003).
+- The landing check is `check` at `crates/medulla-handler-graph-branch/src/graph_ops/branch/landing_policy.rs:61` (MEDULLA-BRANCH-MERGE-R009, MEDULLA-SCM-R008).
+- `merge_file` lives at `crates/medulla-handler-graph-branch/src/graph_ops/branch/line_merge.rs:21` (MEDULLA-BRANCH-MERGE-R010, MEDULLA-SCM-R003).
 - The arbora seam consumes the served methods (ARBORA-OPS-R006, `contracts/arbora-branch-operations.md:3`).
 - Upstream rows: MEDULLA-DURABLE-KERNEL-R003, MEDULLA-DURABLE-KERNEL-R023, MEDULLA-DURABLE-KERNEL-R029, MEDULLA-DECISION-ENGINE-R102.1, MEDULLA-SCM-R001, MEDULLA-SCM-R002, MEDULLA-REPO-INGEST-R009.1.
 <!-- frag:MEDULLA-BRANCH-MERGE-R011.1 -->
-- Merge code: `crates/medulla-handler-graph/src/graph_ops/branch/merge.rs` (`merge_entities`, MEDULLA-BRANCH-MERGE-R004); branch types: `crates/medulla-mutation-types/src/branch.rs`.
+- Merge code: `crates/medulla-handler-graph-branch/src/graph_ops/branch/merge.rs` (`merge_entities`, MEDULLA-BRANCH-MERGE-R004); branch types: `crates/medulla-mutation-types/src/branch.rs`.
 - Dependencies: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.2. Related: MEDULLA-FORMAL-VERIFICATION-R001.12 consumes this theorem.
 <!-- /frag:MEDULLA-BRANCH-MERGE-R011.1 -->
 <!-- frag:MEDULLA-BRANCH-MERGE-R011.2 -->
-- Conflict relation: entity identity and three-way rule of MEDULLA-BRANCH-MERGE-R004 in `crates/medulla-handler-graph/src/graph_ops/branch/merge.rs`.
+- Conflict relation: entity identity and three-way rule of MEDULLA-BRANCH-MERGE-R004 in `crates/medulla-handler-graph-branch/src/graph_ops/branch/merge.rs`.
 - Dependencies: MEDULLA-FORMAL-VERIFICATION-R001.1, MEDULLA-FORMAL-VERIFICATION-R001.2.
 <!-- /frag:MEDULLA-BRANCH-MERGE-R011.2 -->
 
 ## Assumptions
 
-- A-1: A branch copies no graph data at creation. Status: resolved-by-fact `crates/medulla-handler-graph/src/graph_ops/branch.rs:126`. Decision: `handle_create_branch` writes one registry row only.
-- A-2: A merge into `main` never checks whether `main` moved. Status: resolved-by-fact `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:780`. Decision: the trunk plan has no registry step, so `commit` skips the head check.
-- A-3: The merge publication writes the graph batch first and the registry transaction second. Status: resolved-by-fact `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:354`. Decision: a rerun under the replay key finishes the head move.
+- A-1: A branch copies no graph data at creation. Status: resolved-by-fact `crates/medulla-handler-graph-branch/src/graph_ops/branch.rs:126`. Decision: `handle_create_branch` writes one registry row only.
+- A-2: A merge into `main` never checks whether `main` moved. Status: resolved-by-fact `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:780`. Decision: the trunk plan has no registry step, so `commit` skips the head check.
+- A-3: The merge publication writes the graph batch first and the registry transaction second. Status: resolved-by-fact `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:354`. Decision: a rerun under the replay key finishes the head move.
 - A-4: The unreplayable payload refusal uses one registered code. Status: decided D-1. Decision: the code is `BRANCH_PAYLOAD_UNREPLAYABLE`.
 - A-5: The diff page bound is a served knob. Status: resolved-by-fact `crates/medulla-server-request-context/src/knob_config.rs:380`. Decision: `branch.diff_page_size` defaults to 1000.
-- A-6: The conflict outcome codes are open-conflict codes, not merge refusals. Status: resolved-by-fact `crates/medulla-handler-graph/src/graph_ops/branch/conflict.rs:210`. Decision: only a seam failure refuses the merge.
+- A-6: The conflict outcome codes are open-conflict codes, not merge refusals. Status: resolved-by-fact `crates/medulla-handler-graph-branch/src/graph_ops/branch/conflict.rs:210`. Decision: only a seam failure refuses the merge.
 
 ## Gap sweep
 
@@ -73,7 +73,7 @@
 - constitution: C-3 and C-7 below.
 - ecosystem-boundaries: C-3 below; the medulla row also asks for latency and memory budgets. Branch storage and decisions stay in medulla, as the table requires.
 - C-1: MEDULLA-BRANCH-MERGE-R007 names `MERGE_PAYLOAD_UNREPLAYABLE`, but the code registers `BRANCH_PAYLOAD_UNREPLAYABLE` (`crates/medulla-method-contract/src/contract/server_error_code.rs`). Resolution: decided D-1; the R007 row and T008c now name the registered code.
-- C-2: The R007 test text said a moved `main` refuses `MERGE_TARGET_STALE`. The row body and `plan_trunk_merge` say a `main` merge never refuses for that. Resolution: resolved `crates/medulla-handler-graph/src/graph_ops/branch/publish.rs:780`; `test-spec.md` now follows the row body.
+- C-2: The R007 test text said a moved `main` refuses `MERGE_TARGET_STALE`. The row body and `plan_trunk_merge` say a `main` merge never refuses for that. Resolution: resolved `crates/medulla-handler-graph-branch/src/graph_ops/branch/publish.rs:780`; `test-spec.md` now follows the row body.
 - C-3: No row states a latency budget, a memory budget or a benchmark. `plan.md:35` marks R-III as pass. Resolution: decided D-2.
 - C-4: Rows R002 and R007 cite router files under `crates/medulla-server-router`. The files live in `crates/medulla-server-router-arms`. Resolution: resolved `crates/medulla-server-router-arms/src/dispatch/router/branch_merge.rs:27`; both rows and `test-spec.md` now name the arms path.
 - C-5: R008 binds `crates/medulla-compute/tests/line_merge.rs`, but the test lives in the assemble crate. Resolution: resolved `crates/medulla-compute-assemble/src/line_merge.rs:203`; `test-spec.md` now names it.

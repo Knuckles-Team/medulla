@@ -340,8 +340,10 @@ async fn capacity_commit_response(
         Ok(receipt) => {
             // The caller holds the graph lane: publish at the version the commit made
             // authoritative (a refused or replayed lease leaves it where it was).
-            medulla_server_api::batch_compile::publish_committed_version(backend, fname, core)
-                .await;
+            medulla_server_batch_compile::batch_compile::compile::publish_committed_version(
+                backend, fname, core,
+            )
+            .await;
             Response::ok(req_id, declared(&receipt))
         }
         Err(error) => Response::err(req_id, format!("native capacity commit failed: {error}")),
@@ -368,7 +370,7 @@ pub async fn dispatch_op_workitem_claim_capability(
         // verified principal and session envelope.
         return Response::err(
             req_id,
-            medulla_work_store::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
+            medulla_work_item_records::redb_store::work_item_capability::AUTHORITY_UNAVAILABLE,
         );
     }
     #[cfg(feature = "raft")]
@@ -408,7 +410,7 @@ pub async fn dispatch_op_workitem_claim_capability(
             );
         };
         let authority =
-            medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority {
+            medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority {
                 tenant: verified_context.tenant().to_string(),
                 audience: verified_context.claims().audience.clone(),
                 principal: verified_context.principal_persistence_id(),
@@ -486,7 +488,7 @@ pub async fn dispatch_op_workitem_claim_capability(
 /// graph and placement context the WorkItem lifecycle handler receives.
 fn require_enrichment_budget_service_scope(
     has_budget_debit: bool,
-    verified_context: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified_context: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
 ) -> Result<(), &'static str> {
     if has_budget_debit && !verified_context.allows_action("repository:enrichment:submit") {
         return Err("ACCESS_DENIED: repository enrichment budget admission requires service scope");
@@ -495,10 +497,10 @@ fn require_enrichment_budget_service_scope(
 }
 
 pub async fn dispatch_op_workitem_submission_or_resources(
-    ctx: medulla_handler_jobs::work_item::HandleContext<'_>,
+    ctx: medulla_handler_work_items::work_item::HandleContext<'_>,
     method: Method,
 ) -> Response {
-    let medulla_handler_jobs::work_item::HandleContext {
+    let medulla_handler_work_items::work_item::HandleContext {
         req_id,
         graph_name,
         caller,
@@ -574,7 +576,7 @@ mod enrichment_budget_scope_tests {
     #[test]
     fn ordinary_work_submitter_cannot_debit_repository_enrichment_budget() {
         let ordinary =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "worker",
                 "tenant",
                 &["work:submit"],
@@ -584,7 +586,7 @@ mod enrichment_budget_scope_tests {
             .unwrap_err()
             .starts_with("ACCESS_DENIED:"));
         let service =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "enrichment-service",
                 "tenant",
                 &["work:submit", "repository:enrichment:submit"],

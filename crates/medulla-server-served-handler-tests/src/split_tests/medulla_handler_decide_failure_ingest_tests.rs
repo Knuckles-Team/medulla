@@ -2,17 +2,13 @@
 //! patterns and a recurring pattern files exactly one gap node
 //! (MEDULLA-DECISION-ENGINE-R701.3).
 
+use medulla_decision_memory_types::failure_patterns::{FailureIngestResult, FailureOp, Signature};
 use medulla_handler_decide::decide::stat_test_support::{decode, Harness, TENANT};
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
-use {
-    medulla_decision_statistical_types::failure_patterns::FailureIngestResult,
-    medulla_decision_statistical_types::failure_patterns::FailureOp,
-    medulla_decision_statistical_types::failure_patterns::Signature,
-};
 
 const GRAPH: &str = "__commons__";
 

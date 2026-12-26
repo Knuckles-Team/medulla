@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! medulla-server-request-context-tests: the white-box tests of
 //! medulla-server-request-context — the row rules of a writer, the stamps of a write, the
 //! terminal outcome of a batch and the knobs.

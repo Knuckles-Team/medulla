@@ -6,7 +6,7 @@
 //! tenant never sees another tenant's skills.
 
 use super::*;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::decision::skill_evolution::RolloutSet,
     medulla_decision_policy_types::decision::skill_evolution::PARAM_CANDIDATE_TRACES,

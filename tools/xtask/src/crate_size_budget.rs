@@ -4,11 +4,11 @@
 //! The check counts the physical lines (`wc -l` semantics) of every `.rs` file under each
 //! workspace member's `src/` and fails listing every member above the budget, with its count
 //! and its largest module. Tests under `tests/`, `benches/` and `examples/` are not counted,
-//! and `vendor/` is not a member. There is no allow-list, no baseline and no override.
+//! and `vendor/` is not a member. A crate without an item is refused too: a crate is created with
+//! its first code. There is no allow-list, no baseline and no override.
 
-use serde_json::Value;
+use crate::workspace_members;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use walkdir::WalkDir;
 
 pub const NAME: &str = "crate-size-budget";
@@ -55,32 +55,47 @@ pub fn over_budget(counts: &[Count]) -> Vec<&Count> {
 }
 
 fn members(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    let out = Command::new("cargo")
-        .args(["metadata", "--no-deps", "--locked", "--format-version", "1"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| format!("CANNOT RUN: cargo metadata: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "CANNOT RUN: cargo metadata failed:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
+    let members = workspace_members::read(root)?.into_iter();
+    Ok(members.map(|m| (m.name, m.dir.join("src"))).collect())
+}
+
+/// The package `.config/hakari.toml` generates, which holds dependencies and no code.
+fn generated_package(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join(".config/hakari.toml")).ok()?;
+    let config: toml_edit::DocumentMut = text.parse().ok()?;
+    Some(config.get("hakari-package")?.as_str()?.to_owned())
+}
+
+/// Whether some source file of the crate holds an item; a file that does not parse counts as code.
+fn holds_code(src: &Path) -> bool {
+    // A crate of integration tests has them beside its `src`.
+    let dirs = [src.to_path_buf(), src.with_file_name("tests")];
+    dirs.iter()
+        .flat_map(|dir| WalkDir::new(dir).sort_by_file_name())
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "rs"))
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .any(|text| syn::parse_file(&text).map_or(true, |file| !file.items.is_empty()))
+}
+
+/// The members that hold attributes and comments only (MEDULLA-CONTRACT-R085.6).
+fn check_empty(members: &[(String, PathBuf)], generated: Option<&str>) -> Result<(), String> {
+    let mut empty = Vec::new();
+    for (name, src) in members {
+        if !src.is_dir() {
+            return Err(format!("CANNOT RUN: {name} has no source directory"));
+        }
+        if generated != Some(name) && !holds_code(src) {
+            empty.push(format!(
+                "  CRATE_EMPTY: {name}: a crate is created with its first code; delete it"
+            ));
+        }
     }
-    let meta: Value = serde_json::from_slice(&out.stdout)
-        .map_err(|e| format!("CANNOT RUN: cargo metadata output: {e}"))?;
-    let packages = meta["packages"]
-        .as_array()
-        .ok_or("CANNOT RUN: cargo metadata has no packages")?;
-    let mut found: Vec<(String, PathBuf)> = packages
-        .iter()
-        .filter_map(|p| {
-            let name = p["name"].as_str()?.to_owned();
-            let manifest = PathBuf::from(p["manifest_path"].as_str()?);
-            Some((name, manifest.parent()?.join("src")))
-        })
-        .collect();
-    found.sort();
-    Ok(found)
+    if empty.is_empty() {
+        Ok(())
+    } else {
+        Err(empty.join("\n"))
+    }
 }
 
 /// Checks the given `(crate name, src dir)` members against the budget.
@@ -121,6 +136,7 @@ fn check(members: &[(String, PathBuf)]) -> Result<usize, String> {
 pub fn run(root: &Path, _args: &[String]) -> Result<(), String> {
     let members = members(root)?;
     let checked = check(&members)?;
+    check_empty(&members, generated_package(root).as_deref())?;
     println!("crate-size-budget: PASS: {checked} crate(s) hold at most {BUDGET_LINES} lines");
     Ok(())
 }
@@ -190,6 +206,38 @@ mod tests {
         let (total, largest, n) = count_lines(&tree.path().join("c/src"));
         assert_eq!((total, n), (8, 5));
         assert!(largest.ends_with("deep.rs"), "{largest}");
+    }
+
+    // spec: MEDULLA-CONTRACT-R085.6
+    #[test]
+    fn a_crate_with_no_item_fails_with_crate_empty() {
+        let tree = Tree::new(&[
+            ("empty/src/lib.rs", "//! doc\n#![forbid(unsafe_code)]\n"),
+            ("real/src/lib.rs", "pub fn x() {}\n"),
+            ("split/src/lib.rs", "//! doc\n"),
+            ("split/src/other.rs", "const X: u8 = 1;\n"),
+            ("proof/src/lib.rs", "//! doc\n"),
+            ("proof/tests/one.rs", "fn x() {}\n"),
+            ("hack/src/lib.rs", ""),
+            (".config/hakari.toml", "hakari-package = \"hack\"\n"),
+        ]);
+        let of = |name: &str| (name.to_owned(), tree.path().join(name).join("src"));
+        let generated = generated_package(tree.path());
+        let all = ["empty", "real", "split", "proof", "hack"].map(of);
+        let err = check_empty(&all, generated.as_deref()).unwrap_err();
+        assert!(err.contains("CRATE_EMPTY: empty:"), "{err}");
+        assert_eq!(err.lines().count(), 1, "{err}");
+        assert_eq!(check_empty(&all[1..], generated.as_deref()), Ok(()));
+        let gone = check_empty(&[of("gone")], None).unwrap_err();
+        assert!(gone.starts_with("CANNOT RUN"), "{gone}");
+    }
+
+    // spec: MEDULLA-CONTRACT-R085.6
+    #[test]
+    fn the_repository_has_no_empty_crate() {
+        let root = crate::workspace_root();
+        let members = members(&root).expect("the workspace lists its members");
+        check_empty(&members, generated_package(&root).as_deref()).expect("every crate holds code");
     }
 
     #[test]

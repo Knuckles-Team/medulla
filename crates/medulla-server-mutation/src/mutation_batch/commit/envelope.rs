@@ -437,8 +437,9 @@ mod tests {
     use medulla_protocol_contracts::change_envelope::{
         ContentVersion, ContentVersionPosition, PrivacyAttestation,
     };
-    use medulla_protocol_types::change_envelope::{MaterialClass, CHANGE_ENVELOPE_VERSION};
-    use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
+    use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
+    use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
+    use medulla_server_batch_compile::batch_compile::compile::{compile_methods, CompileBatch};
 
     fn row(value: serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&value).unwrap()

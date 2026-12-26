@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-ingest-documents: the moved partition of `medulla-handler-ingest`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

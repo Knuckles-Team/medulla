@@ -257,7 +257,7 @@ mod tests {
     };
     use super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_table_catalog::ann_plan::AnnIndexPlan;
     use medulla_table_catalog::ann_plan::AnnMethod;
     use medulla_table_catalog::ann_plan::VectorMetric;

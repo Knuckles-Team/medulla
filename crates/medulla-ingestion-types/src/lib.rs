@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-ingestion-types — the ingestion slice of the contract layer
 //! (MEDULLA-SDLC-R021.6): parse and index results, ingest rules and records,
 //! knowledge atoms and streams, and source governance. It depends on

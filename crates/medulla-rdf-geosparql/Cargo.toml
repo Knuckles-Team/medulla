@@ -8,8 +8,7 @@ name = "medulla-rdf-geosparql"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: GeoSPARQL geof: spatial functions and the per-graph spatial index, split from medulla-rdf"
+description = "GeoSPARQL geof: spatial functions and the per-graph spatial index"
 license = "MIT"
 publish = false
 

@@ -274,7 +274,7 @@ fn writes_a_document_row(core: &GraphCore, operation: &Method) -> bool {
     };
     #[cfg(feature = "security")]
     {
-        let owner = |row: &[u8]| medulla_graph_core::rls::row_visibility(row).owner;
+        let owner = |row: &[u8]| medulla_graph_row_rules::rls::row_visibility(row).owner;
         match core.get_node_properties_checked(node_id) {
             Ok(None) => true,
             Ok(Some(stored)) => {
@@ -306,8 +306,10 @@ fn clears_the_graph(method: &Method) -> bool {
     match method {
         Method::DropNamedGraph => true,
         #[cfg(feature = "rdf")]
-        Method::ApplyMutation { query, .. } => medulla_rdf::update::parse_update(query)
-            .is_ok_and(|update| medulla_rdf::update::clears_graph(&update, None)),
+        Method::ApplyMutation { query, .. } => {
+            medulla_rdf_update::update::parse::parse_update(query)
+                .is_ok_and(|update| medulla_rdf_update::update::parse::clears_graph(&update, None))
+        }
         _ => false,
     }
 }

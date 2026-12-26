@@ -2,8 +2,7 @@
 name = "medulla-exec-incremental"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Physical plan execution — incremental lower layer: rowsets, budgets, policy masks, learned costs, DAG, incremental views and the shared exec core"
+description = "Physical plan execution — incremental lower layer: rowsets, budgets, policy masks, learned costs, DAG, incremental views and the shared exec core"
 license = "MIT"
 publish = false
 
@@ -42,6 +41,7 @@ medulla-result-types = { path = "../medulla-result-types", features = ["query"] 
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }

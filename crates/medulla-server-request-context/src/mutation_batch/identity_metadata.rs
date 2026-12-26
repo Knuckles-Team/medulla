@@ -343,7 +343,7 @@ fn resolves(principal_id: &str, caller: &MetadataCaller<'_>) -> bool {
         .is_some_and(|principal| is_writer(principal_id, principal));
     #[cfg(feature = "security")]
     {
-        writer || crate::identity_view::any_manages(principal_id)
+        writer || medulla_server_request_identity::identity_view::any_manages(principal_id)
     }
     #[cfg(not(feature = "security"))]
     {

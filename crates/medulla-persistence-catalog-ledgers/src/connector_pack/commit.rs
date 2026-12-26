@@ -26,6 +26,10 @@ use redb::ReadableTable;
 use super::{ConnectorPackHeadRow, ConnectorPackMemberRow, ConnectorPackReleaseRow};
 use crate::connector_pack::undecodable::ConnectorPackUndecodableExt;
 use medulla_agent_types::agent_component::MAX_EVENT_REVISIONS;
+use medulla_connector_pack_records::connector_pack_rows::HoldEnd;
+use medulla_connector_pack_records::connector_pack_rows::{
+    apply_holders, ConnectorPackHolderCommit,
+};
 use medulla_persistence_records::agent_component::component_tables;
 use medulla_persistence_records::agent_component::events::revision_pages;
 use medulla_persistence_records::agent_component::ComponentLayer;
@@ -37,8 +41,6 @@ use medulla_persistence_records::agent_template::{template_tables, TemplateLayer
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
 };
-use medulla_persistence_records::connector_pack_rows::HoldEnd;
-use medulla_persistence_records::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
 /// One component revision an import commits.
 pub struct ConnectorPackComponentCommit {
@@ -656,7 +658,7 @@ fn compare_head(
         // An undecodable head is replaced by this import (R041.2), so it
         // compares as absent.
         .and_then(|value| {
-            medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(
+            medulla_connector_pack_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(
                 value.value(),
             )
             .ok()
@@ -674,10 +676,10 @@ fn compare_head(
 #[cfg(test)]
 mod tests {
     use super::matching_body_holders;
-    use medulla_method_contract::contract::Digest256;
-    use medulla_persistence_records::connector_pack_rows::{
+    use medulla_connector_pack_records::connector_pack_rows::{
         ConnectorPackBodyHolderRow, ConnectorPackHolderCommit,
     };
+    use medulla_method_contract::contract::Digest256;
 
     // spec: MEDULLA-TYPED-PACKS-R023.2
     #[test]

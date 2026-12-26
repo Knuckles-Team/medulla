@@ -11,7 +11,7 @@ use medulla_catalog_types::{
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_blob::blob::BlobStateExt;
 
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, head_of, import_uploaded, imported, ok, Content, Served, ADMIN, TENANT,
 };
 

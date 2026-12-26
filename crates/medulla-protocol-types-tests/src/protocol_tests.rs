@@ -1,4 +1,5 @@
 use medulla_protocol_types::protocol::*;
+use medulla_protocol_value_rules::protocol::support_00::ForecastAlgorithm;
 // MEDULLA-CONTRACT-R076.3 row 8: the support types moved to
 // medulla-protocol-contracts; the registry tests reach them
 // through the dependency edge.

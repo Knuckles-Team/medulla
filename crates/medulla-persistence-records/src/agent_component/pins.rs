@@ -10,10 +10,12 @@ use medulla_agent_types::agent_template::TemplateModelPin;
 use super::super::agent_library::AgentLibraryStore;
 use super::super::agent_pin_resolution::{HeadTable, RevisionTable};
 use super::super::agent_revision::decode_revision;
-use super::super::connector_pack_rows::visibility::{PackVisibility, PACK_REVISION_NOT_VISIBLE};
 use super::{
     AgentLibraryLifecycle, ComponentLayer, MAX_AGENT_COMPONENT_REVISIONS,
     MAX_COMPONENT_PIN_RESOLUTION_ROWS, MAX_RESOLVED_COMPONENT_PINS,
+};
+use medulla_connector_pack_records::connector_pack_rows::visibility::{
+    PackVisibility, PACK_REVISION_NOT_VISIBLE,
 };
 
 /// The connector-pack heads, read to gate new pins on pack visibility.
@@ -24,7 +26,7 @@ type PackHeadTable<'a> =
 /// head was at. A revision never changes, so the write resolves again only what has another head
 /// by then, and does not read thousands of revisions while every other writer waits.
 #[derive(Default)]
-pub(crate) struct SeenPins(BTreeMap<String, u64>);
+pub struct SeenPins(BTreeMap<String, u64>);
 
 impl SeenPins {
     /// Resolve `pins` as the store stands now. A pin that does not resolve is left out: the write
@@ -415,6 +417,7 @@ fn validate_component_pin(
 mod tests {
     use super::*;
     use crate::agent_fixtures::open_agent_store;
+    use medulla_connector_pack_records::connector_pack_rows::visibility::PACK_REVISION_NOT_VISIBLE;
 
     /// A look that is over its bound says so, and the write does not start it again.
     // spec: MEDULLA-TYPED-PACKS-R106.14

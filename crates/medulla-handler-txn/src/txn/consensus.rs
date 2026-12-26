@@ -418,7 +418,7 @@ pub(super) fn consensus_participant_child_id(
     participant_id: u64,
     graph_name: &str,
 ) -> String {
-    medulla_server_api::batch_compile::opaque_coordinator_key(
+    medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "consensus-transaction-child",
         graph_name,
         &format!("{coordinator_id}:{participant_id}"),
@@ -434,7 +434,11 @@ pub(super) fn consensus_participant_receipt_id(
 ) -> String {
     let child = consensus_participant_child_id(coordinator_id, participant_id, graph_name);
     if txn.graph == graph_name && txn.is_cross_modal() {
-        medulla_server_api::batch_compile::opaque_coordinator_key("crossmodal", graph_name, &child)
+        medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+            "crossmodal",
+            graph_name,
+            &child,
+        )
     } else {
         child
     }
@@ -459,7 +463,7 @@ pub async fn apply_consensus_participant_prepare(
     applying_group: medulla_direct_state::direct_state::GroupId,
     applying_epoch: u64,
     applying_fence: Option<u64>,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -610,7 +614,7 @@ pub async fn apply_consensus_participant_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     applying_group: medulla_direct_state::direct_state::GroupId,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -618,8 +622,9 @@ pub async fn apply_consensus_participant_commit(
         participant_id,
         plan_bytes,
     } = participant;
-    let principal =
-        medulla_server_api::batch_compile::principal_fingerprint(&authority.principal_fingerprint)?;
+    let principal = medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+        &authority.principal_fingerprint,
+    )?;
     let fences = state.read().await.consensus_fences.clone();
     let (plan, txn) = decode_consensus_participant(plan_bytes, coordinator_id, participant_id)?;
     let backend = state
@@ -715,7 +720,7 @@ pub async fn apply_consensus_participant_commit(
 #[cfg(feature = "raft")]
 pub async fn apply_consensus_participant_abort(
     state: &Arc<RwLock<ServerState>>,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
     coordinator_id: &str,
     participant_id: u64,
 ) -> Result<bool, String> {
@@ -754,7 +759,7 @@ fn authorize_participant_abort(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     coordinator_id: &str,
     participant_id: u64,
-    authority: &medulla_server_request_context::RaftMutationContext,
+    authority: &medulla_server_request_identity::raft_authority::RaftMutationContext,
     plan: Option<&[u8]>,
 ) -> Result<(), String> {
     if let Some(plan_bytes) = plan {

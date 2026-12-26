@@ -13,12 +13,12 @@ use std::sync::Arc;
 use medulla_kernel::kernel::dispatch_support::EngineClock;
 use medulla_method_contract::contract::Digest256;
 use medulla_method_contract::contract::{EngineErrorCode, ServerErrorCode};
-use medulla_persistence::scheduler_config_store::shared_scheduler_config_store;
+use medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store;
 use medulla_protocol_contracts::result_contract::coordination as contract;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::clock::Clock;
 use medulla_work_types::worker_registry::{
     OwnedWorkerError, OwnedWorkerRegistry, WorkerRecord, WorkerRegistration, WorkerRegistryError,

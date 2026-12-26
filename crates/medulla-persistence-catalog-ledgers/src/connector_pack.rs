@@ -24,7 +24,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 /// `SourceIngest` all call this, never a graph route's opaque carrier
 /// `tenant_scope` digest (MEDULLA-TYPED-PACKS-R101.9).
 pub fn pack_tenant_key(
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
 ) -> &str {
     verified.tenant()
 }
@@ -55,7 +55,7 @@ pub use declaration::{
 };
 
 use crate::connector_pack::undecodable::ConnectorPackUndecodableExt;
-use medulla_persistence_records::connector_pack_rows::{
+use medulla_connector_pack_records::connector_pack_rows::{
     ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackHeadRow,
     ConnectorPackImporter, ConnectorPackMemberRow, ConnectorPackReleaseRow,
 };
@@ -268,7 +268,7 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
                 "ATTACH_PACK_HEAD_UNAVAILABLE: connector has no pack head".to_string()
             })?;
         let head: ConnectorPackHeadRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 head.value(),
                 "connector pack head",
             )?;
@@ -300,7 +300,7 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
                 break;
             }
             let member: ConnectorPackMemberRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
+                medulla_connector_pack_records::connector_pack_rows::decode_stored(
                     value.value(),
                     "connector pack member",
                 )?;
@@ -535,7 +535,7 @@ fn current_connector_declaration(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "UNKNOWN_MAPPING_REFERENCE: connector has no imported pack".to_string())?;
     let head: ConnectorPackHeadRow =
-        medulla_persistence_records::connector_pack_rows::decode_stored(
+        medulla_connector_pack_records::connector_pack_rows::decode_stored(
             head.value(),
             "connector pack head",
         )?;
@@ -550,7 +550,7 @@ fn current_connector_declaration(
             break;
         }
         let member: ConnectorPackMemberRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 value.value(),
                 "connector pack member",
             )?;

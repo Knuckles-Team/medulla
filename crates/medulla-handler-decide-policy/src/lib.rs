@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-decide-policy: the policy-activation / generation-cycle
 //! partition of `medulla-handler-decide-admission` moved out as a sibling crate (hard cutover,
 //! no re-exports).

@@ -3,8 +3,7 @@ name = "medulla-server-request-context"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-server-request-context: moved partition of medulla-server-api"
+description = "The context of one request: carrier, batch digest, read scope, rows it sees and knobs"
 license = "MIT"
 publish = false
 
@@ -13,13 +12,12 @@ name = "medulla_server_request_context"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-method-contract = { path = "../medulla-method-contract" }
 ahash = "0.8"
 async-trait = { version = "0.1" }
 dashmap = "6.2"
 hex = "0.4"
-hmac = "0.12"
-jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-observe = { path = "../medulla-observe" }
 medulla-alignment = { path = "../medulla-alignment", optional = true }
 medulla-capabilities = { path = "../medulla-capabilities" }
@@ -36,37 +34,32 @@ medulla-federation = { path = "../medulla-federation", optional = true }
 medulla-program = { path = "../medulla-program", optional = true }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-shacl = { path = "../medulla-shacl", optional = true }
-medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-store = { path = "../medulla-store" }
 medulla-stream = { path = "../medulla-stream", optional = true }
-medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-finance-types = { path = "../medulla-finance-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-viz-columnstore = { path = "../medulla-viz-columnstore", optional = true }
 medulla-viz-core = { path = "../medulla-viz-core", optional = true }
 medulla-wasm = { path = "../medulla-wasm", optional = true }
 parking_lot = "0.12"
 rand = "0.8"
-redb = { workspace = true, optional = true }
 rmp-serde = "1.3"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
-ureq = { version = "3.4.2", optional = true }
 uuid = { version = "1.28", features = ["v4"] }
-medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-store = { path = "../medulla-identity-store" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -77,6 +70,7 @@ medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
@@ -101,66 +95,66 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
-test-support = ["medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-federation?/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-store/test-support", "medulla-identity-types/test-support", "medulla-protocol-types/test-support", "medulla-direct-state/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-work-store/test-support", "medulla-exec/test-support"]
-request-policy-fixture = ["test-support"]
+test-support = ["medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-federation?/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-protocol-types/test-support", "medulla-direct-state/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-work-store/test-support", "medulla-exec/test-support", "medulla-server-request-identity/test-support"]
+request-policy-fixture = ["test-support", "medulla-server-request-identity/request-policy-fixture"]
 alignment = ["dep:medulla-modality", "dep:medulla-alignment", "blob"]
 amqp-wire = ["broker", "server"]
 ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb"]
 asr-whisper = ["medulla-capabilities/asr-native", "server"]
 ast = ["medulla-compute-assemble/ast", "medulla-store/ast"]
-blob = ["server", "redb", "medulla-protocol-types/blob", "medulla-types/blob"]
+blob = ["server", "redb", "medulla-protocol-types/blob", "medulla-types/blob", "medulla-server-request-identity/blob"]
 blob-s3 = ["blob"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-types/broker"]
 cdc-kafka = ["dep:medulla-stream", "medulla-stream/cdc-kafka", "streaming"]
 compute-dist = ["raft", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist"]
 cypher = ["medulla-cypher/cypher", "medulla-kernel/cypher"]
 decide = ["dep:medulla-numeric", "medulla-numeric/decision", "medulla-decision-stats/decision", "medulla-capabilities/decide", "jobs", "redb", "shacl", "medulla-compute-assemble/decide", "numeric", "owl", "owl-dl", "sparql"]
-epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "dep:medulla-modality", "dep:medulla-epistemic", "query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
+epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "dep:medulla-modality", "dep:medulla-epistemic", "query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-server-request-identity/epistemic"]
 epistemic-tms = ["dep:medulla-epistemic", "medulla-epistemic/epistemic-tms", "epistemic", "medulla-kernel/epistemic-tms"]
-federation = ["dep:medulla-plan", "dep:medulla-federation", "medulla-federation/federation", "medulla-plan/federation", "medulla-exec/federation", "query", "server", "medulla-graphql?/federation", "medulla-protocol-types/federation", "medulla-types/federation", "medulla-query-types/federation"]
-federation-search = ["dep:ureq", "server", "federation", "medulla-federation?/federation-search"]
+federation = ["dep:medulla-plan", "dep:medulla-federation", "medulla-federation/federation", "medulla-plan/federation", "medulla-exec/federation", "query", "server", "medulla-graphql?/federation", "medulla-protocol-types/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-server-request-identity/federation"]
+federation-search = ["server", "federation", "medulla-federation?/federation-search", "medulla-server-request-identity/federation-search"]
 federation-sql = ["dep:medulla-plan", "medulla-federation/federation-sql", "medulla-plan/federation-sql", "federation"]
 graphlearn = ["medulla-compute-assemble/graphlearn", "medulla-core/result-cache", "medulla-graph-algos/graphlearn", "medulla-kernel/graphlearn", "medulla-protocol-types/graphlearn", "medulla-result-types/graphlearn", "medulla-types/graphlearn", "medulla-query-types/graphlearn"]
 graphql = ["dep:medulla-graphql", "medulla-graphql/hardening", "server", "security", "medulla-kernel/graphql", "medulla-protocol-types/graphql", "medulla-types/graphql"]
-jobs = ["dep:medulla-jobs", "medulla-capabilities/jobs", "server", "mining", "epistemic", "medulla-agent-types/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs", "medulla-work-types/jobs"]
+jobs = ["medulla-capabilities/jobs", "server", "mining", "epistemic", "medulla-agent-types/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "medulla-server-request-identity/jobs"]
 knowledge-batch = ["dep:medulla-plan", "medulla-plan/knowledge-batch", "dep:medulla-modality", "medulla-capabilities/knowledge-batch", "query", "medulla-kernel/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-types/knowledge-batch"]
 kv = ["server", "redb", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-types/kv"]
-lake = ["dep:ureq", "server", "blob", "tsdb", "medulla-federation?/lake"]
+lake = ["server", "blob", "tsdb", "medulla-federation?/lake", "medulla-server-request-identity/lake"]
 matview = ["query", "result-cache", "streaming", "medulla-protocol-types/matview", "medulla-store/matview", "medulla-types/matview"]
-metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-store/metrics", "medulla-types/metrics"]
-mining = ["query", "tsdb", "medulla-compute-assemble/mining", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-types/mining", "medulla-query-types/mining"]
+metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-store/metrics", "medulla-types/metrics", "medulla-server-request-identity/metrics"]
+mining = ["query", "tsdb", "medulla-compute-assemble/mining", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-result-types/mining", "medulla-types/mining", "medulla-query-types/mining", "medulla-server-request-identity/mining"]
 ml-pipeline = ["mining", "graphlearn", "medulla-kernel/ml-pipeline", "medulla-protocol-types/ml-pipeline", "medulla-result-types/ml-pipeline", "medulla-types/ml-pipeline", "medulla-query-types/ml-pipeline"]
 modality-serving = ["dep:medulla-modality", "medulla-capabilities/modality-serving", "server", "redb", "security", "streaming", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-types/modality-serving"]
 mqtt-wire = ["broker", "server"]
 mssql-wire = ["query", "server"]
 nl-query = ["dep:medulla-plan", "medulla-plan/nl-query", "query", "server"]
-obs = ["dep:medulla-stream", "server", "tsdb", "text", "blob"]
-oidc = ["dep:ureq", "dep:jsonwebtoken", "medulla-federation?/oidc"]
-otel-export = ["dep:ureq", "obs", "metrics", "medulla-federation?/otel-export", "traces"]
+obs = ["dep:medulla-stream", "server", "tsdb", "text", "blob", "medulla-server-request-identity/obs"]
+oidc = ["medulla-federation?/oidc", "medulla-server-request-identity/oidc"]
+otel-export = ["obs", "metrics", "medulla-federation?/otel-export", "traces", "medulla-server-request-identity/otel-export"]
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-reasoner/owl", "sparql", "medulla-exec/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-types/owl", "medulla-query-types/owl"]
 program-optimization = ["dep:medulla-program", "jobs", "medulla-agent-types/program-optimization", "medulla-types/program-optimization", "medulla-work-types/program-optimization"]
 quantum-agent-api = ["medulla-capabilities/quantum", "server"]
-query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-decision-program-types/query", "medulla-decision-statistical-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query"]
-raft = ["server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-store/raft"]
+query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medulla-tables/sql", "medulla-table-store/sql", "medulla-cypher/sql", "dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-decision-program-types/query", "medulla-decision-statistical-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-request-identity/query"]
+raft = ["server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-store/raft", "medulla-server-request-identity/raft"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-rdf/sparql", "medulla-reasoner/rdf", "server", "medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-types/rdf"]
 rdf-xml = ["dep:medulla-rdf", "medulla-rdf/rdf-xml", "rdf"]
 reasoning = ["medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning", "medulla-reasoner-datalog/reasoning"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-store/redb"]
+redb = ["medulla-kernel/redb", "medulla-store/redb", "medulla-server-request-identity/redb"]
 redis-wire = ["kv", "server"]
 result-cache = ["medulla-cypher/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-query-cache/result-cache"]
-security = ["redb", "oidc", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security"]
-server = ["medulla-federation?/server", "medulla-kernel/server", "medulla-store/server"]
+security = ["redb", "oidc", "medulla-core/security", "medulla-graph-core/security", "medulla-graph-row-rules/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security", "medulla-server-request-identity/security"]
+server = ["medulla-federation?/server", "medulla-kernel/server", "medulla-store/server", "medulla-server-request-identity/server"]
 shacl = ["dep:medulla-shacl", "rdf", "medulla-kernel/shacl", "owl", "owl-dl", "sparql"]
 sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "rdf", "medulla-kernel/sparql", "medulla-protocol-types/sparql", "medulla-types/sparql"]
 sparql-http = ["sparql", "server", "shacl", "security", "owl", "owl-dl"]
-sparql-service = ["dep:ureq", "sparql-http", "federation", "medulla-federation?/sparql-service", "owl", "owl-dl"]
+sparql-service = ["sparql-http", "federation", "medulla-federation?/sparql-service", "owl", "owl-dl"]
 sparql-star = ["dep:medulla-rdf", "medulla-rdf/sparql-star", "medulla-reasoner/sparql-star", "sparql"]
 statechart = ["medulla-capabilities/statechart", "server", "medulla-protocol-types/statechart", "medulla-store/statechart", "medulla-work-types/statechart", "medulla-work-store/statechart"]
 stomp-wire = ["broker", "server"]
 stream = ["dep:medulla-stream", "medulla-stream/stream", "dep:medulla-plan", "medulla-plan/stream", "medulla-exec/stream", "query", "medulla-types/stream", "medulla-query-types/stream"]
 streaming = ["server", "medulla-protocol-types/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
-text = ["dep:medulla-plan", "medulla-plan/text", "medulla-exec/text", "query", "medulla-federation?/text", "medulla-types/text", "medulla-query-types/text"]
-tsdb = ["dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "medulla-exec/timeseries", "server", "redb", "medulla-store/tsdb"]
+text = ["dep:medulla-plan", "medulla-plan/text", "medulla-exec/text", "query", "medulla-federation?/text", "medulla-types/text", "medulla-query-types/text", "medulla-server-request-identity/text"]
+tsdb = ["dep:medulla-tsdb", "medulla-tsdb/redb-store", "dep:medulla-plan", "medulla-plan/timeseries", "medulla-exec/timeseries", "server", "redb", "medulla-store/tsdb", "medulla-server-request-identity/tsdb"]
 viz = ["dep:medulla-viz-core", "medulla-capabilities/viz", "medulla-protocol-types/viz", "medulla-query-types/viz", "medulla-viz-core?/viz"]
 viz-static-export = ["server", "viz-columnstore"]
 wasm-udf = ["dep:medulla-wasm", "medulla-wasm/wasm-udf", "dep:medulla-plan", "medulla-plan?/wasm-udf", "medulla-exec/wasm-udf", "server", "medulla-protocol-types/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
@@ -182,7 +176,7 @@ json-ld = ["dep:medulla-rdf", "medulla-rdf/json-ld", "rdf", "server"]
 geosparql = ["dep:medulla-rdf", "medulla-rdf/geosparql", "geo", "query", "rdf", "redb", "server", "sparql"]
 owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-reasoner/owl-dl", "owl", "rdf", "server", "sparql"]
 promql = ["dep:medulla-tsdb", "medulla-tsdb/promql", "medulla-store/promql", "blob", "obs", "query", "redb", "server", "text", "tsdb"]
-traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-store/traces", "blob", "obs", "query", "redb", "server", "text", "tsdb"]
+traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-store/traces", "blob", "obs", "query", "redb", "server", "text", "tsdb", "medulla-server-request-identity/traces"]
 viz-columnstore = ["dep:medulla-viz-columnstore", "viz"]
 
 [dev-dependencies]
@@ -193,12 +187,12 @@ medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
+medulla-attached-source-types = { path = "../medulla-attached-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
-medulla-identity-store = { path = "../medulla-identity-store", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-direct-state = { path = "../medulla-direct-state", features = ["test-support"] }

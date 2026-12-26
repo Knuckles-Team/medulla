@@ -1,0 +1,67 @@
+[package]
+name = "medulla-handler-work-items"
+version = "0.1.0"
+edition = "2021"
+description = "The methods of work items: submit, claim, lease, delegate, complete and read"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_handler_work_items"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
+medulla-capabilities = { path = "../medulla-capabilities" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-persistence = { path = "../medulla-persistence" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-raft = { path = "../medulla-raft" }
+medulla-raft-command = { path = "../medulla-raft-command" }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
+medulla-statechart = { path = "../medulla-statechart", optional = true }
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
+medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-server-ops = { path = "../medulla-server-ops" }
+medulla-server-mutation = { path = "../medulla-server-mutation" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
+medulla-server-cdc = { path = "../medulla-server-cdc", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-handler-jobs-workers = { path = "../medulla-handler-jobs-workers" }
+medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
+
+[dev-dependencies]
+medulla-server = { path = "../medulla-server", features = ["alignment", "ann-redb", "cost-opt", "cypher", "cypher-plan", "decide", "epistemic", "federation", "federation-sql", "full", "geo", "jobs", "knowledge-batch", "modality-serving", "nl-query", "numeric", "owl-plan", "query", "redb", "result-cache", "server", "statechart", "stream", "tensor", "test-support", "text", "tsdb", "viz", "wasm-udf"] }
+tempfile = "3"
+
+[features]
+default = []
+epistemic = ["medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-raft/epistemic", "medulla-raft-command/epistemic", "medulla-server-api/epistemic", "medulla-server-batch-compile/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "query", "redb"]
+federation = ["medulla-protocol-types/federation", "medulla-raft/federation", "medulla-raft-command/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "query", "redb", "server"]
+federation-sql = ["medulla-raft/federation-sql", "medulla-raft-command/federation-sql", "medulla-server-api/federation-sql", "medulla-server-ops/federation-sql", "federation", "query", "redb", "server", "medulla-handler-jobs-workers/federation-sql"]
+jobs = ["medulla-capabilities/jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-raft/jobs", "medulla-raft-command/jobs", "medulla-server-api/jobs", "medulla-server-batch-compile/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "medulla-work-types/program-optimization", "epistemic", "query", "redb", "server", "medulla-handler-jobs-workers/jobs"]
+query = ["redb", "medulla-decision-program-types/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-raft/query", "medulla-raft-command/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-batch-compile/query", "medulla-server-authentication/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-jobs-workers/query"]
+raft = ["redb", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-raft/raft", "medulla-raft-command/raft", "medulla-server-api/raft", "medulla-server-batch-compile/raft", "medulla-server-authentication/raft", "medulla-server-mutation/raft", "server", "medulla-handler-jobs-workers/raft", "medulla-server/raft"]
+redb = ["jobs", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-raft/redb", "medulla-raft-command/redb", "medulla-server-api/redb", "medulla-server-batch-compile/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-handler-jobs-workers/redb"]
+server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-raft-command/server", "medulla-server-api/server", "medulla-server-batch-compile/server"]
+statechart = ["dep:medulla-statechart", "medulla-capabilities/statechart", "medulla-persistence/statechart", "medulla-protocol-types/statechart", "medulla-raft/statechart", "medulla-raft-command/statechart", "medulla-server-api/statechart", "medulla-server-batch-compile/statechart", "medulla-server-mutation/statechart", "medulla-work-types/statechart", "server"]
+streaming = ["dep:medulla-server-cdc", "medulla-server-cdc/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]

@@ -3,9 +3,9 @@ name = "medulla-quantum-jobs"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Quantum-as-a-durable-job (lanes Q5/Q6, PROGRAM.md quantum-external-providers.md addendum): submits a QuantumProgram built from a candidate RowSet as an medulla-jobs AnalyticsJob (NOT a synchronous Op -- real QPU queues are minutes to hours), runs it against a registered medulla-quantum-sim/medulla-quantum-core backend through the SAME planner rules R0-R5, and bridges QuantumResult outcomes (expectations/distributions/bitstrings) into medulla-numeric arrays plus (id, score) RowSet rows. Reuses medulla-jobs' durable store/fenced-lease state machine as-is -- no parallel job abstraction."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_quantum_jobs"

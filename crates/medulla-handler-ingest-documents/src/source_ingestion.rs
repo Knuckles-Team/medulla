@@ -50,9 +50,9 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_handler_ingest_source::source_ingestion::{
@@ -180,7 +180,7 @@ pub struct PreparedSourceIngestion {
     pub drift: Vec<medulla_ingest_job_types::source_ingestion::StreamDrift>,
     /// The column values that entered the embedding set and the columns that
     /// did not (R079.4, R079.6); replayed from the committed receipt.
-    pub embedding_set: medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet,
+    pub embedding_set: medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet,
 }
 
 impl PreparedSourceIngestion {
@@ -188,7 +188,7 @@ impl PreparedSourceIngestion {
     /// (MEDULLA-DECISION-ENGINE-R079.6).
     pub fn embedding_set(
         &self,
-    ) -> &medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet {
+    ) -> &medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet {
         &self.embedding_set
     }
 }
@@ -738,7 +738,7 @@ pub fn permission_receipt_method(
 pub fn admitted_embedding_set(
     batch: &medulla_ingest_job_types::source_ingestion::SourceIngestionBatch,
     raw_admissions: &[RawAdmissionReceipt],
-) -> medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet {
+) -> medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet {
     let admitted: BTreeSet<(&str, &str)> = raw_admissions
         .iter()
         .map(|raw| (raw.stream.as_str(), raw.record_id.as_str()))
@@ -747,7 +747,7 @@ pub fn admitted_embedding_set(
         medulla_decision_policy_types::decision::ingestion_admission::AdmissionKnobs::from_policy(
             &medulla_decision_statistical_types::decision::policy::DecisionPolicy::engine_default(),
         );
-    medulla_handler_ingest_repository::ingestion_admission::build_embedding_set(
+    medulla_handler_ingest_intake::ingestion_admission::build_embedding_set(
         batch.records.iter().filter(|record| {
             admitted.contains(&(record.stream.as_str(), record.record_id.as_str()))
         }),
@@ -2137,9 +2137,7 @@ pub fn stage_source_toc(
     let payload = record.payload.value()?;
     let Some(text) = payload
         .as_object()
-        .and_then(|fields| {
-            fields.get(medulla_decision_statistical_types::source_toc::SOURCE_TEXT_FIELD)
-        })
+        .and_then(|fields| fields.get(medulla_decision_memory_types::source_toc::SOURCE_TEXT_FIELD))
         .and_then(|value| value.as_str())
     else {
         return Ok(Vec::new());
@@ -2260,7 +2258,7 @@ pub fn receipt_method(
     reconciliation: &ReconciliationPlan,
     admissions: &RawAdmissions<'_>,
     reports: ReceiptReports<'_>,
-    embedding_set: &medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet,
+    embedding_set: &medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet,
 ) -> Result<Method, String> {
     let ReceiptReports {
         governance,
@@ -2352,7 +2350,7 @@ pub fn compile_mutation(
         &mut methods,
     )?;
     leave_out_held_edges(ctx.core.as_ref(), &mut methods);
-    medulla_server_api::batch_compile::GraphWriteScope {
+    medulla_server_batch_compile::batch_compile::GraphWriteScope {
         request_id: ctx.request_id,
         graph_name: ctx.graph_name,
         tenant_scope: ctx.tenant_scope,
@@ -2480,7 +2478,8 @@ fn assemble_envelope(
             sanitizer_version: "source-ingestion-v1".into(),
             sanitized_payload_digest: batch_digest.to_hex(),
         },
-        material_class: medulla_protocol_types::change_envelope::MaterialClass::Attested,
+        material_class:
+            medulla_protocol_value_rules::change_envelope::material::MaterialClass::Attested,
         commit_seq: None,
         commit_descriptor_ref: None,
     };
@@ -2817,7 +2816,7 @@ impl PreparedSourceIngestion {
 /// projection, source marker or checkpoint moves. Source text is never stored.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn quarantine_prepared(
-    scope: medulla_server_api::batch_compile::GraphWriteScope<'_>,
+    scope: medulla_server_batch_compile::batch_compile::GraphWriteScope<'_>,
     inputs: QuarantineInputs<'_>,
 ) -> Result<PreparedSourceIngestion, String> {
     let QuarantineInputs {
@@ -3129,7 +3128,7 @@ pub fn prepared_replay(
         committed_graph_version,
         drift: Vec::new(),
         quarantine: None,
-        embedding_set: medulla_handler_ingest_repository::ingestion_admission::EmbeddingSet {
+        embedding_set: medulla_handler_ingest_intake::ingestion_admission::EmbeddingSet {
             entries: replay_optional_receipt_value(&receipt, "embedding_set")?,
             exclusions: replay_optional_receipt_value(&receipt, "column_exclusions")?,
         },
@@ -3485,7 +3484,7 @@ fn validate_strict_source_fields(
         row_version::ROW_VERSION_MEMBER,
         // The text of a text source is read by `stage_source_toc`
         // (MEDULLA-DECISION-ENGINE-R153.3), never by a field mapping.
-        medulla_decision_statistical_types::source_toc::SOURCE_TEXT_FIELD,
+        medulla_decision_memory_types::source_toc::SOURCE_TEXT_FIELD,
     ]);
     match source.keys().find(|key| !allowed.contains(key.as_str())) {
         Some(unknown) => Err(format!(
@@ -4181,7 +4180,7 @@ mod tests {
         }
 
         let verified =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "source-ingest-r0092",
                 "tenant-shared",
                 &["source:ingest", "blob:write", "kg:read", "kg:write"],
@@ -4331,7 +4330,7 @@ mod tests {
             .unwrap();
         let batch_id = format!("source-ingest:{}", batch_digest.to_hex());
         let verified = VerifiedRequestContext::verified_for_test_in_tenant("agent:ingest", "t");
-        let mutation = medulla_server_api::batch_compile::GraphWriteScope {
+        let mutation = medulla_server_batch_compile::batch_compile::GraphWriteScope {
             request_id: 1,
             graph_name: "g",
             tenant_scope: "t",

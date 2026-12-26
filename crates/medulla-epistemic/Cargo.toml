@@ -3,9 +3,9 @@ name = "medulla-epistemic"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Engine-native epistemic layer (claims, evidence, belief-state, contradiction, confidence propagation, justification) for the medulla-engine engine"
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_epistemic"
@@ -18,7 +18,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 # The GraphView snapshot the propagation walk runs over (read-only, off-lock).
-medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-memory-types = { path = "../medulla-decision-memory-types" }
 # The conjugate Bayesian backend — `probabilistic::bayesian_update` IS the
 # ConfidenceModel numeric core (rides medulla-compute's pure `reasoning` feature, no heavy dep).
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["reasoning"] }
@@ -41,6 +41,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -94,7 +95,7 @@ epistemic-causal = []
 # an evidence node inside an `explain_belief` proof tree the actor cannot see. Pulls
 # in `medulla-core/security` (where `RowVisibility`/`can_see_row` live); OFF by default so
 # a plain build links neither. See `src/redact.rs`.
-epistemic-redaction = ["medulla-isolation/security", "medulla-graph-core/security"]
+epistemic-redaction = ["medulla-isolation/security", "medulla-graph-core/security", "medulla-graph-row-rules/security"]
 # X-1 (CONCEPT:MEDULLA-X1) — the multimodal evidence-graph spine + citation resolver:
 # lets an `:Evidence` node (the SAME typed-node-by-convention `:Claim`/`:Evidence`
 # shape this crate's own module docs describe) carry one complete, governed

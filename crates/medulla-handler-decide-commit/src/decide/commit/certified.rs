@@ -17,7 +17,7 @@ use medulla_raft_xshard::cross_shard_txn::certificate::{
     self, Begun, DecisionCertificateRequest, OwnerDecision,
 };
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::record::DecisionRecord,
@@ -38,7 +38,7 @@ fn request_now_ms() -> u64 {
     if let Ok(now) = REQUEST_NOW_MS.try_with(|now| *now) {
         return now;
     }
-    medulla_persistence::redb_backend::xshard_certificate::writer_now_ms()
+    medulla_persistence_state_stores::redb_backend::xshard_certificate::writer_now_ms()
 }
 
 /// The coordinator of one decision commit.

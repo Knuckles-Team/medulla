@@ -13,7 +13,7 @@ pub struct BisectStepFields {
 mod served {
     use super::super::read_path_history::RegistryHistory;
     use super::*;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_ingest_job_types::source_bisect::BisectStepReceipt;
     use medulla_ingest_job_types::source_path_grant::PathAccess;
     use medulla_mutation_types::branch::BranchRef;

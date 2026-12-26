@@ -21,9 +21,11 @@ use medulla_catalog_types::connector_pack::{
 };
 use sha2::{Digest, Sha256};
 
-use super::front_matter::declared_skill_type;
-use super::json::parse_bounded_json;
-use super::validation::{section_bytes, valid_skill_frontmatter, violation};
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::front_matter::declared_skill_type;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::json::parse_bounded_json;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    section_bytes, valid_skill_frontmatter, violation,
+};
 
 /// Rule id: every manifest path has an entry whose body lies in the archive.
 pub const RULE_ENTRIES_PRESENT: &str = "skill_graph.entries_present";
@@ -186,16 +188,19 @@ pub fn bind_layers(
                     "the skill graph layer ontology is not readable text",
                 )
             })?;
-        let admitted = crate::admin::connector_pack::admitted::admitted_text(text)
+        let admitted =
+            medulla_handler_admin_pack_validation::admin::connector_pack::admitted::admitted_text(
+                text,
+            )
             .unwrap_or(std::borrow::Cow::Borrowed(text));
         let text = admitted.as_ref();
         // MEDULLA-TYPED-PACKS-R105.1.1: the orphan computation parses this entry
         // once and fails closed. Running it before the layer-IRI check refuses an
         // unparseable layer with ONTOLOGY_INVALID against this entry, instead of
         // the layer-IRI mismatch a swallowed parse ("declares nothing") produced.
-        let orphans = match medulla_rdf::pack::ontology_orphan_classes(
+        let orphans = match medulla_rdf_update::pack::ontology_orphan_classes(
             &[text],
-            super::validation::parent_classes(),
+            medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::parent_classes(),
         ) {
             Ok(orphans) => orphans,
             Err(refusal) => {
@@ -211,7 +216,7 @@ pub fn bind_layers(
             }
         };
         let expected = format!("{SKILL_GRAPH_LAYER_NS}{graph}");
-        let (classes, ontologies) = medulla_rdf::pack::declared_classes_and_ontologies(text);
+        let (classes, ontologies) = medulla_rdf_update::pack::declared_classes_and_ontologies(text);
         if ontologies.len() != 1 || !ontologies.contains(&expected) {
             let found = ontologies.iter().cloned().collect::<Vec<_>>().join(", ");
             return Err(violation(
@@ -227,7 +232,7 @@ pub fn bind_layers(
             return Err(violation(
                 PackViolationCode::OntologyOrphan,
                 Some(&layer.uri),
-                &super::validation::orphan_detail(&orphans),
+                &medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::orphan_detail(&orphans),
             ));
         }
         let class_count = u32::try_from(classes.len()).unwrap_or(u32::MAX);

@@ -14,8 +14,8 @@ use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::build_current_test_request;
-use medulla_server_auth::auth::dispatch_test_on_heap;
+use medulla_server_authentication::auth::build_current_test_request;
+use medulla_server_authentication::auth::dispatch_test_on_heap;
 
 const SECRET: &str = "eh524-derived-series";
 const TENANT: &str = "tenant-shared";

@@ -9,13 +9,13 @@ use medulla_server_request_context::http1::HttpMessage;
 
 use super::reader::{ReadableGraph, Reader};
 use super::{choose_ct, parse_form, percent_decode, signed_request, DEFAULT_GRAPH_ENV};
-use medulla_rdf::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
+use medulla_rdf_update::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
 use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 
 /// W3C SPARQL 1.1 Graph Store HTTP Protocol: route reads and signed writes for one graph.
 pub(super) async fn handle_graph_store(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
-    bearer: &Option<medulla_server_auth::auth::BearerCredential>,
+    bearer: &Option<medulla_server_authentication::auth::BearerCredential>,
     req: &HttpMessage,
     path: &str,
     query_string: &str,
@@ -45,7 +45,7 @@ pub(super) async fn handle_graph_store(
 
 async fn graph_read(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
-    bearer: Option<&medulla_server_auth::auth::BearerCredential>,
+    bearer: Option<&medulla_server_authentication::auth::BearerCredential>,
     req: &HttpMessage,
     params: &HashMap<String, String>,
     graph: String,
@@ -352,7 +352,7 @@ pub fn parse_rdf_body(
             quads_in_graph(mapping::parse_trig(body).map_err(parse_failed)?, graph)?
         }
         "application/ld+json" => quads_in_graph(
-            medulla_rdf::jsonld::from_jsonld(body).map_err(parse_failed)?,
+            medulla_rdf_update::jsonld::from_jsonld(body).map_err(parse_failed)?,
             graph,
         )?,
         #[cfg(feature = "rdf-xml")]

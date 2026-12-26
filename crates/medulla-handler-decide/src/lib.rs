@@ -1,5 +1,5 @@
-//! medulla-handler-decide: method handlers (decide). Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: handlers.
+//! medulla-handler-decide: method handlers (decide).
 //!
 //! The top handler crate of the Decide split (MEDULLA-CONTRACT-R067.7): the served `Decide` entry, the decision log's served entry points and replay, the commit, the loops, the family registry and the `DecideApi` seam. It builds on the three lower handler crates.
 

@@ -614,12 +614,14 @@ async fn connected_sources_exclude_another_owners_source() {
         .replace("RANK_SERVICENOW", "1")
         .replace("RANK_PAGERDUTY", "2");
     let attach = Method::GraphSchema {
-        op: Box::new(medulla_catalog_types::graph_schema::GraphSchemaOp::Attach {
-            source_id: "admin:authority-incident".into(),
-            shapes_ttl: None,
-            ontology_ttl: Some(document),
-            if_composed_digest: None,
-        }),
+        op: Box::new(
+            medulla_catalog_schema_types::graph_schema::GraphSchemaOp::Attach {
+                source_id: "admin:authority-incident".into(),
+                shapes_ttl: None,
+                ontology_ttl: Some(document),
+                if_composed_digest: None,
+            },
+        ),
     };
     assert_ok(&dispatch_on_heap(&local, request(960, "__commons__", None, attach)).await);
     for (id, name) in [(961, "servicenow-mcp"), (962, "pagerduty-mcp")] {

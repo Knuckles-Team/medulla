@@ -8,8 +8,8 @@
 //! premises as `task_context.digest`; the answer wire does not change.
 
 use medulla_method_contract::contract::BoundedVec;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::collections::BTreeSet;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

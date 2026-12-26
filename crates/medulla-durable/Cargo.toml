@@ -2,9 +2,9 @@
 name = "medulla-durable"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Durable-execution ROUTING contracts (D-DE-1, lane DE0, register D-DE-0): the CallShape/WorkShape/DurableBackendKind routing table over the four already-real durable backends (medulla-statechart, medulla-jobs, medulla-mutation-store's saga coordinator, agent-utilities' DurableExecutionManager) plus the DurableExecutionUnitMirror DTO matching the DE0 ontology reservation. Contracts only -- no journal, no lease, no 2PC, no state store: those already exist in the crates this routes to and are not reimplemented here."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_durable"

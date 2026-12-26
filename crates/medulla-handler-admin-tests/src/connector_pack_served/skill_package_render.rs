@@ -19,7 +19,9 @@ use medulla_catalog_types::fleet_catalog::{
 use medulla_method_contract::contract::{BoundedVec, ResourceId};
 use medulla_protocol_types::protocol::Method;
 
-use super::{bind, build_pack, head_of, import, imported, ok, skill, Content, Served, ADMIN};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, head_of, import, imported, ok, skill, Content, Served, ADMIN,
+};
 
 const CONNECTOR: &str = "skill-render";
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
@@ -288,9 +290,9 @@ async fn render_carries_revision_and_digest() {
 /// One tenant's served skill listing, signed as `tenant`. Another tenant is
 /// refused at the served boundary or lists nothing.
 async fn list_skills_as_tenant(served: &Served, tenant: &str, key: &str) -> Vec<FleetSkillRow> {
-    let id = super::next_id();
-    let request = medulla_server_auth::auth::scoped_test_request_on(
-        super::SECRET,
+    let id = medulla_handler_admin_test_harness::connector_pack_served::next_id();
+    let request = medulla_server_authentication::auth::scoped_test_request_on(
+        medulla_handler_admin_test_harness::connector_pack_served::SECRET,
         id,
         "__commons__",
         Method::FleetCatalog {
@@ -304,7 +306,7 @@ async fn list_skills_as_tenant(served: &Served, tenant: &str, key: &str) -> Vec<
                 },
             }),
         },
-        medulla_server_auth::auth::ScopedTestCaller {
+        medulla_server_authentication::auth::ScopedTestCaller {
             principal: ADMIN,
             tenant,
             scopes: &["*"],
@@ -312,7 +314,8 @@ async fn list_skills_as_tenant(served: &Served, tenant: &str, key: &str) -> Vec<
             idempotency_key: key,
         },
     );
-    let response = medulla_server_auth::auth::dispatch_test_on_heap(&served.state, request).await;
+    let response =
+        medulla_server_authentication::auth::dispatch_test_on_heap(&served.state, request).await;
     if response.refusal_text().is_some() {
         return Vec::new();
     }

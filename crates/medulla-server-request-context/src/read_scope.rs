@@ -29,7 +29,7 @@ use {
 use crate::carrier::GraphReadAuthority;
 use crate::row_sight::RowReads;
 
-use medulla_graph_core::rls::MARKING_SCOPE_PREFIX;
+use medulla_graph_row_rules::rls::MARKING_SCOPE_PREFIX;
 use medulla_isolation::isolation::principal_rows::{
     is_label, kept_from, node_unit, METADATA_LABELS,
 };
@@ -680,7 +680,7 @@ mod tests {
         let core = GraphCore::new();
         unit(&core, "private", "a", "private");
         let blob = core.get_node_properties("private").unwrap();
-        let context = crate::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        let context = medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "b", "acme",
         );
         let reader = GraphReadAuthority::from_verified(
@@ -749,7 +749,7 @@ mod tests {
         );
         let denied = scope_view(view, &caller("b", "acme"), &vars).unwrap();
         let redacted = denied.view.node_row_object("marked").unwrap();
-        let notice = serde_json::json!({(medulla_graph_core::rls::REDACTED_KEY): true, (medulla_graph_core::rls::MISSING_MARKINGS_KEY): ["pii"]});
+        let notice = serde_json::json!({(medulla_graph_row_rules::rls::REDACTED_KEY): true, (medulla_graph_row_rules::rls::MISSING_MARKINGS_KEY): ["pii"]});
         assert_eq!(serde_json::Value::Object(redacted), notice);
         assert_eq!(
             denied.view.node_row_object("plain").unwrap()["type"],

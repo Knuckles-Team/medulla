@@ -13,7 +13,7 @@ use medulla_protocol_contracts::fanout::ShardFanoutOutcome;
 use medulla_protocol_contracts::result_contract::transactions::MultiGraphBatchReport;
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_server_router::dispatch::request_boundary::{dispatch, dispatch_verified_request};
 
 const SECRET: &str = "shard-write-fanout-secret";

@@ -3,9 +3,9 @@ use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::*;
 
-use medulla_work_store::redb_store::graph_row_tables::*;
+use medulla_work_item_records::redb_store::graph_row_tables::*;
+use medulla_work_item_records::redb_store::work_item_capability;
 use medulla_work_store::redb_store::work_item;
-use medulla_work_store::redb_store::work_item_capability;
 
 /// Where the rows of one commit come from, as the row guards ask it.
 #[derive(Debug, Clone, Copy, Default)]

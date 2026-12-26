@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-kernel: the engine's small, server-independent building blocks
 //! (metrics, tracing export, encryption at rest, the audit chain, the write
 //! coalescer, row deltas, lock recovery, bounded joins and

@@ -11,9 +11,9 @@
 //! bisection line search in [`crate::detkernel::optimise`]. No randomness, no
 //! parallelism, fixed sweep order: the same items produce the same bits.
 
-use medulla_decision_program_types::decision::statistical::body::content_digest_of;
 use medulla_decision_run_types::decision::jobs::OptimiserSpec;
 use medulla_decision_statistical_types::decision::StatisticalPolicy;
+use medulla_decision_task_plan_types::decision::statistical::body::content_digest_of;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody,
     decision::statistical::head::FeatureStandardisation, decision::statistical::head::FittedRegime,

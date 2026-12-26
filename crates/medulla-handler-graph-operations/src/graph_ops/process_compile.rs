@@ -635,7 +635,7 @@ fn node_properties(
     id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     let blob = core.get_node_properties(id)?;
-    medulla_graph_core::unreadable::decoded(
+    medulla_graph_row_rules::unreadable::decoded(
         id,
         medulla_types::msgpack::decode_property_object(&blob),
     )

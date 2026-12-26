@@ -399,7 +399,7 @@ mod tests {
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "intent-test-agent",
                 "intent-test-tenant",
             ),

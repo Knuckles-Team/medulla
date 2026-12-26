@@ -33,7 +33,7 @@ async fn readable_receipt(
     graphs: [&str; 2],
     mut receipt: medulla_mutation_types::branch::BranchMergeReceipt,
 ) -> Response {
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     match ops::time_travel::withhold_conflicts(state, verified, graphs, &mut receipt).await {
         Ok(()) => ops::merge_receipt_response(req_id, receipt),
         Err(error) => Response::err(req_id, error),
@@ -48,8 +48,8 @@ pub async fn handle_branch_merge(
     verified: &VerifiedRequestContext,
     fields: BranchMergeFields,
 ) -> Response {
-    use medulla_handler_graph::graph_ops::branch as ops;
-    use medulla_handler_graph::graph_ops::branch::publish::MergeCommitError;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch::publish::MergeCommitError;
     use medulla_persistence_auxiliary_stores::branch_registry_store::HeadMoveError;
     let (tenant, graph, source, target, merge_base, policy) = fields;
     let request = ops::BranchMergeRequest {
@@ -156,8 +156,8 @@ pub async fn handle_branch_merge(
 async fn seal_trunk_merge(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
-    plan: medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan,
-) -> Result<medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    plan: medulla_handler_graph_branch::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_handler_graph_branch::graph_ops::branch::publish::MergeApplyPlan, String> {
     use medulla_handler_ingest_changeset::source_changeset::{
         merge_into_trunk, AcceptContext, AcceptError, ChunkStoreBlobs,
     };
@@ -211,7 +211,7 @@ async fn seal_trunk_merge(
                 author_principal: &author,
                 created_at_ms,
                 blobs: &blobs,
-                merge: medulla_handler_graph::graph_ops::branch::line_merge::FILE_MERGER,
+                merge: medulla_handler_graph_branch::graph_ops::branch::line_merge::FILE_MERGER,
                 agent_identity: None,
                 git_origin: None,
                 symbol_edit: None,
@@ -249,8 +249,8 @@ async fn seal_trunk_merge(
 async fn seal_trunk_merge(
     _state: &Arc<RwLock<ServerState>>,
     _verified: &VerifiedRequestContext,
-    plan: medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan,
-) -> Result<medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    plan: medulla_handler_graph_branch::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_handler_graph_branch::graph_ops::branch::publish::MergeApplyPlan, String> {
     Ok(plan)
 }
 
@@ -270,13 +270,15 @@ struct RouterMergeEffects<'a> {
 }
 
 #[cfg(feature = "redb")]
-impl medulla_handler_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEffects<'_> {
+impl medulla_handler_graph_branch::graph_ops::branch::publish::MergeEffects
+    for RouterMergeEffects<'_>
+{
     async fn apply_graph(
         &self,
         graph: &str,
         operations: &[serde_json::Value],
         edges: &std::collections::BTreeMap<
-            medulla_handler_graph::graph_ops::branch::basis::Place,
+            medulla_handler_graph_branch::graph_ops::branch::basis::Place,
             String,
         >,
         create_graph: bool,

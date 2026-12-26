@@ -2,8 +2,7 @@
 name = "medulla-finance-quant"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Finance quantitative math"
+description = "Quantitative finance: pricing, regimes, signals, factors, risk, optimizers and execution kernels"
 license = "MIT"
 publish = false
 

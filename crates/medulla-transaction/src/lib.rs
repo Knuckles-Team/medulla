@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! Sole mutation authority for the medulla workspace.
 //!
 //! Every durable open, physical identity, owner-table declaration, scope

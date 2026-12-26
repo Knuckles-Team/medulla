@@ -938,8 +938,8 @@ impl SchemaContext {
                 // The snapshot schema records top-level keys, not document
                 // shapes. Check the root key; deeper path segments keep their
                 // existing JSONPath semantics and are never guessed.
-                if let Some(medulla_graph_core::jsonpath::Segment::Key(key)) =
-                    medulla_graph_core::jsonpath::parse_path(path)
+                if let Some(medulla_graph_row_rules::jsonpath::Segment::Key(key)) =
+                    medulla_graph_row_rules::jsonpath::parse_path(path)
                         .as_deref()
                         .and_then(|p| p.first())
                 {
@@ -1069,8 +1069,8 @@ fn pred_columns(pred: &Pred, out: &mut Vec<String>) {
         }
         Pred::Not { pred } => pred_columns(pred, out),
         Pred::JsonPath { path, .. } => {
-            if let Some(medulla_graph_core::jsonpath::Segment::Key(key)) =
-                medulla_graph_core::jsonpath::parse_path(path)
+            if let Some(medulla_graph_row_rules::jsonpath::Segment::Key(key)) =
+                medulla_graph_row_rules::jsonpath::parse_path(path)
                     .as_deref()
                     .and_then(|p| p.first())
             {

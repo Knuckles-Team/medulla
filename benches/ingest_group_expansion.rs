@@ -13,7 +13,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_graph_core::rls::{
+use medulla_graph_row_rules::rls::{
     source_access, source_access_verdict, SourceAccessVerdict, SourceGroups,
 };
 

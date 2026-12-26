@@ -25,6 +25,12 @@ use medulla_catalog_types::connector_pack::describe::StatedEffect;
 use medulla_catalog_types::connector_pack::namespace::{is_of_the_engine, ClassClaims};
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
+use medulla_connector_pack_records::connector_pack_rows::catalog_state::{
+    CatalogWork, StatedCatalog, WrittenCatalog,
+};
+use medulla_connector_pack_records::connector_pack_rows::{
+    ConnectorPackHeadRow, ConnectorPackMemberRow,
+};
 use medulla_kernel::commit_clock::{self, CommitClock};
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_kernel::lock_recovery::LockRecovery;
@@ -38,12 +44,6 @@ use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPa
 use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::{entry_name, member_name};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack_rows::catalog_state::{
-    CatalogWork, StatedCatalog, WrittenCatalog,
-};
-use medulla_persistence_records::connector_pack_rows::{
-    ConnectorPackHeadRow, ConnectorPackMemberRow,
-};
 use medulla_protocol_contracts::change_envelope::{
     ContentVersion, ContentVersionPosition, MaterialOperation, PolicyRecord, PrivacyAttestation,
 };
@@ -52,18 +52,20 @@ use medulla_protocol_contracts::result_contract::transactions::{
 };
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::change_envelope::{
-    admits_identifier, redacted_attested_text, ChangeEnvelopeDraft, ChangeMutationDraft,
-    MaterialClass,
+    admits_identifier, ChangeEnvelopeDraft, ChangeMutationDraft,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_value_rules::change_envelope::material::{
+    redacted_attested_text, MaterialClass,
+};
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::routed_write_coalescer::{
     before_the_lane, before_the_lane_until, with_graph_lane, BeforeTheLane,
 };
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use super::window::Seat;
 use super::RetryAt;
@@ -567,7 +569,9 @@ fn asset(
 fn declared_classes(ontology: &str, classes: &mut BTreeMap<String, String>) -> Result<(), String> {
     use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
     let admitted =
-        medulla_handler_admin_schema::admin::connector_pack::admitted::admitted_text(ontology)?;
+        medulla_handler_admin_pack_validation::admin::connector_pack::admitted::admitted_text(
+            ontology,
+        )?;
     for triple in medulla_rdf::mapping::parse_turtle(&admitted)? {
         let class = matches!(&triple.object, Term::NamedNode(object)
             if object.as_str() == "http://www.w3.org/2002/07/owl#Class")
@@ -1387,7 +1391,9 @@ mod tests {
     #[test]
     fn a_refused_text_is_redacted_and_its_place_is_named_without_it() {
         use medulla_catalog::connector::asset_node;
-        use medulla_protocol_types::change_envelope::{asset_name, REDACTED_HOST_IDENTITY};
+        use medulla_protocol_value_rules::change_envelope::material::{
+            asset_name, REDACTED_HOST_IDENTITY,
+        };
         let place = |name: &str| asset_node("one", "tool", name);
         let triple = |subject: String, field: &str, object: Object| medulla_catalog::emit::Triple {
             subject,

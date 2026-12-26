@@ -7,13 +7,11 @@
 
 use medulla_graph_core::graph::GraphCore;
 #[cfg(feature = "security")]
-use {
-    medulla_graph_core::rls::{SourceGroups, SOURCE_GROUP_NODE_PREFIX},
-    medulla_isolation::isolation::steward_rows::stewarded_assets,
-    std::cell::OnceCell,
-    std::collections::BTreeSet,
-    std::sync::Arc,
-};
+use medulla_graph_row_rules::rls::{SourceGroups, SOURCE_GROUP_NODE_PREFIX};
+#[cfg(feature = "security")]
+use medulla_isolation::isolation::steward_rows::stewarded_assets;
+#[cfg(feature = "security")]
+use std::{cell::OnceCell, collections::BTreeSet, sync::Arc};
 
 type Row = (String, Vec<u8>);
 
@@ -107,7 +105,8 @@ mod tests {
     #[cfg(feature = "security")]
     #[test]
     fn a_batch_of_hidden_rows_reads_the_rows_of_rights_once() {
-        use crate::{authority_context::VerifiedRequestContext, carrier::GraphReadAuthority};
+        use crate::carrier::GraphReadAuthority;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
         let core = GraphCore::new();
         let put = |id: String, row: serde_json::Value| {
             core.add_node(id, rmp_serde::to_vec_named(&row).unwrap());

@@ -379,10 +379,9 @@ async fn paired_verdict_requires_complete_arms() {
 
 /// The ladder head's feature schema: exactly `width` and `depth`.
 fn ladder_schema(h: &Harness) -> (ComponentDependency, String) {
-    use medulla_decision_program_types::decision::statistical::body::encode_body;
-    use {
-        medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-        medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
+    use medulla_decision_task_plan_types::decision::statistical::body::encode_body;
+    use medulla_decision_task_plan_types::decision::statistical::features::{
+        FeatureSchemaBody, FEATURE_SCHEMA_VERSION,
     };
     let body = FeatureSchemaBody {
         schema_version: FEATURE_SCHEMA_VERSION,

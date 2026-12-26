@@ -17,7 +17,7 @@ pub struct DispatchPipelineCtx<'a> {
     /// Read by the foreign-source catalog write target alone.
     #[cfg(feature = "federation")]
     pub verified_context:
-        &'a medulla_server_request_context::authority_context::VerifiedRequestContext,
+        &'a medulla_server_request_identity::authority_context::VerifiedRequestContext,
     pub tenant_scope: String,
     pub gateway_authz_ctx: Option<medulla_server_mutation::mutation::GatewayAuthzCtx>,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,

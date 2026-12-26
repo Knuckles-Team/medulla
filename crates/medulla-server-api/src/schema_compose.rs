@@ -397,7 +397,7 @@ fn validate_imports(source_id: &str, triples: &[Triple], shapes: bool) -> Result
             Term::NamedNode(node)
                 if !shapes
                     && source_id.starts_with("pack:")
-                    && medulla_rdf::pack::is_parent_ontology_iri(node.as_str()) =>
+                    && medulla_rdf_update::pack::is_parent_ontology_iri(node.as_str()) =>
             {
                 true
             }

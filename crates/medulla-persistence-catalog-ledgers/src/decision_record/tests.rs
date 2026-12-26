@@ -740,9 +740,8 @@ use crate::decision_record::shared_commit::TopologyDecisionCommitExt;
 use crate::decision_record::sources::DecisionSourcesExt;
 use crate::decision_record::DecisionRecordExt;
 #[cfg(test)]
-use medulla_persistence_records::decision_retry_allowance::{
-    denial_allowance_transition, DenialAllowanceEvent, DenialAllowanceRequest,
-    DenialAllowanceState, RetryAllowanceError,
+use medulla_connector_pack_records::decision_retry_allowance::{
+    denial_allowance_transition, DenialAllowanceEvent, DenialAllowanceState, RetryAllowanceError,
 };
 #[cfg(test)]
 fn allowance_context(
@@ -852,8 +851,12 @@ fn retry_allowance_table_issues_once_and_consumes_once() {
 // spec: MEDULLA-DECISION-ENGINE-R113.3.1.1
 #[test]
 fn the_allowance_machine_has_one_transition_function_over_every_state_and_event() {
-    use DenialAllowanceRequest::{Issue, Take};
-    use DenialAllowanceState::{Consumed, Issued};
+    use medulla_connector_pack_records::decision_retry_allowance::DenialAllowanceRequest::{
+        Issue, Take,
+    };
+    use medulla_connector_pack_records::decision_retry_allowance::DenialAllowanceState::{
+        Consumed, Issued,
+    };
     assert_eq!(denial_allowance_transition(None, Issue), Ok(Issued));
     assert_eq!(denial_allowance_transition(Some(Issued), Issue), Ok(Issued));
     assert_eq!(

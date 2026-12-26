@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-shacl — a pure-Rust **SHACL Core** validation engine (CONCEPT:MEDULLA-KG.ontology.concept-6).
 //!
 //! Validates an RDF **data graph** against an RDF **shapes graph** — both the

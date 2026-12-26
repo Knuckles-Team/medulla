@@ -20,10 +20,8 @@ use medulla_protocol_contracts::change_envelope::MaterialOperation;
 use medulla_protocol_contracts::change_envelope::PolicyRecord;
 use medulla_protocol_contracts::change_envelope::PrivacyAttestation;
 use medulla_protocol_contracts::change_envelope::{ContentVersion, ContentVersionPosition};
-use medulla_protocol_types::{
-    change_envelope::ChangeEnvelope, change_envelope::MaterialClass,
-    change_envelope::CHANGE_ENVELOPE_VERSION,
-};
+use medulla_protocol_types::change_envelope::{ChangeEnvelope, CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
 
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
@@ -71,7 +69,7 @@ const VERSION_TYPE: &str = "repository-index-sha256";
 const POLICY_VERSION: &str = "repository-index";
 
 /// The verified request coordinates one scoped commit is compiled under.
-pub type IndexCommitContext<'a> = medulla_server_api::batch_compile::GraphWriteScope<'a>;
+pub type IndexCommitContext<'a> = medulla_server_batch_compile::batch_compile::GraphWriteScope<'a>;
 
 /// A batch that lowers past the mutation batch's operation budget is refused
 /// with this code BEFORE compilation: it commits as ONE atomic envelope or not
@@ -92,7 +90,7 @@ pub struct IndexWriteSet {
     pub methods: Vec<Method>,
 }
 
-use medulla_protocol_types::change_envelope::REDACTED_HOST_IDENTITY;
+use medulla_protocol_value_rules::change_envelope::material::REDACTED_HOST_IDENTITY;
 
 /// The value as stored: repository content may quote an e-mail address or an
 /// absolute host path (a `pyproject.toml` author, a docstring). The
@@ -366,9 +364,9 @@ pub fn finish(result: IndexResult, commit: Response) -> Response {
 #[cfg(any(test, feature = "test-support"))]
 use medulla_mutation_types::mutation_scope::MutationSurface;
 #[cfg(any(test, feature = "test-support"))]
-use medulla_server_api::batch_compile::compile_methods;
+use medulla_server_batch_compile::batch_compile::compile::compile_methods;
 #[cfg(any(test, feature = "test-support"))]
-use medulla_server_api::batch_compile::CompileBatch;
+use medulla_server_batch_compile::batch_compile::compile::CompileBatch;
 
 #[cfg(any(test, feature = "test-support"))]
 /// The repository-snapshot envelope the durable route commits for `result`.

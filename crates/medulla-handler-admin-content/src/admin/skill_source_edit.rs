@@ -17,7 +17,7 @@ use medulla_agent_types::agent_component::SkillSourcePatch;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "blob")]
 /// The pure part of the edit: patch `base`, then check the result is still a skill source.
@@ -29,8 +29,8 @@ pub fn edit_skill_source(
     source_digest: &str,
     patches: &[SkillSourcePatch],
 ) -> Result<medulla_catalog_source_types::skill_edit::EditedSkill, String> {
-    use medulla_handler_admin_schema::admin::connector_pack::import::front_matter::front_matter_value;
-    use medulla_handler_admin_schema::admin::connector_pack::import::validation::valid_skill_frontmatter;
+    use medulla_handler_admin_pack_validation::admin::connector_pack::import::front_matter::front_matter_value;
+    use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::valid_skill_frontmatter;
 
     let edited = medulla_catalog_source_types::skill_edit::apply_skill_patches(
         base,

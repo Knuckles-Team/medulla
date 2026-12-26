@@ -1,3 +1,4 @@
+//! Layer: graph-core.
 //! medulla-core — the graph engine core: in-memory storage (`graph`), the multi-tenant
 //! `registry`, the ACL/`isolation` layer, and HNSW `compute::semantic` search.
 //! Depends only on `medulla-types`. Everything graph-mutating lives here; the wire

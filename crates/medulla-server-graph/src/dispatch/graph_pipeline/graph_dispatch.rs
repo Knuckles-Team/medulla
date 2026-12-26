@@ -144,7 +144,7 @@ async fn capture_graph_dispatch<'a>(
 
 /// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
-    medulla_server_request_context::client_session::admit_node_write(
+    medulla_server_request_identity::client_session::admit_node_write(
         method,
         capture.verified_context,
     )
@@ -168,7 +168,7 @@ pub async fn work_item_for_engine(
         include_submitter: false,
         include_lease_expiry: false,
     };
-    let read = medulla_handler_jobs::work_item_read::WorkItemRead::Get {
+    let read = medulla_handler_work_items::work_item_read::WorkItemRead::Get {
         tenant: tenant.to_string(),
         work_item_id: work_item_id.to_string(),
         extras: Default::default(),
@@ -188,7 +188,7 @@ pub async fn current_plan_for_engine(
         tenant: tenant.to_string(),
         run_id: run_id.to_string(),
     };
-    let read = medulla_handler_jobs::work_item_read::WorkItemRead::CurrentPlan {
+    let read = medulla_handler_work_items::work_item_read::WorkItemRead::CurrentPlan {
         tenant: tenant.to_string(),
         run_id: run_id.to_string(),
         actor: ctx.verified_context.principal().to_string(),
@@ -201,7 +201,7 @@ async fn read_for_engine<T: serde::de::DeserializeOwned>(
     state: &Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'_>,
     method: &Method,
-    read: medulla_handler_jobs::work_item_read::WorkItemRead,
+    read: medulla_handler_work_items::work_item_read::WorkItemRead,
 ) -> Option<T> {
     let capture = capture_graph_dispatch(state, ctx, method).await.ok()?;
     #[cfg(feature = "raft")]
@@ -225,12 +225,12 @@ async fn read_for_engine<T: serde::de::DeserializeOwned>(
         .ok()?;
     }
     let reader = medulla_work_types_orchestration::work_item_read::WorkItemReader {
-        submitter: medulla_server_request_context::work_item_submitter::submitter_of(
+        submitter: medulla_server_request_identity::work_item_submitter::submitter_of(
             capture.verified_context,
         ),
         all_items: true,
     };
-    let response = medulla_handler_jobs::work_item_read::answer(
+    let response = medulla_handler_work_items::work_item_read::answer(
         capture.req_id,
         capture.graph_name,
         &reader,
@@ -281,7 +281,7 @@ pub async fn dispatch_graph_op_inner(
     ctx: GraphOpContext<'_>,
     mut method: Method,
     #[cfg(feature = "modality-serving")] modality_authority: Option<
-        medulla_handler_ingest_repository::modality::ModalityAuthority,
+        medulla_handler_ingest_intake::modality::ModalityAuthority,
     >,
     #[cfg(feature = "knowledge-batch")] knowledge_stream_authority: Option<
         medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority,
@@ -432,8 +432,7 @@ pub struct GraphOpRouting<'a> {
     #[cfg(feature = "redb")]
     pub graph_incarnation_id: &'a String,
     #[cfg(feature = "modality-serving")]
-    pub modality_authority:
-        &'a Option<medulla_handler_ingest_repository::modality::ModalityAuthority>,
+    pub modality_authority: &'a Option<medulla_handler_ingest_intake::modality::ModalityAuthority>,
     #[cfg(feature = "knowledge-batch")]
     pub knowledge_stream_authority:
         &'a Option<medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority>,

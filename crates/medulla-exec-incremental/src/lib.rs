@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-exec-incremental: Physical plan execution — the incremental lower layer of
 //! the execution stack (MEDULLA-CONTRACT-R076.3 row 16): rowsets, budgets, policy masks,
 //! learned costs, the typed DAG, SQL text, access checks, pushdown plans, predicate

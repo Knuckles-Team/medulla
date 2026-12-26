@@ -111,18 +111,19 @@ async fn commit_prepublish_durable_batch(
     created_at_ms: u64,
     predicted: &ResultPayload,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, Response> {
-    let source_version = medulla_server_api::batch_compile::authoritative_graph_version(
-        persistence,
-        fname,
-        ctx.core,
-    )
-    .await
-    .map_err(|error| {
-        Response::err(
-            ctx.req_id,
-            format!("authoritative version read failed: {error}"),
+    let source_version =
+        medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
+            persistence,
+            fname,
+            ctx.core,
         )
-    })?;
+        .await
+        .map_err(|error| {
+            Response::err(
+                ctx.req_id,
+                format!("authoritative version read failed: {error}"),
+            )
+        })?;
     let (batch, result) = compile_batch_and_encode_result(
         ctx,
         compile_batch_context(
@@ -135,7 +136,7 @@ async fn commit_prepublish_durable_batch(
         ),
         vec![method.clone()],
         predicted,
-        medulla_server_api::batch_compile::SourceDirtyBasis::Methods,
+        medulla_server_batch_compile::batch_compile::compile::graph_source_dirty::SourceDirtyBasis::Methods,
     )
     .map_err(|response| *response)?;
     persistence
@@ -260,7 +261,7 @@ where
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),
     };
-    medulla_graph_core::unreadable::refuse_commit()
+    medulla_graph_row_rules::unreadable::refuse_commit()
         .map_err(|refusal| Response::err(ctx.req_id, refusal))?;
     // X5-enforce, native writes (W4.13, CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): the same
     // registered per-graph integrity policy the RDF write path enforces, extended
@@ -272,13 +273,15 @@ where
     // diffed, snapshotted, or durably committed.
     // The statement's own rows are checked, so a refusal names nothing it could not read.
     #[cfg(feature = "shacl")]
-    if medulla_server_api::icv_guard::native_write_gate_enabled() {
+    if medulla_server_batch_compile::icv_guard::native_write_gate_enabled() {
         let before = rows
             .before(ctx.core)
             .map_err(|error| Response::err(ctx.req_id, error))?;
-        if let Err(rejection) =
-            medulla_server_api::icv_guard::check_native_write(ctx.graph_name, &before, rows.core())
-        {
+        if let Err(rejection) = medulla_server_batch_compile::icv_guard::check_native_write(
+            ctx.graph_name,
+            &before,
+            rows.core(),
+        ) {
             return Err(Response::err(
                 ctx.req_id,
                 format!("mutation rejected by integrity policy: {rejection}"),
@@ -357,7 +360,7 @@ pub(super) async fn resolve_authoritative_base_snapshot(
             Ok((snapshot, version))
         }
         Ok(None) => {
-            match medulla_server_api::batch_compile::authoritative_graph_version(
+            match medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
                 persistence,
                 fname,
                 ctx.core,

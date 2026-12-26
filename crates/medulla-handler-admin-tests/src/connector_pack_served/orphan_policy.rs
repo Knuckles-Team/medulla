@@ -11,7 +11,9 @@ use medulla_method_contract::contract::ResourceId;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
-use super::{bind, build_pack, import, imported, ok, tool, Content, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, import, imported, ok, tool, Content, Served, ADMIN, TENANT,
+};
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const OWL: &str = "http://www.w3.org/2002/07/owl#";

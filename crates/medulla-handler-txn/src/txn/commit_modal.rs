@@ -317,7 +317,7 @@ async fn compile_cross_modal_batch(
     ),
     String,
 > {
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "crossmodal",
         &args.txn.graph,
         args.coordinator_id,
@@ -341,8 +341,8 @@ async fn compile_cross_modal_batch(
         args.methods,
         medulla_types::edit_machine::StatusWriter::Caller,
     )?;
-    let batch = medulla_server_api::batch_compile::compile_crossmodal(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_crossmodal(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
             request_id: args.request_id,

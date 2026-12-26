@@ -45,7 +45,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use medulla_server_obs::obs::ObsState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use collect::Window;
 use materialize::{FactBatch, FactOwner};

@@ -95,7 +95,7 @@ async fn graph_of(h: &Harness, rules: &[(&str, &str)]) -> (String, GraphVectors)
         GraphVectors::from_parts(
             core,
             medulla_server_request_context::carrier::GraphReadAuthority::from_verified(
-                &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
+                &medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
                 &isolation,
             )
             .unwrap(),

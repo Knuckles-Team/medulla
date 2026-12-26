@@ -193,7 +193,7 @@ fn inspection_rejects_document_count_and_bytes_before_parsing() {
     assert!(inspect(&GraphCore::new(), TEST_GRAPH, &documents, &[])
         .unwrap_err()
         .contains("documents exceed"));
-    let bytes = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
+    let bytes = medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     // An over-limit malformed document must fail its byte budget before syntax.
     let oversized = "!".repeat(bytes + 1);
     assert!(inline(&[&oversized])
@@ -218,7 +218,9 @@ fn inspection_stops_at_the_first_triple_over_budget() {
     // Stay below the byte bound and place invalid syntax after the over-limit
     // triple: a parser that eagerly drains the document reports syntax instead.
     let oversized = format!("{boundary}:a :b :c .\nthis is not Turtle .");
-    assert!(oversized.len() < medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES);
+    assert!(
+        oversized.len() < medulla_catalog_schema_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
+    );
     let error = inline(&[&oversized]).unwrap_err();
     assert!(
         error.contains(&format!("maximum of {limit} triples")),
@@ -229,8 +231,8 @@ fn inspection_stops_at_the_first_triple_over_budget() {
 fn core_crosswalk(
     source: &str,
     target: &str,
-) -> medulla_catalog_types::domain_pack::VocabularyCrosswalk {
-    use medulla_catalog_types::domain_pack::{
+) -> medulla_catalog_schema_types::domain_pack::VocabularyCrosswalk {
+    use medulla_catalog_schema_types::domain_pack::{
         ApprovedTargetDeclaration, VocabularyCrosswalk, VocabularyCrosswalkRelation,
         VOCABULARY_CROSSWALK_SCHEMA_VERSION,
     };
@@ -326,7 +328,9 @@ fn inspection_returns_composed_crosswalks() {
 // spec: MEDULLA-TYPED-PACKS-R097.2.3
 #[test]
 fn inspection_reports_pack_revision_coverage() {
-    use medulla_catalog_types::domain_pack::{compute_coverage_of, CrosswalkContext};
+    use medulla_catalog_schema_types::domain_pack::crosswalk::{
+        compute_coverage_of, CrosswalkContext,
+    };
     use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
 
     let records = vec![core_crosswalk("Agent", "Person")];
@@ -358,10 +362,10 @@ fn inspection_reports_pack_revision_coverage() {
         .with_crosswalks(records)
         .with_crosswalk_coverage(coverage)
     };
-    let bound = |coverage: medulla_catalog_types::domain_pack::CrosswalkCoverage| {
-        medulla_catalog_types::domain_pack::BoundCrosswalkCoverage {
+    let bound = |coverage: medulla_catalog_schema_types::domain_pack::CrosswalkCoverage| {
+        medulla_catalog_schema_types::domain_pack::BoundCrosswalkCoverage {
             coverage,
-            binding: medulla_catalog_types::domain_pack::CrosswalkCoverageBinding {
+            binding: medulla_catalog_schema_types::domain_pack::CrosswalkCoverageBinding {
                 tenant_id: "tenant-a".to_string(),
                 graph: TEST_GRAPH.to_string(),
                 pack_record_id: "record-1".to_string(),

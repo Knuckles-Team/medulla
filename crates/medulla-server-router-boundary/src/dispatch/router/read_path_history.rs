@@ -16,7 +16,7 @@ pub struct ReadPathHistoryFields {
 mod served {
     use super::*;
     use medulla_compute_assemble::source_history::HistoryIndex;
-    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph_branch::graph_ops::branch as ops;
     use medulla_handler_ingest_changeset::source_history::read_path_history;
     use medulla_ingest_job_types::source_path_grant::PathAccess;
     use medulla_mutation_types::branch::BranchRef;

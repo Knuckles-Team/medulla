@@ -2,8 +2,7 @@
 name = "medulla-decision-knowledge-flag"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Decision ladder vocabulary: ResolutionKind, evidence classes, decision requests, answers and revision records (split: knowledge_flag)"
+description = "Decision ladder vocabulary: ResolutionKind, evidence classes, decision requests, answers and revision records (split: knowledge_flag)"
 license = "MIT"
 publish = false
 

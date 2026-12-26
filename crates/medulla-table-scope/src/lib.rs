@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-table-scope: query-plan scope predicates (CONCEPT:MEDULLA-KG.query.plan-scope)
 //! — the immutable `PlanScope` / `ScopePredicate` set and the `inject_scope` plan rewriter,
 //! split from medulla-table-store.

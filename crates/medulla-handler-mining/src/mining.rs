@@ -19,22 +19,22 @@ use medulla_protocol_contracts::support_01::ClassifyAlgorithm;
 use medulla_protocol_contracts::support_01::ReduceAlgorithm;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_contracts::support_04::ResultPayload;
-use medulla_protocol_types::protocol::AnomalyAlgorithm;
-use medulla_protocol_types::protocol::ClusterAlgorithm;
-use medulla_protocol_types::protocol::CommunityAlgorithm;
-use medulla_protocol_types::protocol::ForecastAlgorithm;
-use medulla_protocol_types::protocol::Linkage;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::MineAlgorithm;
-use medulla_protocol_types::protocol::MineSeqAlgorithm;
-use medulla_protocol_types::protocol::RetrievalTraceSpec;
-use medulla_protocol_types::protocol::SequenceSource;
-use medulla_protocol_types::protocol::SubgraphAlgorithm;
-use medulla_protocol_types::protocol::SvmKernel;
-use medulla_protocol_types::protocol::TextAlgorithm;
-use medulla_protocol_types::protocol::TextSource;
-use medulla_protocol_types::protocol::TransactionSource;
-use medulla_protocol_types::protocol::VectorSource;
+use medulla_protocol_value_rules::protocol::support_00::AnomalyAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::ClusterAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::CommunityAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::ForecastAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::Linkage;
+use medulla_protocol_value_rules::protocol::support_00::MineAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::MineSeqAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::RetrievalTraceSpec;
+use medulla_protocol_value_rules::protocol::support_00::SequenceSource;
+use medulla_protocol_value_rules::protocol::support_00::SubgraphAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::SvmKernel;
+use medulla_protocol_value_rules::protocol::support_00::TextAlgorithm;
+use medulla_protocol_value_rules::protocol::support_00::TextSource;
+use medulla_protocol_value_rules::protocol::support_00::TransactionSource;
+use medulla_protocol_value_rules::protocol::support_00::VectorSource;
 
 mod architecture;
 mod association;
@@ -789,7 +789,7 @@ fn dispatch_insight_families_for_test(
 mod tests {
     use super::*;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_protocol_types::protocol::TransactionSource;
+    use medulla_protocol_value_rules::protocol::support_00::TransactionSource;
 
     fn node(props: serde_json::Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&props).unwrap()

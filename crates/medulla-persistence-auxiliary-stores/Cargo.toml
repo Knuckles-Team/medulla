@@ -3,8 +3,7 @@ name = "medulla-persistence-auxiliary-stores"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: durable side stores (branch registry, cluster hierarchy cache, cold offload, read-through adapter, cost budget), split from medulla-persistence"
+description = "Durable side stores (branch registry, cluster hierarchy cache, cold offload, read-through adapter, cost budget)"
 license = "MIT"
 publish = false
 

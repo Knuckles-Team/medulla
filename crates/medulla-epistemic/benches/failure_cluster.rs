@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_decision_statistical_types::failure_patterns::FailureRecord;
+use medulla_decision_memory_types::failure_patterns::FailureRecord;
 use medulla_epistemic::failure_patterns::{cluster, ClusterParams};
 use medulla_method_contract::contract::BoundedVec;
 

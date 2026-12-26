@@ -2,8 +2,7 @@
 name = "medulla-finance-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Finance wire types: orders and finance records, the finance alert envelope, strategy research records and wallet key trust"
+description = "Finance wire types: orders and finance records, the finance alert envelope, strategy research records and wallet key trust"
 license = "MIT"
 publish = false
 

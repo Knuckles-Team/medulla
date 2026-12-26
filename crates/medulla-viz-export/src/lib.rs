@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! `medulla-viz-export` — static chart export (D-VZ-1, lane V3a). "The matplotlib
 //! replacement, and what agents and reports need first" per the program
 //! charter, prioritised over the interactive/WebGPU client (V3b, a later lane).

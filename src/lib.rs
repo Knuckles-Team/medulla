@@ -1,3 +1,5 @@
+//! Layer: adapters.
+
 // The all-features dispatch future needs query depth 130. Use the same
 // bounded compiler budget for production and test builds.
 #![recursion_limit = "256"]

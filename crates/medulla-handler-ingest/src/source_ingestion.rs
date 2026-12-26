@@ -126,7 +126,7 @@ pub async fn prepare(
         .iter()
         .filter(|stream| {
             stream.report.action
-                == medulla_catalog_types::graph_schema::drift::DriftAction::Quarantined
+                == medulla_catalog_schema_types::graph_schema::drift::DriftAction::Quarantined
         })
         .collect();
     if !quarantined.is_empty() {
@@ -163,7 +163,7 @@ pub async fn prepare(
                 .iter()
                 .filter(|(stream, _)| {
                     stream.report.action
-                        == medulla_catalog_types::graph_schema::drift::DriftAction::Quarantined
+                        == medulla_catalog_schema_types::graph_schema::drift::DriftAction::Quarantined
                 })
                 .map(|(stream, shape)| {
                     medulla_ingest_job_types::schema_drift_methods::DriftEvidence {
@@ -1791,7 +1791,7 @@ async fn prepare_quarantine(
         .await?
         .map(|version| version.digest);
     quarantine_prepared(
-        medulla_server_api::batch_compile::GraphWriteScope {
+        medulla_server_batch_compile::batch_compile::GraphWriteScope {
             request_id: ctx.request_id,
             graph_name: ctx.graph_name,
             tenant_scope: ctx.tenant_scope,

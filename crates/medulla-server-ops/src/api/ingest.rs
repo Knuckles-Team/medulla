@@ -234,10 +234,14 @@ pub fn compile_blob_batch_at_with_nonce(
     attempt_nonce: Option<Nonce>,
 ) -> Result<(MutationBatch, u64), String> {
     let scope = authority.namespace("blob-cas", "control");
-    let batch_id =
-        medulla_server_api::batch_compile::opaque_request_key("blob", &scope, identity_id, method);
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_request_key(
+        "blob",
+        &scope,
+        identity_id,
+        method,
+    );
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
             request_id: identity_id,

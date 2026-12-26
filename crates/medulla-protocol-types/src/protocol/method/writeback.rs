@@ -8,7 +8,7 @@
 
 use super::Method;
 #[cfg(feature = "mining")]
-use crate::protocol::{SubgraphAlgorithm, TextAlgorithm};
+use medulla_protocol_value_rules::protocol::support_00::{SubgraphAlgorithm, TextAlgorithm};
 
 impl Method {
     /// True when this request durably mutates the graph as a triple edit or a

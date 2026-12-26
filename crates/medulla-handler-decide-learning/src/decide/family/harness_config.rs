@@ -27,7 +27,7 @@ use medulla_identity_types::assistant_profile::AssistantProfile;
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
@@ -127,7 +127,7 @@ impl DecisionFamily for HarnessConfigFamily {
 /// class and profile nodes live. Without the param the graph facts are unknown.
 pub async fn evidence_view(
     state: &Arc<RwLock<ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match param(request, "graph") {

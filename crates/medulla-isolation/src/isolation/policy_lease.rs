@@ -686,7 +686,7 @@ impl IsolationLayer {
             },
             decision_basis,
             row_policy_identity_digest: authority.identity_digest().to_string(),
-            held_markings: medulla_graph_core::rls::markings_of_scopes(&claims.scopes),
+            held_markings: medulla_graph_row_rules::rls::markings_of_scopes(&claims.scopes),
         })
     }
 }

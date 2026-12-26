@@ -171,7 +171,7 @@ fn current_component_in(
         .get((tenant_id, component_id, current_revision))
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "MCP server component head is missing".to_string())?;
-    medulla_persistence_records::connector_pack_rows::decode_stored(
+    medulla_connector_pack_records::connector_pack_rows::decode_stored(
         row.value(),
         "MCP server component",
     )
@@ -271,7 +271,7 @@ impl McpCatalogAuthorityExt for AgentLibraryStore {
                 break;
             }
             rows.push(
-                medulla_persistence_records::connector_pack_rows::decode_stored::<
+                medulla_connector_pack_records::connector_pack_rows::decode_stored::<
                     McpCatalogAuthorityRow,
                 >(value.value(), "MCP scoped catalog")?,
             );
@@ -381,7 +381,7 @@ fn catalog_authority_row(
         .get((tenant_id, server_name, scope_hex.as_str()))
         .map_err(|error| error.to_string())?
         .map(|value| {
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 value.value(),
                 "MCP scoped catalog",
             )
@@ -407,7 +407,7 @@ fn write_catalog_rows(
             .get(config_key)
             .map_err(|error| error.to_string())?
             .map(|row| {
-                medulla_persistence_records::connector_pack_rows::decode_stored::<
+                medulla_connector_pack_records::connector_pack_rows::decode_stored::<
                     McpJoinedConfigurationRow,
                 >(row.value(), "MCP joined configuration")
             })
@@ -426,7 +426,7 @@ fn write_catalog_rows(
             .get(scope_key)
             .map_err(|error| error.to_string())?
             .map(|row| {
-                medulla_persistence_records::connector_pack_rows::decode_stored::<
+                medulla_connector_pack_records::connector_pack_rows::decode_stored::<
                     McpCatalogAuthorityRow,
                 >(row.value(), "MCP scoped catalog")
             })

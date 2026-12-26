@@ -56,7 +56,7 @@ mod ne_004_ne_005_tests {
     /// (never by poking the registry directly).
     fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_request_context::authority_context::signed_test_claims(AGENT);
+        let claims = medulla_server_request_identity::authority_context::signed_test_claims(AGENT);
         let mut req = Request {
             id,
             graph: graph.to_string(),
@@ -70,10 +70,10 @@ mod ne_004_ne_005_tests {
             std::process::id(),
             NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        req.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+        req.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
             SECRET,
             &req,
-            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+            &medulla_server_authentication::auth::VerifiedEnvelopeParams {
                 context: &claims,
                 timestamp: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -781,7 +781,7 @@ pub mod wired_catalog_tests {
     use medulla_protocol_types::protocol::Method;
     use medulla_server_auth::sql_catalog_acl;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     const SECRET: &str = "medulla-wired-catalog-test-secret";
     pub(crate) const CREATOR: &str = "wired-catalog-graph-creator";
@@ -804,7 +804,8 @@ pub mod wired_catalog_tests {
 
     pub(crate) fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_request_context::authority_context::signed_test_claims(CREATOR);
+        let claims =
+            medulla_server_request_identity::authority_context::signed_test_claims(CREATOR);
         let mut req = Request {
             id,
             graph: graph.to_string(),
@@ -818,10 +819,10 @@ pub mod wired_catalog_tests {
             std::process::id(),
             NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        req.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+        req.auth_token = medulla_server_authentication::auth::compute_verified_envelope_token(
             SECRET,
             &req,
-            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+            &medulla_server_authentication::auth::VerifiedEnvelopeParams {
                 context: &claims,
                 timestamp: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -1219,7 +1220,7 @@ pub mod wired_catalog_tests {
                 .try_into()
                 .expect("UUID prefix is eight bytes"),
         );
-        let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "wire-sql-owner",
             owner.owner_scope(),
             &operation_id.simple().to_string(),
@@ -1239,8 +1240,8 @@ pub mod wired_catalog_tests {
         let expected_version = store
             .mutation_version(owner.tenant_scope(), graph)
             .expect("read SQL mutation version");
-        let batch = medulla_server_api::batch_compile::compile_opaque_method(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: &batch_id,
                 request_id,
@@ -1372,7 +1373,7 @@ pub mod wired_catalog_tests {
             query: "CREATE TABLE actor_header_target (id TEXT PRIMARY KEY)".to_string(),
             params_msgpack: Vec::new(),
         };
-        let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
             "wire-sql-owner",
             owner.owner_scope(),
             "actor-header-receipt",
@@ -1382,8 +1383,8 @@ pub mod wired_catalog_tests {
         let expected_version = store
             .mutation_version(&tenant_scope, graph)
             .expect("read SQL mutation version");
-        let batch = medulla_server_api::batch_compile::compile_opaque_method(
-            medulla_server_api::batch_compile::CompileBatch {
+        let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id: &batch_id,
                 request_id,
@@ -1407,8 +1408,10 @@ pub mod wired_catalog_tests {
         .expect("compile the SQL receipt");
 
         let owner_fingerprint =
-            medulla_server_api::batch_compile::principal_fingerprint(owner.actor_scope())
-                .expect("fingerprint the owner");
+            medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+                owner.actor_scope(),
+            )
+            .expect("fingerprint the owner");
         // The ledger principal is the SQL owner file's, not the caller's.
         assert_eq!(
             batch.serving_principal(),

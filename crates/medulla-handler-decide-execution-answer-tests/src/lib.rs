@@ -1,3 +1,4 @@
+//! Layer: tests.
 //! medulla-handler-decide-execution-answer-tests: the moved partition of `medulla-handler-decide-stat-tests`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

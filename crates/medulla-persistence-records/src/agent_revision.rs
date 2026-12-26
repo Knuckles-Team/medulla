@@ -61,7 +61,7 @@ use medulla_transaction::{AdmittedOwnerWrite, ReplayResolution};
 use super::agent_library::{
     native_lifecycle_batch, next_revision, require_expected_revision, AgentLibraryStore,
 };
-use super::agent_row;
+use medulla_connector_pack_records::agent_row;
 
 pub mod status;
 #[cfg(test)]

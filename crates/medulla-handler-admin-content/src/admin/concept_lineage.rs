@@ -19,7 +19,7 @@ use medulla_protocol_types::result_contract::storage::{
     ConceptLineageAddEdge, ConceptLineageClaim, ConceptLineageRead,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Serve one `ConceptLineage` operation.
 pub async fn handle(

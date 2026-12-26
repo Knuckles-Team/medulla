@@ -19,10 +19,10 @@
 //!
 //! A build without the `statechart` feature answers a typed refusal naming it.
 
-use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
+use medulla_decision_memory_types::belief_revision::BeliefReviseRequest;
 use medulla_handler_decide_ladder::decide::SharedState;
 use medulla_protocol_contracts::support_04::Response;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Serve one belief pass.
 pub async fn handle_belief_revise(
@@ -76,6 +76,11 @@ pub(super) mod served {
     use std::collections::{BTreeMap, BTreeSet};
     use std::sync::Arc;
 
+    use medulla_decision_memory_types::belief_revision::{
+        BeliefPassResult, BeliefReviseRequest, BeliefRevision, ContradictionRecord,
+        ContradictionStatus, RetractionProposal,
+    };
+    use medulla_decision_memory_types::claims::{ClaimRecord, EvidenceChannel};
     use medulla_epistemic::belief_revision::{
         run_pass, BeliefKnobs, ClaimInput, EvidenceInput, TokenIndex,
     };
@@ -90,24 +95,12 @@ pub(super) mod served {
     use medulla_store::belief_statechart::belief_statechart_def;
     use medulla_types::evidence_class::EvidenceClass;
     use sha2::{Digest, Sha256};
-    use {
-        medulla_decision_statistical_types::belief_revision::BeliefPassResult,
-        medulla_decision_statistical_types::belief_revision::BeliefReviseRequest,
-        medulla_decision_statistical_types::belief_revision::BeliefRevision,
-        medulla_decision_statistical_types::belief_revision::ContradictionRecord,
-        medulla_decision_statistical_types::belief_revision::ContradictionStatus,
-        medulla_decision_statistical_types::belief_revision::RetractionProposal,
-    };
-    use {
-        medulla_decision_statistical_types::claims::ClaimRecord,
-        medulla_decision_statistical_types::claims::EvidenceChannel,
-    };
 
     use super::SharedState;
     use medulla_handler_decide_commit::decide::claims::served::{
         claim_knobs, field, invalid, refuse, request_key, ClaimStore,
     };
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
     /// Where a pass runs: the persistence directory and, when the named graph
     /// is resident, its core (for the `CONTRADICTS` edges).

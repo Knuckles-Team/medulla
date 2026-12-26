@@ -547,9 +547,11 @@ fn commit_source_acl_mutation(
     let child_identity = format!(
         "{}:{kind}:{operation_digest}:{}",
         operation_id.simple(),
-        medulla_server_api::batch_compile::principal_fingerprint(authority.actor_scope())?,
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            authority.actor_scope()
+        )?,
     );
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "sql-source-acl",
         authority.tenant_scope(),
         &child_identity,
@@ -561,8 +563,8 @@ fn commit_source_acl_mutation(
     };
     let created_at_ms = medulla_server_api::txn::now_ms();
     let expected_revision = acl.mutation_version(authority.tenant_scope(), SOURCE_ACL_RESOURCE)?;
-    let batch = medulla_server_api::batch_compile::compile_opaque_method(
-        medulla_server_api::batch_compile::CompileBatch {
+    let batch = medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+        medulla_server_batch_compile::batch_compile::compile::CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
             batch_id: &batch_id,
             request_id,
@@ -585,7 +587,9 @@ fn commit_source_acl_mutation(
     )?;
     let committed = acl.commit_txn_batch(txn, &batch, created_at_ms)?;
     let expected_actor =
-        medulla_server_api::batch_compile::principal_fingerprint(authority.actor_scope())?;
+        medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+            authority.actor_scope(),
+        )?;
     if committed.record.committing_actor()? != expected_actor {
         return Err(
             "IDEMPOTENCY_CONFLICT: SQL source ACL receipt is owned by another actor".to_string(),
@@ -2634,7 +2638,7 @@ mod tests {
     use super::*;
     use crate::sql_tables::test_persist_dir;
     use medulla_kernel::test_rendezvous::{join_bounded, recv_within};
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use std::sync::Arc;
 
     const SEMANTIC_CURSOR_SECRET: &[u8; 32] = b"semantic-cursor-test-secret-0001";
@@ -2683,8 +2687,8 @@ mod tests {
                     .to_string(),
             params_msgpack: Vec::new(),
         };
-        medulla_server_api::batch_compile::compile_opaque_method(
-            medulla_server_api::batch_compile::CompileBatch {
+        medulla_server_batch_compile::batch_compile::compile::compile_opaque_method(
+            medulla_server_batch_compile::batch_compile::compile::CompileBatch {
                 status_writer: medulla_types::edit_machine::StatusWriter::Caller,
                 batch_id,
                 request_id: 17,

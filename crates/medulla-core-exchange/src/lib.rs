@@ -1,3 +1,4 @@
+//! Layer: graph-core.
 //! medulla-core-exchange: the open exchange formats split from medulla-core. It holds the
 //! BPMN 2.0 and DMN reader, graph mapping and exporter (`process_exchange`), the canonical
 //! process form with its admission and export (`process_import`, `process_compile`) and the

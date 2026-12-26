@@ -1,9 +1,9 @@
+//! Layer: contract.
 //! medulla-ingest-job-types: machine identity, ingester state machine,
 //! source ingestion contracts and development-lifecycle machine records, split
 //! from medulla-source-types.
 //!
-//! Layer L1d (MEDULLA-CONTRACT-R056.11); it may depend only on crates earlier in
-//! `[types_split].chain`. Budget: 15,000 lines of Rust.
+//! Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

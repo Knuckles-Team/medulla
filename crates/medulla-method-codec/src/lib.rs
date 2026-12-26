@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! The `eg2.` canonical method body, for clients that are not Python.
 //!
 //! The engine MACs `Method::canonical_body_bytes()` of the request it DECODED,

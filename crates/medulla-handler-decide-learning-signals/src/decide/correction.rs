@@ -14,7 +14,7 @@
 //! id; a correction of another tenant reads as absent.
 
 use medulla_decision_policy_types::correction::CorrectionOp;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_handler_decide_ladder::decide::planned_write::PlannedWrite;
 use medulla_handler_decide_ladder::decide::SharedState;
@@ -55,7 +55,7 @@ mod served {
         CorrectionRecordGet, CorrectionRecordNearest, CorrectionRecordOutcomes, CorrectionRecordRun,
     };
     use medulla_protocol_contracts::support_04::ResultPayload;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_policy_types::correction::task_class_of,
@@ -165,7 +165,7 @@ mod served {
         verified: &VerifiedRequestContext,
         produced_by: &str,
     ) -> Result<bool, String> {
-        use medulla_server_api::batch_compile::principal_fingerprint;
+        use medulla_server_batch_compile::batch_compile::digest::principal_fingerprint;
         let producer = principal_fingerprint(produced_by)?;
         Ok(producer == principal_fingerprint(verified.principal())?
             || producer == principal_fingerprint(verified.agent_id())?)

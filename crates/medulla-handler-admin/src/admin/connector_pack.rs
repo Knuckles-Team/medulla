@@ -20,9 +20,9 @@ use medulla_protocol_contracts::support_04::Response;
 #[cfg(feature = "redb")]
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_handler_admin_content::admin::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -131,7 +131,9 @@ async fn serve_mounted_reconcile(
             return Response::err(req_id, denied);
         }
         let connector =
-            medulla_persistence_records::connector_pack_rows::pack_connector(&request.component_id);
+            medulla_connector_pack_records::connector_pack_rows::visibility::pack_connector(
+                &request.component_id,
+            );
         let server = request.server_name.as_str();
         match import_lock(verified.tenant(), [connector.unwrap_or(server), server]).await {
             Ok(guard) => guard,

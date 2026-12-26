@@ -1,0 +1,32 @@
+[package]
+name = "medulla-catalog-schema-types"
+version = "0.1.0"
+edition = "2021"
+description = "The declared schema of a graph, its approval, drift and repair, and the domain packs"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_catalog_schema_types"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+oxiri = "0.2.11"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+thiserror = "2.0"
+sha2 = "0.10"
+hex = "0.4"
+schemars = { version = "1.2.3", optional = true }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["dep:schemars", "medulla-catalog-source-types/contract-schema"]

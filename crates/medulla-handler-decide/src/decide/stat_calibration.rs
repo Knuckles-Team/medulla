@@ -17,14 +17,13 @@ use medulla_decision_run_types::decision::statistical::retrieval_calibration::{
 use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::retrieval::Verdict;
+use medulla_decision_task_plan_types::decision::statistical::body::{
+    canonical_body_bytes, content_digest_of,
+};
 use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{
     calibration_key, encode_artifact, read_calibration,
-};
-use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 
 use medulla_handler_decide_ladder::decide::stat_executor::ExecutionContext;

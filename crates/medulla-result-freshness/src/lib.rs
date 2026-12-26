@@ -1,3 +1,4 @@
+//! Layer: contract.
 //! medulla-result-freshness: modules split from medulla-result-types: freshness.
 //!
 //! Budget: 15,000 lines of Rust.

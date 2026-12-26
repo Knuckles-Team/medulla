@@ -1,7 +1,8 @@
+//! Layer: tests.
 //! medulla-handler-decide-served-stat-tests: the served decide test partition that moved out of
 //! medulla-handler-decide-served-tests.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a test module: the crate
+//! Every module is a test module: the crate
 //! is empty outside the test build.
 //!
 //! Budget: 15,000 lines of Rust.

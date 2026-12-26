@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! Code enrichment for indexed repositories (MEDULLA-REPO-INGEST-R600..R603).
 //!
 //! Pure, typed transformations over the parser's structural facts:

@@ -225,7 +225,7 @@ impl GraphVectors {
 /// `graph`, ACL-checked for `agent_id`, as that caller may see it.
 pub async fn graph_vectors(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     graph: &str,
 ) -> Result<GraphVectors, String> {
     let (core, _) = readable_graph(

@@ -19,7 +19,7 @@ use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifac
 use medulla_protocol_contracts::result_contract::coordination::PublishSkillPackage;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// Publish `request.package` when its recorded run history validates it.

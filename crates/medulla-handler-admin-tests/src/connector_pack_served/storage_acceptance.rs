@@ -11,7 +11,7 @@ use medulla_catalog_types::{
 use medulla_method_contract::contract::ResourceId;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 
-use super::{
+use medulla_handler_admin_test_harness::connector_pack_served::{
     bind, build_pack, head_of, import, import_uploaded, imported, ok, refused, tool, Served, ADMIN,
     TENANT,
 };
@@ -301,7 +301,9 @@ async fn orphan_grace_fault() {
                 key,
                 ConnectorPackOp::ReconcileBodies {
                     request: ConnectorPackReconcileRequest {
-                        context: super::context(key),
+                        context: medulla_handler_admin_test_harness::connector_pack_served::context(
+                            key,
+                        ),
                     },
                 },
             )

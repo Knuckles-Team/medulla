@@ -14,7 +14,7 @@ use medulla_method_contract::contract::EngineErrorCode;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft_xshard::cross_shard_txn::certificate::OwnerDecision;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
@@ -107,13 +107,14 @@ impl LeaseHold {
         };
         // The commit admits a maintenance batch in the ledger graph's scope: it runs under
         // that graph's lane, like every committer of the scope.
-        let bytes = medulla_server_api::batch_compile::commit_capacity_lease_published(
-            state,
-            &backend,
-            capacity_graph,
-            Method::AcquireCapacity { request },
-        )
-        .await?;
+        let bytes =
+            medulla_server_batch_compile::batch_compile::compile::commit_capacity_lease_published(
+                state,
+                &backend,
+                capacity_graph,
+                Method::AcquireCapacity { request },
+            )
+            .await?;
         let result: CapacityAcquireResult = rmp_serde::from_slice(&bytes)
             .map_err(|error| format!("capacity acquire receipt is unreadable: {error}"))?;
         match result.decision {
@@ -167,13 +168,14 @@ impl LeaseHold {
             ttl_ms: None,
             idempotency_key: Some(format!("release:{}", self.txn_id)),
         };
-        let bytes = medulla_server_api::batch_compile::commit_capacity_lease_published(
-            &self.state,
-            &self.backend,
-            &self.graph,
-            Method::ReleaseCapacity { request },
-        )
-        .await?;
+        let bytes =
+            medulla_server_batch_compile::batch_compile::compile::commit_capacity_lease_published(
+                &self.state,
+                &self.backend,
+                &self.graph,
+                Method::ReleaseCapacity { request },
+            )
+            .await?;
         let result: CapacityMutationResult = rmp_serde::from_slice(&bytes)
             .map_err(|error| format!("capacity release receipt is unreadable: {error}"))?;
         match result.decision {

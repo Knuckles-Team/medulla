@@ -30,11 +30,11 @@ use medulla_agent_types::agent_component::{
     AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind, PromptBlueprintIdentity,
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_catalog_schema_types::graph_schema::{
+    GraphSchemaCommitted, GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
+};
 use medulla_catalog_types::connector_pack::ids::{
     escape_pack_name, native_component_projection_graph_name,
-};
-use medulla_catalog_types::graph_schema::{
-    GraphSchemaCommitted, GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_persistence_records::agent_component::events::{Applied, EventFault};
@@ -44,7 +44,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_transaction::OutboxRejectReason;
 
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The native projection's one durable consumer name on every tenant's outbox.
 pub const NATIVE_CONSUMER: &str = "native-component-projection";
@@ -265,7 +265,7 @@ async fn write_revision(
         &source,
         move |core| {
             let triples = medulla_rdf::mapping::parse_ntriples(&document)?;
-            medulla_rdf::update::insert_triples(core, &triples)?;
+            medulla_rdf_update::update::triples::insert_triples(core, &triples)?;
             Ok(GraphSchemaCommitted {
                 schema_version: GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
                 graph: graph_name,
@@ -289,7 +289,7 @@ async fn write_revision(
 /// key; the node is keyed by component and revision, so a re-delivered event converges.
 #[cfg(feature = "jobs")]
 fn originator_context(
-    server: &medulla_server_request_context::server_context::ServerContext,
+    server: &medulla_server_request_identity::server_context::ServerContext,
     originator: &str,
 ) -> Result<VerifiedRequestContext, String> {
     let tenant = server.request_policy()?.expected_tenant.clone();
@@ -311,7 +311,7 @@ fn originator_context(
 /// originator record to mint from, and a projection never falls back to a service actor.
 #[cfg(not(feature = "jobs"))]
 fn originator_context(
-    _server: &medulla_server_request_context::server_context::ServerContext,
+    _server: &medulla_server_request_identity::server_context::ServerContext,
     _originator: &str,
 ) -> Result<VerifiedRequestContext, String> {
     Err(

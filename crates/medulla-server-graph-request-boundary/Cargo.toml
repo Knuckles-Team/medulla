@@ -3,8 +3,7 @@ name = "medulla-server-graph-request-boundary"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: the request boundary of graph dispatch (MessagePack and AST preflight, screen observation decoding, shared residency, read-authority and request-limit helpers), split from medulla-server-graph"
+description = "The request boundary of graph dispatch (MessagePack and AST preflight, screen observation decoding, shared residency, read-authority and request-limit helpers)"
 license = "MIT"
 publish = false
 
@@ -34,8 +33,10 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["security"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
@@ -43,7 +44,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 ast = ["medulla-compute-assemble/ast", "medulla-server-api/ast"]
 knowledge-batch = ["query", "medulla-kernel/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-types/knowledge-batch", "medulla-ingestion-types/knowledge-batch"]
 modality-serving = ["redb", "streaming", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-auth/modality-serving", "medulla-types/modality-serving"]
-query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-types/query", "medulla-query-types/query"]
+query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-authentication/query", "medulla-types/query", "medulla-query-types/query"]
 rdf = ["medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]
 redb = ["medulla-kernel/redb", "medulla-server-api/redb"]
 streaming = ["medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
@@ -61,5 +62,6 @@ medulla-capabilities = { path = "../medulla-capabilities", features = ["statecha
 schemars = "1.2.3"
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

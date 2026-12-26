@@ -24,8 +24,8 @@ method_results! {
     GetNodes(GetNodes) => NodeList<Vec<(String, serde_json::Value)>>;
     GetNodesByLabel(GetNodesByLabel) => NodeList<Vec<(String, serde_json::Value)>>;
     WalletKeyTrustGet(WalletKeyTrustGet) => Json<medulla_finance_types::finance_wallet_trust::WalletKeyTrust>;
-    SchemaProjectionsPut(SchemaProjections / "put") => Raw<medulla_catalog_source_types::schema_boundary::SchemaBoundary>;
-    SchemaProjectionsList(SchemaProjections / "list") => Raw<medulla_catalog_source_types::schema_boundary::SchemaProjections>;
+    SchemaProjectionsPut(SchemaProjections / "put") => Raw<medulla_attached_source_types::schema_boundary::SchemaBoundary>;
+    SchemaProjectionsList(SchemaProjections / "list") => Raw<medulla_attached_source_types::schema_boundary::SchemaProjections>;
     // MEDULLA-CQ-ORCH-R705.6: the architecture exchange import and export answers.
     ArchitectureModelImport(ArchitectureModelImport) => Json<medulla_types::archimate_exchange::ArchitectureModelImported>;
     ArchitectureModelExport(ArchitectureModelExport) => Json<medulla_types::archimate_exchange::ArchitectureModelExported>;
@@ -33,13 +33,13 @@ method_results! {
     SourceSync(SourceSync) => Json<medulla_source_types::source_sync::SyncReport>;
     // MEDULLA-SRC-AUTH-R801: the activation record a reviewed policy source bind wrote.
     PolicySourceBind(PolicySourceBind) => Json<medulla_method_contract::policy_source::PolicySourceBinding>;
-    DomainPackPreviewResult(DomainPack / "preview") => Raw<medulla_catalog_types::domain_pack::DomainPackPreview>;
-    DomainPackRunResult(DomainPack / "run") => Raw<medulla_catalog_types::domain_pack::DomainPackRun>;
+    DomainPackPreviewResult(DomainPack / "preview") => Raw<medulla_catalog_schema_types::domain_pack::manifest::DomainPackPreview>;
+    DomainPackRunResult(DomainPack / "run") => Raw<medulla_catalog_schema_types::domain_pack::manifest::DomainPackRun>;
     // MEDULLA-CQ-ORCH-R010.3: the served architecture view.
     ArchitectureView(ArchitectureView) => Json<medulla_catalog_source_types::architecture_view::ArchitectureViewResponse>;
-    ContextFacts(ContextFacts) => Json<medulla_decision_statistical_types::context_facts::ContextFactsResult>;
+    ContextFacts(ContextFacts) => Json<medulla_decision_memory_types::context_facts::ContextFactsResult>;
     // MEDULLA-DECISION-ENGINE-R153.3: one bounded span of a stored text source.
-    ReadSpan(ReadSpan) => Json<medulla_decision_statistical_types::source_toc::ReadSpanResult>;
+    ReadSpan(ReadSpan) => Json<medulla_decision_memory_types::source_toc::ReadSpanResult>;
     // MEDULLA-INGEST-WORKER-R003.3: the atoms one context read selected.
     AtomContext(AtomContext) => Json<medulla_ingestion_types::knowledge_atom::AtomContextResult>;
     // MEDULLA-DURABLE-KERNEL-R043.100.2 and .3: the change feed's snapshot and page.

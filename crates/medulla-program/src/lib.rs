@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! Graph-native LM programs and governed self-improvement.
 //!
 //! `medulla-program` provides a clean-room, DSPy-concept-compatible substrate whose

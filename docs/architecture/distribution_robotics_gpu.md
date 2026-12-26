@@ -7,8 +7,8 @@ one is **feature-gated into the opt-in `full-extras` layer** — the heavy deps 
 
 | Feature | Concept | Module | Feature flag |
 |---------|---------|--------|--------------|
-| Cross-region async read-replica tier | `CONCEPT:MEDULLA-KG.sharding.follower-pull-loop` | `crates/medulla-server/src/replica.rs` | `federation-search` |
-| Capacity guardrails (breaker/quota/backpressure) | `CONCEPT:MEDULLA-KG.coordination.circuit-breaker` | `crates/medulla-server/src/replica.rs` | `federation-search` |
+| Cross-region async read-replica tier | `CONCEPT:MEDULLA-KG.sharding.follower-pull-loop` | `crates/medulla-server-workers/src/replica.rs` | `federation-search` |
+| Capacity guardrails (breaker/quota/backpressure) | `CONCEPT:MEDULLA-KG.coordination.circuit-breaker` | `crates/medulla-server-workers/src/replica.rs` | `federation-search` |
 | Full Calvin deterministic-ordering commit | `CONCEPT:MEDULLA-KG.txn.calvin-deterministic-ordering` | `src/raft/cross_shard_txn/` | `calvin` (⇒ `nonblocking`) |
 | ROS2 bridge over rosbridge-WebSocket | `CONCEPT:MEDULLA-KG.domains.robotics-gpu-distribution` | `crates/medulla-wire-msg/src/ros2_bridge.rs` | `ros2-bridge` |
 | GPU distance/tensor dispatch seam | `CONCEPT:MEDULLA-KG.compute.gpu-distance-seam` | `crates/medulla-ann/src/distance.rs`, `crates/medulla-tensor/src/gpu.rs` | `gpu` |

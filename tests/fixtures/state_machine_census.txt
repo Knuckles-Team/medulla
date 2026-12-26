@@ -21,7 +21,7 @@ crates/medulla-numeric/src/cluster/state.rs:232 Progress SM-STRING-VALUE rule 2:
 crates/medulla-persistence-records/src/agent_library/admission.rs:296 AdmissionRow SM-MULTI-ASSIGN rule 1: assigned in AgentLibraryStore.reserve_admission
 crates/medulla-persistence-records/src/agent_library/admission.rs:330 AdmissionRow SM-MULTI-ASSIGN rule 1: assigned in AgentLibraryStore.resolve_admission
 crates/medulla-persistence-records/src/agent_library/admission.rs:99 AdmissionRow SM-NO-DECLARATION rule 5: state: AdmissionState
-crates/medulla-persistence-records/src/connector_pack_rows/projection_retry.rs:165 PackProjectionRetry SM-STRING-VALUE rule 2: phase: String
+crates/medulla-connector-pack-records/src/connector_pack_rows/projection_retry.rs:165 PackProjectionRetry SM-STRING-VALUE rule 2: phase: String
 crates/medulla-protocol-contracts/src/result_contract/ingestion/viz.rs:17 VizCapabilityEntry SM-STRING-VALUE rule 2: status: String
 crates/medulla-protocol-contracts/src/result_contract/observer.rs:82 ObserverDraft SM-STRING-VALUE rule 2: state: String
 crates/medulla-protocol-contracts/src/result_contract/observer.rs:97 ObserverEvent SM-STRING-VALUE rule 2: state: String

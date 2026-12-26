@@ -13,11 +13,11 @@ use medulla_server_mutation::mutation_batch::{
     commit_staged_graph_delta, CommitOrigin, StagedBase, StagedCommitError,
     StagedGraphCommitRequest,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::caller_rows::{
     AccessKeys, CallerRows, StatementCaller, StatementWriter,
 };
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
@@ -624,7 +624,7 @@ fn check_content(
         medulla_rdf::mapping::export_triples(base, graph)?
     };
     // The chunks are read one at a time first: content without a focus node has no violation.
-    if let Ok(Some(probe)) = medulla_server_api::icv_guard::ContentProbe::of(base) {
+    if let Ok(Some(probe)) = medulla_server_batch_compile::icv_guard::ContentProbe::of(base) {
         let mut selected = held.iter().any(|triple| probe.selects(triple));
         for path in batches {
             if selected {
@@ -645,10 +645,10 @@ fn check_content(
         stored.insert(triple);
     }
     drop(held);
-    medulla_server_api::icv_guard::CoreIcvGuard::single(base)
+    medulla_server_batch_compile::icv_guard::CoreIcvGuard::single(base)
         .check_graph(Some(graph), &stored, &additions, &[])
         .map_err(|rejection| {
-            medulla_server_api::icv_guard::shape_refusal("RdfStageCommit", &rejection)
+            medulla_server_batch_compile::icv_guard::shape_refusal("RdfStageCommit", &rejection)
         })?;
     Ok(true)
 }

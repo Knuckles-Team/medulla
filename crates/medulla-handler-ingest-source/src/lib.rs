@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-ingest-source: modules split from medulla-handler-ingest-repository: source_ingestion.
 //!
 //! Budget: 15,000 lines of Rust.

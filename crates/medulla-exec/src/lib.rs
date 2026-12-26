@@ -1,11 +1,11 @@
+//! Layer: engine.
 //! medulla-exec: Physical plan execution: optimizer, cost models, runtime, DAG, streamed
 //! results and the stage dispatch. The incremental lower layer (rowsets, budgets, policy
 //! masks, learned costs, the typed DAG, SQL text, access checks, pushdown plans, predicate
 //! evaluation, incremental view maintenance and the shared `exec` core) lives in
 //! `medulla-exec-incremental`, below this crate (MEDULLA-CONTRACT-R076.3 row 16).
 //!
-//! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (execution).
+//! Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (execution).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -3,7 +3,7 @@
 //! property, and the nutrient crosswalk maps identifiers to chemical-entity terms
 //! and refuses the rest.
 
-use medulla_catalog_types::domain_pack::{
+use medulla_catalog_schema_types::domain_pack::nutrient_crosswalk::{
     chemical_entity_for_nutrient, NutrientIdUnmapped, NUTRIENT_CROSSWALK,
 };
 use medulla_rdf::mapping::parse_turtle;

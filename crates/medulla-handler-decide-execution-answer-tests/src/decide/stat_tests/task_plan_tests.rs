@@ -3,17 +3,14 @@
 use super::*;
 #[cfg(test)]
 use medulla_agent_types::agent_component::AgentComponentPublishRequest;
-#[cfg(test)]
-use medulla_decision_program_types::decision::task_plan::TASK_PLAN_POLICY_REVISION;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+#[cfg(test)]
+use medulla_decision_task_plan_types::decision::task_plan::TASK_PLAN_POLICY_REVISION;
+use medulla_decision_task_plan_types::decision::task_plan::{TaskPlanProposal, TaskPlanTask};
 #[cfg(test)]
 use medulla_persistence_records::agent_component::test_component_draft;
 #[cfg(test)]
 use medulla_persistence_records::agent_fixtures::mutation_context;
-use {
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-};
 
 pub fn task_request(pin: &ComponentDependency) -> DecideRequest {
     let tasks: Vec<TaskPlanTask> = [
@@ -264,9 +261,8 @@ async fn task_plan_cannot_use_score_replay() {
 // spec: MEDULLA-DECISION-ENGINE-R134.111.7
 #[tokio::test]
 async fn canonical_task_plan_schema_publishes_once_and_routes() {
-    use {
-        medulla_decision_program_types::decision::task_plan::task_plan_feature_schema,
-        medulla_decision_program_types::decision::task_plan::TASK_PLAN_FEATURE_SCHEMA_COMPONENT_ID,
+    use medulla_decision_task_plan_types::decision::task_plan::{
+        task_plan_feature_schema, TASK_PLAN_FEATURE_SCHEMA_COMPONENT_ID,
     };
     let h = Harness::new().await;
     let body = task_plan_feature_schema().checked().unwrap();
@@ -323,7 +319,7 @@ fn with_call(request: &mut DecideRequest, reference: &str) {
     };
     let mut tasks = proposal.tasks.as_slice().to_vec();
     tasks[3].call = Some(
-        medulla_decision_program_types::decision::task_plan::TaskPlanCall {
+        medulla_decision_task_plan_types::decision::task_plan::call::TaskPlanCall {
             server: "github".into(),
             tool: "create_issue".into(),
             arguments: serde_json::json!({
@@ -618,10 +614,9 @@ fn decompose_subtask(
     deps: &[&str],
     schema: Option<&str>,
     specialists: &[(&str, i64)],
-) -> medulla_decision_program_types::decision::task_plan::DecomposeSubtask {
-    use {
-        medulla_decision_program_types::decision::task_plan::DecomposeSubtask,
-        medulla_decision_program_types::decision::task_plan::SpecialistScore,
+) -> medulla_decision_task_plan_types::decision::task_plan::decompose::DecomposeSubtask {
+    use medulla_decision_task_plan_types::decision::task_plan::decompose::{
+        DecomposeSubtask, SpecialistScore,
     };
     DecomposeSubtask {
         id: id.into(),
@@ -644,9 +639,8 @@ fn decompose_subtask(
 // spec: MEDULLA-DECISION-ENGINE-R134.3
 #[tokio::test]
 async fn decomposition_parameter_routes_through_decide() {
-    use {
-        medulla_decision_program_types::decision::task_plan::AggregationOp,
-        medulla_decision_program_types::decision::task_plan::DecomposeFacts,
+    use medulla_decision_task_plan_types::decision::task_plan::{
+        aggregation::AggregationOp, decompose::DecomposeFacts,
     };
     let h = Harness::new().await;
     let (pin, _) = publish_route_schema(&h);
@@ -840,8 +834,8 @@ async fn skill_query_parameter_plans_over_the_visible_skills() {
 // spec: MEDULLA-DECISION-ENGINE-R134.7
 #[tokio::test]
 async fn premises_name_skill_and_flag() {
-    use medulla_decision_program_types::decision::task_plan::DecomposeFacts;
     use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
+    use medulla_decision_task_plan_types::decision::task_plan::decompose::DecomposeFacts;
     use {
         medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanQuery,
         medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillSubtask,
@@ -963,7 +957,7 @@ async fn premises_name_skill_and_flag() {
 
 #[cfg(test)]
 fn two_proposers(pin: &ComponentDependency) -> DecideRequest {
-    use medulla_decision_program_types::decision::task_plan::DecomposeFacts;
+    use medulla_decision_task_plan_types::decision::task_plan::decompose::DecomposeFacts;
     let mut request = task_request(pin);
     let mut params = request.params.as_slice().to_vec();
     params.push(TypedParam {
@@ -986,7 +980,7 @@ fn two_proposers(pin: &ComponentDependency) -> DecideRequest {
 // spec: MEDULLA-DECISION-ENGINE-R134.5
 #[tokio::test]
 async fn decide_routes_automatic_task_plan() {
-    use medulla_decision_program_types::decision::task_plan::DecomposeFacts;
+    use medulla_decision_task_plan_types::decision::task_plan::decompose::DecomposeFacts;
     use {
         medulla_decision_statistical_types::decision::record::premise::PremiseClass,
         medulla_decision_types::decision::record::ResolutionKind,
@@ -1582,14 +1576,14 @@ fn chain_proposal(n: usize) -> serde_json::Value {
 
 #[cfg(test)]
 fn checkpoint_of(
-    plan: &medulla_decision_program_types::decision::task_plan::TaskPlan,
+    plan: &medulla_decision_task_plan_types::decision::task_plan::TaskPlan,
     index: u32,
     consumed: u64,
     reserved: u64,
     remaining: u64,
-) -> medulla_decision_program_types::decision::task_plan::HorizonCheckpoint {
+) -> medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonCheckpoint {
     let partition = plan.horizons.as_ref().unwrap();
-    medulla_decision_program_types::decision::task_plan::HorizonCheckpoint {
+    medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonCheckpoint {
         plan_digest: partition.plan_digest.clone(),
         horizon_index: index,
         consumed,
@@ -1605,8 +1599,8 @@ async fn log_checkpoint(
     h: &Harness,
     who: &str,
     tenant: &str,
-    plan: &medulla_decision_program_types::decision::task_plan::TaskPlan,
-    checkpoint: medulla_decision_program_types::decision::task_plan::HorizonCheckpoint,
+    plan: &medulla_decision_task_plan_types::decision::task_plan::TaskPlan,
+    checkpoint: medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonCheckpoint,
 ) -> Result<medulla_decision_program_types::decision::program_store::RunRecordStored, String> {
     let op = DecisionLogOp::RunRecord {
         tenant_id: tenant.to_string(),
@@ -1733,11 +1727,11 @@ async fn long_plan_splits_and_checkpoints_reconcile() {
     // plan_explicit_tasks cannot derive one (every step must feed the output), so
     // the partition's own refusal is exercised on a hand-built flat body.
     let none = serde_json::json!({});
-    let tight = medulla_decision_program_types::decision::task_plan::HorizonKnobs {
+    let tight = medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonKnobs {
         max_steps: 1,
         credit_ceiling: 1_000,
     };
-    let one_layer = medulla_decision_program_types::decision::task_plan::plan_explicit_tasks(
+    let one_layer = medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks(
         &serde_json::from_value(serde_json::json!({
             "tasks": [step("only", &[], none.clone())],
             "output_task_id": "only", "max_concurrency": 1, "max_steps": 1
@@ -1746,8 +1740,10 @@ async fn long_plan_splits_and_checkpoints_reconcile() {
     )
     .unwrap();
     assert!(
-        medulla_decision_program_types::decision::task_plan::partition_horizons(&one_layer, &tight)
-            .is_ok()
+        medulla_decision_task_plan_types::decision::task_plan::horizon::partition_horizons(
+            &one_layer, &tight
+        )
+        .is_ok()
     );
     let mut flat = plan.clone();
     flat.tasks = BoundedVec::new(
@@ -1761,25 +1757,28 @@ async fn long_plan_splits_and_checkpoints_reconcile() {
             .collect(),
     )
     .unwrap();
-    let default_knobs = medulla_decision_program_types::decision::task_plan::HorizonKnobs {
-        max_steps: 8,
-        credit_ceiling: 200_000,
-    };
-    let err = medulla_decision_program_types::decision::task_plan::partition_horizons(
+    let default_knobs =
+        medulla_decision_task_plan_types::decision::task_plan::horizon::HorizonKnobs {
+            max_steps: 8,
+            credit_ceiling: 200_000,
+        };
+    let err = medulla_decision_task_plan_types::decision::task_plan::horizon::partition_horizons(
         &flat,
         &default_knobs,
     )
     .unwrap_err();
     assert!(err.starts_with("HORIZON_UNSPLITTABLE"), "{err}");
-    let two = medulla_decision_program_types::decision::task_plan::plan_explicit_tasks(
+    let two = medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks(
         &serde_json::from_value(chain_proposal(2)).unwrap(),
     )
     .unwrap();
     assert_eq!(
-        medulla_decision_program_types::decision::task_plan::partition_horizons(&two, &tight)
-            .unwrap()
-            .horizons
-            .len(),
+        medulla_decision_task_plan_types::decision::task_plan::horizon::partition_horizons(
+            &two, &tight
+        )
+        .unwrap()
+        .horizons
+        .len(),
         2
     );
 
@@ -1793,10 +1792,8 @@ async fn long_plan_splits_and_checkpoints_reconcile() {
 /// Make the `join` task a foreach tool step over `source`.
 #[cfg(test)]
 fn with_foreach(request: &mut DecideRequest, source: &str, max_items: u32) {
-    use {
-        medulla_decision_program_types::decision::task_plan::ForeachSource,
-        medulla_decision_program_types::decision::task_plan::TaskPlanCall,
-        medulla_decision_program_types::decision::task_plan::TaskPlanForeach,
+    use medulla_decision_task_plan_types::decision::task_plan::call::{
+        ForeachSource, TaskPlanCall, TaskPlanForeach,
     };
     let mut params = request.params.as_slice().to_vec();
     let TypedValue::TaskPlan(proposal) = &mut params[0].value else {

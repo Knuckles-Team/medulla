@@ -67,9 +67,11 @@ pub(crate) fn committed_status<L: RevisionLayer>(
     Ok(Some(L::write_result(committed, true)))
 }
 
-pub(crate) fn decode_status_result<L: RevisionLayer>(bytes: &[u8]) -> Result<L::Committed, String> {
-    let mutation_result: MutationResult =
-        agent_row::decode(bytes, &format!("{} status result", L::NOUN))?;
+pub fn decode_status_result<L: RevisionLayer>(bytes: &[u8]) -> Result<L::Committed, String> {
+    let mutation_result: MutationResult = medulla_connector_pack_records::agent_row::decode(
+        bytes,
+        &format!("{} status result", L::NOUN),
+    )?;
     mutation_result.validate()?;
     let MutationResult::DomainResult {
         schema_id, payload, ..
@@ -92,7 +94,7 @@ pub(crate) fn decode_status_result<L: RevisionLayer>(bytes: &[u8]) -> Result<L::
 /// Bind a decoded status result to its durable record and the caller's
 /// operation. `operation` is the record id and mutation kind the caller asked
 /// about.
-pub(crate) fn validate_status_record<L: RevisionLayer>(
+pub fn validate_status_record<L: RevisionLayer>(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     owner_identity: &medulla_mutation_types::mutation_scope::MutationScopeIdentity,
     context: &AgentLibraryMutationContext,

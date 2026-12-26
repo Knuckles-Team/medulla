@@ -176,11 +176,12 @@ impl MedullaStore {
             .command
             .open_enrichment_top_up(&req.graph_name, req.committed_at_ms, server_secret)?
             .ok_or("replicated enrichment top-up payload is absent")?;
-        let expected_tenant_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
-            "carrier-tenant",
-            "verified",
-            &transition.revision.tenant_id,
-        );
+        let expected_tenant_scope =
+            medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+                "carrier-tenant",
+                "verified",
+                &transition.revision.tenant_id,
+            );
         if Self::top_up_authority_changed(req, &transition, &expected_tenant_scope) {
             return Err("ACCESS_DENIED: replicated enrichment top-up authority changed".into());
         }
@@ -270,7 +271,7 @@ impl MedullaStore {
             .await
             .map(|()| true);
         if outcome.is_ok() {
-            medulla_server_api::batch_compile::publish_committed_version(
+            medulla_server_batch_compile::batch_compile::compile::publish_committed_version(
                 &backend,
                 &req.graph_fname,
                 &core,

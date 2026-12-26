@@ -109,7 +109,7 @@ pub async fn plan_failed_run(
         .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
         .into_iter()
         .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant_id), |node| {
+            medulla_graph_row_rules::unreadable::listed(&id, &blob, Some(tenant_id), |node| {
                 defect_from_node(node, tenant_id)
             })
         })

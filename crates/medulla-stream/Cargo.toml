@@ -2,9 +2,9 @@
 name = "medulla-stream"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
 description = "Pure-Rust event-stream + complex-event-processing (CEP) modality for the medulla-engine engine (CONCEPT:MEDULLA-088) — a bounded NFA CEP engine over a time-ordered event stream with Sequence / Within / Absence operators + per-event attribute predicates, run over sliding / tumbling windows. Sync + runtime-free (NO tokio) so the engine is trivially unit-testable; the live standing-query loop fed by the MEDULLA-064 CDC bus is a documented follow-up. MEDULLA-067 `Op::Window` is the windowing primitive."
 license = "MIT"
+publish = false
 
 [lib]
 name = "medulla_stream"

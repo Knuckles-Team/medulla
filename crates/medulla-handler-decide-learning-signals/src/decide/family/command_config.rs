@@ -69,7 +69,7 @@ pub struct CommandConfigFamily;
 /// the caller's row-level filter.
 pub async fn command_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<GraphView, String> {
     let graph = text_param(request, PARAM_GRAPH)?

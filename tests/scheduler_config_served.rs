@@ -110,7 +110,7 @@ mod scheduler_settings {
     use std::path::Path;
 
     use medulla_handler_jobs_workers::scheduler_config::{effective_config, get, set};
-    use medulla_persistence::scheduler_config_store::SchedulerConfigStore;
+    use medulla_persistence_state_stores::scheduler_config_store::SchedulerConfigStore;
     use medulla_protocol_contracts::support_04::{Response, ResultPayload};
     use medulla_work_types::scheduler_config::SchedulerConfig;
     use medulla_work_types::worker_registry::{

@@ -7,18 +7,12 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
-use medulla_catalog_types::{
-    graph_schema::approval::approved_candidate_digest,
-    graph_schema::approval::SCHEMA_APPROVAL_ACTION,
-    graph_schema::approval::SCHEMA_APPROVAL_LEASE_KIND,
+use medulla_catalog_schema_types::graph_schema::approval::{
+    approved_candidate_digest, SCHEMA_APPROVAL_ACTION, SCHEMA_APPROVAL_LEASE_KIND,
 };
-use medulla_catalog_types::{
-    graph_schema::repair::FieldContract, graph_schema::repair::JsonType,
-    graph_schema::repair::RecordContract,
-};
-use medulla_catalog_types::{
-    graph_schema::GraphSchemaCommitted, graph_schema::GraphSchemaSourcesView,
-    graph_schema::SchemaSourceOriginView,
+use medulla_catalog_schema_types::graph_schema::repair::{FieldContract, JsonType, RecordContract};
+use medulla_catalog_schema_types::graph_schema::{
+    GraphSchemaCommitted, GraphSchemaSourcesView, SchemaSourceOriginView,
 };
 use medulla_work_types_orchestration::{
     control_lease::ControlLeaseTarget, control_lease::IssueControlLeaseRequest,
@@ -29,7 +23,7 @@ use super::*;
 use medulla_harness_records::governed_change::{governed_approval_ref, SOURCE_AUTHORITY_KIND};
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::dispatch_test_on_heap;
+use medulla_server_authentication::auth::dispatch_test_on_heap;
 
 const SECRET: &str = "schema-approval-served-secret"; // sanitizer:ignore
 const TENANT: &str = "tenant-shared";
@@ -41,7 +35,7 @@ const SOURCE: &str = "approved:container-manager-mcp";
 
 /// The class the candidate's shapes target: the records the shadow ingest samples.
 fn record_class() -> String {
-    medulla_catalog_types::graph_schema::repair::repair_record_class("container-manager-mcp")
+    medulla_catalog_schema_types::graph_schema::repair::repair_record_class("container-manager-mcp")
 }
 fn contract_with(field: &str) -> RecordContract {
     RecordContract {
@@ -158,12 +152,12 @@ impl Served {
         method: Method,
     ) -> Response {
         let id = next_id();
-        let request = medulla_server_auth::auth::scoped_test_request_on(
+        let request = medulla_server_authentication::auth::scoped_test_request_on(
             SECRET,
             id,
             graph,
             method,
-            medulla_server_auth::auth::ScopedTestCaller {
+            medulla_server_authentication::auth::ScopedTestCaller {
                 principal,
                 tenant,
                 scopes,

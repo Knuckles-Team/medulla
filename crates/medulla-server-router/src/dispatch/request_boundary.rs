@@ -1,7 +1,7 @@
 use super::router::dispatch_request_method;
 use crate::dispatch::*;
 use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_server_auth::auth::RequestAuthorityExt;
+use medulla_server_authentication::auth::RequestAuthorityExt;
 use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
@@ -201,7 +201,7 @@ async fn dispatch_inner(
                     medulla_kernel::metrics::process().auth_failure();
                     return Response::err(
                         req.id,
-                        medulla_server_auth::auth::authentication_refusal(&error),
+                        medulla_server_authentication::auth::authentication_refusal(&error),
                     );
                 }
             }

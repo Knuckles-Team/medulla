@@ -1,6 +1,7 @@
+//! Layer: tests.
 //! medulla-server-cluster-tests: Cluster tests: raft clusters and commands, cross-shard harness, placement and resource acceptance.
 //!
-//! Layer F11a (MEDULLA-CONTRACT-R056.11). Every module is a
+//! Every module is a
 //! test module: the crate is empty outside the test build.
 
 #![recursion_limit = "256"]

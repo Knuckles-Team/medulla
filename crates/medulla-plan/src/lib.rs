@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! # medulla-plan — the unified cross-modal query planner (CONCEPT:AU-KG.compute.vector/209)
 //!
 //! ONE query plan that *filters (relational) → traverses (graph) → ranks (vector)*

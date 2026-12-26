@@ -13,7 +13,7 @@
 //! write chokepoint, runs in every build.
 
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::{
+use medulla_graph_row_rules::rls::{
     RLS_GRANTS_KEY, RLS_OWNER_ID_KEY, RLS_OWNER_KEY, RLS_SHARED_SCOPE_KEY, RLS_VISIBILITY_KEY,
 };
 use medulla_protocol_types::protocol::Method;

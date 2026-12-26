@@ -1,9 +1,9 @@
+//! Layer: graph-core.
 //! medulla-graph-durable-tier: the seams between the in-memory graph and its durable
 //! tiers — read-through on a RAM miss, the Bloom filter that guards it, the cold
 //! object-store tier and the JSONPath index persistence — split from medulla-graph-core.
 //!
-//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
+//! Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -38,18 +38,20 @@ fn cancel_status_refusal(
     props: &serde_json::Map<String, serde_json::Value>,
     now_s: f64,
 ) -> Option<medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome> {
-    if super::machine::is_terminal_row(props) {
+    if medulla_work_item_records::redb_store::work_item::machine::is_terminal_row(props) {
         return Some(
             medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::Noop,
         );
     }
-    if super::machine::holds_lease_row(props) && property_f64(props, "lease_expires_at") >= now_s {
+    if medulla_work_item_records::redb_store::work_item::machine::holds_lease_row(props)
+        && property_f64(props, "lease_expires_at") >= now_s
+    {
         return Some(
             medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::InFlight,
         );
     }
     // Every known live state is cancellable; only an unknown stored text is not.
-    if super::machine::stored_status(props).is_err() {
+    if medulla_work_item_records::redb_store::work_item::machine::stored_status(props).is_err() {
         return Some(
             medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::NotCancellable,
         );
@@ -77,8 +79,12 @@ fn stamp_cancel_request(
         return Ok(false);
     }
     // W19/W20: RequestCancel keeps the live lease and its state; it stamps only.
-    let facts = super::machine::row_facts(props, now_ms as f64 / 1000.0, true);
-    super::machine::fire(
+    let facts = medulla_work_item_records::redb_store::work_item::machine::row_facts(
+        props,
+        now_ms as f64 / 1000.0,
+        true,
+    );
+    medulla_work_item_records::redb_store::work_item::machine::fire(
         props,
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::RequestCancel,
         &facts,
@@ -137,8 +143,9 @@ fn apply_cancelled_work_item_props(
         .checked_add(1)
         .ok_or_else(|| "CancelWorkItem fencing token overflow".to_string())?;
     // W15/W16, or W17/W18: every caller has established that no lease is live.
-    let facts = super::machine::row_facts(props, now_s, false);
-    super::machine::fire(
+    let facts =
+        medulla_work_item_records::redb_store::work_item::machine::row_facts(props, now_s, false);
+    medulla_work_item_records::redb_store::work_item::machine::fire(
         props,
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Cancel,
         &facts,
@@ -273,7 +280,7 @@ fn defer_lease_is_valid(
 ) -> bool {
     property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
         && property_string(props, "lease_owner") == worker_id
-        && super::machine::holds_lease_row(props)
+        && medulla_work_item_records::redb_store::work_item::machine::holds_lease_row(props)
         && property_u64(props, "lease_epoch") == lease_epoch
         && property_u64(props, "fencing_token") == fencing_token
         && property_f64(props, "lease_expires_at") >= now_s
@@ -298,9 +305,9 @@ fn apply_deferred_work_item_props(
     // W21/W22 under the fence and live lease the caller validated.
     let facts = medulla_work_types_orchestration::work_item_machine::WorkItemFacts {
         fence_matches: true,
-        ..super::machine::row_facts(props, now_s, true)
+        ..medulla_work_item_records::redb_store::work_item::machine::row_facts(props, now_s, true)
     };
-    super::machine::fire(
+    medulla_work_item_records::redb_store::work_item::machine::fire(
         props,
         medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Defer,
         &facts,

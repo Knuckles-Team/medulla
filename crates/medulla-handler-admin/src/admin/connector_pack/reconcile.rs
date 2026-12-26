@@ -23,7 +23,7 @@ use tokio::sync::RwLock;
 use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// How long one sweep's verdict stays useful: the reconciler runs on its own
 /// at most this often per tenant stripe, and reports this horizon.

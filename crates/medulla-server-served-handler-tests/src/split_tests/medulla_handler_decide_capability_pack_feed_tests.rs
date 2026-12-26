@@ -23,7 +23,9 @@ use medulla_method_contract::contract::{BoundedVec, Digest256, OpaqueId, Resourc
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_authentication::auth::{
+    dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
+};
 use medulla_server_blob::blob::BlobStateExt;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
@@ -574,7 +576,7 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
     };
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use {
         medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
         medulla_decision_types::decision::statistical::DecideRequest,

@@ -1,3 +1,4 @@
+//! Layer: service.
 //! medulla-persistence-auxiliary-stores: the durable side stores split from
 //! `medulla-persistence`: the branch registry, the cluster hierarchy cache, cold-tenant
 //! offload, the read-through adapter and the per-tenant cost budget.

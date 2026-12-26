@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate — the engine-native epistemic layer.
 //!
 //! Turns the graph's stored confidence/bitemporal/provenance fields into a

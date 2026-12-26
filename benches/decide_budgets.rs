@@ -41,17 +41,22 @@ use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
 use medulla_compute_assemble::assemble::admit_topology;
+use medulla_decision_memory_types::belief_revision::BeliefReviseRequest;
+use medulla_decision_memory_types::claims::{ClaimOp, EvidenceChannel};
 use medulla_decision_outcome_types::decision::concentration::{
     concentration_verdict, ConcentrationPolicy, EditFact,
 };
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
-use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::thought_search::choose_expansion;
 use medulla_decision_stats::decision::trajectory_join::join;
 use medulla_decision_stats_records::decision::population::wasserstein1;
 use medulla_decision_stats_records::decision::reward::decompose;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
+use medulla_decision_task_plan_types::decision::task_plan::{TaskPlanProposal, TaskPlanTask};
 use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::harness_config::{
     HarnessConfigEvaluationEvidence, HarnessEvidenceLimits,
@@ -65,7 +70,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::edit_machine::EditStatus;
 use medulla_types::evidence_class::EvidenceClass;
 use std::hint::black_box;
@@ -90,25 +95,10 @@ use {
     medulla_decision_program_types::decision::program_store::MAX_PROGRAM_STEPS,
 };
 use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
-};
-use {
     medulla_decision_program_types::decision::statistical::writeback::ProposalInput,
     medulla_decision_program_types::decision::statistical::writeback::QueuedProposalInput,
     medulla_decision_program_types::decision::statistical::writeback::RiskTier,
     medulla_decision_program_types::decision::statistical::writeback::WritebackOp,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-};
-use {
-    medulla_decision_statistical_types::claims::ClaimOp,
-    medulla_decision_statistical_types::claims::EvidenceChannel,
 };
 use {
     medulla_decision_statistical_types::decision::autonomy::AutonomyRequest,
@@ -2418,10 +2408,7 @@ fn bench_failure_patterns(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use {
-        medulla_decision_statistical_types::failure_patterns::FailureIngestResult,
-        medulla_decision_statistical_types::failure_patterns::FailureOp,
-    };
+    use medulla_decision_memory_types::failure_patterns::{FailureIngestResult, FailureOp};
     let h = rt.block_on(Harness::with_isolation(ServerState::test_isolation(
         "decider",
     )));
@@ -3908,7 +3895,7 @@ const PROCESS_PLAN_STEPS: usize = 60;
 /// `plan_explicit_tasks`. Budget in `group_budgets`: p99 at most 30 ms.
 fn bench_process_plan(c: &mut Criterion, report: &mut BTreeMap<String, serde_json::Value>) {
     use medulla_compute_assemble::process_plan::plan::plan_from_workflow;
-    use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
+    use medulla_decision_task_plan_types::decision::task_plan::plan_explicit_tasks;
     use medulla_types::process_import::{
         CanonicalFlow, CanonicalStep, CanonicalWorkflow, ProcessSourceSystem, SourceTrace,
         StepKind as ProcessStepKind,

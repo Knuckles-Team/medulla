@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! # medulla-alignment — the shared alignment graph (CONCEPT:MEDULLA-P1-3)
 //!
 //! First-class document + media runtime modalities need a place where a

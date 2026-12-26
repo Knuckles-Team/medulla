@@ -2,8 +2,7 @@
 name = "medulla-agent-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Agent components, libraries and templates types"
+description = "Agent components, libraries and templates types"
 license = "MIT"
 publish = false
 

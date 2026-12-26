@@ -14,7 +14,7 @@ use medulla_result_types::compute_result::algorithms::{
     AlgorithmScopeView, CommunityDetectionView, PageRankView, ShortestPathView,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const SECRET: &str = "algorithm-scope-secret"; // sanitizer:ignore

@@ -273,7 +273,13 @@ pub fn resolve_submit_work_item_id(
     let run_work_item_id = request
         .run_id
         .as_deref()
-        .map(|run| super::run_owner::work_item_id(graph, context_tenant, run))
+        .map(|run| {
+            medulla_work_item_records::redb_store::work_item::run_owner::work_item_id(
+                graph,
+                context_tenant,
+                run,
+            )
+        })
         .transpose()?;
     let work_item_id = run_work_item_id
         .or_else(|| request.work_item_id.clone())
@@ -816,7 +822,11 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
         admitted_actor,
     } = scope;
     let context_tenant = request.context.tenant_id.as_str();
-    let owner = super::run_owner::admit_owner(graph, request, admitted_actor)?;
+    let owner = medulla_work_item_records::redb_store::work_item::run_owner::admit_owner(
+        graph,
+        request,
+        admitted_actor,
+    )?;
     validate_dispatch_carrier(request)?;
     if request
         .submitter
@@ -1007,6 +1017,7 @@ mod tests {
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };
+    use medulla_work_item_records::redb_store::work_item::read::read_work_item;
     use medulla_work_types::work_item_kind::WorkItemKind;
     use medulla_work_types_orchestration::native_control::SubmitWorkItemResult;
 

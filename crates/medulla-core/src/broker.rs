@@ -120,7 +120,7 @@ pub fn load_queue_policy(core: &GraphCore, queue: &str) -> QueuePolicy {
     let id = queue_policy_node_id(queue);
     node_object(core, &id)
         .and_then(|o| {
-            medulla_graph_core::unreadable::decoded(
+            medulla_graph_row_rules::unreadable::decoded(
                 &id,
                 serde_json::from_value(serde_json::Value::Object(o)),
             )
@@ -703,7 +703,7 @@ pub fn declare_stream(core: &GraphCore, stream: &str, retention: &StreamRetentio
 pub fn load_stream_retention(core: &GraphCore, stream: &str) -> Option<StreamRetention> {
     let id = stream_config_node_id(stream);
     let o = node_object(core, &id)?;
-    medulla_graph_core::unreadable::decoded(
+    medulla_graph_row_rules::unreadable::decoded(
         &id,
         serde_json::from_value(serde_json::Value::Object(o)),
     )

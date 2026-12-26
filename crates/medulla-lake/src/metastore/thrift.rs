@@ -12,7 +12,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use medulla_catalog_source_types::allowed_files::{
+use medulla_attached_source_types::allowed_files::{
     self, FileRefusal, FOREIGN_METASTORE_ALLOWED_ROOTS,
 };
 

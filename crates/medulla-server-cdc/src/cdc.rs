@@ -127,7 +127,7 @@ struct Trigger {
 /// External sink hook installed at startup by CA-11's Kafka bridge (feature
 /// `cdc-kafka`). A tiny in-crate trait — NOT `medulla_stream::sink::CdcSink`
 /// directly — so `cdc.rs` (read by every `streaming` consumer, not just
-/// `cdc-kafka` builds) takes on no new dependency; `medulla_server::cdc_sink`
+/// `cdc-kafka` builds) takes on no new dependency; `medulla_server_workers::cdc_sink`
 /// owns the real Kafka producer and the DEC-CA-03 envelope shape, and
 /// adapts itself onto this trait before calling [`CdcHub::install_sink`].
 #[cfg(feature = "cdc-kafka")]
@@ -947,7 +947,7 @@ pub fn outward(event: &CdcEvent) -> std::borrow::Cow<'_, CdcEvent> {
 /// gone (MEDULLA-IDENTITY-R944). A reader that holds them reads the images as before. An image
 /// that can not take the markings is emptied.
 fn mark_earlier_images(ring: &mut VecDeque<CdcEvent>, event: &mut CdcEvent) {
-    use medulla_graph_core::rls::{required_markings, RequiredMarkings, MARKINGS_KEY};
+    use medulla_graph_row_rules::rls::{required_markings, RequiredMarkings, MARKINGS_KEY};
     let (required, former) = (
         required_markings(&event.after),
         required_markings(&event.before),
@@ -1822,7 +1822,7 @@ impl CdcStateExt for medulla_server_api::state::ServerState {
 #[cfg(test)]
 mod marking_tests {
     use super::*;
-    use medulla_graph_core::rls::{required_markings, RequiredMarkings};
+    use medulla_graph_row_rules::rls::{required_markings, RequiredMarkings};
     use serde_json::json;
 
     // spec: MEDULLA-IDENTITY-R944
@@ -1882,7 +1882,7 @@ mod state_ext_tests {
             "secret",
             IsolationLayer::new(),
             std::sync::Arc::new(
-                medulla_server_request_context::server_context::ServerContext::fixture(),
+                medulla_server_request_identity::server_context::ServerContext::fixture(),
             ),
         );
         assert!(state.cdc_hub().is_some());

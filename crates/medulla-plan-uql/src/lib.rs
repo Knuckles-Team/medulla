@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! medulla-plan-uql: the UQL serving, temporal-rule and proof-suite partition of
 //! `medulla-plan` moved out as a sibling crate (hard cutover, no re-exports).
 //!

@@ -25,8 +25,8 @@
 use std::sync::Arc;
 
 use medulla_query_types::wire::CdcKind;
-use medulla_server::cdc_sink;
 use medulla_server_cdc::cdc::CdcHub;
+use medulla_server_workers::cdc_sink;
 
 #[test]
 #[ignore = "needs a live Kafka broker; see module doc for the exact invocation"]

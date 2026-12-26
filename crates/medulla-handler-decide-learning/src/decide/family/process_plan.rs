@@ -11,10 +11,12 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use medulla_compute_assemble::process_plan::rank::ranked_bindings;
-use medulla_decision_program_types::decision::task_plan::attach_run_settings;
-use medulla_decision_program_types::decision::task_plan::{plan_tasks_within, PlanLimits};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;
+use medulla_decision_task_plan_types::decision::task_plan::attach_run_settings;
+use medulla_decision_task_plan_types::decision::task_plan::{
+    limits::PlanLimits, plan_tasks_within,
+};
 use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, MAX_TOP_K, TOOL_RELEVANCE_SCHEMA_VERSION,
 };
@@ -88,7 +90,7 @@ pub struct ProcessPlanFamily;
 /// ACL and RLS filter.
 pub async fn evidence_view(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {

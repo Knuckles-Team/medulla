@@ -41,7 +41,7 @@ impl GraphReadAuthority {
     pub fn held_markings(&self) -> BTreeSet<String> {
         self.carrier()
             .filter(|_| !self.is_closed())
-            .map(|carrier| medulla_graph_core::rls::markings_of_scopes(carrier.scopes()))
+            .map(|carrier| medulla_graph_row_rules::rls::markings_of_scopes(carrier.scopes()))
             .unwrap_or_default()
     }
 
@@ -68,9 +68,9 @@ impl GraphReadAuthority {
     /// `blob`; `None` when only a write or a changed right does. An answer that rests on the row
     /// is kept until then at most.
     pub fn sight_ends_at_ms(&self, blob: &[u8]) -> Option<u64> {
-        medulla_graph_core::rls::source_access_ends_at_ms(
+        medulla_graph_row_rules::rls::source_access_ends_at_ms(
             blob,
-            medulla_graph_core::rls::source_acl_stale_after_s(),
+            medulla_graph_row_rules::rls::source_acl_stale_after_s(),
         )
     }
 

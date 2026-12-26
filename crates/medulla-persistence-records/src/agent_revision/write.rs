@@ -17,9 +17,10 @@ use {
 
 use super::super::agent_library::{
     admitted_context, agent_library_operation_identity, batch_id,
-    effective_agent_library_policy_digest, owner_receipt, resolve_nonce_first, OwnerReceiptInput,
+    effective_agent_library_policy_digest, resolve_nonce_first,
 };
 use super::*;
+use medulla_connector_pack_records::agent_library::receipt::{owner_receipt, OwnerReceiptInput};
 
 type Write<'a> = AdmittedMutation<'a, Owner>;
 

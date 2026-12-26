@@ -16,6 +16,11 @@ use std::collections::BTreeMap;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::branch_select::select_branch;
+use medulla_decision_task_plan_types::decision::task_plan::{
+    compute_plan_digest,
+    control::{BranchCondition, BranchKind, BranchSpec},
+    TaskPlan,
+};
 use medulla_graph_core::graph::GraphView;
 use medulla_method_contract::contract::BoundedVec;
 use medulla_method_contract::refusal_code::RefusalCode;
@@ -33,12 +38,6 @@ use {
     medulla_decision_program_types::decision::process_decision::DMN_NO_RULE_MATCHED,
     medulla_decision_program_types::decision::process_decision::DMN_UNIQUE_VIOLATED,
     medulla_decision_program_types::decision::process_decision::PLAN_UNKNOWN,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::BranchCondition,
-    medulla_decision_program_types::decision::task_plan::BranchKind,
-    medulla_decision_program_types::decision::task_plan::BranchSpec,
-    medulla_decision_program_types::decision::task_plan::{compute_plan_digest, TaskPlan},
 };
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
@@ -96,13 +95,9 @@ pub const PROCESS_CONTROL_QUESTION_IDS: [&str; 2] =
 /// inert `declared_cost_micros` feature imputing 0, which no process decision reads.
 /// `medulla/generated/_process_control_feature_schemas.py` mirrors it.
 pub fn process_control_feature_schema(
-) -> medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody {
-    use {
-        medulla_decision_program_types::decision::statistical::features::FeatureKind,
-        medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-        medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-        medulla_decision_program_types::decision::statistical::features::MissingValue,
-        medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
+) -> medulla_decision_task_plan_types::decision::statistical::features::FeatureSchemaBody {
+    use medulla_decision_task_plan_types::decision::statistical::features::{
+        FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
     };
     use {
         medulla_decision_statistical_types::decision::numeric::QuantScaleTag,
@@ -138,7 +133,7 @@ impl DecisionRefusal for Abstention {
 /// The graph a process decision reads its stored tables from, under the caller's access.
 pub async fn evidence_view(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {
@@ -496,7 +491,7 @@ mod control_schema_tests {
         let body = process_control_feature_schema().checked().unwrap();
         assert_eq!(body.names(), ["declared_cost_micros"]);
         let encoded =
-            medulla_decision_program_types::decision::statistical::body::encode_body(&body)
+            medulla_decision_task_plan_types::decision::statistical::body::encode_body(&body)
                 .unwrap();
         let json: serde_json::Value = serde_json::from_slice(&encoded.bytes).unwrap();
         assert_eq!(

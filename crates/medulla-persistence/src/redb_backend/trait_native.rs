@@ -56,7 +56,7 @@ macro_rules! persistence_native {
         &self,
         graph_fname: &str,
         request: medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityMintRequest,
-        authority: medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority,
+        authority: medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority,
     ) -> Result<medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult, String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::MintWorkItemClaimCapability {
@@ -79,7 +79,7 @@ macro_rules! persistence_native {
         &self,
         graph_fname: &str,
         request: medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest,
-        authority: medulla_work_store::redb_store::work_item_capability::AuthenticatedAuthority,
+        authority: medulla_work_item_records::redb_store::work_item_capability::AuthenticatedAuthority,
     ) -> Result<medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult, String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::VerifyWorkItemClaimCapability {

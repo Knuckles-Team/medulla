@@ -2,8 +2,7 @@
 name = "medulla-handler-ingest-source"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine method handlers (ingest) (split: source_ingestion)"
+description = "Method handlers (ingest) (split: source_ingestion)"
 license = "MIT"
 publish = false
 
@@ -17,7 +16,7 @@ hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
-medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
@@ -25,6 +24,7 @@ medulla-document = { path = "../medulla-document", features = ["reader-pdf", "re
 medulla-modality = { path = "../medulla-modality" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 rmp-serde = "1.3"
@@ -43,16 +43,17 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-reasoner = { path = "../medulla-reasoner", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 [features]
-blob = ["dep:medulla-rdf", "dep:medulla-shacl", "dep:medulla-reasoner", "medulla-reasoner/owl-dl", "medulla-reasoner/rdf", "medulla-server-api/shacl", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob"]
-redb = ["medulla-server-api/redb"]
+blob = ["dep:medulla-rdf", "dep:medulla-shacl", "dep:medulla-reasoner", "medulla-reasoner/owl-dl", "medulla-reasoner/rdf", "medulla-server-api/shacl", "medulla-server-batch-compile/shacl", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-batch-compile/blob", "medulla-types/blob"]
+redb = ["medulla-server-api/redb", "medulla-server-batch-compile/redb"]
 
 [dev-dependencies]
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
-medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
+medulla-catalog-schema-types = { path = "../medulla-catalog-schema-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-batch-compile = { path = "../medulla-server-batch-compile" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["test-support"] }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }

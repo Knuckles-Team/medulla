@@ -3,8 +3,7 @@ name = "medulla-virtual-graph"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Attached sources read as virtual graphs: OBDA mappings, source selection and source authority checks"
+description = "Attached sources read as virtual graphs: OBDA mappings, source selection and source authority checks"
 license = "MIT"
 publish = false
 

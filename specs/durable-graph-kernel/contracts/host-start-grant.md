@@ -17,4 +17,4 @@ The control-lease row in `crates/medulla-work-store/src/redb_store/work_item/con
 
 ## Test vectors
 
-`crates/medulla-handler-jobs/src/work_item/host_start_tests.rs` holds the served vectors. The bound tests of the row hold the bounds, stamping and consumption refusals.
+`crates/medulla-handler-work-items/src/work_item/host_start_tests.rs` holds the served vectors. The bound tests of the row hold the bounds, stamping and consumption refusals.

@@ -1,6 +1,7 @@
+//! Layer: tests.
 //! medulla-persistence-tests: the redb backend, shard migration, backup, cold-offload and cost tests.
 //!
-//! Layer F5b (MEDULLA-CONTRACT-R056.11). Every module is a
+//! Every module is a
 //! test module: the crate is empty outside the test build. It is a dev-dependency only and turns on the
 //! persistence `test-support` feature for its own test build.
 

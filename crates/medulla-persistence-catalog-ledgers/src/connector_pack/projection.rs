@@ -23,12 +23,12 @@ use medulla_protocol_types::protocol::Method;
 use redb::ReadableTable;
 
 use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
+use medulla_connector_pack_records::connector_pack_rows::projection_retry::{
+    FailedAttempt, PackProjectionRetry, ProjectionOutcome,
+};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteJob, PackWriteStaged,
-};
-use medulla_persistence_records::connector_pack_rows::projection_retry::{
-    FailedAttempt, PackProjectionRetry, ProjectionOutcome,
 };
 
 /// One semantic body of the pack head a projection reads from blob storage.
@@ -176,7 +176,7 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
                 "PACK_PROJECTION_NO_HEAD: connector has no committed pack".to_string()
             })?;
         let head: ConnectorPackHeadRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 head.value(),
                 "connector pack head",
             )?;
@@ -187,7 +187,7 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
                 "CORRUPT_CONNECTOR_PACK: head has no retained import record".to_string()
             })?;
         let record: PackImportRecord =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 record.value(),
                 "connector pack import record",
             )?;
@@ -206,7 +206,7 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
                 break;
             }
             let member: ConnectorPackMemberRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
+                medulla_connector_pack_records::connector_pack_rows::decode_stored(
                     value.value(),
                     "connector pack member",
                 )?;
@@ -250,7 +250,7 @@ impl ConnectorPackProjectionExt for AgentLibraryStore {
                     )
                 })?;
             let holder: ConnectorPackBodyHolderRow =
-                medulla_persistence_records::connector_pack_rows::decode_stored(
+                medulla_connector_pack_records::connector_pack_rows::decode_stored(
                     holder.value(),
                     "connector pack body holder",
                 )?;
@@ -557,7 +557,7 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
             return Ok(None);
         };
         let head: ConnectorPackHeadRow =
-            medulla_persistence_records::connector_pack_rows::decode_stored(
+            medulla_connector_pack_records::connector_pack_rows::decode_stored(
                 row.value(),
                 "connector pack head",
             )?;
@@ -693,7 +693,7 @@ fn apply_projection_rows(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "PACK_PLAN_STALE: connector pack head disappeared".to_string())?;
     let mut head: ConnectorPackHeadRow =
-        medulla_persistence_records::connector_pack_rows::decode_stored(
+        medulla_connector_pack_records::connector_pack_rows::decode_stored(
             current.value(),
             "connector pack head",
         )?;
@@ -711,7 +711,7 @@ fn apply_projection_rows(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "PACK_PLAN_STALE: connector pack record disappeared".to_string())?;
     let mut record: PackImportRecord =
-        medulla_persistence_records::connector_pack_rows::decode_stored(
+        medulla_connector_pack_records::connector_pack_rows::decode_stored(
             current.value(),
             "connector pack import record",
         )?;
@@ -1187,7 +1187,7 @@ pub(super) mod tests {
     }
 
     fn failed(code: &str, now_ms: u64) -> ProjectionOutcome {
-        use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
+        use medulla_connector_pack_records::connector_pack_rows::projection_retry::RetryKnobs;
         ProjectionOutcome::Failed(FailedAttempt {
             code: code.into(),
             detail: Some("the cause".into()),
@@ -1259,7 +1259,7 @@ pub(super) mod tests {
     fn a_head_without_the_release_row_it_was_committed_with_is_damage() {
         use crate::connector_pack::conformance::ConnectorPackConformanceExt;
         use crate::connector_pack::release::ConnectorPackReleaseExt;
-        use medulla_persistence_records::connector_pack_rows::{
+        use medulla_connector_pack_records::connector_pack_rows::{
             decode_stored, PACK_RECORD_UNDECODABLE,
         };
         let connector = ResourceId::new("demo").unwrap();

@@ -12,9 +12,9 @@ use medulla_compute::parser::enrichment_reactivation::plan_reactivation;
 use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
-use medulla_server_request_context::RaftMutationContext;
-use medulla_server_request_context::RaftMutationTiming;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::raft_authority::RaftMutationContext;
+use medulla_server_request_identity::raft_authority::RaftMutationTiming;
 use medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision;
 use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 

@@ -7,16 +7,13 @@
 use crate::common;
 use crate::test_support;
 
+use medulla_attached_source_types::schema_boundary::{
+    SchemaBoundary, SchemaProjections, SchemaProjectionsOp, SCHEMA_BOUNDARY_LABEL,
+    SCHEMA_BOUNDARY_TENANT_KEY,
+};
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
 use serde_json::json;
-use {
-    medulla_catalog_source_types::schema_boundary::SchemaBoundary,
-    medulla_catalog_source_types::schema_boundary::SchemaProjections,
-    medulla_catalog_source_types::schema_boundary::SchemaProjectionsOp,
-    medulla_catalog_source_types::schema_boundary::SCHEMA_BOUNDARY_LABEL,
-    medulla_catalog_source_types::schema_boundary::SCHEMA_BOUNDARY_TENANT_KEY,
-};
 
 const SECRET: &str = "medulla-schema-projections-served-secret";
 const GRAPH: &str = "schema-projections";

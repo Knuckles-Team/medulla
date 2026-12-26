@@ -130,7 +130,7 @@ fn visible_object(
     if !authority.can_see_node(&blob, core.is_schema_node(id)) {
         return None;
     }
-    let Some(Value::Object(node)) = medulla_graph_core::unreadable::decoded(
+    let Some(Value::Object(node)) = medulla_graph_row_rules::unreadable::decoded(
         id,
         medulla_types::msgpack::decode_property_value(&blob),
     ) else {
@@ -171,7 +171,7 @@ fn stored_delivery(
         .and_then(|node| delivery_of(&node))
         .filter(|delivery| delivery.tenant == tenant && delivery.id == id);
     if delivery.is_none() {
-        medulla_graph_core::unreadable::note(id, "the row is no delivery of the caller");
+        medulla_graph_row_rules::unreadable::note(id, "the row is no delivery of the caller");
     }
     Ok(delivery)
 }
@@ -187,7 +187,7 @@ fn load_deliveries(
         .into_iter()
         .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
         .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), delivery_of)
+            medulla_graph_row_rules::unreadable::listed(&id, &blob, Some(tenant), delivery_of)
         })
         .filter(|delivery| delivery.tenant == tenant)
         .collect();
@@ -490,7 +490,8 @@ pub(in crate::dispatch::router) async fn boot_delivery_candidates(
     core.get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
         .into_iter()
         .filter_map(|(id, blob)| {
-            let delivery = medulla_graph_core::unreadable::listed(&id, &blob, None, delivery_of)?;
+            let delivery =
+                medulla_graph_row_rules::unreadable::listed(&id, &blob, None, delivery_of)?;
             (delivery
                 .assignments
                 .iter()

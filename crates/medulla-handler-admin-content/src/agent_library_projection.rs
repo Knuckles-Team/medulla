@@ -194,10 +194,11 @@ pub fn draft_for_step(
         PolicyRecord, PrivacyAttestation,
     };
     use medulla_protocol_types::change_envelope::{
-        ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
+        ChangeEnvelopeDraft, ChangeMutationDraft, CHANGE_ENVELOPE_VERSION,
     };
     use medulla_protocol_types::mutation_batch::MutationOperation;
     use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_value_rules::change_envelope::material::MaterialClass;
     use sha2::{Digest, Sha256};
 
     let ProjectionStep::Commit {
@@ -311,7 +312,7 @@ pub mod worker {
     use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_protocol_types::protocol::{Method, Request};
     use medulla_server_api::state::ServerState;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
     use medulla_work_types::scheduler_config::{OrchestrationLimits, SchedulerConfig};
@@ -636,8 +637,10 @@ pub mod worker {
     async fn projection_batch(state: &Arc<RwLock<ServerState>>) -> u32 {
         let stored = {
             let current = state.read().await;
-            medulla_persistence::scheduler_config_store::shared_scheduler_config_store(&current)
-                .and_then(|store| store.get())
+            medulla_persistence_state_stores::scheduler_config_store::shared_scheduler_config_store(
+                &current,
+            )
+            .and_then(|store| store.get())
         };
         let limits = match stored {
             Ok(Some(json)) => serde_json::from_str::<SchedulerConfig>(&json)
@@ -1013,7 +1016,7 @@ pub mod worker {
     /// instead of writing twice.
     fn service_context(
         anonymous: bool,
-        server: &medulla_server_request_context::server_context::ServerContext,
+        server: &medulla_server_request_identity::server_context::ServerContext,
         originator: &str,
         key: String,
     ) -> Result<VerifiedRequestContext, Settle> {
@@ -1025,7 +1028,7 @@ pub mod worker {
 
     #[cfg(feature = "jobs")]
     fn originator_context(
-        server: &medulla_server_request_context::server_context::ServerContext,
+        server: &medulla_server_request_identity::server_context::ServerContext,
         originator: &str,
     ) -> Result<VerifiedRequestContext, Settle> {
         if originator.trim().is_empty() {
@@ -1060,7 +1063,7 @@ pub mod worker {
     /// PLACEMENT-R790.3), so every write is refused with a typed code.
     #[cfg(not(feature = "jobs"))]
     fn originator_context(
-        _server: &medulla_server_request_context::server_context::ServerContext,
+        _server: &medulla_server_request_identity::server_context::ServerContext,
         _originator: &str,
     ) -> Result<VerifiedRequestContext, Settle> {
         Err(Settle::Reject(
@@ -1355,7 +1358,7 @@ mod tests {
     #[test]
     fn the_projection_commits_as_the_performing_actor_with_the_rows_scope_set() {
         use medulla_jobs::actor_authority::{actor_authority, AGENT_LIBRARY_PROJECTION_SCOPES};
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
         // The registry set is the classification table's Agent Library row.
         assert_eq!(

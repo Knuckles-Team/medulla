@@ -94,13 +94,15 @@ const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15
 /// configuration (an issuer selected without its mandatory audience/JWKS
 /// URL) — logged, then also treated as unconfigured so a startup typo cannot
 /// crash the listener that also serves SPARQL UPDATE / Graph Store traffic.
-fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::BearerCredential>, String>
-{
-    match medulla_server_request_context::oidc::JwtValidator::from_env_sparql() {
+fn resolve_bearer_credential(
+) -> Result<Option<medulla_server_authentication::auth::BearerCredential>, String> {
+    match medulla_server_request_identity::oidc::JwtValidator::from_env_sparql() {
         Ok(Some(validator)) => {
-            return Ok(Some(medulla_server_auth::auth::BearerCredential::Jwt(
-                std::sync::Arc::new(validator),
-            )))
+            return Ok(Some(
+                medulla_server_authentication::auth::BearerCredential::Jwt(std::sync::Arc::new(
+                    validator,
+                )),
+            ))
         }
         Ok(None) => {}
         Err(message) => return Err(message),
@@ -108,7 +110,7 @@ fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::Beare
     Ok(std::env::var(SPARQL_BEARER_TOKEN_ENV)
         .ok()
         .filter(|s| !s.is_empty())
-        .map(medulla_server_auth::auth::BearerCredential::Static))
+        .map(medulla_server_authentication::auth::BearerCredential::Static))
 }
 
 /// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`, with the read
@@ -122,7 +124,7 @@ pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
 pub async fn serve_with_credential(
     listener: TcpListener,
     state: Arc<RwLock<ServerState>>,
-    credential: Result<Option<medulla_server_auth::auth::BearerCredential>, String>,
+    credential: Result<Option<medulla_server_authentication::auth::BearerCredential>, String>,
 ) {
     if let Err(error) =
         medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)
@@ -146,7 +148,7 @@ pub async fn serve_with_credential(
             None
         }
     };
-    if let Some(medulla_server_auth::auth::BearerCredential::Static(_)) = &bearer {
+    if let Some(medulla_server_authentication::auth::BearerCredential::Static(_)) = &bearer {
         tracing::warn!(
             "SPARQL over HTTP accepts the shared token of {SPARQL_BEARER_TOKEN_ENV}. The holder of \
              this token reads in every graph the records that are shared with the whole \
@@ -221,7 +223,7 @@ fn signed_request(
 /// Route + execute a request → `(status, content_type, body)`.
 pub async fn handle(
     state: &Arc<RwLock<ServerState>>,
-    bearer: &Option<medulla_server_auth::auth::BearerCredential>,
+    bearer: &Option<medulla_server_authentication::auth::BearerCredential>,
     req: HttpMessage,
 ) -> (&'static str, &'static str, String) {
     if !req.header("origin").is_empty() {
@@ -367,7 +369,7 @@ async fn run_query(
     default_graph: &str,
     accept: &str,
     fmt_override: Option<&str>,
-    bearer: Option<&medulla_server_auth::auth::BearerCredential>,
+    bearer: Option<&medulla_server_authentication::auth::BearerCredential>,
     authorization_header: &str,
 ) -> (&'static str, &'static str, String) {
     // A query can read several graphs, so it carries no signed envelope for one of them. Its
@@ -579,10 +581,10 @@ impl ServiceClient {
 /// (MEDULLA-FEDERATED-QUERY-R707.7). `LOAD SILENT` changes nothing and passes. The text that does
 /// not parse passes too: the planner refuses it with its own typed error.
 pub fn check_load_sources(query: &str) -> Result<(), String> {
-    let Ok(update) = medulla_rdf::update::parse_update(query) else {
+    let Ok(update) = medulla_rdf_update::update::parse::parse_update(query) else {
         return Ok(());
     };
-    medulla_rdf::update::refuse_load(&update)
+    medulla_rdf_update::update::parse::refuse_load(&update)
         .map_err(|error| format!("SPARQL_LOAD_SOURCE_NOT_ALLOWED: {error}"))
 }
 
@@ -946,7 +948,7 @@ fn hex_val(b: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_rdf::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
+    use medulla_rdf_update::graph_media::{serialize_graph, GRAPH_MEDIA_TYPES as GRAPH_FORMS};
 
     #[test]
     fn signed_update_inventory_is_deterministic_and_detects_variable_graphs() {
@@ -971,7 +973,8 @@ mod tests {
         accept: &str,
         fmt_override: Option<&str>,
     ) -> (&'static str, &'static str, String) {
-        let bearer = medulla_server_auth::auth::BearerCredential::Static("s3cret".to_string());
+        let bearer =
+            medulla_server_authentication::auth::BearerCredential::Static("s3cret".to_string());
         let header = "Bearer s3cret";
         run_query(
             state,
@@ -1045,7 +1048,8 @@ mod tests {
             "test",
             medulla_isolation::isolation::IsolationLayer::new(),
         )));
-        let bearer = medulla_server_auth::auth::BearerCredential::Static("s3cret".to_string());
+        let bearer =
+            medulla_server_authentication::auth::BearerCredential::Static("s3cret".to_string());
         let select = "SELECT ?s WHERE { ?s ?p ?o }";
         let ask = "ASK { ?s ?p ?o }";
         for (credential, header) in [(None, "Bearer s3cret"), (Some(&bearer), "Bearer nope")] {
@@ -1408,7 +1412,7 @@ mod tests {
         let triples = parse_rdf_body("text/turtle", body, "g").unwrap();
         // PUT = replace: clear then insert.
         core.clear();
-        medulla_rdf::update::insert_triples(&core, &triples).unwrap();
+        medulla_rdf_update::update::triples::insert_triples(&core, &triples).unwrap();
         // GET = export + serialize (default N-Triples), then re-parse to compare.
         let exported = export_graph(&core, "http://ex/g").unwrap();
         let nt = medulla_rdf::mapping::to_ntriples(&exported).unwrap();
@@ -1431,7 +1435,7 @@ mod tests {
             "g",
         )
         .unwrap();
-        medulla_rdf::update::insert_triples(&core, &seed).unwrap();
+        medulla_rdf_update::update::triples::insert_triples(&core, &seed).unwrap();
         // POST = merge: no clear.
         let add = parse_rdf_body(
             "text/turtle",
@@ -1439,7 +1443,7 @@ mod tests {
             "g",
         )
         .unwrap();
-        medulla_rdf::update::insert_triples(&core, &add).unwrap();
+        medulla_rdf_update::update::triples::insert_triples(&core, &add).unwrap();
         let exported = export_graph(&core, "http://ex/g").unwrap();
         assert_eq!(
             exported.len(),
@@ -1458,7 +1462,7 @@ mod tests {
             "g",
         )
         .unwrap();
-        medulla_rdf::update::insert_triples(&core, &t).unwrap();
+        medulla_rdf_update::update::triples::insert_triples(&core, &t).unwrap();
         assert_eq!(export_graph(&core, "g").unwrap().len(), 1);
         core.clear();
         assert!(
@@ -1480,7 +1484,7 @@ mod tests {
             "g",
         )
         .unwrap();
-        medulla_rdf::update::insert_triples(&core, &t).unwrap();
+        medulla_rdf_update::update::triples::insert_triples(&core, &t).unwrap();
         let exported = export_graph(&core, "g").unwrap();
         let ttl = medulla_rdf::mapping::to_turtle(&exported).unwrap();
         let nt = medulla_rdf::mapping::to_ntriples(&exported).unwrap();

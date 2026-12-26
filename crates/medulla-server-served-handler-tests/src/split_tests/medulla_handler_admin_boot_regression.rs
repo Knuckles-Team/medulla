@@ -61,9 +61,9 @@ use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_auth::auth::dispatch_test_on_heap;
-use medulla_server_auth::auth::scoped_test_request_on;
-use medulla_server_auth::auth::ScopedTestCaller;
+use medulla_server_authentication::auth::dispatch_test_on_heap;
+use medulla_server_authentication::auth::scoped_test_request_on;
+use medulla_server_authentication::auth::ScopedTestCaller;
 
 const SECRET: &str = "g9-boot-critical-fixture-secret"; // sanitizer:ignore
 /// The fixed tenant `auth::request_context_policy` expects under `cfg(test)`.
@@ -372,7 +372,7 @@ async fn outbox_status(state: &Arc<RwLock<ServerState>>) -> Option<MutationOutbo
 /// The canonical authority-scoped series key — the same construction the
 /// durable fixture in `redb_backend.rs` uses.
 fn scoped_series_key(graph: &str, series: &str, principal: &str) -> String {
-    let tenant_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let tenant_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "carrier-tenant",
         "verified",
         TENANT,
@@ -381,12 +381,12 @@ fn scoped_series_key(graph: &str, series: &str, principal: &str) -> String {
         "principal:sha256:{}",
         hex::encode(Sha256::digest(principal.as_bytes()))
     );
-    let owner_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let owner_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "carrier-owner",
         &tenant_scope,
         &actor_scope,
     );
-    let graph_scope = medulla_server_api::batch_compile::opaque_coordinator_key(
+    let graph_scope = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
         "timeseries-graph",
         &owner_scope,
         graph,

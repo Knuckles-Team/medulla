@@ -9,9 +9,6 @@ use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
-use medulla_decision_program_types::decision::statistical::features::{
-    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
-};
 use medulla_decision_run_types::decision::jobs::{
     DecisionEvalOp, DecisionFitOp, DecisionFitRequest, DecisionJobOutcome, DecisionJobOutput,
     DecisionJobRecord,
@@ -21,6 +18,9 @@ use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogOp,
 };
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_task_plan_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::{
@@ -37,7 +37,7 @@ use medulla_handler_decide_execution_answer_tests::decide::stat_tests::{
 };
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 
 mod er_proposals_tests;

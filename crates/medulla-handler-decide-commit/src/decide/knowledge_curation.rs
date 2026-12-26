@@ -13,7 +13,7 @@
 //! leaves every flag `Open`.
 
 use medulla_decision_policy_types::knowledge_curation::CurationOp;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_handler_decide_ladder::decide::planned_write::PlannedWrite;
 use medulla_handler_decide_ladder::decide::SharedState;
@@ -54,7 +54,7 @@ mod served {
         KnowledgeCurationStatus,
     };
     use medulla_protocol_contracts::support_04::ResultPayload;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use serde::{Deserialize, Serialize};
     use serde_json::{json, Map, Value};
     use {

@@ -19,8 +19,10 @@ use crate::agent_component::{
 use crate::agent_library::AgentLibraryStore;
 use crate::agent_revision::decode_revision;
 use crate::agent_template::TemplateLayer;
-use crate::connector_pack_rows::visibility::PackVisibility;
-use crate::connector_pack_rows::{decode_stored, ConnectorPackBodyHolderRow, ConnectorPackHeadRow};
+use medulla_connector_pack_records::connector_pack_rows::visibility::PackVisibility;
+use medulla_connector_pack_records::connector_pack_rows::{
+    decode_stored, ConnectorPackBodyHolderRow, ConnectorPackHeadRow,
+};
 
 type Heads = ReadOnlyTable<(&'static str, &'static str), u64>;
 type Revisions = ReadOnlyTable<(&'static str, &'static str, u64), &'static [u8]>;

@@ -14,17 +14,15 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_decision_memory_types::memory_events::{
+    ClaimChanged, MemoryEvent, TOPIC_CLAIM_CHANGED,
+};
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_statechart::StatechartStore;
 use medulla_transaction::OutboxClaimBudget;
-use {
-    medulla_decision_statistical_types::memory_events::ClaimChanged,
-    medulla_decision_statistical_types::memory_events::MemoryEvent,
-    medulla_decision_statistical_types::memory_events::TOPIC_CLAIM_CHANGED,
-};
 
 /// The consumer name under which the publisher reads the claim store's outbox.
 pub const CONSUMER: &str = "memory-event-publisher";
@@ -103,8 +101,11 @@ async fn publish_row(
         core.ok_or_else(|| format!("MEMORY_EVENT_GRAPH_UNAVAILABLE: graph {graph} is not served"))?;
     let operations_msgpack = rmp_serde::to_vec_named(&vec![node])
         .map_err(|error| format!("memory event batch encoding failed: {error}"))?;
-    let batch_id =
-        medulla_server_api::batch_compile::opaque_coordinator_key("memory-event", graph, &node_id);
+    let batch_id = medulla_server_batch_compile::batch_compile::digest::opaque_coordinator_key(
+        "memory-event",
+        graph,
+        &node_id,
+    );
     medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             persistence.as_ref(),

@@ -135,7 +135,7 @@ mod tests {
         let commit_after = |id: &str| {
             medulla_semantic_index::unreadable::refuse_if_read(|| {
                 let _ = core.get_node_properties(id);
-                medulla_graph_core::unreadable::refuse_commit()
+                medulla_graph_row_rules::unreadable::refuse_commit()
             })
             .expect("no vectors are read")
         };

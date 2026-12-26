@@ -19,7 +19,7 @@ use std::sync::Arc;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::importing;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::knowledge_bundle::{
     ImportEvent, ImportRecord, ImportState, LeftGraph, IMPORT_NODE_TYPE,
 };

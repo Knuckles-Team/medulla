@@ -1,3 +1,4 @@
+//! Layer: storage.
 //! medulla-transaction-occ: optimistic concurrency footprints
 //! (MEDULLA-ENGINE-PARITY-R002.1, MEDULLA-ENGINE-PARITY-R004.1) — `KeyRange`,
 //! `TxnFootprint`, `CommittedWrites`, `TxnConflict` and the `disjoint` /

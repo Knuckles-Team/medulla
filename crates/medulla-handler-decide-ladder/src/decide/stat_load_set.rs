@@ -9,7 +9,7 @@ use medulla_decision_policy_types::decision::capability_designation::SchemaProje
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::decision::load_set::LoadSetQuestion,
     medulla_decision_policy_types::decision::load_set::LOAD_SET_PARAM,

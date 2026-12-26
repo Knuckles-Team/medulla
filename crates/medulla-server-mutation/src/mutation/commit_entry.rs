@@ -359,7 +359,7 @@ where
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,
     };
-    if let Err(refusal) = medulla_graph_core::unreadable::refuse_commit() {
+    if let Err(refusal) = medulla_graph_row_rules::unreadable::refuse_commit() {
         return Response::err(ctx.req_id, refusal);
     }
     if let Err(refusal) = super::planned_on::admit(ctx.graph_name, ctx.core) {
@@ -391,13 +391,14 @@ where
     };
 
     let fname = medulla_kernel::persist::sanitize(ctx.graph_name);
-    let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
-        "rpc",
-        ctx.tenant_scope,
-        ctx.graph_name,
-        ctx.caller,
-        ctx.idempotency_key,
-    );
+    let batch_id =
+        medulla_server_batch_compile::batch_compile::digest::opaque_idempotency_key_for_context(
+            "rpc",
+            ctx.tenant_scope,
+            ctx.graph_name,
+            ctx.caller,
+            ctx.idempotency_key,
+        );
 
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
 

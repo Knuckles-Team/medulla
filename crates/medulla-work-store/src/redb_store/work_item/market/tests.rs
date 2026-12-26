@@ -23,6 +23,7 @@ use medulla_work_types_orchestration::{
 use super::super::test_shard::{apply, open, GRAPH};
 use super::*;
 use medulla_protocol_contracts::support_04::ResultPayload;
+use medulla_work_item_records::redb_store::work_item::read::read_work_item;
 
 const GAP: &str = "gap:failure:timeout";
 

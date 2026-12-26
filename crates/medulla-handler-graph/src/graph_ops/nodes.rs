@@ -520,8 +520,8 @@ mod tests {
     #[cfg(feature = "security")]
     #[test]
     fn a_row_read_by_its_id_answers_what_the_readers_copy_answers() {
-        use medulla_server_request_context::authority_context::VerifiedRequestContext;
         use medulla_server_request_context::read_scope::{scan_units, ReadCaller};
+        use medulla_server_request_identity::authority_context::VerifiedRequestContext;
         let core = graph_of_every_rule();
         let isolation = medulla_server_auth::access::two_agent_isolation();
         let mut ids = core.node_ids();
@@ -629,7 +629,7 @@ mod tests {
 
         let isolation = medulla_server_auth::access::two_agent_isolation();
         let context =
-            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_request_identity::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();

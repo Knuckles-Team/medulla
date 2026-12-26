@@ -10,7 +10,7 @@
 //! plans nothing.
 
 use medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 use medulla_handler_decide_ladder::decide::planned_write::PlannedWrite;
 use medulla_handler_decide_ladder::decide::SharedState;
@@ -48,7 +48,7 @@ pub mod served {
         KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve,
     };
     use medulla_protocol_contracts::support_04::ResultPayload;
-    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_identity::authority_context::VerifiedRequestContext;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_knowledge_flag::knowledge_flag::evidence_digest,
@@ -234,7 +234,9 @@ pub mod served {
                 return false;
             };
             let Ok(actor) =
-                medulla_server_api::batch_compile::principal_fingerprint(verified.principal())
+                medulla_server_batch_compile::batch_compile::digest::principal_fingerprint(
+                    verified.principal(),
+                )
             else {
                 return false;
             };

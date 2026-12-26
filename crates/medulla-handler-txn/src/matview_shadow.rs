@@ -171,7 +171,7 @@ mod tests {
     use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
     use medulla_query_types::wire::{Op, Plan};
-    use medulla_server_auth::auth::{
+    use medulla_server_authentication::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
     use medulla_server_cdc::matview::Mode;

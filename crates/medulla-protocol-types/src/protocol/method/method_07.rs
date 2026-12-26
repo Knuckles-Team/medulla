@@ -390,7 +390,7 @@ macro_rules! __eg_method_chunk_7 {
         /// `MAX_TYPED_TRIPLES`. An explicit empty list validates an empty graph;
         /// omitted/null permits the Turtle or live-graph fallback.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        data_triples: Option<Vec<medulla_catalog_source_types::ontology_inspection::RdfTriple>>,
+        data_triples: Option<Vec<medulla_attached_source_types::ontology_inspection::RdfTriple>>,
         /// A stored graph the engine reads itself as the data graph
         /// (MEDULLA-FEDERATED-QUERY-R753.1). At most one of `data_graph`,
         /// `data_triples` and `data_graph_name` is set; the caller needs read

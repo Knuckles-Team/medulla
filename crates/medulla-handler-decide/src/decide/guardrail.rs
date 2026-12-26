@@ -8,7 +8,7 @@ use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_contracts::support_04::Response;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "decide")]
 pub async fn handle_guardrail_entailment(

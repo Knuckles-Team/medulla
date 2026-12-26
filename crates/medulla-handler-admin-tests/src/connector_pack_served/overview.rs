@@ -9,7 +9,9 @@ use medulla_protocol_types::protocol::Method;
 
 use super::catalog::{describe, served, statement, tools, unbind, work};
 use super::contract::ontology;
-use super::{bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT};
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT,
+};
 
 fn ask(tenant: &str, after: Option<&str>, limit: Option<u32>) -> ConnectorPackOp {
     ConnectorPackOp::Overview {
@@ -182,7 +184,7 @@ async fn a_failure_below_the_pack_is_told_without_its_reason() {
 // spec: MEDULLA-TYPED-PACKS-R106.8
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_address_in_a_description_leaves_the_catalog_whole() {
-    use medulla_protocol_types::change_envelope::REDACTED_HOST_IDENTITY;
+    use medulla_protocol_value_rules::change_envelope::material::REDACTED_HOST_IDENTITY;
     let (served, _guard) = served().await;
     let name = "pack-address";
     bind(&served, name, ADMIN).await;

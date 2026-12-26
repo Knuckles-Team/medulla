@@ -1,3 +1,4 @@
+//! Layer: engine.
 //! `medulla-quantum-workloads` — Q7 (epistemic hooks: "propose, don't commit", one real
 //! end-to-end use case) + Q11 (domain workloads, benchmarked at realistic graph
 //! sizes), per `plans/au-medulla-program/program/quantum-native.md` and its

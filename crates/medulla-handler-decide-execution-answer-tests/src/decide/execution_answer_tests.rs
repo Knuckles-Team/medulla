@@ -7,7 +7,7 @@ use medulla_decision_outcome_types::decision::execution_answer::{
 };
 use medulla_decision_types::decision::record::DecisionOutcome;
 use medulla_protocol_contracts::support_04::ResultPayload;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_types::ontology_iri;
 
 use super::stat_tests::assemble_tests::{

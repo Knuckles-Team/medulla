@@ -13,7 +13,7 @@
 //! replayed sync takes nothing twice. A graph handler never calls the blob
 //! store: dependency direction keeps this in the router.
 
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 

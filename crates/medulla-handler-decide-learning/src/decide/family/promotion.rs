@@ -110,7 +110,7 @@ const PARAM_TIER_REVIEW: &str = "tier_review";
 /// The graph a program or policy receipt is read from, when the request names one.
 pub async fn evidence_view(
     state: &SharedState,
-    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_identity::authority_context::VerifiedRequestContext,
     request: &DecideRequest,
 ) -> Result<Option<GraphView>, String> {
     match text_param(request, PARAM_GRAPH)? {

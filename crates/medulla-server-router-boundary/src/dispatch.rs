@@ -10,10 +10,10 @@ use tokio::sync::RwLock;
 
 use medulla_server_auth::access::is_admin_authz_action;
 use medulla_server_auth::access::require_admin_capability;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_server_request_context::carrier::CarrierAuthority;
 #[cfg(feature = "cost")]
 use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 // Only the ast-gated ParseFiles handler offloads to the blocking pool here; the
 // graph-op off-lock sites live in handlers/graph_ops.rs.
 use medulla_protocol_contracts::support_04::Response;

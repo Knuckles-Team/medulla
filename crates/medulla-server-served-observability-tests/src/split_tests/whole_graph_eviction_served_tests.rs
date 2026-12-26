@@ -15,7 +15,7 @@ use medulla_persistence_auxiliary_stores::read_through::{
 use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{CypherMode, Method, Request};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
@@ -734,7 +734,7 @@ async fn a_sparql_update_judges_a_named_graph_that_is_not_in_memory() {
 // spec: MEDULLA-DURABLE-KERNEL-R086.11, MEDULLA-BRANCH-MERGE-R009
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
-    use medulla_handler_graph::graph_ops::branch::landing_policy;
+    use medulla_handler_graph_branch::graph_ops::branch::landing_policy;
     use medulla_source_types::gate_verdict::{
         landing_policy_node_id, LandingPolicy, LANDING_POLICY_RECORD_PROPERTY,
     };
@@ -789,7 +789,7 @@ async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
 // spec: MEDULLA-DURABLE-KERNEL-R086.11
 #[tokio::test(flavor = "multi_thread")]
 async fn a_conflict_is_not_shown_while_a_graph_that_judges_it_is_half_open() {
-    use medulla_handler_graph::graph_ops::branch::time_travel::withhold_conflicts;
+    use medulla_handler_graph_branch::graph_ops::branch::time_travel::withhold_conflicts;
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = seeded().await;
     let receipt = || -> medulla_mutation_types::branch::BranchMergeReceipt {

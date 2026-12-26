@@ -16,13 +16,17 @@ use medulla_catalog_types::{
 };
 use medulla_method_contract::contract::Digest256;
 
+use medulla_connector_pack_records::connector_pack_rows::ConnectorPackMemberRow;
 use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
-use super::annotations::partition_capabilities;
-use super::facts::{component_kind, facts};
-use super::validation::{entry_description, section_bytes, violation};
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::annotations::partition_capabilities;
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::facts::{
+    component_kind, facts,
+};
+use medulla_handler_admin_pack_validation::admin::connector_pack::import::validation::{
+    entry_description, section_bytes, violation,
+};
 
 pub fn build_all_desired(
     store: &AgentLibraryStore,
@@ -261,7 +265,7 @@ impl DesiredBuilder<'_> {
             attributes.insert("connector.declaration".into(), "true".into());
         }
         add_mcp_resource_attributes(&mut attributes, self.request, entry);
-        super::catalog_attributes::add_catalog_attributes(&mut attributes, entry, body);
+        medulla_handler_admin_pack_validation::admin::connector_pack::import::catalog_attributes::add_catalog_attributes(&mut attributes, entry, body);
         let (native_provides, declared_provides) =
             partition_capabilities(entry.annotations.provides.as_slice());
         let (native_requires, declared_requires) =

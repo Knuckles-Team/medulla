@@ -1,0 +1,40 @@
+[package]
+name = "medulla-rdf-update"
+version = "0.1.0"
+edition = "2021"
+description = "SPARQL Update, JSON-LD and the RDF form of a connector pack"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_rdf_update"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-core-exchange = { path = "../medulla-core-exchange" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
+serde_json = "1"
+rmp-serde = "1.3"
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+oxrdf = { version = "0.3", optional = true }
+spargebra = { version = "0.4", optional = true }
+sha2 = { version = "0.10", optional = true }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-rdf = { path = "../medulla-rdf" }
+
+[dev-dependencies]
+medulla-reasoner = { path = "../medulla-reasoner", features = ["owl", "sparql-star"] }
+medulla-shacl = { path = "../medulla-shacl" }
+
+[features]
+default = []
+owl = ["rdf", "medulla-types/owl", "medulla-query-types/owl", "sparql", "medulla-rdf/owl"]
+rdf = ["dep:oxrdf", "dep:sha2", "medulla-types/rdf", "oxrdf/rdfc-10", "oxrdf/rdf-12", "medulla-rdf/rdf"]
+rdf-xml = ["rdf", "medulla-rdf/rdf-xml"]
+sparql = ["rdf", "dep:spargebra", "spargebra/sparql-12", "medulla-types/sparql", "medulla-rdf/sparql"]

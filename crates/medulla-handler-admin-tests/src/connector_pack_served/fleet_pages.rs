@@ -11,9 +11,10 @@ use medulla_catalog_types::fleet_catalog::{
 use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
 use medulla_protocol_types::protocol::Method;
 
-use super::{
-    bind, build_pack, head_of, imported, ok, refused, tool, Content, Response, Served, ADMIN,
+use medulla_handler_admin_test_harness::connector_pack_served::{
+    bind, build_pack, head_of, imported, ok, refused, tool, Content, Served, ADMIN,
 };
+use medulla_protocol_contracts::support_04::Response;
 
 const SERVERS: usize = 4;
 const TOOLS: usize = 10_000;

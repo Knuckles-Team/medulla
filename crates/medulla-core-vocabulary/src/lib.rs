@@ -1,3 +1,4 @@
+//! Layer: graph-core.
 //! medulla-core-vocabulary: the ecosystem risk, glossary rules, approval-request
 //! state machine and spec-folder vocabulary split out of medulla-core.
 //!

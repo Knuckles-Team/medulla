@@ -2,8 +2,7 @@
 name = "medulla-wire-msg"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Messaging and object listeners: AMQP, MQTT, STOMP, Redis, DDS, S3 and the KV cache endpoint"
+description = "Messaging and object listeners: AMQP, MQTT, STOMP, Redis, DDS, S3 and the KV cache endpoint"
 license = "MIT"
 publish = false
 
@@ -39,7 +38,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
-medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-server-authentication = { path = "../medulla-server-authentication" }
 sha1 = { version = "0.10", optional = true }
 medulla-capabilities = { path = "../medulla-capabilities" }
 
@@ -50,6 +49,7 @@ bytes = "1.9"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-server-request-identity = { path = "../medulla-server-request-identity" }
 medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
@@ -62,7 +62,7 @@ ros2-bridge = ["server", "streaming", "dep:futures", "dep:tokio-tungstenite"]
 ros2-dds = ["server", "streaming", "dep:futures", "dep:dust_dds"]
 ros2-rmw = ["server", "streaming", "dep:futures", "dep:cyclonedds"]
 s3-api = ["kv", "server", "medulla-server/s3-api"]
-security = ["dep:sha1", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-types/security", "medulla-wire-core/security", "medulla-server/security"]
+security = ["dep:sha1", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-server-cdc/security", "medulla-types/security", "medulla-wire-core/security", "medulla-server/security"]
 server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-server/server"]
 stomp-wire = ["server", "medulla-server-api/stomp-wire", "medulla-wire-core/stomp-wire", "medulla-server/stomp-wire"]
 streaming = ["server", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-types/streaming", "medulla-query-types/streaming", "medulla-server/streaming"]
@@ -75,7 +75,7 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
-medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-server-authentication = { path = "../medulla-server-authentication", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-wire-core = { path = "../medulla-wire-core", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }

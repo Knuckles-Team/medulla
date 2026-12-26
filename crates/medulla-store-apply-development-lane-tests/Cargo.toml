@@ -2,8 +2,7 @@
 name = "medulla-store-apply-development-lane-tests"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: development-lane and restore round-trip store-apply test partitions, split from medulla-store-apply-tests"
+description = "Tests that apply development-lane batches and restore them to a store"
 license = "MIT"
 publish = false
 

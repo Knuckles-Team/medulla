@@ -2,8 +2,7 @@
 name = "medulla-cypher"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Cypher language, its executor, graph data science calls and the edge index"
+description = "Cypher language, its executor, graph data science calls and the edge index"
 license = "MIT"
 publish = false
 

@@ -2,8 +2,12 @@ use super::*;
 
 impl GraphCore {
     fn path_is_affected(path: &str, changed_fields: &[String]) -> bool {
-        match crate::jsonpath::parse_path(path).and_then(|parts| parts.into_iter().next()) {
-            Some(crate::jsonpath::Segment::Key(key)) => changed_fields.iter().any(|f| f == &key),
+        match medulla_graph_row_rules::jsonpath::parse_path(path)
+            .and_then(|parts| parts.into_iter().next())
+        {
+            Some(medulla_graph_row_rules::jsonpath::Segment::Key(key)) => {
+                changed_fields.iter().any(|f| f == &key)
+            }
             _ => true,
         }
     }

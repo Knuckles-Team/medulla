@@ -10,7 +10,7 @@
 //! planner as typed feedback inside the bounded loop, and a spent loop refuses
 //! `NL_QUERY_STEPS_EXHAUSTED`. Execution is the served SPARQL path.
 
-use medulla_rdf::sparql::{query_shape, ShapeError};
+use medulla_rdf_update::sparql::shape::{query_shape, ShapeError};
 
 use super::context::{NlPlanStep, SchemaContext};
 use super::planned_text::{feedback_text, run_text_loop, PlannedText, TextGround};

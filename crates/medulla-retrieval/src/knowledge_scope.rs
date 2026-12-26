@@ -100,7 +100,7 @@ pub fn agent_scope(
     let Some(node) = node_props(core, agent_ref).filter(|_| {
         !core
             .get_node_properties(agent_ref)
-            .is_some_and(|row| medulla_graph_core::rls::is_withheld(&row))
+            .is_some_and(|row| medulla_graph_row_rules::rls::is_withheld(&row))
     }) else {
         return Err(refusal(
             "SCOPE_AGENT_UNKNOWN",

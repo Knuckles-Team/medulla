@@ -29,7 +29,7 @@ use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, authorized_named_graph_read, ensure_graph_resident, timed_read,
     typed_response,
 };
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_source_types::config_layers::{
     config_layer_node_id, config_layer_record, ConfigLayerKind, ConfigLayersAnswer,
     ConfigLayersRequest,
@@ -367,7 +367,7 @@ async fn record_gate_verdict(
             if !authority.can_see_node(&blob, core.is_schema_node(id)) {
                 return None;
             }
-            medulla_graph_core::unreadable::decoded(
+            medulla_graph_row_rules::unreadable::decoded(
                 id,
                 medulla_types::msgpack::decode_property_value(&blob),
             )
@@ -937,7 +937,7 @@ async fn load_defects(
         .into_iter()
         .filter(|(node_id, blob)| authority.can_see_node(blob, core.is_schema_node(node_id)))
         .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
+            medulla_graph_row_rules::unreadable::listed(&id, &blob, Some(tenant), |node| {
                 defect_from_node(node, tenant)
             })
         })
@@ -1134,7 +1134,7 @@ fn stored_record<T: serde::de::DeserializeOwned>(
     node: &Value,
     property: &str,
 ) -> Option<T> {
-    use medulla_graph_core::unreadable::{decoded, required};
+    use medulla_graph_row_rules::unreadable::{decoded, required};
     let text = required(id, node.get(property).and_then(Value::as_str))?;
     decoded(id, serde_json::from_str(text))
 }
@@ -1162,7 +1162,7 @@ async fn visible_node(
     if !authority.can_see_node(&blob, core.is_schema_node(id)) {
         return Ok(None);
     }
-    Ok(medulla_graph_core::unreadable::decoded(
+    Ok(medulla_graph_row_rules::unreadable::decoded(
         id,
         medulla_types::msgpack::decode_property_value(&blob),
     )
@@ -2028,7 +2028,7 @@ async fn stored_project_mode_node(
     if !authority.can_see_node(&properties, core.is_schema_node(&node_id)) {
         return Ok(None);
     }
-    let Some(node) = medulla_graph_core::unreadable::decoded(
+    let Some(node) = medulla_graph_row_rules::unreadable::decoded(
         &node_id,
         medulla_types::msgpack::decode_property_value(&properties),
     ) else {

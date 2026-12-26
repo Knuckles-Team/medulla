@@ -2,8 +2,7 @@
 name = "medulla-nlq"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Natural-language questions to UQL, with regressions"
+description = "Natural-language questions to UQL, with regressions"
 license = "MIT"
 publish = false
 
@@ -22,7 +21,7 @@ medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
-medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-rdf-update = { path = "../medulla-rdf-update", optional = true }
 medulla-sql-lang = { path = "../medulla-sql-lang", optional = true }
 medulla-uql = { path = "../medulla-uql" }
 rmp-serde = "1.3"
@@ -33,12 +32,13 @@ ureq = { version = "3.4.2", optional = true }
 webpki-root-certs = { version = "1.0.10", optional = true }
 base64 = { version = "0.23", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-row-rules = { path = "../medulla-graph-row-rules" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
 [features]
-nl-query = ["medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "dep:rustls", "dep:webpki-root-certs", "dep:base64"]
+nl-query = ["medulla-exec/query", "dep:medulla-rdf-update", "medulla-rdf-update/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "dep:rustls", "dep:webpki-root-certs", "dep:base64"]
 epistemic = ["medulla-exec/epistemic", "medulla-uql/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
 federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-federation/federation", "medulla-types/federation", "medulla-query-types/federation"]
 geo = ["medulla-exec/geo", "medulla-uql/geo", "medulla-types/geo", "medulla-query-types/geo"]

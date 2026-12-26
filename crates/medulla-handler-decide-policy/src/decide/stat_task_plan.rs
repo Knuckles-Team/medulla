@@ -4,13 +4,34 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::lifecycle::AgentLibraryLifecycle;
 use medulla_decision_policy_types::decision::knob_families::route::reasoning_values_allowed;
 use medulla_decision_policy_types::decision::task_plan::skill_binding::SKILL_BINDING_PARAM;
-use medulla_decision_program_types::decision::task_plan::trajectory::TRAJECTORY_PARAM;
 use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
     AgentChoice, AgentPlanKnobs, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
 };
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_stats::decision::skill_plan::{
     plan_over_skills, relevance_reaches, skill_relevances, SkillDocument,
+};
+use medulla_decision_task_plan_types::decision::task_plan::trajectory::TRAJECTORY_PARAM;
+use medulla_decision_task_plan_types::decision::task_plan::{
+    attach_run_settings,
+    critical_path::{attach_critical_chain, CriticalPathKnobs},
+    decompose::{decompose_task, DecomposeKnobs},
+    horizon::{attach_horizons, HorizonKnobs},
+    under_default_limits, StepSetting, TaskPlanProposal,
+};
+use medulla_decision_task_plan_types::decision::task_plan::{
+    call::task_bindings,
+    control::control_fact,
+    limits::PlanLimits,
+    plan_tasks_within,
+    workflow::{
+        proposal_of_workflow, WorkflowRanking, NO_WORKFLOW_FOR_QUESTION, WORKFLOW_PARAM,
+        WORKFLOW_QUERY_PARAM, WORKFLOW_TIE,
+    },
+    TaskPlan, TaskPlanTask, PLAN_CANDIDATE,
+};
+use medulla_decision_task_plan_types::decision::task_plan::{
+    decompose::NO_SPECIALIST_FOR_SUBTASK, PLAN_PARAMETER_CONFLICT,
 };
 use medulla_decision_types::decision::code_registry;
 use medulla_decision_types::decision::statistical::TypedParam;
@@ -30,37 +51,6 @@ use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_method_contract::start_order::StepLengthBasis;
 use medulla_query_types::solve_scalar::digest_text;
 use std::collections::BTreeMap;
-use {
-    medulla_decision_program_types::decision::task_plan::attach_critical_chain,
-    medulla_decision_program_types::decision::task_plan::attach_horizons,
-    medulla_decision_program_types::decision::task_plan::attach_run_settings,
-    medulla_decision_program_types::decision::task_plan::decompose_task,
-    medulla_decision_program_types::decision::task_plan::under_default_limits,
-    medulla_decision_program_types::decision::task_plan::CriticalPathKnobs,
-    medulla_decision_program_types::decision::task_plan::DecomposeKnobs,
-    medulla_decision_program_types::decision::task_plan::HorizonKnobs,
-    medulla_decision_program_types::decision::task_plan::StepSetting,
-    medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::control_fact,
-    medulla_decision_program_types::decision::task_plan::plan_tasks_within,
-    medulla_decision_program_types::decision::task_plan::task_bindings,
-    medulla_decision_program_types::decision::task_plan::workflow::proposal_of_workflow,
-    medulla_decision_program_types::decision::task_plan::workflow::WorkflowRanking,
-    medulla_decision_program_types::decision::task_plan::workflow::NO_WORKFLOW_FOR_QUESTION,
-    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_PARAM,
-    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_QUERY_PARAM,
-    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_TIE,
-    medulla_decision_program_types::decision::task_plan::PlanLimits,
-    medulla_decision_program_types::decision::task_plan::TaskPlan,
-    medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-    medulla_decision_program_types::decision::task_plan::PLAN_CANDIDATE,
-};
-use {
-    medulla_decision_program_types::decision::task_plan::NO_SPECIALIST_FOR_SUBTASK,
-    medulla_decision_program_types::decision::task_plan::PLAN_PARAMETER_CONFLICT,
-};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -1034,7 +1024,9 @@ fn every_premise(plan: &TaskPlan, notes: &PlanNotes) -> Vec<PremiseRef> {
 /// saying whether the engine chose the operator.
 fn assignment_premises(plan: &TaskPlan, notes: &PlanNotes) -> Vec<PremiseRef> {
     let independent =
-        medulla_decision_program_types::decision::task_plan::independent_ids(plan.tasks.as_slice());
+        medulla_decision_task_plan_types::decision::task_plan::decompose::independent_ids(
+            plan.tasks.as_slice(),
+        );
     let mut out: Vec<PremiseRef> = plan
         .tasks
         .iter()

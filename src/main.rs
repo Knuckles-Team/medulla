@@ -391,7 +391,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
             std::process::exit(2);
         }
     }
-    for key in medulla_server_request_context::knob_config::ROOT_LIST_KEYS {
+    for key in medulla_attached_source_types::allowed_files::ROOT_LIST_KEYS {
         match medulla_server_request_context::knob_config::load_allowed_roots(
             key,
             &args.knob,
@@ -424,7 +424,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         std::env::var(name).ok()
     }) {
         Ok(credentials) => {
-            medulla_catalog_source_types::source_credentials::allow(credentials);
+            medulla_attached_source_types::source_credentials::allow(credentials);
         }
         Err(refusal) => {
             eprintln!("error: {refusal}");
@@ -551,7 +551,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     // MEDULLA-SDLC-R023: the process state is built once, here, from the
     // environment, and handed to every listener through the server state.
     let server_context = Arc::new(
-        medulla_server_request_context::server_context::ServerContext::build(
+        medulla_server_request_identity::server_context::ServerContext::build(
             args.persist_dir.as_deref(),
             &|name| std::env::var(name).ok(),
         ),
@@ -684,7 +684,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     // Stop any index build still training so shutdown does not wait for it
     // (MEDULLA-CLUSTER-R011.4).
     #[cfg(feature = "ann")]
-    medulla_server_graph::semantic_activation::cancel_all_builds();
+    medulla_server_graph_upkeep::semantic_activation::cancel_all_builds();
 
     // The job store lives in a process-wide slot that is never dropped: close it so
     // `jobs.redb` is marked clean (MEDULLA-DURABLE-KERNEL-R006.7).
@@ -756,7 +756,7 @@ async fn spawn_optional_service_listeners(
     // feed workers on one outbox.
     medulla_handler_ingest_repository::repository_enrichment_worker::spawn(state.clone());
     // MEDULLA-DURABLE-KERNEL-R085.4: committed memory snapshot syncs reach their blob holders.
-    medulla_server::memory_snapshot_consumer::spawn(state.clone());
+    medulla_server_workers::memory_snapshot_consumer::spawn(state.clone());
     medulla_handler_ingest_repository::repository_index::enrich::spawn(state.clone())?;
     #[cfg(feature = "epistemic-tms")]
     medulla_handler_retrieve::reasoning_projection::spawn(state.clone());
@@ -1918,7 +1918,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
     // durable generation so subsequent restarts reopen it in milliseconds.
     // Feature-gated: a non-`ann` build is byte-for-byte unchanged.
     //
-    // This is trigger 1 of the three in `medulla_server_graph::semantic_activation`, and it runs
+    // This is trigger 1 of the three in `medulla_server_graph_upkeep::semantic_activation`, and it runs
     // that module's `activate_one` rather than its own copy of the body: the boot
     // task, the dispatch write-path tail and the periodic sweep below must reopen,
     // build and activate identically or a graph's index depends on which trigger
@@ -1930,7 +1930,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
             let s = warm_state.read().await;
             (
                 s.persist_dir.clone(),
-                medulla_server_graph::semantic_activation::cluster_config(&s),
+                medulla_server_graph_upkeep::semantic_activation::cluster_config(&s),
             )
         };
         tokio::spawn(medulla_server_api::request_scope::engine_work(
@@ -1949,7 +1949,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
                 let _ = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
                     let mut warmed = 0usize;
                     for (name, core) in cores {
-                        if medulla_server_graph::semantic_activation::activate_one(
+                        if medulla_server_graph_upkeep::semantic_activation::activate_one(
                             &name,
                             &core,
                             warm_dir.as_deref(),
@@ -1987,9 +1987,10 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
             loop {
                 ticker.tick().await;
                 let __loop_tick_started = std::time::Instant::now();
-                let n =
-                    medulla_server_graph::semantic_activation::sweep_resident_graphs(&sweep_state)
-                        .await;
+                let n = medulla_server_graph_upkeep::semantic_activation::sweep_resident_graphs(
+                    &sweep_state,
+                )
+                .await;
                 if n > 0 {
                     tracing::info!(
                         "Semantic ANN warm re-check: spawned {} warm(s) for resident graph(s)",
@@ -2207,9 +2208,9 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     // Retires every sealed record past its class's configured retention through
     // the owning op, `RetireSealedRecord` -- an audited tombstone, never a generic
     // delete. Armed only when `MEDULLA_SEALED_RETENTION` names a policy.
-    let sealed_policy = medulla_server::sealed_retention::configured_policy();
+    let sealed_policy = medulla_server_workers::sealed_retention::configured_policy();
     if !sealed_policy.is_empty() {
-        let interval = medulla_server::sealed_retention::sweep_interval_secs();
+        let interval = medulla_server_workers::sealed_retention::sweep_interval_secs();
         info!(
             "Sealed records: expiring by retention policy every {}s (EH-558)",
             interval
@@ -2223,8 +2224,8 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     // ── Retention cleanup (MEDULLA-DURABLE-KERNEL-R700.3) ──────────────────────────
     // Armed beside the sealed-record sweep, only when `MEDULLA_RETENTION_CLEANUP`
     // holds a valid policy; one bounded step per graph every sweep.
-    if medulla_server::retention_cleanup::is_configured() {
-        let interval = medulla_server::retention_cleanup::sweep_interval_secs();
+    if medulla_server_workers::retention_cleanup::is_configured() {
+        let interval = medulla_server_workers::retention_cleanup::sweep_interval_secs();
         info!("Retention cleanup: sweeping every {}s (R700.3)", interval);
         let cleanup_state = state.clone();
         spawn_periodic_sweep(interval, "retention_cleanup", move || {

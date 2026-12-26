@@ -3,8 +3,7 @@ name = "medulla-source-types"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: source connections and development-lifecycle record types (changeset review, pre-merge tests, standards drift, live artifacts, cross-source reports)"
+description = "Source connections and development-lifecycle record types (changeset review, pre-merge tests, standards drift, live artifacts, cross-source reports)"
 license = "MIT"
 publish = false
 

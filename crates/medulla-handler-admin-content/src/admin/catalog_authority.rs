@@ -5,7 +5,7 @@ use std::sync::Arc;
 use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 #[cfg(not(feature = "redb"))]

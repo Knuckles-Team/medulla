@@ -27,7 +27,7 @@ use medulla_mutation_types::{
 
 use medulla_protocol_contracts::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// Read one consumer's standing, its dead letters, or rewind its cursor.
 pub async fn handle_mutation_outbox(

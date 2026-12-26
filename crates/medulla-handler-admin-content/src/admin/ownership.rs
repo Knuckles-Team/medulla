@@ -13,7 +13,7 @@ use medulla_persistence::AsRedb;
 use medulla_protocol_contracts::result_contract::security::GraphOwnershipPlan;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use medulla_store::redb_store::write_ledger::day_of;
 use {
     medulla_identity_core_types::identity::plan_digest,

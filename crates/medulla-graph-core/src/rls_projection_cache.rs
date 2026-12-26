@@ -58,7 +58,7 @@
 // under a race, never a correctness hazard.
 
 use crate::graph::GraphCore;
-use crate::per_actor_cache::PerActorCache;
+use medulla_graph_row_rules::per_actor_cache::PerActorCache;
 
 /// The per-actor `project_core` cache. One instance lives on each [`GraphCore`], gated
 /// behind the `security` feature (the only build where `project_core`'s expensive path is

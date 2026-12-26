@@ -725,7 +725,8 @@ mod tests {
                 source: None,
                 min_support: 0.1,
                 min_confidence: 0.5,
-                algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
+                algorithm:
+                    medulla_protocol_value_rules::protocol::support_00::MineAlgorithm::default(),
                 writeback: false,
                 #[cfg(feature = "epistemic")]
                 as_claim: false,

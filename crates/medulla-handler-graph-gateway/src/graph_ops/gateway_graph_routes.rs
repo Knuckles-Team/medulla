@@ -1021,7 +1021,7 @@ async fn try_handle_policy(
                 (graph.clone(), mode.clone(), shapes.clone(), *inferences);
             let request_graph = ctx.graph_name.to_string();
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_server_api::icv_guard::configure_policy(
+                medulla_server_batch_compile::icv_guard::configure_policy(
                     core,
                     &request_graph,
                     graph.as_deref(),

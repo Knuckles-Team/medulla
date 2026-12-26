@@ -12,7 +12,7 @@ use medulla_protocol_types::protocol::Method;
 use tokio::sync::RwLock;
 
 use crate::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 
 /// The request fields every handler needs after `req.method` has been moved out
 /// of the `Request`.

@@ -45,7 +45,7 @@ use medulla_method_contract::contract::BoundedVec;
 use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::state::ServerState;
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 use {
     medulla_decision_policy_types::decision::skill_evolution::SkillGap,

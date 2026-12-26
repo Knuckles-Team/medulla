@@ -456,7 +456,7 @@ fn a_peer_without_the_capability_falls_back_to_the_bounded_base_statement() {
 /// Name the port of a test peer, as the operator does for a remote engine.
 fn allow_port_of(listener: &std::net::TcpListener) {
     let port = listener.local_addr().expect("the peer's address").port();
-    medulla_catalog_source_types::remote_engine_ports::allow([port]);
+    medulla_attached_source_types::remote_engine_ports::allow([port]);
 }
 
 mod engine_remote_tests {

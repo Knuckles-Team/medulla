@@ -1,6 +1,16 @@
 use super::super::test_shard::run_fixture::{seed_claim, with_rows};
 use super::super::test_shard::{open, with_node_rows, GRAPH};
-use super::*;
+use medulla_decision_outcome_types::current_plan::{
+    CurrentPlanPublished, CurrentPlanSnapshot, PublishCurrentPlanRequest,
+};
+use medulla_store::redb_store::{
+    decode_durable, store_read::write_work_item_props, DurableCrypto, Shard,
+};
+use medulla_work_item_records::redb_store::work_item::{
+    current_plan::{publish, read_current, Row, CURRENT_PLANS},
+    run_owner,
+};
+use sha2::{Digest, Sha256};
 
 mod attachment;
 
@@ -98,9 +108,14 @@ fn current_plan_refusals_preserve_row() {
     assert!(apply(shard, "late-initial", &request(1), "owner", 2000).is_err());
     apply(shard, "zero", &request(0), "owner", 2000).unwrap();
     let id = run_owner::work_item_id(GRAPH, "tenant", "run").unwrap();
-    let before = super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none())
-        .unwrap()
-        .1;
+    let before = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard,
+        GRAPH,
+        &id,
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .1;
     let private_before = stored_plan(shard);
     let mut wrong_worker = request(1);
     wrong_worker.worker_id = "other".into();
@@ -118,9 +133,14 @@ fn current_plan_refusals_preserve_row() {
     }
     assert!(apply(shard, "foreign", &request(1), "other", 2000).is_err());
     assert!(apply(shard, "deadline", &request(1), "owner", 10000).is_err());
-    let after = super::super::read::snapshot_row(shard, GRAPH, &id, DurableCrypto::none())
-        .unwrap()
-        .1;
+    let after = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard,
+        GRAPH,
+        &id,
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .1;
     assert_eq!(before, after);
     assert_eq!(private_before, stored_plan(shard));
 }

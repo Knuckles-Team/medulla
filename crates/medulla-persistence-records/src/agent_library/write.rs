@@ -20,6 +20,7 @@ use crate::agent_revision::stage_batch;
 use crate::agent_revision::within_write;
 use crate::agent_revision::RevisionVerb;
 use crate::agent_revision::StagedBatch;
+use medulla_connector_pack_records::agent_library::receipt::{owner_receipt, OwnerReceiptInput};
 
 type Write<'a> = medulla_transaction::AdmittedMutation<'a, medulla_storage::AgentLibraryOwner>;
 

@@ -30,11 +30,15 @@ fn snapshot_for(
     work_id: &str,
     pending_id: &str,
 ) -> (NodeRow, Option<ControlLeaseView>, Option<ControlLeaseView>) {
-    let work =
-        super::super::super::read::snapshot_row(shard, GRAPH, work_id, DurableCrypto::none())
-            .unwrap()
-            .1
-            .unwrap();
+    let work = medulla_work_item_records::redb_store::work_item::read::snapshot_row(
+        shard,
+        GRAPH,
+        work_id,
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .1
+    .unwrap();
     (
         work,
         get(shard, "tenant-a", pending_id),
@@ -176,7 +180,7 @@ fn expired_pair_refuses_without_consuming_either_lease() {
 #[test]
 fn shared_plan_has_one_winner_and_losing_pending_pair_is_unchanged() {
     use super::super::super::test_shard::with_write;
-    use crate::redb_store::graph_row_tables::GraphRowTables;
+    use medulla_work_item_records::redb_store::graph_row_tables::GraphRowTables;
     let (temp, first) = fixture("shared-plan");
     let mut second = first.clone();
     second.lease_id = "pending-b".into();
@@ -199,7 +203,7 @@ fn shared_plan_has_one_winner_and_losing_pending_pair_is_unchanged() {
             &mut work,
             DurableCrypto::none(),
         )?;
-        crate::redb_store::work_item_capability::record_native_claim(
+        medulla_work_item_records::redb_store::work_item_capability::record_native_claim(
             &mut rows.native_work_items,
             GRAPH,
             "work-b",

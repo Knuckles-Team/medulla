@@ -3,8 +3,7 @@ name = "medulla-sdlc"
 autotests = false
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Graph-native development lifecycle: spec rows, gates, verdicts and releases as records"
+description = "Graph-native development lifecycle: spec rows, gates, verdicts and releases as records"
 license = "MIT"
 publish = false
 

@@ -140,13 +140,13 @@ fn record_properties(
 /// The stored record of one policy, when its node exists and decodes.
 fn stored_record(core: &GraphCore, node_id: &str) -> Option<PolicySourceBinding> {
     let blob = core.get_node_properties(node_id)?;
-    let mut fields = medulla_graph_core::unreadable::decoded(
+    let mut fields = medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_object(&blob),
     )?;
     fields.remove("type");
     medulla_server_request_context::mutation_batch::node_stamp::remove_writer_stamps(&mut fields);
-    medulla_graph_core::unreadable::decoded(
+    medulla_graph_row_rules::unreadable::decoded(
         node_id,
         serde_json::from_value(serde_json::Value::Object(fields)),
     )

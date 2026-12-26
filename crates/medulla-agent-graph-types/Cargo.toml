@@ -2,8 +2,7 @@
 name = "medulla-agent-graph-types"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: agent graphs, topology, delegation, ontology guardrails and policy documents, split from agent types"
+description = "Agent graphs, topology, delegation, ontology guardrails and policy documents"
 license = "MIT"
 publish = false
 

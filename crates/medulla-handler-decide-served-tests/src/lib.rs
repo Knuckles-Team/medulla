@@ -1,5 +1,5 @@
-//! medulla-handler-decide-served-tests: method handlers (decide). Split out of the `medulla-engine` facade (MEDULLA-CONTRACT-R056.11);
-//! layer 5 of the crate layering (MEDULLA-CONTRACT-R056).
+//! Layer: tests.
+//! medulla-handler-decide-served-tests: method handlers (decide).
 //!
 //! The third test crate of the Decide split (MEDULLA-CONTRACT-R067.7): served tests of the decision families and jobs, built on the shared helpers of `medulla-handler-decide-stat-tests`. Empty outside the test build.
 

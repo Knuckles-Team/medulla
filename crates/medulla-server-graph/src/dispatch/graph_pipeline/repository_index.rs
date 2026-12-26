@@ -11,21 +11,8 @@ use super::*;
 use medulla_server_blob::blob::BlobStateExt;
 
 #[cfg(all(feature = "ast", feature = "redb"))]
-mod consumer;
-#[cfg(all(feature = "ast", feature = "redb"))]
-mod enrichment;
-#[cfg(all(
-    feature = "ast",
-    feature = "redb",
-    feature = "blob",
-    feature = "raft",
-    feature = "security"
-))]
-pub use consumer::decode_pending_intent as decode_pending_enrichment_intent;
-#[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
-pub use consumer::drain_once as drain_repository_enrichment_once;
-#[cfg(all(feature = "ast", feature = "redb", feature = "blob", feature = "raft"))]
-pub use consumer::plan_held_underfunded_park;
+pub mod enrichment;
+
 #[cfg(all(
     feature = "ast",
     feature = "redb",
@@ -442,7 +429,7 @@ pub async fn stamped_graph_version(
 ) -> Result<u64, String> {
     match persistence {
         Some(persistence) => {
-            medulla_server_api::batch_compile::authoritative_graph_version(
+            medulla_server_batch_compile::batch_compile::compile::authoritative_graph_version(
                 persistence,
                 &medulla_kernel::persist::sanitize(graph_name),
                 core,
@@ -836,9 +823,11 @@ mod tests {
         core.mark_dirty();
         let ahead: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(3));
         let read =
-            medulla_server_api::batch_compile::read_authoritative_graph_version(&ahead, "g", &core)
-                .await
-                .expect("the durable version is readable");
+            medulla_server_batch_compile::batch_compile::compile::read_authoritative_graph_version(
+                &ahead, "g", &core,
+            )
+            .await
+            .expect("the durable version is readable");
         assert_eq!(read, 3);
         assert_eq!(core.version(), 2, "the read did not write the projection");
         // The writer then publishes its own commit at exactly version 3.

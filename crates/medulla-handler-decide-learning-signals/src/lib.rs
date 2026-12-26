@@ -1,3 +1,4 @@
+//! Layer: handlers.
 //! medulla-handler-decide-learning-signals: the moved partition of `medulla-handler-decide-learning`
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).

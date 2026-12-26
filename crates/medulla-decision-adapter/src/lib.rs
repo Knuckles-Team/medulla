@@ -1,3 +1,4 @@
+//! Layer: kernels.
 //! medulla-decision-adapter: modules split from medulla-decision-stats-records: adapter.
 //!
 //! Budget: 15,000 lines of Rust.

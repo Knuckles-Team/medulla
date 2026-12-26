@@ -38,6 +38,16 @@ files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
 config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
 tools = ["rustc -vV"]
 
+[checks.crate-names]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "pyproject.toml"]
+config = ["rust-toolchain.toml", ".cargo/config.toml"]
+tools = ["rustc -vV"]
+
+[checks.crate-manifests]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "pyproject.toml"]
+config = ["rust-toolchain.toml", ".cargo/config.toml"]
+tools = ["rustc -vV"]
+
 [checks.crate-size-budget]
 files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
 config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]

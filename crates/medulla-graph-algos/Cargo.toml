@@ -2,8 +2,7 @@
 name = "medulla-graph-algos"
 version = "0.1.0"
 edition = "2021"
-authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Graph algorithms and graph learning"
+description = "Graph algorithms and graph learning"
 license = "MIT"
 publish = false
 

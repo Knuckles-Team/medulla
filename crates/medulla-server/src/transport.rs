@@ -16,7 +16,7 @@
 //! connection counter that `handle_connection` increments on entry and decrements
 //! on return (RAII via [`ConnGuard`]) — that count is what the idle watcher polls.
 
-use medulla_server_auth::auth::RequestAuthorityExt;
+use medulla_server_authentication::auth::RequestAuthorityExt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -374,7 +374,7 @@ impl AdmissionPools {
 
 #[derive(Default)]
 struct QosAdmission {
-    context: Option<medulla_server_request_context::authority_context::VerifiedRequestContext>,
+    context: Option<medulla_server_request_identity::authority_context::VerifiedRequestContext>,
     permit: Option<medulla_server_obs::qos::QosPermit>,
 }
 
@@ -398,7 +398,7 @@ async fn admit_qos_request(
         // enabled, so a generic refusal here would hide the cause class.
         Box::new(Response::err(
             req.id,
-            medulla_server_auth::auth::authentication_refusal(&error),
+            medulla_server_authentication::auth::authentication_refusal(&error),
         ))
     })?;
     let principal_scope = context.principal_persistence_id();

@@ -8,6 +8,7 @@
 //! claims the reader may see, grounds the question in their statements and cites each sentence. A
 //! question nothing grounds is an abstention, `NO_GROUNDED_CLAIMS`. Nothing is written.
 
+use medulla_decision_memory_types::claims::{ClaimRecord, EvidenceChannel};
 use medulla_decision_run_types::decision::knob_families::participant::default_u64;
 use medulla_decision_run_types::participant_memory::{ParticipantAnswer, ParticipantQuestion};
 use medulla_decision_stats_records::decision::participant_card::confidence_ppm;
@@ -16,11 +17,7 @@ use medulla_handler_decide_ladder::decide::SharedState;
 use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_protocol_contracts::result_contract::coordination::ParticipantReadAsk;
 use medulla_protocol_contracts::support_04::{Response, ResultPayload};
-use medulla_server_request_context::authority_context::VerifiedRequestContext;
-use {
-    medulla_decision_statistical_types::claims::ClaimRecord,
-    medulla_decision_statistical_types::claims::EvidenceChannel,
-};
+use medulla_server_request_identity::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_stats_records::decision::participant_ask::cite,
     medulla_decision_stats_records::decision::participant_ask::ground,
@@ -81,7 +78,7 @@ async fn ask(
     verified: &VerifiedRequestContext,
     question: &ParticipantQuestion,
 ) -> Result<ParticipantAnswer, String> {
-    use medulla_decision_statistical_types::claims::ObserverRef;
+    use medulla_decision_memory_types::claims::ObserverRef;
     use {
         medulla_handler_graph_gateway::graph_ops::participant_surface::participant_exists,
         medulla_handler_graph_gateway::graph_ops::participant_surface::participant_unavailable,

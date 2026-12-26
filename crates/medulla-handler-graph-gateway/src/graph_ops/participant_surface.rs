@@ -32,10 +32,10 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use medulla_decision_memory_types::claims::ObserverRef;
 use medulla_decision_run_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
-use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_graph_core::rls::ENGINE_RECORD_KEY;
+use medulla_graph_row_rules::rls::ENGINE_RECORD_KEY;
 use medulla_handler_graph_operations::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access;
 use medulla_kernel::kernel::dispatch_support::{
@@ -81,7 +81,7 @@ fn is_marked(props: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// of an account has an owner instead.
 fn is_thread(props: &serde_json::Map<String, serde_json::Value>) -> bool {
     props.get("type").and_then(serde_json::Value::as_str) == Some(THREAD_NODE_TYPE)
-        && medulla_graph_core::rls::bringer(|key| props.get(key)).is_some()
+        && medulla_graph_row_rules::rls::bringer(|key| props.get(key)).is_some()
 }
 
 /// Whether the thread `thread_id` holds the participant `iri`: the edge of a membership joins
@@ -138,7 +138,7 @@ pub enum Out {
     Member(Membership),
     Scope(MemoryScope),
     Observation(ObservationConfig),
-    Derivation(medulla_decision_statistical_types::memory_events::DerivationCompleted),
+    Derivation(medulla_decision_memory_types::memory_events::DerivationCompleted),
 }
 
 fn invalid(detail: impl std::fmt::Display) -> String {
@@ -177,7 +177,7 @@ fn node_properties(
     node_id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     let blob = core.get_node_properties(node_id)?;
-    medulla_graph_core::unreadable::decoded(
+    medulla_graph_row_rules::unreadable::decoded(
         node_id,
         medulla_types::msgpack::decode_property_object(&blob),
     )
@@ -658,11 +658,11 @@ fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Opti
     if !same_tenant(stored_scope, tenant_scope) {
         return None;
     }
-    let json = medulla_graph_core::unreadable::required(
+    let json = medulla_graph_row_rules::unreadable::required(
         node_id,
         props.get("json").and_then(|v| v.as_str()),
     )?;
-    medulla_graph_core::unreadable::decoded(node_id, serde_json::from_str(json))
+    medulla_graph_row_rules::unreadable::decoded(node_id, serde_json::from_str(json))
 }
 
 /// Every participant of `tenant_scope` the principal acts as, in node-id order: the ones it may

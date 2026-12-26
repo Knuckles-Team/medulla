@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use hmac::{Hmac, Mac};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::{build_context_operation_signature_bytes, Method, Request};
-use medulla_server_auth::auth::compute_verified_envelope_token;
-use medulla_server_auth::auth::VerifiedEnvelopeParams;
+use medulla_server_authentication::auth::compute_verified_envelope_token;
+use medulla_server_authentication::auth::VerifiedEnvelopeParams;
 use sha2::{Digest, Sha256};
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
@@ -118,13 +118,13 @@ fn configure_authority_once() {
                 .map(|(_, value)| value.clone()),
         }
     };
-    medulla_server_auth::auth::bind_require_oidc_from(&ambient);
-    medulla_server_request_context::server_context::ServerContext::bind_shared_for_tests_from(
+    medulla_server_authentication::auth::bind_require_oidc_from(&ambient);
+    medulla_server_request_identity::server_context::ServerContext::bind_shared_for_tests_from(
         &ambient,
     );
     medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&ambient);
     medulla_handler_query::query::bind_reranker_from(&ambient);
-    medulla_server_auth::auth::bind_signer_registry_from(&ambient);
+    medulla_server_authentication::auth::bind_signer_registry_from(&ambient);
 }
 
 /// The scoped signer registry the fixtures sign with.
