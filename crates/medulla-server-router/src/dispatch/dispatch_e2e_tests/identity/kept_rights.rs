@@ -465,3 +465,63 @@ async fn a_coordinated_rdf_write_is_held_to_the_same_rights() {
         assert!(!is_stored("never").await, "{event}");
     }
 }
+
+// spec: MEDULLA-IDENTITY-R760.29
+/// The writer stops being a System identity at each point between two looks at the state, from
+/// the arrival of its request until the write waits for its turn. A record of the governance is
+/// written by a System identity only, so none may be stored.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_judged_before_the_rights_changed_is_not_stored() {
+    let site = format!("lock_graph:{GRAPH}");
+    for turns in 0..200 {
+        let state = durable_state().await;
+        let stand = |role| AgentIdentity {
+            agent_id: WRITER.to_string(),
+            role,
+            teams: Vec::new(),
+            roles: vec![MEMBER.to_string()],
+        };
+        let system = stand(AgentRole::System);
+        let registered = state.write().await.isolation.try_register_agent(system);
+        registered.expect("the writer is a System identity");
+        let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+        let mut held = Arc::clone(&state).write_owned().await;
+        let record = Method::AddNode {
+            node_id: "approval-receipt:early".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "ApprovalReceipt", "node_type": "ApprovalReceipt",
+            }))
+            .expect("encode"),
+        };
+        let sent = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move { send_method(&state, context(WRITER, &["*"]), record).await }
+        });
+        for _ in 0..turns {
+            held = medulla_kernel::test_rendezvous::one_turn(&state, held).await;
+        }
+        let changed = held.isolation.try_register_agent(stand(AgentRole::Agent));
+        changed.expect("the writer is an agent now");
+        let waited = medulla_observe::locks()
+            .snapshot()
+            .iter()
+            .any(|row| row.name == site && row.waiters > 0);
+        drop(held);
+        drop(lane);
+        let answer = tokio::time::timeout(RENDEZVOUS_TIMEOUT, sent)
+            .await
+            .expect("the write finishes once the graph is free")
+            .expect("the write did not panic");
+        let text = answer.refusal_text().unwrap_or_default();
+        assert!(
+            text.starts_with("ACCESS_DENIED") || text.starts_with("WRITE_CONFLICT"),
+            "after {turns} turns: {text}"
+        );
+        assert!(!stored(&state, "approval-receipt:early").await, "{turns}");
+        if waited {
+            assert!(turns > 0, "the state was looked at before the write waited");
+            return;
+        }
+    }
+    panic!("the write never waited for the graph");
+}

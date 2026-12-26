@@ -127,8 +127,13 @@ fn lost(
     held_ms: u64,
     now_ms: u64,
 ) -> Option<String> {
-    // Nothing was given to an identity the policy did not know.
-    let before = held.identities().get(agent)?;
+    let unchanged = held.policy_digest() == now.policy_digest()
+        && held.identity_digest() == now.identity_digest();
+    let Some(before) = held.identities().get(agent) else {
+        // It may have been known in between, when the write was judged.
+        let unknown = !unchanged && !now.identities().contains_key(agent);
+        return unknown.then(|| "its identity".to_string());
+    };
     let elevations = now.policy().elevations();
     let ended = held
         .policy()
@@ -142,9 +147,7 @@ fn lost(
     if ended {
         return Some("an elevation".to_string());
     }
-    if held.policy_digest() == now.policy_digest()
-        && held.identity_digest() == now.identity_digest()
-    {
+    if unchanged {
         return None;
     }
     let Some(after) = now.identities().get(agent) else {

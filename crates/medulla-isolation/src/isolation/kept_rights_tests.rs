@@ -137,3 +137,24 @@ fn an_elevation_that_ends_while_the_write_waits_refuses_it_without_a_change_of_t
     std::thread::sleep(Duration::from_millis(5));
     assert_eq!(rights.still_stand(), Err(refusal("an elevation")));
 }
+
+// spec: MEDULLA-IDENTITY-R760.29
+#[test]
+fn a_caller_nobody_knows_at_the_commit_has_lost_everything_when_the_policy_moved() {
+    const CAROL: &str = "agent:carol";
+    let mut layer = held();
+    let unknown = |layer: &IsolationLayer| {
+        layer
+            .admitted_rights(CAROL, None, access_clock_ms())
+            .expect("the layer has a policy store")
+    };
+    let rights = unknown(&layer);
+    assert_eq!(rights.still_stand(), Ok(()), "nothing changed");
+    layer.register_agent(agent(CAROL));
+    assert_eq!(rights.still_stand(), Ok(()), "a new identity lost nothing");
+    // It was known for a while, and may have been judged then.
+    layer.unregister_agent(CAROL);
+    layer.add_role(Role::new("another"));
+    assert_eq!(rights.still_stand(), Err(refusal("its identity")));
+    assert_eq!(unknown(&layer).still_stand(), Ok(()));
+}
