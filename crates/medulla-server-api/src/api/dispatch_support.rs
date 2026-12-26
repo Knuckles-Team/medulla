@@ -17,7 +17,11 @@ pub fn give_back_freed_memory() -> tokio::task::JoinHandle<()> {
         percent: knobs.memory_give_back_percent,
     };
     medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-        let Some(given) = medulla_observe::give_back().when_due(limit) else {
+        let Some(look) = medulla_observe::give_back().when_due(limit) else {
+            return;
+        };
+        medulla_kernel::metrics::process().set_memory_held_free(look.now.held());
+        let Some(given) = look.given else {
             return;
         };
         medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());

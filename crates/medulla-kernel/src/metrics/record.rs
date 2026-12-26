@@ -202,6 +202,12 @@ impl KernelMetrics {
         self.budget_evictions.inc_by(n);
     }
 
+    /// Set the freed bytes that the allocator still holds, `None` when that is not known
+    /// (MEDULLA-DURABLE-KERNEL-R086.15).
+    pub fn set_memory_held_free(&self, bytes: Option<u64>) {
+        self.memory_held_free.set(bytes.map_or(-1, bounded_i64));
+    }
+
     /// Set how many nodes the graphs in memory hold above the per-graph cap
     /// (MEDULLA-DURABLE-KERNEL-R086.6). Returns whether this is new: it was 0 before.
     pub fn set_nodes_over_cap(&self, nodes: u64) -> bool {

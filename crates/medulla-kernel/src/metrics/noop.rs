@@ -47,6 +47,7 @@ impl KernelMetrics {
     }
     pub fn budget_evicted(&self, _n: u64) {}
     pub fn budget_hibernated(&self) {}
+    pub fn set_memory_held_free(&self, _bytes: Option<u64>) {}
     pub fn set_nodes_over_cap(&self, _nodes: u64) -> bool {
         false
     }
