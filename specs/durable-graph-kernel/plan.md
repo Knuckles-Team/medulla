@@ -1387,6 +1387,11 @@ R083.10.9 proves the flow over the served listener; rejected a unit-only proof b
 <!-- frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
 R068.4 releases by one served method with `list`, `retry` and `abandon` instead of three methods because the three share the admin scope, the map and the audit record, and it rejects an automatic timed release because a quarantine exists to stop writes on a graph whose state is unknown until an operator decides.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R068.4 -->
+<!-- frag:MEDULLA-DURABLE-KERNEL-R958 -->
+R958 replaces the ways a write takes today by one. Step 1 is `.1`, `.2`, `.3` and `.5`: the stored result depends on them. Step 2 is `.7`, `.8` and `.9`: they fix the stored form and therefore belong to a release whose store starts empty. Step 3 is `.10`, `.11` and `.12`. Step 4 is `.4` and `.6`, after which every door may resolve without the lane; until then a door that reads a range resolves under the lane as it does today. Each step deletes what it replaces and changes the replaced rows.
+
+Decisions. A tree hash with one salt for each row was taken instead of one digest over the body, because an erasure must leave the proof of the other rows. Rows of a large change are not made visible in parts, because a reader must see a change whole. The change feed is read from the bodies instead of a list in memory, because that list has one writer for each door and ends with the process. The rights are compared inside the transaction by version and not judged there, because judging reads other stores. A counter for the position in the feed was rejected, because its gaps would count hidden rows. The tree hash of the audit log and the read record of the catalog path are extended, not copied.
+<!-- /frag:MEDULLA-DURABLE-KERNEL-R958 -->
 
 ## Cross-repo seams
 
