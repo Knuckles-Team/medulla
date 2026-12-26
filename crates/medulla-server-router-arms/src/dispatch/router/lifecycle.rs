@@ -108,6 +108,8 @@ pub struct GraphLifecycleRequest {
     /// durable `graph_meta` row (MEDULLA-IDENTITY-R765.1), set by
     /// [`Self::with_graph_owner_tenant`]. `None` leaves the row's owner to the
     /// `GraphType::Tenant` rule of the lifecycle row writer.
+    /// Whether the request belongs to a run of an agent that acts for the principal.
+    in_agent_run: bool,
     graph_owner_tenant: Option<String>,
 }
 
@@ -131,6 +133,7 @@ impl GraphLifecycleRequest {
             context: verified.clone(),
             admitted_name: false,
             scopes: carrier.scopes().to_vec(),
+            in_agent_run: carrier.acting_run().is_some(),
             principal: verified.principal().to_string(),
             importing: None,
             graph_owner_tenant: None,
@@ -244,6 +247,7 @@ async fn create_declared_graph(
         context: _,
         admitted_name: _,
         scopes: _,
+        in_agent_run: _,
         principal,
         importing,
         graph_owner_tenant,
@@ -634,11 +638,12 @@ struct Deleter<'a> {
     agent: Option<&'a str>,
     tenant: &'a str,
     scopes: &'a [String],
+    in_agent_run: bool,
 }
 
 impl<'a> Deleter<'a> {
     /// The caller as a writer of the rows a delete removes, or `None` when the rows are not
-    /// asked: for an administrator, and for an import that takes back a graph of its own
+    /// asked: for an administrator outside a run, and for an import that takes back a graph of its own
     /// (MEDULLA-IDENTITY-R944).
     fn judged_writer(
         self,
@@ -651,8 +656,9 @@ impl<'a> Deleter<'a> {
             principal: None,
             tenant: self.tenant,
             scopes: self.scopes,
+            in_agent_run: self.in_agent_run,
         };
-        (importing.is_none() && !writer.privileged()).then_some(writer)
+        (importing.is_none() && (writer.in_agent_run || !writer.privileged())).then_some(writer)
     }
 
     /// Whether the caller may remove governance records with the graph (MEDULLA-IDENTITY-R760.8).
@@ -746,6 +752,7 @@ async fn delete_declared_graph(
         context: _,
         admitted_name: _,
         scopes,
+        in_agent_run,
         principal: _,
         importing: _,
         graph_owner_tenant: _,
@@ -754,6 +761,7 @@ async fn delete_declared_graph(
         agent: req_agent_id.as_deref(),
         tenant: &tenant_scope,
         scopes: &scopes,
+        in_agent_run,
     };
     // The graph is opened before its lane is taken: opening takes the same lane. It stays in
     // memory as long as `_opened` is kept.

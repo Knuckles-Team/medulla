@@ -668,6 +668,7 @@ struct EnvelopeWriter<'a> {
     principal: &'a str,
     tenant: &'a str,
     scopes: &'a [String],
+    in_agent_run: bool,
 }
 
 impl<'a> EnvelopeWriter<'a> {
@@ -677,6 +678,11 @@ impl<'a> EnvelopeWriter<'a> {
             principal,
             tenant: ctx.tenant_scope,
             scopes: scopes_of(ctx.read_authority),
+            in_agent_run: ctx
+                .read_authority
+                .as_ref()
+                .and_then(GraphReadAuthority::carrier)
+                .is_some_and(|carrier| carrier.acting_run().is_some()),
         }
     }
 }
@@ -703,6 +709,7 @@ async fn admit_envelope_rows(
         principal,
         tenant,
         scopes,
+        in_agent_run,
     } = from;
     let mut ends = ReplacedEnds::default();
     if state_machine_authorized {
@@ -735,6 +742,7 @@ async fn admit_envelope_rows(
             principal: Some(principal),
             tenant,
             scopes,
+            in_agent_run,
         }),
         None if system => None,
         None => {

@@ -463,6 +463,7 @@ mod tests {
             principal: None,
             tenant: "t",
             scopes: &[],
+            in_agent_run: false,
         };
         let bob = authority("bob");
         for writer in [root, bob.row_writer().unwrap()] {
@@ -525,6 +526,7 @@ mod tests {
             principal: None,
             tenant: "t",
             scopes: &[],
+            in_agent_run: false,
         };
         assert!(root.admit_clear(&core, "g", None).is_err());
         assert_eq!(root.admit_delete(&core), Ok(()));

@@ -295,6 +295,9 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
         let write = medulla_protocol_types::mutation_batch::planned_from_stored_rows(
             Method::BatchUpdate { operations_msgpack },
         )?;
+        // Who wrote a memory of the source graph was judged when it was written there.
+        use medulla_kernel::kernel::dispatch_support::{record_writes, with_record_writes};
+        let records = record_writes().with_authors(true);
         let write = dispatch_boxed(dispatch_graph_op(
             self.state,
             graph,
@@ -303,6 +306,7 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
             self.verified,
             write,
         ));
+        let write = with_record_writes(records, write);
         use medulla_server_mutation::mutation::planned_on::{planned_on_all, ROWS_CHANGED};
         let rows = operations
             .iter()
@@ -361,6 +365,7 @@ impl RouterMergeEffects<'_> {
             principal: Some(authority.actor_scope()),
             tenant: authority.tenant_scope(),
             scopes: authority.scopes(),
+            in_agent_run: authority.acting_run().is_some(),
         };
         let read = |id: &str| {
             let stored = [&target, &source].into_iter().flatten();

@@ -139,11 +139,10 @@ mod served {
         for (n, id) in ["pr-t1", "pr-t2"].iter().enumerate() {
             let remembered = served
                 .pr_call(Method::MemoryRemember {
-                    request: Box::new(MemoryRememberRequest {
-                        record: turn(id, "ada", 1_000 + n as i64),
-                        embedding: vec![1.0, 0.0],
-                        episode: None,
-                    }),
+                    request: Box::new(MemoryRememberRequest::new(
+                        turn(id, "ada", 1_000 + n as i64),
+                        vec![1.0, 0.0],
+                    )),
                 })
                 .await;
             assert!(

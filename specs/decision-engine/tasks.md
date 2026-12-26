@@ -2562,3 +2562,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: A question that no workflow speaks of must abstain.
   - Refusal triggers: NO_WORKFLOW_FOR_QUESTION, WORKFLOW_TIE, PLAN_PARAMETER_CONFLICT.
   - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_question_finds_the_registered_workflow_that_answers_it -q`.
+- [ ] T3590 [US8] MEDULLA-DECISION-ENGINE-R651.13 A memory is written with its links in one commit
+  - Files: `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`, `crates/medulla-work-types/src/memory.rs`, `crates/medulla-core/ontology/core-foundation-v1.ttl`, `crates/medulla-core/ontology/core-foundation-v1.shapes.ttl`, `tests/memory/test_memory_links_served.py`.
+  - Outcome: The engine must store the memory with every link or store nothing.
+  - Refusal triggers: MEMORY_LINK_TARGET_UNKNOWN, MEMORY_LINK_NOT_ALLOWED, PARAMETER_INVALID.
+  - Accept: `pytest tests/memory/test_memory_links_served.py -q`.
+- [ ] T3591 [US8] MEDULLA-DECISION-ENGINE-R651.14 A memory names its owner and its author
+  - Files: `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`, `crates/medulla-row-guards/src/authority_guard.rs`, `crates/medulla-identity-core-types/src/identity/delegation.rs`, `tests/memory/test_memory_links_served.py`.
+  - Outcome: The stored author must be the one the request was verified for.
+  - Refusal triggers: ACCESS_DENIED, MEMORY_LINK_NOT_ALLOWED.
+  - Accept: `pytest tests/memory/test_memory_links_served.py -q`.

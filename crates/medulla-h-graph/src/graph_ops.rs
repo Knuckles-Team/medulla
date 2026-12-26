@@ -16,6 +16,8 @@ use medulla_server_auth::access::check_graph_access;
 mod algorithms;
 mod atom_context;
 #[cfg(test)]
+mod memory_shape_tests;
+#[cfg(test)]
 mod memory_surface_tests;
 #[cfg(test)]
 mod participant_memory_tests;

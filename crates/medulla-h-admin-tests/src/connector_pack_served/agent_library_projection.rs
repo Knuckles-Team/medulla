@@ -483,7 +483,7 @@ async fn a_revision_that_is_gone_holds_none_of_its_event_back() {
 async fn node(served: &Served, agent_id: &str) -> serde_json::Map<String, serde_json::Value> {
     let state = served.state.read().await;
     let core = &state.registry.get(&tenant_graph()).expect("the graph").core;
-    let iri = medulla_h_admin_content::agent_library_projection::map::agent_iri(TENANT, agent_id);
+    let iri = medulla_agent_types::agent_library::iri::agent_iri(TENANT, agent_id);
     let blob = core
         .get_node_properties(&format!("<{iri}>"))
         .expect("the projected node");
@@ -495,7 +495,7 @@ async fn node(served: &Served, agent_id: &str) -> serde_json::Map<String, serde_
 
 /// What `principal` reads of the projected node of `agent_id`.
 async fn read_node(served: &Served, principal: &str, key: &str, agent_id: &str) -> Response {
-    let iri = medulla_h_admin_content::agent_library_projection::map::agent_iri(TENANT, agent_id);
+    let iri = medulla_agent_types::agent_library::iri::agent_iri(TENANT, agent_id);
     let method = Method::GetNodeProperties {
         node_id: format!("<{iri}>"),
     };

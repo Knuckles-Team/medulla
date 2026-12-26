@@ -148,8 +148,8 @@ impl RowsSoFar<'_> {
     }
 }
 
-/// Refuse node writes of `methods`, one commit in order, that move the state of a record past its
-/// machine, unless `records` says who answers for it. Each is judged on the rows the ones before
+/// Refuse node writes of `methods`, one commit in order, that change who wrote a memory or move the
+/// state of a record past its machine, unless `records` says who answers for it. Each is judged on the rows the ones before
 /// it leave. The answer is the row filters they leave, which their caller judges.
 pub fn refuse_moved_state<'a>(
     methods: impl IntoIterator<Item = &'a Method>,
@@ -159,7 +159,6 @@ pub fn refuse_moved_state<'a>(
     if records.states() == StateWrites::AsStored {
         return Ok(WrittenFilters::new());
     }
-    let by_machine = records.states() == StateWrites::ByMachine;
     let mut rows = RowsSoFar {
         stored,
         written: Default::default(),
@@ -168,13 +167,31 @@ pub fn refuse_moved_state<'a>(
     methods.into_iter().try_for_each(|method| match method {
         Method::Batch { operations } => operations
             .iter()
-            .try_for_each(|operation| judge(&Method::from(operation), &mut rows, by_machine)),
-        method => judge(method, &mut rows, by_machine),
+            .try_for_each(|operation| judge(&Method::from(operation), &mut rows, records)),
+        method => judge(method, &mut rows, records),
     })?;
     Ok(rows.filters)
 }
 
-fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<(), String> {
+/// The properties a caller gives a row that the engine makes of other rows, or under an id of its
+/// own.
+fn made_of_other_rows(method: &Method) -> Option<&[u8]> {
+    match method {
+        Method::CreateSummaryNode { props_msgpack, .. }
+        | Method::StartTrajectory { props_msgpack }
+        | Method::Consolidate {
+            semantic_props_msgpack: props_msgpack,
+            ..
+        } => Some(props_msgpack),
+        _ => None,
+    }
+}
+
+fn judge(method: &Method, rows: &mut RowsSoFar<'_>, records: RecordWrites) -> Result<(), String> {
+    let by_machine = records.states() == StateWrites::ByMachine;
+    if let (Some(props), false) = (made_of_other_rows(method), records.authors()) {
+        crate::authority_guard::refuse_changed_author(None, decode_row(props).as_ref())?;
+    }
     let Some(method) = crate::authority_guard::as_written(method, rows)? else {
         return Ok(());
     };
@@ -186,6 +203,9 @@ fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<
             None => created_row(&write),
         };
         refuse_work_item(write.node_id(), current.as_ref(), after.as_ref())?;
+        if !records.authors() {
+            crate::authority_guard::refuse_changed_author(current.as_ref(), after.as_ref())?;
+        }
         if let (Some(after), false) = (&after, by_machine) {
             for kind in stateful_records() {
                 refuse_moved(&kind, write.node_id(), current.as_ref(), after)?;
@@ -315,6 +335,35 @@ mod tests {
                     _ => panic!("at {at}: {answer:?}, wanted {wanted:?}"),
                 }
             }
+        }
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R651.14
+    #[test]
+    fn a_row_made_of_other_rows_names_no_author() {
+        let made = |props: serde_json::Value| {
+            [
+                Method::Consolidate {
+                    episodic_ids: vec!["memory:1".into()],
+                    semantic_props_msgpack: blob(props.clone()),
+                    admit_receipt_digests: vec!["0".repeat(64)],
+                },
+                Method::CreateSummaryNode {
+                    level: 1,
+                    child_ids: vec!["memory:1".into()],
+                    props_msgpack: blob(props.clone()),
+                },
+                Method::StartTrajectory {
+                    props_msgpack: blob(props),
+                },
+            ]
+        };
+        for method in made(serde_json::json!({"text": "tea", "_author_kind": "person"})) {
+            let refused = judged(None, &method).unwrap_err();
+            assert!(refused.starts_with("ACCESS_DENIED: who wrote a memory"));
+        }
+        for method in made(serde_json::json!({"text": "tea"})) {
+            assert!(judged(None, &method).is_ok());
         }
     }
 

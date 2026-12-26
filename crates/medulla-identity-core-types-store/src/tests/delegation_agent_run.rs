@@ -13,6 +13,7 @@ fn agent_run(principal: &str) -> DelegationRecord {
         expires_at: NOW + 60_000,
         kind: DelegationKind::AgentRun,
         run_id: Some("run-1".to_string()),
+        agent: None,
         operations: ["graph:read".to_string()].into_iter().collect(),
         ..DelegationRecord::default()
     }

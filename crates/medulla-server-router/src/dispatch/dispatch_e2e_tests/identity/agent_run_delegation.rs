@@ -123,6 +123,7 @@ async fn a_revoked_agent_run_delegation_refuses_the_work_item_and_other_ids_stay
                     + 3_600_000,
                 kind: DelegationKind::AgentRun,
                 run_id: Some("run-1".to_string()),
+                agent: None,
                 operations: [IDENTITY_ADMIN_SCOPE.to_string()].into_iter().collect(),
                 ..DelegationRecord::default()
             },
@@ -208,6 +209,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
                         + 3_600_000,
                     kind: DelegationKind::AgentRun,
                     run_id: Some("run-1".to_string()),
+                    agent: None,
                     operations: [IDENTITY_ADMIN_SCOPE.to_string()].into_iter().collect(),
                     ..DelegationRecord::default()
                 },
@@ -226,18 +228,12 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
     assert_eq!(plain.principal(), "svc:host");
     assert!(plain.acting_host().is_none());
 
-    // A host without the delegation scope is refused before the record is read.
+    // A host without the delegation scope is refused like one that names no known delegation.
     let weak = claiming(&context("svc:weak", &["graph:read"]), DELEGATION);
     let denied = resolve_delegated_actor(&state, &request, weak)
         .await
         .expect_err("the host needs identity:delegate");
-    assert!(
-        denied
-            .error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("ACCESS_DENIED")),
-        "{denied:?}"
-    );
+    let denied = denied.error.unwrap_or_default();
 
     // The claim runs the request as the principal, bounded to the delegation's operations.
     let acting = resolve_delegated_actor(&state, &request, claiming(&host, DELEGATION))
@@ -275,6 +271,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
             .expect_err("no such record"),
     );
     assert!(unknown.starts_with("DELEGATION_INVALID"), "{unknown}");
+    assert_eq!(denied, unknown, "without the scope it is not told apart");
     let foreign = {
         let mut claims = host.claims().clone();
         claims.tenant = "tenant-foreign".to_string();
@@ -309,5 +306,151 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
         Response::err(request.id, waited).error,
         Some(unknown),
         "a write that waited meets the revocation with the same refusal"
+    );
+}
+
+/// The rights of `session` and of a delegation of its own hold together, whatever each names.
+// spec: MEDULLA-IDENTITY-R744
+#[test]
+fn a_delegation_of_its_own_only_takes_rights_away_from_a_session() {
+    let actions = [
+        "graph:read",
+        "graph:write",
+        "node:write",
+        "analytics:worker",
+        "admin:backup",
+        "source:read",
+        "identity:admin",
+        "kg:read",
+        "kg:write",
+        "kg:admin",
+        "marking:secret",
+        "agent:component-read",
+    ];
+    let lists: [&[&str]; 9] = [
+        &["*"],
+        &["kg:admin"],
+        &["kg:read"],
+        &["kg:read", "kg:write"],
+        &["graph:*", "marking:secret"],
+        &["graph:read"],
+        &["node:write", "identity:admin"],
+        &["security:bootstrap"],
+        &[],
+    ];
+    for session in lists {
+        for operations in lists {
+            let whole = context(OWNER, session);
+            let named: Vec<String> = operations.iter().map(|op| op.to_string()).collect();
+            let run = whole
+                .narrowed_to_delegation(&named, Some("run-1".into()), Some("agent:a".into()))
+                .expect("a session of its own");
+            let bounds = context(OWNER, operations);
+            let case = format!("{session:?} under {operations:?}");
+            for action in actions {
+                for mutates in [false, true] {
+                    assert_eq!(
+                        run.allows_method(action, mutates),
+                        whole.allows_method(action, mutates)
+                            && bounds.allows_method(action, mutates),
+                        "{case}: {action} {mutates}"
+                    );
+                }
+                assert_eq!(
+                    run.allows_action(action),
+                    whole.allows_action(action) && bounds.allows_action(action),
+                    "{case}: {action}"
+                );
+            }
+            for scope in &run.claims().scopes {
+                assert!(whole.allows_action(scope), "{case} adds {scope}");
+            }
+            let markings = |context: &VerifiedRequestContext| {
+                medulla_graph_core::rls::markings_of_scopes(&context.claims().scopes)
+            };
+            assert_eq!(markings(&run), markings(&whole), "{case}");
+            assert!(!run.allows_identity_bootstrap(), "{case}");
+            assert_eq!(
+                (run.principal(), run.agent_id(), run.tenant(), run.roles()),
+                (
+                    whole.principal(),
+                    whole.agent_id(),
+                    whole.tenant(),
+                    whole.roles()
+                )
+            );
+            assert!(run.narrowed_to_delegation(&named, None, None).is_none());
+        }
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R744
+#[tokio::test]
+async fn a_session_names_a_delegation_of_its_own_without_the_scope_for_others() {
+    use medulla_server_router_arms_request_boundary::dispatch::request_boundary::delegated_actor::resolve_delegated_actor;
+    let state = state();
+    let owner = medulla_identity_core_types::identity_fixtures::identity::create_administrator_op(
+        "owner", OWNER,
+    );
+    for (context, op) in [(broker(), initialize(PASSWORD)), (admin(), owner)] {
+        let response = send(&state, context, op).await;
+        assert!(response.error.is_none(), "{:?}", response.error);
+    }
+    let tenant = record_tenant(
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+        &context(OWNER, &[]),
+    )
+    .expect("verified tenant");
+    let record = |id: &str, agent: &str| {
+        IdentityOp::Delegation(DelegationOp::Record {
+            request: DelegationRecordWrite {
+                work_item_id: id.to_string(),
+                record: DelegationRecord {
+                    tenant: tenant.clone(),
+                    principal: OWNER.to_string(),
+                    expires_at: medulla_kernel::kernel::dispatch_support::authoritative_now_ms()
+                        + 60_000,
+                    kind: DelegationKind::AgentRun,
+                    run_id: Some("run-1".to_string()),
+                    agent: Some(agent.to_string()),
+                    operations: [IDENTITY_ADMIN_SCOPE.to_string()].into_iter().collect(),
+                    ..DelegationRecord::default()
+                },
+            },
+        })
+    };
+    let written = send(&state, admin(), record(DELEGATION, "agent:notes")).await;
+    assert!(written.error.is_none(), "{:?}", written.error);
+    let request = submit(&tenant, DELEGATION);
+
+    let session = context(OWNER, &[IDENTITY_ADMIN_SCOPE, "graph:read"]);
+    let run = resolve_delegated_actor(&state, &request, claiming(&session, DELEGATION))
+        .await
+        .expect("its own delegation");
+    let named = run.acting_host().and_then(|host| host.run.clone());
+    let named = named.expect("the run is named");
+    assert_eq!(
+        (named.run_id.as_str(), named.agent.as_deref()),
+        ("run-1", Some("agent:notes")),
+        "both come from the record"
+    );
+    assert!(run.allows_method(IDENTITY_ADMIN_SCOPE, true));
+    assert!(!run.allows_method("graph:read", false));
+
+    // A session with fewer rights than its delegation gets none of them.
+    let reader = context(OWNER, &["graph:read"]);
+    let weak = resolve_delegated_actor(&state, &request, claiming(&reader, DELEGATION))
+        .await
+        .expect("its own delegation");
+    assert!(!weak.allows_method(IDENTITY_ADMIN_SCOPE, true));
+    assert!(weak.claims().scopes.is_empty());
+
+    // The agent of a recorded run does not change, and a run records no delegation of its own.
+    let again = send(&state, admin(), record(DELEGATION, "agent:other")).await;
+    assert!(again.error.is_some());
+    let own = send(&state, run, record("delegation:run-2", "agent:other")).await;
+    assert!(
+        own.error.is_some(),
+        "a run gives itself no other delegation"
     );
 }

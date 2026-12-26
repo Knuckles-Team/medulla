@@ -28,7 +28,9 @@ pub fn identity_actor(context: &VerifiedRequestContext) -> IdentityActor {
     let claims = context.claims();
     IdentityActor {
         principal_id: claims.principal.clone(),
-        delegated: !claims.delegation.is_empty(),
+        // A run records no delegation of its own: it could name another agent or more rights.
+        delegated: !claims.delegation.is_empty()
+            || context.acting_host().is_some_and(|host| host.run.is_some()),
         scopes: claims
             .scopes
             .iter()

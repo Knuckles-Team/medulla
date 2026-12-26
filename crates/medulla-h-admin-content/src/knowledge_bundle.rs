@@ -40,7 +40,7 @@ const BUNDLE_BLOB_MAX: usize = BUNDLE_DOCUMENT_BYTES_MAX as usize + (2 << 30);
 /// The class of graph bookkeeping nodes a bundle never carries.
 const NAMED_GRAPH_PREFIX: &str = "__named_graph__:";
 
-/// The properties of an exported node without the tenant, the owner and the grantees it had where
+/// The properties of an exported node without the tenant, the owner, the author and the grantees it had where
 /// it came from: they name principals of that deployment, and the import stamps its own. A
 /// private node stays private.
 fn without_source_identity(properties: &Value) -> Value {
@@ -50,7 +50,10 @@ fn without_source_identity(properties: &Value) -> Value {
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
             medulla_isolation::isolation::share::OWNER_ID_KEY,
             medulla_isolation::isolation::share::GRANTS_KEY,
-        ] {
+        ]
+        .into_iter()
+        .chain(medulla_graph_core::rls::AUTHOR_KEYS)
+        {
             row.remove(key);
         }
     }

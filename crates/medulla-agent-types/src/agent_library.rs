@@ -54,6 +54,7 @@ const DIGEST_PREFIX: &str = "sha256:";
 
 pub mod agent_library_machine;
 pub mod conduct;
+pub mod iri;
 pub mod lifecycle;
 pub mod list;
 

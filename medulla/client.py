@@ -19017,6 +19017,33 @@ def _validate_sandbox_admission(
     return {"principal": sandbox["principal"], "tenant": sandbox["tenant"]}
 
 
+def _validate_agent_run(
+    agent_run: Mapping[str, str] | None, auth_mode: str
+) -> dict[str, str] | None:
+    """The ``{agent, run_id}`` a client without sign-in states, or ``None``.
+
+    An engine with sign-in takes both from the delegation the envelope names
+    (``delegation_id``), never from a statement (MEDULLA-DECISION-ENGINE-R651.14).
+    """
+    if agent_run is None:
+        return None
+    if auth_mode != "none":
+        raise ValueError("agent_run requires auth_mode='none'; name a delegation_id")
+    if set(agent_run) != {"agent", "run_id"}:
+        raise ValueError("agent_run must hold exactly 'agent' and 'run_id'")
+    for name, value in agent_run.items():
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value.encode("utf-8")) > 128
+            or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in value)
+        ):
+            raise ValueError(
+                f"agent_run {name} must be 1..128 UTF-8 bytes without controls"
+            )
+    return dict(agent_run)
+
+
 def _validate_auth_mode(
     auth_mode: str,
     auth_secret: str | None,
@@ -19121,9 +19148,11 @@ class MedullaClient:
         heavy_timeout: float | None = _HEAVY_RPC_TIMEOUT,
         node_id: str | None = None,
         sandbox: Mapping[str, str] | None = None,
+        agent_run: Mapping[str, str] | None = None,
     ) -> None:
         _validate_auth_mode(auth_mode, auth_secret, verified_context)
         self._sandbox = _validate_sandbox_admission(sandbox, auth_mode)
+        self._agent_run = _validate_agent_run(agent_run, auth_mode)
         if auth_mode == "none":
             if node_id is not None:
                 raise ValueError("auth_mode='none' cannot use verified authority")
@@ -19458,6 +19487,7 @@ class MedullaClient:
         required_socket_path: str | None = None,
         write_admission: _WriteAdmission | None = None,
         sandbox: Mapping[str, str] | None = None,
+        agent_run: Mapping[str, str] | None = None,
     ) -> MedullaClient:
         """Connect to the engine.
 
@@ -19466,9 +19496,16 @@ class MedullaClient:
         principal into the named tenant (MEDULLA-IDENTITY-R003.9): every request
         resolves to that tenant's session and no other. An engine in any other auth
         mode refuses it ``AUTH_MODE_NOT_NONE``.
+
+        ``agent_run`` (``{"agent": ..., "run_id": ...}``, only with
+        ``auth_mode="none"``) states that every request belongs to that run of an
+        agent. The engine can not verify it there, so a memory written in the run
+        names its author with ``stated``. With sign-in, name a ``delegation_id`` in
+        ``verified_context`` instead.
         """
         _validate_auth_mode(auth_mode, auth_secret, verified_context)
         _validate_sandbox_admission(sandbox, auth_mode)
+        _validate_agent_run(agent_run, auth_mode)
         if auth_mode == "none":
             _validate_anonymous_target(tcp_addr)
             if write_admission is not None or node_id is not None:
@@ -19527,6 +19564,7 @@ class MedullaClient:
             heavy_timeout=heavy_timeout,
             node_id=node_id,
             sandbox=sandbox,
+            agent_run=agent_run,
         )
         # Remember the endpoint so a dropped connection self-heals (KG-2.19).
         client._socket_path = resolved_socket or socket_path
@@ -20004,7 +20042,9 @@ class MedullaClient:
 
     @staticmethod
     def _anonymous_correlation(
-        key: str, sandbox: Mapping[str, str] | None = None
+        key: str,
+        sandbox: Mapping[str, str] | None = None,
+        agent_run: Mapping[str, str] | None = None,
     ) -> str:
         """Unsigned replay metadata in the legacy auth_token slot, NOT a credential.
 
@@ -20023,6 +20063,8 @@ class MedullaClient:
         envelope: dict[str, Any] = {"idempotency_key": key}
         if sandbox is not None:
             envelope["sandbox"] = dict(sandbox)
+        if agent_run is not None:
+            envelope["run"] = dict(agent_run)
         return "anon1." + json.dumps(
             envelope, ensure_ascii=False, separators=(",", ":")
         )
@@ -20050,11 +20092,14 @@ class MedullaClient:
                 "agent_id": None,
                 "method": method,
             }
-            if idempotency_key is not None or self._sandbox is not None:
-                # A sandbox admission rides the correlation envelope, so every request
-                # of a sandbox client carries one (MEDULLA-IDENTITY-R003.9).
+            stated = self._sandbox is not None or self._agent_run is not None
+            if idempotency_key is not None or stated:
+                # A sandbox admission and a stated run ride the correlation envelope, so
+                # every request of such a client carries one (MEDULLA-IDENTITY-R003.9).
                 request["auth_token"] = self._anonymous_correlation(
-                    idempotency_key or f"sandbox-{uuid.uuid4().hex}", self._sandbox
+                    idempotency_key or f"sandbox-{uuid.uuid4().hex}",
+                    self._sandbox,
+                    self._agent_run,
                 )
             if _method_sends_params(method):
                 # A struct variant always carries params, empty when the

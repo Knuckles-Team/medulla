@@ -85,6 +85,7 @@ pub const GOVERNANCE_RECORD_KINDS: &[GovernanceKind] = &[
 pub struct RecordWrites {
     governance: bool,
     states: StateWrites,
+    authors: bool,
 }
 
 /// Who answers for the states of the records one commit writes (MEDULLA-IDENTITY-R760.24).
@@ -104,16 +105,19 @@ impl RecordWrites {
     pub const REFUSED: Self = Self {
         governance: false,
         states: StateWrites::Judged,
+        authors: false,
     };
     /// The System identity, or the owner of a store that has no callers, writes the commit.
     pub const ADMITTED: Self = Self {
         governance: true,
         states: StateWrites::Judged,
+        authors: false,
     };
     /// The store writes again what it has judged before.
     pub const AS_STORED: Self = Self {
         governance: true,
         states: StateWrites::AsStored,
+        authors: true,
     };
 
     /// The verdict for a writer that is, or is not, the System identity.
@@ -128,6 +132,17 @@ impl RecordWrites {
     /// The same commit with somebody who answers for the states it writes.
     pub fn with_states(self, states: StateWrites) -> Self {
         Self { states, ..self }
+    }
+
+    /// The same commit of an operation that names, or does not name, the author of a memory from
+    /// the verified request (MEDULLA-DECISION-ENGINE-R651.14).
+    pub fn with_authors(self, authors: bool) -> Self {
+        Self { authors, ..self }
+    }
+
+    /// Whether the commit names the author of a memory.
+    pub fn authors(self) -> bool {
+        self.authors
     }
 
     /// Whether the commit may write governance records.

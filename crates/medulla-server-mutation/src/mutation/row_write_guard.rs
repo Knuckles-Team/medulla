@@ -28,10 +28,22 @@ use super::MutationCtx;
 pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
     refuse_foreign_row_writes(ctx, method)?;
     let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(ctx.core.as_ref(), [method])?;
-    refuse_moved_states(ctx.core.as_ref(), &rows, [method])
+    refuse_states_moved_by(ctx.core.as_ref(), &rows, [method], request_writes(ctx))
 }
 
-/// Refuse a write of `methods` that moves the state of a record past its machine, or stores a row
+/// What the request of `ctx` says about the records it writes: the operation that remembers names
+/// the author of a memory (MEDULLA-DECISION-ENGINE-R651.14).
+fn request_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
+    let records = medulla_kernel::kernel::dispatch_support::record_writes();
+    records.with_authors(records.authors() || names_authors(ctx))
+}
+
+/// Whether the operation of `ctx` is the one that names the author of a memory.
+fn names_authors(ctx: &MutationCtx<'_>) -> bool {
+    ctx.status_writer == medulla_types::edit_machine::StatusWriter::MemoryUsage
+}
+
+/// Refuse a write of `methods` that names the author of a memory, moves the state of a record past its machine, or stores a row
 /// filter that cannot work in `core`, whoever sends it. Every way to the rows of a graph asks this,
 /// after the rules on who may write. `rows` are the stored rows of `core`.
 pub fn refuse_moved_states<'a>(
@@ -39,11 +51,17 @@ pub fn refuse_moved_states<'a>(
     rows: &dyn medulla_row_guards::sealed_guard::StoredNodeRows,
     methods: impl IntoIterator<Item = &'a Method>,
 ) -> Result<(), String> {
-    let filters = refuse_moved_state(
-        methods,
-        rows,
-        medulla_kernel::kernel::dispatch_support::record_writes(),
-    )?;
+    let records = medulla_kernel::kernel::dispatch_support::record_writes();
+    refuse_states_moved_by(core, rows, methods, records)
+}
+
+fn refuse_states_moved_by<'a>(
+    core: &GraphCore,
+    rows: &dyn medulla_row_guards::sealed_guard::StoredNodeRows,
+    methods: impl IntoIterator<Item = &'a Method>,
+    records: RecordWrites,
+) -> Result<(), String> {
+    let filters = refuse_moved_state(methods, rows, records)?;
     #[cfg(feature = "query")]
     super::stored_filter::refuse_unusable_filters(core, &filters)?;
     #[cfg(not(feature = "query"))]
@@ -76,6 +94,7 @@ fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(
         principal: ctx.principal,
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
+        in_agent_run: in_agent_run(ctx.read_authority),
     };
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
@@ -132,6 +151,7 @@ pub fn with_readable_ends(
             principal: None,
             tenant,
             scopes: scopes_of(read_authority),
+            in_agent_run: in_agent_run(read_authority),
         });
     // A row a write replaces keeps its markings, whoever writes it.
     let method =
@@ -189,6 +209,13 @@ fn scopes_of(read_authority: Option<&GraphReadAuthority>) -> &[String] {
         .map_or(&[], |carrier| carrier.scopes())
 }
 
+/// Whether the request belongs to a run of an agent.
+fn in_agent_run(read_authority: Option<&GraphReadAuthority>) -> bool {
+    read_authority
+        .and_then(GraphReadAuthority::carrier)
+        .is_some_and(|carrier| carrier.acting_run().is_some())
+}
+
 /// The verified writer of `ctx`, or `None` for a write without a caller and for a replicated
 /// apply the leader has judged. The rules themselves let `System` pass, except for the markings
 /// of a row.
@@ -202,6 +229,7 @@ fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
         principal: ctx.principal,
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
+        in_agent_run: in_agent_run(ctx.read_authority),
     })
 }
 
@@ -222,7 +250,8 @@ pub(super) fn refuse_staged_row_writes(
     if super::consensus_apply_is_authorized() || restores_an_image(ctx, method) {
         return Ok(());
     }
-    refuse_moved_states(ctx.core.as_ref(), ctx.core.as_ref(), operations)
+    let rows = ctx.core.as_ref();
+    refuse_states_moved_by(rows, rows, operations, request_writes(ctx))
 }
 
 fn refuse_foreign_staged_rows(
@@ -235,9 +264,11 @@ fn refuse_foreign_staged_rows(
             ctx.core, operations,
         )?;
     }
-    let Some(writer) = judged_writer(ctx) else {
+    let Some(mut writer) = judged_writer(ctx) else {
         return Ok(());
     };
+    // Judged as the method it is, before it ran.
+    writer.in_agent_run &= !medulla_server_api_knob_config::caller_rows::ages_memories(method);
     // The copy settled its own difference, and it knows whether the whole graph was cleared.
     if runs_on_a_copy(method)? {
         return Ok(());
@@ -454,8 +485,10 @@ pub(super) fn record_writes(ctx: &MutationCtx<'_>) -> RecordWrites {
     if super::consensus_apply_is_authorized() {
         medulla_kernel::kernel::dispatch_support::record_writes()
     } else {
+        let request = request_writes(ctx);
         RecordWrites::of_system(writer_is_system(ctx.isolation, ctx.caller))
-            .with_states(medulla_kernel::kernel::dispatch_support::record_writes().states())
+            .with_states(request.states())
+            .with_authors(request.authors())
     }
 }
 
@@ -471,9 +504,11 @@ pub(super) fn commit_writes(ctx: &MutationCtx<'_>, methods: &[Method]) -> Record
 }
 
 /// Whether the caller of `ctx` is the owner of an instance without sign-in. A program that such an
-/// instance knows by a name of its own is judged by that name.
+/// instance knows by a name of its own is judged by that name, and so is a run of an agent.
 fn is_local_owner(ctx: &MutationCtx<'_>) -> bool {
-    ctx.anonymous && writer_is_system(ctx.isolation, ctx.caller)
+    ctx.anonymous
+        && writer_is_system(ctx.isolation, ctx.caller)
+        && !in_agent_run(ctx.read_authority)
 }
 
 /// Whether the writer is a registered System identity. The owner of an instance without sign-in

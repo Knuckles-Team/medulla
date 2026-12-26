@@ -949,7 +949,9 @@ ex:parent a owl:ReflexiveProperty .
         // (each user types its own values) and no second declaration in the action module.
         // plus 3 (07315dbe2f): the module header every core module now carries, the English
         // label, the license and the module metadata.
-        assert_eq!(triples.len(), 1_195);
+        // plus 96 for the four kinds of memory and the links and the author of a memory
+        // (MEDULLA-DECISION-ENGINE-R651.13, R651.14).
+        assert_eq!(triples.len(), 1_291);
         for required in [
             "https://knuckles-team.github.io/ontology/core#Concept",
             "https://knuckles-team.github.io/ontology/core#Evidence",
@@ -1166,7 +1168,9 @@ ex:parent a owl:ReflexiveProperty .
         // +10 (MEDULLA-TYPED-PACKS-R106.14): cat:usesAsset and cat:notStartable, five triples each.
         // +5 (MEDULLA-TYPED-PACKS-R106.8): the class cat:ResourceAsset, its type, label, comment
         // and two superclasses.
-        assert_eq!(composed.ontology().len() - machines, 23_531);
+        // +96 (MEDULLA-DECISION-ENGINE-R651.13, R651.14): the kinds of memory, their links and
+        // their author.
+        assert_eq!(composed.ontology().len() - machines, 23_627);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology()
@@ -1316,7 +1320,8 @@ ex:parent a owl:ReflexiveProperty .
         // Less the state machines, as in the total pin; their module header is among them.
         // +10: the two properties of agent templates, as in the total pin.
         // +5: the class cat:ResourceAsset, as in the total pin.
-        assert_eq!(semantic_axioms - machines, 23_071);
+        // +96: the kinds of memory, their links and their author, as in the total pin.
+        assert_eq!(semantic_axioms - machines, 23_167);
 
         let count_type = |object: &str| {
             composed
@@ -1446,7 +1451,8 @@ ex:parent a owl:ReflexiveProperty .
             // (e31b79613b) and the link-key module's two (41e1d2e501).
             // Less the edges of the state machines, as in the total pin.
             // +2 (MEDULLA-TYPED-PACKS-R106.8): cat:ResourceAsset is an asset and a document.
-            1250
+            // +4 (MEDULLA-DECISION-ENGINE-R651.13): the four kinds of memory are memories.
+            1254
         );
     }
 

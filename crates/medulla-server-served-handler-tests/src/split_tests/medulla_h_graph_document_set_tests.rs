@@ -193,11 +193,10 @@ mod served {
                 .ds_as_tenant(
                     TENANT,
                     Method::MemoryRemember {
-                        request: Box::new(MemoryRememberRequest {
-                            record: memory(&format!("m-{document}"), document),
-                            embedding: vec![0.0, 1.0],
-                            episode: None,
-                        }),
+                        request: Box::new(MemoryRememberRequest::new(
+                            memory(&format!("m-{document}"), document),
+                            vec![0.0, 1.0],
+                        )),
                     },
                 )
                 .await;

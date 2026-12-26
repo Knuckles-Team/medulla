@@ -1207,6 +1207,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEDIA_TYPE_MISMATCH",
             "MEDIA_TYPE_UNSUPPORTED",
             "MEMORY_ENTRY_TOO_LARGE",
+            "MEMORY_LINK_NOT_ALLOWED",
+            "MEMORY_LINK_TARGET_UNKNOWN",
             "MEMORY_TENANT_QUOTA_EXCEEDED",
             "EPISODE_BOUNDARY_MISSING",
             "EPISODE_IMMUTABLE",

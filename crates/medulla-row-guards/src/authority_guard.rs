@@ -112,6 +112,10 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         "share_scope",
         BROUGHT_IN_BY_KEY,
         ENGINE_RECORD_KEY,
+        rls::AUTHOR_KIND_KEY,
+        rls::AUTHOR_AGENT_KEY,
+        rls::AUTHOR_RUN_KEY,
+        rls::AUTHOR_STATED_KEY,
         rls::RLS_SCHEMA_KEY,
         rls::MARKINGS_KEY,
         rls::SOURCE_ACCESS_MARKINGS_KEY,
@@ -1100,6 +1104,27 @@ pub fn is_conversation_of_others(node_id: &str) -> bool {
                 .iter()
                 .any(|prefix| node_id.starts_with(prefix))
     }
+}
+
+/// Refuse a write that sets, changes or takes away who wrote a memory, whoever sends it
+/// (MEDULLA-DECISION-ENGINE-R651.14). A removal of the whole row changes nothing here.
+pub(crate) fn refuse_changed_author(
+    current: Option<&Row>,
+    after: Option<&Row>,
+) -> Result<(), String> {
+    let changes = |after: &Row| {
+        medulla_graph_core::rls::AUTHOR_KEYS
+            .iter()
+            .any(|key| current.and_then(|row| row.get(*key)) != after.get(*key))
+    };
+    if after.is_some_and(changes) {
+        return Err(
+            "ACCESS_DENIED: who wrote a memory comes from the verified request of its \
+             'MemoryRemember'; no other write sets or changes it"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// The rule of [`changes_the_engine_mark`] for the encoded row `written` over the row `stored`.

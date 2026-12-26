@@ -17,12 +17,12 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
-use medulla_graph_core::rls::ENGINE_RECORD_KEY;
 use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
     MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
 };
+use medulla_graph_core::rls::{AUTHOR_KIND_KEY, ENGINE_RECORD_KEY};
 use medulla_graph_core::row_markings::{missing_markings, piece_of};
 use medulla_isolation::isolation::row_write::WriteShape;
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
@@ -38,7 +38,9 @@ use medulla_row_guards::authority_guard::{
 };
 use medulla_row_guards::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_row_guards::sealed_guard::{written_nodes, StoredNodeRows};
+use medulla_types::msgpack::decode_edge_relationship;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+use medulla_work_types::memory::{MemoryAuthorKind, MemoryRelation};
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
 
@@ -91,6 +93,8 @@ pub struct RowWriter<'a> {
     pub tenant: &'a str,
     /// The verified scopes, which name the markings the writer holds. Empty holds none.
     pub scopes: &'a [String],
+    /// Whether the request belongs to a run of an agent that acts for the principal.
+    pub in_agent_run: bool,
 }
 
 impl RowWriter<'_> {
@@ -154,7 +158,55 @@ impl RowWriter<'_> {
             return Err(absent(id));
         }
         self.refuse_marked(&reader, method)?;
-        self.refuse_unregistered(&reader, method, &|node| core.has_node(node))
+        self.refuse_unregistered(&reader, method, &|node| core.has_node(node))?;
+        // Judged last, so it tells nothing of a row the writer cannot see.
+        self.refuse_work_of_the_person(core, method)
+    }
+
+    /// Refuse the write of a run that changes, removes or embeds a memory its person wrote or
+    /// supports with one, or a link of it (MEDULLA-DECISION-ENGINE-R651.14). The two methods that
+    /// age and strengthen a memory compute its new values themselves.
+    fn refuse_work_of_the_person(&self, core: &GraphCore, method: &Method) -> Result<(), String> {
+        if !self.in_agent_run || ages_memories(method) {
+            return Ok(());
+        }
+        if let Method::Batch { operations } = method {
+            for operation in operations {
+                self.refuse_work_of_the_person(core, &Method::from(operation))?;
+            }
+        }
+        let written = written_nodes(method)?.into_iter().map(|(id, _)| id);
+        let embedded = match method_rows(method)? {
+            RowsOf::Known(rows) => rows.embeddings,
+            _ => BTreeSet::new(),
+        };
+        for id in written.chain(embedded).chain(edge_sources(method)?) {
+            self.refuse_change_of_the_person(core, &id)?;
+        }
+        Ok(())
+    }
+
+    /// Refuse the change of the stored row `id` by a run when its person answers for it.
+    fn refuse_change_of_the_person(&self, core: &GraphCore, id: &str) -> Result<(), String> {
+        if self.in_agent_run && person_answers_for(core, id) {
+            return Err(format!(
+                "ACCESS_DENIED: the person wrote or supports the memory '{id}'; a run of an agent \
+                 does not change it"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Refuse the removal of all rows of a graph by a run while it holds a memory of its person.
+    fn refuse_removal_of_the_person(&self, core: &GraphCore) -> Result<(), String> {
+        if self.in_agent_run && core.node_ids().iter().any(|id| person_wrote(core, id)) {
+            return Err(
+                "ACCESS_DENIED: the graph holds memories a person wrote; a run of an agent does \
+                 not remove them"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// Refuse a marking nobody registered, by `registered` or by a row the writer cannot read.
@@ -538,6 +590,9 @@ impl RowWriter<'_> {
             if !reader.privileged {
                 self.refuse_domain_of_others(&reader, operation)?;
             }
+            for source in edge_sources(operation)? {
+                self.refuse_change_of_the_person(stored, &source)?;
+            }
             let (id, written) = match operation {
                 Method::AddNode {
                     node_id,
@@ -565,6 +620,7 @@ impl RowWriter<'_> {
             }
             // A record is judged above, as one change of the log.
             if reader.privileged || is_record(id) {
+                self.refuse_change_of_the_person(stored, id)?;
                 continue;
             }
             refuse_reserved_id(id, kept)?;
@@ -616,6 +672,7 @@ impl RowWriter<'_> {
                 return Err(absent(id));
             }
             self.refuse_forged_access(stored, operation, &|row| self.owns_record(row))?;
+            self.refuse_change_of_the_person(stored, id)?;
         }
         Ok(())
     }
@@ -671,6 +728,7 @@ impl RowWriter<'_> {
     /// that holds a row whose marking they lack, so that a graph nobody can read any more can
     /// still be removed (MEDULLA-IDENTITY-R944).
     pub fn admit_delete(&self, core: &GraphCore) -> Result<(), String> {
+        self.refuse_removal_of_the_person(core)?;
         if self.privileged() {
             return Ok(());
         }
@@ -687,6 +745,7 @@ impl RowWriter<'_> {
         graph_owner: Option<&str>,
     ) -> Result<(), String> {
         self.refuse_marked_removal(&RowReader::new(self, core))?;
+        self.refuse_removal_of_the_person(core)?;
         if graph_owner == Some(self.agent) || self.privileged() {
             return Ok(());
         }
@@ -724,6 +783,62 @@ impl RowWriter<'_> {
             }
         })
     }
+}
+
+/// Whether `method` ages or strengthens memories with values it computes itself.
+pub fn ages_memories(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::Reinforce { .. } | Method::DecayMemories { .. }
+    )
+}
+
+/// Whether a person wrote the stored memory `id`.
+fn person_wrote(core: &GraphCore, id: &str) -> bool {
+    core.get_node_properties(id)
+        .and_then(|row| decode(&row))
+        .is_some_and(|row| {
+            row.get(AUTHOR_KIND_KEY).and_then(Value::as_str)
+                == Some(MemoryAuthorKind::Person.stored())
+        })
+}
+
+/// Whether a person wrote the stored memory `id`, or a memory that supports it.
+pub fn person_answers_for(core: &GraphCore, id: &str) -> bool {
+    let supports = |source: &String| {
+        let relation = MemoryRelation::Supports.relationship();
+        core.get_edge_properties(source, id)
+            .iter()
+            .any(|edge| decode_edge_relationship(edge).as_deref() == Some(relation))
+    };
+    person_wrote(core, id)
+        || core
+            .get_predecessors(id)
+            .unwrap_or_default()
+            .iter()
+            .any(|source| supports(source) && person_wrote(core, source))
+}
+
+/// The rows whose links `method` adds, changes or ends: a link belongs to the row it starts at.
+fn edge_sources(method: &Method) -> Result<Vec<String>, String> {
+    Ok(match method {
+        Method::AddEdge { source_id, .. }
+        | Method::RemoveEdge { source_id, .. }
+        | Method::InvalidateEdge { source_id, .. } => vec![source_id.clone()],
+        Method::SupersedeEdge {
+            source_id,
+            prior_source,
+            ..
+        } => vec![source_id.clone(), prior_source.clone()],
+        Method::BatchUpdate { operations_msgpack } => batch_operations(operations_msgpack)
+            // The apply refuses a batch that does not decode.
+            .unwrap_or_default()
+            .iter()
+            .filter(|row| is_edge_operation(row))
+            .filter_map(|row| Some(row.get("source")?.as_str()?.to_owned()))
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// The ends of the edges `method` writes that the graph holds and the writer cannot read. A

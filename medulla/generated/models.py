@@ -38891,6 +38891,7 @@ class DelegationKind(str, Enum):
 class DelegationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent: str | None = None
     expires_at: Annotated[int, Field(ge=0)]
     kind: DelegationKind = DelegationKind.TOOL_TASK
     operations: list[str] = Field(default_factory=list)
@@ -46838,11 +46839,44 @@ class EpisodeView(BaseModel):
     start_ms: int
 
 
+MemoryRelation = Literal[
+    "about",
+    "derived_from",
+    "remembered_for",
+    "led_to",
+    "replaces",
+    "supports",
+    "contradicts",
+    "asked_by",
+]
+
+
+class MemoryLink(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    relation: MemoryRelation
+    target: str
+
+
+MemoryAuthorKind = Literal["person", "agent"]
+
+
+class MemoryAuthor(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent: str | None = None
+    kind: MemoryAuthorKind
+    run_id: str | None = None
+    stated: bool = False
+
+
 class MemoryRememberRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     embedding: list[float] = Field(default_factory=list)
     episode: EpisodeSpec | None = None
+    links: list[MemoryLink] = Field(default_factory=list)
+    markings: list[str] = Field(default_factory=list)
     record: MemoryRecord
 
 
@@ -46939,6 +46973,7 @@ class MemoryRecallRequest(BaseModel):
 class MemoryHit(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    author: MemoryAuthor | None = None
     record: MemoryRecord
     score_q16: Annotated[int, Field(ge=0)]
 
@@ -50861,11 +50896,15 @@ __all__ = [
     "MemoryExportManifest",
     "MemoryExportRequest",
     "MemoryExportResult",
+    "MemoryAuthor",
+    "MemoryAuthorKind",
     "MemoryHit",
     "MemoryKind",
+    "MemoryLink",
     "MemoryRecallRequest",
     "MemoryRecallResult",
     "MemoryRecord",
+    "MemoryRelation",
     "MemoryRememberRequest",
     "MemoryRememberResult",
     "MemoryRewriteEvaluation",

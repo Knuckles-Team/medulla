@@ -25,6 +25,9 @@ fn agent_run_shape(record: &DelegationRecord, now_ms: u64) -> Result<(), Identit
         .as_deref()
         .ok_or(IdentityRefusal::InvalidRequest)?;
     bounded(run_id, MAX_NAME_BYTES)?;
+    if let Some(agent) = &record.agent {
+        identifier(agent)?;
+    }
     if !record.tool.is_empty()
         || record.operations.is_empty()
         || record.operations.len() > MAX_DELEGATION_OPERATIONS
@@ -47,6 +50,10 @@ pub struct DelegatedActor {
     pub roles: Vec<String>,
     /// The operations the delegation bounds the run to, sorted.
     pub operations: Vec<String>,
+    /// The run the delegation is for.
+    pub run_id: Option<String>,
+    /// The agent that runs it, when the record names one.
+    pub agent: Option<String>,
 }
 
 impl IdentityStore {
@@ -81,7 +88,10 @@ impl IdentityStore {
         match record.kind {
             DelegationKind::ToolTask => {
                 bounded(&record.tool, MAX_NAME_BYTES)?;
-                if record.run_id.is_some() || !record.operations.is_empty() {
+                if record.run_id.is_some()
+                    || record.agent.is_some()
+                    || !record.operations.is_empty()
+                {
                     return Err(IdentityRefusal::InvalidRequest);
                 }
             }
@@ -224,6 +234,8 @@ impl IdentityStore {
             principal: state.record.principal,
             roles: resolved.roles.into_iter().collect(),
             operations: state.record.operations.into_iter().collect(),
+            run_id: state.record.run_id,
+            agent: state.record.agent,
         })
     }
 }

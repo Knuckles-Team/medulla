@@ -47,6 +47,12 @@ pub const MEMORY_ENTRY_TOO_LARGE: RefusalCode = RefusalCode::new("MEMORY_ENTRY_T
 pub const MEMORY_TENANT_QUOTA_EXCEEDED: RefusalCode =
     RefusalCode::new("MEMORY_TENANT_QUOTA_EXCEEDED");
 
+/// A link target that is absent or hidden from the writer
+/// (MEDULLA-DECISION-ENGINE-R651.13).
+pub const MEMORY_LINK_TARGET_UNKNOWN: RefusalCode = RefusalCode::new("MEMORY_LINK_TARGET_UNKNOWN");
+/// A link whose relation the readable target does not allow (MEDULLA-DECISION-ENGINE-R651.13).
+pub const MEMORY_LINK_NOT_ALLOWED: RefusalCode = RefusalCode::new("MEMORY_LINK_NOT_ALLOWED");
+
 /// A search-state body missing `search_run_id` or one of its four arrays
 /// (MEDULLA-DECISION-ENGINE-R149.4).
 pub const SEARCH_STATE_INCOMPLETE: RefusalCode = RefusalCode::new("SEARCH_STATE_INCOMPLETE");
@@ -98,6 +104,8 @@ pub const REFUSALS: &[RefusalCode] = &[
     MEMORY_SUPPORT_BELOW_THRESHOLD,
     MEMORY_ENTRY_TOO_LARGE,
     MEMORY_TENANT_QUOTA_EXCEEDED,
+    MEMORY_LINK_TARGET_UNKNOWN,
+    MEMORY_LINK_NOT_ALLOWED,
     MEMORY_LIVE_REFERENCE,
     SEARCH_STATE_INCOMPLETE,
     SEARCH_STATE_MALFORMED,
@@ -786,6 +794,119 @@ pub struct TrajectoryEntry {
     pub references: Vec<ResourceId>,
 }
 
+/// The most links one `MemoryRemember` writes.
+pub const MAX_MEMORY_LINKS: usize = 64;
+
+/// What a memory says about the row it is linked to (MEDULLA-DECISION-ENGINE-R651.13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum MemoryRelation {
+    /// The memory speaks of the target.
+    About,
+    /// The memory was made from the target.
+    DerivedFrom,
+    /// The one agent the memory is kept for; a memory has at most one.
+    RememberedFor,
+    /// What the memory says led to the target.
+    LedTo,
+    /// The memory takes the place of the target, an earlier memory of the same owner.
+    Replaces,
+    /// The memory speaks for the target, a memory of the same owner.
+    Supports,
+    /// The memory speaks against the target, a memory of the same owner.
+    Contradicts,
+    /// The message in which the owner asked an agent for the memory, as the host of the agent
+    /// states it; a memory has at most one.
+    AskedBy,
+}
+
+impl MemoryRelation {
+    /// The `relationship` of the stored edge. No name here is a relation the belief engine reads
+    /// as evidence: a private memory moves no shared belief.
+    pub fn relationship(self) -> &'static str {
+        match self {
+            Self::About => "memoryAbout",
+            Self::DerivedFrom => "memoryDerivedFrom",
+            Self::RememberedFor => "memoryFor",
+            Self::LedTo => "memoryLedTo",
+            Self::Replaces => "memoryReplaces",
+            Self::Supports => "memorySupports",
+            Self::Contradicts => "memoryContradicts",
+            Self::AskedBy => "memoryAskedBy",
+        }
+    }
+
+    /// Whether a memory has one link of this kind at most.
+    pub fn stands_once(self) -> bool {
+        matches!(self, Self::RememberedFor | Self::AskedBy)
+    }
+
+    /// Whether the target must be a memory of the same owner.
+    pub fn between_memories(self) -> bool {
+        matches!(self, Self::Replaces | Self::Supports | Self::Contradicts)
+    }
+}
+
+/// One link of a remembered record to another row of the graph
+/// (MEDULLA-DECISION-ENGINE-R651.13).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct MemoryLink {
+    pub relation: MemoryRelation,
+    /// The node id of the target.
+    pub target: String,
+}
+
+/// Who wrote a memory (MEDULLA-DECISION-ENGINE-R651.14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum MemoryAuthorKind {
+    /// The owner.
+    Person,
+    /// An agent that acts for the owner.
+    Agent,
+}
+
+impl MemoryAuthorKind {
+    /// The stored spelling, which is the one of the wire.
+    pub fn stored(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+        }
+    }
+
+    /// The kind a stored spelling names.
+    pub fn from_stored(stored: &str) -> Option<Self> {
+        match stored {
+            "person" => Some(Self::Person),
+            "agent" => Some(Self::Agent),
+            _ => None,
+        }
+    }
+}
+
+/// The author of a memory, beside its owner. The engine takes it from the verified request; no
+/// field of a request states it (MEDULLA-DECISION-ENGINE-R651.14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct MemoryAuthor {
+    pub kind: MemoryAuthorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// The run of the agent, as its delegation names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    /// Whether the host only stated agent and run, to an engine without sign-in. Absent when the
+    /// engine verified them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stated: bool,
+}
+
 /// `MemoryRemember`: store one record and the embedding it is recalled by
 /// (MEDULLA-DECISION-ENGINE-R651.3). The tenant is the verified request
 /// tenant; a record naming another tenant is refused.
@@ -801,6 +922,26 @@ pub struct MemoryRememberRequest {
     /// (MEDULLA-DECISION-ENGINE-R155.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub episode: Option<EpisodeSpec>,
+    /// The links of the record, at most [`MAX_MEMORY_LINKS`]
+    /// (MEDULLA-DECISION-ENGINE-R651.13).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<MemoryLink>,
+    /// Markings the row carries from its first commit on; the writer holds each of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markings: Vec<String>,
+}
+
+impl MemoryRememberRequest {
+    /// A request that stores `record` with `embedding` and nothing else.
+    pub fn new(record: MemoryRecord, embedding: Vec<f32>) -> Self {
+        Self {
+            record,
+            embedding,
+            episode: None,
+            links: Vec::new(),
+            markings: Vec::new(),
+        }
+    }
 }
 
 /// The answer to `MemoryRemember`.
@@ -889,6 +1030,9 @@ pub struct MemoryRecallRequest {
 pub struct MemoryHit {
     pub record: MemoryRecord,
     pub score_q16: u32,
+    /// Who wrote the record; absent for a record the engine itself made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<MemoryAuthor>,
 }
 
 /// The answer to `MemoryRecall`.

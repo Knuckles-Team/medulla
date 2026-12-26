@@ -1255,6 +1255,25 @@ pub fn apply_add_embedding(
         core.node_count(),
         core.edge_count(),
     );
+    report_embedding(
+        core,
+        &node_id,
+        &written,
+        scope,
+        source_version.saturating_add(1),
+    );
+    Ok(ResultPayload::String("ok".to_string()))
+}
+
+/// Report a vector written with graph version `written_at` to the installed drift monitors
+/// (MEDULLA-DECISION-ENGINE-R174.8.3).
+pub fn report_embedding(
+    core: &GraphCore,
+    node_id: &str,
+    written: &[f32],
+    scope: &EmbeddingWriteScope,
+    written_at: u64,
+) {
     medulla_retrieval::discover_signals::report_embedding_write(
         core,
         &medulla_retrieval::discover_signals::EmbeddingScope {
@@ -1262,11 +1281,10 @@ pub fn apply_add_embedding(
             graph: &scope.graph,
             shard: scope.shard,
         },
-        &node_id,
-        &written,
-        source_version.saturating_add(1),
+        node_id,
+        written,
+        written_at,
     );
-    Ok(ResultPayload::String("ok".to_string()))
 }
 
 /// `DeclareEmbeddingSpace` (MEDULLA-FEDERATED-QUERY-R039.1.7): declare the graph's pinned

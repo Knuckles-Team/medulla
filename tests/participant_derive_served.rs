@@ -91,11 +91,7 @@ async fn append(
 ) {
     let record = turn_record(&tenant_scope(), id, session, speaker, ts);
     let method = Method::MemoryRemember {
-        request: Box::new(MemoryRememberRequest {
-            record,
-            embedding: vec![1.0, 0.0, 0.0],
-            episode: None,
-        }),
+        request: Box::new(MemoryRememberRequest::new(record, vec![1.0, 0.0, 0.0])),
     };
     let response = send(state, n, method).await;
     assert!(

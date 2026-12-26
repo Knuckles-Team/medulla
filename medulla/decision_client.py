@@ -3007,16 +3007,25 @@ class DecisionClient:
         embedding: Sequence[float] = (),
         *,
         episode: Mapping[str, Any] | None = None,
+        links: Sequence[Mapping[str, str]] = (),
+        markings: Sequence[str] = (),
         idempotency_key: str | None = None,
     ) -> Any:
         """Send ``MemoryRemember``: store one memory record and the embedding it is
         recalled by under the verified tenant. ``episode`` (``episode_id``,
         ``session_id`` and the ``preceding`` record ids) seals the record and the
-        preceding ones into one immutable episode."""
+        preceding ones into one immutable episode. ``links`` holds at most 64
+        ``{"relation": ..., "target": <row id>}`` and ``markings`` names markings the
+        caller holds; record, links, markings and embedding land in one commit or not
+        at all. The engine takes the author from the request itself."""
         request: dict[str, Any] = {
             "record": dict(record),
             "embedding": [float(v) for v in embedding],
         }
+        if links:
+            request["links"] = [dict(link) for link in links]
+        if markings:
+            request["markings"] = list(markings)
         if episode is not None:
             request["episode"] = dict(episode)
         result = await self.client._send(

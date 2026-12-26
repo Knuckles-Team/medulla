@@ -107,9 +107,11 @@ pub(super) fn thread_requests(
     Ok(order
         .into_iter()
         .map(|index| MemoryRememberRequest {
-            record: records[index].clone(),
-            embedding: embeddings[index].take().unwrap_or_default(),
             episode: specs.remove(&index),
+            ..MemoryRememberRequest::new(
+                records[index].clone(),
+                embeddings[index].take().unwrap_or_default(),
+            )
         })
         .collect())
 }

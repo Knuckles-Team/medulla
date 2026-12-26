@@ -127,11 +127,7 @@ mod served {
 
         async fn remember(&self, tenant: &str, record: MemoryRecord) -> Response {
             let method = Method::MemoryRemember {
-                request: Box::new(MemoryRememberRequest {
-                    record,
-                    embedding: vec![0.0, 1.0],
-                    episode: None,
-                }),
+                request: Box::new(MemoryRememberRequest::new(record, vec![0.0, 1.0])),
             };
             if tenant == TENANT {
                 self.call_on(GRAPH, &format!("remember:{}", next_id()), method)

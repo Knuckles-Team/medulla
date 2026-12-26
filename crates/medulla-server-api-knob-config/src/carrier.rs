@@ -42,6 +42,10 @@ pub struct CarrierAuthority {
     /// The persistence id of the host that signed the request when it acts under an agent-run
     /// delegation (MEDULLA-IDENTITY-R744); the actor above is then the delegation's principal.
     acting_host_scope: Option<String>,
+    /// The run of an agent the request belongs to, when it acts under a delegation.
+    acting_run: Option<crate::authority_context::AgentRun>,
+    /// Whether a service or an agent signed the request, not a person.
+    loop_principal: bool,
     admin: bool,
     can_read: bool,
     can_write: bool,
@@ -157,6 +161,8 @@ impl CarrierAuthority {
             attempt_nonce: context.attempt_nonce(),
             idempotency_key: context.idempotency_key().to_string(),
             acting_host_scope,
+            acting_run: context.acting_host().and_then(|host| host.run.clone()),
+            loop_principal: context.is_loop_principal(),
             admin,
             can_read,
             can_write,
@@ -206,6 +212,17 @@ impl CarrierAuthority {
     /// agent-run delegation, or `None` when the request acts as itself.
     pub fn acting_host_scope(&self) -> Option<&str> {
         self.acting_host_scope.as_deref()
+    }
+
+    /// The run of an agent this request belongs to: it acts for its principal under a delegation
+    /// (MEDULLA-IDENTITY-R744). A background job of a person is none.
+    pub fn acting_run(&self) -> Option<&crate::authority_context::AgentRun> {
+        self.acting_run.as_ref()
+    }
+
+    /// Whether the verified submitter is a service or an agent rather than a person.
+    pub fn is_loop_principal(&self) -> bool {
+        self.loop_principal
     }
 
     pub fn delegation_digest(&self) -> Digest256 {
@@ -666,6 +683,7 @@ impl GraphReadAuthority {
                     principal: Some(carrier.actor_scope()),
                     tenant: carrier.log_owner().0,
                     scopes: carrier.scopes(),
+                    in_agent_run: carrier.acting_run().is_some(),
                 })
         }
         #[cfg(not(feature = "security"))]

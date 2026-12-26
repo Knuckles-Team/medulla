@@ -44,6 +44,7 @@ fn delegate(
         expires_at: NOW + 60_000,
         kind: DelegationKind::AgentRun,
         run_id: Some("run-1".to_string()),
+        agent: None,
         operations,
         ..DelegationRecord::default()
     };

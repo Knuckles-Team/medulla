@@ -86,7 +86,9 @@ Feed = Callable[[SyncMedullaClient], Any]
 
 def _feeds(client: SyncMedullaClient) -> dict[str, Feed]:
     """The change feeds of the graph, each from now on."""
-    *_, head, _epoch = client.streaming.cdc_read_with_watermark(GRAPH, 0)
+    # The head is told beside the gap, too, once the feed dropped its first events.
+    asked = {"graph": GRAPH, "from_seq": 0, "limit": 1}
+    head = int(client._send("CdcRead", asked)["head_seq"])
     cursor = client.graph.open_graph_snapshot(GRAPH)["high_water_cursor"]
     return {
         "cdc": lambda c: c.streaming.cdc_read(GRAPH, head),

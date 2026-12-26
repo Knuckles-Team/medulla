@@ -392,9 +392,9 @@ pub fn source_acl_stale_after_s() -> u64 {
 pub const MARKINGS_KEY: &str = "_markings";
 /// The node key that holds the markings a connector sent with a source record.
 pub const SOURCE_ACCESS_MARKINGS_KEY: &str = "source_access_markings";
-/// The keys of a stored row that say whose it is and who may read it. A write in a language
+/// The keys of a stored row that say whose it is, who wrote it and who may read it. A write in a language
 /// that has no word for them, and a save of a memory document, leaves them as they are.
-pub const HELD_KEYS: [&str; 8] = [
+pub const HELD_KEYS: [&str; 12] = [
     "_owner_id",
     "_owner",
     "_shared_scope",
@@ -403,6 +403,10 @@ pub const HELD_KEYS: [&str; 8] = [
     medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
     MARKINGS_KEY,
     SOURCE_ACCESS_MARKINGS_KEY,
+    AUTHOR_KIND_KEY,
+    AUTHOR_AGENT_KEY,
+    AUTHOR_RUN_KEY,
+    AUTHOR_STATED_KEY,
 ];
 /// The property a redacted node keeps in place of its stored properties.
 pub const REDACTED_KEY: &str = "_redacted";
@@ -537,6 +541,23 @@ pub fn carry_access(
 /// keeps the record writes it, and a record without it counts for nothing
 /// (MEDULLA-IDENTITY-R760.18).
 pub const ENGINE_RECORD_KEY: &str = "_engine_record";
+
+/// The author of a memory beside its owner: the kind, the agent and its run. Only
+/// `MemoryRemember` writes them, from the verified request (MEDULLA-DECISION-ENGINE-R651.14).
+pub const AUTHOR_KIND_KEY: &str = "_author_kind";
+/// The agent that wrote a memory.
+pub const AUTHOR_AGENT_KEY: &str = "_author_agent";
+/// The run in which an agent wrote a memory.
+pub const AUTHOR_RUN_KEY: &str = "_author_run";
+/// Set when the host of an engine without sign-in stated the author and nothing verified it.
+pub const AUTHOR_STATED_KEY: &str = "_author_stated";
+/// Every key that says who wrote a memory.
+pub const AUTHOR_KEYS: [&str; 4] = [
+    AUTHOR_KIND_KEY,
+    AUTHOR_AGENT_KEY,
+    AUTHOR_RUN_KEY,
+    AUTHOR_STATED_KEY,
+];
 
 /// The identity that first brought a row in, read through `get`. A row with an owner was written
 /// by somebody else than an ingest, so a name in it counts for nothing.

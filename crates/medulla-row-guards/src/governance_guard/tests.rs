@@ -241,6 +241,7 @@ const RECORD_WRITER_NAMES: &[&str] = &[
     "StateWrites::ByMachine",
     "StateWrites::AsStored",
     "with_record_writes(",
+    "with_authors(",
     "as_record_writer(",
     "with_admitted_records(",
     "raft.client_write(",
@@ -267,6 +268,23 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
     (
         "medulla-server-mutation/src/mutation/row_write_guard.rs",
         "RecordWrites::of_system(",
+        1,
+    ),
+    // The author of a memory: the operation that remembers, and a merge of rows whose author was
+    // judged in the source graph.
+    (
+        "medulla-server-mutation/src/mutation/row_write_guard.rs",
+        "with_authors(",
+        2,
+    ),
+    (
+        "medulla-server-router-arms/src/dispatch/router/branch_merge.rs",
+        "with_authors(",
+        1,
+    ),
+    (
+        "medulla-server-router-arms/src/dispatch/router/branch_merge.rs",
+        "with_record_writes(",
         1,
     ),
     (

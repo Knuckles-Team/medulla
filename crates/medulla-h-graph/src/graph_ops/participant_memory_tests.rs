@@ -905,11 +905,7 @@ mod scoped_recall_proofs {
     fn in_session(tenant: &str, id: &str, session: &str) -> MemoryRememberRequest {
         let mut item = record(tenant, id, MemoryTier::Episodic, "note of the session");
         item.session_id = Some(ResourceId::new(session).unwrap());
-        MemoryRememberRequest {
-            record: item,
-            embedding: vec![],
-            episode: None,
-        }
+        MemoryRememberRequest::new(item, vec![])
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R651.9
@@ -1328,15 +1324,7 @@ mod derive_worker_proofs {
             item.session_id = Some(ResourceId::new("s1").unwrap());
             item.speaker = Some(id(speaker));
             item.timestamp_ms = 100 + n as i64;
-            store(
-                core,
-                tenant,
-                &MemoryRememberRequest {
-                    record: item,
-                    embedding: vec![],
-                    episode: None,
-                },
-            );
+            store(core, tenant, &MemoryRememberRequest::new(item, vec![]));
         }
     }
 

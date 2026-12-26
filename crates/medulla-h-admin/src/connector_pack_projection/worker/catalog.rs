@@ -784,7 +784,7 @@ async fn write_ahead(
         }
     };
     let changes = [Arc::new(change)];
-    let written = commit(state, &changes, Some(Box::pin(ready))).await;
+    let written = Box::pin(commit(state, &changes, Some(Box::pin(ready)))).await;
     let held = held.lock_or_panic("the turn of a catalog").take();
     let [change] = changes;
     let Err(refused) = written else {
@@ -853,7 +853,10 @@ async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Res
         drop(turn);
         turn = turns().acquire_many(TURNS).await.map_err(closed)?;
     }
-    let commit = |changes: Vec<Arc<Change>>| async move { commit(state, &changes, None).await };
+    // On the heap, like the request in it: every caller up to the worker would hold it on its
+    // stack otherwise.
+    let commit =
+        |changes: Vec<Arc<Change>>| Box::pin(async move { commit(state, &changes, None).await });
     write_all(mine, triples_of_a_turn(), commit).await;
     drop(turn);
     answered
@@ -1123,8 +1126,9 @@ async fn commit(
         method,
         trace_id: None,
     };
-    let answer =
-        medulla_server_api::api::reentry::dispatch_verified_request(state, request, context);
+    let answer = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
+        state, request, context,
+    ));
     let answer = with_marked_row_work(MarkedRowWork::ConnectorCatalog, answer);
     let clock = Arc::<CommitClock>::default();
     let answer = commit_clock::under(Arc::clone(&clock), answer);

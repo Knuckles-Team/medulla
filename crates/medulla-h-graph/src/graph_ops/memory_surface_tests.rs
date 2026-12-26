@@ -77,11 +77,7 @@ fn apply_batch(core: &GraphCore, write: &Method) {
 }
 
 fn remember(record: MemoryRecord, embedding: Vec<f32>) -> MemoryRememberRequest {
-    MemoryRememberRequest {
-        record,
-        embedding,
-        episode: None,
-    }
+    MemoryRememberRequest::new(record, embedding)
 }
 
 pub(super) fn store(core: &GraphCore, tenant: &str, request: &MemoryRememberRequest) {
@@ -159,9 +155,9 @@ fn a_memory_is_a_private_row_of_the_agent_that_stores_it() {
             })
         };
         let who = Rememberer {
-            tenant: "tenant-a",
             owner: Some(owner),
             reads: &reads,
+            ..Rememberer::engine("tenant-a")
         };
         let admitted = admit_remember(&core, &who, request, &known, tenant_max_bytes())?;
         if let Admitted::Write(write, _, _) = &admitted {
@@ -554,14 +550,8 @@ fn media_attachment_remember_and_recall() {
     else {
         panic!("a first remember writes");
     };
+    assert!(embed.is_none(), "the vector is in the batch of the record");
     apply_batch(&core, &write);
-    let Method::AddEmbedding { node_id, embedding } = *embed.unwrap() else {
-        panic!("the vector write is an AddEmbedding");
-    };
-    core.semantic_store
-        .write()
-        .add_embedding(node_id, embedding)
-        .unwrap();
     // The caption embedding sits on its derivation node.
     core.semantic_store
         .write()

@@ -32,8 +32,10 @@ pub struct VerifiedRequestContext {
     /// value before a mutation compiler receives it. Read-only requests carry
     /// this for parity, but only a mutation envelope consumes it durably.
     wire_nonce: Option<Nonce>,
-    scope_index: HashSet<String>,
-    scope_wildcard_domains: HashSet<String>,
+    grants: ScopeGrants,
+    /// The grants of the session itself, when it runs under its own delegation: an action needs
+    /// both, so a delegation takes rights away and never adds one (MEDULLA-IDENTITY-R744).
+    within: Option<ScopeGrants>,
     /// The host that signed the request when it acts under an agent-run delegation
     /// (MEDULLA-IDENTITY-R744); `None` for every request that acts as itself. Set only by
     /// [`VerifiedRequestContext::acting_under_delegation`], never caller-set.
@@ -48,6 +50,59 @@ pub struct ActingHost {
     pub principal: String,
     /// The effective agent the signing host presented.
     pub agent_id: String,
+    /// The run of an agent the request belongs to; `None` for a background job, which carries on
+    /// the work of its originator.
+    pub run: Option<AgentRun>,
+}
+
+/// The run of an agent, as its delegation names it (MEDULLA-IDENTITY-R744).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentRun {
+    pub run_id: String,
+    /// The agent the delegation names, as it was recorded with it; `None` when it names none.
+    pub agent: Option<String>,
+    /// Whether the host only states the run: an engine without sign-in verifies nobody, so it can
+    /// not verify a run either (MEDULLA-DECISION-ENGINE-R651.14).
+    pub stated: bool,
+}
+
+/// What a list of scopes grants.
+#[derive(Debug, Clone, Default)]
+struct ScopeGrants {
+    exact: HashSet<String>,
+    wildcard_domains: HashSet<String>,
+}
+
+impl ScopeGrants {
+    fn of(scopes: &[String]) -> Self {
+        Self {
+            exact: scopes.iter().cloned().collect(),
+            wildcard_domains: scopes
+                .iter()
+                .filter_map(|scope| scope.strip_suffix(":*").map(str::to_owned))
+                .collect(),
+        }
+    }
+
+    fn action(&self, action: &str) -> bool {
+        self.exact.contains("*")
+            || self.exact.contains(action)
+            || action
+                .match_indices(':')
+                .any(|(offset, _)| self.wildcard_domains.contains(&action[..offset]))
+    }
+
+    fn method(&self, action: &str, mutates: bool) -> bool {
+        if self.action(action) || self.exact.contains("kg:admin") {
+            return true;
+        }
+        if coarse_kg_admin_only(action) || explicit_scope_only(action) {
+            return false;
+        }
+        // A write workflow may perform non-mutating precondition reads on
+        // the same graph. This does not widen it into another write domain.
+        self.exact.contains("kg:write") || (!mutates && self.exact.contains("kg:read"))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +209,21 @@ impl VerifiedRequestContext {
         ))
     }
 
+    /// The same context inside the run its host states. Only the `--auth-mode none` decoder in
+    /// `anonymous.rs` calls this; a verified context names its run by a delegation.
+    pub fn in_stated_run(mut self, agent: String, run_id: String) -> Self {
+        self.acting_host = Some(ActingHost {
+            principal: self.claims.principal.clone(),
+            agent_id: self.claims.agent_id.clone(),
+            run: Some(AgentRun {
+                run_id,
+                agent: Some(agent),
+                stated: true,
+            }),
+        });
+        self
+    }
+
     /// Whether this context is a sandbox principal admitted into a named tenant.
     pub fn is_sandbox_tenant(&self) -> bool {
         self.origin == AuthorityOrigin::SandboxTenant
@@ -168,19 +238,14 @@ impl VerifiedRequestContext {
         idempotency_key: String,
         wire_nonce: Option<Nonce>,
     ) -> Self {
-        let scope_index = claims.scopes.iter().cloned().collect();
-        let scope_wildcard_domains = claims
-            .scopes
-            .iter()
-            .filter_map(|scope| scope.strip_suffix(":*").map(str::to_owned))
-            .collect();
+        let grants = ScopeGrants::of(&claims.scopes);
         Self {
             origin: AuthorityOrigin::Verified,
             claims,
             idempotency_key,
             wire_nonce,
-            scope_index,
-            scope_wildcard_domains,
+            grants,
+            within: None,
             acting_host: None,
         }
     }
@@ -208,6 +273,8 @@ impl VerifiedRequestContext {
         principal: &str,
         roles: Vec<String>,
         operations: Vec<String>,
+        run_id: Option<String>,
+        agent: Option<String>,
     ) -> Option<Self> {
         if self.acting_host.is_some() {
             return None;
@@ -216,6 +283,11 @@ impl VerifiedRequestContext {
         let host = ActingHost {
             principal: claims.principal.clone(),
             agent_id: claims.agent_id.clone(),
+            run: Some(AgentRun {
+                run_id: run_id.unwrap_or_default(),
+                agent,
+                stated: false,
+            }),
         };
         claims.principal = principal.to_string();
         claims.agent_id = principal.to_string();
@@ -230,6 +302,48 @@ impl VerifiedRequestContext {
         acting.origin = self.origin;
         acting.acting_host = Some(host);
         Some(acting)
+    }
+
+    /// The context a session runs a request under when it names its own agent-run delegation
+    /// (MEDULLA-IDENTITY-R744). The person stays who it is: principal, agent, tenant, roles and
+    /// markings are the session's. An action needs the scope of the session and an operation of
+    /// the delegation, so the request holds no right the session does not hold.
+    pub fn narrowed_to_delegation(
+        &self,
+        operations: &[String],
+        run_id: Option<String>,
+        agent: Option<String>,
+    ) -> Option<Self> {
+        if self.acting_host.is_some() {
+            return None;
+        }
+        let bounds = ScopeGrants::of(operations);
+        let is_marking =
+            |scope: &str| scope.starts_with(medulla_graph_core::rls::MARKING_SCOPE_PREFIX);
+        // The list for those who read single scopes: what one side names and the other covers. A
+        // marking is held by its own name only, so none comes from the delegation.
+        let named = self
+            .claims
+            .scopes
+            .iter()
+            .filter(|scope| is_marking(scope) || bounds.action(scope));
+        let covered = operations
+            .iter()
+            .filter(|scope| !is_marking(scope) && self.grants.action(scope));
+        let scopes: std::collections::BTreeSet<String> = named.chain(covered).cloned().collect();
+        let mut narrowed = self.clone();
+        narrowed.acting_host = Some(ActingHost {
+            principal: self.claims.principal.clone(),
+            agent_id: self.claims.agent_id.clone(),
+            run: Some(AgentRun {
+                run_id: run_id.unwrap_or_default(),
+                agent,
+                stated: false,
+            }),
+        });
+        narrowed.claims.scopes = scopes.into_iter().collect();
+        narrowed.within = Some(std::mem::replace(&mut narrowed.grants, bounds));
+        Some(narrowed)
     }
 
     /// The context a background job runs under (MEDULLA-IDENTITY-R761.1): the principal, the
@@ -266,6 +380,7 @@ impl VerifiedRequestContext {
         acting.acting_host = Some(ActingHost {
             principal: runner.to_string(),
             agent_id: runner.to_string(),
+            run: None,
         });
         acting
     }
@@ -409,22 +524,25 @@ impl VerifiedRequestContext {
     /// Scope gate for capability-ledger actions. A verified context must carry an exact scope,
     /// a domain wildcard (`graph:*`), or the global `*` scope.
     pub fn allows_action(&self, action: &str) -> bool {
-        if self.scope_index.contains("*") || self.scope_index.contains(action) {
-            return true;
-        }
-        action
-            .match_indices(':')
-            .any(|(offset, _)| self.scope_wildcard_domains.contains(&action[..offset]))
+        self.granted(|grants| grants.action(action))
     }
 
     /// Dedicated authority for remote analytics worker leases. A general
     /// `kg:write` grant cannot read job payloads or publish results.
     pub fn allows_analytics_worker(&self) -> bool {
-        self.allows_action("analytics:worker") || self.scope_index.contains("kg:admin")
+        self.granted(|grants| {
+            grants.action("analytics:worker") || grants.exact.contains("kg:admin")
+        })
+    }
+
+    /// Whether every list of scopes this request is bounded by grants it.
+    fn granted(&self, grants: impl Fn(&ScopeGrants) -> bool) -> bool {
+        grants(&self.grants) && self.within.as_ref().is_none_or(grants)
     }
 
     pub fn allows_identity_bootstrap(&self) -> bool {
-        self.claims.principal == self.claims.agent_id
+        self.acting_host.is_none()
+            && self.claims.principal == self.claims.agent_id
             && self.claims.delegation.is_empty()
             && self.claims.scopes.len() == 1
             && self.claims.scopes[0] == "security:bootstrap"
@@ -438,23 +556,7 @@ impl VerifiedRequestContext {
     /// bit. Administrative/control-plane actions are never implied by
     /// ``kg:write``; they require ``kg:admin`` or an exact primitive scope.
     pub fn allows_method(&self, action: &str, mutates: bool) -> bool {
-        if self.allows_action(action) {
-            return true;
-        }
-        let has = |scope: &str| self.scope_index.contains(scope);
-        if has("kg:admin") {
-            return true;
-        }
-        if coarse_kg_admin_only(action) || explicit_scope_only(action) {
-            return false;
-        }
-        if mutates {
-            has("kg:write")
-        } else {
-            // A write workflow may perform non-mutating precondition reads on
-            // the same graph. This does not widen it into another write domain.
-            has("kg:read") || has("kg:write")
-        }
+        self.granted(|grants| grants.method(action, mutates))
     }
 
     #[allow(dead_code)]

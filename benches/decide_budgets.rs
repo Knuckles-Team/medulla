@@ -2692,11 +2692,7 @@ fn bench_memory_consolidate(
             schema_version: MEMORY_RECORD_SCHEMA_VERSION,
         };
         let stored = call(Method::MemoryRemember {
-            request: Box::new(MemoryRememberRequest {
-                record,
-                embedding: vector(n),
-                episode: None,
-            }),
+            request: Box::new(MemoryRememberRequest::new(record, vector(n))),
         });
         assert!(
             stored.refusal_text().is_none(),
@@ -3348,11 +3344,7 @@ fn bench_memory_scaling(
         let response = rt.block_on(dispatch(
             &h,
             Method::MemoryRemember {
-                request: Box::new(MemoryRememberRequest {
-                    record,
-                    embedding: Vec::new(),
-                    episode: None,
-                }),
+                request: Box::new(MemoryRememberRequest::new(record, Vec::new())),
             },
         ));
         assert!(

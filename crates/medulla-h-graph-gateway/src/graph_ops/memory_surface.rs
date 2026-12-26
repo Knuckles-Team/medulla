@@ -12,8 +12,8 @@
 //! `MemoryRecord::to_props` plus the tenant scope, so the `Reinforce` and
 //! `DecayMemories` routes keep maintaining the same `importance`,
 //! `access_count`, `last_access_ms`, `last_decay_ms` and `forgotten`
-//! properties. Its embedding is written to the graph's vector index by the
-//! existing `AddEmbedding` commit, right after the node. Recall finds
+//! properties. Its links and its embedding are operations of the same batch as the
+//! node, so all of them land in one commit (MEDULLA-DECISION-ENGINE-R651.13). Recall finds
 //! candidates by cosine on that index, restricted to the tenant's memory
 //! nodes, and blends the cosine with keyword overlap over the text, the topics
 //! and the derivation text of each attachment. The consolidation plan takes
@@ -23,10 +23,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use medulla_agent_types::agent_library::iri::agent_node_id;
 use medulla_decision_memory::memory::episodes::{
     episodes_visible_at, first_session_overlap, valid_episode, RecordStamp,
 };
 use medulla_decision_stats_records::decision::memory as kernel;
+use medulla_graph_core::rls::{
+    AUTHOR_AGENT_KEY, AUTHOR_KIND_KEY, AUTHOR_RUN_KEY, AUTHOR_STATED_KEY, MARKINGS_KEY,
+};
 use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_modality::media_memory::match_derivation;
@@ -34,14 +38,18 @@ use medulla_protocol_types_result_contract::result_contract::graph::{
     MemoryExport as MemoryExportResultKind, MemoryRecall as MemoryRecallResultKind,
     MemoryRemember as MemoryRememberResultKind,
 };
+use medulla_server_api_knob_config::caller_rows::person_answers_for;
+use medulla_server_api_knob_config::carrier::{CarrierAuthority, GraphReadAuthority};
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::{
-    Episode, EpisodeScope, EpisodeSpec, MemoryDriftReport, MemoryExportManifest,
-    MemoryExportRequest, MemoryExportResult, MemoryHit, MemoryRecallRequest, MemoryRecallResult,
-    MemoryRecord, MemoryRememberRequest, MemoryRememberResult, MemoryTier,
-    EPISODE_BOUNDARY_MISSING, EPISODE_IMMUTABLE, EPISODE_ORDER_UNKNOWN, EPISODE_OVERLAP,
-    MEMORY_ENTRY_TOO_LARGE, MEMORY_RECORD_SCHEMA_VERSION, MEMORY_SUPPORT_BELOW_THRESHOLD,
-    MEMORY_TENANT_QUOTA_EXCEEDED, NOTE_RELEVANCE_OUT_OF_RANGE, NOTE_UNAUTHORIZED,
+    Episode, EpisodeScope, EpisodeSpec, MemoryAuthor, MemoryAuthorKind, MemoryDriftReport,
+    MemoryExportManifest, MemoryExportRequest, MemoryExportResult, MemoryHit, MemoryLink,
+    MemoryRecallRequest, MemoryRecallResult, MemoryRecord, MemoryRelation, MemoryRememberRequest,
+    MemoryRememberResult, MemoryTier, EPISODE_BOUNDARY_MISSING, EPISODE_IMMUTABLE,
+    EPISODE_ORDER_UNKNOWN, EPISODE_OVERLAP, MAX_MEMORY_LINKS, MEMORY_ENTRY_TOO_LARGE,
+    MEMORY_LINK_NOT_ALLOWED, MEMORY_LINK_TARGET_UNKNOWN, MEMORY_RECORD_SCHEMA_VERSION,
+    MEMORY_SUPPORT_BELOW_THRESHOLD, MEMORY_TENANT_QUOTA_EXCEEDED, NOTE_RELEVANCE_OUT_OF_RANGE,
+    NOTE_UNAUTHORIZED,
 };
 use medulla_work_types::memory::{MemoryKind, NoteView, SessionNoteBody};
 use sha2::{Digest, Sha256};
@@ -71,6 +79,63 @@ pub struct Rememberer<'a> {
     pub owner: Option<&'a str>,
     /// Whether it may read the stored row of this id; an absent row hides nothing.
     pub reads: &'a (dyn Fn(&str) -> bool + Sync),
+    /// Who writes, from the verified request; `None` for the engine itself
+    /// (MEDULLA-DECISION-ENGINE-R651.14).
+    pub author: Option<Author>,
+    /// Whether it holds this marking.
+    pub holds: &'a (dyn Fn(&str) -> bool + Sync),
+}
+
+/// The verified author of a memory and the node its agent may have in the graph.
+#[derive(Debug, Clone)]
+pub struct Author {
+    pub author: MemoryAuthor,
+    /// The id the node of the agent has, when the graph holds one.
+    pub agent_node: Option<String>,
+}
+
+impl Author {
+    /// The author the request of `carrier` was verified for. A run whose delegation names no
+    /// agent writes no memory.
+    pub fn of(carrier: &CarrierAuthority) -> Result<Self, String> {
+        let (kind, agent, run_id) = match carrier.acting_run() {
+            Some(run) => {
+                let agent = run.agent.clone().ok_or_else(|| {
+                    refuse(
+                        "ACCESS_DENIED",
+                        "the delegation of the run names no agent, so the run writes no memory",
+                    )
+                })?;
+                (
+                    MemoryAuthorKind::Agent,
+                    Some(agent),
+                    Some(run.run_id.clone()),
+                )
+            }
+            None if carrier.is_loop_principal() => (
+                MemoryAuthorKind::Agent,
+                Some(carrier.agent_id().to_string()),
+                None,
+            ),
+            None => (MemoryAuthorKind::Person, None, None),
+        };
+        let stated = carrier.acting_run().is_some_and(|run| run.stated);
+        let tenant = carrier.log_owner().0;
+        Ok(Self {
+            agent_node: agent.as_ref().map(|agent| agent_node_id(tenant, agent)),
+            author: MemoryAuthor {
+                kind,
+                agent,
+                run_id,
+                stated,
+            },
+        })
+    }
+
+    /// Whether a run of an agent writes.
+    fn in_a_run(&self) -> bool {
+        self.author.run_id.is_some()
+    }
 }
 
 impl<'a> Rememberer<'a> {
@@ -80,6 +145,8 @@ impl<'a> Rememberer<'a> {
             tenant,
             owner: None,
             reads: &|_| true,
+            author: None,
+            holds: &|_| true,
         }
     }
 
@@ -90,6 +157,175 @@ impl<'a> Rememberer<'a> {
             props.insert("_visibility".into(), "private".into());
         }
     }
+}
+
+/// The digest of the links and the markings a memory was written with.
+const LINKS_DIGEST_KEY: &str = "_links_digest";
+
+/// The author and the links of `request` as keys of the row beside its record.
+fn stamp_origin(
+    who: &Rememberer<'_>,
+    request: &MemoryRememberRequest,
+    props: &mut serde_json::Map<String, serde_json::Value>,
+) {
+    if let Some(Author { author, .. }) = &who.author {
+        props.insert(AUTHOR_KIND_KEY.into(), author.kind.stored().into());
+        if let Some(agent) = &author.agent {
+            props.insert(AUTHOR_AGENT_KEY.into(), agent.as_str().into());
+        }
+        if let Some(run) = &author.run_id {
+            props.insert(AUTHOR_RUN_KEY.into(), run.as_str().into());
+        }
+        if author.stated {
+            props.insert(AUTHOR_STATED_KEY.into(), true.into());
+        }
+    }
+    if let Some(digest) = links_digest(request) {
+        props.insert(LINKS_DIGEST_KEY.into(), digest.into());
+    }
+    let markings: BTreeSet<&String> = request.markings.iter().collect();
+    if !markings.is_empty() {
+        props.insert(MARKINGS_KEY.into(), serde_json::json!(markings));
+    }
+}
+
+/// One digest over the links and markings of `request`, whatever their order; `None` without any.
+fn links_digest(request: &MemoryRememberRequest) -> Option<String> {
+    if request.links.is_empty() && request.markings.is_empty() {
+        return None;
+    }
+    let links: BTreeSet<_> = request
+        .links
+        .iter()
+        .map(|link| (link.relation.relationship(), link.target.as_str()))
+        .collect();
+    let markings: BTreeSet<&String> = request.markings.iter().collect();
+    Some(hex_digest(
+        "medulla/memory-links/v1",
+        serde_json::json!([links, markings]).to_string().as_bytes(),
+    ))
+}
+
+/// The author a stored row names.
+fn stored_author(props: &serde_json::Map<String, serde_json::Value>) -> Option<MemoryAuthor> {
+    let text = |key: &str| props.get(key).and_then(serde_json::Value::as_str);
+    Some(MemoryAuthor {
+        kind: MemoryAuthorKind::from_stored(text(AUTHOR_KIND_KEY)?)?,
+        agent: text(AUTHOR_AGENT_KEY).map(str::to_owned),
+        run_id: text(AUTHOR_RUN_KEY).map(str::to_owned),
+        stated: props.get(AUTHOR_STATED_KEY) == Some(&serde_json::Value::Bool(true)),
+    })
+}
+
+/// The operations of the links of the new record `id` (MEDULLA-DECISION-ENGINE-R651.13). What the
+/// request itself says is judged before any row is read; an absent target and one the writer can
+/// not read answer alike.
+fn link_operations(
+    core: &GraphCore,
+    who: &Rememberer<'_>,
+    id: &str,
+    request: &MemoryRememberRequest,
+) -> Result<Vec<serde_json::Value>, String> {
+    if request.links.len() > MAX_MEMORY_LINKS {
+        return Err(invalid(format!(
+            "a memory has at most {MAX_MEMORY_LINKS} links"
+        )));
+    }
+    let by_agent = who
+        .author
+        .as_ref()
+        .is_some_and(|by| by.author.kind == MemoryAuthorKind::Agent);
+    let links: BTreeSet<&MemoryLink> = request.links.iter().collect();
+    let mut once = BTreeSet::new();
+    for link in &links {
+        if link.target == id {
+            return Err(invalid("a memory is not linked to itself"));
+        }
+        if link.relation.stands_once() && !once.insert(link.relation) {
+            return Err(invalid(format!(
+                "a memory has at most one '{}'",
+                link.relation.relationship()
+            )));
+        }
+        if link.relation == MemoryRelation::AskedBy && !by_agent {
+            return Err(invalid("only the memory of an agent says who asked for it"));
+        }
+    }
+    let mut operations = Vec::new();
+    for link in links {
+        if !core.has_node(&link.target) || !(who.reads)(&link.target) {
+            return Err(refuse(
+                MEMORY_LINK_TARGET_UNKNOWN.as_str(),
+                format!("the link target {} does not exist", link.target),
+            ));
+        }
+        if link.relation.between_memories() {
+            admit_memory_target(core, who, link)?;
+        }
+        if link.relation == MemoryRelation::Replaces {
+            operations.push(serde_json::json!({
+                "op": "upsert_node", "id": link.target, "properties": {"forgotten": true},
+            }));
+        }
+        operations.push(edge_operation(
+            id,
+            &link.target,
+            link.relation.relationship(),
+        ));
+    }
+    // The node of the agent stands in the graph only when the Agent Library projects it there.
+    if let Some(node) = who
+        .author
+        .as_ref()
+        .and_then(|by| by.agent_node.as_ref())
+        .filter(|node| core.has_node(node) && (who.reads)(node))
+    {
+        operations.push(edge_operation(id, node, MEMORY_AUTHOR));
+    }
+    Ok(operations)
+}
+
+/// The edge from a memory to the node of the agent that wrote it.
+const MEMORY_AUTHOR: &str = "memoryAuthor";
+
+fn edge_operation(source: &str, target: &str, relationship: &str) -> serde_json::Value {
+    serde_json::json!({
+        "op": "add_edge", "source": source, "target": target,
+        "properties": {"relationship": relationship},
+    })
+}
+
+/// Admit a link that speaks of another memory: one of the same owner, which a replacement must be
+/// allowed to end.
+fn admit_memory_target(
+    core: &GraphCore,
+    who: &Rememberer<'_>,
+    link: &MemoryLink,
+) -> Result<(), String> {
+    let refused = |detail: &str| {
+        Err(refuse(
+            MEMORY_LINK_NOT_ALLOWED.as_str(),
+            format!("the link target {} {detail}", link.target),
+        ))
+    };
+    let row = core
+        .get_node_properties(&link.target)
+        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .unwrap_or_default();
+    let owner = row.get("_owner_id").and_then(serde_json::Value::as_str);
+    let Some(target) = decode_row(row.clone(), who.tenant).filter(|_| owner == who.owner) else {
+        return refused("is no memory of the same owner");
+    };
+    if link.relation != MemoryRelation::Replaces {
+        return Ok(());
+    }
+    if target.record.legal_hold {
+        return refused("is under a legal hold and is not replaced");
+    }
+    if who.author.as_ref().is_some_and(Author::in_a_run) && person_answers_for(core, &link.target) {
+        return refused("is written or supported by the person, so a run does not replace it");
+    }
+    Ok(())
 }
 
 /// Leave out what the engine keeps on a row beside its record: who may read it and when it was
@@ -208,6 +444,8 @@ pub fn node_id(tenant: &str, memory_id: &str) -> String {
 /// One stored record.
 struct Stored {
     record: MemoryRecord,
+    author: Option<MemoryAuthor>,
+    links_digest: Option<String>,
 }
 
 /// The session of the stored record `memory_id` of `tenant`, when the record is stored and names
@@ -306,14 +544,31 @@ fn usage_props(tenant: &str, bytes: u64) -> serde_json::Value {
 /// the verified scope (MEDULLA-FEDERATED-QUERY-R078.3): the raw and the opaque
 /// `carrier-tenant:` form of one tenant name one tenant.
 fn decode(blob: &[u8], tenant: &str) -> Option<Stored> {
-    let mut props = medulla_types::msgpack::decode_property_object(blob).ok()?;
+    decode_row(
+        medulla_types::msgpack::decode_property_object(blob).ok()?,
+        tenant,
+    )
+}
+
+fn decode_row(
+    mut props: serde_json::Map<String, serde_json::Value>,
+    tenant: &str,
+) -> Option<Stored> {
     if props.remove(TENANT_KEY)?.as_str()? != tenant {
         return None;
     }
+    let author = stored_author(&props);
+    let links_digest = props
+        .get(LINKS_DIGEST_KEY)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
     remove_row_keys(&mut props);
     let record = MemoryRecord::from_props(&props).ok()?;
-    medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant)
-        .then_some(Stored { record })
+    medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant).then_some(Stored {
+        record,
+        author,
+        links_digest,
+    })
 }
 
 fn read_stored(core: &GraphCore, tenant: &str, memory_id: &str) -> Option<Stored> {
@@ -557,6 +812,7 @@ fn node_props(who: &Rememberer<'_>, request: &MemoryRememberRequest) -> serde_js
     let mut props = request.record.to_props();
     props.insert(TENANT_KEY.into(), who.tenant.into());
     who.stamp(&mut props);
+    stamp_origin(who, request, &mut props);
     serde_json::Value::Object(props)
 }
 
@@ -625,8 +881,9 @@ fn is_sha256_hex(digest: &str) -> bool {
 
 /// What an admitted remember does.
 pub enum Admitted {
-    /// The one batch to commit (the record node and the tenant's usage counter node, written
-    /// together), then the vector write beside it, and the answer.
+    /// The one batch to commit (the record node with its links, its vector and the usage counter
+    /// node of the tenant), then the vector of a record that was stored without it, and the
+    /// answer.
     Write(Box<Method>, Option<Box<Method>>, MemoryRememberResult),
     /// The node is already stored but its vector is not indexed: write the vector only.
     Embed(Box<Method>, MemoryRememberResult),
@@ -768,11 +1025,7 @@ pub fn admit_remember(
             (blob.len() as u64, tenant_max_bytes),
             episode_ops,
         )?;
-        return Ok(Admitted::Write(
-            Box::new(write),
-            embed(&request.embedding),
-            answer(true),
-        ));
+        return Ok(Admitted::Write(Box::new(write), None, answer(true)));
     };
     let indexed = core.semantic_store.read().get_embedding(&id);
     let conflict = || {
@@ -784,7 +1037,7 @@ pub fn admit_remember(
             ),
         )
     };
-    if !same_identity(&existing.record, record) {
+    if !same_identity(&existing.record, record) || existing.links_digest != links_digest(request) {
         return Err(conflict());
     }
     // The record is already stored: only a still-unsealed episode and a still-missing vector
@@ -835,6 +1088,17 @@ fn admitted_batch(
     episode_ops: Vec<serde_json::Value>,
 ) -> Result<Method, String> {
     let tenant = who.tenant;
+    if let Some(marking) = request
+        .markings
+        .iter()
+        .find(|marking| !(who.holds)(marking))
+    {
+        return Err(refuse(
+            "ACCESS_DENIED",
+            format!("the writer does not hold the marking '{marking}'"),
+        ));
+    }
+    let links = link_operations(core, who, id, request)?;
     let replaced = core
         .get_node_properties(id)
         .map_or(0, |stored| stored.len() as u64);
@@ -852,6 +1116,12 @@ fn admitted_batch(
         serde_json::json!({"op": "add_node", "id": id, "properties": node_props(who, request)}),
         serde_json::json!({"op": "add_node", "id": usage_node_id(tenant), "properties": usage_props(tenant, projected)}),
     ];
+    operations.extend(links);
+    if !request.embedding.is_empty() {
+        operations.push(serde_json::json!({
+            "op": "add_embedding", "id": id, "embedding": request.embedding,
+        }));
+    }
     operations.extend(episode_ops);
     batch_of(operations)
 }
@@ -970,7 +1240,20 @@ pub async fn check_attachment_types(
     }
 }
 
-/// Commit the vector write of a remembered record through the existing
+/// Where a vector is written, for the drift monitors.
+fn embedding_scope(
+    ctx: &MutationCtx<'_>,
+) -> medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
+    medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
+        tenant: ctx.tenant_scope.to_string(),
+        graph: ctx.graph_name.to_string(),
+        shard: ctx.persistence.map_or(0, |p| {
+            p.shard_of(&medulla_kernel::persist::sanitize(ctx.graph_name))
+        }) as u32,
+    }
+}
+
+/// Commit the vector write of a record stored without its vector through the existing
 /// `AddEmbedding` gateway path.
 ///
 /// The vector is its own durable commit, so it carries its own attempt identity: a nonce and an
@@ -1012,13 +1295,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         status_writer: ctx.status_writer,
     };
     let (node_id, embedding) = (node_id.clone(), embedding.clone());
-    let scope = medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
-        tenant: ctx.tenant_scope.to_string(),
-        graph: ctx.graph_name.to_string(),
-        shard: ctx.persistence.map_or(0, |p| {
-            p.shard_of(&medulla_kernel::persist::sanitize(ctx.graph_name))
-        }) as u32,
-    };
+    let scope = embedding_scope(ctx);
     let plan = MutationPlan::for_method(write);
     Some(
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, write, move |core| {
@@ -1042,8 +1319,8 @@ fn tenant_gate(tenant: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
     std::sync::Arc::clone(gates.entry(tenant.to_string()).or_default())
 }
 
-/// The `Route::MemorySurface` entry: admit the remember, commit the node upsert
-/// through the coalescable gateway, then the vector beside it.
+/// The `Route::MemorySurface` entry: admit the remember and commit the record, its links and its
+/// vector as one batch through the coalescable gateway.
 pub async fn handle_remember(
     ctx: &MutationCtx<'_>,
     _tenant_id: &str,
@@ -1060,10 +1337,22 @@ pub async fn handle_remember(
     let _held = tenant_gate.lock().await;
     let engine = mutation::writer_is_system(ctx.isolation, ctx.caller);
     let reads = |id: &str| mutation::reads_row(ctx, id);
+    let carrier = ctx.read_authority.and_then(GraphReadAuthority::carrier);
+    // The owner of an instance without sign-in is a System identity, and writes as the person.
+    let names_author = !engine || ctx.anonymous;
+    let author = match carrier.filter(|_| names_author).map(Author::of).transpose() {
+        Ok(author) => author,
+        Err(error) => return Some(Response::err(ctx.req_id, error)),
+    };
+    let held = carrier
+        .map(|carrier| medulla_graph_core::rls::markings_of_scopes(carrier.scopes()))
+        .unwrap_or_default();
     let who = Rememberer {
         tenant: ctx.tenant_scope,
         owner: ctx.caller.filter(|_| !engine),
         reads: &reads,
+        author,
+        holds: &|marking| held.contains(marking),
     };
     match admit_remember(ctx.core, &who, request, known_digests, tenant_max_bytes()) {
         Err(error) => Some(Response::err(ctx.req_id, error)),
@@ -1084,7 +1373,13 @@ pub async fn handle_remember(
                     refuse("PARAMETER_INVALID", "an admitted write is one batch"),
                 ));
             };
-            // The one write that may set the usage counter of the tenant.
+            let scope = embedding_scope(ctx);
+            let embedded = (answer.stored && embed.is_none() && !request.embedding.is_empty())
+                .then(|| {
+                    let id = node_id(ctx.tenant_scope, request.record.memory_id.as_str());
+                    (id, request.embedding.clone())
+                });
+            // The one write that sets the usage counter of the tenant and the author of a memory.
             let counting = MutationCtx {
                 status_writer: medulla_types::edit_machine::StatusWriter::MemoryUsage,
                 ..*ctx
@@ -1094,7 +1389,13 @@ pub async fn handle_remember(
                 &plan,
                 &write,
                 move |core| {
+                    let written_at = core.version().saturating_add(1);
                     medulla_graph_algos::algorithms::batch_update(core, &operations_msgpack)?;
+                    if let Some((node_id, vector)) = &embedded {
+                        medulla_h_graph_ops::graph_ops::gateway_graph::report_embedding(
+                            core, node_id, vector, &scope, written_at,
+                        );
+                    }
                     ResultPayload::of::<MemoryRememberResultKind>(answer)
                 },
             )
@@ -1266,15 +1567,7 @@ pub fn stage_session_note(
         owner: Some(owner),
         ..Rememberer::engine(tenant)
     };
-    let mut methods = stage_remember(
-        core,
-        &who,
-        &MemoryRememberRequest {
-            record,
-            embedding,
-            episode: None,
-        },
-    )?;
+    let mut methods = stage_remember(core, &who, &MemoryRememberRequest::new(record, embedding))?;
     if core.get_node_properties(&sidecar).is_none() {
         let serde_json::Value::Object(mut props) =
             serde_json::to_value(note).map_err(|error| refuse("PARAMETER_INVALID", error))?
@@ -1614,6 +1907,7 @@ pub fn recall(
         tokens_used += cost;
         hits.push(MemoryHit {
             record: stored.record,
+            author: stored.author,
             score_q16: to_q16(score),
         });
     }

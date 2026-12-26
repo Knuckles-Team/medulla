@@ -438,6 +438,9 @@ pub struct GraphTxnState {
     /// The ids that stand for the rows the caller cannot read, so a refusal names what it sent
     /// (MEDULLA-IDENTITY-R760.9).
     pub replaced: medulla_server_api_knob_config::caller_rows::ReplacedEnds,
+    /// Whether a run of an agent opened the transaction or took part in it. Its writes are judged
+    /// before the plan is sealed, so a recovered plan does not say it again.
+    pub in_agent_run: bool,
 }
 
 /// One staged time-series measurement batch (CONCEPT:MEDULLA-KG.backend.cross-modal-atomic-commit). Carries the decoded points
@@ -522,6 +525,7 @@ impl GraphTxnState {
             constructs: Vec::new(),
             plan_writeback: Vec::new(),
             replaced: Default::default(),
+            in_agent_run: false,
         }
     }
 

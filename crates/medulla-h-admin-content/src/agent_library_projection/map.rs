@@ -11,35 +11,15 @@ use medulla_agent_types::agent_component::{
     A2A_AGENT_KIND_ATTRIBUTE,
 };
 use medulla_agent_types::agent_guardrail::GuardrailRule;
+use medulla_agent_types::agent_library::iri::{agent_iri, segment, CORE};
 use medulla_agent_types::agent_library::{AgentLibraryEntry, AgentLibraryLifecycle};
 use medulla_rdf::oxrdf::vocab::xsd;
 use medulla_rdf::oxrdf::{Literal, NamedNode, Triple};
 
-/// The core ontology namespace the projected terms belong to.
-pub const CORE: &str = "https://knuckles-team.github.io/ontology/core#";
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-
-/// One IRI path segment: unreserved bytes kept, every other byte
-/// percent-encoded, so any valid tenant or agent id is a valid IRI segment.
-pub fn segment(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
 
 fn term(local: &str) -> NamedNode {
     NamedNode::new_unchecked(format!("{CORE}{local}"))
-}
-
-/// The IRI of one tenant's agent.
-pub fn agent_iri(tenant: &str, agent_id: &str) -> String {
-    format!("{CORE}agent/{}/{}", segment(tenant), segment(agent_id))
 }
 
 /// The IRI of one tenant's agent template.

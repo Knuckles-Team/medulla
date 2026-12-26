@@ -196,6 +196,26 @@ Typed as a :Concept so it federates with the SKOS taxonomy; :partOf its
             owl:someValuesFrom bfo:0000004 ],
         bfo:0000031 .
 
+:EpisodicMemory a owl:Class ;
+    rdfs:label "Episodic Memory"@en ;
+    rdfs:comment "A memory of what happened in one conversation or run. It says what somebody holds; it is no evidence that the statement is true."@en ;
+    rdfs:subClassOf :Memory .
+
+:ProceduralMemory a owl:Class ;
+    rdfs:label "Procedural Memory"@en ;
+    rdfs:comment "A memory of how something is done. It says what somebody holds; it is no evidence that the statement is true."@en ;
+    rdfs:subClassOf :Memory .
+
+:SemanticMemory a owl:Class ;
+    rdfs:label "Semantic Memory"@en ;
+    rdfs:comment "A memory of a statement, a preference or a decision. It says what somebody holds; it is no evidence that the statement is true."@en ;
+    rdfs:subClassOf :Memory .
+
+:WorkingMemory a owl:Class ;
+    rdfs:label "Working Memory"@en ;
+    rdfs:comment "A memory that is needed for the work at hand and then ends. It says what somebody holds; it is no evidence that the statement is true."@en ;
+    rdfs:subClassOf :Memory .
+
 :Module a owl:Class ;
     rdfs:label "Module"@en ;
     rdfs:subClassOf [ a owl:Restriction ;
@@ -631,6 +651,101 @@ necessarily depends on what it extends."""@en ;
     rdfs:comment "Links a Document to a Tool it links to or names, resolved deterministically at ingestion time (before any LLM call) via a curated domain→tool lookup over the document's own URL entities (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). Distinct from :provides (an Agent exposing a callable Tool capability)."@en ;
     rdfs:domain :Document ;
     rdfs:range :Tool .
+
+:memoryAbout a owl:ObjectProperty ;
+    rdfs:label "memory about"@en ;
+    rdfs:comment "What a memory speaks of. The memory states something about it; nothing follows for the thing itself."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range bfo:0000001 ;
+    rdfs:subPropertyOf obo:IAO_0000136 .
+
+:memoryAuthor a owl:ObjectProperty ;
+    rdfs:label "memory author"@en ;
+    rdfs:comment "The agent that wrote a memory for its owner. A memory without one was written by the owner."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range :Agent ;
+    rdfs:subPropertyOf prov:wasAttributedTo .
+
+:memoryContradicts a owl:ObjectProperty ;
+    rdfs:label "memory contradicts"@en ;
+    rdfs:comment "A memory that says the opposite of another memory of the same owner. It is no evidence against a claim, so it is not a kind of :contradicts."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range :Memory .
+
+:memoryDerivedFrom a owl:ObjectProperty ;
+    rdfs:label "memory derived from"@en ;
+    rdfs:comment "The message, run, document or record a memory was taken from."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range bfo:0000001 ;
+    rdfs:subPropertyOf :derivedFrom .
+
+:memoryFor a owl:ObjectProperty ;
+    rdfs:label "memory for"@en ;
+    rdfs:comment "The one agent a memory is kept for. A memory without one is for every agent of its owner."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range :Agent .
+
+:memoryLedTo a owl:ObjectProperty ;
+    rdfs:label "memory led to"@en ;
+    rdfs:comment "The decision, change or work item a memory was used for."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range bfo:0000001 .
+
+:memoryReplaces a owl:ObjectProperty ;
+    rdfs:label "memory replaces"@en ;
+    rdfs:comment "The earlier memory of the same owner that a corrected one takes the place of."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range :Memory ;
+    rdfs:subPropertyOf prov:wasRevisionOf .
+
+:memorySupports a owl:ObjectProperty ;
+    rdfs:label "memory supports"@en ;
+    rdfs:comment "A memory that says the same as another memory of the same owner. It is no evidence for a claim, so it is not a kind of :supports."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range :Memory .
+
+:memoryAskedBy a owl:ObjectProperty ;
+    rdfs:label "memory asked by"@en ;
+    rdfs:comment "The message in which the owner asked an agent for this memory. Whoever writes the memory states it; the engine only knows that an agent wrote it."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range bfo:0000001 ;
+    rdfs:subPropertyOf prov:wasDerivedFrom .
+
+:memoryAuthorKind a owl:DatatypeProperty ;
+    rdfs:label "memory author kind"@en ;
+    rdfs:comment "Who wrote a memory: person or agent. The engine takes it from the verified request."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:string .
+
+:memoryAuthorAgent a owl:DatatypeProperty ;
+    rdfs:label "memory author agent"@en ;
+    rdfs:comment "The id of the agent or service that wrote a memory. :memoryAuthor points at its node when the graph holds one."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:string .
+
+:memoryAuthorRun a owl:DatatypeProperty ;
+    rdfs:label "memory author run"@en ;
+    rdfs:comment "The run in which an agent wrote a memory."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:string .
+
+:memoryOwner a owl:DatatypeProperty ;
+    rdfs:label "memory owner"@en ;
+    rdfs:comment "The principal a memory belongs to. The engine takes it from the verified request."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:string .
+
+:memoryTenant a owl:DatatypeProperty ;
+    rdfs:label "memory tenant"@en ;
+    rdfs:comment "The tenant of the owner of a memory."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:string .
+
+:memoryTime a owl:DatatypeProperty ;
+    rdfs:label "memory time"@en ;
+    rdfs:comment "When a memory was made, in milliseconds since 1970."@en ;
+    rdfs:domain :Memory ;
+    rdfs:range xsd:integer .
 
 :supersedes a owl:ObjectProperty ;
     rdfs:label "supersedes"@en ;

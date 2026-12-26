@@ -7,15 +7,18 @@
 //! (`check_scope_and_admin_authority`, graph access, carriers) therefore sees the principal and
 //! the bounded scopes, and nothing outside the delegation passes.
 //!
-//! * The signing host must hold the service-only scope `identity:delegate`; a bearer of someone
-//!   else's delegation id gains nothing without it.
+//! * A session that names the delegation of its own principal needs no scope for it. It keeps who
+//!   it is and holds only what both the session and the delegation grant.
+//! * For the delegation of somebody else the signing host must hold the service-only scope
+//!   `identity:delegate`; without it the claim is refused like an unknown one.
 //! * The delegation is read tenant-keyed on the engine clock. An unknown id, another tenant's
 //!   record, another delegation kind, a revoked or expired record, an inactive principal and a
 //!   scope the principal no longer holds all refuse the same `DELEGATION_INVALID`, so the claim
 //!   is no existence oracle.
-//! * The host is recorded: the context keeps it as its acting host, and one operation audit event
-//!   names the host beside the principal it acted for, queued on the request graph's audit chain.
-//!   A queue that cannot take it refuses `AUDIT_UNAVAILABLE` before the request runs.
+//! * The host is recorded: the context keeps it as its acting host. When it acts for somebody
+//!   else, one operation audit event names the host beside the principal it acted for, queued on the request graph's audit chain.
+//!   A session that acts for itself leaves the event for each request that writes, and none for
+//!   a read. The event names the run and its agent. A queue that cannot take it refuses `AUDIT_UNAVAILABLE` before the request runs.
 
 use super::*;
 
@@ -35,32 +38,58 @@ pub async fn resolve_delegated_actor(
     let Some(delegation_id) = context.delegation_claim().map(str::to_owned) else {
         return Ok(context);
     };
+    let actor = lookup(state, context.tenant(), &delegation_id).await;
+    if let Some(own) = actor
+        .as_ref()
+        .filter(|actor| actor.principal == context.principal())
+    {
+        let Some(acting) =
+            context.narrowed_to_delegation(&own.operations, own.run_id.clone(), own.agent.clone())
+        else {
+            return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
+        };
+        // Nobody acts for another person here, so a read leaves no event. What a run writes does.
+        if medulla_capabilities::policy(&req.method).mutates {
+            audited(state, req, &acting, &delegation_id).await?;
+        }
+        return Ok(acting);
+    }
+    // Without the scope a delegation of somebody else answers like one that does not exist.
     if !context.allows_method(DELEGATE_SCOPE, true) {
         medulla_kernel::metrics::process().access_denied();
-        return Err(Box::new(Response::err(
-            req.id,
-            format!(
-                "ACCESS_DENIED: verified request context lacks required scope '{DELEGATE_SCOPE}'"
-            ),
-        )));
+        return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     }
-    let Some(actor) = lookup(state, context.tenant(), &delegation_id).await else {
+    let Some(actor) = actor else {
         return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     };
-    let Some(acting) =
-        context.acting_under_delegation(&actor.principal, actor.roles, actor.operations)
-    else {
+    let Some(acting) = context.acting_under_delegation(
+        &actor.principal,
+        actor.roles,
+        actor.operations,
+        actor.run_id,
+        actor.agent,
+    ) else {
         return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     };
-    audit_acting(state, req, &acting, &delegation_id)
+    audited(state, req, &acting, &delegation_id).await?;
+    Ok(acting)
+}
+
+/// [`audit_acting`], with its refusal as the answer of the request.
+async fn audited(
+    state: &Arc<RwLock<ServerState>>,
+    req: &Request,
+    acting: &VerifiedRequestContext,
+    delegation_id: &str,
+) -> Result<(), Box<Response>> {
+    audit_acting(state, req, acting, delegation_id)
         .await
         .map_err(|code| {
             Box::new(Response::err(
                 req.id,
                 format!("{}: the delegated request cannot be audited", code.as_str()),
             ))
-        })?;
-    Ok(acting)
+        })
 }
 
 /// The actor `delegation_id` names for `tenant` right now, on the engine clock.
@@ -99,6 +128,8 @@ struct DelegatedActorStub {
     principal: String,
     roles: Vec<String>,
     operations: Vec<String>,
+    run_id: Option<String>,
+    agent: Option<String>,
 }
 
 /// The operation audit event of one delegated request: the principal it acted for, the host
@@ -121,6 +152,12 @@ fn acting_event(
     evidence.insert("acting_host".to_string(), host_scope);
     evidence.insert("delegation_sha256".to_string(), delegation.clone());
     evidence.insert("method".to_string(), method.to_string());
+    if let Some(run) = &host.run {
+        evidence.insert("run".to_string(), run.run_id.clone());
+        if let Some(agent) = &run.agent {
+            evidence.insert("agent".to_string(), agent.clone());
+        }
+    }
     let attempt = format!(
         "{:x}",
         Sha256::digest(format!("{}\0{}", req.id, acting.idempotency_key()).as_bytes())

@@ -48,6 +48,9 @@ pub struct DelegationRecord {
     /// The run an `agent_run` delegation is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// The agent whose run an `agent_run` delegation is for (MEDULLA-DECISION-ENGINE-R651.14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     /// The operations (scopes) an `agent_run` may perform for the principal.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub operations: BTreeSet<String>,

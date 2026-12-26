@@ -1015,10 +1015,29 @@ def clean_graph() -> Iterator[SyncMedullaClient]:
         verified_context=request_context(),
     )
     try:
-        client.graph.clear()
+        _clear(client, socket_path)
         yield client
     finally:
         client.close()
+
+
+def _clear(client: SyncMedullaClient, socket_path: str) -> None:
+    """Empty the default graph, as a holder of every marking an earlier test registered:
+    nobody clears rows whose markings they do not hold."""
+    asked = {"label": "Marking", "after": None, "limit": 1_000}
+    answer = client._send("GetNodesByLabel", asked)
+    markings = [str(row[0]) for row in answer]
+    if not markings:
+        client.graph.clear()
+        return
+    holder = SyncMedullaClient.connect(
+        socket_path=socket_path,
+        verified_context=request_context(scopes=["*", *markings]),
+    )
+    try:
+        holder.graph.clear()
+    finally:
+        holder.close()
 
 
 @pytest.fixture

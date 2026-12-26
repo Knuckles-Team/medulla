@@ -56,10 +56,12 @@ pub(super) async fn try_handle_prepare(
     if let Some(txn_id) = method_txn_id(method) {
         let state_guard = state.read().await;
         if let Some(entry) = state_guard.open_txns.get(txn_id) {
-            if entry.value().lock().agent != txn_owner {
+            let mut txn = entry.value().lock();
+            if txn.agent != txn_owner {
                 medulla_kernel::metrics::process().access_denied();
                 return Err(Response::err(req_id, TRANSACTION_NOT_OF_CALLER));
             }
+            txn.in_agent_run |= carrier_authority.acting_run().is_some();
         };
     }
     let derived_read_authority = if is_derived_read_stage(method) {

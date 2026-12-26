@@ -1139,6 +1139,7 @@ async fn forget_unread_candidates(
         principal: Some(authority.actor_scope()),
         tenant: ctx.tenant_scope,
         scopes: authority.scopes(),
+        in_agent_run: authority.acting_run().is_some(),
     };
     with_marked_row_work(MarkedRowWork::SourceSync, async {
         candidates

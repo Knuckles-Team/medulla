@@ -13,6 +13,17 @@ struct AnonymousOperation {
     idempotency_key: String,
     #[serde(default)]
     sandbox: Option<SandboxAdmission>,
+    #[serde(default)]
+    run: Option<StatedRun>,
+}
+
+/// The run of an agent a request belongs to, as its host states it: nothing verifies it, and what
+/// is kept of it says so (MEDULLA-DECISION-ENGINE-R651.14).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StatedRun {
+    agent: String,
+    run_id: String,
 }
 
 /// The `{principal, tenant}` a sandbox mints for one request (MEDULLA-IDENTITY-R003.9).
@@ -29,6 +40,9 @@ pub const MAX_SANDBOX_NAME_BYTES: usize = 128;
 /// fixed text for every reason, so it names no tenant and no principal and reveals nothing
 /// about which exist (MEDULLA-IDENTITY-R003.9).
 pub const SANDBOX_REFUSAL: &str = "ACCESS_DENIED: anonymous sandbox admission refused";
+/// The refusal of a stated run whose agent or run is no name of 1 to 128 bytes without controls.
+pub const STATED_RUN_REFUSAL: &str =
+    "ACCESS_DENIED: anonymous run must name its agent and its run in 1 to 128 bytes each";
 /// The refusal of a sandbox admission sent to an engine that is not running with
 /// `--auth-mode none` (MEDULLA-IDENTITY-R003.9).
 pub const AUTH_MODE_NOT_NONE_REFUSAL: &str =
@@ -124,7 +138,27 @@ pub fn request_authority(request: &Request) -> Result<VerifiedRequestContext, St
                 .into(),
         );
     }
-    if let Some(sandbox) = operation.sandbox {
+    let context = context_of(operation.sandbox, operation.idempotency_key)?;
+    let Some(run) = operation.run else {
+        return Ok(context);
+    };
+    if [&run.agent, &run.run_id].iter().any(|name| {
+        name.trim().is_empty()
+            || name.len() > MAX_SANDBOX_NAME_BYTES
+            || name.chars().any(char::is_control)
+    }) {
+        return Err(STATED_RUN_REFUSAL.into());
+    }
+    Ok(context.in_stated_run(run.agent, run.run_id))
+}
+
+/// Who a request of an engine without sign-in is from: the sandbox principal it names, or the
+/// owner of the engine.
+fn context_of(
+    sandbox: Option<SandboxAdmission>,
+    idempotency_key: String,
+) -> Result<VerifiedRequestContext, String> {
+    if let Some(sandbox) = sandbox {
         if !sandbox_name_valid(&sandbox.principal) || !sandbox_tenant_valid(&sandbox.tenant) {
             return Err(SANDBOX_REFUSAL.into());
         }
@@ -132,11 +166,11 @@ pub fn request_authority(request: &Request) -> Result<VerifiedRequestContext, St
             &sandbox.principal,
             &sandbox.tenant,
             sandbox_scopes(),
-            operation.idempotency_key,
+            idempotency_key,
         ));
     }
     Ok(VerifiedRequestContext::anonymous_local(Some(
-        operation.idempotency_key,
+        idempotency_key,
     )))
 }
 
@@ -165,6 +199,31 @@ mod tests {
         assert_eq!(a.tenant(), "local");
         assert_eq!(a.idempotency_key(), b.idempotency_key());
         assert_ne!(a.attempt_nonce(), b.attempt_nonce());
+    }
+    // spec: MEDULLA-DECISION-ENGINE-R651.14
+    #[test]
+    fn a_stated_run_is_kept_as_stated_and_changes_nobodys_name() {
+        let with = |run: serde_json::Value| {
+            let body = serde_json::json!({"idempotency_key": "k", "run": run});
+            request_authority(&request(&format!("anon1.{body}")))
+        };
+        let context = with(serde_json::json!({"agent": "notes", "run_id": "r1"})).unwrap();
+        assert_eq!(context.principal(), "anonymous");
+        assert!(!context.is_authenticated());
+        let run = context.acting_host().unwrap().run.clone().unwrap();
+        assert_eq!(
+            (run.agent.as_deref(), run.run_id.as_str()),
+            (Some("notes"), "r1")
+        );
+        assert!(run.stated);
+        for bad in [
+            serde_json::json!({"agent": " ", "run_id": "r1"}),
+            serde_json::json!({"agent": "notes", "run_id": "a".repeat(129)}),
+            serde_json::json!({"agent": "no\ntes", "run_id": "r1"}),
+        ] {
+            assert_eq!(with(bad).unwrap_err(), STATED_RUN_REFUSAL);
+        }
+        assert!(with(serde_json::json!({"agent": "notes"})).is_err());
     }
     #[test]
     fn anonymous_metadata_bounds_and_empty_keys_are_rejected() {

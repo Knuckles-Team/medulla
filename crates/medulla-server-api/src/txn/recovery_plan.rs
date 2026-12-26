@@ -121,6 +121,7 @@ impl GraphTxnState {
             constructs: plan.constructs,
             plan_writeback: plan.plan_writeback,
             replaced: plan.replaced.unwrap_or_default(),
+            in_agent_run: false,
         })
     }
 }

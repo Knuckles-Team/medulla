@@ -727,7 +727,7 @@ async fn a_second_parameter_never_stands_for_the_set_of_the_assignment() {
     publish_catalog(&h, TENANT);
     let person = VerifiedRequestContext::verified_for_test_in_tenant("alice", TENANT);
     let run = VerifiedRequestContext::verified_for_test_in_tenant("host", TENANT)
-        .acting_under_delegation("alice", Vec::new(), vec!["kg:read".to_string()])
+        .acting_under_delegation("alice", Vec::new(), vec!["kg:read".to_string()], None, None)
         .unwrap();
     assert!(run.acting_host().is_some());
 

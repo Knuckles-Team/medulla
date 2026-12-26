@@ -12,7 +12,7 @@ use medulla_agent_graph_types::agent_graph::{AgentGraphEdgeKind, AgentGraphEntry
 use medulla_agent_graph_types::agent_topology::SlotRole;
 use medulla_rdf::oxrdf::{Literal, NamedNode, Triple};
 
-use super::map::segment;
+use medulla_agent_types::agent_library::iri::segment;
 
 const SWARM: &str = medulla_types::ontology_iri!("swarm#");
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
