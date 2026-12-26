@@ -4,6 +4,7 @@ use medulla_catalog_types::connector_pack::overview::{
     ConnectorPackOverview, ConnectorPackOverviewRequest, HeldPack, PackCatalogProgress,
 };
 use medulla_catalog_types::connector_pack::{ConnectorPackOp, PackProjectionState};
+use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::catalog::{describe, served, statement, tools, unbind, work};
@@ -120,6 +121,48 @@ async fn the_pages_of_an_overview_name_each_connector_once_and_only_of_the_calle
         .pack("overview:none", ask(TENANT, None, Some(0)))
         .await;
     assert!(refused("a page of nothing", empty).starts_with("INVALID_ARGUMENT"));
+}
+
+/// Why the graph of a pack could not be made is a code and a sentence that is always the same, for
+/// the operator as well. Another tenant learns nothing of it.
+// spec: MEDULLA-TYPED-PACKS-R106.11
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_graph_that_cannot_be_made_is_told_without_its_reason() {
+    const FOREIGN: &str = "another-tenant";
+    // Without a store for graphs each creation fails.
+    let served = Served::new();
+    let name = "pack-a";
+    bind(&served, name, ADMIN).await;
+    imported(&served, &build_pack(name, &tools(name)), None).await;
+    work(&served).await;
+    let (_, held) = all(&served).await.swap_remove(0);
+    assert_eq!(held.failed_attempt.as_deref(), Some("ENGINE_UNAVAILABLE"));
+    assert_eq!(
+        held.failed_detail.as_deref(),
+        Some(
+            "ENGINE_UNAVAILABLE: a graph of the engine could not be created; \
+             the log of the server has the reason"
+        )
+    );
+    for (key, tenant) in [("foreign:theirs", TENANT), ("foreign:own", FOREIGN)] {
+        let op = Box::new(ask(tenant, None, None));
+        let method = Method::ConnectorPack { op };
+        let answer = served
+            .call_as_tenant_on("__commons__", FOREIGN, ADMIN, &["*"], key, method)
+            .await;
+        let said = format!("{:?} {:?}", answer.error, answer.error_detail);
+        assert!(
+            !said.contains(name) && !said.contains("could not"),
+            "{said}"
+        );
+        if answer.error.is_some() {
+            assert!(said.contains("ACCESS_DENIED"), "{said}");
+            continue;
+        }
+        assert_eq!(tenant, FOREIGN);
+        let page: ConnectorPackOverview = ok("Overview", answer);
+        assert!(page.connectors.is_empty(), "{page:?}");
+    }
 }
 
 /// A description that quotes somebody's address costs the connector neither its catalog nor the
