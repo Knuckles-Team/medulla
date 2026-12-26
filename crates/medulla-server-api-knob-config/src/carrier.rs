@@ -883,6 +883,7 @@ impl GraphReadAuthority {
     #[cfg(feature = "security")]
     pub fn cached_filter_view(&self, core: &Arc<GraphCore>) -> Arc<GraphView> {
         let probe_version = core.version();
+        self.resolve_reach(core);
         let reader = self.view_cache_key();
         if let Some(cached) = core.cached_filtered_view(&reader, probe_version) {
             return cached;
@@ -1012,6 +1013,9 @@ impl GraphReadAuthority {
     /// method's doc. Only ever called when `is_active()` is `true`.
     #[cfg(feature = "security")]
     fn project_core_active(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
+        // The key names the tenants that are reached. Building the view would resolve them, and
+        // the next read would then ask with another key and build it once more.
+        self.resolve_reach(core);
         let actor = self.view_cache_key();
         let current_version = core.version();
         if let Some(cached) = core.cached_projection(&actor, current_version) {
