@@ -800,6 +800,8 @@ mod worker {
 
     const IDLE: Duration = Duration::from_millis(500);
     const LEASE_MS: u64 = 10 * 60 * 1_000;
+    /// How often a write that the engine refuses as invalid is computed anew.
+    const REFUSED_WRITE_ATTEMPTS: u32 = 3;
 
     pub async fn run(state: Arc<RwLock<ServerState>>, timeout_ms: u64, history: HistoryConfig) {
         let mut sweeps = Sweeps::new("REPOSITORY_ENRICH_SWEEP_FAILED");
@@ -950,15 +952,22 @@ mod worker {
         medulla_graph_core::unreadable::refuse_commit()?;
         commit(state, graph, &item, write_set)
             .await
-            .map_err(|error| {
-                // The person has no right to the graph any more. An operator who gives it back
-                // rewinds to the item.
-                if error.starts_with("ACCESS_DENIED") {
-                    Stopped::Refused(error)
-                } else {
-                    Stopped::Later(error)
-                }
-            })
+            .map_err(|error| uncommitted(error, lease.attempt))
+    }
+
+    /// How the work item of a refused commit ends at its `attempt`.
+    fn uncommitted(error: String, attempt: u32) -> Stopped {
+        // The person has no right to the graph any more. An operator who gives it back rewinds to
+        // the item.
+        let denied = error.starts_with("ACCESS_DENIED");
+        // The write itself is refused. A row that was removed while the item ran is not read again,
+        // so what is refused after that stays refused, and the items behind it do not wait.
+        let refused = error.starts_with("INVALID_ARGUMENT") && attempt >= REFUSED_WRITE_ATTEMPTS;
+        if denied || refused {
+            Stopped::Refused(error)
+        } else {
+            Stopped::Later(error)
+        }
     }
 
     /// Refuse a work item that did not come with the index it names, or that names another
@@ -1157,6 +1166,29 @@ mod worker {
         /// The enrichment runs as the actor who committed the index, and only for the work item
         /// that came with that commit.
         // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+        #[test]
+        fn a_write_that_stays_refused_is_set_aside_and_a_passing_fault_is_not() {
+            let ends = |error: &str, attempt| matches!(uncommitted(error.into(), attempt), Stopped::Refused(told) if told == error);
+            for (error, ended) in [
+                (
+                    "INVALID_ARGUMENT: AddEdge requires durable endpoints",
+                    [false, false, true],
+                ),
+                ("ACCESS_DENIED: no grant", [true, true, true]),
+                ("STALE_VERSION: another writer won", [false, false, false]),
+                (
+                    "STORAGE_FAULT_LATCHED: repair the storage",
+                    [false, false, false],
+                ),
+            ] {
+                assert_eq!(
+                    [1, 2, 3].map(|attempt| ends(error, attempt)),
+                    ended,
+                    "{error}"
+                );
+            }
+        }
+
         #[test]
         fn a_work_item_names_the_actor_of_its_own_index() {
             let index = compile_methods(
