@@ -24,6 +24,8 @@ fn route_request(schema: &ComponentDependency, requested: Option<&str>) -> Decid
             name: "a2a.requested_graph_id".to_string(),
             value: TypedValue::Text(id.to_string()),
         })
+        // The asker names what it may use; a graph of another tenant stays unseen.
+        .chain([tool_set(&["graph-1", "graph-2", "graph-foreign"])])
         .collect::<Vec<_>>();
     let mut request = declared_request(
         schema,

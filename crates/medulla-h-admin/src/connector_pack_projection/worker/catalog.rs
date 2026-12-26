@@ -1110,6 +1110,7 @@ mod tests {
         let change = |connector: &str, added: &str, removed: &str| {
             Arc::new(Change {
                 connector: connector.to_string(),
+                tenant: "t".to_string(),
                 graph: "g".to_string(),
                 stated_by: "host".to_string(),
                 added: parse(added),
