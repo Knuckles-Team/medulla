@@ -406,7 +406,8 @@ fn in_graph_turn<T>(
     rows: impl FnOnce(&ShardWrite<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     let members = shard.graph_members(&[graph])?;
-    let (group, batches) = shard.admit_maintenance(&members, &shard_write_attempt_id(label))?;
+    let attempt = shard_write_attempt_id(label);
+    let (group, batches) = shard.admit_maintenance(&members, &attempt)?;
     let answer = ShardWrite::open(shard, &group, &members, &batches).and_then(|turn| rows(&turn));
     shard.mutations().abort_group(group)?;
     answer

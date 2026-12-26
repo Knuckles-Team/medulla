@@ -2,9 +2,14 @@
 
 The store takes a request into that turn only when its admission says so, and the admission
 follows the capability row of its method. The check reads the source: from each function that
-sends the writer a command of its own, back to the methods that call it. It follows a function
-by its name, so it ends at a name that several functions have. What it can not see, a request in
-a test build shows: the store ends the test when a read reaches the turn undeclared.
+sends the writer a command of its own, back to the methods that call it. This check is not complete:
+
+- It follows a function by its name and ends at a name that several functions have. So it finds
+  no method for the commands of the views and of the outbox.
+- It leaves out the commands that every changing method shares.
+
+The other half is a running test: the store of a test build ends the test at once when a read
+reaches the turn of a writer undeclared, or writes there.
 """
 
 from __future__ import annotations
