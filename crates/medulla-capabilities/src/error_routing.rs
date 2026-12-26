@@ -473,6 +473,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_STAGE_SEQUENCE_GAP",
             "RDF_STAGE_DIGEST_MISMATCH",
             "RDF_STAGE_STATE_ILLEGAL",
+            "RDF_STAGE_NO_SPACE",
             "RDF_BODY_TOO_LARGE",
             "STAGED_COMMIT_TOO_LARGE",
             "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",

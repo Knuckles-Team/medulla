@@ -9,19 +9,22 @@
 //!
 //! A stage is an explicit state machine ([`RdfStageState`]); [`RdfStageState::apply`] is
 //! the only transition function. The staging area is one directory per principal and stage
-//! under the persist directory: one file per staged batch, the carried partial line, and
-//! one small state record. The running SHA-256 of the chunk bytes lives in memory, so an
+//! under the persist directory with one small state record. The bytes of the stage, one file per
+//! staged batch and the carried partial line, lie under the staging directory of the store,
+//! which a start of the engine empties. The running SHA-256 of the chunk bytes lives in memory, so an
 //! open stage does not survive a restart of the engine: its next call refuses
 //! `RDF_STAGE_NOT_FOUND` and the caller opens a new stage.
 
+mod parts;
 mod segments;
 mod served;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use medulla_kernel::lock_recovery::LockRecovery;
+use medulla_server_mutation::mutation_batch::create_private;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -187,6 +190,10 @@ pub struct SealedStage {
     pub graph: String,
     /// The staged batch files, in order.
     pub batches: Vec<PathBuf>,
+    /// Where the commit keeps its own files; it goes with the bytes of the stage.
+    pub directory: PathBuf,
+    /// Bytes of the batches.
+    pub bytes: u64,
     /// Triples held across the batches.
     pub triples: u64,
     /// The SHA-256 the chunks hashed to.
@@ -208,6 +215,14 @@ fn digests() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Sha256>> {
         .lock_or_panic("rdf stage running digests")
 }
 
+/// The stages a commit of this run of the engine has sealed and not closed.
+fn closing() -> std::sync::MutexGuard<'static, HashSet<PathBuf>> {
+    static CLOSING: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    CLOSING
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock_recovering("rdf stage commits under way")
+}
+
 /// The staging root under a persist directory.
 pub fn stage_root(persist_dir: &Path) -> PathBuf {
     persist_dir.join("rdf-stage")
@@ -222,12 +237,35 @@ fn stage_dir(root: &Path, principal: &str, stage_id: &str) -> PathBuf {
         .join(hex::encode(Sha256::digest(stage_id.as_bytes())))
 }
 
+/// Where the bytes of the stage `dir` (`<root>/<principal>/<stage>`) lie: the same path under
+/// the `staging` directory beside the root, which the store empties when it opens.
+fn bytes_dir(dir: &Path) -> PathBuf {
+    let name = |level: usize| {
+        dir.ancestors()
+            .nth(level)
+            .and_then(Path::file_name)
+            .unwrap_or_default()
+    };
+    dir.ancestors()
+        .nth(3)
+        .unwrap_or(dir)
+        .join("staging")
+        .join(name(2))
+        .join(name(1))
+        .join(name(0))
+}
+
 fn batch_path(dir: &Path, index: u32) -> PathBuf {
-    dir.join(format!("batch-{index:08}"))
+    bytes_dir(dir).join(format!("batch-{index:08}"))
 }
 
 fn carry_path(dir: &Path) -> PathBuf {
-    dir.join("carry.bin")
+    bytes_dir(dir).join("carry.bin")
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    create_private(path)?.write_all(bytes)
 }
 
 fn essence(media_type: &str) -> String {
@@ -267,7 +305,7 @@ fn write_record(dir: &Path, record: &StageRecord) -> Result<(), RdfStageRefusal>
     let bytes = serde_json::to_vec(record)
         .map_err(|error| RdfStageRefusal::new("RDF_STAGE_STATE_ILLEGAL", error.to_string()))?;
     let temp = dir.join("state.json.tmp");
-    std::fs::write(&temp, bytes)
+    write_private(&temp, &bytes)
         .and_then(|()| std::fs::rename(&temp, dir.join("state.json")))
         .map_err(io_refusal)
 }
@@ -288,10 +326,7 @@ fn abort_dir(dir: &Path, mut record: StageRecord) -> Result<(), RdfStageRefusal>
 }
 
 fn delete_bytes(dir: &Path, record: &mut StageRecord) {
-    for index in 0..record.batches {
-        let _ = std::fs::remove_file(batch_path(dir, index));
-    }
-    let _ = std::fs::remove_file(carry_path(dir));
+    let _ = std::fs::remove_dir_all(bytes_dir(dir));
     digests().remove(dir);
     record.batches = 0;
     record.staged_bytes = 0;
@@ -316,6 +351,7 @@ pub fn expire_stale(root: &Path, now_secs: u64, ttl_secs: u64) {
             };
             if stale {
                 digests().remove(&dir);
+                let _ = std::fs::remove_dir_all(bytes_dir(&dir));
                 let _ = std::fs::remove_dir_all(&dir);
             }
         }
@@ -383,7 +419,7 @@ fn keep_batch(
             ),
         ));
     }
-    std::fs::write(batch_path(dir, record.batches), text.as_bytes()).map_err(io_refusal)?;
+    write_private(&batch_path(dir, record.batches), text.as_bytes()).map_err(io_refusal)?;
     record.batches += 1;
     record.triples += count;
     record.staged_bytes += text.len() as u64;
@@ -404,7 +440,6 @@ fn open_record(
             ),
         ));
     }
-    std::fs::create_dir_all(dir).map_err(io_refusal)?;
     Ok(StageRecord {
         state: RdfStageState::Open,
         graph: input.graph.to_string(),
@@ -511,7 +546,7 @@ fn stage_chunk(
         Some(parse_batch(&record.media_type, &record.graph, &complete)?)
     };
     keep_batch(dir, record, limits, batch)?;
-    std::fs::write(carry_path(dir), &rest).map_err(io_refusal)?;
+    write_private(&carry_path(dir), &rest).map_err(io_refusal)?;
     record.chunks += 1;
     digests()
         .entry(dir.to_path_buf())
@@ -553,11 +588,14 @@ pub fn seal_stage(
     match verify_sealed(&dir, &mut record, limits, (chunk_count, sha256)) {
         Ok(held) => {
             write_record(&dir, &record)?;
+            closing().insert(dir.clone());
             Ok(SealedStage {
                 graph: record.graph.clone(),
                 batches: (0..record.batches)
                     .map(|index| batch_path(&dir, index))
                     .collect(),
+                directory: bytes_dir(&dir),
+                bytes: record.staged_bytes,
                 triples: record.triples,
                 sha256: held,
             })
@@ -613,6 +651,28 @@ fn verify_sealed(
     Ok(held)
 }
 
+/// Take over a stage that an earlier run of the engine sealed and did not close
+/// (MEDULLA-FEDERATED-QUERY-R747.8). The caller finds out whether its graph was written and then
+/// calls [`finish_stage`], or [`release_stage`] when it can not say. `false` for any other stage,
+/// one that a commit of this run is closing included.
+pub fn take_interrupted(
+    root: &Path,
+    principal: &str,
+    stage_id: &str,
+    graph: &str,
+) -> Result<bool, RdfStageRefusal> {
+    let _guard = lock();
+    let dir = stage_dir(root, principal, stage_id);
+    let interrupted = read_record(&dir)?
+        .is_some_and(|record| record.state == RdfStageState::Sealed && record.graph == graph);
+    Ok(interrupted && closing().insert(dir))
+}
+
+/// Leave a stage taken with [`take_interrupted`] as it was.
+pub fn release_stage(root: &Path, principal: &str, stage_id: &str) {
+    closing().remove(&stage_dir(root, principal, stage_id));
+}
+
 /// Close a sealed stage after its commit: `Committed` when it landed, `Aborted` when it was
 /// refused. The staged bytes are deleted either way.
 pub fn finish_stage(
@@ -627,14 +687,17 @@ pub fn finish_stage(
         return Err(not_held(stage_id));
     };
     let mut record: StageRecord = opened;
-    if !committed {
+    let state = if committed {
+        record.state = record.state.apply(RdfStageEvent::Commit).map_err(illegal)?;
+        delete_bytes(&dir, &mut record);
+        write_record(&dir, &record)?;
+        record.state
+    } else {
         abort_dir(&dir, record)?;
-        return Ok(RdfStageState::Aborted);
-    }
-    record.state = record.state.apply(RdfStageEvent::Commit).map_err(illegal)?;
-    delete_bytes(&dir, &mut record);
-    write_record(&dir, &record)?;
-    Ok(record.state)
+        RdfStageState::Aborted
+    };
+    closing().remove(&dir);
+    Ok(state)
 }
 
 /// The triples of one staged batch.
@@ -700,8 +763,7 @@ mod tests {
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rdf-stage-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+        dir.join("rdf-stage")
     }
 
     const LIMITS: RdfStageLimits = RdfStageLimits {
@@ -741,6 +803,11 @@ mod tests {
         digest: &str,
     ) -> Result<SealedStage, RdfStageRefusal> {
         seal_stage(root, who, LIMITS, id, ("g", count, digest))
+    }
+
+    /// The persist directory of `root`.
+    fn top(root: &Path) -> &Path {
+        root.parent().unwrap()
     }
 
     fn files(root: &Path, prefix: &str) -> usize {
@@ -839,8 +906,8 @@ mod tests {
             "RDF_PARSE_FAILED"
         );
         // Every refusal aborted its stage and deleted the bytes: nothing is held.
-        assert_eq!(files(&root, "batch-"), 0);
-        assert_eq!(files(&root, "carry"), 0);
+        assert_eq!(files(top(&root), "batch-"), 0);
+        assert_eq!(files(top(&root), "carry"), 0);
         // A stage of another principal is not found.
         put(&root, "p", "mine", 0, &line(1)).unwrap();
         assert_eq!(
@@ -872,7 +939,7 @@ mod tests {
             finish_stage(&root, "p", "mine", true).unwrap(),
             RdfStageState::Committed
         );
-        assert_eq!(files(&root, "batch-"), 0);
+        assert_eq!(files(top(&root), "batch-"), 0);
         // A first chunk of a type that does not split on lines refuses.
         let refused = append_chunk(
             &root,
@@ -892,7 +959,32 @@ mod tests {
         // An open stage older than its time to live expires and its bytes are deleted.
         put(&root, "p", "old", 0, &line(1)).unwrap();
         expire_stale(&root, 100 + 3600, 3600);
-        assert!(walk(&root).is_empty());
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(walk(top(&root)).is_empty());
+        let _ = std::fs::remove_dir_all(top(&root));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R747.8
+    #[test]
+    fn a_stage_an_earlier_run_left_sealed_is_taken_over_once_and_closed() {
+        let root = scratch("interrupted");
+        let take = |id: &str| take_interrupted(&root, "p", id, "g").unwrap();
+        for (id, written, state) in [
+            ("yes", true, RdfStageState::Committed),
+            ("no", false, RdfStageState::Aborted),
+        ] {
+            put(&root, "p", id, 0, &line(1)).unwrap();
+            assert!(!take(id), "an open stage is not interrupted");
+            seal(&root, "p", id, 1, &sha(&line(1))).unwrap();
+            assert!(!take(id), "the commit of this run is under way");
+            // The commit of an earlier run is in no list of this one.
+            release_stage(&root, "p", id);
+            assert!(!take_interrupted(&root, "p", id, "other").unwrap());
+            assert!(take(id));
+            assert!(!take(id), "one caller closes it");
+            assert_eq!(finish_stage(&root, "p", id, written).unwrap(), state);
+            assert!(!take(id));
+            assert_eq!(files(top(&root), "batch-"), 0);
+        }
+        let _ = std::fs::remove_dir_all(top(&root));
     }
 }

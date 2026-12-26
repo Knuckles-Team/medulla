@@ -540,6 +540,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T529 MEDULLA-FEDERATED-QUERY-R747.6 Hot-path proof: a graph larger than one frame commits atomically.
 - [ ] T657 MEDULLA-FEDERATED-QUERY-R747.7 Served proof: an import beside other writers keeps every write.
 - [ ] T3587 MEDULLA-FEDERATED-QUERY-R747.8 Say after a restart whether a sealed stage was written.
+- [ ] T3620 MEDULLA-FEDERATED-QUERY-R747.9 Judge a staged commit by its integrity policy part by part.
 - [ ] T530 MEDULLA-FEDERATED-QUERY-R748 Verify: materialized entailments of every rule kind answer served SPARQL.
 - [ ] T531 MEDULLA-FEDERATED-QUERY-R749 A guarded update commits only on the snapshot it was planned on (rollup).
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.

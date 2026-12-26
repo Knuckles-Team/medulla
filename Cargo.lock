@@ -11447,6 +11447,7 @@ dependencies = [
 name = "medulla-server-graph-served-methods"
 version = "0.1.0"
 dependencies = [
+ "fs4 1.1.0",
  "hex",
  "medulla-catalog-source-types",
  "medulla-core",
@@ -11461,11 +11462,13 @@ dependencies = [
  "medulla-h-query",
  "medulla-h-sparql",
  "medulla-h-txn",
+ "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
  "medulla-isolation",
  "medulla-kernel",
  "medulla-mutation-types",
  "medulla-persistence",
+ "medulla-persistence-auxiliary-stores",
  "medulla-persistence-records",
  "medulla-persistence-shardops",
  "medulla-protocol-types",

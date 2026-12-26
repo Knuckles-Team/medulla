@@ -330,6 +330,21 @@ pub fn load_triples(
     })
 }
 
+/// Add each of `ids` that `core` does not hold as the node a triple names and nobody describes,
+/// as [`load_triples`] adds the object of a triple.
+pub fn name_nodes(core: &GraphCore, ids: impl IntoIterator<Item = String>) -> Result<(), String> {
+    let nodes = ids
+        .into_iter()
+        .filter(|id| !core.has_node(id))
+        .map(|id| (id, serde_json::Map::new()))
+        .collect();
+    let mut txn = core.txn();
+    for (id, blob) in encode_lowered_nodes(nodes)? {
+        txn.add_node(id, blob);
+    }
+    Ok(())
+}
+
 /// Add `cell` to the values `map` holds under `key`, the one join rule of an RDF write
 /// (MEDULLA-FEDERATED-QUERY-R752.4): the first value stays at its key, every further value
 /// joins [`RDF_MULTI_VALUE_KEY`], and a held value is not added again. Answers whether `map`

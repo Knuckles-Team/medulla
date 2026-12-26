@@ -385,6 +385,8 @@ closed_error_codes! {
         RdfStageDigestMismatch => "RDF_STAGE_DIGEST_MISMATCH",
         /// A stage event that is not legal in the stage's state (MEDULLA-FEDERATED-QUERY-R747.1).
         RdfStageStateIllegal => "RDF_STAGE_STATE_ILLEGAL",
+        /// The disk of the engine has no room for the commit of a stage; nothing was written (MEDULLA-FEDERATED-QUERY-R747.6).
+        RdfStageNoSpace => "RDF_STAGE_NO_SPACE",
         // MEDULLA-DURABLE-KERNEL-R038.3: a namespace declaration refusal.
         DurabilityClassMismatch => "DURABILITY_CLASS_MISMATCH",
         DurabilityClassUnknown => "DURABILITY_CLASS_UNKNOWN",

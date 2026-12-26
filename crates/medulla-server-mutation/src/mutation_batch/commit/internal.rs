@@ -966,45 +966,9 @@ fn staged_refusal(code: medulla_types_contract::contract::ServerErrorCode, detai
     format!("{}: {detail}", code.as_str())
 }
 
-/// Removal segments spilled to one temporary file, in order, each a length-prefixed frame.
-struct RemovalSpill {
-    path: std::path::PathBuf,
-}
-
-impl Drop for RemovalSpill {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-struct RemovalReader {
-    file: std::io::BufReader<std::fs::File>,
-}
-
-impl medulla_kernel::graph_delta::StagedDeltaSource for RemovalReader {
-    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
-        use std::io::Read;
-        let mut length = [0_u8; 8];
-        match self.file.read_exact(&mut length) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
-            Err(error) => return Err(error.to_string()),
-        }
-        let mut frame = vec![0_u8; u64::from_le_bytes(length) as usize];
-        self.file
-            .read_exact(&mut frame)
-            .map_err(|error| error.to_string())?;
-        Ok(Some(frame))
-    }
-
-    fn max_total_bytes(&self) -> u64 {
-        u64::MAX
-    }
-}
-
 /// The removal segments, then the staged segments, as the one source of the commit.
 struct ChainedSource {
-    removals: Option<RemovalReader>,
+    removals: Option<super::SpillReader>,
     staged: Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>,
     max_total_bytes: u64,
 }
@@ -1063,17 +1027,12 @@ async fn spill_base_removals(
     batch_id: &str,
     max_total_bytes: u64,
     governance_system: bool,
-) -> Result<Option<RemovalSpill>, String> {
-    use std::io::Write;
-    std::fs::create_dir_all(staging).map_err(|error| error.to_string())?;
+) -> Result<Option<super::SegmentSpill>, String> {
     let path = staging.join(format!(
         "removal-{}.spill",
         hex::encode(Sha256::digest(batch_id.as_bytes()))
     ));
-    let spill = RemovalSpill { path };
-    let mut file = std::io::BufWriter::new(
-        std::fs::File::create(&spill.path).map_err(|error| error.to_string())?,
-    );
+    let mut spill = super::SegmentSpill::create(path)?;
     let mut cursor: Option<medulla_core::registry::MaterializeCursor> = None;
     let mut wrote = false;
     loop {
@@ -1105,9 +1064,7 @@ async fn spill_base_removals(
                     "the stored graph removal alone passes the staged commit limit",
                 ));
             }
-            file.write_all(&(segment.len() as u64).to_le_bytes())
-                .and_then(|()| file.write_all(&segment))
-                .map_err(|error| error.to_string())?;
+            spill.push(&segment)?;
             wrote = true;
         }
         cursor = page.next_cursor;
@@ -1115,7 +1072,7 @@ async fn spill_base_removals(
             break;
         }
     }
-    file.flush().map_err(|error| error.to_string())?;
+    spill.finish()?;
     Ok(wrote.then_some(spill))
 }
 
@@ -1236,6 +1193,7 @@ pub async fn commit_staged_graph_delta(
     if request.replace {
         standing.judge_clear(request.graph)?;
     }
+    let began = std::time::Instant::now();
     let mut digest = SegmentDigest::new();
     let removals = if request.replace {
         let staging = persistence.staging_dir().ok_or_else(|| {
@@ -1314,11 +1272,7 @@ pub async fn commit_staged_graph_delta(
         },
     )?;
     let removal_reader = match &removals {
-        Some(spill) => Some(RemovalReader {
-            file: std::io::BufReader::new(
-                std::fs::File::open(&spill.path).map_err(|error| error.to_string())?,
-            ),
-        }),
+        Some(spill) => Some(spill.open()?),
         None => None,
     };
     let source: medulla_kernel::graph_delta::StagedDeltaHandle =
@@ -1327,6 +1281,7 @@ pub async fn commit_staged_graph_delta(
             staged: request.segments.open()?,
             max_total_bytes: request.max_total_bytes,
         })));
+    let judged = began.elapsed();
     let committed = persistence
         .commit_mutation_batch_state_segments(
             &graph_fname,
@@ -1338,6 +1293,7 @@ pub async fn commit_staged_graph_delta(
         )
         .await?;
     committed.validate()?;
+    let written = began.elapsed();
     // The commit wrote rows the resident core does not hold: evict it here, at the one
     // chokepoint, so the next read materializes the committed rows page by page.
     let kept = {
@@ -1356,6 +1312,12 @@ pub async fn commit_staged_graph_delta(
         snapshot.ledger = core.get_ledger();
         core.install_committed_snapshot(snapshot, version)?;
     }
+    tracing::info!(
+        judged_ms = judged.as_millis() as u64,
+        transaction_ms = (written - judged).as_millis() as u64,
+        shown_ms = (began.elapsed() - written).as_millis() as u64,
+        "staged commit written"
+    );
     Ok(committed)
 }
 

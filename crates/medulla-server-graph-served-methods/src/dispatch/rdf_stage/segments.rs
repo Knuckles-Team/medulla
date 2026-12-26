@@ -1,17 +1,20 @@
 //! The row-delta segments of a staged graph (MEDULLA-FEDERATED-QUERY-R747.2).
 //!
 //! The committed content is the rows of the new graph that differ from the rows already
-//! stored: every row for a replace, the changed and new rows for a merge. They are cut into
-//! ordered, bounded segments, node rows first and edge rows after, so an edge never meets a
-//! segment that lacks its endpoint. Each reader built by [`StagedSegmentSet::open`] encodes
-//! one segment at a time, so only one segment is resident beyond the graph itself.
+//! stored: every row for a replace, the changed and new rows for a merge. They arrive part by
+//! part and are cut into bounded segments, which go to two files: the segments of the nodes are
+//! read before those of the edges, so an edge never meets a segment that lacks its endpoint. One
+//! segment of each kind is in memory (MEDULLA-FEDERATED-QUERY-R747.6).
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{ChangedRows, GraphCore, GraphSnapshot};
 use medulla_kernel::graph_delta::{GraphRowDelta, StagedDeltaSource};
-use medulla_server_mutation::mutation_batch::StagedSegmentSet;
+use medulla_protocol_types::protocol::Method;
+use medulla_server_api_knob_config::caller_rows::PartRows;
+use medulla_server_mutation::mutation_batch::{SegmentSpill, SpillReader, StagedSegmentSet};
 
 /// Rows in one segment at most.
 const SEGMENT_ROWS: usize = 20_000;
@@ -22,165 +25,203 @@ type Properties = Arc<Vec<u8>>;
 type EdgeKey = (String, String);
 type EdgeGroups = BTreeMap<EdgeKey, Vec<Properties>>;
 
-fn edge_groups(snapshot: &GraphSnapshot) -> EdgeGroups {
+fn edge_groups(edges: Vec<(String, String, Properties)>) -> EdgeGroups {
     let mut groups = EdgeGroups::new();
-    for (source, target, properties) in &snapshot.edges {
-        groups
-            .entry((source.clone(), target.clone()))
-            .or_default()
-            .push(properties.clone());
+    for (source, target, properties) in edges {
+        groups.entry((source, target)).or_default().push(properties);
     }
     groups
-}
-
-/// The rows a staged commit writes, ready to be read as segments.
-pub struct StagedGraphSegments {
-    rows: Arc<Rows>,
-}
-
-struct Rows {
-    after_nodes: Vec<(String, Properties)>,
-    changed_nodes: Vec<usize>,
-    before_nodes: HashMap<String, Properties>,
-    after_edges: EdgeGroups,
-    before_edges: EdgeGroups,
-    changed_edges: Vec<EdgeKey>,
-    max_total_bytes: u64,
-}
-
-impl StagedGraphSegments {
-    /// The rows of `after` that differ from `base` (`None` for a replace: every row).
-    pub fn new(base: Option<&GraphSnapshot>, after: GraphSnapshot, max_total_bytes: u64) -> Self {
-        let before_nodes: HashMap<String, Properties> = base
-            .map(|snapshot| snapshot.nodes.iter().cloned().collect())
-            .unwrap_or_default();
-        let before_edges = base.map(edge_groups).unwrap_or_default();
-        let after_edges = edge_groups(&after);
-        let changed_nodes = after
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, (id, properties))| {
-                before_nodes
-                    .get(id)
-                    .is_none_or(|stored| stored.as_slice() != properties.as_slice())
-            })
-            .map(|(index, _)| index)
-            .collect();
-        let changed_edges = after_edges
-            .iter()
-            .filter(|(key, groups)| before_edges.get(*key) != Some(*groups))
-            .map(|(key, _)| key.clone())
-            .collect();
-        Self {
-            rows: Arc::new(Rows {
-                after_nodes: after.nodes,
-                changed_nodes,
-                before_nodes,
-                after_edges,
-                before_edges,
-                changed_edges,
-                max_total_bytes,
-            }),
-        }
-    }
-
-    /// Rows the segments carry in all: changed nodes plus changed edge groups.
-    #[cfg(test)]
-    pub fn rows(&self) -> usize {
-        self.rows.changed_nodes.len() + self.rows.changed_edges.len()
-    }
-}
-
-impl StagedSegmentSet for StagedGraphSegments {
-    fn open(&self) -> Result<Box<dyn StagedDeltaSource>, String> {
-        Ok(Box::new(SegmentReader {
-            set: Arc::clone(&self.rows),
-            node_at: 0,
-            edge_at: 0,
-        }))
-    }
-
-    fn meets(&self, changed: &ChangedRows) -> bool {
-        let rows = &self.rows;
-        let node = |id: &String| changed.nodes.contains(id);
-        rows.changed_nodes
-            .iter()
-            .any(|at| node(&rows.after_nodes[*at].0))
-            || rows
-                .changed_edges
-                .iter()
-                .any(|key| changed.edges.contains(key) || node(&key.0) || node(&key.1))
-    }
-}
-
-struct SegmentReader {
-    set: Arc<Rows>,
-    node_at: usize,
-    edge_at: usize,
 }
 
 fn empty_snapshot() -> GraphSnapshot {
     GraphCore::new().snapshot()
 }
 
-impl SegmentReader {
-    fn node_segment(&mut self) -> Result<Vec<u8>, String> {
-        let set = Arc::clone(&self.set);
-        let (mut before, mut after) = (empty_snapshot(), empty_snapshot());
-        let (mut rows, mut bytes) = (0, 0);
-        while self.node_at < set.changed_nodes.len() && rows < SEGMENT_ROWS && bytes < SEGMENT_BYTES
-        {
-            let (id, properties) = &set.after_nodes[set.changed_nodes[self.node_at]];
-            if let Some(stored) = set.before_nodes.get(id) {
-                before.nodes.push((id.clone(), stored.clone()));
-            }
-            after.nodes.push((id.clone(), properties.clone()));
-            bytes += id.len() + properties.len();
-            rows += 1;
-            self.node_at += 1;
-        }
-        GraphRowDelta::between(&before, &after)?.to_msgpack()
+/// The segments of one kind of rows, and the rows of the segment that is not full yet.
+struct Cut {
+    spill: SegmentSpill,
+    before: GraphSnapshot,
+    after: GraphSnapshot,
+    rows: usize,
+    bytes: usize,
+}
+
+impl Cut {
+    fn create(path: std::path::PathBuf) -> Result<Self, String> {
+        Ok(Self {
+            spill: SegmentSpill::create(path)?,
+            before: empty_snapshot(),
+            after: empty_snapshot(),
+            rows: 0,
+            bytes: 0,
+        })
     }
 
-    fn edge_segment(&mut self) -> Result<Vec<u8>, String> {
-        let set = Arc::clone(&self.set);
-        let (mut before, mut after) = (empty_snapshot(), empty_snapshot());
-        let (mut rows, mut bytes) = (0, 0);
-        while self.edge_at < set.changed_edges.len() && rows < SEGMENT_ROWS && bytes < SEGMENT_BYTES
-        {
-            let key = &set.changed_edges[self.edge_at];
-            for (groups, snapshot) in [
-                (&set.before_edges, &mut before),
-                (&set.after_edges, &mut after),
+    /// Note one more row of `bytes` bytes, and write the segment when it is full.
+    fn noted(&mut self, bytes: usize) -> Result<(), String> {
+        self.rows += 1;
+        self.bytes += bytes;
+        if self.rows < SEGMENT_ROWS && self.bytes < SEGMENT_BYTES {
+            return Ok(());
+        }
+        self.write()
+    }
+
+    fn write(&mut self) -> Result<(), String> {
+        if self.rows == 0 {
+            return Ok(());
+        }
+        let before = std::mem::replace(&mut self.before, empty_snapshot());
+        let after = std::mem::replace(&mut self.after, empty_snapshot());
+        (self.rows, self.bytes) = (0, 0);
+        self.spill
+            .push(&GraphRowDelta::between(&before, &after)?.to_msgpack()?)
+    }
+}
+
+/// The rows a staged commit writes, in files that are removed when this is dropped.
+pub struct StagedGraphSegments {
+    nodes: Cut,
+    edges: Cut,
+    max_total_bytes: u64,
+}
+
+impl StagedGraphSegments {
+    /// No rows yet, in files under `directory`. A commit of more than `max_total_bytes` is
+    /// refused.
+    pub fn create(directory: &Path, max_total_bytes: u64) -> Result<Self, String> {
+        Ok(Self {
+            nodes: Cut::create(directory.join("nodes.spill"))?,
+            edges: Cut::create(directory.join("edges.spill"))?,
+            max_total_bytes,
+        })
+    }
+
+    /// Add the rows of `after` that differ from those the graph held (`before`).
+    pub fn push(&mut self, rows: PartRows) -> Result<(), String> {
+        let PartRows { before, after } = rows;
+        let mut held: HashMap<String, Properties> = before.nodes.into_iter().collect();
+        for (id, properties) in after.nodes {
+            let stored = held.remove(&id);
+            if stored.as_ref() == Some(&properties) {
+                continue;
+            }
+            let bytes = id.len() + properties.len();
+            if let Some(stored) = stored {
+                self.nodes.before.nodes.push((id.clone(), stored));
+            }
+            self.nodes.after.nodes.push((id, properties));
+            self.nodes.noted(bytes)?;
+        }
+        // The violation log drops its oldest records; no other row of a commit goes away.
+        for (id, stored) in held {
+            let bytes = id.len();
+            self.nodes.before.nodes.push((id, stored));
+            self.nodes.noted(bytes)?;
+        }
+        let mut held = edge_groups(before.edges);
+        for (key, group) in edge_groups(after.edges) {
+            let stored = held.remove(&key).unwrap_or_default();
+            if stored == group {
+                continue;
+            }
+            let mut bytes = 0;
+            for (group, snapshot) in [
+                (stored, &mut self.edges.before),
+                (group, &mut self.edges.after),
             ] {
-                for properties in groups.get(key).into_iter().flatten() {
+                for properties in group {
+                    bytes += key.0.len() + key.1.len() + properties.len();
                     snapshot
                         .edges
-                        .push((key.0.clone(), key.1.clone(), properties.clone()));
-                    bytes += key.0.len() + key.1.len() + properties.len();
+                        .push((key.0.clone(), key.1.clone(), properties));
                 }
             }
-            rows += 1;
-            self.edge_at += 1;
+            self.edges.noted(bytes)?;
         }
-        GraphRowDelta::between(&before, &after)?.to_msgpack()
+        Ok(())
     }
+
+    /// Bytes of the segments written so far.
+    pub fn bytes(&self) -> u64 {
+        self.nodes.spill.bytes() + self.edges.spill.bytes()
+    }
+
+    /// Write what is left. The segments are read after this.
+    pub fn finish(&mut self) -> Result<(), String> {
+        for cut in [&mut self.nodes, &mut self.edges] {
+            cut.write()?;
+            cut.spill.finish()?;
+        }
+        Ok(())
+    }
+
+    fn reads_changed(&self, changed: &ChangedRows) -> Result<bool, String> {
+        let mut segments = self.open()?;
+        let node = |id: &String| changed.nodes.contains(id);
+        while let Some(segment) = segments.next_segment()? {
+            let delta = GraphRowDelta::from_msgpack(&segment)?;
+            if delta.operations().iter().any(|operation| match operation {
+                Method::AddNode { node_id, .. } | Method::RemoveNode { node_id } => node(node_id),
+                Method::AddEdge {
+                    source_id,
+                    target_id,
+                    ..
+                }
+                | Method::RemoveEdge {
+                    source_id,
+                    target_id,
+                    ..
+                } => {
+                    node(source_id)
+                        || node(target_id)
+                        || changed
+                            .edges
+                            .contains(&(source_id.clone(), target_id.clone()))
+                }
+                _ => true,
+            }) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+impl StagedSegmentSet for StagedGraphSegments {
+    fn open(&self) -> Result<Box<dyn StagedDeltaSource>, String> {
+        Ok(Box::new(SegmentReader {
+            nodes: Some(self.nodes.spill.open()?),
+            edges: self.edges.spill.open()?,
+            max_total_bytes: self.max_total_bytes,
+        }))
+    }
+
+    /// Rows that can not be read again count as met, so the commit is prepared anew or refused.
+    fn meets(&self, changed: &ChangedRows) -> bool {
+        self.reads_changed(changed).unwrap_or(true)
+    }
+}
+
+struct SegmentReader {
+    nodes: Option<SpillReader>,
+    edges: SpillReader,
+    max_total_bytes: u64,
 }
 
 impl StagedDeltaSource for SegmentReader {
     fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
-        if self.node_at < self.set.changed_nodes.len() {
-            return self.node_segment().map(Some);
+        if let Some(nodes) = self.nodes.as_mut() {
+            if let Some(segment) = nodes.next_segment()? {
+                return Ok(Some(segment));
+            }
+            self.nodes = None;
         }
-        if self.edge_at < self.set.changed_edges.len() {
-            return self.edge_segment().map(Some);
-        }
-        Ok(None)
+        self.edges.next_segment()
     }
 
     fn max_total_bytes(&self) -> u64 {
-        self.set.max_total_bytes
+        self.max_total_bytes
     }
 }
 
@@ -233,6 +274,19 @@ mod tests {
         segments
     }
 
+    fn staged(
+        name: &str,
+        before: GraphSnapshot,
+        after: GraphSnapshot,
+    ) -> (std::path::PathBuf, StagedGraphSegments) {
+        let directory =
+            std::env::temp_dir().join(format!("medulla-segments-{name}-{}", std::process::id()));
+        let mut set = StagedGraphSegments::create(&directory, u64::MAX).unwrap();
+        set.push(PartRows { before, after }).unwrap();
+        set.finish().unwrap();
+        (directory, set)
+    }
+
     // spec: MEDULLA-FEDERATED-QUERY-R747.2
     #[test]
     fn a_replace_carries_every_row_and_a_merge_only_the_changed_ones() {
@@ -240,16 +294,16 @@ mod tests {
         let new = snapshot(&[("a", 1), ("b", 3), ("c", 4)], &[("a", "b"), ("b", "c")]);
 
         // A replace writes all three nodes and both edges, nodes before edges.
-        let replace = StagedGraphSegments::new(None, new.clone(), u64::MAX);
-        assert_eq!(replace.rows(), 3 + 2);
+        let (at, replace) = staged("replace", empty_snapshot(), new.clone());
         let segments = operations(&replace);
         assert_eq!(segments.len(), 2);
         assert!(segments[0].iter().all(|op| op == "AddNode"));
         assert!(segments[1].iter().all(|op| op == "AddEdge"));
 
         // A merge writes the changed node `b`, the new node `c` and the new edge only.
-        let merge = StagedGraphSegments::new(Some(&stored), new.clone(), u64::MAX);
-        assert_eq!(merge.rows(), 2 + 1);
+        let (merge_at, merge) = staged("merge", stored, new);
+        let rows: usize = operations(&merge).iter().map(Vec::len).sum();
+        assert_eq!(rows, 2 + 1);
 
         // Two reads of one set are byte-identical, as the digest pass and the commit need.
         let read = |set: &StagedGraphSegments| {
@@ -261,5 +315,19 @@ mod tests {
             all
         };
         assert_eq!(read(&merge), read(&merge));
+
+        // A row that changed beside the commit is met when the commit writes it or ends at it.
+        let changed = |id: &str| ChangedRows {
+            nodes: [id.to_string()].into(),
+            ..ChangedRows::default()
+        };
+        assert!(merge.meets(&changed("b")));
+        assert!(merge.meets(&changed("c")));
+        assert!(!merge.meets(&changed("a")));
+        drop((replace, merge));
+        for directory in [at, merge_at] {
+            assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+            std::fs::remove_dir_all(directory).unwrap();
+        }
     }
 }

@@ -485,6 +485,11 @@ impl ContentProbe {
         Ok((!targets.names_a_node()).then_some(Self(Some(targets))))
     }
 
+    /// Whether no triple at all can give a focus node, because the graph has no policy.
+    pub fn selects_nothing(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// Whether `triple` gives the policy a focus node, itself or through the typing the composed
     /// schema adds to a served class.
     pub fn selects(&self, triple: &Triple) -> bool {

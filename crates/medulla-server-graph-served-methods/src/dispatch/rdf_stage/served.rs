@@ -1,6 +1,7 @@
 //! The served handlers of a staged bulk RDF write: the router reaches them for
 //! `RdfStageChunk` and `RdfStageCommit` (MEDULLA-FEDERATED-QUERY-R747.3).
 
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::caller_rows::{
-    AccessKeys, CallerRows, StatementCaller, StatementWriter,
+    CallerParts, PartRows, StatementCaller, StatementWriter,
 };
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
@@ -21,10 +22,11 @@ use medulla_server_mutation::mutation_batch::{
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
+use super::parts::{Part, StageParts};
 use super::segments::StagedGraphSegments;
 use super::{
-    append_chunk, expire_stale, finish_stage, read_batch, seal_stage, stage_root, ChunkInput,
-    RdfStageLimits, RdfStageRefusal, SealedStage,
+    append_chunk, expire_stale, finish_stage, release_stage, seal_stage, stage_root,
+    take_interrupted, ChunkInput, RdfStageLimits, RdfStageRefusal, SealedStage,
 };
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
@@ -205,6 +207,15 @@ pub async fn handle_rdf_stage_commit(
     };
     let principal = context.principal_persistence_id();
     let limits = RdfStageLimits::from_knobs();
+    let batch_id = format!(
+        "rdf-stage-{}",
+        hex::encode(Sha256::digest(format!("{principal}|{}", commit.stage_id)))
+    );
+    match resolve_interrupted(state, &root, &principal, &commit, &batch_id).await {
+        Ok(None) => {}
+        Ok(Some(payload)) => return Response::ok(req_id, payload),
+        Err(refusal) => return Response::err(req_id, refusal),
+    }
     let sealed = {
         let (root, principal) = (root.clone(), principal.clone());
         let (stage_id, graph, sha256) = (
@@ -229,10 +240,6 @@ pub async fn handle_rdf_stage_commit(
         Ok(Err(refusal)) => return refuse(req_id, refusal),
         Err(error) => return task_failed(req_id, error),
     };
-    let batch_id = format!(
-        "rdf-stage-{}",
-        hex::encode(Sha256::digest(format!("{principal}|{}", commit.stage_id)))
-    );
     let result = commit_sealed(
         state,
         req_id,
@@ -261,6 +268,55 @@ pub async fn handle_rdf_stage_commit(
         }
         Err(message) => Response::err(req_id, message),
     }
+}
+
+/// Close a stage that an earlier run of the engine left sealed (MEDULLA-FEDERATED-QUERY-R747.8):
+/// the mutation ledger of its graph says whether the graph was written. The report of a written
+/// one is the answer; a stage whose graph was not written is aborted and refused. `None` for a
+/// stage that no stop cut off.
+async fn resolve_interrupted(
+    state: &Arc<RwLock<ServerState>>,
+    root: &Path,
+    principal: &str,
+    commit: &StageCommitCall,
+    batch_id: &str,
+) -> Result<Option<ResultPayload>, String> {
+    if !take_interrupted(root, principal, &commit.stage_id, &commit.graph)
+        .map_err(|refusal| refusal.message())?
+    {
+        return Ok(None);
+    }
+    let persistence = timed_read(state).await.persistence.clone();
+    let name = medulla_kernel::persist::sanitize(&commit.graph);
+    let recorded = match persistence {
+        Some(persistence) => persistence.read_mutation_batch(&name, batch_id).await,
+        None => Err("a staged commit needs its store".to_string()),
+    };
+    let answer = recorded.and_then(|record| {
+        record
+            .map(|record| {
+                let result = record
+                    .result_msgpack
+                    .ok_or_else(|| "a staged commit receipt has no result".to_string())?;
+                rmp_serde::from_slice::<ResultPayload>(&result).map_err(|error| error.to_string())
+            })
+            .transpose()
+    });
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(error) => {
+            // Nothing is known about the graph, so the stage stays as it is.
+            release_stage(root, principal, &commit.stage_id);
+            return Err(error);
+        }
+    };
+    finish_stage(root, principal, &commit.stage_id, answer.is_some())
+        .map_err(|refusal| refusal.message())?;
+    answer.map(Some).ok_or_else(|| {
+        "RDF_STAGE_STATE_ILLEGAL: the engine stopped during the commit of this stage and its graph \
+         was not written; the stage is aborted, send the body as a new stage"
+            .to_string()
+    })
 }
 
 /// One write-audit event for an accepted chunk (MEDULLA-FEDERATED-QUERY-R747.3): the chunk
@@ -387,9 +443,33 @@ async fn commit_sealed(
             "RDF_BODY_TOO_LARGE: a staged commit may hold {max_triples} triples (knob rdf_commit_max_triples)"
         ));
     }
+    let began = std::time::Instant::now();
+    let limits = RowLimits::now(RdfStageLimits::from_knobs()).await?;
+    let stage = {
+        let (directory, batches, bytes) = (
+            sealed.directory.clone(),
+            sealed.batches.clone(),
+            sealed.bytes,
+        );
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            // A stage without triples has no directory.
+            if !batches.is_empty() {
+                admit_disk(&directory, bytes)?;
+            }
+            StageParts::split(&directory, &batches, bytes).map(Arc::new)
+        })
+        .await
+        .map_err(|error| error.to_string())??
+    };
+    tracing::info!(
+        parts = stage.len(),
+        bytes = sealed.bytes,
+        ms = began.elapsed().as_millis() as u64,
+        "rdf stage split by subject"
+    );
     let attempts = if how.1 { 1 } else { MERGE_ATTEMPTS };
     for attempt in 1..=attempts {
-        match prepare_and_commit(state, req_id, context, sealed, how).await {
+        match prepare_and_commit(state, req_id, context, sealed, (&stage, limits), how).await {
             Err(StagedCommitError::GraphChanged) => {
                 medulla_kernel::metrics::process().staged_commit_changed(how.1, attempt == attempts)
             }
@@ -425,8 +505,10 @@ async fn prepare_and_commit(
     req_id: u64,
     context: &VerifiedRequestContext,
     sealed: &SealedStage,
+    (stage, limits): (&Arc<StageParts>, RowLimits),
     how: (&str, bool),
 ) -> Result<ResultPayload, StagedCommitError> {
+    let began = std::time::Instant::now();
     let (batch_id, replace) = how;
     let graph = sealed.graph.as_str();
     let _open =
@@ -460,30 +542,39 @@ async fn prepare_and_commit(
     let governance_system = writer.system;
     let (rows, judged_whole) = {
         let (image, version) = (Arc::clone(base.image()), base.version());
-        let (batches, graph) = (sealed.batches.clone(), graph.to_string());
+        let (stage, directory, graph) = (
+            Arc::clone(stage),
+            sealed.directory.clone(),
+            graph.to_string(),
+        );
         let stamps = RowStamps {
             principal: context.agent_id().to_string(),
             tenant: context.tenant().to_string(),
             owner,
         };
-        let max_bytes =
-            medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
         medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             let image_core = Arc::new(medulla_graph_core::graph::GraphCore::from_snapshot(
                 (*image).clone(),
                 version,
             )?);
             let target = StageTarget {
-                stored: &image,
+                image: Arc::clone(&image_core),
                 graph: &graph,
                 caller: writer.caller(&image_core, &graph, graph_owner.as_deref())?,
                 replace,
+                directory: &directory,
             };
-            build_rows(target, image_core, &batches, max_bytes, stamps)
+            build_rows(target, &stage, limits, stamps)
         })
         .await
         .map_err(|error| error.to_string())??
     };
+    tracing::info!(
+        bytes = rows.bytes(),
+        judged_whole,
+        ms = began.elapsed().as_millis() as u64,
+        "rdf stage rows built"
+    );
     let report = SparqlUpdateReport {
         operations: 1,
         inserted: sealed.triples,
@@ -509,8 +600,7 @@ async fn prepare_and_commit(
         segments: Box::new(rows),
         replace,
         clustered,
-        max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
-            .graph_staged_commit_max_bytes,
+        max_total_bytes: limits.commit_bytes,
         governance_system,
         base: &base,
         writer_now: &|state| writer_now(state, context, graph),
@@ -536,10 +626,75 @@ fn is_clustered(state: &ServerState) -> bool {
 /// The graph a staged commit writes, and for whom.
 struct StageTarget<'a> {
     /// The rows as they were copied.
-    stored: &'a medulla_graph_core::graph::GraphSnapshot,
+    image: Arc<medulla_graph_core::graph::GraphCore>,
     graph: &'a str,
     caller: StatementCaller<'a>,
     replace: bool,
+    /// Where the commit keeps its files.
+    directory: &'a Path,
+}
+
+/// Bytes of memory one staged byte takes while an integrity policy judges the content: the parsed
+/// triples of the stage once in a list and once in the indexes of the judged graph.
+const JUDGED_BYTES_PER_STAGED_BYTE: u64 = 12;
+/// The same for one triple the graph already holds, once it is read.
+const JUDGED_BYTES_PER_HELD_TRIPLE: u64 = 512;
+/// Bytes of free disk a commit asks for per staged byte: its rows in the files of the commit and
+/// in the store, which writes the new pages of a transaction beside the old ones.
+const DISK_BYTES_PER_STAGED_BYTE: u64 = 6;
+
+/// What the rows of one commit may take.
+#[derive(Clone, Copy)]
+struct RowLimits {
+    /// The knob `graph.staged_commit_max_bytes`.
+    commit_bytes: u64,
+    /// The knob `rdf_stage.total_max_bytes`, for all files of the stage together.
+    stage_bytes: u64,
+    /// What the memory budget of the engine leaves.
+    memory_bytes: u64,
+}
+
+impl RowLimits {
+    async fn now(stage: RdfStageLimits) -> Result<Self, String> {
+        let budget = medulla_persistence_auxiliary_stores::cost::CostConfig::from_env()?
+            .global_ceiling_bytes;
+        let used = medulla_persistence_auxiliary_stores::cost::process_rss_bytes().await;
+        Ok(Self {
+            commit_bytes: medulla_server_api_knob_config::knob_config::knobs()
+                .graph_staged_commit_max_bytes,
+            stage_bytes: stage.total_max_bytes,
+            memory_bytes: budget.saturating_sub(used),
+        })
+    }
+
+    /// Refuse when the commit has `rows` bytes of rows beside `parts` bytes of its stage.
+    fn admit(&self, rows: u64, parts: u64) -> Result<(), String> {
+        if rows > self.commit_bytes {
+            return Err(format!(
+                "STAGED_COMMIT_TOO_LARGE: a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
+                self.commit_bytes
+            ));
+        }
+        if rows + parts > self.stage_bytes {
+            return Err(format!(
+                "RDF_BODY_TOO_LARGE: a stage with the rows of its commit may hold {} bytes (knob rdf_stage_total_max_bytes)",
+                self.stage_bytes
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Refuse a stage of `bytes` bytes when the disk of `directory` has no room for its commit.
+fn admit_disk(directory: &Path, bytes: u64) -> Result<(), String> {
+    let needed = bytes.saturating_mul(DISK_BYTES_PER_STAGED_BYTE);
+    let free = fs4::available_space(directory).map_err(|error| error.to_string())?;
+    if free < needed {
+        return Err(format!(
+            "RDF_STAGE_NO_SPACE: the commit needs about {needed} bytes of free disk and {free} are free; nothing was written"
+        ));
+    }
+    Ok(())
 }
 
 /// The writer identity the staged rows are stamped with (MEDULLA-IDENTITY-R760.6,
@@ -552,103 +707,411 @@ struct RowStamps {
 }
 
 /// The integrity-constraint check over the new content, then the rows it adds to what the
-/// graph holds: every row for a replace, the changed and new rows for a merge.
+/// graph holds: every row for a replace, the changed and new rows for a merge. The rows are
+/// built one part of the stage at a time and go to a file (MEDULLA-FEDERATED-QUERY-R747.6).
 ///
-/// `image` holds the copied rows and takes the new ones. The second answer says whether the
-/// integrity policy of the graph judged the content.
+/// The second answer says whether the integrity policy of the graph judged the content.
 fn build_rows(
     target: StageTarget<'_>,
-    image: Arc<medulla_graph_core::graph::GraphCore>,
-    batches: &[PathBuf],
-    max_total_bytes: u64,
+    stage: &StageParts,
+    limits: RowLimits,
     stamps: RowStamps,
 ) -> Result<(StagedGraphSegments, bool), String> {
     let StageTarget {
-        stored,
+        image,
         graph,
         caller,
         replace,
+        directory,
     } = target;
-    let rows = CallerRows::open(caller, AccessKeys::Held, &image, Arc::clone(&image))?;
-    // The segments of the commit carry rows only, so neither image keeps what it was.
+    // The segments of the commit carry rows only, so the image keeps no record of changes.
     image.keep_no_records();
-    rows.core().keep_no_records();
-    if replace {
-        rows.admit_clear()?;
+    let rows = CallerParts::open(caller, Arc::clone(&image), replace)?;
+    let mut segments = StagedGraphSegments::create(directory, limits.commit_bytes)?;
+    let judged = check_content(&rows, &image, stage, graph, replace, limits.memory_bytes)?;
+    if let Some(judged) = &judged {
+        segments.push(rows.records(judged)?)?;
     }
-    let judged_whole = check_content(rows.core(), batches, graph, replace)?;
-    if replace {
-        rows.clear()?;
+    let writer = medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+        principal: Some(&stamps.principal),
+        tenant: &stamps.tenant,
+        owner: stamps.owner,
+    };
+    for index in 0..stage.len() {
+        segments.push(part_rows(&rows, &image, stage, (graph, index), &writer)?)?;
+        limits.admit(segments.bytes(), stage.bytes())?;
     }
-    let mut iris = medulla_rdf::mapping::IriStore::default();
-    for path in batches {
-        medulla_rdf::mapping::load_triples(rows.core(), &mut iris, graph, read_batch(path)?)?;
+    segments.finish()?;
+    Ok((segments, judged.is_some()))
+}
+
+/// The rows the part `index` of the stage leaves in `graph`.
+fn part_rows(
+    rows: &CallerParts<'_>,
+    image: &medulla_graph_core::graph::GraphCore,
+    stage: &StageParts,
+    (graph, index): (&str, usize),
+    writer: &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>,
+) -> Result<PartRows, String> {
+    let Part { triples, named } = stage.read(index)?;
+    let mut ids = named.clone();
+    let mut links = BTreeSet::new();
+    for triple in &triples {
+        let subject = medulla_rdf::mapping::subject_id(&triple.subject);
+        if let Some(object) = medulla_rdf::mapping::term_node_id(&triple.object) {
+            ids.insert(object.clone());
+            links.insert((subject.clone(), object));
+        }
+        ids.insert(subject);
     }
-    let new_core = rows.settle()?;
-    // MEDULLA-IDENTITY-R760.6, staged residual (RDF): the triples materialize nodes
-    // without ever meeting the method stamp — stamp what the commit creates before the
-    // image is serialized. The created set is `staged − base`, for a replace as for a merge:
-    // an id the graph held keeps the ownership and access keys it had.
-    let base_ids: std::collections::HashSet<String> =
-        stored.nodes.iter().map(|(id, _)| id.clone()).collect();
-    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
-        &new_core,
-        &base_ids,
-        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
-            principal: Some(&stamps.principal),
-            tenant: &stamps.tenant,
-            owner: stamps.owner,
+    // MEDULLA-IDENTITY-R760.6, staged residual (RDF): the triples materialize nodes without ever
+    // meeting the method stamp, so what the commit creates is stamped here. An id the graph held
+    // keeps the ownership and access keys it had, for a replace as for a merge.
+    let held: HashSet<String> = ids
+        .iter()
+        .filter(|id| image.has_node(id))
+        .cloned()
+        .collect();
+    rows.settle_part(
+        &ids,
+        &links,
+        &|id| stage.part_of(id) == index,
+        &|id| stage.names(id),
+        |core| {
+            let mut iris = medulla_rdf::mapping::IriStore::default();
+            medulla_rdf::mapping::load_triples(core, &mut iris, graph, triples)?;
+            medulla_rdf::mapping::name_nodes(core, named)
         },
-    )?;
-    let segments = StagedGraphSegments::new(
-        (!replace).then_some(stored),
-        new_core.snapshot(),
-        max_total_bytes,
-    );
-    Ok((segments, judged_whole))
+        |core| {
+            medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+                core, &held, writer,
+            )
+        },
+    )
 }
 
 /// Run the graph's integrity policy over the content the commit leaves: the stored triples
-/// plus the staged ones for a merge, the staged ones alone for a replace. The answer says whether
-/// the content has a node the policy speaks of.
+/// plus the staged ones for a merge, the staged ones alone for a replace. The answer is the graph
+/// the policy judged and wrote its records to, or nothing when the content has no node the policy
+/// speaks of.
+///
+/// The policy judges all of the content together. When that does not fit in `memory_bytes`, the
+/// commit is refused before anything is read for it.
 fn check_content(
-    base: &Arc<medulla_graph_core::graph::GraphCore>,
-    batches: &[PathBuf],
+    rows: &CallerParts<'_>,
+    image: &medulla_graph_core::graph::GraphCore,
+    stage: &StageParts,
     graph: &str,
     replace: bool,
-) -> Result<bool, String> {
+    memory_bytes: u64,
+) -> Result<Option<Arc<medulla_graph_core::graph::GraphCore>>, String> {
     use medulla_rdf::guard::WriteGuard;
+    let probe = medulla_server_api::icv_guard::ContentProbe::of(image);
+    if let Ok(Some(probe)) = &probe {
+        if probe.selects_nothing() {
+            return Ok(None);
+        }
+    }
+    let seen = rows.seen()?;
     let held = if replace {
         Vec::new()
     } else {
-        medulla_rdf::mapping::export_triples(base, graph)?
+        medulla_rdf::mapping::export_triples(&seen, graph)?
     };
-    // The chunks are read one at a time first: content without a focus node has no violation.
-    if let Ok(Some(probe)) = medulla_server_api::icv_guard::ContentProbe::of(base) {
+    // The parts are read one at a time first: content without a focus node has no violation.
+    if let Ok(Some(probe)) = probe {
         let mut selected = held.iter().any(|triple| probe.selects(triple));
-        for path in batches {
+        for index in 0..stage.len() {
             if selected {
                 break;
             }
-            selected = read_batch(path)?.iter().any(|triple| probe.selects(triple));
+            let part = stage.read(index)?;
+            selected = part.triples.iter().any(|triple| probe.selects(triple));
         }
         if !selected {
-            return Ok(false);
+            return Ok(None);
         }
     }
+    let needed = stage
+        .bytes()
+        .saturating_mul(JUDGED_BYTES_PER_STAGED_BYTE)
+        .saturating_add(held.len() as u64 * JUDGED_BYTES_PER_HELD_TRIPLE);
+    if needed > memory_bytes {
+        return Err(format!(
+            "RDF_BODY_TOO_LARGE: the integrity policy of the graph judges the content as a whole, \
+             which needs about {needed} bytes of memory, and the memory budget leaves \
+             {memory_bytes}; nothing was written"
+        ));
+    }
     let mut additions = Vec::new();
-    for path in batches {
-        additions.extend(read_batch(path)?);
+    for index in 0..stage.len() {
+        additions.extend(stage.read(index)?.triples);
     }
     let mut stored = medulla_rdf::oxrdf::Graph::new();
     for triple in &held {
         stored.insert(triple);
     }
     drop(held);
-    medulla_server_api::icv_guard::CoreIcvGuard::single(base)
+    medulla_server_api::icv_guard::CoreIcvGuard::single(&seen)
         .check_graph(Some(graph), &stored, &additions, &[])
         .map_err(|rejection| {
             medulla_server_api::icv_guard::shape_refusal("RdfStageCommit", &rejection)
         })?;
-    Ok(true)
+    Ok(Some(seen))
+}
+
+#[cfg(all(test, feature = "security"))]
+mod tests {
+    use super::*;
+    use medulla_graph_core::graph::GraphCore;
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_isolation::isolation::IsolationLayer;
+    use medulla_kernel::graph_delta::GraphRowDelta;
+    use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::{
+        stamp_staged_nodes, NodeWriter, OwnerStamp,
+    };
+    use medulla_server_mutation::mutation_batch::StagedSegmentSet;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    type Rows = (
+        BTreeMap<String, Vec<u8>>,
+        BTreeMap<(String, String), Vec<Vec<u8>>>,
+    );
+
+    fn rows_of(core: &GraphCore) -> Rows {
+        let snapshot = core.snapshot();
+        let mut edges = BTreeMap::<_, Vec<_>>::new();
+        for (source, target, row) in snapshot.edges {
+            edges
+                .entry((source, target))
+                .or_default()
+                .push(row.to_vec());
+        }
+        let nodes = snapshot.nodes.into_iter();
+        (nodes.map(|(id, row)| (id, row.to_vec())).collect(), edges)
+    }
+
+    fn authority(agent: &str) -> GraphReadAuthority {
+        let mut isolation = IsolationLayer::new();
+        for agent_id in ["alice", "bob"] {
+            isolation.register_agent(AgentIdentity {
+                agent_id: agent_id.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            });
+        }
+        GraphReadAuthority::from_verified(
+            &VerifiedRequestContext::verified_for_test(agent),
+            &isolation,
+        )
+        .unwrap()
+    }
+
+    /// Rows of alice; `private` is read by her alone.
+    fn stored() -> Arc<GraphCore> {
+        let core = GraphCore::new();
+        let row = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        for (id, value) in [
+            (
+                "<http://x/private>",
+                json!({"_owner_id": "alice", "_shared_scope": "private", "http://x/p": "kept"}),
+            ),
+            (
+                "<http://x/shared>",
+                json!({"_owner_id": "alice", "http://x/p": "old"}),
+            ),
+            ("<http://x/0>", json!({"_owner_id": "alice"})),
+            ("<http://x/away>", json!({"_owner_id": "alice"})),
+        ] {
+            core.add_node(id.to_string(), row(value));
+        }
+        core.txn()
+            .add_edge(
+                "<http://x/shared>".into(),
+                "<http://x/0>".into(),
+                row(json!({"relationship": "http://x/q"})),
+            )
+            .unwrap();
+        Arc::new(core)
+    }
+
+    /// The rows as one image of the whole graph gives them: the reference for the parts.
+    fn whole(
+        image: Arc<GraphCore>,
+        caller: StatementCaller<'_>,
+        document: &str,
+        replace: bool,
+        writer: &NodeWriter<'_>,
+    ) -> Result<Rows, String> {
+        let held: HashSet<String> = image.node_ids().into_iter().collect();
+        let rows = CallerRows::open(caller, AccessKeys::Held, &image, Arc::clone(&image))?;
+        if replace {
+            rows.clear()?;
+        }
+        let mut iris = medulla_rdf::mapping::IriStore::default();
+        let lines: Vec<&str> = document.lines().collect();
+        for batch in lines.chunks(7) {
+            let triples = medulla_rdf::mapping::parse_ntriples(&(batch.join("\n") + "\n"))?;
+            medulla_rdf::mapping::load_triples(rows.core(), &mut iris, "g", triples)?;
+        }
+        let new = rows.settle()?;
+        stamp_staged_nodes(&new, &held, writer)?;
+        Ok(rows_of(&new))
+    }
+
+    /// The rows after the segments of the parts are applied to what the commit leaves of `image`.
+    fn in_parts(
+        (name, count): (&str, usize),
+        image: Arc<GraphCore>,
+        caller: StatementCaller<'_>,
+        document: &str,
+        replace: bool,
+        agent: &str,
+    ) -> Result<Rows, String> {
+        let (directory, stage) = super::super::parts::tests::split(name, document, 7, count);
+        let left = if replace {
+            GraphCore::new()
+        } else {
+            GraphCore::from_snapshot(image.snapshot(), 0)?
+        };
+        let before = rows_of(&image);
+        let target = StageTarget {
+            image: Arc::clone(&image),
+            graph: "g",
+            caller,
+            replace,
+            directory: &directory,
+        };
+        let limits = RowLimits {
+            commit_bytes: u64::MAX,
+            stage_bytes: u64::MAX,
+            memory_bytes: u64::MAX,
+        };
+        let stamps = RowStamps {
+            principal: agent.to_string(),
+            tenant: "tenant-test".to_string(),
+            owner: OwnerStamp::Always,
+        };
+        let built = build_rows(target, &stage, limits, stamps);
+        assert_eq!(
+            rows_of(&image),
+            before,
+            "the copy of the graph is not written"
+        );
+        let answer = built.map(|(segments, judged)| {
+            assert!(!judged);
+            let mut segments = segments.open().unwrap();
+            while let Some(segment) = segments.next_segment().unwrap() {
+                let delta = GraphRowDelta::from_msgpack(&segment).unwrap();
+                delta.apply_to(&left).unwrap();
+            }
+            rows_of(&left)
+        });
+        drop(stage);
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+        std::fs::remove_dir_all(directory).unwrap();
+        answer
+    }
+
+    /// Resources that link to each other, blank nodes, repeated triples and values, each spread
+    /// over many batches.
+    fn document() -> String {
+        let mut lines = Vec::new();
+        for round in 0..3 {
+            for i in 0..40 {
+                let next = (i * 7 + round) % 40;
+                lines.push(format!("<http://x/{i}> <http://x/q> <http://x/{next}> ."));
+                lines.push(format!("<http://x/{i}> <http://x/q> _:b{} .", i % 5));
+                lines.push(format!("_:b{} <http://x/r> <http://x/{i}> .", i % 5));
+                lines.push(format!("<http://x/{i}> <http://x/p> \"{}\" .", round % 2));
+                lines.push(format!("<http://x/{i}> <http://x/q> <http://x/end{i}> ."));
+            }
+            lines.push(format!(
+                "<http://x/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://x/T{round}> ."
+            ));
+        }
+        lines.push("<http://x/3> <http://x/q> <http://x/shared> .".into());
+        lines.push("<http://x/shared> <http://x/q> <http://x/0> .".into());
+        lines.join("\n") + "\n"
+    }
+
+    /// Parts give the graph, or the refusal, that the whole gives: the same rows, byte by byte.
+    // spec: MEDULLA-FEDERATED-QUERY-R747.6
+    #[test]
+    fn the_rows_of_the_parts_are_the_rows_of_the_whole() {
+        let plain = document();
+        // Only a link to the hidden row: allowed. Content for it: the whole commit is refused,
+        // though every other part could be written.
+        let links = plain.clone() + "<http://x/2> <http://x/q> <http://x/private> .\n";
+        let writes = plain.clone() + "<http://x/private> <http://x/p> \"mine\" .\n";
+        let mut refused = 0;
+        for (kind, document) in [("plain", &plain), ("links", &links), ("writes", &writes)] {
+            for agent in ["system", "alice", "bob"] {
+                for replace in [false, true] {
+                    let authority = authority(if agent == "system" { "alice" } else { agent });
+                    let owner = replace.then_some(agent);
+                    let caller = |core: &Arc<GraphCore>| match agent {
+                        "system" => StatementCaller::System,
+                        _ => StatementCaller::of(Some(&authority), core, "g", owner).unwrap(),
+                    };
+                    let image = stored();
+                    let writer = NodeWriter {
+                        principal: Some(agent),
+                        tenant: "tenant-test",
+                        owner: OwnerStamp::Always,
+                    };
+                    let expected = {
+                        let image = stored();
+                        whole(
+                            Arc::clone(&image),
+                            caller(&image),
+                            document,
+                            replace,
+                            &writer,
+                        )
+                    };
+                    refused += usize::from(expected.is_err());
+                    for count in [1, 2, 13] {
+                        let name = format!("whole-{kind}-{agent}-{replace}-{count}");
+                        let got = in_parts(
+                            (&name, count),
+                            Arc::clone(&image),
+                            caller(&image),
+                            document,
+                            replace,
+                            agent,
+                        );
+                        assert_eq!(got, expected, "{name}");
+                    }
+                }
+            }
+        }
+        // bob, who writes to a row he can not see beside the rows of alice.
+        assert!(refused > 0);
+    }
+
+    /// Each limit of a commit is refused by its name.
+    // spec: MEDULLA-FEDERATED-QUERY-R747.6
+    #[test]
+    fn a_commit_beyond_its_disk_or_its_files_is_refused_by_name() {
+        let limits = RowLimits {
+            commit_bytes: 10,
+            stage_bytes: 15,
+            memory_bytes: 0,
+        };
+        assert_eq!(limits.admit(10, 5), Ok(()));
+        let named = |refusal: Result<(), String>, name: &str| {
+            assert!(refusal.unwrap_err().starts_with(name), "{name}");
+        };
+        named(limits.admit(11, 0), "STAGED_COMMIT_TOO_LARGE");
+        named(limits.admit(10, 6), "RDF_BODY_TOO_LARGE");
+        named(
+            admit_disk(&std::env::temp_dir(), u64::MAX),
+            "RDF_STAGE_NO_SPACE",
+        );
+        assert_eq!(admit_disk(&std::env::temp_dir(), 1), Ok(()));
+    }
 }

@@ -351,7 +351,7 @@ pub async fn process_rss_bytes_from(status_path: std::path::PathBuf) -> u64 {
 
 /// Current process RSS in bytes, falling back to peak RSS when Linux omits
 /// `VmRSS`. Returns `0` when procfs is unavailable or on another platform.
-async fn process_rss_bytes() -> u64 {
+pub async fn process_rss_bytes() -> u64 {
     #[cfg(target_os = "linux")]
     {
         process_rss_bytes_from(std::path::PathBuf::from("/proc/self/status")).await

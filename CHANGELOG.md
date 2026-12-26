@@ -60,6 +60,24 @@ graphs that are read. The edges answer a pattern or a path that itself names `rd
 one bound with `VALUES` or a filter, reads the graphs' own statements alone. The proof of a row names such an edge with the source `core_vocabulary`
 (MEDULLA-FEDERATED-QUERY-R767).
 
+## Performance (3.3.6): large RDF imports and incidents
+
+A chunked RDF import no longer holds its whole graph during the commit: the triples are sorted by
+subject into files and the rows are built one part at a time. The commit needs about six times the
+bytes of the import as free disk and refuses `RDF_STAGE_NO_SPACE` without it. A stage whose commit
+a stop of the engine cut off now says after the restart whether its graph was written
+(MEDULLA-FEDERATED-QUERY-R747.6, MEDULLA-FEDERATED-QUERY-R747.8).
+
+The readings one call adds to an incident for one series are one `HealthAnomaly` row with all of
+them, no longer one row for each reading (MEDULLA-UNIFIED-DATA-PLANE-R760.6).
+
+## Known limitation (3.3.6): an RDF import a policy judges
+
+When the integrity policy of a graph speaks of the content of a chunked import, all of its triples
+are judged together in memory. An import that does not fit in the memory budget of the engine
+(`MEDULLA_MEMORY_BUDGET`) is refused with `RDF_BODY_TOO_LARGE` before the work starts
+(MEDULLA-FEDERATED-QUERY-R747.9). A `merge` counts the triples the graph already holds.
+
 ## Performance (3.3.6): questions over many connectors
 
 The joined view of the graphs a question reads is kept for the next question of the same reader, with an

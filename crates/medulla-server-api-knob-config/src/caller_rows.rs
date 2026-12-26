@@ -1900,6 +1900,7 @@ impl<'a> CallerRows<'a> {
             "ACCESS_DENIED: a write statement requires a verified caller".to_string()
         })?;
         let cleared = self.cleared.load(Ordering::Acquire);
+        let seen_before: HashSet<&str> = before.nodes.iter().map(|(id, _)| id.as_str()).collect();
         let judge = RowJudge {
             writer: &writer,
             reader: RowReader::new(&writer, &self.image),
@@ -1907,8 +1908,8 @@ impl<'a> CallerRows<'a> {
             graph,
             keys: self.keys,
             image: &self.image,
-            seen: &self.seen,
-            seen_before: before.nodes.iter().map(|(id, _)| id.as_str()).collect(),
+            holds_now: &|id| self.seen.has_node(id),
+            saw: &|id| seen_before.contains(id),
             results_of: self.results_of.as_deref(),
             cleared,
             empty: GraphCore::new(),
@@ -1930,6 +1931,219 @@ impl<'a> CallerRows<'a> {
         ViolationLog::append(&[&*self.image], log).apply(&self.image);
         Ok(self.image)
     }
+}
+
+/// The rows of an import that is too large to be held whole: it is judged and joined to the graph
+/// in parts, each of which holds every triple of its subjects (MEDULLA-FEDERATED-QUERY-R747.6).
+///
+/// A part is judged as the whole is. Whatever a rule reads of the graph it reads from the
+/// complete stored rows, and whether a row of another part exists it asks `holds_now`.
+pub struct CallerParts<'a> {
+    caller: StatementCaller<'a>,
+    /// Every stored row of the graph; no part changes it.
+    image: Arc<GraphCore>,
+    /// The stored rows the caller does not see.
+    hidden: HashSet<String>,
+    cleared: bool,
+}
+
+/// The rows one part leaves, beside those the graph held under the same ids.
+pub struct PartRows {
+    pub before: GraphSnapshot,
+    pub after: GraphSnapshot,
+}
+
+impl<'a> CallerParts<'a> {
+    /// Start an import of `caller` into the graph with the stored rows `image`. With `replace`
+    /// the import takes the place of all of them, when the caller may remove them.
+    pub fn open(
+        caller: StatementCaller<'a>,
+        image: Arc<GraphCore>,
+        replace: bool,
+    ) -> Result<Self, String> {
+        let hidden = match caller {
+            StatementCaller::System => HashSet::new(),
+            StatementCaller::Verified {
+                authority,
+                graph,
+                graph_owner,
+            } => {
+                if replace {
+                    row_writer_of(authority)?.admit_clear(&image, graph, graph_owner)?;
+                }
+                authority.hidden_rows(&image, graph)
+            }
+        };
+        Ok(Self {
+            caller,
+            image,
+            hidden,
+            cleared: replace,
+        })
+    }
+
+    /// The stored rows the caller sees, for the integrity guard of the graph. It is a copy, so
+    /// what the guard records there is not in the graph yet; see [`Self::records`].
+    pub fn seen(&self) -> Result<Arc<GraphCore>, String> {
+        let seen = GraphCore::from_snapshot(self.image.snapshot(), self.image.version())?;
+        hide(&seen, &self.hidden)?;
+        seen.keep_no_records();
+        Ok(Arc::new(seen))
+    }
+
+    /// The rows of the violation log after the records the guard wrote to `judged`.
+    pub fn records(&self, judged: &GraphCore) -> Result<PartRows, String> {
+        let new = crate::violation_rows::records(judged)
+            .into_iter()
+            .filter(|(id, _)| !self.image.has_node(id) || self.hidden.contains(id))
+            .map(|(_, record)| record)
+            .collect();
+        let held = GraphCore::new();
+        held.keep_no_records();
+        if !self.cleared {
+            for (id, record) in crate::violation_rows::records(&self.image) {
+                held.add_node(id, record);
+            }
+        }
+        let before = held.snapshot();
+        if !(self.cleared && matches!(self.caller, StatementCaller::System)) {
+            ViolationLog::append(&[&held], new).apply(&held);
+        }
+        Ok(PartRows {
+            before,
+            after: held.snapshot(),
+        })
+    }
+
+    /// Load one part and judge the rows it changes. `ids` names every row the part writes or
+    /// links, `links` the ends of its edges, and `owns` says which rows are the part's own; a row
+    /// of another part is only the end of an edge here. `finish` completes the new rows before
+    /// they are answered.
+    pub fn settle_part(
+        &self,
+        ids: &BTreeSet<String>,
+        links: &BTreeSet<(String, String)>,
+        owns: &dyn Fn(&str) -> bool,
+        holds_now: &dyn Fn(&str) -> bool,
+        load: impl FnOnce(&GraphCore) -> Result<(), String>,
+        finish: impl FnOnce(&GraphCore) -> Result<(), String>,
+    ) -> Result<PartRows, String> {
+        let stored = self.stored_part(ids, links, &|_| true)?;
+        let before = if self.cleared {
+            GraphCore::new().snapshot()
+        } else {
+            stored.snapshot()
+        };
+        let seen = match self.cleared {
+            true => self.stored_part(&BTreeSet::new(), &BTreeSet::new(), &|_| false)?,
+            false => self.stored_part(ids, links, &|id| !self.hidden.contains(id))?,
+        };
+        let seen_before = seen.snapshot();
+        load(&seen)?;
+        let left = match self.caller {
+            StatementCaller::System => seen,
+            StatementCaller::Verified {
+                authority, graph, ..
+            } => {
+                let writer = row_writer_of(authority)?;
+                let judge = RowJudge {
+                    writer: &writer,
+                    reader: RowReader::new(&writer, &self.image),
+                    privileged: writer.privileged(),
+                    graph,
+                    keys: AccessKeys::Held,
+                    image: &self.image,
+                    holds_now,
+                    saw: &|id| self.image.has_node(id) && !self.hidden.contains(id),
+                    results_of: None,
+                    cleared: self.cleared,
+                    empty: GraphCore::new(),
+                };
+                self.judged_part(&judge, &seen_before, seen, stored, owns)?
+            }
+        };
+        finish(&left)?;
+        let own = |mut rows: GraphSnapshot| {
+            rows.nodes.retain(|(id, _)| owns(id));
+            rows
+        };
+        Ok(PartRows {
+            before: own(before),
+            after: own(left.snapshot()),
+        })
+    }
+
+    fn judged_part(
+        &self,
+        judge: &RowJudge<'_>,
+        seen_before: &GraphSnapshot,
+        seen: GraphCore,
+        stored: GraphCore,
+        owns: &dyn Fn(&str) -> bool,
+    ) -> Result<GraphCore, String> {
+        // An id of a record has no word in RDF, so a part holds none.
+        if self.cleared {
+            let mut rows = seen.snapshot();
+            for (id, blob) in rows.nodes.iter_mut().filter(|(id, _)| owns(id)) {
+                *blob = Arc::new(judge.node_after_clear(id, blob)?);
+            }
+            return GraphCore::from_snapshot(rows, self.image.version());
+        }
+        let delta = GraphRowDelta::between(seen_before, &seen.snapshot())?;
+        let mut own = Vec::with_capacity(delta.operations().len());
+        for operation in delta.operations() {
+            match operation {
+                Method::AddNode { node_id, .. } if !owns(node_id) => {
+                    // The end of an edge; its own part judges and writes it.
+                    if !stored.has_node(node_id) {
+                        stored.add_node(node_id.clone(), empty_row());
+                    }
+                }
+                other => own.push(other.clone()),
+            }
+        }
+        let judged = judge.judge(&own)?;
+        delta.with_operations(judged)?.apply_to(&stored)?;
+        Ok(stored)
+    }
+
+    /// The stored rows `ids` that `sees` admits, and the stored edges of `links` between them.
+    fn stored_part(
+        &self,
+        ids: &BTreeSet<String>,
+        links: &BTreeSet<(String, String)>,
+        sees: &dyn Fn(&str) -> bool,
+    ) -> Result<GraphCore, String> {
+        let part = GraphCore::new();
+        part.keep_no_records();
+        let mut transaction = part.txn();
+        let held = |id: &str| self.image.has_node(id) && sees(id);
+        for id in ids.iter().filter(|id| held(id)) {
+            let row = self
+                .image
+                .get_node_properties_checked(id)
+                .map_err(|error| error.to_string())?;
+            transaction.add_node(id.clone(), row.unwrap_or_default());
+        }
+        for (source, target) in links.iter().filter(|(s, t)| held(s) && held(t)) {
+            for row in self.image.get_edge_properties(source, target) {
+                transaction.add_edge(source.clone(), target.clone(), row)?;
+            }
+        }
+        drop(transaction);
+        Ok(part)
+    }
+}
+
+/// The row of a node that a link names and nobody describes.
+fn empty_row() -> Vec<u8> {
+    vec![0x80]
+}
+
+fn row_writer_of(authority: &GraphReadAuthority) -> Result<RowWriter<'_>, String> {
+    authority
+        .row_writer()
+        .ok_or_else(|| "ACCESS_DENIED: a write statement requires a verified caller".to_string())
 }
 
 /// Take the rows `hidden` out of `seen`.
@@ -2022,9 +2236,10 @@ struct RowJudge<'a> {
     graph: &'a str,
     keys: AccessKeys,
     image: &'a GraphCore,
-    /// The rows as the statement left them.
-    seen: &'a GraphCore,
-    seen_before: HashSet<&'a str>,
+    /// Whether the statement left a row under an id.
+    holds_now: &'a dyn Fn(&str) -> bool,
+    /// Whether the statement could see the row an id had before it.
+    saw: &'a dyn Fn(&str) -> bool,
     results_of: Option<&'a str>,
     cleared: bool,
     /// The graph after a clear: a new row is judged against it.
@@ -2143,7 +2358,7 @@ impl RowJudge<'_> {
     fn refuse_unregistered(&self, method: &Method) -> Result<(), String> {
         self.writer
             .refuse_unregistered(&self.reader, method, &|node| {
-                self.seen.has_node(node) || (!self.cleared && self.image.has_node(node))
+                (self.holds_now)(node) || (!self.cleared && self.image.has_node(node))
             })
     }
 
@@ -2156,7 +2371,7 @@ impl RowJudge<'_> {
 
     /// Whether the image holds a row under `id` that the statement did not see.
     fn collides(&self, id: &str) -> bool {
-        !self.seen_before.contains(id) && self.image.has_node(id)
+        !(self.saw)(id) && self.image.has_node(id)
     }
 
     /// Whether the image holds more than a name under `id`: a row a link once named and nobody

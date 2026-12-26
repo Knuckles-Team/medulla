@@ -14,13 +14,23 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    _start_engine,
+    bootstrap_context,
+    request_context,
+    stop_server,
+    wait_for_server,
+)
 
 from medulla.client import SyncMedullaClient
 from medulla.generated import graph as graph_gen
@@ -190,3 +200,114 @@ def test_a_corrupt_chunk_and_a_gap_leave_the_graph_as_it_was(
     with pytest.raises(Exception, match="RDF_STAGE_SEQUENCE_GAP"):
         _stage(client, stage, 2, other)
     assert _count(client) == held
+
+
+SECRET = "test-medulla-secret"  # sanitizer:ignore — test-only value
+OLD_TRIPLES = 100
+STAGED_TRIPLES = 60_000
+
+
+def _connect(socket: str, context: dict | None = None) -> SyncMedullaClient:
+    return SyncMedullaClient.connect(
+        socket_path=socket,
+        auth_secret=SECRET,
+        verified_context=context or request_context(),
+    )
+
+
+def _stage_state(directory: Path) -> str | None:
+    """The state of the one stage under ``directory``, as its record says."""
+    for record in directory.rglob("rdf-stage/*/*/state.json"):
+        try:
+            return json.loads(record.read_text())["state"]
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def _wait_until(holds, process) -> None:
+    deadline = time.monotonic() + 120
+    while not holds():
+        assert process.poll() is None and time.monotonic() < deadline
+        time.sleep(0.0005)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R747.8")
+@pytest.mark.parametrize("written", [False, True])
+def test_a_stage_that_a_stop_left_sealed_says_whether_it_was_written(
+    tmp_path, written
+) -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R747.8: the engine is killed before or after the
+    one transaction of a staged commit. After the restart the graph is the old or the
+    complete new one, no file of the commit is left, and the same commit answers which
+    of the two it is."""
+    process, socket, log = _start_engine(tmp_path, "before-the-kill")
+    try:
+        wait_for_server(process, socket, name="before-the-kill", log_path=log)
+        boot = _connect(socket, bootstrap_context())
+        try:
+            boot.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            boot.close()
+        client = _connect(socket)
+        client.rdf.add_triples_chunked(
+            iter([_lines("old", 0, OLD_TRIPLES)]),
+            graph="__commons__",
+            media_type=MEDIA,
+        )
+        assert _count(client) == OLD_TRIPLES
+        for record in tmp_path.rglob("rdf-stage/*/*/state.json"):
+            record.unlink()
+
+        stage, digest = uuid.uuid4().hex, hashlib.sha256()
+        pieces = range(0, STAGED_TRIPLES, LINES_PER_PIECE)
+        for seq, start in enumerate(pieces):
+            stop = min(start + LINES_PER_PIECE, STAGED_TRIPLES)
+            body = _lines("new", start, stop)
+            digest.update(body)
+            _stage(client, stage, seq, body)
+
+        def commit() -> None:
+            try:
+                _commit(client, stage, len(pieces), digest.hexdigest())
+            except Exception:
+                return
+
+        call = threading.Thread(target=commit, daemon=True)
+        call.start()
+        rows = lambda: next(tmp_path.rglob("nodes.spill"), None)  # noqa: E731
+        _wait_until(lambda: rows() is not None, process)
+        if written:
+            # The rows of the commit are removed right after its transaction.
+            _wait_until(lambda: rows() is None, process)
+        process.kill()
+        process.wait()
+        call.join(timeout=60)
+        client.close()
+        assert _stage_state(tmp_path) == "Sealed"
+
+        process, socket, log = _start_engine(tmp_path, "after-the-kill")
+        wait_for_server(process, socket, name="after-the-kill", log_path=log)
+        for name in ("batch-*", "part-*", "*.spill"):
+            assert not list(tmp_path.rglob(name)), name
+        client = _connect(socket)
+        try:
+            count = _count(client)
+            assert count == (STAGED_TRIPLES if written else OLD_TRIPLES)
+            if written:
+                _commit(client, stage, len(pieces), digest.hexdigest())
+            else:
+                with pytest.raises(Exception, match="was not written"):
+                    _commit(client, stage, len(pieces), digest.hexdigest())
+            assert _stage_state(tmp_path) == ("Committed" if written else "Aborted")
+            with pytest.raises(Exception, match="RDF_STAGE_STATE_ILLEGAL"):
+                _commit(client, stage, len(pieces), digest.hexdigest())
+            assert _count(client) == count
+        finally:
+            client.close()
+    finally:
+        stop_server(process, name="staged commit", log_path=log)
