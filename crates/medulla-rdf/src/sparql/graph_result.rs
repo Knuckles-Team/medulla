@@ -67,23 +67,30 @@ pub(super) fn describe_resources(
     ctx: &Ctx,
     vars: &[String],
     solutions: &[Solution],
-) -> Vec<oxrdf::Triple> {
+) -> Result<Vec<oxrdf::Triple>, String> {
     let resources = describe_resource_set(vars, solutions);
     // All triples of the active graph (term-string form), filtered to those touching a
     // described resource in subject or object position.
+    let share = ctx.budget.share("DESCRIBE");
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for (s, p, o) in all_triples_terms(ctx) {
-        if !describes(&resources, &s, &o) {
-            continue;
-        }
-        if let Some(t) = build_triple(&s, &p, &o) {
-            if seen.insert(t.to_string()) {
+    source::in_all_parts(ctx, None, |part| {
+        for (s, p, o) in all_triples_terms(part, ctx.proj) {
+            if !describes(&resources, &s, &o) {
+                continue;
+            }
+            let Some(t) = build_triple(&s, &p, &o) else {
+                continue;
+            };
+            let form = t.to_string();
+            share.hold(2 * form.len())?;
+            if seen.insert(form) {
                 out.push(t);
             }
         }
-    }
-    out
+        Ok(())
+    })?;
+    Ok(out)
 }
 
 /// The resource set: the node keys of every IRI or blank-node binding across the projected
@@ -116,12 +123,10 @@ pub(super) fn describes(
     resources.contains(s) || o.node_keys().iter().any(|key| resources.contains(key))
 }
 
-/// Enumerate the active graph as `(subject node key, predicate, object term)` — the same
+/// Enumerate one part of a graph as `(subject node key, predicate, object term)` — the same
 /// projection the `?s ?p ?o` BGP scan produces.
 #[cfg(feature = "rdf")]
-pub(super) fn all_triples_terms(ctx: &Ctx) -> Vec<(String, String, Binding)> {
-    let view = ctx.active;
-    let proj = ctx.proj;
+fn all_triples_terms(view: &GraphView, proj: &Projection) -> Vec<(String, String, Binding)> {
     let mut out = Vec::new();
     push_edge_triples_terms(view, proj, &mut out);
     push_node_triples_terms(view, proj, &mut out);

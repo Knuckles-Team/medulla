@@ -269,11 +269,11 @@ fn catalog_node_key(ctx: &Ctx, asset: &Binding) -> Option<String> {
                 .as_ref()
                 .and_then(|base| bare.strip_prefix(base.as_str()).map(str::to_string)),
         )
-        .find(|key| ctx.active.node_properties.contains_key(key))
+        .find(|key| source::node_row(ctx, key).is_some())
 }
 
 fn node_object(ctx: &Ctx, key: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let blob = ctx.active.node_properties.get(key)?;
+    let blob = source::node_row(ctx, key)?;
     match medulla_types::msgpack::decode_property_value(blob.as_slice()).ok()? {
         serde_json::Value::Object(map) => Some(map),
         _ => None,
@@ -284,6 +284,52 @@ fn node_object(ctx: &Ctx, key: &str) -> Option<serde_json::Map<String, serde_jso
 fn local_name(term: &str) -> &str {
     let bare = term.trim_start_matches('<').trim_end_matches('>');
     bare.rsplit(['#', '/']).next().unwrap_or(bare)
+}
+
+/// The glossary terms that define each asset of a graph, and the classes each term names.
+#[derive(Default)]
+pub(super) struct Definitions {
+    terms: std::collections::HashMap<String, Vec<String>>,
+    classes: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Definitions {
+    /// Those of the active graph, read once for each query.
+    fn of(ctx: &Ctx) -> Option<std::rc::Rc<Self>> {
+        let key = flow::graph_key(ctx);
+        if let Some(known) = ctx.existing.definitions.borrow().get(&key) {
+            return Some(std::rc::Rc::clone(known));
+        }
+        let share = ctx.budget.share("the definitions of assets");
+        let mut found = Self::default();
+        let read = source::in_all_parts(ctx, None, |part| {
+            let index = TripleIndex::of(part);
+            for (relation, edges) in index.edges() {
+                let (into, by_target) = match local_name(relation) {
+                    "definesAsset" => (&mut found.terms, true),
+                    "definesClass" => (&mut found.classes, false),
+                    _ => continue,
+                };
+                for edge in edges {
+                    let (from, to) = (index.id(edge.subject), index.id(edge.object));
+                    let (key, value) = if by_target { (to, from) } else { (from, to) };
+                    share.hold(2 * std::mem::size_of::<String>() + from.len() + to.len())?;
+                    let values = into.entry(key.to_string()).or_default();
+                    values.push(value.to_string());
+                }
+            }
+            Ok(())
+        });
+        if let Err(refusal) = read {
+            ctx.refuse(refusal);
+            return None;
+        }
+        share.until_the_end();
+        let found = std::rc::Rc::new(found);
+        let mut kept = ctx.existing.definitions.borrow_mut();
+        kept.insert(key, std::rc::Rc::clone(&found));
+        Some(found)
+    }
 }
 
 /// The ranking document of the node `key`: its own text, counters and flags, the labels of the
@@ -301,40 +347,14 @@ fn node_doc(
         doc.usage_reads =
             medulla_catalog_source_types::catalog_relevance::usage_of(index, &doc.names, key);
     }
-    for ((from, to), blobs) in &ctx.active.edge_properties {
-        if to != key {
-            continue;
-        }
-        let defines = blobs.iter().any(|blob| {
-            medulla_types::msgpack::decode_property_value(blob.as_slice())
-                .ok()
-                .and_then(|v| {
-                    v.get("relationship")
-                        .and_then(|r| r.as_str().map(str::to_string))
-                })
-                .is_some_and(|rel| local_name(&rel) == "definesAsset")
-        });
-        if !defines {
-            continue;
-        }
-        if let Some(term) = node_object(ctx, from) {
+    let definitions = Definitions::of(ctx)?;
+    for term in definitions.terms.get(key).into_iter().flatten() {
+        if let Some(term) = node_object(ctx, term) {
             doc.term_labels.extend(term_labels(&term));
         }
-        for ((term_from, class), class_blobs) in &ctx.active.edge_properties {
-            let names_class = term_from == from
-                && class_blobs.iter().any(|blob| {
-                    medulla_types::msgpack::decode_property_value(blob.as_slice())
-                        .ok()
-                        .and_then(|v| {
-                            v.get("relationship")
-                                .and_then(|r| r.as_str().map(str::to_string))
-                        })
-                        .is_some_and(|rel| local_name(&rel) == "definesClass")
-                });
-            if names_class {
-                doc.concepts.push(local_name(class).to_string());
-            }
-        }
+        let classes = definitions.classes.get(term).into_iter().flatten();
+        doc.concepts
+            .extend(classes.map(|class| local_name(class).to_string()));
     }
     Some(doc)
 }

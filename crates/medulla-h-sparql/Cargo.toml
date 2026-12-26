@@ -18,6 +18,7 @@ medulla-catalog = { path = "../medulla-catalog" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-kernel = { path = "../medulla-kernel" }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
@@ -32,6 +33,7 @@ serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 sha2 = "0.10"
 hex = "0.4"
+memchr = "2.8"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 ureq = { version = "3.4.2", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
@@ -95,6 +97,7 @@ sparql = ["rdf", "dep:medulla-rdf", "medulla-kernel/sparql", "medulla-protocol-t
 sparql-fuseki = ["sparql", "medulla-server/sparql-fuseki"]
 sparql-service = ["federation", "medulla-federation/sparql-service", "medulla-server-api/sparql-service", "medulla-server-blob/sparql-service", "owl", "rdf", "security", "shacl", "sparql"]
 [dev-dependencies]
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }

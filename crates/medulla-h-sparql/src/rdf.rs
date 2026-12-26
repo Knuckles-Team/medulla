@@ -36,6 +36,8 @@ pub use obda::{view_virtual, ViewAnswer, ViewRun};
 mod reasoning;
 #[cfg(feature = "sparql")]
 mod sparql;
+#[cfg(feature = "sparql")]
+mod stored_source;
 mod triples;
 #[cfg(any(feature = "shacl", feature = "shex"))]
 mod validation;

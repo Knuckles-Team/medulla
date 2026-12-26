@@ -8,7 +8,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{GraphCore, GraphView};
+use medulla_graph_core::graph::GraphCore;
 use medulla_rdf::sparql::{query_graph_names, QueryGraphNames};
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -79,9 +79,9 @@ fn push_once(into: &mut Vec<String>, name: &str) {
 }
 
 /// The graphs a dataset reads: its names and what the caller may see of each distinct graph.
-pub(super) struct ResolvedDataset {
+pub(super) struct ResolvedDataset<G> {
     pub(super) names: DatasetNames,
-    pub(super) graphs: Vec<(String, Arc<GraphView>)>,
+    pub(super) graphs: Vec<(String, G)>,
 }
 
 /// The refusal for a graph the caller may not read and for a graph that does not exist: one
@@ -99,16 +99,16 @@ fn denied() -> String {
 /// committed meanwhile, so every graph is read at one registry state. A denied graph and an
 /// unknown graph refuse alike (`ACCESS_DENIED`), and the whole query is refused. `Ok(None)` is
 /// a request that names no graph.
-pub(super) async fn resolve_dataset<F, V>(
+pub(super) async fn resolve_dataset<F, V, G>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     uris: &DatasetUris<'_>,
     query: &str,
     read: F,
-) -> Result<Option<ResolvedDataset>, String>
+) -> Result<Option<ResolvedDataset<G>>, String>
 where
-    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
-    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+    F: Fn(Vec<(String, Arc<GraphCore>)>) -> V + Sync,
+    V: Future<Output = Result<Vec<G>, String>> + Send,
 {
     let once = &|| {};
     resolve_dataset_with(state, caller, uris, query, read, SNAPSHOT_ATTEMPTS, once).await
@@ -116,7 +116,7 @@ where
 
 /// [`resolve_dataset`] with the retry bound and a hook run after each collect of snapshots
 /// and before its stability check (a test commits there to force an unstable collect).
-async fn resolve_dataset_with<F, V>(
+async fn resolve_dataset_with<F, V, G>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     uris: &DatasetUris<'_>,
@@ -124,10 +124,10 @@ async fn resolve_dataset_with<F, V>(
     read: F,
     attempts: usize,
     between_collects: &(dyn Fn() + Sync),
-) -> Result<Option<ResolvedDataset>, String>
+) -> Result<Option<ResolvedDataset<G>>, String>
 where
-    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
-    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+    F: Fn(Vec<(String, Arc<GraphCore>)>) -> V + Sync,
+    V: Future<Output = Result<Vec<G>, String>> + Send,
 {
     if uris.default.is_empty() && uris.named.is_empty() && !mentions_dataset(query) {
         return Ok(None);
@@ -172,16 +172,16 @@ fn mentions_dataset(query: &str) -> bool {
 
 /// One attempt: check every graph and note its version under one read lock, then read them.
 /// `Ok(None)` when a graph committed after its version was noted.
-async fn read_once<F, V>(
+async fn read_once<F, V, G>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     names: &[String],
     read: &F,
     between_collects: &(dyn Fn() + Sync),
-) -> Result<Option<Vec<(String, Arc<GraphView>)>>, String>
+) -> Result<Option<Vec<(String, G)>>, String>
 where
-    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
-    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+    F: Fn(Vec<(String, Arc<GraphCore>)>) -> V + Sync,
+    V: Future<Output = Result<Vec<G>, String>> + Send,
 {
     #[cfg(not(feature = "security"))]
     let _ = caller;
@@ -219,7 +219,13 @@ where
     }
     // The graphs are read without the lock of the server: their versions say whether they moved.
     drop(registry);
-    let views = read(cores.iter().map(|(_, core, _)| Arc::clone(core)).collect()).await?;
+    let views = read(
+        cores
+            .iter()
+            .map(|(name, core, _)| (name.clone(), Arc::clone(core)))
+            .collect(),
+    )
+    .await?;
     between_collects();
     let stable = cores
         .iter()
@@ -231,6 +237,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "security")]
+    use medulla_graph_core::graph::GraphView;
 
     fn uris<'a>(default: &'a [String], named: &'a [String]) -> DatasetUris<'a> {
         DatasetUris {
@@ -306,8 +314,8 @@ mod tests {
 
     /// The views without a filter: who may read a graph at all is what these tests ask.
     #[cfg(feature = "security")]
-    async fn whole(cores: Vec<Arc<GraphCore>>) -> Result<Vec<Arc<GraphView>>, String> {
-        let view = |core: &Arc<GraphCore>| Arc::new(core.analysis_snapshot());
+    async fn whole(cores: Vec<(String, Arc<GraphCore>)>) -> Result<Vec<Arc<GraphView>>, String> {
+        let view = |(_, core): &(String, Arc<GraphCore>)| Arc::new(core.analysis_snapshot());
         Ok(cores.iter().map(view).collect())
     }
 

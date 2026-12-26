@@ -191,7 +191,7 @@ pub(super) fn projected(solution: Solution, variables: &[Variable]) -> Solution 
 fn graph(ctx: &Ctx, name: &NamedNodePattern, inner: &GraphPattern, sink: Sink<'_>) -> Fed {
     let variable = match name {
         NamedNodePattern::NamedNode(iri) => {
-            return match ctx.ds.named_view(iri.as_str()) {
+            return match ctx.ds.named_graph(iri.as_str()) {
                 Some(view) => flow(&ctx.with_active(view), inner, sink),
                 None => Ok(()),
             }
@@ -200,7 +200,7 @@ fn graph(ctx: &Ctx, name: &NamedNodePattern, inner: &GraphPattern, sink: Sink<'_
     };
     for (iri, view) in &ctx.ds.named {
         let named = Binding::iri(iri.as_str());
-        flow(&ctx.with_active(view), inner, &mut |mut solution| {
+        flow(&ctx.with_active(*view), inner, &mut |mut solution| {
             if solution.get(variable).is_some_and(|held| *held != named) {
                 return Ok(());
             }
@@ -527,7 +527,7 @@ fn size(ctx: &Ctx, p: &GraphPattern) -> Option<u64> {
         GraphPattern::Graph {
             name: NamedNodePattern::NamedNode(iri),
             inner,
-        } => match ctx.ds.named_view(iri.as_str()) {
+        } => match ctx.ds.named_graph(iri.as_str()) {
             Some(view) => size(&ctx.with_active(view), inner),
             None => Some(0),
         },
@@ -550,6 +550,8 @@ pub(super) struct Existing {
     /// Whether each pattern is evaluated each time over lists, as the reference of the tests.
     #[cfg(test)]
     by_lists: bool,
+    /// The definitions of the assets of each graph.
+    pub(super) definitions: RefCell<HashMap<usize, Rc<scalar::Definitions>>>,
 }
 
 #[cfg(test)]
@@ -563,6 +565,11 @@ impl Existing {
     }
 }
 
+/// What tells the active graph from the others of its dataset.
+pub(super) fn graph_key(ctx: &Ctx) -> usize {
+    std::ptr::from_ref(ctx.active).cast::<()>() as usize
+}
+
 /// The solutions of the pattern of an `EXISTS`; `None` when it cannot be evaluated.
 pub(super) fn existing(ctx: &Ctx, p: &GraphPattern) -> Option<Rc<Vec<Solution>>> {
     // The query ends with this refusal, so nothing is evaluated for it any more.
@@ -574,10 +581,7 @@ pub(super) fn existing(ctx: &Ctx, p: &GraphPattern) -> Option<Rc<Vec<Solution>>>
         let solutions = super::flow_tests::lists::eval_pattern(ctx, p);
         return solutions.ok().map(Rc::new);
     }
-    let key = (
-        std::ptr::from_ref(p) as usize,
-        std::ptr::from_ref(ctx.active) as usize,
-    );
+    let key = (std::ptr::from_ref(p) as usize, graph_key(ctx));
     if let Some((of, kept)) = ctx.existing.kept.borrow().get(&key) {
         if of == p {
             return Some(Rc::clone(kept));
@@ -592,7 +596,8 @@ pub(super) fn existing(ctx: &Ctx, p: &GraphPattern) -> Option<Rc<Vec<Solution>>>
             Some(solutions)
         }
         Err(refusal) => {
-            // An expression in error is no answer to a query above its budget.
+            // An expression in error is no answer to a query above its budget. A graph that can
+            // not be read has refused already.
             if refusal.starts_with(READ_TOO_LARGE) {
                 ctx.refuse(refusal);
             }

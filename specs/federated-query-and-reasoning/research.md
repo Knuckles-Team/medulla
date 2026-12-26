@@ -811,3 +811,14 @@ Decisions.
 - D-6. A probe prediction needs only a link row. The decision record already names the probe version through a publisher premise; it lacked the embedding and space link (R905).
 - D-7. Half-precision conversions are hand-written in `medulla-tensor`, keeping the crate free of dependencies. No row adds a crate.
 - D-8. The prediction-error query matches by the as-of join already in the time-series store, not by a new alignment routine.
+
+## Large imports and the first question after them (R747.6, R747.10, R768.4 to R768.6)
+
+Measured with 257 MiB of N-Triples (3.3 million triples) on a release build, one engine on a server of 2016 without AVX2.
+
+- Where the memory of the first `COUNT` went: the copy of the graph for the reader about 2,970 MiB (24 s), the index of its statements about 660 MiB (3 s), the list of solutions about 4,750 MiB (18 s). The list is the largest part, and without the copy the bound is still missed, so both go.
+- The commit alone grows the process by about 1,700 MiB, with the commons loading its rows by pages.
+- Decision: solutions flow one by one, and a graph whose view does not fit the budget of the read is read from the store in parts of about 4 MiB. Each part is a small view made by the filter that makes the whole view, with the rows a rule may ask about beside it.
+- What only the memory has: the set of schema nodes, and the policy of the server. The first is taken while the serving graph has the version of the read, compared before and after; the second is compared at the end of the read.
+- Rejected: a second set of rules that judges stored rows, since two sets drift apart. Rejected: a hidden second version of the graph for the time of an import, since it needs a second read route.
+- The estimate that decides, 1,200 bytes for a node and 800 for an edge, is the measured size of view and index over the number of nodes, rounded up. It is no bound of the memory a query uses; that is counted where it is held.

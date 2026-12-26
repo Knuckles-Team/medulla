@@ -332,22 +332,28 @@ async fn try_handle_sparql(
                     .collect(),
                 None => default_graph_uris.clone(),
             };
-            let views = |cores| async move {
-                let views = super::sparql::views_of_reader(
-                    req_id,
-                    cores,
-                    #[cfg(feature = "security")]
-                    caller,
-                    #[cfg(feature = "security")]
-                    rls,
-                    #[cfg(feature = "security")]
-                    read_authority,
-                );
-                let views = views.await.map_err(|refused| {
-                    let text = refused.refusal_text();
-                    text.unwrap_or_else(|| "the graphs of the dataset were not read".to_string())
-                })?;
-                Ok(views.into_iter().map(|(view, _)| view).collect())
+            let reader = super::stored_source::Reader {
+                #[cfg(feature = "security")]
+                caller: caller.to_string(),
+                #[cfg(feature = "security")]
+                rls: Arc::clone(rls),
+                #[cfg(feature = "security")]
+                authority: read_authority.cloned(),
+            };
+            let persistence = state.read().await.persistence.clone();
+            let graphs = |graphs| {
+                let (store, reader) = (persistence.clone(), &reader);
+                async move {
+                    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+                    super::stored_source::Choice::new(knobs.sparql_read_max_bytes, store, *explain)
+                        .of(req_id, graphs, reader)
+                        .await
+                        .map_err(|refused| {
+                            refused.refusal_text().unwrap_or_else(|| {
+                                "the graphs of the dataset were not read".to_string()
+                            })
+                        })
+                }
             };
             let dataset = match super::dataset::resolve_dataset(
                 state,
@@ -360,7 +366,7 @@ async fn try_handle_sparql(
                     named: named_graph_uris,
                 },
                 query,
-                views,
+                graphs,
             )
             .await
             {
@@ -433,7 +439,8 @@ async fn try_handle_sparql(
                         let joined = Arc::clone(&state.read().await.joined_views);
                         let response = super::sparql::handle_sparql(
                             req_id,
-                            (core, packs, joined),
+                            (graph_name, core, packs, joined),
+                            persistence,
                             super::sparql::SparqlQuery {
                                 query: query.clone(),
                                 proj: projection,
@@ -448,14 +455,20 @@ async fn try_handle_sparql(
                                 dataset,
                             },
                             gate,
-                            #[cfg(feature = "security")]
-                            caller,
-                            #[cfg(feature = "security")]
-                            rls,
-                            #[cfg(feature = "security")]
-                            read_authority,
+                            &reader,
                         )
                         .await;
+                        // A right that was taken away during the read counts: the answer was
+                        // judged by the rights the request began with.
+                        #[cfg(feature = "security")]
+                        let response = {
+                            let now = state.read().await.isolation.read_key(caller);
+                            if now == rls.read_key(caller) {
+                                response
+                            } else {
+                                Response::err(req_id, super::stored_source::unavailable())
+                            }
+                        };
                         // MEDULLA-FEDERATED-QUERY-R706.11: one record per evaluation,
                         // answered or refused.
                         #[cfg(all(feature = "security", feature = "redb"))]

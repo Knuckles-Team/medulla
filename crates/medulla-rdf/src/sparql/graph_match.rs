@@ -1,5 +1,6 @@
 use super::budget::Share;
 use super::flow::{Fed, Sink};
+use super::source::{ids_of, in_all_parts, in_parts};
 use super::*;
 
 // ── BGP — match each triple pattern, join on shared variables ───────────────────
@@ -38,16 +39,6 @@ pub(super) fn flow_path(
     Ok(())
 }
 
-/// Count `pairs` into what the path holds.
-fn hold_pairs(
-    pairs: Vec<(String, String)>,
-    share: &Share<'_>,
-) -> Result<Vec<(String, String)>, String> {
-    let bytes = pairs.iter().map(pair_bytes).sum();
-    share.hold(bytes)?;
-    Ok(pairs)
-}
-
 fn pair_bytes((s, o): &(String, String)) -> usize {
     std::mem::size_of::<(String, String)>() + budget::text_bytes(s) + budget::text_bytes(o)
 }
@@ -68,7 +59,7 @@ pub(super) fn path_pairs(
     share: &Share<'_>,
 ) -> Result<Vec<(String, String)>, String> {
     Ok(match path {
-        PropertyPathExpression::NamedNode(n) => hold_pairs(edge_pairs(ctx, n.as_str()), share)?,
+        PropertyPathExpression::NamedNode(n) => edge_pairs(ctx, n.as_str(), share)?,
         PropertyPathExpression::Reverse(inner) => path_pairs(ctx, inner, share)?
             .into_iter()
             .map(|(s, o)| (o, s))
@@ -93,7 +84,7 @@ pub(super) fn path_pairs(
         PropertyPathExpression::NegatedPropertySet(preds) => {
             let negated: std::collections::HashSet<String> =
                 preds.iter().map(|p| p.as_str().to_string()).collect();
-            hold_pairs(negated_edge_pairs(ctx, &negated), share)?
+            negated_edge_pairs(ctx, &negated, share)?
         }
     })
 }
@@ -129,12 +120,15 @@ pub(super) fn path_pairs_zero_or_one(
     let mut out = path_pairs(ctx, inner, share)?;
     let ends: Vec<String> = out.iter().flat_map(|(s, o)| [s, o]).cloned().collect();
     out.extend(ends.into_iter().map(|id| (id.clone(), id)));
-    for id in ctx.active.node_properties.keys() {
-        let iri = ctx.proj.node_iri(id);
-        let pair = (iri.clone(), iri);
-        share.hold(pair_bytes(&pair))?;
-        out.push(pair);
-    }
+    in_all_parts(ctx, None, |part| {
+        for id in part.node_properties.keys() {
+            let iri = ctx.proj.node_iri(id);
+            let pair = (iri.clone(), iri);
+            share.hold(pair_bytes(&pair))?;
+            out.push(pair);
+        }
+        Ok(())
+    })?;
     Ok(dedup_pairs(out))
 }
 
@@ -143,45 +137,58 @@ pub(super) fn path_pairs_zero_or_one(
 pub(super) fn negated_edge_pairs(
     ctx: &Ctx,
     negated: &std::collections::HashSet<String>,
-) -> Vec<(String, String)> {
-    dedup_pairs(pairs_where(ctx, |predicate| !negated.contains(predicate)))
+    share: &Share<'_>,
+) -> Result<Vec<(String, String)>, String> {
+    let (pairs, _) = pairs_where(ctx, |predicate| !negated.contains(predicate), share)?;
+    Ok(dedup_pairs(pairs))
 }
 
 /// Every `(subject, object)` resource pair carrying a typed edge whose projected
 /// predicate IRI equals `pred` (the path predicate, already a full IRI from spargebra).
 /// Subject/object are projected node IRIs so pairs match query terms + bind consistently.
-pub(super) fn edge_pairs(ctx: &Ctx, pred: &str) -> Vec<(String, String)> {
-    let one = TripleIndex::of(ctx.active)
-        .edges()
-        .filter(|(relation, _)| ctx.proj.pred_iri(relation) == pred)
-        .count()
-        <= 1;
-    let mut pairs = pairs_where(ctx, |predicate| predicate == pred);
-    pairs.extend(core_tree::statements(ctx, pred).cloned());
+pub(super) fn edge_pairs(
+    ctx: &Ctx,
+    pred: &str,
+    share: &Share<'_>,
+) -> Result<Vec<(String, String)>, String> {
+    let (mut pairs, relations) = pairs_where(ctx, |predicate| predicate == pred, share)?;
+    pairs.extend(core_tree::statements(ctx, pred)?.into_iter().cloned());
     // Two stored relations may project to one predicate; a pair counts once.
-    if one {
-        pairs
-    } else {
-        dedup_pairs(pairs)
-    }
+    Ok(match relations {
+        0 | 1 => pairs,
+        _ => dedup_pairs(pairs),
+    })
 }
 
-/// The projected pair of every edge whose projected predicate `takes`, once for each relation.
-fn pairs_where(ctx: &Ctx, takes: impl Fn(&str) -> bool) -> Vec<(String, String)> {
-    let index = TripleIndex::of(ctx.active);
-    let mut out = Vec::new();
-    for (relation, edges) in index.edges() {
-        if !takes(&ctx.proj.pred_iri(relation)) {
-            continue;
+/// The projected pair of every edge whose projected predicate `takes`, once for each relation,
+/// and the number of these relations.
+fn pairs_where(
+    ctx: &Ctx,
+    takes: impl Fn(&str) -> bool,
+    share: &Share<'_>,
+) -> Result<(Vec<(String, String)>, usize), String> {
+    let (mut out, mut relations) = (Vec::new(), std::collections::HashSet::new());
+    in_all_parts(ctx, None, |part| {
+        let index = TripleIndex::of(part);
+        for (relation, edges) in index.edges() {
+            if !takes(&ctx.proj.pred_iri(relation)) {
+                continue;
+            }
+            if !relations.contains(relation) {
+                relations.insert(relation.to_string());
+            }
+            for edge in edges {
+                let pair = (
+                    ctx.proj.node_iri(index.id(edge.subject)),
+                    ctx.proj.node_iri(index.id(edge.object)),
+                );
+                share.hold(pair_bytes(&pair))?;
+                out.push(pair);
+            }
         }
-        out.extend(edges.iter().map(|edge| {
-            (
-                ctx.proj.node_iri(index.id(edge.subject)),
-                ctx.proj.node_iri(index.id(edge.object)),
-            )
-        }));
-    }
-    out
+        Ok(())
+    })?;
+    Ok((out, relations.len()))
 }
 
 /// Transitive closure of `base` edge pairs. `reflexive` adds the identity pair on
@@ -201,12 +208,15 @@ pub(super) fn transitive_closure(
         for id in base.iter().flat_map(|(s, o)| [s, o]) {
             out.insert((id.clone(), id.clone()));
         }
-        for id in ctx.active.node_properties.keys() {
-            let iri = ctx.proj.node_iri(id);
-            let pair = (iri.clone(), iri);
-            share.hold(pair_bytes(&pair))?;
-            out.insert(pair);
-        }
+        in_all_parts(ctx, None, |part| {
+            for id in part.node_properties.keys() {
+                let iri = ctx.proj.node_iri(id);
+                let pair = (iri.clone(), iri);
+                share.hold(pair_bytes(&pair))?;
+                out.insert(pair);
+            }
+            Ok(())
+        })?;
     }
     Ok(out.into_iter().collect())
 }
@@ -261,17 +271,46 @@ pub(super) fn dedup_pairs(v: Vec<(String, String)>) -> Vec<(String, String)> {
 /// IRIs, and the synthesized `rdf:type` object are all produced by `proj` so the
 /// projected triples match the caller's vocabulary (CONCEPT:MEDULLA-KG.ontology.lpg-rdf-projection-vocabulary).
 pub(super) fn match_triple_pattern(ctx: &Ctx, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
-    let index = TripleIndex::of(ctx.active);
-    match_edges(ctx, &index, tp, sink)?;
-    match_types(ctx, &index, tp, sink)?;
-    match_links(ctx, &index, tp, sink)?;
-    match_literals(ctx, &index, tp, sink)
+    let named = match &tp.subject {
+        TermPattern::NamedNode(subject) => ids_of(ctx.proj, subject.as_str()),
+        _ => None,
+    };
+    in_parts(ctx, named.as_deref(), |part| {
+        let index = TripleIndex::of(part);
+        match_edges(ctx, &index, tp, &mut *sink)?;
+        match_types(ctx, &index, tp, &mut *sink)?;
+        match_links(ctx, &index, tp, &mut *sink)?;
+        match_literals(ctx, (part, &index), tp, &mut *sink)
+    })?;
+    let NamedNodePattern::NamedNode(predicate) = &tp.predicate else {
+        return Ok(());
+    };
+    let predicate = predicate.as_str();
+    for (subject, object) in core_tree::statements(ctx, predicate)? {
+        bind_resources(tp, (subject, predicate, object))
+            .into_iter()
+            .try_for_each(&mut *sink)?;
+    }
+    Ok(())
 }
 
 /// About how many statements match `tp`: those of its predicate, and a small part of them when
 /// its subject or its object is named.
 pub(super) fn statement_count(ctx: &Ctx, tp: &TriplePattern) -> u64 {
-    let index = TripleIndex::of(ctx.active);
+    let named =
+        |term: &TermPattern| matches!(term, TermPattern::NamedNode(_) | TermPattern::Literal(_));
+    let few = named(&tp.subject) || named(&tp.object);
+    let Some(view) = ctx.active.whole() else {
+        // A store counts its rows and not what they state.
+        let rows = ctx.active.rows();
+        return match (&tp.subject, &tp.predicate) {
+            (TermPattern::NamedNode(_), _) => 1,
+            _ if few => rows.div_ceil(100),
+            (_, NamedNodePattern::NamedNode(_)) => rows.div_ceil(2),
+            _ => rows,
+        };
+    };
+    let index = TripleIndex::of(view);
     let stated = |name: &str, count: usize| match may_state(tp, &ctx.proj.pred_iri(name)) {
         true => count as u64,
         false => 0,
@@ -290,9 +329,7 @@ pub(super) fn statement_count(ctx: &Ctx, tp: &TriplePattern) -> u64 {
             .sum(),
     };
     let all = edges + links + types + literals;
-    let named =
-        |term: &TermPattern| matches!(term, TermPattern::NamedNode(_) | TermPattern::Literal(_));
-    match named(&tp.subject) || named(&tp.object) {
+    match few {
         true => all.div_ceil(100),
         false => all,
     }
@@ -345,14 +382,6 @@ fn match_edges(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_
             }
         }
     }
-    if let NamedNodePattern::NamedNode(predicate) = &tp.predicate {
-        let predicate = predicate.as_str();
-        for (subject, object) in core_tree::statements(ctx, predicate) {
-            bind_resources(tp, (subject, predicate, object))
-                .into_iter()
-                .try_for_each(&mut *sink)?;
-        }
-    }
     Ok(())
 }
 
@@ -399,7 +428,12 @@ fn match_links(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_
 /// LITERAL patterns: each scalar / typed-cell property (other than `type`/`node_type`,
 /// emitted as `rdf:type` above / engine bookkeeping) → a literal triple. Only the rows of the
 /// nodes that hold a wanted key are decoded.
-fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
+fn match_literals(
+    ctx: &Ctx,
+    (part, index): (&GraphView, &TripleIndex),
+    tp: &TriplePattern,
+    sink: Sink<'_>,
+) -> Fed {
     if matches!(tp.object, TermPattern::NamedNode(_)) {
         return Ok(()); // a resource pattern can't match a literal
     }
@@ -416,7 +450,7 @@ fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink
         if !may_be(&tp.subject, &subject) {
             continue;
         }
-        let Some(blob) = ctx.active.node_properties.get(id) else {
+        let Some(blob) = part.node_properties.get(id) else {
             continue;
         };
         if let Ok(serde_json::Value::Object(obj)) =

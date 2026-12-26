@@ -77,6 +77,12 @@ impl GraphCore {
             .collect()
     }
 
+    /// The ids of the nodes that are schema now, for a read that takes its rows from the store
+    /// (MEDULLA-FEDERATED-QUERY-R768.5). No row says it, so the store does not know them.
+    pub fn schema_node_ids(&self) -> std::collections::BTreeSet<String> {
+        self.live_schema_node_ids().into_iter().collect()
+    }
+
     pub fn diff_against(&self, other: &GraphView) -> String {
         let topo = self.topo.read();
         let self_nodes: std::collections::HashSet<&String> = topo.node_map.keys().collect();

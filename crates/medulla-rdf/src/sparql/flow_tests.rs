@@ -48,6 +48,48 @@ fn in_ctx<T>(ds: &Dataset, existing: Existing, work: impl FnOnce(&Ctx) -> T) -> 
     })
 }
 
+/// A graph that is never in memory whole: a node or a pair of nodes is in one of its parts.
+struct Split(Vec<GraphView>);
+
+impl Split {
+    fn of(view: &GraphView, parts: usize) -> Self {
+        let mut split: Vec<GraphView> = (0..parts).map(|_| GraphView::default()).collect();
+        for (at, (id, row)) in view.node_properties.iter().enumerate() {
+            let part = &mut split[at % parts];
+            part.node_properties.insert(id.clone(), row.clone());
+        }
+        for (at, (pair, rows)) in view.edge_properties.iter().enumerate() {
+            let part = &mut split[at % parts];
+            part.edge_properties.insert(pair.clone(), rows.clone());
+        }
+        Self(split)
+    }
+}
+
+impl RowSource for Split {
+    fn each(&self, nodes: Option<&[String]>, take: PartSink<'_>) -> Result<(), String> {
+        for part in &self.0 {
+            let mut wanted = GraphView::default();
+            let named = |id: &String| nodes.is_none_or(|nodes| nodes.contains(id));
+            for (id, row) in part.node_properties.iter().filter(|(id, _)| named(id)) {
+                wanted.node_properties.insert(id.clone(), row.clone());
+            }
+            let pairs = part.edge_properties.iter();
+            for (pair, rows) in pairs.filter(|((subject, _), _)| named(subject)) {
+                wanted.edge_properties.insert(pair.clone(), rows.clone());
+            }
+            if take(&wanted).is_break() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn rows(&self) -> u64 {
+        self.0.iter().map(RowSource::rows).sum()
+    }
+}
+
 /// Numbers that follow from their seed.
 struct Draw(u64);
 
@@ -287,7 +329,7 @@ impl Answers {
 }
 
 /// The solutions of `text` over `view`, and over `other` as a named graph: those of the lists,
-/// which the flow gives as well. `case` says how to draw them
+/// which the flow gives as well, over whole views and over parts. `case` says how to draw them
 /// again.
 fn agreed(
     case: &str,
@@ -325,6 +367,20 @@ fn agreed(
             assert!(known, "{case}: {text}");
         }
     });
+    let (parts, others) = (Split::of(view, 3), Split::of(other, 2));
+    let ds = Dataset::new(view, Vec::new())
+        .within(u64::MAX)
+        .reading(&parts)
+        .with_named("http://x/g".to_string(), &others);
+    let split = with_ctx(&ds, |ctx| {
+        let rows = solutions_of(ctx, "a test", &pattern);
+        rows.map(|(rows, _share)| forms(&rows)).unwrap()
+    });
+    assert_eq!(
+        sorted(split),
+        sorted(forms(&expected)),
+        "{case}, in parts: {text}"
+    );
     expected
 }
 

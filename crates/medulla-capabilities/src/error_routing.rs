@@ -404,6 +404,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SPARQL_DATASET_LIMIT_EXCEEDED",
             // MEDULLA-FEDERATED-QUERY-R746.2: the dataset graphs kept committing; retry.
             "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
+            // MEDULLA-FEDERATED-QUERY-R768.5: the graph or the rights of the reader changed
+            // during a read of the store; retry.
+            "SNAPSHOT_UNAVAILABLE",
             // MEDULLA-UNIFIED-DATA-PLANE-R764.4: a `cat:relevance` search text over
             // the knob or blank ends the query with its own code, even with no
             // solution to evaluate.

@@ -196,7 +196,7 @@ pub(in crate::sparql) fn eval_pattern_graph(
     inner: &GraphPattern,
 ) -> Result<Vec<Solution>, String> {
     match name {
-        NamedNodePattern::NamedNode(n) => match ctx.ds.named_view(n.as_str()) {
+        NamedNodePattern::NamedNode(n) => match ctx.ds.named_graph(n.as_str()) {
             Some(v) => eval_pattern(&ctx.with_active(v), inner),
             None => Ok(Vec::new()),
         },
@@ -214,7 +214,7 @@ pub(in crate::sparql) fn eval_pattern_graph_var(
     let mut out = Vec::new();
     for (gname, gview) in &ctx.ds.named {
         let binding = Binding::iri(gname.as_str());
-        for mut s in eval_pattern(&ctx.with_active(gview), inner)? {
+        for mut s in eval_pattern(&ctx.with_active(*gview), inner)? {
             match s.get(v.as_str()) {
                 Some(existing) if *existing != binding => continue,
                 _ => {

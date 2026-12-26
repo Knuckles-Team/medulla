@@ -776,6 +776,16 @@ pub trait PersistenceBackend: Send + Sync {
         node_ids.iter().map(read).collect()
     }
 
+    /// Hand `work` the graph as one read of the store has it, and end the read after it. Answers
+    /// whether the graph was read: a backend without such a read, or without the graph, says no.
+    fn with_stored_graph_blocking(
+        &self,
+        _graph_fname: &str,
+        _work: &mut dyn FnMut(&dyn medulla_store::stored_graph::StoredGraph) -> Result<(), String>,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// SYNC durable-material fetch for a lazy first-open (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog,
     /// DIST-P2-3): the WHOLE graph's nodes/edges/semantic-store blob, replayed into
     /// a freshly constructed `GraphCore` on catalog-only → resident promotion

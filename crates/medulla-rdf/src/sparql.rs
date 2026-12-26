@@ -55,6 +55,8 @@ use self::budget::ReadBudget;
 pub use self::budget::{READ_MAX_BYTES, READ_MAX_SETTING, READ_TOO_LARGE};
 mod flow;
 use self::flow::{any_solution, existing, solutions_of, Existing};
+mod source;
+pub use self::source::{PartSink, RowSource};
 #[cfg(test)]
 mod flow_tests;
 mod graph_match;
@@ -346,9 +348,9 @@ pub fn parse_query(q: &str) -> Result<Query, String> {
 /// `GRAPH ?g { … }` ranges over the named members binding `?g` to each — instead of
 /// collapsing every named-graph form onto the single default graph (the prior behavior).
 pub struct Dataset<'a> {
-    default: &'a GraphView,
-    /// `(bare graph IRI, that graph's view)` — the named graphs of the dataset.
-    named: Vec<(String, &'a GraphView)>,
+    default: &'a dyn RowSource,
+    /// `(bare graph IRI, that graph)` — the named graphs of the dataset.
+    named: Vec<(String, &'a dyn RowSource)>,
     /// True when the caller already resolved the query's own `FROM` / `FROM NAMED` clauses
     /// into `default` and `named` (MEDULLA-FEDERATED-QUERY-R746.2), so evaluation does not
     /// scope the dataset a second time.
@@ -366,7 +368,7 @@ impl<'a> Dataset<'a> {
     pub fn new(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
         Self {
             default,
-            named,
+            named: sources(named),
             resolved: false,
             core_tree: true,
             read_max_bytes: READ_MAX_BYTES,
@@ -387,11 +389,22 @@ impl<'a> Dataset<'a> {
     pub fn resolved(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
         Self {
             default,
-            named,
+            named: sources(named),
             resolved: true,
             core_tree: false,
             read_max_bytes: READ_MAX_BYTES,
         }
+    }
+
+    /// The dataset with `default` as its default graph.
+    pub fn reading(self, default: &'a dyn RowSource) -> Self {
+        Self { default, ..self }
+    }
+
+    /// The dataset with `graph` as one more named graph.
+    pub fn with_named(mut self, iri: String, graph: &'a dyn RowSource) -> Self {
+        self.named.push((iri, graph));
+        self
     }
 
     /// A resolved dataset whose default graph no clause has named, so that it has the tree of the
@@ -411,9 +424,16 @@ impl<'a> Dataset<'a> {
         }
     }
 
-    fn named_view(&self, iri: &str) -> Option<&'a GraphView> {
+    fn named_graph(&self, iri: &str) -> Option<&'a dyn RowSource> {
         self.named.iter().find(|(n, _)| n == iri).map(|(_, v)| *v)
     }
+}
+
+fn sources<'a>(views: Vec<(String, &'a GraphView)>) -> Vec<(String, &'a dyn RowSource)> {
+    let sources = views.into_iter();
+    sources
+        .map(|(name, view)| (name, view as &dyn RowSource))
+        .collect()
 }
 
 /// RDF-merge a set of graph views into ONE owned view (CONCEPT:MEDULLA-KG.ontology.from-from-named), used to build
@@ -423,46 +443,49 @@ impl<'a> Dataset<'a> {
 /// Only the SPARQL-scanned maps are populated — the topology (`graph`/`node_map`) is not
 /// needed by the pattern matcher, which reads `node_properties`/`edge_properties` only.
 pub fn merge_views<'v>(views: impl Iterator<Item = &'v GraphView>) -> GraphView {
-    use std::collections::hash_map::Entry;
     let mut out = GraphView::default();
     for v in views {
-        for (k, cell) in &v.node_properties {
-            match out.node_properties.entry(k.clone()) {
-                Entry::Vacant(slot) => {
-                    slot.insert(cell.clone());
-                }
-                Entry::Occupied(mut slot) => {
-                    if let Some(node) = merged_node::merged_node(slot.get(), cell) {
-                        slot.insert(Arc::new(node));
-                    }
-                }
-            }
-        }
-        for (k, blobs) in &v.edge_properties {
-            match out.edge_properties.entry(k.clone()) {
-                Entry::Vacant(slot) => {
-                    slot.insert(blobs.clone());
-                }
-                Entry::Occupied(mut slot) => {
-                    let name =
-                        |blob: &Vec<u8>| medulla_types::msgpack::decode_edge_relationship(blob);
-                    let held: Vec<Option<String>> =
-                        slot.get().iter().map(|blob| name(blob)).collect();
-                    let new = blobs.iter().filter(|blob| !held.contains(&name(blob)));
-                    slot.get_mut().extend(new.cloned());
-                }
-            }
-        }
-        // BUG A3 (2026-08-12): each source view's TBox membership (derived at
-        // ITS OWN snapshot time, `GraphCore::schema_refs`) must survive the
-        // merge too -- omitting this would silently drop the schema exemption
-        // for a class/property node reached only through a multi-graph
-        // `FROM`/`GRAPH` merge, since `filter_view` no longer has a `_schema`
-        // property key on the (now schema-blind) merged blob to fall back to.
-        out.schema_node_ids
-            .extend(v.schema_node_ids.iter().cloned());
+        merge_into(&mut out, v);
     }
     out
+}
+
+/// Add `v` to `out` as [`merge_views`] does.
+pub fn merge_into(out: &mut GraphView, v: &GraphView) {
+    use std::collections::hash_map::Entry;
+    for (k, cell) in &v.node_properties {
+        match out.node_properties.entry(k.clone()) {
+            Entry::Vacant(slot) => {
+                slot.insert(cell.clone());
+            }
+            Entry::Occupied(mut slot) => {
+                if let Some(node) = merged_node::merged_node(slot.get(), cell) {
+                    slot.insert(Arc::new(node));
+                }
+            }
+        }
+    }
+    for (k, blobs) in &v.edge_properties {
+        match out.edge_properties.entry(k.clone()) {
+            Entry::Vacant(slot) => {
+                slot.insert(blobs.clone());
+            }
+            Entry::Occupied(mut slot) => {
+                let name = |blob: &Vec<u8>| medulla_types::msgpack::decode_edge_relationship(blob);
+                let held: Vec<Option<String>> = slot.get().iter().map(|blob| name(blob)).collect();
+                let new = blobs.iter().filter(|blob| !held.contains(&name(blob)));
+                slot.get_mut().extend(new.cloned());
+            }
+        }
+    }
+    // BUG A3 (2026-08-12): each source view's TBox membership (derived at
+    // ITS OWN snapshot time, `GraphCore::schema_refs`) must survive the
+    // merge too -- omitting this would silently drop the schema exemption
+    // for a class/property node reached only through a multi-graph
+    // `FROM`/`GRAPH` merge, since `filter_view` no longer has a `_schema`
+    // property key on the (now schema-blind) merged blob to fall back to.
+    out.schema_node_ids
+        .extend(v.schema_node_ids.iter().cloned());
 }
 
 /// The active evaluation context: the dataset, the graph the current scans resolve
@@ -470,7 +493,7 @@ pub fn merge_views<'v>(views: impl Iterator<Item = &'v GraphView>) -> GraphView 
 /// the OPTIONAL remote-`SERVICE` client (CONCEPT:MEDULLA-KG.query.sparql-service-federation-client; `None` ⇒ SERVICE is unavailable).
 struct Ctx<'a> {
     ds: &'a Dataset<'a>,
-    active: &'a GraphView,
+    active: &'a dyn RowSource,
     /// Whether the active graph is a default graph with the tree of the core.
     core_tree: bool,
     proj: &'a Projection,
@@ -550,7 +573,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// Re-scope the context to a different active graph (entering a `GRAPH` block).
-    fn with_active(&self, active: &'a GraphView) -> Ctx<'a> {
+    fn with_active(&self, active: &'a dyn RowSource) -> Ctx<'a> {
         Ctx {
             ds: self.ds,
             active,
@@ -656,17 +679,18 @@ fn evaluate_query(
                 None
             } else {
                 // Default graph = the RDF-merge of every named `FROM <g>` graph.
-                Some(merge_views(
-                    qd.default.iter().filter_map(|g| ds.named_view(g.as_str())),
-                ))
+                let named = qd.default.iter().filter_map(|g| ds.named_graph(g.as_str()));
+                Some(source::merged(named)?)
             };
-            let default = merged_default.as_ref().unwrap_or(ds.default);
+            let default = merged_default
+                .as_ref()
+                .map_or(ds.default, |merged| merged as &dyn RowSource);
             // Named graphs = the `FROM NAMED <g>` set (all of them if none given).
             let named = match &qd.named {
                 Some(names) => names
                     .iter()
                     .filter_map(|g| {
-                        ds.named_view(g.as_str())
+                        ds.named_graph(g.as_str())
                             .map(|v| (g.as_str().to_string(), v))
                     })
                     .collect(),
@@ -733,9 +757,8 @@ fn evaluate_form(ctx: &Ctx, query: &Query) -> Result<QueryOutcome, String> {
         Query::Describe { pattern, .. } => {
             let (solutions, _share) = solutions_of(ctx, "the answer", pattern)?;
             let vars = collect_vars(pattern);
-            Ok(QueryOutcome::Graph(describe_resources(
-                ctx, &vars, &solutions,
-            )))
+            let described = describe_resources(ctx, &vars, &solutions)?;
+            Ok(QueryOutcome::Graph(described))
         }
         #[cfg(not(feature = "rdf"))]
         _ => Err("medulla-rdf SPARQL: CONSTRUCT/DESCRIBE need the `rdf` feature".into()),

@@ -11,7 +11,8 @@ use std::sync::LazyLock;
 
 use oxrdf::{NamedOrBlankNode, Term};
 
-use super::Ctx;
+use super::{source, Ctx};
+use medulla_graph_core::graph::GraphView;
 
 const PREDICATES: [&str; 4] = [
     "http://www.w3.org/2000/01/rdf-schema#subClassOf",
@@ -54,26 +55,30 @@ fn named(predicate: &str) -> Option<&'static str> {
 
 /// The statements of the core with `predicate` that the active graph of `ctx` does not state
 /// itself. None when the active graph is not the default graph of a dataset that has them.
-pub(super) fn statements<'c>(
-    ctx: &'c Ctx,
-    predicate: &str,
-) -> impl Iterator<Item = &'static Pair> + 'c {
+pub(super) fn statements(ctx: &Ctx, predicate: &str) -> Result<Vec<&'static Pair>, String> {
     let wanted = named(predicate).filter(|_| ctx.core_tree);
-    wanted
-        .into_iter()
-        .filter_map(|predicate| Some((predicate, TREE.get(predicate)?)))
-        .flat_map(|(predicate, pairs)| pairs.iter().map(move |pair| (predicate, pair)))
-        .filter(|(predicate, pair)| !stated(ctx, predicate, pair))
-        .map(|(_, pair)| pair)
+    let Some(pairs) = wanted.and_then(|predicate| TREE.get(predicate)) else {
+        return Ok(Vec::new());
+    };
+    let mut open: Vec<&'static Pair> = pairs.iter().collect();
+    let mut subjects: Vec<String> = pairs.iter().map(|(subject, _)| subject.clone()).collect();
+    subjects.dedup();
+    source::in_all_parts(ctx, Some(&subjects), |part| {
+        open.retain(|pair| !stated(part, predicate, pair));
+        Ok(())
+    })?;
+    Ok(open)
 }
 
 /// Whether the statement is one of the core that the active graph does not state itself.
 pub(super) fn is_core(ctx: &Ctx, predicate: &str, subject: &str, object: &str) -> bool {
-    statements(ctx, predicate).any(|(from, to)| from == subject && to == object)
+    let core = statements(ctx, predicate).unwrap_or_default();
+    core.iter()
+        .any(|(from, to)| from == subject && to == object)
 }
 
-fn stated(ctx: &Ctx, predicate: &str, pair: &Pair) -> bool {
-    ctx.active.edge_properties.get(pair).is_some_and(|blobs| {
+fn stated(part: &GraphView, predicate: &str, pair: &Pair) -> bool {
+    part.edge_properties.get(pair).is_some_and(|blobs| {
         blobs
             .iter()
             .filter_map(|blob| medulla_types::msgpack::decode_edge_relationship(blob))
@@ -85,7 +90,7 @@ fn stated(ctx: &Ctx, predicate: &str, pair: &Pair) -> bool {
 mod tests {
     use super::*;
     use crate::sparql::{execute, execute_explained, Dataset, Projection};
-    use medulla_graph_core::graph::{GraphCore, GraphView};
+    use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::rdf_report::ProofSource;
 
     const PREFIXES: &str = "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> \

@@ -31807,11 +31807,24 @@ class SparqlProofCoverage(str, Enum):
     PARTIAL = "partial"
 
 
+class SparqlReadFrom(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    reason: str
+    source: SparqlReadSource
+
+
+class SparqlReadSource(str, Enum):
+    VIEW = "view"
+    STORE = "store"
+
+
 class SparqlResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     graph_body: str | None = None
     proofs: list[SparqlRowProof]
+    read_from: SparqlReadFrom | None = None
     rows: list[list[SparqlTerm | None]]
     spatial: list[SparqlSpatialUse] = Field(default_factory=list)
     vars: list[str]
@@ -55009,6 +55022,8 @@ __all__ = [
     "TranscriptReadView",
     "SparqlObjectKind",
     "SparqlProofCoverage",
+    "SparqlReadFrom",
+    "SparqlReadSource",
     "SparqlResult",
     "SparqlRowProof",
     "SparqlSpatialUse",

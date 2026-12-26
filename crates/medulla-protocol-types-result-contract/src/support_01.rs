@@ -352,6 +352,10 @@ pub struct SparqlResult {
     /// otherwise.
     #[serde(default)]
     pub spatial: Vec<medulla_query_types::rdf_report::SparqlSpatialUse>,
+    /// Where the query reads its graphs when no proofs are asked for, when the request asked to
+    /// `explain` (MEDULLA-FEDERATED-QUERY-R768.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_from: Option<medulla_query_types::rdf_report::SparqlReadFrom>,
     /// The constructed graph serialized in the request's `graph_media_type`, for a
     /// `CONSTRUCT` or `DESCRIBE` query that asked for one (MEDULLA-FEDERATED-QUERY-R740.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]

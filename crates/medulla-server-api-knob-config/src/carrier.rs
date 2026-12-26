@@ -519,6 +519,18 @@ impl GraphReadAuthority {
         let _ = self.source.set(Arc::clone(core));
     }
 
+    /// The same authority with the tenants it reaches resolved again from the rows its graph has
+    /// now, for a read that stands for one version of them (MEDULLA-FEDERATED-QUERY-R768.5).
+    #[cfg(feature = "security")]
+    pub fn reaching_anew(&self) -> Self {
+        let anew = Self {
+            reach: Arc::default(),
+            ..self.clone()
+        };
+        anew.tenant_reach_scopes();
+        anew
+    }
+
     /// The tenants the reader may read besides its own, as canonical tenant
     /// scopes: its sharing ancestors from the stored tenant tree, recorded
     /// tenant ids only (MEDULLA-IDENTITY-R765.1/.2). This is the reach the plan

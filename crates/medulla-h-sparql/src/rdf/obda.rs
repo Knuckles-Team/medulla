@@ -233,6 +233,7 @@ fn sparql_virtual(
             rows: super::sparql::wire_rows(rows),
             proofs: Vec::new(),
             spatial: Vec::new(),
+            read_from: None,
             graph_body: None,
         },
     )

@@ -183,6 +183,27 @@ pub struct SparqlSpatialUse {
     pub index_used: bool,
 }
 
+/// Where a SPARQL query reads its graphs, as EXPLAIN reports it
+/// (MEDULLA-FEDERATED-QUERY-R768.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct SparqlReadFrom {
+    pub source: SparqlReadSource,
+    /// The setting that decides, and what follows from it for this query.
+    pub reason: String,
+}
+
+/// The source of the rows of a SPARQL query (MEDULLA-FEDERATED-QUERY-R768.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SparqlReadSource {
+    /// The copy of each graph that is kept in memory for the reader.
+    View,
+    /// The stored rows, for one graph at least.
+    Store,
+}
+
 /// The serialisable rule-reasoning response.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]

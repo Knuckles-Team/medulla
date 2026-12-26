@@ -52,6 +52,8 @@ pub mod request_replay;
 pub mod read_scope;
 
 mod rights_rows;
+#[cfg(all(feature = "security", any(test, feature = "test-support")))]
+pub mod ruled_graph;
 
 /// What one verified request sees of one row (MEDULLA-IDENTITY-R944).
 pub mod row_sight;

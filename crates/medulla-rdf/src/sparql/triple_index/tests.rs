@@ -75,7 +75,7 @@ fn full_scan(ctx: &Ctx, tp: &TriplePattern) -> Vec<Solution> {
             out.push(sol);
         }
     };
-    for ((s, o), blobs) in &ctx.active.edge_properties {
+    for ((s, o), blobs) in &ctx.active.whole().unwrap().edge_properties {
         for blob in blobs {
             let edge = medulla_types::msgpack::decode_property_value(blob).unwrap();
             if let Some(relation) = edge.get("relationship").and_then(Value::as_str) {
@@ -89,6 +89,8 @@ fn full_scan(ctx: &Ctx, tp: &TriplePattern) -> Vec<Solution> {
     }
     let rows: Vec<(String, Value)> = ctx
         .active
+        .whole()
+        .unwrap()
         .node_properties
         .iter()
         .filter_map(|(id, blob)| {

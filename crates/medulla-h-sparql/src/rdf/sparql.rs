@@ -32,6 +32,8 @@ pub(super) struct SparqlShapeGate {
     pub(super) log: Arc<medulla_exec_incremental::policy_mask::PolicyEvaluationLog>,
 }
 
+use super::stored_source::{read_from, Answer, Asked, Choice, Persistence, Reader, Sources};
+
 /// The query of one SPARQL read: its text, its LPG→RDF projection, whether rows carry proofs,
 /// the solution budget and the negotiated graph media type.
 pub(super) struct SparqlQuery {
@@ -42,7 +44,7 @@ pub(super) struct SparqlQuery {
     pub(super) graph_media_type: Option<&'static str>,
     /// The graphs the query is evaluated over when it names any
     /// (MEDULLA-FEDERATED-QUERY-R746.2); `None` is a query over the request graph alone.
-    pub(super) dataset: Option<super::dataset::ResolvedDataset>,
+    pub(super) dataset: Option<super::dataset::ResolvedDataset<Asked>>,
 }
 
 /// The graph node a bound term names, if any: an IRI as its bracketed or bare key or as the
@@ -188,9 +190,11 @@ fn apply_sparql_shapes(
     Ok(())
 }
 
-/// The graph a query asks, the pack graphs beside it by name, and the kept joined views.
+/// The graph a query asks with its name, the pack graphs beside it by name, and the kept joined
+/// views.
 #[cfg(feature = "sparql")]
-pub(super) type AskedGraphs = (
+pub(super) type AskedGraphs<'g> = (
+    &'g str,
     Arc<GraphCore>,
     Vec<(String, Arc<GraphCore>)>,
     Arc<medulla_server_api::joined_views::JoinedViews>,
@@ -205,14 +209,11 @@ pub(super) type AskedGraphs = (
 #[cfg(feature = "sparql")]
 pub(super) async fn handle_sparql(
     req_id: u64,
-    (core, packs, joined): AskedGraphs,
+    (graph_name, core, packs, joined): AskedGraphs<'_>,
+    persistence: Option<Persistence>,
     request: SparqlQuery,
     shapes: Option<SparqlShapeGate>,
-    #[cfg(feature = "security")] caller: &str,
-    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
-    #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
-    >,
+    reader: &Reader,
 ) -> Response {
     let SparqlQuery {
         query,
@@ -230,28 +231,26 @@ pub(super) async fn handle_sparql(
         Ok(ontology) => ontology,
         Err(error) => return Response::err(req_id, format!("SPARQL error: {error}")),
     };
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    // The shape policies judge rows against the view, and a proof names rows of it.
+    let views_only = shapes.is_some() || !matches!(mode, SparqlProofMode::Rows);
+    let of_dataset = |dataset: &super::dataset::ResolvedDataset<Asked>| {
+        dataset.graphs.iter().map(|(_, graph)| graph.taken()).sum()
+    };
+    let used: u64 = dataset.as_ref().map_or(0, of_dataset);
+    let left = knobs.sparql_read_max_bytes.saturating_sub(used);
     // Each pack view is taken before the key is built, so the key names the exact
     // pack versions the evaluation reads; a pack write changes the key.
     // Side by side: after a start every connector has a graph of its own to filter.
-    let (names, cores): (Vec<String>, Vec<Arc<GraphCore>>) = packs.into_iter().unzip();
-    let views = views_of_reader(
-        req_id,
-        cores,
-        #[cfg(feature = "security")]
-        caller,
-        #[cfg(feature = "security")]
-        rls,
-        #[cfg(feature = "security")]
-        authority,
-    );
-    let pack_views: Vec<(String, Arc<GraphView>, u64)> = match views.await {
-        Ok(views) => names
-            .into_iter()
-            .zip(views)
-            .map(|(name, (view, version))| (name, view, version))
-            .collect(),
+    let packs = match Choice::new(left, persistence.clone(), views_only)
+        .of(req_id, packs, reader)
+        .await
+    {
+        Ok(packs) => packs,
         Err(response) => return response,
     };
+    let used: u64 = packs.iter().map(Asked::taken).sum();
+    let left = left.saturating_sub(used);
     #[cfg(feature = "result-cache")]
     let cache_key = {
         let mut key = format!(
@@ -263,20 +262,17 @@ pub(super) async fn handle_sparql(
             entries.sort();
             key.push_str(&format!("\u{0}usage@{entries:?}"));
         }
-        for (name, _, version) in &pack_views {
-            key.push_str(&format!("\u{0}{name}@{version}"));
+        for pack in &packs {
+            key.push_str(&format!("\u{0}{}@{}", pack.name, pack.version));
         }
         key.push_str(&format!("\u{0}ontology@{}", ontology.digest));
         key
     };
-    let mut pack_views: Vec<Arc<GraphView>> =
-        pack_views.into_iter().map(|(_, view, _)| view).collect();
-    pack_views.extend(ontology.view);
     #[cfg(feature = "result-cache")]
     let hash = sparql_cache_hash(
         &cache_key,
         #[cfg(feature = "security")]
-        &authority.map_or_else(|| rls.read_key(caller), |a| a.view_cache_key()),
+        &reader.rights(),
     );
     // MEDULLA-FEDERATED-QUERY-R706.12: a request under shape policies is evaluated, so its
     // record is owed and its answer is never cached or served from the cache.
@@ -288,71 +284,53 @@ pub(super) async fn handle_sparql(
             return response;
         }
     }
-    #[cfg(feature = "result-cache")]
-    let (snap, version) = sparql_snapshot(
-        &core,
-        #[cfg(feature = "security")]
-        caller,
-        #[cfg(feature = "security")]
-        rls,
-        #[cfg(feature = "security")]
-        authority,
-    );
-    #[cfg(not(feature = "result-cache"))]
-    let snap = sparql_snapshot_uncached(
-        &core,
-        #[cfg(feature = "security")]
-        caller,
-        #[cfg(feature = "security")]
-        rls,
-        #[cfg(feature = "security")]
-        authority,
-    );
     // MEDULLA-FEDERATED-QUERY-R746.2: each graph of the dataset is held to the caller's
     // row-level filter before the dataset is built; the default set replaces the request
-    // graph's snapshot as the default graph, and the named set becomes the named graphs.
-    let (snap, named_views, (resolved, names_default)) = match dataset {
-        None => (snap, Vec::new(), (false, false)),
-        Some(dataset) => {
-            let super::dataset::ResolvedDataset {
-                names,
-                graphs: filtered,
-            } = dataset;
-            let view_of = |wanted: &String| {
-                filtered
-                    .iter()
-                    .find(|(name, _)| name == wanted)
-                    .map(|(_, view)| Arc::clone(view))
-            };
-            let names_default = !names.default.is_empty();
-            let snap = if !names_default {
-                snap
-            } else {
-                let defaults = names.default.iter().filter_map(&view_of).collect();
-                joined.of(defaults)
-            };
-            let named_views = names
-                .named
-                .iter()
-                .filter_map(|name| view_of(name).map(|view| (name.clone(), view)))
-                .collect();
-            (snap, named_views, (true, names_default))
+    // graph as the default graph, and the named set becomes the named graphs.
+    let together = dataset.is_some();
+    let (mut default, mut named) = (Vec::new(), Vec::new());
+    if let Some(super::dataset::ResolvedDataset { names, graphs }) = dataset {
+        let of = |wanted: &String| {
+            let mut graphs = graphs.iter();
+            graphs
+                .find(|(name, _)| name == wanted)
+                .map(|(_, graph)| graph.clone())
+        };
+        default.extend(names.default.iter().filter_map(of));
+        let of_name = |name: &String| of(name).map(|graph| (name.clone(), graph));
+        named.extend(names.named.iter().filter_map(of_name));
+    }
+    let names_default = !default.is_empty();
+    if !names_default {
+        let request = vec![(graph_name.to_string(), Arc::clone(&core))];
+        match Choice::new(left, persistence.clone(), views_only)
+            .of(req_id, request, reader)
+            .await
+        {
+            Ok(request) => default = request,
+            Err(response) => return response,
         }
+    }
+    default.extend(packs);
+    default.extend(ontology.view.map(Asked::of_view));
+    let graphs = default.iter().chain(named.iter().map(|(_, graph)| graph));
+    let explained = matches!(mode, SparqlProofMode::RowsWithProofs).then(|| read_from(graphs));
+    let sources = Sources {
+        default,
+        named,
+        joined,
+        persistence: persistence.filter(|_| !views_only),
+        together,
     };
-    #[cfg(feature = "result-cache")]
-    let until_ms = std::iter::once(&snap)
-        .chain(&pack_views)
-        .filter_map(|view| view.kept_until_ms)
-        .min();
     evaluate_sparql(
         req_id,
-        std::iter::once(snap).chain(pack_views).collect(),
-        joined,
+        sources,
+        reader.clone(),
         (query, proj, mode, max_solutions, graph_media_type),
-        (named_views, resolved, names_default),
+        (names_default, explained),
         shapes,
         #[cfg(feature = "result-cache")]
-        (core, hash, (version, until_ms)),
+        (core, hash),
     )
     .await
 }
@@ -398,37 +376,20 @@ fn side_by_side<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R + Sync) -
 pub(super) async fn views_of_reader(
     req_id: u64,
     cores: Vec<Arc<GraphCore>>,
-    #[cfg(feature = "security")] caller: &str,
-    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
-    #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
-    >,
+    reader: &Reader,
 ) -> Result<Vec<(Arc<GraphView>, u64)>, Response> {
-    #[cfg(feature = "security")]
-    let (caller, rls, authority) = (caller.to_string(), Arc::clone(rls), authority.cloned());
+    let reader = reader.clone();
     // The tenants the reader reaches come from the request graph, whichever view is first.
     #[cfg(feature = "security")]
-    if let Some(authority) = &authority {
+    if let Some(authority) = &reader.authority {
         authority.tenant_reach_scopes();
     }
-    let read = move || {
-        side_by_side(cores, |core| {
-            versioned_view(
-                &core,
-                #[cfg(feature = "security")]
-                &caller,
-                #[cfg(feature = "security")]
-                &rls,
-                #[cfg(feature = "security")]
-                authority.as_ref(),
-            )
-        })
-    };
+    let read = move || side_by_side(cores, |core| reader.view_of(&core));
     compute_off_lock(req_id, read).await
 }
 
 /// The view of `core` for this reader, with the version it was made at or a lower one.
-fn versioned_view(
+pub(super) fn versioned_view(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
@@ -620,8 +581,8 @@ fn sparql_snapshot_uncached(
 
 async fn evaluate_sparql(
     req_id: u64,
-    parts: Vec<Arc<GraphView>>,
-    joined: Arc<medulla_server_api::joined_views::JoinedViews>,
+    sources: Sources,
+    reader: Reader,
     (query, proj, mode, max_solutions, graph_media_type): (
         String,
         medulla_rdf::sparql::Projection,
@@ -629,67 +590,80 @@ async fn evaluate_sparql(
         usize,
         Option<&'static str>,
     ),
-    (named_views, resolved, names_default): (Vec<(String, Arc<GraphView>)>, bool, bool),
-    shapes: Option<SparqlShapeGate>,
-    #[cfg(feature = "result-cache")] (core, hash, (version, until_ms)): (
-        Arc<GraphCore>,
-        u128,
-        (u64, Option<u64>),
+    (names_default, explained): (
+        bool,
+        Option<medulla_query_types::rdf_report::SparqlReadFrom>,
     ),
+    shapes: Option<SparqlShapeGate>,
+    #[cfg(feature = "result-cache")] (core, hash): (Arc<GraphCore>, u128),
 ) -> Response {
+    let resolved = sources.together;
     #[cfg(feature = "result-cache")]
     let not_kept = shapes.is_some() || resolved || asks_clock_or_chance(&query);
     match compute_off_lock(req_id, move || {
-        let whole = joined.of(parts);
-        let view = &*whole;
-        let named: Vec<(String, &GraphView)> = named_views
-            .iter()
-            .map(|(name, view)| (name.clone(), &**view))
-            .collect();
-        let dataset = if resolved {
-            let dataset = medulla_rdf::sparql::Dataset::resolved(view, named);
-            if names_default {
-                dataset
+        let nothing = GraphView::default();
+        sources.read(&reader, &mut |default, named| {
+            let dataset = if resolved {
+                medulla_rdf::sparql::Dataset::resolved(&nothing, Vec::new())
             } else {
+                medulla_rdf::sparql::Dataset::new(&nothing, Vec::new())
+            };
+            let dataset = if resolved && !names_default {
                 dataset.with_core_tree()
-            }
-        } else {
-            medulla_rdf::sparql::Dataset::new(view, named)
-        }
-        .within(medulla_server_api_knob_config::knob_config::knobs().sparql_read_max_bytes);
-        let mut wire = run_sparql(
-            &dataset,
-            &query,
-            &proj,
-            mode,
-            (max_solutions, graph_media_type),
-        )
-        .map_err(|msg| unparsed_query_refusal(&query).unwrap_or(msg))?;
-        if let Some(gate) = &shapes {
-            // MEDULLA-FEDERATED-QUERY-R746.3: the shape policies judge a row against the
-            // merged view of the default graph and every named graph, so a row that came
-            // from any graph of the dataset is held to them.
-            if named_views.is_empty() {
-                apply_sparql_shapes(&mut wire, gate, view)?;
             } else {
-                let everything = medulla_rdf::sparql::merge_views(
-                    std::iter::once(view).chain(named_views.iter().map(|(_, view)| &**view)),
-                );
-                apply_sparql_shapes(&mut wire, gate, &everything)?;
+                dataset
+            };
+            let bytes = medulla_server_api_knob_config::knob_config::knobs().sparql_read_max_bytes;
+            let mut dataset = dataset.within(bytes).reading(default);
+            for (name, graph) in &named {
+                dataset = dataset.with_named(name.clone(), *graph);
             }
-        }
-        Ok::<_, String>(wire)
+            let mut wire = run_sparql(
+                &dataset,
+                &query,
+                &proj,
+                mode,
+                (max_solutions, graph_media_type),
+            )
+            .map_err(|msg| unparsed_query_refusal(&query).unwrap_or(msg))?;
+            wire.read_from.clone_from(&explained);
+            if let Some(gate) = &shapes {
+                // MEDULLA-FEDERATED-QUERY-R746.3: the shape policies judge a row against the
+                // merged view of the default graph and every named graph, so a row that came
+                // from any graph of the dataset is held to them.
+                let views = std::iter::once(default)
+                    .chain(named.iter().map(|(_, graph)| *graph))
+                    .filter_map(|graph| graph.whole());
+                let views: Vec<&GraphView> = views.collect();
+                match views.as_slice() {
+                    [view] if named.is_empty() => apply_sparql_shapes(&mut wire, gate, view)?,
+                    views if views.len() == 1 + named.len() => {
+                        let views = views.iter().copied();
+                        let everything = medulla_rdf::sparql::merge_views(views);
+                        apply_sparql_shapes(&mut wire, gate, &everything)?;
+                    }
+                    _ => return Err("the shape policies need the view of every graph".to_string()),
+                }
+            }
+            Ok(wire)
+        })
     })
     .await
     {
-        Ok(Ok(wire)) => {
+        Ok(Ok(Answer {
+            answer: wire,
+            version,
+            keep,
+        })) => {
+            #[cfg(not(feature = "result-cache"))]
+            let _ = (version, keep);
             match ResultPayload::of_ref::<
                 medulla_protocol_types_result_contract::result_contract::reasoning::Sparql,
             >(&wire)
             {
                 Ok(payload) => {
                     #[cfg(feature = "result-cache")]
-                    if !not_kept {
+                    if let Some(until_ms) = keep.filter(|_| !not_kept) {
                         medulla_query_cache::result_cache::cache_result(
                             core.result_cache(),
                             hash,
@@ -792,6 +766,7 @@ fn run_sparql(
             rows: wire_rows(rows),
             proofs,
             spatial,
+            read_from: None,
             graph_body,
         },
     )

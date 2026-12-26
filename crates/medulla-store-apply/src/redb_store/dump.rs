@@ -412,7 +412,7 @@ const OPENED_TOGETHER: usize = 256;
 /// every payload sealed for itself, and opening them is most of the time a page takes, so the
 /// rows are read first and opened side by side (MEDULLA-TYPED-PACKS-R106.34). Of several rows
 /// that can not be opened the first one in the order of the page is named.
-fn open_payloads<R: Sync>(
+pub(crate) fn open_payloads<R: Sync>(
     rows: &[R],
     open: impl Fn(&R) -> Result<Vec<u8>, String> + Sync,
 ) -> Result<Vec<Vec<u8>>, String> {

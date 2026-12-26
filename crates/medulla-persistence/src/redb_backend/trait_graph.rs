@@ -150,6 +150,34 @@ macro_rules! persistence_graph {
             read_nodes(&shard, graph_fname, node_ids, crypto)
         }
 
+        fn with_stored_graph_blocking(
+            &self,
+            graph_fname: &str,
+            work: &mut dyn FnMut(
+                &dyn medulla_store::stored_graph::StoredGraph,
+            ) -> Result<(), String>,
+        ) -> Result<bool, String> {
+            // A committed snapshot off the writer thread, as for `read_nodes_blocking`.
+            let writer = self.shard_for(graph_fname);
+            let shard = writer
+                .shard
+                .upgrade()
+                .ok_or_else(|| "redb writer thread is gone".to_string())?;
+            #[cfg(feature = "security")]
+            let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
+            #[cfg(not(feature = "security"))]
+            let crypto = medulla_store::redb_store::DurableCrypto::none();
+            let stored = medulla_store_apply::redb_store::stored_rows::StoredRows::open(
+                &shard,
+                graph_fname,
+                crypto,
+            )?;
+            match stored {
+                Some(stored) => work(&stored).map(|()| true),
+                None => Ok(false),
+            }
+        }
+
         fn shutdown(&self) {
             // Stop every shard's writer thread (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
             // All are told first, so each closes its file at once (MEDULLA-DURABLE-KERNEL-R006.9).

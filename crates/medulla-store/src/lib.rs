@@ -85,6 +85,7 @@ pub mod redb_layout;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod redb_store;
+pub mod stored_graph;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "redb")]
