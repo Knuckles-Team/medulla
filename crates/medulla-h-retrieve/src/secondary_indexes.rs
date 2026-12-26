@@ -42,6 +42,8 @@ use medulla_graph_core::index::IndexDescriptor;
 use medulla_graph_core::index::IndexError;
 use medulla_graph_core::index::IndexKind;
 use medulla_graph_core::index::IndexManifest;
+#[cfg(feature = "text")]
+use medulla_graph_core::index::PreparedDelta;
 use medulla_graph_core::index::SecondaryIndex;
 use medulla_graph_core::index::SecondaryIndexFactory;
 #[cfg(feature = "text")]
@@ -112,15 +114,79 @@ fn extract_text(props: &serde_json::Map<String, serde_json::Value>) -> Option<St
 /// incrementally by the committed write batch (CONCEPT:MEDULLA-KG.storage.incremental-text).
 #[cfg(feature = "text")]
 pub struct GraphTextIndex {
-    index: std::sync::Mutex<medulla_text::TextIndex>,
+    writing: std::sync::Mutex<TextWriting>,
+    /// Searches wait for no writer.
+    search: medulla_text::TextSearch,
     manifest: std::sync::Mutex<IndexManifest>,
+}
+
+/// The writing side of a [`GraphTextIndex`].
+#[cfg(feature = "text")]
+struct TextWriting {
+    index: medulla_text::TextIndex,
+    ahead: Ahead,
+}
+
+/// How far the documents of a change are that were written before the change is published
+/// (MEDULLA-TYPED-PACKS-R106.36).
+#[cfg(feature = "text")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ahead {
+    /// There are none.
+    Nothing,
+    /// They are in segments that a start would not find.
+    Prepared(PreparedDelta),
+    /// Their change is durable and so are they; no search finds them yet.
+    Stored(PreparedDelta),
+}
+
+#[cfg(feature = "text")]
+impl TextWriting {
+    /// Write the documents of `change` without a commit.
+    fn write(&mut self, change: &ChangeSet) {
+        for id in &change.removed_nodes {
+            self.index.delete(id);
+        }
+        // An ADD carries the full blob ⇒ authoritative body (possibly empty). An
+        // UPDATE (CAS) carries only the changed fields ⇒ re-index ONLY when it touched
+        // a text field; otherwise leave the prior doc (its text is unchanged).
+        let body = |nc: &medulla_graph_core::index::NodeChange| {
+            nc.properties_msgpack
+                .as_deref()
+                .and_then(decode_props)
+                .and_then(|m| extract_text(&m))
+        };
+        for nc in &change.added_nodes {
+            self.index.upsert(&nc.id, &body(nc).unwrap_or_default());
+        }
+        for nc in &change.updated_nodes {
+            if let Some(body) = body(nc) {
+                self.index.upsert(&nc.id, &body);
+            }
+        }
+    }
+
+    /// Nothing is ahead any more. Documents of a change that is not durable are taken back, so
+    /// the commit of another change does not show them.
+    fn settle(&mut self) {
+        if matches!(self.ahead, Ahead::Prepared(_)) {
+            if let Err(e) = self.index.undo() {
+                tracing::warn!("GraphTextIndex kept documents of a change that failed: {e}");
+            }
+        }
+        self.ahead = Ahead::Nothing;
+    }
 }
 
 #[cfg(feature = "text")]
 impl GraphTextIndex {
     pub fn new(index: medulla_text::TextIndex) -> Self {
         Self {
-            index: std::sync::Mutex::new(index),
+            search: index.searcher(),
+            writing: std::sync::Mutex::new(TextWriting {
+                index,
+                ahead: Ahead::Nothing,
+            }),
             manifest: std::sync::Mutex::new(IndexManifest::default()),
         }
     }
@@ -128,7 +194,7 @@ impl GraphTextIndex {
     /// BM25 top-`k` search over the graph's node text — the read surface a hybrid
     /// planner (lexical `Rank`) consumes. Reflects the last committed batch.
     pub fn search(&self, query: &str, k: usize) -> Vec<medulla_text::TextHit> {
-        self.index.lock_recovering("text index").search(query, k)
+        self.search.search(query, k)
     }
 
     /// BM25 top-`k` evaluated within `candidates` (EH-532) — the filtered read surface a
@@ -139,9 +205,7 @@ impl GraphTextIndex {
         candidates: &[&str],
         k: usize,
     ) -> Vec<medulla_text::TextHit> {
-        self.index
-            .lock_recovering("text index")
-            .search_within(query, candidates, k)
+        self.search.search_within(query, candidates, k)
     }
 }
 
@@ -179,37 +243,53 @@ impl SecondaryIndex for GraphTextIndex {
     /// in-lock `commit_batch` never falls back to the core-reading `full_rebuild`.
     fn apply_delta(&self, _core: &GraphCore, change: &ChangeSet) -> Result<(), IndexError> {
         let began = std::time::Instant::now();
-        let mut ix = self.index.lock_recovering("text index");
-        for id in &change.removed_nodes {
-            ix.delete(id);
-        }
-        // An ADD carries the full blob ⇒ authoritative body (possibly empty). An
-        // UPDATE (CAS) carries only the changed fields ⇒ re-index ONLY when it touched
-        // a text field; otherwise leave the prior doc (its text is unchanged).
-        for nc in &change.added_nodes {
-            let body = nc
-                .properties_msgpack
-                .as_deref()
-                .and_then(decode_props)
-                .and_then(|m| extract_text(&m))
-                .unwrap_or_default();
-            ix.upsert(&nc.id, &body);
-        }
-        for nc in &change.updated_nodes {
-            if let Some(body) = nc
-                .properties_msgpack
-                .as_deref()
-                .and_then(decode_props)
-                .and_then(|m| extract_text(&m))
-            {
-                ix.upsert(&nc.id, &body);
-            }
-        }
-        if let Err(e) = ix.commit() {
+        let mut writing = self.writing.lock_recovering("text index");
+        let stored = change.prepared.map(Ahead::Stored);
+        let done = if stored == Some(writing.ahead) {
+            writing.ahead = Ahead::Nothing;
+            writing.index.show()
+        } else {
+            writing.settle();
+            writing.write(change);
+            writing.index.commit()
+        };
+        if let Err(e) = done {
             tracing::warn!("GraphTextIndex commit failed (will self-heal): {e}");
         }
         note(Stage::Text, began.elapsed());
         Ok(())
+    }
+
+    fn prepare_delta(&self, change: &ChangeSet) {
+        let Some(prepared) = change.prepared else {
+            return;
+        };
+        let mut writing = self.writing.lock_recovering("text index");
+        writing.settle();
+        writing.write(change);
+        writing.ahead = Ahead::Prepared(prepared);
+        if let Err(e) = writing.index.prepare() {
+            tracing::warn!("GraphTextIndex prepares nothing ahead: {e}");
+            writing.settle();
+        }
+    }
+
+    fn settle_prepared(&self, prepared: PreparedDelta, durable: bool) {
+        let mut writing = self.writing.lock_recovering("text index");
+        if writing.ahead != Ahead::Prepared(prepared) {
+            return;
+        }
+        if !durable {
+            writing.settle();
+            return;
+        }
+        match writing.index.store() {
+            Ok(()) => writing.ahead = Ahead::Stored(prepared),
+            Err(e) => {
+                tracing::warn!("GraphTextIndex writes the change in its turn: {e}");
+                writing.settle();
+            }
+        }
     }
 
     /// OUT-OF-LOCK rebuild from the live nodes of `core` (safe here — no topology lock is held
@@ -226,8 +306,10 @@ impl SecondaryIndex for GraphTextIndex {
                 .unwrap_or_default();
             (id, body)
         });
-        self.index
-            .lock_recovering("text index")
+        let mut writing = self.writing.lock_recovering("text index");
+        writing.settle();
+        writing
+            .index
             .reconcile(wanted)
             .map(|_| ())
             .map_err(|e| IndexError::Failed(format!("text rebuild: {e}")))
@@ -1043,6 +1125,54 @@ mod batch_update_tests {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Documents written ahead are found when their change is published and not before. A change
+    /// that failed leaves none, also when another write is the next to commit.
+    // spec: MEDULLA-TYPED-PACKS-R106.36
+    #[test]
+    fn documents_written_ahead_are_found_with_their_change() {
+        use medulla_kernel::graph_delta::{GraphRowDelta, GroupPublication};
+        let core = std::sync::Arc::new(GraphCore::new());
+        core.register_index(Box::new(GraphTextIndex::new(
+            medulla_text::TextIndex::in_memory().unwrap(),
+        )));
+        core.indexes().rebuild_server_indexes(&core);
+        let adds = |id: &str, text: &str| {
+            let after = GraphCore::new();
+            let row = rmp_serde::to_vec_named(&serde_json::json!({"text": text})).unwrap();
+            after.add_node(id.to_string(), row);
+            GraphRowDelta::between(&GraphCore::new().snapshot(), &after.snapshot()).unwrap()
+        };
+        let of = |deltas: Vec<GraphRowDelta>| {
+            let deltas = deltas.into_iter().map(std::borrow::Cow::Owned).collect();
+            let mut group = GroupPublication::of(&core, deltas);
+            group.prepare(&core);
+            group
+        };
+
+        let failed = of(vec![adds("failed", "zebra")]);
+        assert!(text_hits(&core, "zebra").is_empty());
+        failed.settle(&core, false);
+        let cut = of(vec![adds("cut", "zebra")]);
+        drop(cut);
+        adds("other", "horse").publish_to(&core, 1).unwrap();
+        core.mark_dirty_at(1);
+        assert!(text_hits(&core, "zebra").is_empty());
+        assert_eq!(text_hits(&core, "horse"), ["other"]);
+
+        let group = of(vec![
+            adds("one", "zebra"),
+            adds("two", "zebra"),
+            adds("one", "lion"),
+        ]);
+        group.settle(&core, true);
+        assert!(text_hits(&core, "zebra").is_empty());
+        group.publish_to(&core, 2).unwrap();
+        assert_eq!(text_hits(&core, "zebra"), ["two"]);
+        assert_eq!(text_hits(&core, "lion"), ["one"]);
+        assert_eq!(core.version(), 4);
+        assert!(ServedTextIndex::new(core.clone()).available());
     }
 
     #[test]

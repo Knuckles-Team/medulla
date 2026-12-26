@@ -9,7 +9,7 @@ mod work_item;
 #[cfg(feature = "program-optimization")]
 mod program;
 
-pub use envelope::publish_change_envelope_projection;
+pub use envelope::{publish_envelopes, PreparedEnvelopes};
 
 /// Which wire request a durable commit answers and the verified principal it is
 /// attributed to. The tenant a commit belongs to is its own required argument on each

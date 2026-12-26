@@ -150,6 +150,21 @@ pub struct ChangeSet {
     /// removal — captured BEFORE the delete (EH-393). A removal recorded without a capture marks
     /// it `unattributed`, which retires every typed traversal (the sound fallback).
     pub removed_edge_rels: EdgeRels,
+    /// The preparation this change was announced with, if it was (see [`PreparedDelta`]).
+    pub prepared: Option<PreparedDelta>,
+}
+
+/// The name of one change whose index entries were written beside the readers, before the change
+/// itself was published (MEDULLA-TYPED-PACKS-R106.36). Two preparations never have the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreparedDelta(u64);
+
+impl PreparedDelta {
+    /// A name that no other preparation of this process has.
+    pub fn next() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
 }
 
 impl ChangeSet {

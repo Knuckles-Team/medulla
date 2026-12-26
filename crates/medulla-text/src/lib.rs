@@ -73,7 +73,7 @@ pub use layout::{
 #[cfg(feature = "tantivy")]
 mod index;
 #[cfg(feature = "tantivy")]
-pub use index::TextIndex;
+pub use index::{TextIndex, TextSearch};
 
 /// `ModalityContract` retrofit for [`TextHit`] (CONCEPT:E4). Behind the crate's own
 /// opt-in `contract` feature (default OFF) — see `src/contract.rs`.

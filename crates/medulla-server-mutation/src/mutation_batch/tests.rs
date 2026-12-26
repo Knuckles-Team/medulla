@@ -8,7 +8,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
-use super::{commit_work_item, publish_change_envelope_projection, WorkItemCommitRequest};
+use super::{commit_work_item, publish_envelopes, WorkItemCommitRequest};
 use medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids;
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
@@ -372,7 +372,7 @@ fn change_envelope_projection_failure_never_partially_publishes() {
         commit_descriptor_ref: None,
     };
 
-    assert!(publish_change_envelope_projection(&core, &envelope, 0).is_err());
+    assert!(publish_envelopes(&core, &[&envelope], None, 0).is_err());
     assert!(!core.has_node("early"));
     assert_eq!(core.version(), source_version);
     let existing: serde_json::Value = rmp_serde::from_slice(
@@ -449,10 +449,7 @@ fn change_envelope_projects_declare_embedding_space() {
         commit_descriptor_ref: None,
     };
 
-    assert_eq!(
-        publish_change_envelope_projection(&core, &envelope, 0),
-        Ok(())
-    );
+    assert_eq!(publish_envelopes(&core, &[&envelope], None, 0), Ok(()));
     assert_eq!(core.semantic_store.read().space(), Some(&space));
 }
 

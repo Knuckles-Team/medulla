@@ -6,13 +6,14 @@ use std::time::{Duration, Instant};
 use medulla_kernel::commit_clock::{CommitClock, Stage};
 
 /// The stages in the order they are reported.
-const STAGES: [Stage; 10] = [
+const STAGES: [Stage; 11] = [
     Stage::Evaluate,
     Stage::Ready,
     Stage::Lane,
     Stage::Queue,
     Stage::Write,
     Stage::Sync,
+    Stage::Prepare,
     Stage::Publish,
     Stage::Hold,
     Stage::Indexes,
@@ -62,10 +63,10 @@ impl Spent {
     /// names is the judgement under the lane, reported as `judge_ms`.
     pub(super) fn commit(&self, clock: &CommitClock, began: Instant, carried: &Carried) {
         let whole = millis(began.elapsed());
-        let [evaluate, ready, lane, queue, write, sync, publish, hold, indexes, text] =
+        let [evaluate, ready, lane, queue, write, sync, prepare, publish, hold, indexes, text] =
             STAGES.map(|stage| millis(clock.of(stage)));
         for (sum, took) in self.stages.iter().zip([
-            evaluate, ready, lane, queue, write, sync, publish, hold, indexes, text,
+            evaluate, ready, lane, queue, write, sync, prepare, publish, hold, indexes, text,
         ]) {
             sum.fetch_add(took, Ordering::Relaxed);
         }
@@ -90,6 +91,7 @@ impl Spent {
             queue_ms = queue,
             write_ms = write,
             sync_ms = sync,
+            prepare_ms = prepare,
             publish_ms = publish,
             hold_ms = hold,
             indexes_ms = indexes,
@@ -105,7 +107,7 @@ impl Spent {
         if commits == 0 {
             return;
         }
-        let [evaluate, ready, lane, queue, write, sync, publish, hold, indexes, text] =
+        let [evaluate, ready, lane, queue, write, sync, prepare, publish, hold, indexes, text] =
             self.stages.each_ref().map(take);
         let whole = take(&self.whole);
         let named = evaluate + ready + lane + queue + write + publish;
@@ -122,6 +124,7 @@ impl Spent {
             queue_ms = queue,
             write_ms = write,
             sync_ms = sync,
+            prepare_ms = prepare,
             publish_ms = publish,
             hold_ms = hold,
             indexes_ms = indexes,

@@ -55,7 +55,7 @@ use medulla_index_types::managed_index::ManagedIndexStatus;
 use server_maintenance::{maintain_server_index, record_server_index_step};
 
 mod change_set;
-pub use change_set::{ChangeSet, EdgeChange, EdgeRels, NodeChange};
+pub use change_set::{ChangeSet, EdgeChange, EdgeRels, NodeChange, PreparedDelta};
 
 /// Why a secondary index could not maintain a delta (CONCEPT:MEDULLA-KG.storage.index-manager-seam).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,6 +261,15 @@ pub trait SecondaryIndex: Send + Sync + 'static {
     /// invalidation is performed once by `GraphCore` after this registry pass.
     /// Stateful indexes update their resident structures directly.
     fn apply_delta(&self, core: &GraphCore, change: &ChangeSet) -> Result<(), IndexError>;
+
+    /// Write the entries of `change`, which names its preparation, where no reader finds them, as
+    /// far as this index can. [`Self::apply_delta`] of the same preparation then only shows them.
+    /// An index that prepares nothing does its whole work there (MEDULLA-TYPED-PACKS-R106.36).
+    fn prepare_delta(&self, _change: &ChangeSet) {}
+
+    /// The change of `prepared` is durable, or it is not and never will be. A prepared index keeps
+    /// its entries for [`Self::apply_delta`], or throws them away.
+    fn settle_prepared(&self, _prepared: PreparedDelta, _durable: bool) {}
 
     /// Rebuild — or, for a lazy index, invalidate for rebuild-on-read — this index
     /// over `core`. The manager's fallback when `apply_delta` can't maintain a delta.
@@ -721,6 +730,21 @@ impl IndexManager {
             record_server_index_step(&mut tally, step);
         }
         tally
+    }
+
+    /// Let every server index prepare `change` (see [`SecondaryIndex::prepare_delta`]).
+    pub fn prepare_server_indexes(&self, change: &ChangeSet) {
+        for idx in self.server_indexes.read().iter() {
+            idx.prepare_delta(change);
+        }
+    }
+
+    /// Tell every server index what became of `prepared` (see
+    /// [`SecondaryIndex::settle_prepared`]).
+    pub fn settle_prepared(&self, prepared: PreparedDelta, durable: bool) {
+        for idx in self.server_indexes.read().iter() {
+            idx.settle_prepared(prepared, durable);
+        }
     }
 
     /// Rebuild every server-maintained index against one stable source snapshot,

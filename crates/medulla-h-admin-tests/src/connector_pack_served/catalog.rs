@@ -2,6 +2,7 @@
 //! (MEDULLA-TYPED-PACKS-R106.8, R106.9, R106.10).
 
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use medulla_catalog_types::catalog_read::{CatalogReadAnswer, CatalogReadOp};
 use medulla_catalog_types::connector_pack::describe::{
@@ -119,16 +120,20 @@ async fn browse(served: &Served) -> (Vec<String>, u64) {
     (names, counted)
 }
 
-/// The triples the graph holds, also of a withdrawn pack.
-pub(super) async fn stored(served: &Served) -> std::collections::BTreeSet<String> {
-    let core = medulla_server_auth::access::open_named_graph(
+async fn catalog_graph(served: &Served) -> Arc<medulla_graph_core::graph::GraphCore> {
+    medulla_server_auth::access::open_named_graph(
         &served.state,
         Some(ADMIN),
         GRAPH,
         medulla_isolation::isolation::AccessLevel::Read,
     )
     .await
-    .expect("the catalog graph");
+    .expect("the catalog graph")
+}
+
+/// The triples the graph holds, also of a withdrawn pack.
+pub(super) async fn stored(served: &Served) -> std::collections::BTreeSet<String> {
+    let core = catalog_graph(served).await;
     medulla_rdf::mapping::export_triples(&core, GRAPH)
         .unwrap()
         .iter()
@@ -299,6 +304,98 @@ async fn nothing_of_a_catalog_shows_before_its_own_graph() {
         assert_eq!(projecting(&served, name).await.await.unwrap(), Ok(false));
         assert_eq!(stored(&served).await, held, "{name}");
     }
+}
+
+/// Make the files of `to` those of `from`. A file that exists stays the same one with other
+/// bytes, because a store knows its place.
+fn copied(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(to).unwrap() {
+        let (entry, file) = entry
+            .map(|entry| (entry.path(), entry.file_name()))
+            .unwrap();
+        match (from.join(file).exists(), entry.is_dir()) {
+            (true, _) => {}
+            (false, true) => std::fs::remove_dir_all(entry).unwrap(),
+            (false, false) => std::fs::remove_file(entry).unwrap(),
+        }
+    }
+    for entry in std::fs::read_dir(from).unwrap() {
+        let (entry, file) = entry
+            .map(|entry| (entry.path(), entry.file_name()))
+            .unwrap();
+        if entry.is_dir() {
+            copied(&entry, &to.join(file));
+        } else if entry.is_file() {
+            std::fs::copy(&entry, to.join(file)).unwrap();
+        }
+    }
+}
+
+/// The catalog is durable and its server ends before a reader sees it. The next start shows the
+/// whole catalog, with nothing left to write.
+// spec: MEDULLA-TYPED-PACKS-R106.36
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn a_catalog_whose_publication_never_came_is_whole_after_a_start() {
+    let (served, guard) = served().await;
+    bring(&served, "pack-shown").await;
+    work(&served).await;
+    let name = "pack-cut";
+    bind(&served, name, ADMIN).await;
+    let pack = build_pack(name, &many(name, AHEAD));
+    imported(&served, &pack, None).await;
+    describe(&served, name, vec![statement(&pack.0)]).await;
+
+    let core = catalog_graph(&served).await;
+    let stores = served.state.read().await.persistence.clone().unwrap();
+    let file = medulla_kernel::persist::sanitize(GRAPH);
+    let before = core.version();
+    let durable = || async { stores.read_mutation_graph_version(&file).await.unwrap() };
+    assert_eq!(durable().await, Some(before));
+
+    // A publication needs the vectors of the graph, and this reader keeps them.
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (keeps, kept) = tokio::sync::oneshot::channel();
+    let held = Arc::clone(&core);
+    let reader = std::thread::spawn(move || {
+        let _vectors = held.semantic_store.read();
+        keeps.send(()).unwrap();
+        let _ = released.recv();
+    });
+    kept.await.unwrap();
+    let writing = projecting(&served, name).await;
+    let written = async {
+        while durable().await <= Some(before) {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let limit = std::time::Duration::from_secs(120);
+    tokio::time::timeout(limit, written)
+        .await
+        .expect("a commit");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!writing.is_finished());
+    assert_eq!(core.version(), before, "no reader sees the commit");
+    let end = tempfile::tempdir().unwrap();
+    copied(served.dir.path(), end.path());
+
+    release.send(()).unwrap();
+    reader.join().unwrap();
+    assert_eq!(writing.await.unwrap(), Ok(true));
+    let whole = stored(&served).await;
+    assert!(whole.iter().any(|t| t.contains("tool:t899>")));
+
+    drop((core, stores, guard));
+    let Served { dir, state } = served;
+    assert!(Arc::into_inner(state).is_some(), "nothing holds the engine");
+    copied(end.path(), dir.path());
+    let started = Served::on(dir);
+    let _guard = started.with_graph_persistence().await;
+    let stores = started.state.read().await.persistence.clone().unwrap();
+    assert!(stores.load_all(&started.state).await.unwrap() > 0);
+    assert_eq!(stored(&started).await, whole);
+    work(&started).await;
+    assert_eq!(stored(&started).await, whole);
 }
 
 /// A pack whose own graph fails keeps the catalog of the pack before it, and the failure is that

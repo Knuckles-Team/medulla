@@ -51,16 +51,26 @@ const SEGMENTS_OF_A_MERGE: usize = 8;
 /// `Reader` that reloads on commit.
 pub struct TextIndex {
     index: Index,
+    search: TextSearch,
     /// The merge policy counts from [`SEGMENTS_OF_A_MERGE`].
     writer: Option<IndexWriter>,
     /// Why an entry since the last commit was not taken. The commit answers with it.
     refused: Option<TantivyError>,
-    reader: tantivy::IndexReader,
     f_node_id: Field,
     f_text: Field,
     f_digest: Field,
     /// Whether an upsert or delete waits for a commit.
     pending: bool,
+}
+
+/// The reading side of a [`TextIndex`]. It needs nothing of the writing side, so a search does not
+/// wait while documents are written, and finds what was shown last.
+#[derive(Clone)]
+pub struct TextSearch {
+    index: Index,
+    reader: tantivy::IndexReader,
+    f_node_id: Field,
+    f_text: Field,
 }
 
 /// The fields of the schema, in the order `build_schema` returns them.
@@ -105,11 +115,17 @@ impl TextIndex {
             .reader_builder()
             .reload_policy(tantivy::ReloadPolicy::Manual)
             .try_into()?;
+        let search = TextSearch {
+            index: index.clone(),
+            reader,
+            f_node_id,
+            f_text,
+        };
         Ok(Self {
             index,
+            search,
             writer: None,
             refused: None,
-            reader,
             f_node_id,
             f_text,
             f_digest,
@@ -240,7 +256,7 @@ impl TextIndex {
     /// carries no whole digest.
     fn stored_digests(&self) -> tantivy::Result<HashMap<String, Option<[u8; 32]>>> {
         let mut stored = HashMap::new();
-        for segment in self.reader.searcher().segment_readers() {
+        for segment in self.search.reader.searcher().segment_readers() {
             let store = segment.get_store_reader(1)?;
             for document in store.iter::<TantivyDocument>(segment.alive_bitset()) {
                 let document = document?;
@@ -265,6 +281,33 @@ impl TextIndex {
     /// after a batch of upserts is the intended usage. An entry that was refused since the last
     /// commit fails it after the others are written.
     pub fn commit(&mut self) -> tantivy::Result<()> {
+        self.store()?;
+        self.show()?;
+        self.refused.take().map_or(Ok(()), Err)
+    }
+
+    /// Write what waits for a commit into segments. Nothing of it is found or kept over a start
+    /// before [`Self::store`]; [`Self::undo`] takes it back (MEDULLA-TYPED-PACKS-R106.36). An
+    /// entry that was refused since the last commit fails it.
+    pub fn prepare(&mut self) -> tantivy::Result<()> {
+        if let Some(writer) = &mut self.writer {
+            writer.prepare_commit()?;
+        }
+        self.refused.take().map_or(Ok(()), Err)
+    }
+
+    /// Take back every entry since the last commit.
+    pub fn undo(&mut self) -> tantivy::Result<()> {
+        self.refused = None;
+        self.pending = false;
+        match &mut self.writer {
+            Some(writer) => writer.rollback().map(|_| ()),
+            None => Ok(()),
+        }
+    }
+
+    /// Commit the entries durably. They are found after [`Self::show`].
+    pub fn store(&mut self) -> tantivy::Result<()> {
         if let Some(writer) = &mut self.writer {
             writer.commit()?;
         }
@@ -272,10 +315,36 @@ impl TextIndex {
         if self.index.searchable_segment_ids()?.len() < SEGMENTS_OF_A_MERGE {
             self.writer = None;
         }
-        self.reader.reload()?;
-        self.refused.take().map_or(Ok(()), Err)
+        Ok(())
     }
 
+    /// Let searches find the entries of the last commit.
+    pub fn show(&self) -> tantivy::Result<()> {
+        self.search.reader.reload()
+    }
+
+    /// The reading side of this index.
+    pub fn searcher(&self) -> TextSearch {
+        self.search.clone()
+    }
+
+    /// See [`TextSearch::search`].
+    pub fn search(&self, query: &str, k: usize) -> Vec<TextHit> {
+        self.search.search(query, k)
+    }
+
+    /// See [`TextSearch::search_within`].
+    pub fn search_within(&self, query: &str, candidates: &[&str], k: usize) -> Vec<TextHit> {
+        self.search.search_within(query, candidates, k)
+    }
+
+    /// See [`TextSearch::num_docs`].
+    pub fn num_docs(&self) -> u64 {
+        self.search.num_docs()
+    }
+}
+
+impl TextSearch {
     /// BM25 top-`k` for the natural-language `query` over the `text` field. Returns
     /// `(id, bm25_score)` descending — the same shape as the vector kNN, so it fuses
     /// into the RowSet algebra. An empty/unparsable query yields no hits (never errs
@@ -356,6 +425,36 @@ mod tests {
         );
         ix.upsert("d4", "the lazy dog sleeps all day in the warm sun");
         ix.commit().unwrap();
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.36
+    #[test]
+    fn prepared_documents_are_found_only_when_they_are_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ix = TextIndex::open(dir.path()).unwrap();
+        seed(&mut ix);
+        let search = ix.searcher();
+        let hits = |query: &str| search.search(query, 10).len();
+        let on_disk = |query: &str| {
+            let index = TextIndex::open(dir.path()).unwrap();
+            index.search(query, 10).len()
+        };
+
+        ix.upsert("d1", "a zebra");
+        ix.upsert("new", "another zebra");
+        ix.prepare().unwrap();
+        assert_eq!((hits("zebra"), hits("fox"), on_disk("zebra")), (0, 1, 0));
+        ix.undo().unwrap();
+        ix.commit().unwrap();
+        assert_eq!((hits("zebra"), hits("fox"), on_disk("zebra")), (0, 1, 0));
+
+        ix.upsert("d1", "a zebra");
+        ix.upsert("new", "another zebra");
+        ix.prepare().unwrap();
+        ix.store().unwrap();
+        assert_eq!((hits("zebra"), hits("fox"), on_disk("zebra")), (0, 1, 2));
+        ix.show().unwrap();
+        assert_eq!((hits("zebra"), hits("fox")), (2, 0));
     }
 
     /// An index holds a writer only from the first entry to the commit, except while its segments

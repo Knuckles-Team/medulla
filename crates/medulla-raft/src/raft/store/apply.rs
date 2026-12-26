@@ -216,9 +216,10 @@ impl MedullaStore {
         let projection_pending = if committed.replayed {
             false
         } else {
-            match medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
+            match medulla_server_mutation::mutation_batch::publish_envelopes(
                 core,
-                envelope,
+                &[envelope],
+                None,
                 backend.shard_of(&req.graph_fname) as u32,
             ) {
                 Ok(()) => false,
