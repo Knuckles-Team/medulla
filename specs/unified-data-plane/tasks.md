@@ -537,3 +537,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: NODE_ID_EXISTS.
   - Release: 3.3.6. The served row-ownership tests list these writes among those that only create.
   - Accept: `pytest tests/test_cypher_create_existing_id.py::test_create_with_a_stored_id_is_refused_and_keeps_the_node -q`.
+- [x] T253 MEDULLA-UNIFIED-DATA-PLANE-R794.4 A shape whose target is not evaluated is refused
+- [ ] T254 MEDULLA-UNIFIED-DATA-PLANE-R794.5 A shape selects its nodes with a query
+- [x] T255 MEDULLA-UNIFIED-DATA-PLANE-R796.3 A status speaks for the version it has read
+- [ ] T256 MEDULLA-UNIFIED-DATA-PLANE-R796.4 Every guarded RDF write resolves the freshness
+- [ ] T257 MEDULLA-UNIFIED-DATA-PLANE-R796.5 A shape over a derived class is judged only with that class in hand
+- [x] T258 MEDULLA-UNIFIED-DATA-PLANE-R942 A source written inside a query needs the right to register one
