@@ -905,17 +905,23 @@ async fn a_projection_that_never_ends_is_given_up_and_settled_once() {
     let at = move |now_ms: u64| RetryAt { now_ms, knobs };
     let longest = std::time::Duration::from_secs(20);
     let (state, subscribed) = (served.state.clone(), AtomicBool::new(false));
-    let sweeping = tokio::spawn(async move {
+    // The worker is a task of its own, so its writes say that they are the engine's.
+    let sweeping = medulla_server_api::request_scope::engine_work(CONSUMER, async move {
         sweep_within(&state, &subscribed, at(1_000), longest)
             .await
             .unwrap();
         subscribed
     });
+    let sweeping = tokio::spawn(sweeping);
     let shown = |ids: &[String], schema: &str| ids.contains(&format!("mcp:{schema}/tool/b"));
     loop {
         let ids = searchable_ids(&served).await;
         if others.iter().all(|schema| shown(&ids, schema)) {
             break;
+        }
+        for (name, held) in super::overview::all(&served).await {
+            let failed = held.failed_detail;
+            assert!(name == stuck || failed.is_none(), "{name}: {failed:?}");
         }
         assert!(!sweeping.is_finished(), "the others wait for the stuck one");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
