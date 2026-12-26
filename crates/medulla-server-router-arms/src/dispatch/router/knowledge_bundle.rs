@@ -252,10 +252,10 @@ pub async fn serve_bundle_import(
 /// `readable` did not (MEDULLA-DURABLE-KERNEL-R877.3).
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 async fn end_import(
-    written: impl Future<Output = Result<(), String>>,
-    readable: impl Future<Output = Result<(), String>>,
-    rolled_back: impl Future<Output = bool>,
-    aborted: impl Future<Output = Result<(), String>>,
+    written: impl std::future::Future<Output = Result<(), String>>,
+    readable: impl std::future::Future<Output = Result<(), String>>,
+    rolled_back: impl std::future::Future<Output = bool>,
+    aborted: impl std::future::Future<Output = Result<(), String>>,
 ) -> Result<(), String> {
     if let Err(refusal) = written.await {
         if rolled_back.await {
