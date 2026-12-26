@@ -379,10 +379,7 @@ impl medulla_semantic_index::commit_rights::CommitRights for LostAfter {
     fn still_stand(&self) -> Result<(), String> {
         use std::sync::atomic::Ordering;
         let left = |left: usize| left.checked_sub(1);
-        match self
-            .0
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, left)
-        {
+        match self.0.try_update(Ordering::SeqCst, Ordering::SeqCst, left) {
             Ok(_) => Ok(()),
             Err(_) => Err("WRITE_CONFLICT: the caller lost a role".to_string()),
         }

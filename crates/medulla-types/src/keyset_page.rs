@@ -23,8 +23,9 @@ pub struct ListScope<'a> {
     pub tenant: &'a str,
     /// The kind of a work item or a lease, the source of a gap.
     pub kind: Option<&'a str>,
-    /// The stored state.
-    pub state: Option<String>,
+    /// The word of the stored state as it stands in the key of the entry; each kind of row has a
+    /// machine of its own.
+    pub state_word: Option<String>,
     /// The principal that submitted the row.
     pub owner: Option<&'a str>,
 }

@@ -55,7 +55,7 @@ pub(super) trait Stream {
 }
 
 /// The place of a row that is being decided. Dropping it says nothing: a row ends with its task.
-pub(super) struct Seat {
+pub(crate) struct Seat {
     position: usize,
     tell: mpsc::UnboundedSender<Told>,
 }

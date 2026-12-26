@@ -834,7 +834,7 @@ impl KeysetListing for WorkItemListRequest {
             node_type: "WorkItem",
             tenant: &self.tenant,
             kind: self.kind.as_deref(),
-            state: None,
+            state_word: None,
             owner: own.or(self.submitter.as_deref()),
         }
     }

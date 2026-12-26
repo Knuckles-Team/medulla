@@ -1016,7 +1016,8 @@ These readers need the 3.3.6 client. Without it, read the raw result.
   `decode_backup`, `decode_cancel_work_item`, `decode_capability_coverage`,
   `decode_capacity_status`, `decode_cdc_read`, `decode_claim_work_item`,
   `decode_commit_work_item_result`, `decode_community_detection`, `decode_decide`,
-  `decode_discover`, `decode_enrich_document`, `decode_get_change_envelope`,
+  `decode_discover`, `decode_enrich_document`, `decode_guardrail_entailment`,
+  `decode_get_change_envelope`,
   `decode_get_control_lease`, `decode_get_run_checkpoint`, `decode_get_run_work_item`,
   `decode_get_shortest_path`, `decode_get_subgraph`, `decode_get_work_item`,
   `decode_get_work_item_outcome`, `decode_health`, `decode_issue_control_lease`,
@@ -2003,6 +2004,8 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   published server ignored these settings and ran as one server, and a build with the `cluster`
   feature accepted no value of the required `MEDULLA_ADVERTISED_CLIENT_ADDR`. Remove these
   settings before the upgrade.
+  A known limit of several Raft groups stays for 3.3.7: a transaction over several groups does not
+  hold its rows between prepare and commit (MEDULLA-CLUSTER-R013.6). One server is not affected.
 - **Filters on declared source columns go to the source.** When a foreign source is registered
   with declared columns, a `WHERE` directly after the scan on a declared column is now
   evaluated by the source, also when the column has the same name as a node property (`name`,
