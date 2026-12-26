@@ -19,12 +19,8 @@ The types below are the durable entities that rows of this spec define or extend
 - **SemanticDelta** (`crates/medulla-store-apply/src/redb_store/crossmodal.rs`): one committed vector row keyed `(graph, node_id, binding)` (`MEDULLA-DURABLE-KERNEL-R891`).
 - **StreamAppendOutcome** (`crates/medulla-protocol-types-result-contract/src/result_contract/messaging.rs`): the verdict of a conditional batch append: `appended`, `first_offset`, `next_offset` (`MEDULLA-DURABLE-KERNEL-R899`).
 - **ShardMapRecord** (`crates/medulla-raft/src/raft/multi.rs`): the property shard map of a logical graph (`MEDULLA-DURABLE-KERNEL-R892`).
-- **Change** (`MEDULLA-DURABLE-KERNEL-R958.1`): the final rows of one write to one graph. Fields: head (graph, door, purpose, principal, run, batch id, counts by kind), leaves in key order, reads (dropped after the commit).
-- **Leaf** (`MEDULLA-DURABLE-KERNEL-R958.7`): one row of a change. Fields: salt of 16 random bytes, key, class, kind of change, encoded new row, digest of the old row. An erased leaf keeps its digest only.
-- **Body** (`MEDULLA-DURABLE-KERNEL-R958.7`): the stored change, compressed, with a filter over keyed hashes of its keys. The filter is outside the root. Root: `H(0x00, salt, content)` for a leaf, `H(0x01, left, right)` for a node.
-- **Audit line** (`MEDULLA-DURABLE-KERNEL-R958.7`, `MEDULLA-DURABLE-KERNEL-R958.8`): principal as an opaque id, run, door, purpose, graph, version before and after, counts by kind, root. A refused change: principal, door, reason code, and the graph if the caller may know it.
-- **Reads** (`MEDULLA-DURABLE-KERNEL-R958.4`): row, edges, class, value, range, everything; each also for what was absent.
-- **Erasure** (`MEDULLA-DURABLE-KERNEL-R958.9`): the rows named, its state, and the list of body and leaf number that a restore applies.
+- **Change** (`MEDULLA-DURABLE-KERNEL-R958.1`): the final rows of one write to one graph, in key order, with what was read. Its stored form is the body. Fields: section "Stored form of a change".
+- **Erasure** (`MEDULLA-DURABLE-KERNEL-R958.9`): the rows named, its state, and the list of change id and leaf number, kept in the control store.
 
 ## Relationships
 
@@ -51,6 +47,33 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 - Owner: `crates/medulla-mutation-types/src/capacity_lease.rs`; stored by `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
 - A spend lease names its run through the idempotency key `spend:<run id>`, and the work item names its lease in the metadata key `spend_lease_id`.
 
+### Stored form of a change
+
+Rows: `MEDULLA-DURABLE-KERNEL-R958.1`, `MEDULLA-DURABLE-KERNEL-R958.7`, `MEDULLA-DURABLE-KERNEL-R958.9`, `MEDULLA-DURABLE-KERNEL-R958.14`. Head, part, leaf, line, receipt and erasure entry each begin with a format version and the name of the hash. In every hash each field is preceded by its length.
+
+| Record | Key | Fields |
+|---|---|---|
+| Head | graph incarnation, change id | state (`put`, `prepared`, `counted`), tenant, coordinator and leader term where there are any, number of parts and rows |
+| Part | graph incarnation, change id, part number | its leaves in key order, compressed |
+| Leaf | place in its part | salt of 16 random bytes; row family; exact store key, for an edge with its ordinal; class; added, replaced, removed or all rows; version that wrote the old row; encoded new row |
+| Audit line | graph incarnation, number in the chain | change id, root, number of parts and rows, person id, run, request number, door, purpose, version before and after, committed time, counts of added, replaced and removed rows |
+| Line of a refusal | the same chain, or that of the tenant | person id, request number, door, reason code, the graph if the caller may know it, number of equal refusals |
+| Receipt | graph incarnation, batch id | salted digest of the request, change id, version, result. An erasure clears salt and result |
+| Version entry | graph incarnation, version | change id. Can be built again from the lines |
+| Mark | graph incarnation | version up to which the rows stand in the row tables. Each member of a group has its own |
+
+- The server draws the change id anew for each attempt; it is never the batch id of the caller. The incarnation is a random id drawn when a graph is created.
+- Root: a leaf is `H(0x00, leaf)`, a node inside a part `H(0x01, left, right)`, and the root `H(0x02, number, rows, root of the part)` over all parts in order. The size of a part is no part of the format. A part that is written again gets new salts.
+- Counts by class stand in the body. The line names no row and no class.
+- A stored row carries the version that wrote it. With the version entry this leads to its body, and from leaf to leaf to every earlier one.
+- First and last key and a filter for each part are not stored. When they come, they lie outside the root and are built again by an erasure.
+- The mark is at the end after every transaction of this release. A server that finds another one refuses the store by name. Every reader of a body handles several parts.
+- Derived entries are written in the transaction of the change and are no leaves: open items, outbox, projections, source budget, count of writes per day.
+
+### Copies that an erasure clears
+
+Row tables and their indexes, bodies with the one of the removing change, change ids that were put and never counted, outbox and private payloads, receipts and results, change blobs, features, evidence, lineage, content versions, transitions of work items, materialized views and the state of their operators, vectors, text index, checkpoints, prepare records, node history in memory, replicas, replication log, stored segments, and the freed pages of the store file. Anchors of provenance with a digest without salt no longer exist. Backups are named in the answer.
+
 ### ChangeMachine
 
 - Row: `MEDULLA-DURABLE-KERNEL-R958`. Only `Durable` is known from the store, through the audit line. The other states live in memory.
@@ -61,7 +84,7 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 | none | cannot be resolved | Refused |
 | Resolved | rights and reads stand | Confirmed |
 | Resolved | reads changed | Resolved |
-| Resolved | right missing, held, or fourth conflict | Refused |
+| Resolved | right missing, held, or tries used up | Refused |
 | Confirmed | check passed and committed | Durable |
 | Confirmed | version of the rights moved, or a change before it was refused | Resolved |
 | Confirmed | check refused | Refused |
@@ -71,4 +94,4 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 
 ### ErasureMachine
 
-- Row: `MEDULLA-DURABLE-KERNEL-R958.9`. States: `Requested`, `Removed`, `Cleared`, `Copies`, `Done`, in this order, and `Refused` from `Requested`. Persisted state: one field.
+- Row: `MEDULLA-DURABLE-KERNEL-R958.9`. States: `Requested`, `Removed`, `Cleared`, `Copies`, `Done`, in this order, and `Refused` from `Requested`. `Cleared` begins when the mark has passed the removing change. Persisted state: one field.

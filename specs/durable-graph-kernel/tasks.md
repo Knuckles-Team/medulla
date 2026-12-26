@@ -1435,6 +1435,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3559 [US1] MEDULLA-DURABLE-KERNEL-R958.10 Publication from the stored change
 - [ ] T3560 [US1] MEDULLA-DURABLE-KERNEL-R958.11 Change feed from the bodies
 - [ ] T3561 [US1] MEDULLA-DURABLE-KERNEL-R958.12 Whole commit over several graphs
+- [ ] T3580 [US1] MEDULLA-DURABLE-KERNEL-R958.13 The gate of rights before the commits of the other stores
+- [ ] T3581 [US1] MEDULLA-DURABLE-KERNEL-R958.14 A large change written ahead in parts
   - Files: `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-types-contract/src/engine_hold_machine.rs`.
   - Outcome: The test must restore a bundle with an account whose right was withdrawn and see its request refused.
   - Refusal triggers: a request of any other account refuses with `ENGINE_HELD`.
