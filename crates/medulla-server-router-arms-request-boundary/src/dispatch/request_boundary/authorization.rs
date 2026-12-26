@@ -627,7 +627,9 @@ pub async fn check_work_item_start(
             if let WorkflowRegistryOp::Register { registration } = op.as_ref() {
                 if registration.lifecycle == WorkflowLifecycle::Active {
                     let steps = registration.steps.iter();
-                    agents.extend(steps.filter_map(|step| step.agent.clone()));
+                    // One that is not named in full is refused with its step by the registry.
+                    let named = steps.filter_map(|step| step.agent.clone());
+                    agents.extend(named.filter(|agent| agent.is_complete()));
                 }
             }
             (Vec::new(), false)
