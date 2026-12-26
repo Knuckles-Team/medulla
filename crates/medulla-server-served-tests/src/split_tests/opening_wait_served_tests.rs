@@ -447,6 +447,32 @@ async fn a_new_graph_does_not_ask_its_store_for_rows_it_never_had() {
     assert_eq!(counted.reads.load(Ordering::SeqCst), before);
 }
 
+/// A store that has no commons yet holds no row of it, so its first rows are written without a
+/// look for them.
+// spec: MEDULLA-DURABLE-KERNEL-R086.16
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commons_of_a_new_store_does_not_ask_for_rows_it_never_had() {
+    const COMMONS: &str = "__commons__";
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let (state, _gate, _release) = evicted().await;
+    let backend = state.read().await.persistence.clone().unwrap();
+    backend.load_catalog(&state).await.unwrap();
+    let counted = Counted {
+        store: Arc::new(BackendReadThroughFactory::new(backend)),
+        reads: Arc::default(),
+    };
+    state
+        .write()
+        .await
+        .registry
+        .set_read_through_factory(Arc::new(counted.clone()));
+    let connection = Connection::new(&state);
+    for id in ["one", "two", "three"] {
+        connection.accept(COMMONS, node(id)).await;
+    }
+    assert_eq!(counted.reads.load(Ordering::SeqCst), 0);
+}
+
 /// Two graphs that are not in memory, each of more than one page: the read of both waits until
 /// both are open, and one that fails refuses the whole answer.
 // spec: MEDULLA-DURABLE-KERNEL-R086.18
