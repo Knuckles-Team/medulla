@@ -1824,6 +1824,7 @@ ex:PersonShape a sh:NodeShape ;
     /// MEDULLA-DURABLE-KERNEL-R064.3: a shape that cannot be evaluated over the stored data
     /// refuses the writes that touch what it reads, and no other; it is reported with its cause
     /// for as long as it fails, and the write that repairs the data is accepted.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.3
     #[test]
     fn an_unevaluable_shape_refuses_what_it_reads_and_is_reported() {
         use medulla_rdf::oxrdf::{Literal, NamedNode};
@@ -1973,6 +1974,7 @@ ex:PersonShape a sh:NodeShape ;
 
     /// MEDULLA-DURABLE-KERNEL-R064.2: over random writes to a stored graph the guard answers as
     /// the check of every shape over the whole graph does, first violation included.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.2
     #[test]
     fn the_guard_answers_as_the_full_check_over_random_writes() {
         answers_as_the_full_check(&format!(

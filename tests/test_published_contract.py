@@ -62,6 +62,7 @@ def test_a_renamed_class_and_a_field_alias_are_not_differences(check):
     assert _differences(check, tree) == set()
 
 
+# spec: MEDULLA-CONTRACT-R081.4
 def test_what_breaks_an_older_client_is_named(check):
     tree = (
         BASE.replace("    status: str\n", "    outcome: str\n")

@@ -1552,6 +1552,7 @@ async fn the_small_image_and_the_whole_image_answer_alike() {
 /// MEDULLA-DURABLE-KERNEL-R064.5: a write on a graph that is whole in memory at the stored version
 /// reads no rows back from the store. A graph that is not certain to be the stored one is read
 /// from the store, and a row that only memory holds is not committed with the write.
+// spec: MEDULLA-DURABLE-KERNEL-R064.5
 #[cfg(all(feature = "redb", feature = "metrics", feature = "rdf"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_takes_its_base_from_memory_only_when_that_is_the_stored_graph() {

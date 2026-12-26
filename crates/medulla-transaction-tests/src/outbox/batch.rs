@@ -50,6 +50,7 @@ fn delivered_through(
 
 /// A damaged record behind the leased rows neither costs nor stops a claim. The claim that
 /// reaches it is refused and leases nothing.
+// spec: MEDULLA-DURABLE-KERNEL-R004.3
 #[test]
 fn a_claim_checks_the_rows_it_reaches_and_none_behind_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -84,6 +85,7 @@ fn a_claim_checks_the_rows_it_reaches_and_none_behind_them() {
     );
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R004.4
 #[test]
 fn several_acknowledgements_share_one_transaction_and_land_together_or_not_at_all() {
     let dir = tempfile::tempdir().unwrap();
@@ -124,6 +126,8 @@ fn several_acknowledgements_share_one_transaction_and_land_together_or_not_at_al
 
 /// Two workers share a stream and one dies with its leases. Every row is delivered once, each
 /// worker sees its rows in commit order, and the dead worker's lease acknowledges nothing.
+// spec: MEDULLA-DURABLE-KERNEL-R004.3
+// spec: MEDULLA-DURABLE-KERNEL-R004.4
 #[test]
 fn two_workers_and_a_killed_one_deliver_every_row_once_and_in_order() {
     const ROWS: usize = 24;
@@ -201,6 +205,7 @@ fn two_workers_and_a_killed_one_deliver_every_row_once_and_in_order() {
 
 /// A sweep over one tenant's stream takes its whole limit in one claim; a sweep that several
 /// tenants share gives one claim a quarter (MEDULLA-DURABLE-KERNEL-R004.6).
+// spec: MEDULLA-DURABLE-KERNEL-R004.6
 #[test]
 fn a_sweep_of_one_tenant_takes_its_whole_limit_in_one_claim() {
     let dir = tempfile::tempdir().unwrap();

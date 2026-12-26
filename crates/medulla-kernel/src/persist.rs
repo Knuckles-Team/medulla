@@ -99,6 +99,7 @@ mod tests {
     }
 
     /// MEDULLA-DURABLE-KERNEL-R064.5: after a sweep that only memory sees, a write reads the store.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.5
     #[tokio::test]
     async fn a_graph_decayed_in_memory_is_no_base_for_a_write() {
         let core = Arc::new(GraphCore::new());
