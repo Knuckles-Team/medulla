@@ -1388,6 +1388,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: No durable write must answer INTERNAL because another write committed first.
   - Refusal triggers: WRITE_CONFLICT.
   - Accept: `pytest tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal -q`.
+- [ ] T3541 [US1] MEDULLA-CONTRACT-R121 Let the crate that declares the request context decide its fields
 - [ ] T305 [US1] MEDULLA-CONTRACT-R120 Load the service modules and the public names of the Python client at their first use.
   - Files: `medulla/__init__.py`, `medulla/generated/__init__.py`, `medulla/generated/_runtime.py`, `medulla/client.py`, `tests/test_lazy_client.py`.
   - Outcome: `import medulla` must not load a service module or the models.
