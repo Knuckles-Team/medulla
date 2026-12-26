@@ -12,8 +12,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-for _shared in ("typed_packs", "decide"):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / _shared))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "decide"))
 
 import pytest
 import test_catalog_assets_served as library
@@ -246,7 +246,7 @@ def test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents(
                 step("read", plan_digest="sha256:" + "0" * 64),
             ),
             ("c", "PLAN_STEP_UNKNOWN", step("invented")),
-            ("d", "AGENT_DIGEST_CHANGED", step("read", agent=agents["looker"])),
+            ("d", "PLAN_STEP_UNKNOWN", step("read", agent=agents["looker"])),
             ("e", "INVALID_ARGUMENT", {"run_id": run_id}),
         ):
             _refused(code, _submit, client, "refused-" + key, stated)

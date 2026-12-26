@@ -75,7 +75,8 @@ def _publish_profile(client: Any, name: str, controls: dict[str, Any] | None) ->
 
 
 def _read(client: Any, component_id: str) -> Any:
-    listed = client._send(
+    """The current revision of a component, or nothing."""
+    return client._send(
         "AgentComponent",
         {
             "op": {
@@ -85,7 +86,6 @@ def _read(client: Any, component_id: str) -> Any:
             }
         },
     )
-    return listed.get("component")
 
 
 def _policy(client: Any, knobs: dict[str, Any]) -> dict[str, Any]:
@@ -512,7 +512,7 @@ def test_the_ledger_keeps_the_three_settings(clean_graph):
 
     def stored() -> dict[str, dict[str, Any]]:
         page = asyncio.run(
-            _usage(dc.usage_read_op(now, now, "records"), ["usage:read"])
+            _usage(dc.usage_read_op(now, now, "records"), ["usage:read", "kg:write"])
         )
         return {
             row["run_id"].removeprefix(f"{child}-"): row
