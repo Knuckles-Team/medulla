@@ -1307,14 +1307,32 @@ async fn lower_rdf_envelopes(
     refuse_stale: bool,
     ahead: Option<medulla_h_sparql::rdf::Evaluated>,
 ) -> Result<LoweredEnvelopes, (usize, String)> {
-    if ctx.persistence.is_none() {
+    let Some(persistence) = ctx.persistence.as_ref() else {
         return Ok(LoweredEnvelopes::new());
-    }
+    };
     let authority = present_authority(ctx).await.map_err(|error| (0, error))?;
     let Some(write) = rdf_write(ctx, authority.as_ref()) else {
         return Ok(LoweredEnvelopes::new());
     };
-    let version = ctx.core.version();
+    let mut version = ctx.core.version();
+    if medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+        // The version these envelopes were compiled at was a guess: others may have written
+        // before the lock was taken. They follow the version the graph has now, which is the
+        // durable one (MEDULLA-DURABLE-KERNEL-R031.2).
+        version = medulla_server_api::batch_compile::authoritative_graph_version(
+            persistence,
+            &medulla_kernel::persist::sanitize(ctx.graph_name),
+            ctx.core,
+        )
+        .await
+        .map_err(|error| (0, error))?;
+        for (index, envelope) in envelopes.iter_mut().enumerate() {
+            envelope.mutation.version_expectation =
+                medulla_protocol_types::mutation_batch::VersionExpectation::Graph(
+                    version.saturating_add(index as u64),
+                );
+        }
+    }
     medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead).await
 }
 
@@ -1329,16 +1347,10 @@ async fn evaluate_rdf_envelopes(
     if !medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
         return None;
     }
-    // The rights are read before the version, and the version before any row.
+    // The rights are read before any row.
     let authority = present_authority(ctx).await.ok()?;
     let write = rdf_write(ctx, authority.as_ref())?;
-    let version = {
-        let _writer_done =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name)
-                .await;
-        ctx.core.version()
-    };
-    medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes, version).await
+    medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes).await
 }
 
 /// The authority of the caller by the policy as it stands now. It may have changed since the

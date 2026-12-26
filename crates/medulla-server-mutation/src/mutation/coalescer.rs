@@ -508,7 +508,9 @@ where
     // MEDULLA-IDENTITY-R760.4: the assignment of the owner role and an operation of the server
     // registry, on participants or on a landing name their write in a task-local scope, after their own checks. The write is
     // judged on the worker task, so the scope goes along. No request can set it, and no other
-    // named work is carried.
+    // named work is carried. A catalog of a connector is not in the list because it never comes
+    // here: only five structural row writes are coalesced, and a catalog is written as change
+    // envelopes or as the schema commit of its pack.
     let named = marked_row_work().filter(|work| {
         matches!(
             work,

@@ -63,6 +63,7 @@ impl GraphCore {
             schema_refs: DashMap::new(),
             node_history: NodeHistory::default(),
             version_commits: VersionCommitLog::default(),
+            write_log: super::write_watch::WriteLog::default(),
             ledger_dropped_total: std::sync::atomic::AtomicU64::new(0),
             evictions: std::sync::atomic::AtomicU64::new(0),
             evictions_reloaded: std::sync::atomic::AtomicU64::new(0),
