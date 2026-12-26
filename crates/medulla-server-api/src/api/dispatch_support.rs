@@ -6,6 +6,31 @@ pub fn reserved_cpus() -> usize {
     medulla_resource::detect_capacity().reserved_cpus().max(1)
 }
 
+/// Return freed memory to the system when the process holds more of it than the knobs
+/// `memory.give_back_bytes` and `memory.give_back_percent` allow (MEDULLA-DURABLE-KERNEL-R086.15).
+/// Asked where a large piece of work ends and in a sweep. The step runs on a blocking thread, and
+/// nobody has to wait for it.
+pub fn give_back_freed_memory() -> tokio::task::JoinHandle<()> {
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let limit = medulla_observe::memory::Limit {
+        bytes: knobs.memory_give_back_bytes,
+        percent: knobs.memory_give_back_percent,
+    };
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+        let Some(given) = medulla_observe::give_back().when_due(limit) else {
+            return;
+        };
+        medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());
+        tracing::info!(
+            resident_before = given.before.resident,
+            in_use_before = given.before.in_use,
+            resident_after = given.after.resident,
+            took_ms = given.took.as_millis() as u64,
+            "gave memory that was free back to the system"
+        );
+    })
+}
+
 /// Run blocking store work off the async runtime; a task that panics or is
 /// cancelled answers `"<task> task failed: …"`, the work's own error otherwise.
 pub async fn blocking_task<T: Send + 'static>(

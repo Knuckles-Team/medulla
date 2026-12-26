@@ -296,6 +296,10 @@ knobs! {
     connector_pack_projection_backoff_ms: u64 = "connector_pack.projection_backoff_ms", U64(1_000), [10, 600_000], "milliseconds", Tunable;
     /// Connector-pack projection: how long one projection may run before it is given up and its pack waits for the next attempt (MEDULLA-TYPED-PACKS-R096.4).
     connector_pack_projection_longest_s: u64 = "connector_pack.projection_longest_s", U64(900), [60, 1_500], "seconds", Tunable;
+    /// Memory: freed bytes the process may hold before they are returned to the system (MEDULLA-DURABLE-KERNEL-R086.15).
+    memory_give_back_bytes: u64 = "memory.give_back_bytes", U64(536_870_912), [67_108_864, 1_099_511_627_776], "bytes", Tunable;
+    /// Memory: freed bytes the process may hold as a share of what it uses; the larger of both limits counts (MEDULLA-DURABLE-KERNEL-R086.15).
+    memory_give_back_percent: u64 = "memory.give_back_percent", U64(10), [0, 100], "percent", Tunable;
     /// Executor schedule tick: seconds between passes over the due schedule windows.
     jobs_schedule_poll_s: u64 = "jobs.schedule_poll_s", U64(1), [1, 60], "seconds", Tunable;
     /// Schedule budget: default most run seconds one schedule's runs may use per budget period.
