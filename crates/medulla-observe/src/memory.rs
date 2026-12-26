@@ -8,6 +8,9 @@
 //! The call holds the lock of one arena at a time. A thread that allocates from that arena waits
 //! meanwhile, so it belongs behind a large piece of work or in a sweep, and never in the path of
 //! a request.
+//!
+//! Where the C library does not tell what is in use (glibc before 2.33) nothing is known to be
+//! free, so nothing is returned, and [`Look::now`] says so.
 
 use std::sync::{Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
@@ -32,16 +35,25 @@ impl Limit {
 pub struct Usage {
     /// Resident bytes that belong to no file.
     pub resident: u64,
-    /// Bytes the allocator has handed out. 0 where the C library does not tell them (glibc before
-    /// 2.33): all growth since the last call then counts as freed.
-    pub in_use: u64,
+    /// Bytes the allocator has handed out, `None` where the C library does not tell them.
+    pub in_use: Option<u64>,
 }
 
 impl Usage {
-    /// Bytes that are freed and still held.
-    fn held(self) -> u64 {
-        self.resident.saturating_sub(self.in_use)
+    /// Bytes that are freed and still held, when that is known.
+    pub fn held(self) -> Option<u64> {
+        self.in_use
+            .map(|in_use| self.resident.saturating_sub(in_use))
     }
+}
+
+/// What one call saw and did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    /// The memory when the call ended.
+    pub now: Usage,
+    /// What was given back, if anything was.
+    pub given: Option<GivenBack>,
 }
 
 /// What one call gave back.
@@ -70,16 +82,20 @@ impl GiveBack {
         }
     }
 
-    /// Whether `now` holds more freed memory than `limit` allows. Lowers `left` to what is held.
+    /// Whether `now` is known to hold more freed memory than `limit` allows. Lowers `left` to
+    /// what is held.
     fn due(left: &mut u64, now: Usage, limit: Limit) -> bool {
-        *left = now.held().min(*left);
-        now.held() - *left >= limit.of(now.in_use)
+        let (Some(held), Some(in_use)) = (now.held(), now.in_use) else {
+            return false;
+        };
+        *left = held.min(*left);
+        held - *left >= limit.of(in_use)
     }
 
-    /// Give the free pages back when more than `limit` is freed and still held. `None` when it is
-    /// not, when another call is at it, or on a system without glibc. Blocking: call it off the
-    /// async workers.
-    pub fn when_due(&self, limit: Limit) -> Option<GivenBack> {
+    /// Give the free pages back when more than `limit` is freed and still held. `None` when
+    /// another call is at it, or where the system does not tell the memory of the process.
+    /// Blocking: call it off the async workers.
+    pub fn when_due(&self, limit: Limit) -> Option<Look> {
         let mut left = match self.left.try_lock() {
             Ok(left) => left,
             Err(TryLockError::Poisoned(poisoned)) => PoisonError::into_inner(poisoned),
@@ -88,14 +104,20 @@ impl GiveBack {
         let started = Instant::now();
         let before = usage()?;
         if !Self::due(&mut left, before, limit) || !release_free_pages() {
-            return None;
+            return Some(Look {
+                now: before,
+                given: None,
+            });
         }
         let after = usage()?;
-        *left = after.held();
-        Some(GivenBack {
-            before,
-            after,
-            took: started.elapsed(),
+        *left = after.held().unwrap_or_default();
+        Some(Look {
+            now: after,
+            given: Some(GivenBack {
+                before,
+                after,
+                took: started.elapsed(),
+            }),
         })
     }
 }
@@ -107,7 +129,7 @@ fn usage() -> Option<Usage> {
     let kib: u64 = line.split_whitespace().next()?.parse().ok()?;
     Some(Usage {
         resident: kib.checked_mul(1024)?,
-        in_use: in_use().unwrap_or(0),
+        in_use: in_use(),
     })
 }
 
@@ -166,7 +188,7 @@ mod tests {
     fn usage_of(resident: u64, in_use: u64) -> Usage {
         Usage {
             resident: resident * MIB,
-            in_use: in_use * MIB,
+            in_use: Some(in_use * MIB),
         }
     }
 
@@ -182,6 +204,18 @@ mod tests {
         // A larger process may hold a tenth of what it uses.
         assert!(!due(10_700, 10_000));
         assert!(due(11_300, 10_000));
+    }
+
+    /// Growth of a process that does not know what is in use is not taken for freed memory.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.15
+    #[test]
+    fn unknown_use_is_not_counted_as_freed() {
+        let unknown = Usage {
+            resident: 100_000 * MIB,
+            in_use: None,
+        };
+        assert_eq!(unknown.held(), None);
+        assert!(!GiveBack::due(&mut 0, unknown, LIMIT));
     }
 
     /// What a call could not return does not make the next one due, until it is less by itself.
@@ -203,16 +237,17 @@ mod tests {
     #[test]
     fn freed_memory_goes_back_to_the_system_once() {
         let give_back = GiveBack::default();
-        *give_back.left.lock().expect("no call failed") = usage().expect("memory").held();
+        *give_back.left.lock().expect("no call failed") = usage().expect("memory").held().unwrap();
         // Small blocks come from the arena; the last one stays, so the arena cannot shrink alone.
         let mut blocks: Vec<Vec<u8>> = (0..400_000).map(|_| vec![1_u8; 1_000]).collect();
         let last = blocks.pop();
-        assert_eq!(give_back.when_due(LIMIT), None, "the blocks are in use");
+        let given = || give_back.when_due(LIMIT).and_then(|look| look.given);
+        assert_eq!(given(), None, "the blocks are in use");
         drop(blocks);
-        let given = give_back.when_due(LIMIT).expect("the blocks are free");
-        let resident = (given.before.resident, given.after.resident);
-        assert!(resident.1 + 256 * MIB < resident.0, "{given:?}");
-        assert_eq!(give_back.when_due(LIMIT), None);
+        let freed = given().expect("the blocks are free");
+        let resident = (freed.before.resident, freed.after.resident);
+        assert!(resident.1 + 256 * MIB < resident.0, "{freed:?}");
+        assert_eq!(given(), None);
         assert_eq!(last.map(|block| block.len()), Some(1_000));
     }
 }
