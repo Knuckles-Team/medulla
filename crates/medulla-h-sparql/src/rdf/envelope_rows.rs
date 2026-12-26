@@ -11,8 +11,7 @@
 //! stamps.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use medulla_graph_core::graph::{GraphCore, WriteWatch};
 use medulla_graph_schema_sources::GraphSchemaSources;
@@ -24,6 +23,7 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_rdf::mapping::{subject_id, term_node_id};
 use medulla_rdf::oxrdf::Triple;
+use medulla_resource::side_by_side::side_by_side;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::batch_compile::{
     batch_actor, lowered_from, replace_with_committed, replace_with_rows, submitted_payload_digest,
@@ -259,7 +259,7 @@ pub async fn lower_envelopes(
         Some((rows, since)) if since.is_empty() => rows,
         // A refusal may have named what is there now.
         Some((Ok(rows), since)) => off_the_runtime(envelopes, || {
-            one_after_the_other(write, envelopes, &open, rows, Some(since))
+            one_after_the_other(write, envelopes, &open, Begun::default(), rows, Some(since))
         }),
         _ => off_the_runtime(envelopes, || rows_of(write, envelopes, &open)),
     }?;
@@ -369,10 +369,50 @@ fn rows_of(
     envelopes: &[ChangeEnvelope],
     open: &[Unlowered],
 ) -> Result<Vec<Alone>, (usize, String)> {
-    let alone = side_by_side(open, |one| {
-        Alone::found(RowsState::EvaluatedEarly, write, None, one, envelopes)
-    });
-    one_after_the_other(write, envelopes, open, alone, None)
+    let found = |before: Option<&RdfRowStage>, one: &Unlowered| {
+        Alone::found(RowsState::EvaluatedEarly, write, before, one, envelopes)
+    };
+    let alone = |rest: &[Unlowered]| side_by_side(rest, |one| found(None, one));
+    let (first, rest) = match open {
+        // The parts of one change build on the first of them (MEDULLA-TYPED-PACKS-R106.19). It is
+        // evaluated by itself, and the others once over it (MEDULLA-TYPED-PACKS-R106.33).
+        [first, rest @ ..] if rest.len() > 1 => (found(None, first), rest),
+        _ => {
+            let begun = Begun::default();
+            return one_after_the_other(write, envelopes, open, begun, alone(open), None);
+        }
+    };
+    let mut begun = Begun::default();
+    begun.take(write, first, open)?;
+    let over = side_by_side(rest, |one| found(Some(&begun.together), one));
+    one_after_the_other(write, envelopes, open, begun, over, None)
+}
+
+/// The envelopes at the front that are done, and the rows they leave together.
+#[derive(Default)]
+struct Begun {
+    rows: Vec<Alone>,
+    together: RdfRowStage,
+}
+
+impl Begun {
+    /// Take in `found`, the next envelope of `open`, which was evaluated over the ones before it.
+    fn take(
+        &mut self,
+        write: EnvelopeRdfWrite<'_>,
+        mut found: Alone,
+        open: &[Unlowered],
+    ) -> Result<(), (usize, String)> {
+        let refused = |error: String| (open[self.rows.len()].index, error);
+        found.event(RowsEvent::Compare, true).map_err(refused)?;
+        let delta = found.rows.as_ref();
+        let delta = delta.map_err(|error| refused(error.clone()))?;
+        self.together
+            .take_in(write.core, &found.stage, delta)
+            .map_err(refused)?;
+        self.rows.push(found);
+        Ok(())
+    }
 }
 
 /// Put `rows` in place of the operations of the envelopes `open`.
@@ -419,10 +459,14 @@ fn put_rows(
 /// the graph after that. Each result then was found over the envelopes before it already: it is
 /// evaluated again when it read what others wrote, or a row of an envelope before it that was
 /// evaluated again itself, as it was then or as it is now.
+///
+/// `begun` holds the envelopes at the front that are done. Those in `found` follow them and were
+/// evaluated over them.
 fn one_after_the_other(
     write: EnvelopeRdfWrite<'_>,
     envelopes: &[ChangeEnvelope],
     open: &[Unlowered],
+    begun: Begun,
     found: Vec<Alone>,
     since: Option<RowsWritten>,
 ) -> Result<Vec<Alone>, (usize, String)> {
@@ -430,10 +474,12 @@ fn one_after_the_other(
     // What was written since the graph was as an evaluation found it, per round of evaluations.
     let mut written = vec![since.unwrap_or_default()];
     let mut waiting: VecDeque<(usize, Alone)> = found.into_iter().map(|one| (0, one)).collect();
-    let mut together = RdfRowStage::default();
-    let mut rows: Vec<Alone> = Vec::with_capacity(open.len());
+    let Begun {
+        mut rows,
+        mut together,
+    } = begun;
     // How many of `rows` are in `together`.
-    let mut held = 0_usize;
+    let mut held = rows.len();
     let mut again = 0_usize;
     while let Some((round, mut found)) = waiting.pop_front() {
         let mut anew = round != 0;
@@ -557,67 +603,6 @@ fn size_of_rdf(method: &Method) -> usize {
         Method::RemoveTriples { turtle, ntriples } => turtle.len() + ntriples.len(),
         _ => 0,
     }
-}
-
-/// How many threads help with evaluations now, in the whole process.
-static HELPERS: AtomicUsize = AtomicUsize::new(0);
-
-/// Threads that help with an evaluation, given back when it is dropped. All evaluations of the
-/// process together have one fewer than the engine has cores; one that gets none does its work on
-/// the thread that asked for it.
-pub struct Helpers(usize);
-
-impl Helpers {
-    /// Take up to `wanted` of them.
-    pub fn take(wanted: usize) -> Self {
-        let most = medulla_server_api::api::dispatch_support::reserved_cpus() - 1;
-        let mut taken = 0;
-        let more = |held: usize| {
-            taken = wanted.min(most.saturating_sub(held));
-            Some(held + taken)
-        };
-        let _ = HELPERS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, more);
-        Self(taken)
-    }
-
-    /// How many were free.
-    pub fn count(&self) -> usize {
-        self.0
-    }
-}
-
-impl Drop for Helpers {
-    fn drop(&mut self) {
-        HELPERS.fetch_sub(self.0, Ordering::Relaxed);
-    }
-}
-
-/// `work` over all of `items` in their order, on this thread and on the [`Helpers`] that are free.
-fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let helpers = Helpers::take(items.len().saturating_sub(1));
-    if helpers.count() == 0 {
-        return items.iter().map(work).collect();
-    }
-    let next = AtomicUsize::new(0);
-    let done: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
-    let take_all = || {
-        while let Some((item, slot)) = {
-            let at = next.fetch_add(1, Ordering::Relaxed);
-            items.get(at).zip(done.get(at))
-        } {
-            let result = work(item);
-            *slot.lock_or_panic("the result of an evaluation") = Some(result);
-        }
-    };
-    std::thread::scope(|scope| {
-        for _ in 0..helpers.count() {
-            scope.spawn(take_all);
-        }
-        take_all();
-    });
-    done.into_iter()
-        .filter_map(|slot| slot.into_inner().unwrap_or_else(PoisonError::into_inner))
-        .collect()
 }
 
 /// A retry of a committed envelope takes the rows that commit wrote: evaluated again they would

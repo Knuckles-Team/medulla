@@ -889,7 +889,11 @@ async fn apply_one_change_envelope_inner(
     let _mutation_guard = match held {
         Some(guard) => guard,
         None => {
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
+            use medulla_server_api_knob_config::routed_write_coalescer as lanes;
+            if let Err(error) = lanes::ready_for_the_lane().await {
+                return Response::err(req_id, error);
+            }
+            lanes::lock_graph(graph_name).await
         }
     };
     // An envelope whose version is stale keeps its RDF operations; the version check below
@@ -1401,6 +1405,11 @@ async fn apply_change_envelope_batch(
     }
     #[cfg(feature = "shacl")]
     let ahead = evaluate_rdf_envelopes(&ctx, &envelopes).await;
+    if let Err(error) =
+        medulla_server_api_knob_config::routed_write_coalescer::ready_for_the_lane().await
+    {
+        return Response::err(req_id, error);
+    }
     let _mutation_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {

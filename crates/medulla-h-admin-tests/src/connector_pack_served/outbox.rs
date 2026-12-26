@@ -721,7 +721,7 @@ async fn rejected_projection_is_visible_and_retried() {
     assert!(searchable_ids(&served).await.contains(&tool_b));
 }
 
-fn ontology_entry(schema: &str) -> Content {
+pub(super) fn ontology_entry(schema: &str) -> Content {
     Content {
         kind: PackEntryKind::Ontology,
         uri: format!("ontology://{schema}/core.ttl"),

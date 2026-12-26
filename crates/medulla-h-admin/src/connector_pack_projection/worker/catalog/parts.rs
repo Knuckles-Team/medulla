@@ -14,6 +14,11 @@ use medulla_rdf::oxrdf::{Term, Triple};
 /// envelope: the parts are evaluated side by side, and each holds its rows in memory.
 const PART: usize = 8_000;
 
+/// Whether a change of `triples` is cut into parts, and has a commit of its own.
+pub(super) fn is_large(triples: usize) -> bool {
+    triples > PART
+}
+
 /// The triples that arrive and those that leave.
 pub(super) type Part = (Vec<Triple>, Vec<Triple>);
 
@@ -33,7 +38,7 @@ enum Rank {
 
 /// The parts of a change, in the order they are written.
 pub(super) fn parts(connector: &str, added: &[Triple], removed: &[Triple]) -> Vec<Part> {
-    if added.len() + removed.len() <= PART {
+    if !is_large(added.len() + removed.len()) {
         return vec![(added.to_vec(), removed.to_vec())];
     }
     let root = connector_node(connector);

@@ -313,7 +313,7 @@ fn random(seed: u64) -> Vec<Method> {
 // spec: MEDULLA-TYPED-PACKS-R106.19
 #[tokio::test(flavor = "multi_thread")]
 async fn random_envelopes_leave_what_they_leave_one_after_the_other_on_any_number_of_threads() {
-    use medulla_h_sparql::rdf::Helpers;
+    use medulla_resource::side_by_side::Helpers;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     for seed in 1..=6 {
         let writes = random(seed);
@@ -604,6 +604,58 @@ async fn catalogs_evaluated_early_leave_what_they_leave_one_after_the_other() {
         let last = writes.split_off(2 * writes.len() / 3);
         let middle = writes.split_off(writes.len() / 2);
         assert_as_in_order([writes, middle, last], &format!("seed {seed}")).await;
+    }
+}
+
+/// A catalog that waits for its writer after it was evaluated keeps no other writer of the graph
+/// waiting, and leaves what an evaluation after them leaves. One whose writer gives it up writes
+/// nothing.
+// spec: MEDULLA-TYPED-PACKS-R106.33
+#[tokio::test(flavor = "multi_thread")]
+async fn a_catalog_waits_for_its_writer_and_not_in_the_lane() {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    use medulla_server_api_knob_config::routed_write_coalescer::before_the_lane_until;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let waits = vec![
+        term("revenue"),
+        metric("half", "revenue"),
+        add("<urn:x> <urn:p:label> \"one\" .\n<urn:x> <urn:p:of> <urn:y> ."),
+        add("<urn:y> <urn:p:of> <urn:x> ."),
+    ];
+    let between = vec![add("<urn:x> <urn:p:label> \"two\" .")];
+    let expected = in_order(&[waits.clone(), between.clone()], &[1, 0]).await.0;
+    for refused in [false, true] {
+        let state = catalogs().await;
+        let (evaluated, reached) = tokio::sync::oneshot::channel();
+        let (go, answer) = tokio::sync::oneshot::channel::<Result<(), String>>();
+        let ready = Box::pin(async move {
+            let _ = evaluated.send(());
+            answer.await.map_err(|gone| gone.to_string())?
+        });
+        let waiting = tokio::spawn({
+            let (state, waits) = (Arc::clone(&state), waits.clone());
+            let work = async move { send(&state, 900, &waits).await };
+            before_the_lane_until(
+                ready,
+                with_marked_row_work(MarkedRowWork::ConnectorCatalog, work),
+            )
+        });
+        reached.await.unwrap();
+        let bare = rows(&state).await;
+        let other = catalog(Arc::clone(&state), 901, between.clone(), false).await;
+        assert_eq!(other, [""; 0]);
+        let with_other = rows(&state).await;
+        assert_ne!(bare, with_other);
+        assert!(!waiting.is_finished());
+        if refused {
+            go.send(Err("UNAVAILABLE: given up".to_string())).unwrap();
+            let _ = waiting.await;
+            assert_eq!(rows(&state).await, with_other);
+        } else {
+            go.send(Ok(())).unwrap();
+            assert_eq!(refusals(&waiting.await.unwrap()), [""; 0]);
+            assert_eq!(rows(&state).await, expected);
+        }
     }
 }
 
