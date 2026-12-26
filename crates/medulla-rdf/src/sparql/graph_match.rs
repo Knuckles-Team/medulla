@@ -1,17 +1,8 @@
+use super::budget::Share;
+use super::flow::{Fed, Sink};
 use super::*;
 
 // ── BGP — match each triple pattern, join on shared variables ───────────────────
-
-pub(super) fn eval_bgp(ctx: &Ctx, patterns: &[TriplePattern]) -> Vec<Solution> {
-    let mut acc: Vec<Solution> = vec![Solution::new()];
-    for tp in patterns {
-        acc = hash_join(&acc, &match_triple_pattern(ctx, tp));
-        if acc.is_empty() {
-            break;
-        }
-    }
-    acc
-}
 
 /// Property-path evaluation (CONCEPT:MEDULLA-KG.query.sparql-completeness). spargebra DESUGARS a sequence path
 /// (`p1/p2`) into a BGP with anonymous-bnode intermediates, so a single-predicate
@@ -19,39 +10,46 @@ pub(super) fn eval_bgp(ctx: &Ctx, patterns: &[TriplePattern]) -> Vec<Solution> {
 /// length / combinator forms (`p+`, `p*`, `p?`, alternative `a|b`, inverse `^p`, and
 /// their nesting) are evaluated by [`path_pairs`]: it computes the `(start, end)`
 /// resource pairs the path connects, then binds subject/object against them.
-pub(super) fn eval_path(
+pub(super) fn flow_path(
     ctx: &Ctx,
-    subject: &TermPattern,
-    path: &PropertyPathExpression,
-    object: &TermPattern,
-) -> Result<Vec<Solution>, String> {
+    (subject, path, object): (&TermPattern, &PropertyPathExpression, &TermPattern),
+    sink: Sink<'_>,
+) -> Fed {
     // A single named predicate stays the literal/edge triple-pattern matcher (it also
     // matches literal-valued predicates, which the resource-only path engine doesn't).
     if let PropertyPathExpression::NamedNode(n) = path {
-        let pred = oxrdf::NamedNode::new(n.as_str()).map_err(|e| e.to_string())?;
         let tp = TriplePattern {
             subject: subject.clone(),
-            predicate: NamedNodePattern::NamedNode(pred),
+            predicate: NamedNodePattern::NamedNode(n.clone()),
             object: object.clone(),
         };
-        return Ok(match_triple_pattern(ctx, &tp));
+        return match_triple_pattern(ctx, &tp, sink);
     }
 
     // The combinator forms resolve over RESOURCE edges (a property path connects nodes,
     // not literals). Enumerate the connected pairs, then bind the subject/object terms.
-    let pairs = path_pairs(ctx, path)?;
-    let mut out = Vec::new();
-    for (s, o) in pairs {
+    let share = ctx.budget.share("a property path");
+    for (s, o) in path_pairs(ctx, path, &share)? {
         let mut sol = Solution::new();
-        if !bind_subject(subject, &s, &mut sol) {
-            continue;
+        if bind_subject(subject, &s, &mut sol) && bind_object_node(object, &o, &mut sol) {
+            sink(sol)?;
         }
-        if !bind_object_node(object, &o, &mut sol) {
-            continue;
-        }
-        out.push(sol);
     }
-    Ok(out)
+    Ok(())
+}
+
+/// Count `pairs` into what the path holds.
+fn hold_pairs(
+    pairs: Vec<(String, String)>,
+    share: &Share<'_>,
+) -> Result<Vec<(String, String)>, String> {
+    let bytes = pairs.iter().map(pair_bytes).sum();
+    share.hold(bytes)?;
+    Ok(pairs)
+}
+
+fn pair_bytes((s, o): &(String, String)) -> usize {
+    std::mem::size_of::<(String, String)>() + budget::text_bytes(s) + budget::text_bytes(o)
 }
 
 /// All `(start, end)` resource-node id pairs the property `path` connects, over the
@@ -67,34 +65,35 @@ pub(super) fn eval_path(
 pub(super) fn path_pairs(
     ctx: &Ctx,
     path: &PropertyPathExpression,
+    share: &Share<'_>,
 ) -> Result<Vec<(String, String)>, String> {
     Ok(match path {
-        PropertyPathExpression::NamedNode(n) => edge_pairs(ctx, n.as_str()),
-        PropertyPathExpression::Reverse(inner) => path_pairs(ctx, inner)?
+        PropertyPathExpression::NamedNode(n) => hold_pairs(edge_pairs(ctx, n.as_str()), share)?,
+        PropertyPathExpression::Reverse(inner) => path_pairs(ctx, inner, share)?
             .into_iter()
             .map(|(s, o)| (o, s))
             .collect(),
-        PropertyPathExpression::Sequence(a, b) => path_pairs_sequence(ctx, a, b)?,
+        PropertyPathExpression::Sequence(a, b) => path_pairs_sequence(ctx, a, b, share)?,
         PropertyPathExpression::Alternative(a, b) => {
-            let mut out = path_pairs(ctx, a)?;
-            out.extend(path_pairs(ctx, b)?);
+            let mut out = path_pairs(ctx, a, share)?;
+            out.extend(path_pairs(ctx, b, share)?);
             dedup_pairs(out)
         }
         PropertyPathExpression::OneOrMore(inner) => {
-            let base = path_pairs(ctx, inner)?;
-            transitive_closure(&base, false, ctx)
+            let base = path_pairs(ctx, inner, share)?;
+            transitive_closure(&base, false, ctx, share)?
         }
         PropertyPathExpression::ZeroOrMore(inner) => {
-            let base = path_pairs(ctx, inner)?;
-            transitive_closure(&base, true, ctx)
+            let base = path_pairs(ctx, inner, share)?;
+            transitive_closure(&base, true, ctx, share)?
         }
-        PropertyPathExpression::ZeroOrOne(inner) => path_pairs_zero_or_one(ctx, inner)?,
+        PropertyPathExpression::ZeroOrOne(inner) => path_pairs_zero_or_one(ctx, inner, share)?,
         // Negated property set `!(p1|…|pn)` (CONCEPT:MEDULLA-KG.ontology.negated-property-set): every resource edge whose
         // projected predicate IRI is NOT one of the negated predicates.
         PropertyPathExpression::NegatedPropertySet(preds) => {
             let negated: std::collections::HashSet<String> =
                 preds.iter().map(|p| p.as_str().to_string()).collect();
-            negated_edge_pairs(ctx, &negated)
+            hold_pairs(negated_edge_pairs(ctx, &negated), share)?
         }
     })
 }
@@ -104,14 +103,17 @@ pub(super) fn path_pairs_sequence(
     ctx: &Ctx,
     a: &PropertyPathExpression,
     b: &PropertyPathExpression,
+    share: &Share<'_>,
 ) -> Result<Vec<(String, String)>, String> {
-    let left = path_pairs(ctx, a)?;
-    let right = path_pairs(ctx, b)?;
+    let left = path_pairs(ctx, a, share)?;
+    let right = path_pairs(ctx, b, share)?;
     let onward = path_pairs_adjacency(&right);
     let mut out = Vec::new();
     for (s, mid) in &left {
         for o in onward.get(mid.as_str()).into_iter().flatten() {
-            out.push((s.clone(), (*o).to_string()));
+            let pair = (s.clone(), (*o).to_string());
+            share.hold(pair_bytes(&pair))?;
+            out.push(pair);
         }
     }
     Ok(dedup_pairs(out))
@@ -122,13 +124,16 @@ pub(super) fn path_pairs_sequence(
 pub(super) fn path_pairs_zero_or_one(
     ctx: &Ctx,
     inner: &PropertyPathExpression,
+    share: &Share<'_>,
 ) -> Result<Vec<(String, String)>, String> {
-    let mut out = path_pairs(ctx, inner)?;
+    let mut out = path_pairs(ctx, inner, share)?;
     let ends: Vec<String> = out.iter().flat_map(|(s, o)| [s, o]).cloned().collect();
     out.extend(ends.into_iter().map(|id| (id.clone(), id)));
     for id in ctx.active.node_properties.keys() {
         let iri = ctx.proj.node_iri(id);
-        out.push((iri.clone(), iri));
+        let pair = (iri.clone(), iri);
+        share.hold(pair_bytes(&pair))?;
+        out.push(pair);
     }
     Ok(dedup_pairs(out))
 }
@@ -185,11 +190,12 @@ pub(super) fn transitive_closure(
     base: &[(String, String)],
     reflexive: bool,
     ctx: &Ctx,
-) -> Vec<(String, String)> {
+    share: &Share<'_>,
+) -> Result<Vec<(String, String)>, String> {
     use std::collections::HashSet;
     let adj = path_pairs_adjacency(base);
     let starts: HashSet<&str> = base.iter().map(|(s, _)| s.as_str()).collect();
-    let mut out = bfs_reachable_pairs(&adj, &starts);
+    let mut out = bfs_reachable_pairs(&adj, &starts, share)?;
     if reflexive {
         // The ends of the base are nodes of the graph, also those that only the core names.
         for id in base.iter().flat_map(|(s, o)| [s, o]) {
@@ -197,10 +203,12 @@ pub(super) fn transitive_closure(
         }
         for id in ctx.active.node_properties.keys() {
             let iri = ctx.proj.node_iri(id);
-            out.insert((iri.clone(), iri));
+            let pair = (iri.clone(), iri);
+            share.hold(pair_bytes(&pair))?;
+            out.insert(pair);
         }
     }
-    out.into_iter().collect()
+    Ok(out.into_iter().collect())
 }
 
 /// Adjacency list (`subject → objects`) over the `base` edge pairs, for the BFS in
@@ -220,7 +228,8 @@ pub(super) fn path_pairs_adjacency(
 pub(super) fn bfs_reachable_pairs<'a>(
     adj: &std::collections::HashMap<&'a str, Vec<&'a str>>,
     starts: &std::collections::HashSet<&'a str>,
-) -> std::collections::HashSet<(String, String)> {
+    share: &Share<'_>,
+) -> Result<std::collections::HashSet<(String, String)>, String> {
     let mut out = std::collections::HashSet::new();
     for &start in starts {
         let mut stack = vec![start];
@@ -229,13 +238,15 @@ pub(super) fn bfs_reachable_pairs<'a>(
             let Some(next) = adj.get(cur) else { continue };
             for &n in next {
                 if visited.insert(n) {
-                    out.insert((start.to_string(), n.to_string()));
+                    let pair = (start.to_string(), n.to_string());
+                    share.hold(pair_bytes(&pair))?;
+                    out.insert(pair);
                     stack.push(n);
                 }
             }
         }
     }
-    out
+    Ok(out)
 }
 
 pub(super) fn dedup_pairs(v: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -249,14 +260,42 @@ pub(super) fn dedup_pairs(v: Vec<(String, String)>) -> Vec<(String, String)> {
 /// subject an IRI/bnode/variable. Subject/object resource IRIs, property/edge predicate
 /// IRIs, and the synthesized `rdf:type` object are all produced by `proj` so the
 /// projected triples match the caller's vocabulary (CONCEPT:MEDULLA-KG.ontology.lpg-rdf-projection-vocabulary).
-pub(super) fn match_triple_pattern(ctx: &Ctx, tp: &TriplePattern) -> Vec<Solution> {
+pub(super) fn match_triple_pattern(ctx: &Ctx, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
     let index = TripleIndex::of(ctx.active);
-    let mut out = Vec::new();
-    match_edges(ctx, &index, tp, &mut out);
-    match_types(ctx, &index, tp, &mut out);
-    match_links(ctx, &index, tp, &mut out);
-    match_literals(ctx, &index, tp, &mut out);
-    out
+    match_edges(ctx, &index, tp, sink)?;
+    match_types(ctx, &index, tp, sink)?;
+    match_links(ctx, &index, tp, sink)?;
+    match_literals(ctx, &index, tp, sink)
+}
+
+/// About how many statements match `tp`: those of its predicate, and a small part of them when
+/// its subject or its object is named.
+pub(super) fn statement_count(ctx: &Ctx, tp: &TriplePattern) -> u64 {
+    let index = TripleIndex::of(ctx.active);
+    let stated = |name: &str, count: usize| match may_state(tp, &ctx.proj.pred_iri(name)) {
+        true => count as u64,
+        false => 0,
+    };
+    let edges: u64 = index.edges().map(|(name, at)| stated(name, at.len())).sum();
+    let links: u64 = index.links().map(|(name, at)| stated(name, at.len())).sum();
+    let types: u64 = match may_state(tp, RDF_TYPE_IRI) {
+        true => index.types().map(|(_, nodes)| nodes.len() as u64).sum(),
+        false => 0,
+    };
+    let literals: u64 = match &tp.object {
+        TermPattern::NamedNode(_) => 0,
+        _ => index
+            .literals()
+            .map(|(name, at)| stated(name, at.len()))
+            .sum(),
+    };
+    let all = edges + links + types + literals;
+    let named =
+        |term: &TermPattern| matches!(term, TermPattern::NamedNode(_) | TermPattern::Literal(_));
+    match named(&tp.subject) || named(&tp.object) {
+        true => all.div_ceil(100),
+        false => all,
+    }
 }
 
 /// Bind one candidate triple whose object is a resource.
@@ -292,7 +331,7 @@ fn may_state(tp: &TriplePattern, predicate: &str) -> bool {
 }
 
 /// EDGE patterns: the object is a resource.
-fn match_edges(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+fn match_edges(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
     for (relation, edges) in index.edges() {
         let predicate = ctx.proj.pred_iri(relation);
         if !may_state(tp, &predicate) {
@@ -302,25 +341,28 @@ fn match_edges(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec
             let subject = ctx.proj.node_iri(index.id(edge.subject));
             let object = ctx.proj.node_iri(index.id(edge.object));
             if let Some(sol) = bind_resources(tp, (&subject, &predicate, &object)) {
-                out.extend(std::iter::repeat_n(sol, edge.copies as usize));
+                std::iter::repeat_n(sol, edge.copies as usize).try_for_each(&mut *sink)?;
             }
         }
     }
     if let NamedNodePattern::NamedNode(predicate) = &tp.predicate {
         let predicate = predicate.as_str();
         for (subject, object) in core_tree::statements(ctx, predicate) {
-            out.extend(bind_resources(tp, (subject, predicate, object)));
+            bind_resources(tp, (subject, predicate, object))
+                .into_iter()
+                .try_for_each(&mut *sink)?;
         }
     }
+    Ok(())
 }
 
 /// `rdf:type` synthesis from the node `type`/`node_type` field. In the IDENTITY
 /// projection this is `None` (no synthesis — `rdf:type` comes from explicit typing
 /// edges, the prior behavior). Under a namespaced projection it yields `<subj>
 /// rdf:type <base + CamelCase(type)>`, matching AU's materialization.
-fn match_types(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+fn match_types(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
     if !may_state(tp, RDF_TYPE_IRI) {
-        return;
+        return Ok(());
     }
     for (class, nodes) in index.types() {
         for node in nodes {
@@ -328,16 +370,16 @@ fn match_types(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec
             let Some(object) = ctx.proj.node_type_iri(key, class) else {
                 continue;
             };
-            out.extend(bind_resources(
-                tp,
-                (&ctx.proj.node_iri(key), RDF_TYPE_IRI, &object),
-            ));
+            bind_resources(tp, (&ctx.proj.node_iri(key), RDF_TYPE_IRI, &object))
+                .into_iter()
+                .try_for_each(&mut *sink)?;
         }
     }
+    Ok(())
 }
 
 /// Links a reasoning pass entailed over an already-connected pair.
-fn match_links(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+fn match_links(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
     for (predicate, links) in index.links() {
         let predicate = ctx.proj.pred_iri(predicate);
         if !may_state(tp, &predicate) {
@@ -346,17 +388,20 @@ fn match_links(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec
         for (node, object) in links {
             let subject = ctx.proj.node_iri(index.id(*node));
             let object = ctx.proj.node_iri(object);
-            out.extend(bind_resources(tp, (&subject, &predicate, &object)));
+            bind_resources(tp, (&subject, &predicate, &object))
+                .into_iter()
+                .try_for_each(&mut *sink)?;
         }
     }
+    Ok(())
 }
 
 /// LITERAL patterns: each scalar / typed-cell property (other than `type`/`node_type`,
 /// emitted as `rdf:type` above / engine bookkeeping) → a literal triple. Only the rows of the
 /// nodes that hold a wanted key are decoded.
-fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, sink: Sink<'_>) -> Fed {
     if matches!(tp.object, TermPattern::NamedNode(_)) {
-        return; // a resource pattern can't match a literal
+        return Ok(()); // a resource pattern can't match a literal
     }
     let mut nodes: Vec<u32> = index
         .literals()
@@ -377,9 +422,10 @@ fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut 
         if let Ok(serde_json::Value::Object(obj)) =
             medulla_types::msgpack::decode_property_value(blob)
         {
-            match_literals_of(ctx, tp, &obj, &subject, out);
+            match_literals_of(ctx, tp, &obj, &subject, sink)?;
         }
     }
+    Ok(())
 }
 
 fn match_literals_of(
@@ -387,8 +433,8 @@ fn match_literals_of(
     tp: &TriplePattern,
     obj: &serde_json::Map<String, serde_json::Value>,
     subject: &str,
-    out: &mut Vec<Solution>,
-) {
+    sink: Sink<'_>,
+) -> Fed {
     for (key, cell) in literal_cells(obj) {
         let predicate = ctx.proj.pred_iri(key);
         if !may_state(tp, &predicate) {
@@ -402,9 +448,10 @@ fn match_literals_of(
             && bind_predicate_iri(&tp.predicate, &predicate, &mut sol)
             && bind_object_literal(&tp.object, &literal, &mut sol)
         {
-            out.push(sol);
+            sink(sol)?;
         }
     }
+    Ok(())
 }
 
 /// Every `(property key, literal cell)` a node blob asserts (EH-583): each ordinary
@@ -535,139 +582,4 @@ pub(super) fn merge(a: &Solution, b: &Solution) -> Option<Solution> {
         }
     }
     Some(out)
-}
-
-/// The solutions of the right side by what they bind to the variables that every solution of
-/// both sides binds. Solutions that differ there cannot merge, so a left solution is compared
-/// with its candidates only, and they come in the order of the right side. Without such a
-/// variable every right solution is a candidate.
-struct Candidates<'s> {
-    shared: Vec<&'s str>,
-    right: &'s [Solution],
-    by_value: std::collections::HashMap<Vec<&'s Binding>, Vec<&'s Solution>>,
-}
-
-impl<'s> Candidates<'s> {
-    fn of(left: &[Solution], right: &'s [Solution]) -> Self {
-        let shared: Vec<&str> = match (left.first(), right.first()) {
-            (Some(_), Some(first)) => first
-                .keys()
-                .filter(|name| left.iter().chain(right).all(|s| s.contains_key(*name)))
-                .map(String::as_str)
-                .collect(),
-            _ => Vec::new(),
-        };
-        let mut by_value = std::collections::HashMap::<_, Vec<_>>::new();
-        if !shared.is_empty() {
-            for solution in right {
-                let values = shared
-                    .iter()
-                    .filter_map(|name| solution.get(*name))
-                    .collect();
-                by_value.entry(values).or_default().push(solution);
-            }
-        }
-        Self {
-            shared,
-            right,
-            by_value,
-        }
-    }
-
-    fn merged<'a>(&'a self, left: &'a Solution) -> impl Iterator<Item = Solution> + 'a {
-        let (every, some) = if self.shared.is_empty() {
-            (self.right, None)
-        } else {
-            let values: Vec<_> = self
-                .shared
-                .iter()
-                .filter_map(|name| left.get(*name))
-                .collect();
-            (&[][..], self.by_value.get(&values))
-        };
-        every
-            .iter()
-            .chain(some.into_iter().flatten().copied())
-            .filter_map(move |right| merge(left, right))
-    }
-}
-
-pub(super) fn hash_join(l: &[Solution], r: &[Solution]) -> Vec<Solution> {
-    let candidates = Candidates::of(l, r);
-    l.iter().flat_map(|a| candidates.merged(a)).collect()
-}
-
-pub(super) fn left_join(
-    ctx: &Ctx,
-    l: &[Solution],
-    r: &[Solution],
-    filter: Option<&Expression>,
-) -> Vec<Solution> {
-    let mut out = Vec::new();
-    let candidates = Candidates::of(l, r);
-    for a in l {
-        let mut matched = false;
-        for m in candidates.merged(a) {
-            if filter.map(|e| eval_filter(ctx, e, &m)).unwrap_or(true) {
-                out.push(m);
-                matched = true;
-            }
-        }
-        if !matched {
-            out.push(a.clone()); // OPTIONAL: keep the un-extended left solution
-        }
-    }
-    out
-}
-
-// ── FILTER — a small expression evaluator (the increment's subset) ──────────────
-
-#[cfg(test)]
-mod join_tests {
-    use super::*;
-
-    /// Solutions over four variables, each bound or not, with few values, so that every kind of
-    /// overlap occurs.
-    fn solutions(seed: &mut u64, always: &[&str], count: usize) -> Vec<Solution> {
-        let mut next = |below: u64| {
-            *seed = seed
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            (*seed >> 33) % below
-        };
-        (0..count)
-            .map(|_| {
-                let mut solution = Solution::new();
-                for name in ["a", "b", "c", "d"] {
-                    if always.contains(&name) || next(3) == 0 {
-                        solution.insert(name.to_string(), Binding::integer(next(4) as i64));
-                    }
-                }
-                solution
-            })
-            .collect()
-    }
-
-    // spec: MEDULLA-FEDERATED-QUERY-R055
-    #[test]
-    fn a_join_by_shared_values_gives_the_pairs_of_the_nested_loop_in_their_order() {
-        let mut seed = 7;
-        let sides: [(&[&str], &[&str]); 5] = [
-            (&["a"], &["a"]),
-            (&["a", "b"], &["b", "a"]),
-            (&["a"], &["b"]),
-            (&[], &["a"]),
-            (&[], &[]),
-        ];
-        for round in 0..200 {
-            let (left, right) = sides[round % sides.len()];
-            let l = solutions(&mut seed, left, round % 9);
-            let r = solutions(&mut seed, right, (round / 3) % 11);
-            let nested: Vec<Solution> = l
-                .iter()
-                .flat_map(|a| r.iter().filter_map(move |b| merge(a, b)))
-                .collect();
-            assert_eq!(hash_join(&l, &r), nested, "round {round}");
-        }
-    }
 }

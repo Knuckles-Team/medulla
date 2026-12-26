@@ -141,6 +141,7 @@ fn the_index_gives_the_solutions_of_the_full_scan() {
     let view = view();
     let ds = Dataset::new(&view, Vec::new()).as_stored();
     let refusal = std::sync::OnceLock::new();
+    let (budget, existing) = (ReadBudget::of(READ_MAX_BYTES), Existing::default());
     let env = QueryEnv::unbased();
     let node = |iri: &str| oxrdf::NamedNode::new(iri).unwrap();
     let variable = |name: &str| TermPattern::Variable(Variable::new(name).unwrap());
@@ -179,6 +180,8 @@ fn the_index_gives_the_solutions_of_the_full_scan() {
             service: None,
             env: &env,
             refusal: &refusal,
+            budget: &budget,
+            existing: &existing,
         };
         for subject in &subjects {
             for predicate in &predicates {
@@ -190,7 +193,7 @@ fn the_index_gives_the_solutions_of_the_full_scan() {
                     };
                     let expected = sorted(full_scan(&ctx, &tp));
                     found += expected.len();
-                    assert_eq!(sorted(match_triple_pattern(&ctx, &tp)), expected, "{tp}");
+                    assert_eq!(sorted(flow_tests::matches(&ctx, &tp)), expected, "{tp}");
                 }
             }
         }

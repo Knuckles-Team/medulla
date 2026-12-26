@@ -23,7 +23,9 @@ use spargebra::term::{GroundTerm, NamedNode, NamedNodePattern, Variable};
 use spargebra::Query;
 
 use super::{
-    collect_vars, eval_pattern, hash_join, project_solutions, Binding, Ctx, Solution, SparqlResult,
+    collect_vars,
+    flow::{list_join, projected},
+    Binding, Ctx, Solution, SparqlResult,
 };
 
 /// A remote SPARQL endpoint the evaluator can delegate a `SERVICE` clause to
@@ -323,7 +325,7 @@ impl<'q> ServiceCall<'q> {
             return Ok(Vec::new());
         }
         let remote = self.hushed(self.join_rows(ctx, local))?;
-        Ok(hash_join(local, &remote))
+        list_join(ctx, local, remote)
     }
 
     /// The remote side of a bind join, metered as one operation.
@@ -364,26 +366,25 @@ impl<'q> ServiceCall<'q> {
     }
 }
 
-/// `LIMIT limit` (no offset) over `inner`: pushed when `inner` is a `SERVICE` clause, or
-/// a projection of one; evaluated as written otherwise.
+/// The first `limit` solutions of `inner` from the endpoint, when `inner` is a `SERVICE` clause or a
+/// projection of one; `None` for any other pattern.
 pub(super) fn eval_limited(
     ctx: &Ctx,
     inner: &GraphPattern,
     limit: usize,
-) -> Result<Vec<Solution>, String> {
+) -> Result<Option<Vec<Solution>>, String> {
     if let Some(call) = ServiceCall::of(inner) {
-        return call.eval_limit(ctx, limit);
+        return call.eval_limit(ctx, limit).map(Some);
     }
-    if let GraphPattern::Project {
-        inner: projected,
-        variables,
-    } = inner
-    {
-        if let Some(call) = ServiceCall::of(projected) {
-            return Ok(project_solutions(call.eval_limit(ctx, limit)?, variables));
-        }
-    }
-    eval_pattern(ctx, inner)
+    let GraphPattern::Project { inner, variables } = inner else {
+        return Ok(None);
+    };
+    let Some(call) = ServiceCall::of(inner) else {
+        return Ok(None);
+    };
+    let rows = call.eval_limit(ctx, limit)?;
+    let rows = rows.into_iter().map(|row| projected(row, variables));
+    Ok(Some(rows.collect()))
 }
 
 /// Convert only losslessly representable keys: an IRI is sent as a VALUES ground term.

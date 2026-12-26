@@ -655,7 +655,8 @@ async fn evaluate_sparql(
             }
         } else {
             medulla_rdf::sparql::Dataset::new(view, named)
-        };
+        }
+        .within(medulla_server_api_knob_config::knob_config::knobs().sparql_read_max_bytes);
         let mut wire = run_sparql(
             &dataset,
             &query,

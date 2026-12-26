@@ -104,7 +104,7 @@ pub(super) fn eval_expr_bool_exists(
     pattern: &GraphPattern,
     sol: &Solution,
 ) -> Option<bool> {
-    let sols = eval_pattern(ctx, pattern).ok()?;
+    let sols = existing(ctx, pattern)?;
     Some(sols.iter().any(|s| merge(sol, s).is_some()))
 }
 

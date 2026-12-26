@@ -369,6 +369,11 @@ closed_error_codes! {
         IdempotencyKeyReused => "IDEMPOTENCY_KEY_REUSED",
         /// A staged graph commit holds more bytes than the knob `graph.staged_commit_max_bytes` allows (MEDULLA-DURABLE-KERNEL-R879.1).
         StagedCommitTooLarge => "STAGED_COMMIT_TOO_LARGE",
+        /// A staged commit writes the graph. This write changed nothing and may come again after the
+        /// time in the text (MEDULLA-FEDERATED-QUERY-R747.10).
+        GraphImporting => "GRAPH_IMPORTING",
+        /// A step of a query would hold more than the knob `sparql.read_max_bytes` allows (MEDULLA-FEDERATED-QUERY-R768.4).
+        SparqlReadTooLarge => "SPARQL_READ_TOO_LARGE",
         /// A staged graph commit over the single-write budget was submitted to a clustered deployment (MEDULLA-DURABLE-KERNEL-R879.4).
         RdfBulkCommitClusteredUnsupported => "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
         /// A staged graph commit over the single-write budget was submitted to a shard that publishes its commits (MEDULLA-DURABLE-KERNEL-R879.4).

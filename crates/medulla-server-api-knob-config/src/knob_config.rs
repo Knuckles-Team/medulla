@@ -749,6 +749,8 @@ knobs! {
     query_interactive_node_budget: u64 = "query.interactive_node_budget", U64(100_000), [1_000, 10_000_000], "nodes", Tunable;
     /// Most distinct graphs one served SPARQL query may name across its dataset parameters and clauses (MEDULLA-FEDERATED-QUERY-R746.1).
     sparql_dataset_max_graphs: u64 = "sparql.dataset_max_graphs", U64(64), [1, 64], "graphs", Tunable;
+    /// Most bytes the steps of one SPARQL query hold in memory together (MEDULLA-FEDERATED-QUERY-R768.4).
+    sparql_read_max_bytes: u64 = "sparql.read_max_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
     /// Plan records kept per tenant by the plan record store; the oldest is dropped first (MEDULLA-FEDERATED-QUERY-R732.1).
     query_plan_records: u64 = "query.plan_records", U64(4_096), [256, 65_536], "records", Tunable;
     /// Fraction of the digest space of interactive plans that also run under a challenger planner revision in shadow (MEDULLA-FEDERATED-QUERY-R732.3).

@@ -162,6 +162,8 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
             media_type=MEDIA,
             chunk_bytes=CHUNK_BYTES,
         )
+        # The commit alone; no question over the new graph has ended yet.
+        commit_growth = _peak_kib(pid) - before_peak
     finally:
         reader.stop.set()
         reader.join(timeout=120)
@@ -177,7 +179,8 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
     peak_growth = _peak_kib(pid) - before_peak
     resident_growth = _resident_kib(pid) - before_peak
     bound = max(resident_growth, 0) + (PAYLOAD_BYTES // 1024) // 4
-    assert peak_growth <= bound, (peak_growth, resident_growth, bound)
+    print("peak growth KiB:", commit_growth, "commit,", peak_growth, "after a read")
+    assert peak_growth <= bound, (commit_growth, peak_growth, resident_growth, bound)
 
 
 def test_a_corrupt_chunk_and_a_gap_leave_the_graph_as_it_was(

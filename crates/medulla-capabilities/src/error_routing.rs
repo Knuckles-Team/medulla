@@ -48,6 +48,10 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     // Any graph operation can meet a graph whose stored rows could not be loaded
     // (MEDULLA-DURABLE-KERNEL-R862.14).
     "GRAPH_UNREADABLE",
+    // Any write can meet a staged commit of its graph (MEDULLA-FEDERATED-QUERY-R747.10).
+    "GRAPH_IMPORTING",
+    // Any operation that asks a SPARQL question has its budget (MEDULLA-FEDERATED-QUERY-R768.4).
+    "SPARQL_READ_TOO_LARGE",
     // A write that counts or selects rows can meet one that is damaged
     // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
     "STORED_ROW_UNREADABLE",

@@ -25,8 +25,12 @@ use spargebra::term::{NamedNodePattern, TermPattern, TriplePattern};
 use spargebra::Query;
 
 use super::{
-    bnode_var, core_tree, eval_filter, evaluate_query, match_triple_pattern, merge, parse_query,
-    Binding, Ctx, Dataset, Projection, QueryEnv, Solution, SparqlResult,
+    bnode_var,
+    budget::{ReadBudget, Share},
+    core_tree, eval_filter, evaluate_query,
+    flow::{held, Existing},
+    match_triple_pattern, merge, parse_query, Binding, Ctx, Dataset, Projection, QueryEnv,
+    Solution, SparqlResult,
 };
 
 /// Most candidate matches one row's witness search tries before giving up.
@@ -60,6 +64,7 @@ pub fn execute_explained(
     let query = parse_query(query_str)?;
     let table = evaluate_query(ds, &query, proj, None)?.into_table();
     let refusal = std::sync::OnceLock::new();
+    let (budget, existing) = (ReadBudget::of(ds.read_max_bytes), Existing::default());
     let env = QueryEnv::of_query(&query);
     let ctx = Ctx {
         ds,
@@ -69,9 +74,12 @@ pub fn execute_explained(
         service: None,
         env: &env,
         refusal: &refusal,
+        budget: &budget,
+        existing: &existing,
     };
     let obligations = obligations(&query);
     let proofs = explain_rows(&ctx, &obligations, &table.solutions);
+    let proofs = ctx.refused(proofs)?;
     Ok((table, proofs))
 }
 
@@ -130,28 +138,37 @@ fn collect<'q>(pattern: &'q GraphPattern, mode: Obligation, out: &mut Obligation
 
 /// One proof per row. Each pattern's candidate matches are computed once and shared
 /// by every row's search.
-fn explain_rows(ctx: &Ctx, obligations: &Obligations, rows: &[Solution]) -> Vec<SparqlRowProof> {
-    let candidates: Vec<Vec<Solution>> = obligations
+fn explain_rows(
+    ctx: &Ctx,
+    obligations: &Obligations,
+    rows: &[Solution],
+) -> Result<Vec<SparqlRowProof>, String> {
+    let candidates = obligations
         .patterns
         .iter()
-        .map(|(pattern, _)| match_triple_pattern(ctx, pattern))
-        .collect();
+        .map(|(pattern, _)| {
+            held(ctx, "the proof of the rows", |sink| {
+                match_triple_pattern(ctx, pattern, sink)
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let search = WitnessSearch {
         ctx,
         obligations,
         candidates: &candidates,
     };
-    rows.iter()
+    Ok(rows
+        .iter()
         .enumerate()
         .map(|(index, row)| search.prove(index, row))
-        .collect()
+        .collect())
 }
 
 /// The shared, read-only inputs of every row's witness search.
 struct WitnessSearch<'a, 'q> {
     ctx: &'a Ctx<'a>,
     obligations: &'a Obligations<'q>,
-    candidates: &'a [Vec<Solution>],
+    candidates: &'a [(Vec<Solution>, Share<'a>)],
 }
 
 impl WitnessSearch<'_, '_> {
@@ -181,7 +198,7 @@ impl WitnessSearch<'_, '_> {
         let Some((_, obligation)) = self.obligations.patterns.get(index) else {
             return self.passes_filters(&current).then(|| (current, Vec::new()));
         };
-        for candidate in &self.candidates[index] {
+        for candidate in &self.candidates[index].0 {
             if *steps >= MAX_WITNESS_STEPS {
                 return None;
             }

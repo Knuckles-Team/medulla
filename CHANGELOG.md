@@ -69,6 +69,16 @@ a stop of the engine cut off now says after the restart whether its graph was wr
 commit that began ends whole when its request meets a deadline
 (MEDULLA-FEDERATED-QUERY-R747.6, MEDULLA-FEDERATED-QUERY-R747.8).
 
+A request that writes a graph while the transaction of an import runs on it no longer waits for the
+whole import: it is refused `GRAPH_IMPORTING` at once, has written nothing and may come again after
+the time in the text. Reads go on with the graph of before
+(MEDULLA-FEDERATED-QUERY-R747.10).
+
+The steps of a SPARQL query hand their solutions on one by one, so a count, a filter and a limited
+query no longer hold all of them. What a step has to hold counts into the new setting
+`sparql.read_max_bytes`, 1 GiB at first; a query above it is refused `SPARQL_READ_TOO_LARGE` with the
+name of the step (MEDULLA-FEDERATED-QUERY-R768.4).
+
 The readings one call adds to an incident for one series are one `HealthAnomaly` row with all of
 them, no longer one row for each reading (MEDULLA-UNIFIED-DATA-PLANE-R760.6).
 

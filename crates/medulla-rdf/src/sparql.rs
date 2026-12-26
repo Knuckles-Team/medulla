@@ -50,6 +50,13 @@ mod algebra;
 use self::algebra::*;
 mod aggregate;
 use self::aggregate::*;
+mod budget;
+use self::budget::ReadBudget;
+pub use self::budget::{READ_MAX_BYTES, READ_MAX_SETTING, READ_TOO_LARGE};
+mod flow;
+use self::flow::{any_solution, existing, solutions_of, Existing};
+#[cfg(test)]
+mod flow_tests;
 mod graph_match;
 use self::graph_match::*;
 mod core_tree;
@@ -348,6 +355,8 @@ pub struct Dataset<'a> {
     resolved: bool,
     /// Whether the class and property tree of the core is part of the default graph.
     core_tree: bool,
+    /// What one query over the dataset may hold in memory.
+    read_max_bytes: u64,
 }
 
 impl<'a> Dataset<'a> {
@@ -360,6 +369,15 @@ impl<'a> Dataset<'a> {
             named,
             resolved: false,
             core_tree: true,
+            read_max_bytes: READ_MAX_BYTES,
+        }
+    }
+
+    /// The dataset for queries that may hold `bytes` bytes each (MEDULLA-FEDERATED-QUERY-R768.4).
+    pub fn within(self, bytes: u64) -> Self {
+        Self {
+            read_max_bytes: bytes,
+            ..self
         }
     }
 
@@ -372,6 +390,7 @@ impl<'a> Dataset<'a> {
             named,
             resolved: true,
             core_tree: false,
+            read_max_bytes: READ_MAX_BYTES,
         }
     }
 
@@ -463,6 +482,8 @@ struct Ctx<'a> {
     /// not a SPARQL expression error: the query ends with it instead of failing the
     /// row safe (MEDULLA-FEDERATED-QUERY-R709.4).
     refusal: &'a std::sync::OnceLock<String>,
+    budget: &'a ReadBudget,
+    existing: &'a Existing,
 }
 
 /// A function from a relative IRI reference to its RFC 3986 resolution against the query `BASE`.
@@ -538,6 +559,8 @@ impl<'a> Ctx<'a> {
             service: self.service,
             env: self.env,
             refusal: self.refusal,
+            budget: self.budget,
+            existing: self.existing,
         }
     }
 }
@@ -655,12 +678,14 @@ fn evaluate_query(
                 resolved: false,
                 // `FROM` names the whole default graph.
                 core_tree: ds.core_tree && qd.default.is_empty(),
+                read_max_bytes: ds.read_max_bytes,
             };
             &scoped_ds
         }
         None => ds,
     };
     let refusal = std::sync::OnceLock::new();
+    let (budget, existing) = (ReadBudget::of(ds.read_max_bytes), Existing::default());
     let env = QueryEnv::of_query(query);
     let ctx = Ctx {
         ds,
@@ -670,6 +695,8 @@ fn evaluate_query(
         service,
         env: &env,
         refusal: &refusal,
+        budget: &budget,
+        existing: &existing,
     };
     ctx.refused(evaluate_form(&ctx, query))
 }
@@ -690,24 +717,21 @@ fn evaluate_form(ctx: &Ctx, query: &Query) -> Result<QueryOutcome, String> {
     }
     match query {
         Query::Select { pattern, .. } => {
-            let solutions = eval_pattern(ctx, pattern)?;
+            let (solutions, _share) = solutions_of(ctx, "the answer", pattern)?;
             let vars = collect_vars(pattern);
             Ok(QueryOutcome::Solutions(SparqlResult { vars, solutions }))
         }
-        Query::Ask { pattern, .. } => {
-            let solutions = eval_pattern(ctx, pattern)?;
-            Ok(QueryOutcome::Boolean(!solutions.is_empty()))
-        }
+        Query::Ask { pattern, .. } => Ok(QueryOutcome::Boolean(any_solution(ctx, pattern)?)),
         #[cfg(feature = "rdf")]
         Query::Construct {
             template, pattern, ..
         } => {
-            let solutions = eval_pattern(ctx, pattern)?;
+            let (solutions, _share) = solutions_of(ctx, "the answer", pattern)?;
             Ok(QueryOutcome::Graph(construct_graph(template, &solutions)))
         }
         #[cfg(feature = "rdf")]
         Query::Describe { pattern, .. } => {
-            let solutions = eval_pattern(ctx, pattern)?;
+            let (solutions, _share) = solutions_of(ctx, "the answer", pattern)?;
             let vars = collect_vars(pattern);
             Ok(QueryOutcome::Graph(describe_resources(
                 ctx, &vars, &solutions,
@@ -759,6 +783,7 @@ pub fn eval_where(
         return Err(coded);
     }
     let refusal = std::sync::OnceLock::new();
+    let (budget, existing) = (ReadBudget::of(ds.read_max_bytes), Existing::default());
     let env = QueryEnv::unbased();
     let ctx = Ctx {
         ds,
@@ -769,8 +794,11 @@ pub fn eval_where(
         service: None,
         env: &env,
         refusal: &refusal,
+        budget: &budget,
+        existing: &existing,
     };
-    ctx.refused(eval_pattern(&ctx, pattern))
+    let solutions = solutions_of(&ctx, "the solutions of an update", pattern);
+    ctx.refused(solutions.map(|(solutions, _share)| solutions))
 }
 
 #[cfg(test)]

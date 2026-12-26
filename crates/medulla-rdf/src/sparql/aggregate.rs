@@ -1,140 +1,244 @@
+use super::budget::{text_bytes, Share};
 use super::*;
 
 // ── GROUP BY + aggregates (CONCEPT:MEDULLA-KG.query.sparql-completeness) ────────────────────────────────────
 
-/// Evaluate `GROUP BY group_vars` + the `aggregates` over `rows`. Returns one
-/// solution per distinct group-key, binding each group-by var to its value AND each
-/// aggregate-result var (the internal name spargebra assigns) to the computed scalar.
-/// The wrapping `Extend` re-binds those internal vars to the user's projected names.
-/// An aggregate without GROUP BY yields exactly one solution even when `rows` is
-/// empty (SPARQL 1.1: `COUNT` over an empty graph answers 0, never no row).
-pub(super) fn eval_group(
-    ctx: &Ctx,
-    rows: Vec<Solution>,
-    group_vars: &[spargebra::term::Variable],
-    aggregates: &[(spargebra::term::Variable, AggregateExpression)],
-) -> Vec<Solution> {
-    use std::collections::BTreeMap;
+/// `GROUP BY` with its aggregates: one solution for each distinct key, with the variables of the
+/// key and the variables spargebra gives to the aggregates. Without `GROUP BY` there is one group,
+/// also when nothing matched (SPARQL 1.1: `COUNT` over an empty graph answers 0). A solution leaves
+/// its mark in the aggregates and is not held.
+pub(super) struct Groups<'q, 'b> {
+    variables: &'q [Variable],
+    aggregates: &'q [(Variable, AggregateExpression)],
+    /// By the text of the key, which gives the groups a fixed order.
+    groups: std::collections::BTreeMap<String, (Solution, Vec<Aggregate>)>,
+    share: Share<'b>,
+}
 
-    // Bucket rows by the tuple of group-by values (a stable string key keeps the
-    // result deterministic). With no GROUP BY var, ALL rows fall in one "" group.
-    let mut groups: BTreeMap<String, Vec<Solution>> = BTreeMap::new();
-    for row in rows {
-        let key = group_vars
+impl<'q, 'b> Groups<'q, 'b> {
+    pub(super) fn of(
+        ctx: &Ctx<'b>,
+        variables: &'q [Variable],
+        aggregates: &'q [(Variable, AggregateExpression)],
+    ) -> Self {
+        let mut groups = std::collections::BTreeMap::new();
+        if variables.is_empty() {
+            let states = aggregates.iter().map(|(_, agg)| Aggregate::of(agg));
+            groups.insert(String::new(), (Solution::new(), states.collect()));
+        }
+        Self {
+            variables,
+            aggregates,
+            groups,
+            share: ctx.budget.share("GROUP BY"),
+        }
+    }
+
+    pub(super) fn add(&mut self, ctx: &Ctx, solution: &Solution) -> Result<(), String> {
+        let key = self
+            .variables
             .iter()
             .map(|v| {
-                row.get(v.as_str())
-                    .map(Binding::to_ntriples)
-                    .unwrap_or_default()
+                let term = solution.get(v.as_str());
+                term.map(Binding::to_ntriples).unwrap_or_default()
             })
             .collect::<Vec<_>>()
             .join("\u{1f}");
-        groups.entry(key).or_default().push(row);
-    }
-    // SPARQL 1.1: an aggregate without GROUP BY has exactly one group even when
-    // no row matches — `SELECT (COUNT(*) AS ?n)` over an empty graph answers one
-    // solution with n = 0, never zero rows.
-    if groups.is_empty() && group_vars.is_empty() {
-        groups.insert(String::new(), Vec::new());
+        if !self.groups.contains_key(&key) {
+            let named: Solution = self
+                .variables
+                .iter()
+                .filter_map(|v| solution.get_key_value(v.as_str()))
+                .map(|(name, term)| (name.clone(), term.clone()))
+                .collect();
+            let states: Vec<_> = self
+                .aggregates
+                .iter()
+                .map(|(_, agg)| Aggregate::of(agg))
+                .collect();
+            let own = std::mem::size_of_val(states.as_slice()) + text_bytes(&key) + 48;
+            self.share.hold(own)?;
+            self.share.hold_solution(&named)?;
+            self.groups.insert(key.clone(), (named, states));
+        }
+        let Some((_, states)) = self.groups.get_mut(&key) else {
+            return Ok(());
+        };
+        for ((_, agg), state) in self.aggregates.iter().zip(states) {
+            state.add(ctx, agg, solution, &self.share)?;
+        }
+        Ok(())
     }
 
-    let mut out = Vec::new();
-    for (_key, members) in groups {
-        let mut sol = Solution::new();
-        // Carry the group-by var values (taken from the first member of the group).
-        if let Some(first) = members.first() {
-            for gv in group_vars {
-                if let Some(b) = first.get(gv.as_str()) {
-                    sol.insert(gv.as_str().to_string(), b.clone());
+    /// An aggregate without a value (`MIN` of nothing, a custom one) stays unbound.
+    pub(super) fn solutions(self) -> impl Iterator<Item = Solution> + 'q
+    where
+        'b: 'q,
+    {
+        let aggregates = self.aggregates;
+        self.groups
+            .into_values()
+            .map(move |(mut solution, states)| {
+                for ((name, _), state) in aggregates.iter().zip(states) {
+                    if let Some(value) = state.value() {
+                        solution.insert(name.as_str().to_string(), value);
+                    }
+                }
+                solution
+            })
+    }
+}
+
+/// One aggregate of one group.
+struct Aggregate {
+    /// The terms or solutions already counted, for a `DISTINCT` one.
+    seen: Option<std::collections::HashSet<String>>,
+    so_far: SoFar,
+}
+
+/// What the solutions of a group gave so far.
+enum SoFar {
+    Count(i64),
+    Sum(Numeric),
+    /// The sum and the number of the numeric terms.
+    Avg(Numeric, i64),
+    Extreme(Extreme, Option<Binding>),
+    Concat(String, Option<String>),
+    Sample(Option<Binding>),
+    Unsupported,
+}
+
+impl Aggregate {
+    fn of(agg: &AggregateExpression) -> Self {
+        let (distinct, so_far) = match agg {
+            AggregateExpression::CountSolutions { distinct } => (*distinct, SoFar::Count(0)),
+            AggregateExpression::FunctionCall { name, distinct, .. } => (
+                *distinct,
+                match name {
+                    AggregateFunction::Count => SoFar::Count(0),
+                    AggregateFunction::Sum => SoFar::Sum(Numeric::Integer(0)),
+                    AggregateFunction::Avg => SoFar::Avg(Numeric::Integer(0), 0),
+                    AggregateFunction::Min => SoFar::Extreme(Extreme::Min, None),
+                    AggregateFunction::Max => SoFar::Extreme(Extreme::Max, None),
+                    AggregateFunction::GroupConcat { separator } => {
+                        SoFar::Concat(separator.as_deref().unwrap_or(" ").to_string(), None)
+                    }
+                    AggregateFunction::Sample => SoFar::Sample(None),
+                    AggregateFunction::Custom(_) => SoFar::Unsupported,
+                },
+            ),
+        };
+        Self {
+            seen: distinct.then(std::collections::HashSet::new),
+            so_far,
+        }
+    }
+
+    /// Whether `form` is counted for the first time.
+    fn is_new(&mut self, form: impl FnOnce() -> String, share: &Share<'_>) -> Result<bool, String> {
+        let Some(seen) = &mut self.seen else {
+            return Ok(true);
+        };
+        let form = form();
+        if seen.contains(&form) {
+            return Ok(false);
+        }
+        share.hold(text_bytes(&form) + 32)?;
+        Ok(seen.insert(form))
+    }
+
+    fn add(
+        &mut self,
+        ctx: &Ctx,
+        agg: &AggregateExpression,
+        solution: &Solution,
+        share: &Share<'_>,
+    ) -> Result<(), String> {
+        match agg {
+            AggregateExpression::CountSolutions { .. } => {
+                if self.is_new(|| canonical_solution(solution), share)? {
+                    if let SoFar::Count(count) = &mut self.so_far {
+                        *count += 1;
+                    }
+                }
+                Ok(())
+            }
+            AggregateExpression::FunctionCall { expr, .. } => {
+                // A solution in which the expression has no value does not count.
+                let Some(term) = eval_term(ctx, expr, solution) else {
+                    return Ok(());
+                };
+                match self.is_new(|| term.to_ntriples(), share)? {
+                    true => self.so_far.add(term, share),
+                    false => Ok(()),
                 }
             }
         }
-        // Compute each aggregate over the group's members.
-        for (out_var, agg) in aggregates {
-            if let Some(value) = compute_aggregate(ctx, agg, &members) {
-                sol.insert(out_var.as_str().to_string(), value);
+    }
+
+    fn value(self) -> Option<Binding> {
+        match self.so_far {
+            SoFar::Count(count) => Some(Binding::integer(count)),
+            SoFar::Sum(sum) => Some(sum.into_binding()),
+            SoFar::Avg(_, 0) => Some(Numeric::Integer(0).into_binding()),
+            SoFar::Avg(sum, count) => Some(
+                sum.arith(ArithOp::Div, Numeric::Integer(count))
+                    .unwrap_or(Numeric::Integer(0))
+                    .into_binding(),
+            ),
+            SoFar::Extreme(_, best) => best,
+            SoFar::Concat(_, text) => Some(Binding::string(text.unwrap_or_default())),
+            SoFar::Sample(first) => first,
+            SoFar::Unsupported => None,
+        }
+    }
+}
+
+impl SoFar {
+    fn add(&mut self, term: Binding, share: &Share<'_>) -> Result<(), String> {
+        // Numbers add up under type promotion; other terms are passed by.
+        let plus = |sum: &Numeric, term: &Binding| {
+            let number = term.numeric()?;
+            Some(sum.arith(ArithOp::Add, number).unwrap_or(*sum))
+        };
+        match self {
+            Self::Count(count) => *count += 1,
+            Self::Sum(sum) => *sum = plus(sum, &term).unwrap_or(*sum),
+            Self::Avg(sum, count) => {
+                if let Some(more) = plus(sum, &term) {
+                    (*sum, *count) = (more, *count + 1);
+                }
             }
-        }
-        out.push(sol);
-    }
-    out
-}
-
-/// Compute ONE aggregate over a group's member solutions, returning its typed term. An
-/// aggregate with no value (`MIN` of nothing, an unsupported custom aggregate) is unbound.
-pub(super) fn compute_aggregate(
-    ctx: &Ctx,
-    agg: &AggregateExpression,
-    members: &[Solution],
-) -> Option<Binding> {
-    match agg {
-        // COUNT(*) — count solutions (DISTINCT counts distinct whole solutions).
-        AggregateExpression::CountSolutions { distinct } => {
-            let n = if *distinct {
-                let mut seen = std::collections::HashSet::new();
-                members
-                    .iter()
-                    .filter(|s| seen.insert(canonical_solution(s)))
-                    .count()
-            } else {
-                members.len()
-            };
-            Some(Binding::integer(n as i64))
-        }
-        AggregateExpression::FunctionCall {
-            name,
-            expr,
-            distinct,
-        } => {
-            // The per-row terms of the aggregated expression (skipping unbound rows).
-            let mut vals: Vec<Binding> = members
-                .iter()
-                .filter_map(|s| eval_term(ctx, expr, s))
-                .collect();
-            if *distinct {
-                let mut seen = std::collections::HashSet::new();
-                vals.retain(|v| seen.insert(v.to_ntriples()));
+            // The ordering is the one `ORDER BY` uses.
+            Self::Extreme(end, best) => {
+                let order = cmp_binding(&Some(term.clone()), best);
+                let better = match end {
+                    Extreme::Min => order == std::cmp::Ordering::Less,
+                    Extreme::Max => order == std::cmp::Ordering::Greater,
+                };
+                if best.is_none() || better {
+                    *best = Some(term);
+                }
             }
-            agg_over(name, &vals)
+            Self::Concat(separator, text) => {
+                if let Some(more) = term.str_value() {
+                    share.hold(separator.len() + more.len())?;
+                    match text {
+                        Some(text) => {
+                            text.push_str(separator);
+                            text.push_str(&more);
+                        }
+                        None => *text = Some(more),
+                    }
+                }
+            }
+            Self::Sample(first) => {
+                first.get_or_insert(term);
+            }
+            Self::Unsupported => {}
         }
+        Ok(())
     }
-}
-
-/// Apply an aggregate function to the already-collected per-row terms.
-pub(super) fn agg_over(func: &AggregateFunction, vals: &[Binding]) -> Option<Binding> {
-    let nums: Vec<Numeric> = vals.iter().filter_map(Binding::numeric).collect();
-    match func {
-        AggregateFunction::Count => Some(Binding::integer(vals.len() as i64)),
-        AggregateFunction::Sum => Some(agg_sum(&nums).into_binding()),
-        AggregateFunction::Avg => Some(agg_avg(&nums).into_binding()),
-        AggregateFunction::Min => agg_extreme(vals, Extreme::Min),
-        AggregateFunction::Max => agg_extreme(vals, Extreme::Max),
-        AggregateFunction::GroupConcat { separator } => {
-            let texts: Vec<String> = vals.iter().filter_map(Binding::str_value).collect();
-            Some(Binding::string(
-                texts.join(separator.as_deref().unwrap_or(" ")),
-            ))
-        }
-        AggregateFunction::Sample => vals.first().cloned(),
-        AggregateFunction::Custom(_) => None,
-    }
-}
-
-/// SUM over the numeric values under type promotion; `0` (an integer) when there are none.
-pub(super) fn agg_sum(nums: &[Numeric]) -> Numeric {
-    nums.iter().fold(Numeric::Integer(0), |acc, n| {
-        acc.arith(ArithOp::Add, *n).unwrap_or(acc)
-    })
-}
-
-/// AVG over the numeric values: the sum divided by the count; `0` when there are none.
-pub(super) fn agg_avg(nums: &[Numeric]) -> Numeric {
-    if nums.is_empty() {
-        return Numeric::Integer(0);
-    }
-    agg_sum(nums)
-        .arith(ArithOp::Div, Numeric::Integer(nums.len() as i64))
-        .unwrap_or(Numeric::Integer(0))
 }
 
 /// Which end of the ordering a MIN/MAX aggregate takes.
@@ -142,16 +246,4 @@ pub(super) fn agg_avg(nums: &[Numeric]) -> Numeric {
 pub(super) enum Extreme {
     Min,
     Max,
-}
-
-/// MIN/MAX under the SPARQL term ordering (the one `ORDER BY` uses).
-pub(super) fn agg_extreme(vals: &[Binding], end: Extreme) -> Option<Binding> {
-    vals.iter().cloned().reduce(|best, next| {
-        let order = cmp_binding(&Some(next.clone()), &Some(best.clone()));
-        match (end, order) {
-            (Extreme::Min, std::cmp::Ordering::Less)
-            | (Extreme::Max, std::cmp::Ordering::Greater) => next,
-            _ => best,
-        }
-    })
 }

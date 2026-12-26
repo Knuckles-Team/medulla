@@ -88,6 +88,7 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_conf
 | `federated.raw_scan_cost_per_kib` | f64 | 1 | [1, 100] | cost units per KiB | Tunable | `MEDULLA_FEDERATED_RAW_SCAN_COST_PER_KIB` |
 | `query.interactive_node_budget` | u64 | 100000 | [1000, 10000000] | nodes | Tunable | `MEDULLA_QUERY_INTERACTIVE_NODE_BUDGET` |
 | `sparql.dataset_max_graphs` | u64 | 64 | [1, 64] | graphs | Tunable | `MEDULLA_SPARQL_DATASET_MAX_GRAPHS` |
+| `sparql.read_max_bytes` | u64 | 1073741824 | [1048576, 1099511627776] | bytes | Tunable | `MEDULLA_SPARQL_READ_MAX_BYTES` |
 | `query.plan_records` | u64 | 4096 | [256, 65536] | records | Tunable | `MEDULLA_QUERY_PLAN_RECORDS` |
 | `query.planner_shadow_fraction` | f64 | 0.05 | [0.0, 0.2] | fraction | Tunable | `MEDULLA_QUERY_PLANNER_SHADOW_FRACTION` |
 | `query.planner_min_records` | u64 | 64 | [16, 4096] | records | Tunable | `MEDULLA_QUERY_PLANNER_MIN_RECORDS` |
