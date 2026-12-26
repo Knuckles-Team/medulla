@@ -150,6 +150,7 @@ _WORKSPACE = [
 
 @pytest.mark.spec("MEDULLA-REPO-INGEST-R801")
 def test_packages_and_layers_are_typed_nodes_read_through_uql(clean_graph) -> None:
+    mark = _enrich_mark(clean_graph)
     _index(clean_graph, "repo-workspace", _WORKSPACE)
 
     assert _ids(clean_graph, "MATCH (:EcosystemPackage)") == [
@@ -183,6 +184,8 @@ def test_packages_and_layers_are_typed_nodes_read_through_uql(clean_graph) -> No
     ]
     with pytest.raises(Exception, match="LAYER_CYCLE"):
         _index(clean_graph, "repo-cyclic", cyclic)
+    # The item of the first index is of this test: the mark of the next one starts behind it.
+    _await_enrichment(clean_graph, mark)
 
 
 def _commit(number: int, paths: list[str]) -> dict[str, Any]:
