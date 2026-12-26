@@ -30,6 +30,7 @@
 #[path = "common/redb_fan_in.rs"]
 mod redb_fan_in;
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,7 +87,7 @@ fn spawn_anchor_loop(
     // criterion's plain synchronous benchmark-setup code, OUTSIDE any
     // currently-executing async task -- the bare form panics with "there is
     // no reactor running" without an ambient runtime context to spawn onto.
-    rt.spawn(async move {
+    rt.spawn(engine_work("bench", async move {
         let tick = AtomicU64::new(1);
         let mut ticker = tokio::time::interval(interval);
         loop {
@@ -113,7 +114,7 @@ fn spawn_anchor_loop(
             let root = audit::mth_from_hashes(&hashes);
             let _ = backend.provenance_anchor_commit_blocking(GRAPH, root, members);
         }
-    })
+    }))
 }
 
 fn bench_provenance_anchor_overhead(c: &mut Criterion) {
@@ -145,7 +146,7 @@ fn bench_provenance_anchor_overhead(c: &mut Criterion) {
         );
 
         let anchor_task = if anchoring_on {
-            let ids = rt.block_on(seed_anchor_window(&backend));
+            let ids = rt.block_on(engine_work("bench", seed_anchor_window(&backend)));
             Some(spawn_anchor_loop(
                 &rt,
                 backend.clone(),

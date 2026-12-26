@@ -13,6 +13,7 @@
 //!
 //! Run: cargo bench --features full --bench work_item_effect_receipt
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -103,9 +104,9 @@ async fn seed(backend: &Arc<RedbBackend>) {
         let tasks: Vec<_> = (start..ITEMS.min(start + SEED_WAVE))
             .map(|index| {
                 let backend = Arc::clone(backend);
-                tokio::spawn(
-                    async move { backend.record_durable(GRAPH, &started_item(index)).await },
-                )
+                tokio::spawn(engine_work("bench", async move {
+                    backend.record_durable(GRAPH, &started_item(index)).await
+                }))
             })
             .collect();
         for task in tasks {
@@ -131,7 +132,7 @@ async fn write_lane(backend: Arc<RedbBackend>, lane: usize) -> Vec<f64> {
 
 async fn measure(backend: &Arc<RedbBackend>) -> Vec<f64> {
     let lanes: Vec<_> = (0..WRITERS)
-        .map(|lane| tokio::spawn(write_lane(Arc::clone(backend), lane)))
+        .map(|lane| tokio::spawn(engine_work("bench", write_lane(Arc::clone(backend), lane))))
         .collect();
     let mut samples = Vec::with_capacity(ITEMS);
     for lane in lanes {
