@@ -70,6 +70,10 @@ def _kept(client: SyncMedullaClient, node: str) -> dict[str, Any]:
     return {key: row.get(key) for key in KEPT}
 
 
+def _edges(client: SyncMedullaClient, node: str, other: str) -> list[str]:
+    return [edge["relationship"] for edge in client.edges.properties(node, other)]
+
+
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.6")
 @pytest.mark.parametrize("way", PARTS)
 def test_a_write_of_a_part_keeps_the_rest_of_the_row(stored, way: str) -> None:
@@ -81,11 +85,11 @@ def test_a_write_of_a_part_keeps_the_rest_of_the_row(stored, way: str) -> None:
         else:
             PARTS[way](client, target)
         assert _kept(client, target.node) == KEPT
-        assert client.edges.properties(target.node, other) == [{"relationship": KNOWS}]
+        assert _edges(client, target.node, other) == [KNOWS]
     if way in ADDS_TO_A_ROW - {"batch-upsert"}:
         # The second value joins the first, and the same triples again add nothing.
         ask = f"SELECT ?o WHERE {{ {target.node} <{TEXT}> ?o }}"
-        rows = client.rdf.sparql(ask)["rows"]
+        rows = client.rdf.sparql(ask).rows
         assert sorted(str(row) for row in rows) == sorted({str(row) for row in rows})
         assert len(rows) == 2
 
@@ -102,7 +106,7 @@ def test_staged_triples_join_what_the_same_transaction_wrote(stored) -> None:
     client.txn.axiom(txn, f'{target.node} <{TEXT}> "two" .', graph=target.graph)
     assert client.txn.commit(txn) is True
     row = client.nodes.properties(fresh)
-    assert (row["title"], row[TEXT]) == ("whole", "one")
+    assert (row["title"], row[TEXT]["value"]) == ("whole", "one")
     assert _kept(client, target.node) == {**KEPT, "title": "set"}
 
 
@@ -157,11 +161,11 @@ def test_a_merge_lays_the_part_a_branch_wrote_over_the_row(
     assert _kept(client, target.node) == KEPT
     text = "changed" if way == "upsert" else "original"
     assert client.nodes.properties(target.node)["text"] == text
-    assert client.edges.properties(target.node, other) == [{"relationship": KNOWS}]
+    assert _edges(client, target.node, other) == [KNOWS]
 
 
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R009.5")
-@pytest.mark.parametrize("source", ["VALUES ('{id}', 'new')", "SELECT '{id}', 'new'"])
+@pytest.mark.parametrize("source", ["VALUES ('{id}', 'new')", "SELECT id, 'new' FROM nodes WHERE id = '{id}'"])
 def test_on_conflict_holds_for_a_stored_node(stored, source: str) -> None:
     client, target, _ = stored
     rows = source.format(id=target.node)

@@ -783,7 +783,7 @@ mod tests {
         }
         core.add_node(
             "brought".into(),
-            blob(json!({"_owner_id": "alice", BROUGHT_IN_BY_KEY: "bob"})),
+            blob(json!({"_shared_scope": "org", BROUGHT_IN_BY_KEY: "bob"})),
         );
         for source in ["shared", "brought"] {
             core.add_edge(source.into(), "domain".into(), edge(&relation))
