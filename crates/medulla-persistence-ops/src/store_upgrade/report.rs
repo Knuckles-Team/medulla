@@ -299,6 +299,11 @@ impl Report {
         report
     }
 
+    /// The report of a `verb` whose code this build does not have. It touches no store.
+    pub fn not_in_build(verb: &'static str, data_dir: &Path, refusal: String) -> Self {
+        Self::refused(verb, data_dir, refusal)
+    }
+
     /// Why the run did not leave every store current, if it did not.
     pub(super) fn problem(&self) -> Option<String> {
         let failed = self

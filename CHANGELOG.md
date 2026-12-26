@@ -101,6 +101,12 @@ A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZ
 graphs had more than one page of rows. The read now waits for them as it waits for its own graph
 (MEDULLA-DURABLE-KERNEL-R086.18).
 
+## Changed (3.3.6): a command that is not in the build says so
+
+`medulla-server store-upgrade graph-copy` answers `FEATURE_NOT_IN_BUILD` in a build without that feature, and a
+setting that would move data elsewhere refuses the start with the same code. Both say that nothing was written
+(MEDULLA-OBJECT-STORAGE-BACKEND-R003.2, MEDULLA-ENGINE-PARITY-R016.1).
+
 ## Fixed (3.3.6): a full disk says so, and a removed file holds up nothing
 
 A write to a store that an I/O error closed answers `STORAGE_FAULT_LATCHED` also when it stops at a read of a

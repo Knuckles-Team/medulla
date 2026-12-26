@@ -130,6 +130,19 @@ const IGNORED: &[Ignored] = &[
     },
 ];
 
+/// The code of a refusal that only another build can answer differently.
+pub(crate) const FEATURE_NOT_IN_BUILD: &str = "FEATURE_NOT_IN_BUILD";
+
+/// The optional features this build has: those whose settings or commands it would refuse or
+/// leave without effect.
+pub(crate) fn optional_features() -> impl Iterator<Item = &'static str> {
+    IGNORED
+        .iter()
+        .map(|ignored| (ignored.feature, ignored.built))
+        .chain([("graph-copy", cfg!(feature = "graph-copy"))])
+        .filter_map(|(feature, built)| built.then_some(feature))
+}
+
 /// What the set settings of this process mean for its start.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Findings {
@@ -184,7 +197,7 @@ pub(crate) fn check(env: impl Fn(&str) -> Option<String>, knobs: &KnobConfig) ->
     Findings {
         refusal: (!refused.is_empty()).then(|| {
             format!(
-                "{}. Remove the setting, or run a build with the feature",
+                "{FEATURE_NOT_IN_BUILD}: {}. Remove the setting, or run a build with the feature",
                 refused.join("; ")
             )
         }),
@@ -220,7 +233,10 @@ mod tests {
                 } else {
                     (found.warning, found.refusal)
                 };
-                assert!(said.is_some_and(|text| text.contains(name)), "{name}");
+                let said = said.expect(name);
+                assert!(said.contains(name), "{name}: {said}");
+                let coded = said.starts_with("FEATURE_NOT_IN_BUILD: ");
+                assert_eq!(coded, ignored.refuses, "{name}: {said}");
                 assert!(silent.is_none(), "{name}");
             }
         }

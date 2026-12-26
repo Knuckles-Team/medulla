@@ -55,6 +55,10 @@ struct Args {
     #[command(subcommand)]
     command: Option<operator_command::OperatorCommand>,
 
+    /// Print the optional features this build has, one per line, and exit.
+    #[arg(long, hide = true)]
+    build_features: bool,
+
     /// Run one bounded, stdin-driven G-37 performance scenario and exit.
     #[arg(long, hide = true)]
     exact_performance_probe: bool,
@@ -365,6 +369,12 @@ fn refuse_or_name_ignored_settings() {
 #[cfg(feature = "security")]
 async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn std::error::Error>> {
     let mut args = Args::parse();
+    if args.build_features {
+        for feature in ignored_settings::optional_features() {
+            println!("{feature}");
+        }
+        return Ok(None);
+    }
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
     // any listener binds; a refusal exits non-zero.

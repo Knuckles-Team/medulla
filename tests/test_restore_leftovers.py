@@ -40,6 +40,7 @@ pytestmark = [
 ]
 
 
+@pytest.mark.engine_feature("object-store")
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R862.13")
 def test_a_cut_replay_never_serves(journey: _Journey, tmp_path: Path) -> None:
     destination = tmp_path / "restored-data"

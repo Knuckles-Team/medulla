@@ -523,6 +523,47 @@ def _is_static_item(item) -> bool:
     )
 
 
+def _build_features() -> frozenset[str] | None:
+    """The optional features of the tested binary, or None when there is no binary."""
+
+    binary = find_server_binary()
+    if binary is None:
+        return None
+    told = subprocess.run(
+        [binary, "--build-features"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    return frozenset(told.stdout.split())
+
+
+def _select_by_feature(config, items) -> None:
+    """Leave out the tests for a build that the tested binary is not.
+
+    A test marked `engine_feature("name")` proves what a build with the feature does, one
+    marked `engine_feature("name", present=False)` how a build without it refuses. Each
+    binary has exactly one of the two sides. Without a binary all of them stay, so that
+    a missing binary shows.
+    """
+
+    marked = [item for item in items if item.get_closest_marker("engine_feature")]
+    features = _build_features() if marked else None
+    if features is None:
+        return
+
+    def fits(item) -> bool:
+        return all(
+            (mark.args[0] in features) == mark.kwargs.get("present", True)
+            for mark in item.iter_markers("engine_feature")
+        )
+
+    left_out = [item for item in marked if not fits(item)]
+    items[:] = [item for item in items if item not in left_out]
+    config.hook.pytest_deselected(items=left_out)
+
+
 def pytest_collection_modifyitems(config, items):
     """Pull the shared engine in per test, not for the whole session.
 
@@ -542,6 +583,7 @@ def pytest_collection_modifyitems(config, items):
     plan is stable across runs.
     """
 
+    _select_by_feature(config, items)
     for item in items:
         names = getattr(item, "fixturenames", None)
         if (

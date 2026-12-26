@@ -22,7 +22,7 @@ from test_store_copy_restore import BACKUP_ROOT_ENV
 
 from medulla.client import EngineResponseError
 
-pytestmark = pytest.mark.no_engine
+pytestmark = [pytest.mark.no_engine, pytest.mark.engine_feature("object-store")]
 
 ROOT = "eg-held-root"
 # The key that `spawn_object_store_engine` gives an engine without one of its own.

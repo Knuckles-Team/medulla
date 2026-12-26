@@ -22,7 +22,7 @@ from _loopback_object_store import (
 
 from medulla.client import SyncMedullaClient
 
-pytestmark = pytest.mark.no_engine
+pytestmark = [pytest.mark.no_engine, pytest.mark.engine_feature("object-store")]
 
 ROOT = "eg-commit-root"
 

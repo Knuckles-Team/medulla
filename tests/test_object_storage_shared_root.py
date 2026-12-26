@@ -70,6 +70,7 @@ def _read_all(client, names: list[str]) -> dict[str, object]:
     return {name: client.nodes.properties(name) for name in names}
 
 
+@pytest.mark.engine_feature("object-store")
 @pytest.mark.spec("MEDULLA-OBJECT-STORAGE-BACKEND-R004.1")
 def test_multi_node_cold_open_and_rejoin(tmp_path: Path) -> None:
     first = [f"s{index:03d}" for index in range(50)]

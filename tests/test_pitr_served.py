@@ -223,6 +223,28 @@ def journey(tmp_path_factory) -> Iterator[_Journey]:
         store.stop()
 
 
+@pytest.mark.engine_feature("object-store", present=False)
+@pytest.mark.spec("MEDULLA-ENGINE-PARITY-R016.1")
+def test_a_build_without_the_archive_does_not_start_with_one(tmp_path: Path) -> None:
+    persist = tmp_path / "persist"
+    persist.mkdir()
+    done = subprocess.run(
+        [_binary(), "--socket-path", str(tmp_path / "engine.sock")],
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
+        env={
+            **writer_env(),
+            "GRAPH_SERVICE_PERSIST_DIR": str(persist),
+            "MEDULLA_ARCHIVE_BACKEND": "s3://bucket/root",
+        },
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "error: FEATURE_NOT_IN_BUILD: MEDULLA_ARCHIVE_BACKEND" in done.stderr
+    assert list(persist.iterdir()) == [], "a refused start writes nothing"
+
+
+@pytest.mark.engine_feature("object-store")
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R016.1", "MEDULLA-ENGINE-PARITY-R016.2")
 def test_restore_to_time(journey: _Journey, tmp_path: Path) -> None:
     restored_dir = tmp_path / "restored-data"
@@ -244,6 +266,7 @@ def test_restore_to_time(journey: _Journey, tmp_path: Path) -> None:
     assert not set(AFTER_TARGET) & seen, seen
 
 
+@pytest.mark.engine_feature("object-store")
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R016.2")
 @pytest.mark.parametrize(
     "target",

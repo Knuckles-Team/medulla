@@ -99,11 +99,11 @@ pub(super) enum StoreUpgradeVerb {
         #[arg(long, value_name = "BYTES")]
         max_store_bytes: Option<u64>,
     },
-    #[cfg(feature = "graph-copy")]
     /// Copy one graph of a stopped engine's data directory to an object-store root with a
     /// verified whole-graph digest (MEDULLA-OBJECT-STORAGE-BACKEND-R003.2). Refuses
     /// `GRAPH_COPY_DIGEST_MISMATCH` (the destination is left empty) and
-    /// `GRAPH_COPY_DESTINATION_NOT_EMPTY` (nothing is written). Exit status: 0 done,
+    /// `GRAPH_COPY_DESTINATION_NOT_EMPTY` (nothing is written). A build without the
+    /// `graph-copy` feature refuses with `FEATURE_NOT_IN_BUILD`. Exit status: 0 done,
     /// 1 refused.
     ///
     /// The copy is not a full backup. It holds the rows of one graph, and not its record of
@@ -259,6 +259,16 @@ impl OperatorCommand {
                     to,
                     confirm,
                 },
+            ),
+            #[cfg(not(feature = "graph-copy"))]
+            StoreUpgradeVerb::GraphCopy { data_dir, .. } => store_upgrade::Report::not_in_build(
+                "graph-copy",
+                &data_dir,
+                format!(
+                    "{}: this build has no `graph-copy` feature; nothing was read or written; run \
+                     a build with the feature",
+                    crate::ignored_settings::FEATURE_NOT_IN_BUILD
+                ),
             ),
             StoreUpgradeVerb::Layouts => return store_upgrade::EXIT_NOTHING_TO_DO,
             StoreUpgradeVerb::Rebind {

@@ -154,6 +154,7 @@ pythonpath = ["scripts", "tests/release_campaigns"]
 addopts = ["-v", "--tb=short"]
 markers = [
     "concept(id): tag a test with the ecosystem CONCEPT id it covers",
+    "engine_feature(name, present=True): selected only when the tested binary has the optional build feature (or lacks it with present=False)",
     "exact_artifact: opt-in exact-binary process-fault/restart certification",
     "nightly: budget benchmark run by the nightly job, never by a PR",
     "no_engine: static test that must not build or start the shared native engine",

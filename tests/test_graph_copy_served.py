@@ -5,8 +5,8 @@ directory to an object root and publishes it only after the destination digest m
 the source. A copy into a graph that already holds objects is refused and writes
 nothing. The digest-mismatch case, where one staged batch is corrupted and the
 destination is left empty, is proved by the store tests in `graph_copy.rs`, which can
-inject the corruption between the stage and the verify pass. The binary needs the
-`graph-copy` feature.
+inject the corruption between the stage and the verify pass. A build
+without the `graph-copy` feature refuses the command with its own code.
 """
 
 import json
@@ -40,6 +40,23 @@ def _objects(root: Path) -> list[Path]:
     return sorted(path for path in root.rglob("*") if path.is_file())
 
 
+@pytest.mark.engine_feature("graph-copy", present=False)
+def test_a_build_without_the_copy_refuses_and_writes_nothing(tmp_path):
+    binary = find_server_binary()
+    assert binary is not None
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    destination = tmp_path / "object-root"
+    code, summary = _run(
+        binary, "g", "--to", str(destination), "--confirm", data_dir=data_dir
+    )
+    assert code == 1
+    assert summary["outcome"] == "failed"
+    assert summary["error"].startswith("FEATURE_NOT_IN_BUILD: "), summary
+    assert not destination.exists() and list(data_dir.iterdir()) == []
+
+
+@pytest.mark.engine_feature("graph-copy")
 def test_digest_mismatch_leaves_destination_empty(tmp_path):
     binary = find_server_binary()
     if binary is None:
