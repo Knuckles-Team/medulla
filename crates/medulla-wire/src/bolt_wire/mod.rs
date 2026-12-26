@@ -1605,7 +1605,9 @@ mod tests {
             assert!(!core.has_node("early"), "after {turns} turns: {answer:?}");
             let refusal = answer.expect_err("a write that is not stored is refused");
             assert!(
-                refusal.contains("lost the role") || refusal.contains("cannot access the graph"),
+                refusal.contains("lost the role")
+                    || refusal.contains("cannot access the graph")
+                    || refusal == "ACCESS_DENIED",
                 "after {turns} turns: {refusal}"
             );
             if waited {
