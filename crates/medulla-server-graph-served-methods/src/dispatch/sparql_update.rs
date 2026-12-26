@@ -2193,16 +2193,37 @@ mod tests {
         update
     }
 
-    /// Which of the notes `texts` the graph `name` holds.
+    /// Which of the notes `texts` the rows of the graph `name` hold, in memory and in the store
+    /// alike. The log of changes in memory is no row: it keeps the line of a change that was taken
+    /// back, and nothing stores it (MEDULLA-DURABLE-KERNEL-R064.8).
     async fn notes(state: &Arc<RwLock<ServerState>>, name: &str, texts: &[&str]) -> Vec<bool> {
-        let core = state.read().await.registry.get(name).unwrap().core.clone();
-        let stored = core.to_msgpack().unwrap();
-        let holds = |text: &str| {
-            stored
-                .windows(text.len())
-                .any(|window| window == text.as_bytes())
+        let (core, backend) = {
+            let state = state.read().await;
+            let core = state.registry.get(name).unwrap().core.clone();
+            (core, state.persistence.clone().unwrap())
         };
-        texts.iter().map(|text| holds(text)).collect()
+        let file = medulla_kernel::persist::sanitize(name);
+        let (stored, version) = backend
+            .read_authoritative_graph_snapshot(&file)
+            .await
+            .unwrap()
+            .expect("the graph is stored");
+        assert_eq!(version, core.version());
+        assert!(stored.ledger.is_empty(), "a line of the log was stored");
+        let mut live = core.snapshot();
+        live.ledger.clear();
+        let held = |image: medulla_graph_core::graph::GraphSnapshot| -> Vec<bool> {
+            let image = image.to_msgpack().unwrap();
+            let holds = |text: &&str| {
+                image
+                    .windows(text.len())
+                    .any(|window| window == text.as_bytes())
+            };
+            texts.iter().map(holds).collect()
+        };
+        let stored = held(stored);
+        assert_eq!(held(live), stored, "memory and store of {name} differ");
+        stored
     }
 
     /// Write every graph of `plan` but the release pointer, as a commit does that is cut off before
