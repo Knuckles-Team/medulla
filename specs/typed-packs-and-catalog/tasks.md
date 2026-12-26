@@ -715,3 +715,15 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T3532 MEDULLA-TYPED-PACKS-R802.10 Who no longer governs a target no longer decides on it
 - [x] T3533 MEDULLA-TYPED-PACKS-R801.9 An approved term changes only by a new review
 - [x] T3535 MEDULLA-TYPED-PACKS-R802.12 The record of a decision is written by its operation alone
+- [x] T3536 MEDULLA-TYPED-PACKS-R006.1 A scan reads the head of a connector once
+- [ ] T3537 MEDULLA-TYPED-PACKS-R041.7 Waiting imports of a few tenants leave room for the others
+- [x] T3538 MEDULLA-TYPED-PACKS-R072.102 The server registry writes its own records after its own check
+- [x] T3539 MEDULLA-TYPED-PACKS-R072.103 Only the server registry writes a registration
+- [x] T3540 MEDULLA-TYPED-PACKS-R096.3 A refused pack operation names its reason
+- [x] T3541 MEDULLA-TYPED-PACKS-R106.9 A withdrawn pack leaves the catalog
+- [x] T3542 MEDULLA-TYPED-PACKS-R106.10 A host states what it knows about its packs
+- [ ] T3543 MEDULLA-TYPED-PACKS-R106.12 The catalog of a tenant leaves its graph by tenant
+- [ ] T3544 MEDULLA-TYPED-PACKS-R106.20 A pack is sent in parts
+- [ ] T3545 MEDULLA-TYPED-PACKS-R106.21 The arguments of a prompt are the parameters of its template
+- [x] T3546 MEDULLA-TYPED-PACKS-R802.9 Only a scope that holds the target names its reviewers
+- [x] T3547 MEDULLA-TYPED-PACKS-R107.7 A held release is decided by the one change request it waits for
