@@ -122,6 +122,35 @@ pub async fn admitted_rights(
         .admitted_rights(agent, delegation, now_ms)
 }
 
+tokio::task_local! {
+    /// The caller of the running request and the rights it held before it was judged.
+    static HELD_BEFORE: (String, Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>);
+}
+
+/// Judge and answer `request` of `agent`, whose rights were `rights` before the first judgement:
+/// what it loses from then on is noticed at each commit (MEDULLA-IDENTITY-R760.29).
+pub async fn judged_after<F: Future>(
+    agent: String,
+    rights: Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>,
+    request: F,
+) -> F::Output {
+    HELD_BEFORE.scope((agent, rights), request).await
+}
+
+/// What `caller` was admitted to write on: the rights it held before the running request was
+/// judged, or those it holds now when nothing judged it before.
+pub async fn admitted_to_write(
+    state: &tokio::sync::RwLock<crate::state::ServerState>,
+    caller: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+) -> Admitted {
+    let before = HELD_BEFORE
+        .try_with(|(agent, rights)| (agent == caller.agent_id()).then(|| rights.clone()));
+    if let Ok(Some(rights)) = before {
+        return Admitted::ToWrite(rights);
+    }
+    Admitted::ToWrite(admitted_rights(state, caller.agent_id(), Some(caller)).await)
+}
+
 /// A build without the policy store admits nobody on a stored right.
 #[cfg(not(feature = "security"))]
 pub async fn admitted_rights(

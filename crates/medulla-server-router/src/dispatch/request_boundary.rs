@@ -230,6 +230,18 @@ async fn dispatch_inner(
     #[cfg(not(feature = "raft"))]
     let state_machine_authorized = false;
 
+    // MEDULLA-IDENTITY-R760.29: what the caller loses after this is noticed at each commit, so
+    // it is read before the first right is judged. A replicated apply was judged by its leader.
+    let changes_state = medulla_server_auth::access::requires_write(&req.method)
+        || medulla_capabilities::policy(&req.method).mutates;
+    let rights = if changes_state && !state_machine_authorized {
+        let agent = verified_context.agent_id();
+        medulla_server_api::request_scope::admitted_rights(state, agent, Some(&verified_context))
+            .await
+    } else {
+        None
+    };
+
     // MEDULLA-IDENTITY-R760.8: whether the writer may write governance records is decided here,
     // once, from the verified identity. A replicated apply keeps what its leader decided.
     let records = if state_machine_authorized {
@@ -241,13 +253,17 @@ async fn dispatch_inner(
             req.agent_id.as_deref(),
         ))
     };
-    medulla_kernel::kernel::dispatch_support::with_record_writes(
+    let answer = medulla_kernel::kernel::dispatch_support::with_record_writes(
         records,
         medulla_server_api::request_scope::hop(|| {
             dispatch_authorized(state, req, &verified_context, state_machine_authorized)
         }),
-    )
-    .await
+    );
+    if !changes_state || state_machine_authorized {
+        return answer.await;
+    }
+    let agent = verified_context.agent_id().to_string();
+    medulla_server_api::request_scope::judged_after(agent, rights, answer).await
 }
 
 /// Check the scope of a verified request and serve it.

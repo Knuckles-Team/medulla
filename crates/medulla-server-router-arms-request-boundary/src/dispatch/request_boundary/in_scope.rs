@@ -30,9 +30,7 @@ pub async fn answered(
 ) -> Response {
     let agent = caller.agent_id();
     let admitted = match admission {
-        Admission::ToWrite => {
-            Admitted::ToWrite(request_scope::admitted_rights(state, agent, Some(caller)).await)
-        }
+        Admission::ToWrite => request_scope::admitted_to_write(state, caller).await,
         Admission::ToRead => Admitted::ToRead,
         Admission::Replicated => Admitted::Replicated,
     };
