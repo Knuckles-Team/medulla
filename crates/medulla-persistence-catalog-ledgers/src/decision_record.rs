@@ -45,6 +45,7 @@ use {
     medulla_decision_types::decision::digest,
     medulla_decision_types::decision::record::CandidateFacts,
     medulla_decision_types::decision::record::DecisionRecord,
+    medulla_decision_types::decision::record::NarrowedScope,
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
 
@@ -152,6 +153,21 @@ fn scan_scope<'a>(
         found.dedup_by(|a, b| a.component_id == b.component_id);
     }
     Ok(found)
+}
+
+/// The whole scope of a question, as the read of the assembly and the check of the commit name it.
+pub fn whole_scope(entries: &[AgentComponentEntry]) -> NarrowedScope {
+    let members: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            let (id, digest) = (&entry.component_id, &entry.definition_digest);
+            (id.as_str(), digest.as_str(), entry.lifecycle)
+        })
+        .collect();
+    NarrowedScope {
+        matched: entries.len() as u64,
+        catalog_digest: digest::catalog_digest(&members),
+    }
 }
 
 /// The candidate facts of a scope read, sorted by component id.
@@ -497,9 +513,25 @@ fn snapshot_check(
         &set,
         revision,
     )?;
-    let (current, _) = ranking::best_candidates(current, &record.inputs.request)?;
-    let current_digest = digest::candidates_catalog_digest(&candidate_facts(&current)?);
-    if current_digest != record.inputs.catalog_digest {
+    let unchanged = match &record.inputs.narrowed_from {
+        // The same components, narrowed by what the record says, give the same; and each it
+        // decided over is one of them.
+        Some(read) => {
+            let ids: std::collections::BTreeSet<&str> = current
+                .iter()
+                .map(|entry| entry.component_id.as_str())
+                .collect();
+            let mut decided = record.inputs.candidates.iter();
+            whole_scope(&current) == *read
+                && decided.all(|candidate| ids.contains(candidate.component_id.as_str()))
+        }
+        None => {
+            let (current, _) = ranking::best_candidates(current, &record.inputs.request)?;
+            digest::candidates_catalog_digest(&candidate_facts(&current)?)
+                == record.inputs.catalog_digest
+        }
+    };
+    if !unchanged {
         return Err(refuse(
             DecisionErrorCode::StaleCatalog,
             "the candidate scope changed since the record was decided; re-evaluate",

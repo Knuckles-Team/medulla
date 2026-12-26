@@ -321,6 +321,7 @@ fn inputs() -> DecisionInputs {
         steps: Default::default(),
         prompt_selection: None,
         candidate_cut: None,
+        narrowed_from: None,
     }
 }
 

@@ -844,19 +844,39 @@ pub fn decide_blocking(
         policy.statistical.tenant_public_features,
         &mut candidates.views,
     )?;
-    // More options than one record holds are ranked whole and sealed as the best 64, whatever
-    // source they come from; the record and the Advisory say how many were ranked
-    // (MEDULLA-DECISION-ENGINE-R829.1, R065.1).
+    // Of more options than one record holds the best are kept, but only where the order of the cut
+    // is the order of the decision: a rank catalog, and a kind its head alone decides. Any other
+    // answer could rest on an option that was cut, so the set is refused. The record and the
+    // Advisory say how many were ranked (MEDULLA-DECISION-ENGINE-R829.1, R065.1).
     let ranked_total = candidates.views.len();
     let truncated = ranked_total > MAX_DECLARED_OPTIONS;
     if truncated {
-        let best = medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
-            ctx,
-            request,
-            &pinned,
-            &candidates.views,
-            MAX_DECLARED_OPTIONS,
-        )?;
+        let catalog = matches!(request.candidates, CandidateSource::RankCatalog { .. });
+        let best = if catalog || (registry.decides_by_its_head() && pool.is_none()) {
+            medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
+                ctx,
+                request,
+                &pinned,
+                &candidates.views,
+                MAX_DECLARED_OPTIONS,
+            )?
+        } else {
+            None
+        };
+        let best = match best {
+            Some(best) => best,
+            // A catalog without an order abstains whatever it holds.
+            None if catalog => candidates.views[..MAX_DECLARED_OPTIONS]
+                .iter()
+                .map(|view| view.id.clone())
+                .collect(),
+            None => {
+                return Err(refusal(
+                    StatisticalErrorCode::CandidateSetTooLarge,
+                    format!("the scope names more than {MAX_DECLARED_OPTIONS} options; narrow it"),
+                ))
+            }
+        };
         candidates.views.retain(|v| best.contains(&v.id));
         candidates
             .entries

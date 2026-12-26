@@ -54,6 +54,13 @@ pub trait DecisionFamily {
         false
     }
 
+    /// Solve stage: whether the order of the pinned head alone decides this kind, so that the best
+    /// of more options than a record holds can be kept before the answer is made
+    /// (MEDULLA-DECISION-ENGINE-R065.1). Every other kind refuses such a set.
+    fn decides_by_its_head(&self) -> bool {
+        false
+    }
+
     /// Constraints stage: the kind's admission over the request.
     fn constraints(&self, _request: &DecideRequest) -> Result<(), String> {
         Ok(())

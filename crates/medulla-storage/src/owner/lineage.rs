@@ -571,7 +571,7 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
             "29b88c15ed16006ab3807fa13910b02e0f4099d517db27705c6c76dee8fe16a9"
         }
         OwnerLayout::AgentLibrary => {
-            "0638b19410a5e151e86cecd2d72dbba2735fceb7923ea14282261b61c53cb9ee"
+            "2c95246c25f5f9a59f05d2edff2b374c369b9260c4cd704ddfbc1837182ff3a5"
         }
         OwnerLayout::BranchRegistry => {
             "f8b3f0bc54cc11357787200c0091ebf8ccd7ae67af7fbea1930837e1d24019b4"

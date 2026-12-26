@@ -194,7 +194,7 @@ fn a_page_is_full_or_the_last_and_says_whether_more_follow() {
 fn an_item_the_reader_may_not_see_is_not_hinted_at() {
     let mut own = row("tenant-a", "au.task", "ready");
     own.insert(
-        "submitter".into(),
+        WORK_ITEM_SUBMITTER.into(),
         json!({"principal": "principal:ann", "tenant": "tenant-a"}),
     );
     let mut request = list(1, None, None);

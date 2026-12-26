@@ -207,7 +207,7 @@ fn a_sweep_of_one_tenant_takes_its_whole_limit_in_one_claim() {
     let path = dir.path().join("native.redb");
     let (fixture, owner) = stream(&path, "incarnation:outbox:one-tenant", 12);
     let mut alone = OutboxClaimBudget::one_tenant(8, 60_000, 10).unwrap();
-    let mut claim = |sweep: &mut OutboxClaimBudget| {
+    let claim = |sweep: &mut OutboxClaimBudget| {
         let outcome = fixture.mutations.outbox_claim(&owner, CONSUMER, sweep);
         outcome.unwrap().claims.len()
     };

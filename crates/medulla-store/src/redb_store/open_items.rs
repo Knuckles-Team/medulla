@@ -255,14 +255,16 @@ fn refuse_damaged(graph: &str, node_id: &str, row_type: usize, opens: bool) -> S
     };
     // The generic removal opens the row first, so it can not end one that does not open.
     let way_out = if opens {
-        "RemoveNode with this id ends the item"
+        "RemoveNode with its id ends the item"
     } else {
         "it does not open with the key of this store, so an administrator restores the last \
          backup with `medulla-server restore`"
     };
+    // Whoever asks may be of another tenant than the row, so only the log names it.
+    tracing::error!(graph, id = node_id, "a stored {what} can not be read");
     format!(
-        "{}: the stored row of {what} '{node_id}' in graph '{graph}' can not be read, and \
-         whether it is open is not known; {way_out}",
+        "{}: the stored row of a {what} in graph '{graph}' can not be read, and whether it is \
+         open is not known; the log of the server names it; {way_out}",
         medulla_types_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str()
     )
 }

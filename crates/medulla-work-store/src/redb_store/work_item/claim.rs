@@ -691,6 +691,9 @@ mod tests {
         let scanned = with_node_rows(&temp.shard, "scan", |nodes, transitions| {
             nodes.insert((GRAPH, media.as_str()), sealed.as_slice())?;
             nodes.insert((GRAPH, "work-1"), item.as_slice())?;
+            for (id, row) in [(media.as_str(), &sealed), ("work-1", &item)] {
+                medulla_store::redb_store::open_items::note_encoded(transitions, GRAPH, id, row)?;
+            }
             let crypto = DurableCrypto::none();
             let request = claim_request(None);
             let scan =

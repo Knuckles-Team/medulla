@@ -65,6 +65,9 @@ const TOOLS: &[(&str, ColumnType, bool)] = &[
     ("open_world", BOOL, true),
     ("required_scopes", JSON, true),
     ("schema_tokens", NUMBER, true),
+    ("cost", JSON, true),
+    ("side_effects", TEXT, true),
+    ("requires_capabilities", JSON, true),
     ("input_schema", JSON, true),
     ("output_schema", JSON, true),
 ];
@@ -285,6 +288,8 @@ impl CatalogRelations {
             open_world_hint,
             required_scopes,
             schema_tokens,
+            cost,
+            side_effects,
             ..
         } = &entry.facts
         else {
@@ -292,6 +297,12 @@ impl CatalogRelations {
         };
         let hint = |hint: &Option<bool>| hint.map_or(Cell::Null, Cell::Bool);
         let effect = serde_json::to_value(effect).map_err(|error| error.to_string())?;
+        let stated = serde_json::to_value(side_effects).map_err(|error| error.to_string())?;
+        let cost = cost.as_ref().map(|cost| &cost.declared);
+        let cost = cost.map(serde_json::to_value).transpose();
+        let mut needs = entry.required_capabilities.clone();
+        needs.extend_from_slice(&entry.declared_required_capabilities);
+        needs.sort_unstable();
         let mut cells = vec![
             optional(effect.as_str().map(str::to_string)),
             hint(read_only_hint),
@@ -300,6 +311,14 @@ impl CatalogRelations {
             hint(open_world_hint),
             Cell::Json(serde_json::json!(required_scopes)),
             schema_tokens.map_or(Cell::Null, |tokens| Cell::Int(tokens.into())),
+            cost.map_err(|error| error.to_string())?
+                .map_or(Cell::Null, Cell::Json),
+            optional(stated.as_str().map(str::to_string)),
+            if needs.is_empty() {
+                Cell::Null
+            } else {
+                Cell::Json(serde_json::json!(needs))
+            },
         ];
         let first = MEMBER.len() + cells.len();
         let asked = [scan.wants(first), scan.wants(first + 1)];

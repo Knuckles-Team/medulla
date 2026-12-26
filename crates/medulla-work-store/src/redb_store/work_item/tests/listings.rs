@@ -9,7 +9,9 @@ use medulla_types::keyset_page::{KeysetListing, KeysetPage};
 use medulla_work_types_orchestration::control_lease::{
     ControlLeaseStatus, ControlLeaseView, ListControlLeasesRequest,
 };
-use medulla_work_types_orchestration::work_item_read::{WorkItemListRequest, WorkItemReader};
+use medulla_work_types_orchestration::work_item_read::{
+    WorkItemListRequest, WorkItemReader, WORK_ITEM_SUBMITTER,
+};
 
 type Props = serde_json::Map<String, serde_json::Value>;
 
@@ -23,7 +25,7 @@ fn row(node_type: &str, tenant: &str, kind: &str, status: &str, owner: Option<&s
         "metadata": {"step": 1},
     });
     if let Some(owner) = owner {
-        row["submitter"] = serde_json::json!({"principal": owner, "tenant": tenant});
+        row[WORK_ITEM_SUBMITTER] = serde_json::json!({"principal": owner, "tenant": tenant});
     }
     row.as_object().cloned().unwrap()
 }

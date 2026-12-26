@@ -1832,7 +1832,7 @@ mod marking_tests {
         let hub = CdcHub::new();
         let plain = blob(json!({"type": "Note", "secret": "x"}));
         let marked = blob(json!({"type": "Note", "secret": "x", "_markings": ["pii"]}));
-        let mut emit = |node: &str, before: Option<&Vec<u8>>, after: Option<&Vec<u8>>| {
+        let emit = |node: &str, before: Option<&Vec<u8>>, after: Option<&Vec<u8>>| {
             hub.emit(
                 "g",
                 CdcKind::UpdateNode,

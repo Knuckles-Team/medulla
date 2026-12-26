@@ -456,15 +456,15 @@ pub fn execute(
 /// (MEDULLA-DECISION-ENGINE-R829.1). Each candidate is read once; the order is
 /// the head's logit, highest first, ties by candidate order (ids are sorted).
 /// Without a head reading (no pinned head, an unknown fact or an
-/// out-of-distribution cell) the decision abstains on the leading `limit`
-/// ids. The ids come back in candidate order.
+/// out-of-distribution cell) there is no order and the answer is `None`. The
+/// ids come back in candidate order.
 pub fn best_candidate_ids(
     ctx: &ExecutionContext,
     request: &DecideRequest,
     pinned: &Pinned,
     views: &[CandidateView],
     limit: usize,
-) -> Result<Vec<String>, String> {
+) -> Result<Option<Vec<String>>, String> {
     // An option the question names by its id is never among what is left out.
     let named = named_options(request, views);
     let limit = limit.saturating_sub(named.len());
@@ -484,17 +484,16 @@ pub fn best_candidate_ids(
         kept.sort_unstable();
         kept
     };
-    let leading = || fill(views.iter().map(|v| &v.id).collect());
     let features = FeatureInputs {
         params: request.params.as_slice(),
         now_ms: ctx.now_ms,
     };
     let matrix = match feature_matrix(&pinned.schema, views, &features).map_err(|r| r.render())? {
         MatrixOutcome::Complete(matrix) => matrix,
-        MatrixOutcome::UnknownFact { .. } => return Ok(leading()),
+        MatrixOutcome::UnknownFact { .. } => return Ok(None),
     };
     let Some(Ok(evaluated)) = head_reading(pinned, &matrix)? else {
-        return Ok(leading());
+        return Ok(None);
     };
     let mut order: Vec<usize> = (0..matrix.candidate_ids.len()).collect();
     order.sort_by(|&a, &b| {
@@ -502,9 +501,9 @@ pub fn best_candidate_ids(
             .total_cmp(&evaluated.logits[a])
             .then(a.cmp(&b))
     });
-    Ok(fill(
+    Ok(Some(fill(
         order.iter().map(|&i| &matrix.candidate_ids[i]).collect(),
-    ))
+    )))
 }
 
 /// The options `request` names in a parameter: an id that is the text of one, or in a list.

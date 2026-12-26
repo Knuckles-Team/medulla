@@ -456,6 +456,7 @@ pub const ROUTE_TOOLS: &[&str] = &[
     "tool-connector-event",
     "tool-connector-write-target",
     "tool-risky",
+    "tool-search",
     "tool-unpriced-a",
     "tool-unpriced-b",
 ];
