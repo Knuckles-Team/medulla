@@ -541,6 +541,24 @@ async fn overlapping(groups: &[Vec<Method>]) -> (Rows, Vec<Vec<String>>) {
     (rows(&state).await, answers)
 }
 
+/// The answers of `first` and of `second`, which is evaluated early and waits while `first` is
+/// evaluated and written.
+async fn written_meanwhile(
+    state: &Arc<RwLock<ServerState>>,
+    first: Vec<Method>,
+    second: Vec<Method>,
+) -> [Vec<String>; 2] {
+    use medulla_server_api_knob_config::routed_write_coalescer::with_graph_lane;
+    let (waiting, answer) = with_graph_lane("__commons__", async {
+        let waiting = tokio::spawn(catalog(Arc::clone(state), 901, second, true));
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!waiting.is_finished());
+        (waiting, catalog(Arc::clone(state), 900, first, false).await)
+    })
+    .await;
+    [answer, waiting.await.unwrap()]
+}
+
 /// What `groups` leave and answer when each is evaluated after the one before it in `order` was
 /// written.
 async fn in_order(groups: &[Vec<Method>], order: &[usize]) -> (Rows, Vec<Vec<String>>) {
@@ -623,9 +641,13 @@ async fn a_catalog_finds_what_another_wrote_while_it_waited() {
         assert_as_in_order(groups, what).await;
     }
     // The term is there when its turn comes, although it was not when it was evaluated.
-    let groups = [vec![term("revenue")], vec![metric("half", "revenue")]];
-    let (_, answers) = overlapping(&groups).await;
-    assert_eq!(answers, [[""; 0], [""; 0]]);
+    let state = catalogs().await;
+    let answers = written_meanwhile(
+        &state,
+        vec![term("revenue")],
+        vec![metric("half", "revenue")],
+    );
+    assert_eq!(answers.await, [[""; 0], [""; 0]]);
 }
 
 /// A right that is given to somebody else while catalogs wait has each of them evaluated again, and
@@ -634,34 +656,26 @@ async fn a_catalog_finds_what_another_wrote_while_it_waited() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_policy_that_changes_while_catalogs_wait_leaves_the_same_rows() {
     use medulla_identity_core_types::acl::{Grant, GrantEffect, RbacAction, ResourceSelector};
-    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let groups = [
         vec![term("revenue"), add("<urn:x> <urn:p:label> \"one\" .")],
         vec![metric("half", "revenue")],
     ];
     let state = catalogs().await;
-    let lane = lock_graph("__commons__").await;
-    let mut waiting = Vec::new();
-    for (id, group) in (900..).zip(&groups) {
-        waiting.push(tokio::spawn(catalog(
-            Arc::clone(&state),
-            id,
-            group.clone(),
-            true,
-        )));
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    state.write().await.isolation.add_grant(Grant {
-        role: "somebody-else".to_string(),
-        resource: ResourceSelector::Graph("elsewhere".to_string()),
-        action: RbacAction::Read,
-        effect: GrantEffect::Allow,
-    });
-    drop(lane);
-    for one in waiting {
-        assert_eq!(one.await.unwrap(), [""; 0]);
-    }
+    let changed = async {
+        let answers = written_meanwhile(&state, groups[0].clone(), groups[1].clone());
+        let grant = async {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            state.write().await.isolation.add_grant(Grant {
+                role: "somebody-else".to_string(),
+                resource: ResourceSelector::Graph("elsewhere".to_string()),
+                action: RbacAction::Read,
+                effect: GrantEffect::Allow,
+            });
+        };
+        tokio::join!(answers, grant).0
+    };
+    assert_eq!(changed.await, [[""; 0], [""; 0]]);
     assert_eq!(rows(&state).await, in_order(&groups, &[0, 1]).await.0);
 }
 
