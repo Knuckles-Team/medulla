@@ -73,6 +73,16 @@ pub fn storage_fault_in(text: &str) -> Option<String> {
     ))
 }
 
+/// The refusal of work whose read of a stored row failed with `reason`. A store that an I/O error
+/// closed says so: such a read does not pass when it is tried again.
+pub fn unread_row_refusal(reason: &str) -> String {
+    storage_fault_in(reason).unwrap_or_else(|| {
+        crate::contract::ServerErrorCode::DurableReadUnavailable
+            .as_str()
+            .to_string()
+    })
+}
+
 /// The file name of each noted store, and the Unix milliseconds of its first fault.
 pub fn storage_faults() -> Vec<(String, u64)> {
     STORAGE_FAULTS
@@ -107,5 +117,13 @@ mod tests {
         let told = storage_fault_in(&format!("open the table: {LATER_FAULT}")).unwrap();
         assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
         assert_eq!(storage_fault_in("STORAGE_FAULT_LATCHED: a title"), None);
+
+        // So does work that only read a row there; a read that may pass later has its own code.
+        let told = unread_row_refusal(&format!("graph 'g': {LATER_FAULT}"));
+        assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
+        assert_eq!(
+            unread_row_refusal("graph 'g': writer gone"),
+            "DURABLE_READ_UNAVAILABLE"
+        );
     }
 }
