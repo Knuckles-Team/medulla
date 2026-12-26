@@ -1417,6 +1417,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3486 [US1] MEDULLA-DURABLE-KERNEL-R956 Commit a planned write on the rows it was planned on
   - Files: `crates/medulla-server-ops/src/api/planned.rs`, `crates/medulla-server-mutation/src/mutation/planned_on.rs`, `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/planned.rs`.
   - Outcome: a write that was planned from stored rows keeps what another write stored in between
+- [ ] T3539 [US1] MEDULLA-DURABLE-KERNEL-R956.1 Compare a planned write when its entry is applied
+  - Files: `crates/medulla-server-mutation/src/mutation/planned_on.rs`, `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs`.
+  - Outcome: every replica refuses an entry whose rows another entry changed after the plan
   - Refusal triggers: WRITE_CONFLICT.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-server-router planned`.

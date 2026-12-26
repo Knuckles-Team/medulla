@@ -111,7 +111,8 @@ that does not say who asked is refused by name and noted in the log
 
 The clean-up of an unfinished bundle import acts for the one who imports. It judges each graph by itself and
 deletes only one that this import marked and its importer may delete at that moment; it names every other one
-with the reason on the record of the import. An import that had written everything is finished instead
+with the reason on the record of the import. An import that had written everything is finished instead,
+also when its last step was refused, and is never deleted
 (MEDULLA-DURABLE-KERNEL-R877.3).
 
 ## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
@@ -240,15 +241,16 @@ committed after that. Before, a changed setting applied to the next index. The s
   `Tenant`, and needs the scope `graph:admin` (MEDULLA-IDENTITY-R765.13).
 - Retention, the sweep of a source, the trust flag, the merge of a branch and the removal of a document
   commit only on the rows they were planned on: a legal hold, a share or a new delivery that arrives in
-  between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`
+  between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`.
+  This compares rows, not edges, and holds on one server without replication
   (MEDULLA-DURABLE-KERNEL-R956, MEDULLA-INGEST-WORKER-R903.7).
 - A merge where both sides changed a row works in every tenant: the engine publishes the feature schema of
   the conflict family with the first conflict of the tenant. Before, such a merge was refused until somebody
-  published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes nothing
+  published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes no row
   (MEDULLA-BRANCH-MERGE-R005).
 - `medulla-server identity-mode set --to local` counts, before it converts, the graph rows that stay
   private to the local person, and names the call that makes the process identity of the host the System
-  identity of the engine. Without `--confirm` it changes nothing and reads no password
+  identity of the engine. Without `--confirm` it changes no row and reads no password
   (MEDULLA-IDENTITY-R003.7).
 - **An identity operation that administers, brokers, provisions or sets up needs a standing beside the
   scope in the token**: a role of the identity store that gives the scope, the System identity, or Admin
