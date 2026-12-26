@@ -11206,6 +11206,7 @@ dependencies = [
  "medulla-raft-command",
  "medulla-raft-xshard",
  "medulla-result-types",
+ "medulla-semantic-index",
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
