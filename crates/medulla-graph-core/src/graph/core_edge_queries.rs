@@ -104,6 +104,11 @@ impl GraphCore {
             .unwrap_or_default()
     }
 
+    /// Every pair of nodes that an edge of `node_id` connects.
+    pub fn incident_pairs(&self, node_id: &str) -> std::collections::BTreeSet<(String, String)> {
+        super::txn_edges::incident_pairs(&self.topo.read(), node_id)
+    }
+
     pub fn has_edge(&self, source_id: &str, target_id: &str) -> bool {
         let topo = self.topo.read();
         if let (Some(&src_idx), Some(&tgt_idx)) =

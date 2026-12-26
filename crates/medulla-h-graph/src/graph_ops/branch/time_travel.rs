@@ -20,6 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use medulla_graph_core::graph::{blob_relation_type, GraphCore};
 use medulla_mutation_types::branch::{BranchCommit, BranchRef, MergeChange, MergePublication};
 use medulla_mutation_types::versioning::{
     page_of, BranchSnapshot, DiffEntity, DiffOperation, KgDiff, KgDiffEntry, KgTransaction,
@@ -55,22 +56,50 @@ pub struct BranchReadAtRequest {
     pub engine_version: u64,
 }
 
+use super::basis::{same_edge, Place};
 use super::merge::{EntityIdentity, EntitySnapshot, EntityVersion};
 
 /// One chain commit with the payload it carries, oldest first.
 pub type ChainEntry = (BranchCommit, Option<Vec<u8>>);
 
+/// Source, target and relation of an edge.
+type EdgeKey = (String, String, String);
+
+/// The operations that leave exactly this edge of its relation between its two nodes. They
+/// touch no other relation, and applying them twice leaves the same state.
+fn write_edge(
+    (source, target, relation): &EdgeKey,
+    properties: serde_json::Value,
+) -> [serde_json::Value; 2] {
+    [
+        remove_relation(source, target, relation),
+        serde_json::json!({
+            "op": "add_edge", "source": source, "target": target, "properties": properties
+        }),
+    ]
+}
+
+fn remove_relation(source: &str, target: &str, relation: &str) -> serde_json::Value {
+    serde_json::json!({
+        "op": "remove_edge", "source": source, "target": target, "relationship": relation
+    })
+}
+
 /// The nodes and edges of a branch at one point of its chain.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VersionState {
     nodes: BTreeMap<String, Vec<u8>>,
-    edges: BTreeMap<(String, String), Vec<u8>>,
+    /// The edges by source, target and relation: two nodes can have one of each relation.
+    edges: BTreeMap<EdgeKey, Vec<u8>>,
     /// Nodes a folded payload removed, kept even when the fold never held them: a branch that
     /// removes a node of the graph it was cut from has no row for it, and a merge into the base
     /// graph must still remove it (MEDULLA-BRANCH-MERGE-R007).
     removed_nodes: BTreeSet<String>,
-    /// Edges a folded payload removed, kept for the same reason as `removed_nodes`.
+    /// Pairs whose edges a folded payload removed, kept for the same reason as `removed_nodes`,
+    /// also when the branch wrote an edge between the two again.
     removed_edges: BTreeSet<(String, String)>,
+    /// Edges that a folded payload replaced by one of another relation between the same nodes.
+    replaced_edges: BTreeSet<EdgeKey>,
     /// What the branch says of the nodes it wrote a part of without holding their row: a branch
     /// starts empty, so an upsert or a create over a node of the graph it was cut from leaves
     /// that row out. A merge into the base graph lays the part over the row
@@ -164,8 +193,8 @@ impl VersionState {
         props: &[u8],
         image_ref: &str,
     ) -> KgDiffEntry {
-        let key = (source.to_string(), target.to_string());
-        self.removed_edges.remove(&key);
+        let relation = blob_relation_type(props);
+        let key = (source.to_string(), target.to_string(), relation);
         let operation = if self.edges.insert(key, props.to_vec()).is_some() {
             DiffOperation::Updated
         } else {
@@ -185,11 +214,11 @@ impl VersionState {
             return Vec::new();
         }
         // A removed node takes its incident edges with it.
-        let incident: Vec<(String, String)> = self
+        let incident: BTreeSet<(String, String)> = self
             .edges
             .keys()
-            .filter(|(source, target)| source == id || target == id)
-            .cloned()
+            .filter(|(source, target, _)| source == id || target == id)
+            .map(|(source, target, _)| (source.clone(), target.clone()))
             .collect();
         let mut entries = vec![change(
             DiffEntity::Node { id: id.to_string() },
@@ -197,8 +226,7 @@ impl VersionState {
             image_ref,
         )];
         for (source, target) in incident {
-            self.edges.remove(&(source.clone(), target.clone()));
-            self.removed_edges.insert((source.clone(), target.clone()));
+            self.remove_edge_rows(&source, &target);
             entries.push(change(
                 DiffEntity::Edge { source, target },
                 DiffOperation::Deleted,
@@ -208,10 +236,99 @@ impl VersionState {
         entries
     }
 
-    fn remove_edge_row(&mut self, source: &str, target: &str) -> Option<Vec<u8>> {
-        let key = (source.to_string(), target.to_string());
-        self.removed_edges.insert(key.clone());
-        self.edges.remove(&key)
+    /// Remove every edge from `source` to `target`, and say whether the fold held one.
+    fn remove_edge_rows(&mut self, source: &str, target: &str) -> bool {
+        self.removed_edges
+            .insert((source.to_string(), target.to_string()));
+        let held = self.edges.len();
+        self.edges
+            .retain(|(from, to, _), _| from != source || to != target);
+        self.edges.len() < held
+    }
+
+    /// Remove the edge of `relation` from `source` to `target`, if the fold holds it.
+    fn remove_edge_relation(&mut self, source: &str, target: &str, relation: &str) -> bool {
+        let key = (source.to_string(), target.to_string(), relation.to_string());
+        self.replaced_edges.insert(key.clone());
+        self.edges.remove(&key).is_some()
+    }
+
+    /// The edges from `source` to `target`.
+    fn edges_between<'a>(
+        &'a self,
+        source: &'a str,
+        target: &'a str,
+    ) -> impl Iterator<Item = (&'a EdgeKey, &'a Vec<u8>)> {
+        let first = (source.to_string(), target.to_string(), String::new());
+        self.edges
+            .range(first..)
+            .take_while(move |((from, to, _), _)| from == source && to == target)
+    }
+
+    /// The places whose edges the folded commits changed (MEDULLA-BRANCH-MERGE-R012).
+    pub(super) fn edge_places(&self) -> BTreeSet<Place> {
+        let written = self
+            .edges
+            .keys()
+            .chain(&self.replaced_edges)
+            .map(|(source, target, _)| (source, target));
+        let pairs = written
+            .chain(self.removed_edges.iter().map(|(from, to)| (from, to)))
+            .map(|(source, target)| Place::Pair(source.clone(), target.clone()));
+        let gone = |id: &&String| !self.nodes.contains_key(*id);
+        let removed = self.removed_nodes.iter().filter(gone).cloned();
+        pairs.chain(removed.map(Place::Node)).collect()
+    }
+
+    /// Whether `main` holds at `place` what these commits leave there. A relation they say
+    /// nothing of counts only when they removed every edge of the pair.
+    pub(super) fn is_held_at(&self, place: &Place, main: &GraphCore) -> bool {
+        match place {
+            Place::Node(id) if !self.nodes.contains_key(id) => !main.has_node(id),
+            Place::Node(id) => {
+                let held = main.incident_pairs(id);
+                let own = self
+                    .edges
+                    .keys()
+                    .filter(|(source, target, _)| source == id || target == id)
+                    .map(|(source, target, _)| (source.clone(), target.clone()));
+                let pairs: BTreeSet<_> = own.chain(held).collect();
+                pairs
+                    .iter()
+                    .all(|(source, target)| self.is_all_of(source, target, main))
+            }
+            Place::Pair(source, target)
+                if self
+                    .removed_edges
+                    .contains(&(source.clone(), target.clone())) =>
+            {
+                self.is_all_of(source, target, main)
+            }
+            Place::Pair(source, target) => {
+                let held = main.get_edge_properties(source, target);
+                let relation = |image: &Vec<u8>| blob_relation_type(image);
+                self.edges_between(source, target)
+                    .all(|((_, _, name), own)| {
+                        let mut same = held.iter().filter(|image| relation(image) == *name);
+                        same.next().is_some_and(|image| same_edge(image, own))
+                            && same.next().is_none()
+                    })
+                    && !held.iter().any(|image| {
+                        let key = (source.clone(), target.clone(), relation(image));
+                        self.replaced_edges.contains(&key) && !self.edges.contains_key(&key)
+                    })
+            }
+        }
+    }
+
+    /// Whether the edges of the fold from `source` to `target` are all that `main` holds there.
+    fn is_all_of(&self, source: &str, target: &str, main: &GraphCore) -> bool {
+        let held = main.get_edge_properties(source, target);
+        let own: Vec<_> = self.edges_between(source, target).collect();
+        held.len() == own.len()
+            && own
+                .iter()
+                .all(|(_, own)| held.iter().any(|image| same_edge(image, own)))
     }
 
     /// Fold one `BatchUpdate` payload: each operation is the row change the graph applies.
@@ -275,7 +392,7 @@ impl VersionState {
                     target,
                     relationship: None,
                 } => {
-                    if self.remove_edge_row(&source, &target).is_some() {
+                    if self.remove_edge_rows(&source, &target) {
                         entries.push(change(
                             DiffEntity::Edge { source, target },
                             DiffOperation::Deleted,
@@ -303,7 +420,11 @@ impl VersionState {
         &self.unreplayable
     }
 
-    fn apply_mutation(&mut self, mutation: &Method, image_ref: &str) -> Vec<KgDiffEntry> {
+    pub(super) fn apply_mutation(
+        &mut self,
+        mutation: &Method,
+        image_ref: &str,
+    ) -> Vec<KgDiffEntry> {
         match mutation {
             Method::BatchUpdate { operations_msgpack } => {
                 self.apply_batch(operations_msgpack, image_ref)
@@ -330,13 +451,27 @@ impl VersionState {
                 source_id,
                 target_id,
                 properties_msgpack,
-            }
-            | Method::SupersedeEdge {
+            } => vec![self.upsert_edge(source_id, target_id, properties_msgpack, image_ref)],
+            Method::SupersedeEdge {
                 source_id,
                 target_id,
                 properties_msgpack,
+                prior_source,
+                prior_target,
+                prior_relationship,
                 ..
-            } => vec![self.upsert_edge(source_id, target_id, properties_msgpack, image_ref)],
+            } => {
+                if (prior_source, prior_target) == (source_id, target_id) {
+                    let prior = (
+                        source_id.clone(),
+                        target_id.clone(),
+                        prior_relationship.clone(),
+                    );
+                    self.edges.remove(&prior);
+                    self.replaced_edges.insert(prior);
+                }
+                vec![self.upsert_edge(source_id, target_id, properties_msgpack, image_ref)]
+            }
             Method::RemoveEdge {
                 relationship: Some(_),
                 ..
@@ -348,8 +483,8 @@ impl VersionState {
                 source_id,
                 target_id,
                 relationship: None,
-            } => match self.remove_edge_row(source_id, target_id) {
-                Some(_) => vec![change(
+            } => match self.remove_edge_rows(source_id, target_id) {
+                true => vec![change(
                     DiffEntity::Edge {
                         source: source_id.clone(),
                         target: target_id.clone(),
@@ -357,7 +492,7 @@ impl VersionState {
                     DiffOperation::Deleted,
                     image_ref,
                 )],
-                None => Vec::new(),
+                false => Vec::new(),
             },
             // Closes the windows of an edge; the edge stays, changed. The close time is not in
             // the row bytes the fold keeps, so a merge cannot replay it.
@@ -367,8 +502,7 @@ impl VersionState {
                 ..
             } => {
                 self.unreplayable.insert("InvalidateEdge".to_string());
-                let key = (source_id.clone(), target_id.clone());
-                if self.edges.contains_key(&key) {
+                if self.edges_between(source_id, target_id).next().is_some() {
                     vec![change(
                         DiffEntity::Edge {
                             source: source_id.clone(),
@@ -415,13 +549,15 @@ impl VersionState {
                     source,
                     target,
                     properties_msgpack: Some(props),
+                    ..
                 } => entries.push(self.upsert_edge(source, target, props, image_ref)),
                 MergeChange::Edge {
                     source,
                     target,
+                    relation_type,
                     properties_msgpack: None,
                 } => {
-                    if self.remove_edge_row(source, target).is_some() {
+                    if self.remove_edge_relation(source, target, relation_type) {
                         entries.push(change(
                             DiffEntity::Edge {
                                 source: source.clone(),
@@ -442,7 +578,7 @@ impl VersionState {
     /// node and edge that is new or changed, nodes before edges. A changed node is written with
     /// `add_node`, which replaces the row outright, so a property the merged state dropped is
     /// removed from the target graph (`upsert_node` would merge over the old row and keep it).
-    /// An edge is written with `upsert_edge`, which replaces the edge. The target data graph
+    /// An edge replaces the one of its relation and leaves the others. The target data graph
     /// applies them through the ordinary mutation compile path, so a read of it after a merge
     /// sees exactly the folded state, and applying them twice leaves the same state.
     pub fn operations_to(&self, next: &VersionState) -> Result<Vec<serde_json::Value>, String> {
@@ -455,15 +591,13 @@ impl VersionState {
             Ok(serde_json::Value::Object(decoded.into_iter().collect()))
         };
         let mut operations = Vec::new();
-        for (source, target) in self
+        for (source, target, relation) in self
             .edges
             .keys()
             .filter(|key| !next.edges.contains_key(*key))
         {
             if next.nodes.contains_key(source) && next.nodes.contains_key(target) {
-                operations.push(
-                    serde_json::json!({"op": "remove_edge", "source": source, "target": target}),
-                );
+                operations.push(remove_relation(source, target, relation));
             }
         }
         for id in self.nodes.keys().filter(|id| !next.nodes.contains_key(*id)) {
@@ -476,12 +610,9 @@ impl VersionState {
                 }));
             }
         }
-        for ((source, target), bytes) in &next.edges {
-            if self.edges.get(&(source.clone(), target.clone())) != Some(bytes) {
-                operations.push(serde_json::json!({
-                    "op": "upsert_edge", "source": source, "target": target,
-                    "properties": properties(bytes)?
-                }));
+        for (key, bytes) in &next.edges {
+            if self.edges.get(key) != Some(bytes) {
+                operations.extend(write_edge(key, properties(bytes)?));
             }
         }
         Ok(operations)
@@ -494,11 +625,11 @@ impl VersionState {
     pub fn trunk_operations(&self) -> Result<Vec<serde_json::Value>, String> {
         let mut operations = Vec::new();
         for (source, target) in &self.removed_edges {
-            if !self.edges.contains_key(&(source.clone(), target.clone())) {
-                operations.push(
-                    serde_json::json!({"op": "remove_edge", "source": source, "target": target}),
-                );
-            }
+            operations
+                .push(serde_json::json!({"op": "remove_edge", "source": source, "target": target}));
+        }
+        for (source, target, relation) in &self.replaced_edges {
+            operations.push(remove_relation(source, target, relation));
         }
         for id in &self.removed_nodes {
             if !self.nodes.contains_key(id) {
@@ -533,18 +664,18 @@ impl VersionState {
         self.nodes.get(id).map(Vec::as_slice)
     }
 
-    /// The raw property bytes of the edge `(source, target)`, if it is present.
-    pub fn edge_properties(&self, source: &str, target: &str) -> Option<&[u8]> {
+    /// The raw property bytes of the edge of `relation` from `source` to `target`, if present.
+    pub fn edge_properties(&self, source: &str, target: &str, relation: &str) -> Option<&[u8]> {
         self.edges
-            .get(&(source.to_string(), target.to_string()))
+            .get(&(source.to_string(), target.to_string(), relation.to_string()))
             .map(Vec::as_slice)
     }
 
     /// The state as merge entities (MEDULLA-BRANCH-MERGE-R004): a node is
     /// `(tenant, type, key)` with `type` read from its `type` or `node_type`
     /// property and `key` its node id; an edge is `(source, target,
-    /// relation_type)` with the relation read from `relation_type`, `type` or
-    /// `label`, falling back to `related_to` (MEDULLA-REPO-INGEST-R009.1).
+    /// relation_type)` with the relation that the graph gives the stored edge
+    /// (MEDULLA-REPO-INGEST-R009.1).
     pub fn entities(&self, tenant: &str) -> Result<EntitySnapshot, String> {
         let mut snapshot = EntitySnapshot::new();
         for (id, bytes) in &self.nodes {
@@ -563,18 +694,13 @@ impl VersionState {
                 EntityVersion { properties },
             );
         }
-        for ((source, target), bytes) in &self.edges {
+        for ((source, target, relation), bytes) in &self.edges {
             let properties = properties_text(bytes)?;
-            let relation_type = ["relation_type", "type", "label"]
-                .iter()
-                .find_map(|key| properties.get(*key))
-                .cloned()
-                .unwrap_or_else(|| "related_to".to_string());
             snapshot.insert(
                 EntityIdentity::Edge {
                     source: source.clone(),
                     target: target.clone(),
-                    relation_type,
+                    relation_type: relation.clone(),
                 },
                 EntityVersion { properties },
             );
@@ -636,7 +762,7 @@ impl VersionState {
             }
         });
         let nodes = &self.nodes;
-        self.edges.retain(|(source, target), image| {
+        self.edges.retain(|(source, target, _), image| {
             let mut bare = false;
             for end in [source, target] {
                 if nodes.contains_key(end) {
@@ -673,7 +799,7 @@ impl VersionState {
             edges: self
                 .edges
                 .iter()
-                .map(|((source, target), props)| SnapshotEdge {
+                .map(|((source, target, _), props)| SnapshotEdge {
                     source: source.clone(),
                     target: target.clone(),
                     properties_msgpack: props.clone(),
@@ -685,7 +811,7 @@ impl VersionState {
 
 /// Decode a property blob into text values: a string stays as it is, any other
 /// value is its JSON text. An empty blob has no properties.
-fn properties_text(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn properties_text(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
     if bytes.is_empty() {
         return Ok(BTreeMap::new());
     }

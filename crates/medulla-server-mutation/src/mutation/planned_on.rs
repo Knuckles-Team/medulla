@@ -22,6 +22,8 @@ struct PlannedOn {
     graph: String,
     version: u64,
     rows: Vec<String>,
+    /// Whether everything else the plan read of the graph stands.
+    stands: Box<dyn Fn(&GraphCore) -> bool + Send + Sync>,
     changed: AtomicBool,
 }
 
@@ -37,10 +39,22 @@ pub async fn planned_on<T>(
     rows: Vec<String>,
     write: impl std::future::Future<Output = T>,
 ) -> Option<T> {
+    planned_on_all(graph, version, rows, |_| true, write).await
+}
+
+/// [`planned_on`], and only while the rest of what the plan read `stands` in the graph too.
+pub async fn planned_on_all<T>(
+    graph: &str,
+    version: u64,
+    rows: Vec<String>,
+    stands: impl Fn(&GraphCore) -> bool + Send + Sync + 'static,
+    write: impl std::future::Future<Output = T>,
+) -> Option<T> {
     let planned = Arc::new(PlannedOn {
         graph: graph.to_string(),
         version,
         rows,
+        stands: Box::new(stands),
         changed: AtomicBool::new(false),
     });
     let answer = PLANNED_ON.scope(Arc::clone(&planned), write).await;
@@ -74,7 +88,7 @@ pub(super) fn admit(graph: &str, core: &GraphCore) -> Result<(), String> {
         core.node_properties_at(row, planned.version)
             .is_ok_and(|then| then.as_deref() == core.get_node_properties(row).as_ref())
     });
-    if unchanged {
+    if unchanged && (planned.stands)(core) {
         return Ok(());
     }
     planned.changed.store(true, Ordering::Release);

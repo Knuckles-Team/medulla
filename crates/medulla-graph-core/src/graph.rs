@@ -67,7 +67,7 @@ pub use analysis_support::{
     match_props, vf2_match_views, DEFAULT_VF2_MAX_RESULTS, DEFAULT_VF2_MAX_STEPS,
 };
 pub use core_expand::{edge_weight, edge_weight_in_view, expand_hops, ExpandedHit, HopScope};
-pub use core_helpers::edge_endpoint_not_found;
+pub use core_helpers::{blob_relation_type, edge_endpoint_not_found};
 use core_helpers::{push_ledger_impl, HexLedger};
 pub use node_history::{
     install_node_history_limit, NodeHistory, NodeHistoryError, DEFAULT_NODE_HISTORY_REVISIONS,

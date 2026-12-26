@@ -259,29 +259,22 @@ async fn a_branch_the_caller_cannot_write_makes_no_graph() {
     assert!(!state.read().await.registry.exists(&target), "{target}");
 }
 
-// spec: MEDULLA-DURABLE-KERNEL-R956
-#[tokio::test(flavor = "multi_thread")]
-async fn a_merge_into_main_sees_the_row_that_main_changed_while_it_waited() {
-    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    let state = state();
-    let version = |value: &str| node("n", serde_json::json!({"type": "Note", "text": value}));
-    done(&state, version("base")).await;
-    let (tenant, graph) = (TENANT.to_string(), GRAPH.to_string());
-    let branch = "feature/planned".to_string();
+/// A new branch `name` of the shared graph that every member writes.
+async fn cut_a_branch(state: &State, name: &str) -> BranchRef {
+    let branch = BranchRef {
+        tenant: TENANT.to_string(),
+        graph: GRAPH.to_string(),
+        name: name.to_string(),
+    };
     let created = Method::CreateBranch {
-        tenant: tenant.clone(),
-        graph: graph.clone(),
-        name: branch.clone(),
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        name: branch.name.clone(),
         base_engine_version: None,
     };
-    done(&state, created).await;
-    let of_the_branch = medulla_identity_core_types::acl::ResourceSelector::Graph(
-        branch_target_graph(&BranchRef {
-            tenant: tenant.clone(),
-            graph: graph.clone(),
-            name: branch.clone(),
-        }),
-    );
+    done(state, created).await;
+    let of_the_branch =
+        medulla_identity_core_types::acl::ResourceSelector::Graph(branch_target_graph(&branch));
     for action in [RbacAction::Read, RbacAction::Write] {
         state.write().await.isolation.add_grant(Grant {
             role: "shared-graph-member".to_string(),
@@ -290,24 +283,78 @@ async fn a_merge_into_main_sees_the_row_that_main_changed_while_it_waited() {
             effect: GrantEffect::Allow,
         });
     }
-    let written = Method::BranchWrite {
-        tenant: tenant.clone(),
-        graph: graph.clone(),
-        branch: branch.clone(),
-        mutation: Box::new(version("branch")),
-    };
-    done(&state, written).await;
-    let merge = Method::BranchMerge {
-        tenant,
-        graph,
-        source: branch,
+    branch
+}
+
+fn on_the_branch(branch: &BranchRef, mutation: Method) -> Method {
+    Method::BranchWrite {
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        branch: branch.name.clone(),
+        mutation: Box::new(mutation),
+    }
+}
+
+fn into_main(branch: BranchRef) -> Method {
+    Method::BranchMerge {
+        tenant: branch.tenant,
+        graph: branch.graph,
+        source: branch.name,
         target: medulla_mutation_types::branch::RESERVED_BRANCH_NAME.to_string(),
         merge_base: None,
         policy: None,
-    };
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R956
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_into_main_sees_the_row_that_main_changed_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let version = |value: &str| node("n", serde_json::json!({"type": "Note", "text": value}));
+    done(&state, version("base")).await;
+    let branch = cut_a_branch(&state, "feature/planned").await;
+    done(&state, on_the_branch(&branch, version("branch"))).await;
+    let merge = into_main(branch);
     let receipt = overtaken_by(&state, version("main"), merge).await;
     let conflicts = receipt["conflicts"].as_array().map_or(0, Vec::len);
     assert_eq!(conflicts, 1, "both sides changed the row: {receipt}");
     let stored = row(&state, "n").await.expect("the row");
     assert_eq!(stored["text"], "main", "{stored}");
+}
+
+// spec: MEDULLA-BRANCH-MERGE-R012
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_into_main_sees_the_edge_that_main_wrote_while_it_waited() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let note = |id: &str| node(id, serde_json::json!({"type": "Note"}));
+    let edge = |value: &str| {
+        let image = serde_json::json!({"relationship": "knows", "text": value});
+        Method::AddEdge {
+            source_id: "a".to_string(),
+            target_id: "b".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&image).expect("an edge"),
+        }
+    };
+    done(&state, note("a")).await;
+    done(&state, note("b")).await;
+    let branch = cut_a_branch(&state, "feature/edge").await;
+    for written in [note("a"), note("b"), edge("branch")] {
+        done(&state, on_the_branch(&branch, written)).await;
+    }
+    let receipt = overtaken_by(&state, edge("main"), into_main(branch)).await;
+    let conflicts = receipt["conflicts"].as_array().map_or(0, Vec::len);
+    assert_eq!(conflicts, 1, "both sides wrote the edge: {receipt}");
+    let held = {
+        let state = state.read().await;
+        let entry = state.registry.get(GRAPH).expect("the shared graph");
+        entry.core.get_edge_properties("a", "b")
+    };
+    let texts: Vec<_> = held
+        .iter()
+        .map(|image| medulla_types::msgpack::decode_property_value(image).expect("an edge"))
+        .map(|image| image["text"].clone())
+        .collect();
+    assert_eq!(texts, ["main"]);
 }
