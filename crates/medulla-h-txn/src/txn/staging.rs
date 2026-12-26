@@ -366,6 +366,20 @@ pub(super) fn resolve_txn_default_core(
     }
 }
 
+/// The refusal of statements that can not be staged: with the code `error` names, or as an
+/// argument the caller has to correct.
+#[cfg(any(feature = "sparql", feature = "owl"))]
+fn not_staged(method: &str, error: &str) -> String {
+    let coded = error.split_once(": ").is_some_and(|(code, _)| {
+        medulla_protocol_types_result_contract::error_registry::declared_error_code(code)
+    });
+    if coded {
+        error.to_string()
+    } else {
+        format!("INVALID_ARGUMENT: {method}: {error}")
+    }
+}
+
 /// Stage OWL AXIOMS (Turtle) into the txn's cross-modal write-set (CONCEPT:MEDULLA-KG.txn.extended-cross-modal). The
 /// axioms are parsed + lowered to `AddNode`/`AddEdge` methods HERE (at stage time); the commit
 /// lays them over the graph as it is then, in the one cross-modal `WriteTransaction`. Acks `Bool(true)`.
@@ -384,12 +398,12 @@ pub(super) async fn stage_axiom(
     };
     let triples = match medulla_rdf::mapping::parse_turtle(&turtle) {
         Ok(t) => t,
-        Err(e) => return Response::err(req_id, format!("TxnAxiom: {e}")),
+        Err(e) => return Response::err(req_id, not_staged("TxnAxiom", &e)),
     };
     let methods =
         match medulla_server_ops::api::query_txn::txn_support::triples_to_methods(&triples) {
             Ok(result) => result,
-            Err(error) => return Response::err(req_id, format!("TxnAxiom: {error}")),
+            Err(error) => return Response::err(req_id, not_staged("TxnAxiom", &error)),
         };
     if let Some(e) = s.open_txns.get(txn_id) {
         e.value().lock().stage_axiom(&core, methods, now_ms());
@@ -420,7 +434,7 @@ pub(super) async fn stage_construct(
     let projected = read_authority.project_core(&core);
     let methods = match construct_to_methods(&projected, &sparql) {
         Ok(m) => m,
-        Err(e) => return Response::err(req_id, format!("TxnConstruct: {e}")),
+        Err(e) => return Response::err(req_id, not_staged("TxnConstruct", &e)),
     };
     if let Some(e) = s.open_txns.get(txn_id) {
         e.value().lock().stage_construct(&core, methods, now_ms());
