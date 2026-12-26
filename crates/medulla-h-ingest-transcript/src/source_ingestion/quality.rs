@@ -11,13 +11,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_catalog_types::incident::{AnomalyReading, IncidentStatus};
+use medulla_catalog_types::incident::AnomalyReading;
 use medulla_core::quality::{track_failure, Evaluation, IncidentSink, QualityAnomaly};
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, SourceRecord};
 use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
-    incident_operations, incident_record, INCIDENT_TYPE,
+    incident_operations, unresolved_incidents, INCIDENT_TYPE,
 };
 use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
@@ -332,11 +332,11 @@ pub fn incident_methods(
         return Ok((Vec::new(), Vec::new()));
     }
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    let records = core
+    let stored = core
         .get_nodes_by_label(INCIDENT_TYPE, knobs.quality_max_incidents as usize)
         .into_iter()
-        .filter_map(|(_, properties)| incident_record(&properties))
-        .filter(|record| record.tenant == tenant && record.status != IncidentStatus::Resolved);
+        .map(|(_, properties)| properties);
+    let records = unresolved_incidents(stored, tenant, |id| core.linked_rows(id))?;
     let mut authority = IncidentAuthority::load(records);
     authority
         .correlate(Some(tenant), readings, knobs.quality_incident_window_ms)

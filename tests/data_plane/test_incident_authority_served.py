@@ -144,10 +144,33 @@ async def test_anomalies_correlate_into_one_incident(start_medulla_server) -> No
         joined = _body(await client._send("IncidentCorrelate", request, GRAPH))
         elapsed_ms = (time.perf_counter() - started) * 1_000.0
         assert len(joined["incident_ids"]) == ENTITIES, "one incident per signature"
-        # One write: each incident node and each reading's evidence node.
-        assert joined["nodes_written"] == ENTITIES + ANOMALIES
+        # One write: each incident node and one evidence node for its one series.
+        assert joined["nodes_written"] == 2 * ENTITIES
         if profile == "release":
             assert elapsed_ms < P99_BUDGET_MS, f"correlate took {elapsed_ms:.1f} ms"
+
+        # Every reading is found through its incident ...
+        held = [
+            (reading["entity_ref"], reading["at_ms"])
+            for incident_id in joined["incident_ids"]
+            for reading in _body(
+                await client._send(
+                    "IncidentEvidence", {"incident_id": incident_id}, GRAPH
+                )
+            )["evidence"]
+        ]
+        assert sorted(held) == sorted((r["entity_ref"], r["at_ms"]) for r in readings)
+        # ... and a question for the class finds the row of each series.
+        rows = [
+            _body(properties)
+            for _, properties in await client.nodes.list_by_label("HealthAnomaly")
+        ]
+        rows = [row for row in rows if row["entity_ref"].startswith(prefix)]
+        assert len(rows) == ENTITIES
+        for row in rows:
+            assert (row["at_ms"], row["last_at_ms"]) == (0, ANOMALIES // ENTITIES - 1)
+            assert row["reading_count"] == len(row["readings"]) == ANOMALIES // ENTITIES
+            assert row["lowest"] == row["highest"] == row["observed"] == 300.0
 
         # The same readings again join the same incidents and write nothing:
         # evidence an incident already holds is never rewritten.

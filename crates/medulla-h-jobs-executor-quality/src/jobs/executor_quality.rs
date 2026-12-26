@@ -32,7 +32,7 @@ use crate::quality_rule::{
     tenant_node_id, QUALITY_RULE_LABEL, RULE_BODY_PROPERTY, RULE_FAILURES_PROPERTY,
     RULE_STATE_PROPERTY,
 };
-use medulla_catalog_types::incident::{AnomalyReading, IncidentStatus};
+use medulla_catalog_types::incident::AnomalyReading;
 use medulla_core::data_product::{check_contract, LiveContractState};
 use medulla_core::quality::{
     compile_rule, evaluate_rule, track_failure, CompiledRule, Evaluation, IncidentSink,
@@ -41,7 +41,7 @@ use medulla_core::quality::{
 use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
 use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
-    incident_operations, incident_record, INCIDENT_TYPE,
+    incident_operations, unresolved_incidents, INCIDENT_TYPE,
 };
 use serde_json::Value;
 use {
@@ -902,13 +902,11 @@ fn quality_outcome(
         Vec::new()
     } else {
         let limit = knobs.quality_max_incidents as usize;
-        let records = core
+        let stored = core
             .get_nodes_by_label(INCIDENT_TYPE, limit)
             .into_iter()
-            .filter_map(|(_, properties)| incident_record(&properties))
-            .filter(|record| {
-                record.tenant == target.tenant && record.status != IncidentStatus::Resolved
-            });
+            .map(|(_, properties)| properties);
+        let records = unresolved_incidents(stored, &target.tenant, |id| core.linked_rows(id))?;
         let mut authority = IncidentAuthority::load(records);
         let touched = authority
             .correlate(

@@ -3,8 +3,8 @@
 //! Each handler reads the verified tenant from the request carrier (never
 //! from the body), loads that tenant's unresolved `Incident` nodes of the
 //! request graph into a fresh [`IncidentAuthority`], and applies the one
-//! call. A write commits the changed incidents and their `HealthAnomaly`
-//! evidence nodes as ONE `BatchUpdate` through the ordinary graph gateway
+//! call. A write commits the changed incidents and one `HealthAnomaly`
+//! evidence node per series of added readings as ONE `BatchUpdate` through the ordinary graph gateway
 //! (`dispatch_graph_op`), the same path `TelemetryDerive` writes through, so
 //! the write is ACL-checked, durable, audited and CDC-emitted. A read-only
 //! call commits nothing.
@@ -33,7 +33,7 @@ use serde_json::Value;
 use tokio::sync::RwLock;
 
 use medulla_stream::telemetry::incident_nodes::{
-    incident_operations, incident_record, INCIDENT_TYPE,
+    incident_operations, unresolved_incidents, INCIDENT_TYPE,
 };
 /// Claim → entity edge relation `IncidentRelatedClaims` follows.
 pub const ABOUT: &str = "about";
@@ -139,12 +139,12 @@ async fn correlate(
     anomalies: Vec<AnomalyReading>,
     window_ms: u64,
 ) -> Result<IncidentWriteReceipt, String> {
-    let (_, mut authority) = load(state, target).await?;
+    let (loaded, mut authority) = load(state, target).await?;
     let tenant = Some(target.verified.tenant());
     let touched = authority
         .correlate(tenant, anomalies, window_ms)
         .map_err(refusal)?;
-    let defects = incident_defect_operations(state, target, &authority).await?;
+    let defects = incident_defect_operations(state, target, &loaded, &authority).await?;
     commit(state, target, &authority, touched, defects).await
 }
 
@@ -156,20 +156,12 @@ async fn correlate(
 async fn incident_defect_operations(
     state: &Arc<RwLock<ServerState>>,
     target: &IncidentTarget<'_>,
+    loaded: &LoadedGraph,
     authority: &IncidentAuthority,
 ) -> Result<Vec<Value>, String> {
-    let filings: Vec<(String, AnomalyReading)> = authority
-        .changes()
-        .flat_map(|(record, added)| {
-            added
-                .iter()
-                .map(move |reading| (record.id.clone(), reading.clone()))
-        })
-        .collect();
-    if filings.is_empty() {
+    if authority.changes().all(|(_, added)| added.is_empty()) {
         return Ok(Vec::new());
     }
-    let (loaded, _) = load(state, target).await?;
     let graph = loaded.read.project_core(&loaded.core);
     let index = medulla_source_types::stack_frame::SymbolIndex::new(
         graph
@@ -194,6 +186,9 @@ async fn incident_defect_operations(
     let mut stored =
         std::collections::BTreeMap::<String, Vec<medulla_source_types::lifecycle::Defect>>::new();
     let mut operations = Vec::new();
+    let filings = authority
+        .changes()
+        .flat_map(|(record, added)| added.iter().map(move |reading| (&record.id, reading)));
     for (incident_id, reading) in filings {
         let Some(symbol) = index
             .resolve_frame(&reading.entity_ref)
@@ -207,7 +202,7 @@ async fn incident_defect_operations(
                 intake: medulla_source_types::lifecycle::DefectIntake::Incident,
                 title: format!("incident {} at {}", reading.signal, symbol.qualified_symbol),
                 severity: None,
-                source_record_id: incident_id,
+                source_record_id: incident_id.clone(),
                 observed_at: reading.at_ms,
                 text: format!("incident {} at {}", reading.signal, symbol.qualified_symbol),
             },
@@ -300,14 +295,14 @@ async fn load(
             &format!("GRAPH_NOT_FOUND: {}", target.graph),
         )?
     };
-    let records = core
+    let visible = core
         .get_nodes_by_label(INCIDENT_TYPE, MAX_INCIDENTS_READ)
         .into_iter()
         .filter(|(node_id, properties)| {
             authority.can_see_node(properties, core.is_schema_node(node_id))
         })
-        .filter_map(|(_, properties)| incident_record(&properties))
-        .filter(|record| record.tenant == tenant && record.status != IncidentStatus::Resolved);
+        .map(|(_, properties)| properties);
+    let records = unresolved_incidents(visible, tenant, |id| core.linked_rows(id))?;
     let incidents = IncidentAuthority::load(records);
     Ok((
         LoadedGraph {

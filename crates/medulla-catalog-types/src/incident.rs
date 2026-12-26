@@ -65,7 +65,8 @@ pub struct IncidentRecord {
 pub struct IncidentWriteReceipt {
     /// The incidents the call opened, joined or moved, in id order.
     pub incident_ids: Vec<String>,
-    /// Incident and `HealthAnomaly` evidence nodes committed in the one batch.
+    /// Incident nodes and `HealthAnomaly` evidence nodes, one for each series of added readings,
+    /// committed in the one batch.
     pub nodes_written: u64,
 }
 

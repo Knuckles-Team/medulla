@@ -37,6 +37,19 @@ impl GraphCore {
         }
     }
 
+    /// The properties of every node that `node_id` has an edge to. A fault of the durable tier is
+    /// an error; a node without edges, or an unknown one, has none.
+    pub fn linked_rows(&self, node_id: &str) -> Result<Vec<Vec<u8>>, String> {
+        let mut rows = Vec::new();
+        for target in self.get_successors(node_id).unwrap_or_default() {
+            let row = self
+                .get_node_properties_checked(&target)
+                .map_err(|error| error.to_string())?;
+            rows.extend(row);
+        }
+        Ok(rows)
+    }
+
     /// Like `get_node_properties`, but a durable-tier fault is an error, never
     /// an absent node (MEDULLA-DURABLE-KERNEL-R086.1).
     pub fn get_node_properties_checked(
