@@ -123,8 +123,9 @@ fn open_records(core: &medulla_graph_core::graph::GraphCore) -> Vec<ImportRecord
 
 /// End every import whose lease has lapsed at `now_ms`; return how many were aborted. One that was
 /// `importing` loses the graphs it marked and becomes `aborted`; one that was `written` is whole,
-/// its graphs become readable and it becomes `ready`. A graph without the marker of the import is
-/// never touched. What was left alone, and why, is on the record.
+/// its graphs become readable and it becomes `ready`, also when somebody deleted one of them since.
+/// A graph without the marker of the import is never touched. What was left alone, and why, is on
+/// the record.
 pub async fn recover_bundle_imports(
     state: &Arc<RwLock<ServerState>>,
     now_ms: u64,
@@ -182,11 +183,9 @@ async fn recover(
         for graph in &record.graphs {
             if !state.registry.exists(graph) {
                 leave(graph, "the graph is not there any more".to_string());
-                waits = true;
             }
         }
     }
-    let whole = !waits;
     for graph in record.graphs.iter().rev() {
         let entry = state.read().await.registry.catalog_record(graph);
         let Some(entry) = entry else { continue };
@@ -195,9 +194,6 @@ async fn recover(
             if !written {
                 leave(graph, "the graph is not marked by this import".to_string());
             }
-            continue;
-        }
-        if !whole {
             continue;
         }
         let ended = importing::within_import(marker.clone(), async {

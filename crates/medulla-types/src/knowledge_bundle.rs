@@ -634,16 +634,14 @@ impl ImportRecord {
     }
 
     /// The same import after `event` moves it through the import machine: `Write` records that
-    /// everything is written, `Commit` readies such a record, `Abort` abandons it; a terminal
-    /// record and a `Commit` before the `Write` refuse with
+    /// everything is written, `Commit` readies such a record, `Abort` abandons one that is not written; a
+    /// terminal record and an event out of this order refuse with
     /// `TRANSITION_REFUSED`.
     pub fn apply(&self, event: ImportEvent) -> Result<Self, TransitionRefused> {
         let state = match (self.state, event) {
             (ImportState::Importing, ImportEvent::Write) => ImportState::Written,
             (ImportState::Written, ImportEvent::Commit) => ImportState::Ready,
-            (ImportState::Importing | ImportState::Written, ImportEvent::Abort) => {
-                ImportState::Aborted
-            }
+            (ImportState::Importing, ImportEvent::Abort) => ImportState::Aborted,
             (from, event) => {
                 return Err(TransitionRefused {
                     machine: "ImportRecord".to_string(),
@@ -808,6 +806,8 @@ mod tests {
         assert_eq!(refused.reason, TransitionRefusalReason::IllegalTransition);
         let written = record.apply(ImportEvent::Write).unwrap();
         assert!(written.lease_lapsed(1_000 + IMPORT_GRACE_MS));
+        let refused = written.apply(ImportEvent::Abort).unwrap_err();
+        assert_eq!(refused.reason, TransitionRefusalReason::IllegalTransition);
         let ready = written.apply(ImportEvent::Commit).unwrap();
         assert!(!ready.lease_lapsed(u64::MAX));
         assert!(!record

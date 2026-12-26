@@ -175,29 +175,38 @@ pub async fn serve_bundle_import(
             }
         };
         let work = async {
-            let mut created: Vec<String> = Vec::new();
-            let committed = async {
+            let created = tokio::sync::Mutex::new(Vec::new());
+            // The record says that everything is written before the first marker goes. A crash
+            // after that leaves a whole import, which the recovery pass makes readable; a crash
+            // before it leaves marked graphs only, which the pass deletes.
+            let written = async {
+                let mut created = created.lock().await;
                 commit_plan(state, req, verified, &plan, &record.marker(), &mut created).await?;
-                // The record says that everything is written before the first marker goes. A crash
-                // after that leaves a whole import, which the recovery pass makes readable; a
-                // crash before it leaves marked graphs only, which the pass deletes.
-                write_record(RecordChange::Move(ImportEvent::Write)).await?;
+                write_record(RecordChange::Move(ImportEvent::Write)).await
+            };
+            let readable = async {
                 for graph in &targets {
                     medulla_persistence::import_marker::clear(state, graph).await?;
                 }
                 write_record(RecordChange::Move(ImportEvent::Commit)).await
-            }
-            .await;
-            if committed.is_err() {
-                // Every graph this import created goes again, newest first.
-                for graph in created.iter().rev() {
-                    if let Ok(request) = rollback_request(req, verified, graph) {
-                        let _ = delete_graph(state, request, state_machine_authorized, graph).await;
-                    }
+            };
+            // Every graph this import created goes again, newest first.
+            let rolled_back = async {
+                let mut gone = true;
+                for graph in created.lock().await.iter().rev() {
+                    gone &= match rollback_request(req, verified, graph) {
+                        Ok(request) => {
+                            let deleted =
+                                delete_graph(state, request, state_machine_authorized, graph);
+                            refused(&deleted.await).is_none()
+                        }
+                        Err(_) => false,
+                    };
                 }
-                let _ = write_record(RecordChange::Move(ImportEvent::Abort)).await;
-            }
-            committed
+                gone
+            };
+            let aborted = write_record(RecordChange::Move(ImportEvent::Abort));
+            end_import(written, readable, rolled_back, aborted).await
         };
         let outcome = importing::within_import(record.marker(), async {
             tokio::select! {
@@ -234,6 +243,29 @@ pub async fn serve_bundle_import(
             "BundleImport requires the `rdf`, `blob` and `redb` features",
         )
     }
+}
+
+/// Take an import to its end. Until `written` succeeds a refusal deletes what the import created
+/// (`rolled_back`), and the record says `aborted` only when all of it is gone; what is left stays
+/// hidden for the recovery pass. Afterwards the graphs are whole and the first of them may
+/// already be read and written, so nothing is deleted any more: the recovery pass finishes what
+/// `readable` did not (MEDULLA-DURABLE-KERNEL-R877.3).
+#[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
+async fn end_import(
+    written: impl Future<Output = Result<(), String>>,
+    readable: impl Future<Output = Result<(), String>>,
+    rolled_back: impl Future<Output = bool>,
+    aborted: impl Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    if let Err(refusal) = written.await {
+        if rolled_back.await {
+            let _ = aborted.await;
+        }
+        return Err(refusal);
+    }
+    readable.await.map_err(|refusal| {
+        format!("{refusal}; every graph of the import is written, and the engine finishes it")
+    })
 }
 
 /// One write of the record of an import.
@@ -356,4 +388,41 @@ async fn commit_plan(
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, feature = "rdf", feature = "blob", feature = "redb"))]
+mod tests {
+    use super::end_import;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    // spec: MEDULLA-DURABLE-KERNEL-R877.3
+    #[tokio::test]
+    async fn a_written_import_is_never_deleted_and_an_aborted_one_left_nothing() {
+        let no = || Err("STORAGE_FAULT: no".to_string());
+        // What refuses, whether every graph can be deleted: whether one is, and `aborted`.
+        for (written, readable, gone, deletes, aborts) in [
+            (Ok(()), Ok(()), true, false, false),
+            (Ok(()), no(), true, false, false),
+            (no(), Ok(()), true, true, true),
+            (no(), Ok(()), false, true, false),
+        ] {
+            let (deleted, aborted) = (AtomicBool::new(false), AtomicBool::new(false));
+            let refuses = written.is_err() || readable.is_err();
+            let ended = end_import(
+                async { written },
+                async { readable },
+                async {
+                    deleted.store(true, Ordering::Relaxed);
+                    gone
+                },
+                async {
+                    aborted.store(true, Ordering::Relaxed);
+                    Ok(())
+                },
+            );
+            assert_eq!(ended.await.is_err(), refuses);
+            assert_eq!(deleted.into_inner(), deletes);
+            assert_eq!(aborted.into_inner(), aborts);
+        }
+    }
 }
