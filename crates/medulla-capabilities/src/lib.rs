@@ -768,12 +768,12 @@ pub fn policy(m: &Method) -> MethodPolicy {
     validate_policy(method_name, policy_for_method(m))
 }
 
-/// Whether a request of `m` works in a writer of a store: it changes state, or it is a read that
-/// is answered in the turn of the writer, as the verification of a claim capability is. The store
-/// asks for the rights of the caller there (MEDULLA-IDENTITY-R760.29).
-pub fn takes_a_turn(m: &Method) -> bool {
+/// Whether `m` is a read that is answered in the turn of the writer of a store, as the
+/// verification of a claim capability is. Its policy names that store. The store asks for the
+/// rights of the caller there and stores nothing (MEDULLA-IDENTITY-R760.29).
+pub fn reads_in_turn(m: &Method) -> bool {
     let policy = policy(m);
-    policy.mutates || policy.durability_domain != DurabilityDomain::None
+    !policy.mutates && policy.durability_domain != DurabilityDomain::None
 }
 
 /// Render the full capability ledger as a Markdown table, one row per `Method` variant.

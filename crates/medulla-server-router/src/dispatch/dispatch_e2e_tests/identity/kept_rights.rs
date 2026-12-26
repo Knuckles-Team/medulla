@@ -411,22 +411,30 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     }
 }
 
-/// A read that is answered in the turn of the writer is no unnamed work: it is answered.
-// spec: MEDULLA-IDENTITY-R760.29
-#[tokio::test(flavor = "multi_thread")]
-async fn a_read_in_the_turn_of_the_writer_is_answered() {
-    let state = durable_state().await;
+fn verify() -> Method {
     let request = serde_json::json!({
         "schema_version": "1", "work_item_id": "work-item:absent", "capability": [0],
     });
-    let verify = Method::VerifyWorkItemClaimCapability {
+    Method::VerifyWorkItemClaimCapability {
         request: serde_json::from_value(request).expect("a request"),
-    };
-    let answer = send_method(&state, context(WRITER, &["*"]), verify).await;
+    }
+}
+
+/// A read that is answered in the turn of the writer is no unnamed work: it is answered, on the
+/// rights its caller holds then.
+// spec: MEDULLA-IDENTITY-R760.29
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_in_the_turn_of_the_writer_is_answered_on_the_rights_held_then() {
+    let state = durable_state().await;
+    hold_roles(&state, &[MEMBER, "editor"]).await;
+    let answer = send_method(&state, context(WRITER, &["*"]), verify()).await;
     assert_eq!(
         answer.refusal_text().as_deref(),
         Some("ACCESS_DENIED: WorkItem claim capability not verified")
     );
+    let refused = sent_and_waited(&state, verify(), &[MEMBER]).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.contains("the caller lost the role 'editor'"), "{text}");
 }
 
 /// The two writes a coordinator of their own answers, in a build with replication before the

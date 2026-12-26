@@ -93,6 +93,8 @@ mod matview_api;
 mod raft_api;
 #[cfg(all(test, feature = "raft"))]
 mod raft_linger_tests;
+#[cfg(test)]
+mod read_turn_tests;
 mod scrub_api;
 #[cfg(test)]
 mod scrub_api_tests;

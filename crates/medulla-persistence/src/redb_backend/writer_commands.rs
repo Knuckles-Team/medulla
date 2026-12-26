@@ -474,7 +474,7 @@ macro_rules! writer_command_arms {
             done,
         } => {
             flush(pending);
-            let res = in_graph_write(shard, &graph, "work_item_capability_verify", |write| {
+            let res = in_graph_turn(shard, &graph, "work_item_capability_verify", |write| {
                 medulla_work_store::redb_store::work_item_capability::verify_claim_capability(
                     write, &graph, &request, &authority, crypto,
                 )

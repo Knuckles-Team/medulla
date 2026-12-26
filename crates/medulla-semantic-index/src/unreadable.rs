@@ -338,6 +338,12 @@ impl<F: Future> Watched<F> {
         self.on(RightsAtCommit::reading())
     }
 
+    /// Admit the request to read in the turn of a writer, on `rights`: a commit of it is refused.
+    #[must_use]
+    pub fn on_reading_in_turn(self, rights: Option<Arc<dyn CommitRights>>) -> Self {
+        self.on(RightsAtCommit::reading_in_turn(rights))
+    }
+
     /// Run `work`, the engine's own, under `name`.
     pub fn engine(name: &str, work: F) -> Self {
         Self {
@@ -519,6 +525,14 @@ mod tests {
         refused(Box::new(|| {
             finished(Watched::new(async { drop(admit_rights()) }).on_reading());
         }));
+        // Neither does one that may enter the turn of a writer: it reads there, and that is all.
+        let enters = || Watched::new(async { rights_at_commit().ask_to_read() });
+        assert_eq!(finished(enters().on_reading_in_turn(None)), Ok(()));
+        refused(Box::new(|| {
+            let writes = Watched::new(async { drop(admit_rights()) });
+            finished(writes.on_reading_in_turn(None));
+        }));
+        refused(Box::new(move || drop(finished(enters().on_reading()))));
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13
