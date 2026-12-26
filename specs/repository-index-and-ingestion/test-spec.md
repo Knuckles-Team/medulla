@@ -417,4 +417,4 @@ Each entry below is the bound proof of one open row: its tests, fixture, asserti
 ## Row test entries
 
 - `MEDULLA-REPO-INGEST-R006.8`: planned L3 `tests/ingest/test_paper_intake_schedule_served.py::test_the_schedule_the_server_registers_fires_on_a_new_signed_in_engine`.
-- `MEDULLA-REPO-INGEST-R006.9`: `tests/ingest/test_repository_ingest_time_served.py::test_one_changed_file_costs_the_change_and_not_the_repository`.
+- `MEDULLA-REPO-INGEST-R006.9`: `tests/ingest/test_repository_ingest_time_served.py::test_one_changed_file_costs_the_change_and_not_the_repository` (planned).
