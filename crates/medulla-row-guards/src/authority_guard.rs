@@ -49,7 +49,7 @@ const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
 /// here: no generic write makes one, whoever sends it. The messages of a queue or a stream are
 /// known by the start of their label. A label that a caller chooses for its own `ClaimNext` is not
 /// known here.
-const ACTED_FROM_LABELS: [&str; 38] = [
+const ACTED_FROM_LABELS: [&str; 39] = [
     "RunEvent",
     "RunTrace",
     "ToolCall",
@@ -88,7 +88,11 @@ const ACTED_FROM_LABELS: [&str; 38] = [
     "BrowserControlDocument",
     "HeldItem",
     "HeldOutputRefs",
+    IMPACT_WATCH_LABEL,
 ];
+
+/// The label of a standing impact watch. The engine runs it for its owner.
+pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
 
 /// The label of a stored schedule, and the property that holds its record.
 const SCHEDULE_LABEL: &str = "Schedule";
@@ -317,6 +321,14 @@ pub fn refuse_authority_forgery(
             && adds_an_acted_from_label(current.as_ref(), after.as_ref())
         {
             return denied("only its owner makes it a row the system acts from");
+        }
+        if current != after
+            && !owned_by(current.as_ref(), caller.agent_id)
+            && current
+                .as_ref()
+                .is_some_and(|row| props_carry_label(row, IMPACT_WATCH_LABEL))
+        {
+            return denied("only its owner changes a watch, which the system runs for its owner");
         }
         let changed: Vec<&str> = ACCESS_KEYS
             .iter()
@@ -2014,6 +2026,41 @@ mod tests {
             ("fresh", serde_json::json!({"type": "RunEvent"})),
         ] {
             judge(&set(node, fields), "mallory", false).unwrap();
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[test]
+    fn only_its_owner_changes_what_a_watch_looks_for() {
+        let watch = |owner: serde_json::Value| {
+            blob(serde_json::json!({
+                "type": "ImpactWatch", "seed_labels": ["Incident"], "_owner_id": owner,
+                "_shared_scope": "org",
+            }))
+        };
+        let stored = Rows(vec![
+            ("watch", watch("owner".into())),
+            ("nobodys", watch(serde_json::Value::Null)),
+        ]);
+        for node in ["watch", "nobodys"] {
+            for fields in [
+                serde_json::json!({"seed_labels": ["Salary"]}),
+                serde_json::json!({"type": "Note"}),
+            ] {
+                let updates_msgpack = blob(fields.clone());
+                let set = Method::CompareAndSetNodeFields {
+                    node_id: node.into(),
+                    conditions_msgpack: Vec::new(),
+                    updates_msgpack,
+                };
+                let judge = |who: &str, privileged: bool| {
+                    refuse_authority_forgery(&set, &stored, caller(who, privileged))
+                };
+                let refused = judge("mallory", false).unwrap_err();
+                assert!(refused.starts_with("ACCESS_DENIED"), "{fields}: {refused}");
+                judge("root", true).unwrap();
+                assert_eq!(judge("owner", false).is_ok(), node == "watch", "{fields}");
+            }
         }
     }
 
