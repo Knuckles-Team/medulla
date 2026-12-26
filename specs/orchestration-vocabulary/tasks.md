@@ -470,3 +470,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
 - [ ] T221 [US4] MEDULLA-ORCH-VOCAB-R823 RunOutputsRead pages the outputs of one run.
 - [x] T236 [US4] MEDULLA-ORCH-VOCAB-R824 Another way is a declared record of the graph.
 - [x] T237 [US4] MEDULLA-ORCH-VOCAB-R824.1 A declaration never covers a decision, a change or an unnamed fault.
+- [x] T238 [US4] MEDULLA-ORCH-VOCAB-R824.2 Each code that a step can end with is listed with its kind.

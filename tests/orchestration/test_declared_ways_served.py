@@ -7,6 +7,8 @@ vocabulary and shapes, so the harness and the engine refuse the same declaration
 from __future__ import annotations
 
 import os
+import re
+from pathlib import Path
 
 import pytest
 from conftest import request_context
@@ -15,12 +17,13 @@ from medulla import ontology
 from medulla.client import SyncMedullaClient
 
 ROW = "MEDULLA-ORCH-VOCAB-R824"
+REGISTRY = "crates/medulla-types-contract/src/contract/engine_error_code.rs"
 GOOD: dict[str, str | None] = {
     "a": ":DeclaredAlternative",
     "alternativeFor": '"look"',
     "alternativeUse": '"catalogue"',
     "alternativeWhen": '"ended_with_fault"',
-    "coversFault": '"SOURCE_BROKEN"',
+    "coversFault": '"ENGINE_UNAVAILABLE"',
     "alternativeEffect": '"read"',
     "alternativeLoss": '"fresh"',
     "asksPerson": "false",
@@ -44,14 +47,15 @@ def _text(name: str) -> str:
     return ontology.read(name).decode()
 
 
-def _turtle(said: dict[str, str | None]) -> str:
+def _turtle(said: dict[str, str | None], codes: str = "") -> str:
     parts = [
         f"{'a' if name == 'a' else ':' + name} {value}"
         for name, value in said.items()
         if value is not None
     ]
     prefix = "@prefix : <https://knuckles-team.github.io/ontology/core#> .\n"
-    return prefix + ":way " + " ;\n  ".join(parts) + " .\n"
+    way = ":way " + " ;\n  ".join(parts) + " .\n"
+    return _text("orchestration-v1.ttl") + prefix + way + codes
 
 
 def _messages(data: str) -> list[str]:
@@ -86,10 +90,11 @@ def test_the_declarations_of_the_engine_fit_their_shape() -> None:
         ({"coversFault": None}, "names each fault code"),
         ({"coversFault": '"*"'}, "no wildcard"),
         ({"coversFault": '"SOURCE_.*"'}, "no wildcard"),
-        ({"coversFault": '"PERMISSION_DENIED"'}, "never covered"),
-        ({"coversFault": '"APPROVAL_REQUIRED"'}, "never covered"),
-        ({"coversFault": '"RUN_STOPPED"'}, "never covered"),
-        ({"coversFault": '"PROGRAM_CALLS_SPENT"'}, "never covered"),
+        ({"coversFault": '"ACCESS_DENIED"'}, "a refusal"),
+        ({"coversFault": '"UQL_BUDGET_EXCEEDED"'}, "a refusal"),
+        ({"coversFault": '"ENGINE_DEADLINE_EXCEEDED"'}, "a refusal"),
+        ({"coversFault": '"INVALID_ARGUMENT"'}, "a wrong request"),
+        ({"coversFault": '"A_NEW_WORD"'}, "unlisted code"),
         ({"alternativeWhen": '"not_found"'}, "only under ended_with_fault"),
         ({"alternativeEffect": '"write"'}, "a step that writes"),
         (
@@ -116,6 +121,32 @@ def test_the_shape_refuses_each_wrong_declaration(
     """Verifies MEDULLA-ORCH-VOCAB-R824.1: one wrong statement is one refusal."""
     found = _messages(_turtle({**GOOD, **change}))
     assert any(word.lower() in message.lower() for message in found), found
+
+
+def _entry(name: str, code: str, kind: str) -> str:
+    return f':{name} a :FaultCode ; :faultCode "{code}" ; :faultKind "{kind}" .\n'
+
+
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R824.2")
+def test_each_code_of_the_engine_is_listed_with_its_kind() -> None:
+    """Verifies MEDULLA-ORCH-VOCAB-R824.2: the list equals the registry."""
+    registry = Path(__file__).parents[2] / REGISTRY
+    codes = re.findall(r'=> "([A-Z0-9_]+)"', registry.read_text())
+    listed = re.findall(r':faultCode "([A-Z0-9_]+)"', _text("orchestration-v1.ttl"))
+    assert codes
+    assert sorted(listed) == sorted(codes)
+
+
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R824.2")
+@pytest.mark.parametrize("kind", ["right", "approval", "person", "stop", "budget"])
+def test_a_product_lists_its_codes_and_no_refusal_is_covered(kind: str) -> None:
+    """Verifies MEDULLA-ORCH-VOCAB-R824.2: the kind decides, whatever the code says."""
+    good = {**GOOD, "coversFault": '"SHOP_CLOSED"'}
+    assert _messages(_turtle(good, _entry("one", "SHOP_CLOSED", "fault"))) == []
+    refused = _messages(_turtle(good, _entry("one", "SHOP_CLOSED", kind)))
+    assert any("a refusal" in message for message in refused), refused
+    two = _entry("one", "SHOP_CLOSED", "fault") + _entry("two", "SHOP_CLOSED", kind)
+    assert any("one kind" in message for message in _messages(_turtle(good, two)))
 
 
 @pytest.mark.spec("MEDULLA-ORCH-VOCAB-R824.1")

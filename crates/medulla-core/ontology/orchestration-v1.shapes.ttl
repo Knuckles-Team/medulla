@@ -480,8 +480,6 @@
         sh:message "The condition is one of the closed list. A refusal is no condition." ] ;
     sh:property [ sh:path :coversFault ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$" ;
         sh:message "A covered fault is one whole code; there is no wildcard." ] ;
-    sh:property [ sh:path :coversFault ; sh:not [ sh:pattern "(DENIED|REFUSED|REQUIRED|UNAUTH|FORBIDDEN|ALLOWED|APPROV|SCOPE|PERMISSION|STOP|CANCEL|BUDGET|SPENT|LIMIT|QUOTA|USED_UP|UNCLEAR|UNKNOWN_END)" ] ;
-        sh:message "A refusal by a right, an approval, a person, a stop or a budget is never covered." ] ;
     sh:property [ sh:path :alternativeEffect ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "read" "write" ) ;
         sh:message "An alternative says whether its step reads or writes." ] ;
     sh:property [ sh:path :alternativeLoss ; sh:minCount 1 ;
@@ -496,6 +494,16 @@
     sh:property [ sh:path :alternativeVersion ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
         sh:message "An alternative has one version." ] ;
     sh:sparql [
+        sh:message "Only a listed code of the kind fault is covered; a refusal, a wrong request and an unlisted code never are." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this ?value WHERE {
+                $this :coversFault ?value .
+                FILTER NOT EXISTS { ?entry :faultCode ?value ; :faultKind "fault" }
+            }
+        """
+    ],
+    [
         sh:message "An alternative names its condition; only a shortcut has none." ;
         sh:select """
             PREFIX : <https://knuckles-team.github.io/ontology/core#>
@@ -586,6 +594,26 @@
             SELECT $this WHERE {
                 $this :validWhile "not_older_than" .
                 FILTER NOT EXISTS { $this :validForSeconds ?age }
+            }
+        """
+    ] .
+
+:FaultCodeShape a sh:NodeShape ;
+    sh:targetClass :FaultCode ;
+    sh:property [ sh:path :faultCode ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^[A-Z][A-Z0-9_]*$" ;
+        sh:message "An entry has one whole code." ] ;
+    sh:property [ sh:path :faultKind ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "fault" "right" "approval" "person" "stop" "budget" "unknown_end" "request" ) ;
+        sh:message "An entry has one kind from the closed list." ] ;
+    sh:sparql [
+        sh:message "Two entries of one code have one kind." ;
+        sh:select """
+            PREFIX : <https://knuckles-team.github.io/ontology/core#>
+            SELECT $this WHERE {
+                $this :faultCode ?code ; :faultKind ?kind .
+                ?other :faultCode ?code ; :faultKind ?another .
+                FILTER (?kind != ?another)
             }
         """
     ] .

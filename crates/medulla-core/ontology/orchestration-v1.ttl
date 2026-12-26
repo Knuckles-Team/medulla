@@ -1832,7 +1832,7 @@
 
 :coversFault a owl:DatatypeProperty ;
     rdfs:label "covers fault"@en ;
-    rdfs:comment "One fault code that ended_with_fault covers. There is no wildcard, and a refusal is never covered."@en ;
+    rdfs:comment "One listed fault code that ended_with_fault covers. Only an entry of the kind fault can be covered."@en ;
     rdfs:domain :DeclaredAlternative ;
     rdfs:range xsd:string .
 
@@ -1933,3 +1933,149 @@
     :alternativeOrder 1 ;
     :alternativeDeclaredBy "product" ;
     :alternativeVersion "1" .
+
+# MEDULLA-ORCH-VOCAB-R824.2: every code that a step can end with, and what kind it is.
+:FaultCode a owl:Class ;
+    rdfs:label "Fault Code"@en ;
+    rdfs:comment "One closed code that a step can end with. A product lists its own codes; a code that is not listed can not be covered."@en ;
+    rdfs:subClassOf bfo:0000001 .
+
+:faultCode a owl:DatatypeProperty ;
+    rdfs:label "fault code"@en ;
+    rdfs:comment "The exact code as it is reported."@en ;
+    rdfs:domain :FaultCode ;
+    rdfs:range xsd:string .
+
+:faultKind a owl:DatatypeProperty ;
+    rdfs:label "fault kind"@en ;
+    rdfs:comment "fault, or why it is no fault: right, approval, person, stop, budget, unknown_end, or request for a wrong request."@en ;
+    rdfs:domain :FaultCode ;
+    rdfs:range xsd:string .
+
+:Fault_INVALID_ARGUMENT a owl:NamedIndividual, :FaultCode ;
+    :faultCode "INVALID_ARGUMENT" ;
+    :faultKind "request" .
+
+:Fault_ACCESS_DENIED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "ACCESS_DENIED" ;
+    :faultKind "right" .
+
+:Fault_CONFLICT a owl:NamedIndividual, :FaultCode ;
+    :faultCode "CONFLICT" ;
+    :faultKind "fault" .
+
+:Fault_IDEMPOTENCY_CONFLICT a owl:NamedIndividual, :FaultCode ;
+    :faultCode "IDEMPOTENCY_CONFLICT" ;
+    :faultKind "request" .
+
+:Fault_REDIRECTED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "REDIRECTED" ;
+    :faultKind "fault" .
+
+:Fault_OPERATION_REDIRECTED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "OPERATION_REDIRECTED" ;
+    :faultKind "fault" .
+
+:Fault_READ_ONLY a owl:NamedIndividual, :FaultCode ;
+    :faultCode "READ_ONLY" ;
+    :faultKind "right" .
+
+:Fault_AUTH_TENANT_MISMATCH a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_TENANT_MISMATCH" ;
+    :faultKind "right" .
+
+:Fault_AUTH_AUDIENCE_MISMATCH a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_AUDIENCE_MISMATCH" ;
+    :faultKind "right" .
+
+:Fault_AUTH_POLICY_VERSION_MISMATCH a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_POLICY_VERSION_MISMATCH" ;
+    :faultKind "right" .
+
+:Fault_AUTH_EXPIRED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_EXPIRED" ;
+    :faultKind "right" .
+
+:Fault_AUTH_BAD_SIGNATURE a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_BAD_SIGNATURE" ;
+    :faultKind "right" .
+
+:Fault_AUTH_REPLAY_WINDOW_UNSEALED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_REPLAY_WINDOW_UNSEALED" ;
+    :faultKind "right" .
+
+:Fault_AUTH_UNKNOWN_PRINCIPAL a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_UNKNOWN_PRINCIPAL" ;
+    :faultKind "right" .
+
+:Fault_AUTH_MODE_NOT_NONE a owl:NamedIndividual, :FaultCode ;
+    :faultCode "AUTH_MODE_NOT_NONE" ;
+    :faultKind "right" .
+
+:Fault_NODE_MISMATCH a owl:NamedIndividual, :FaultCode ;
+    :faultCode "NODE_MISMATCH" ;
+    :faultKind "fault" .
+
+:Fault_ENGINE_INTERNAL_METHOD a owl:NamedIndividual, :FaultCode ;
+    :faultCode "ENGINE_INTERNAL_METHOD" ;
+    :faultKind "right" .
+
+:Fault_CARRIER_INNER_METHOD_REFUSED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "CARRIER_INNER_METHOD_REFUSED" ;
+    :faultKind "right" .
+
+:Fault_POLICY_NATIVE_AUTHORITY_REQUIRED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "POLICY_NATIVE_AUTHORITY_REQUIRED" ;
+    :faultKind "right" .
+
+:Fault_CAPACITY_DENIED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "CAPACITY_DENIED" ;
+    :faultKind "budget" .
+
+:Fault_PRIORITY_NOT_ALLOWED_FOR_RESOURCE a owl:NamedIndividual, :FaultCode ;
+    :faultCode "PRIORITY_NOT_ALLOWED_FOR_RESOURCE" ;
+    :faultKind "right" .
+
+:Fault_UQL_BUDGET_EXCEEDED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "UQL_BUDGET_EXCEEDED" ;
+    :faultKind "budget" .
+
+:Fault_UQL_UNSUPPORTED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "UQL_UNSUPPORTED" ;
+    :faultKind "fault" .
+
+:Fault_UQL_CREDENTIAL_BEARING_SPEC a owl:NamedIndividual, :FaultCode ;
+    :faultCode "UQL_CREDENTIAL_BEARING_SPEC" ;
+    :faultKind "right" .
+
+:Fault_ENGINE_UNAVAILABLE a owl:NamedIndividual, :FaultCode ;
+    :faultCode "ENGINE_UNAVAILABLE" ;
+    :faultKind "fault" .
+
+:Fault_ENGINE_RESOURCE_EXHAUSTED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "ENGINE_RESOURCE_EXHAUSTED" ;
+    :faultKind "budget" .
+
+:Fault_ENGINE_DEADLINE_EXCEEDED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "ENGINE_DEADLINE_EXCEEDED" ;
+    :faultKind "unknown_end" .
+
+:Fault_SPEC_ARTIFACT_UNPARSEABLE a owl:NamedIndividual, :FaultCode ;
+    :faultCode "SPEC_ARTIFACT_UNPARSEABLE" ;
+    :faultKind "fault" .
+
+:Fault_PLAN_PHASE_UNKNOWN a owl:NamedIndividual, :FaultCode ;
+    :faultCode "PLAN_PHASE_UNKNOWN" ;
+    :faultKind "request" .
+
+:Fault_REQUIREMENT_UNRESOLVED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "REQUIREMENT_UNRESOLVED" ;
+    :faultKind "request" .
+
+:Fault_CONTRACT_ROW_UNRESOLVED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "CONTRACT_ROW_UNRESOLVED" ;
+    :faultKind "request" .
+
+:Fault_PRINCIPLE_UNRESOLVED a owl:NamedIndividual, :FaultCode ;
+    :faultCode "PRINCIPLE_UNRESOLVED" ;
+    :faultKind "request" .
