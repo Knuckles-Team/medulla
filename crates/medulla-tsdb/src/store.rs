@@ -416,8 +416,8 @@ fn maintenance_batch(
         ),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation],
-        outbox: Vec::new(),
+        operations: vec![operation].into(),
+        outbox: Default::default(),
         created_at_ms: 0,
     };
     batch.validate().map_err(codec_err)?;

@@ -1,3 +1,6 @@
+// MEDULLA-TYPED-PACKS-R106.17: the connector catalog as SQL relations.
+#[cfg(all(feature = "query", feature = "redb"))]
+mod catalog_relations;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod claims;
 #[allow(missing_docs)] // docs pending: reached across the crate split

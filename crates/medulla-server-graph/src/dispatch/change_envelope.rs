@@ -4,6 +4,8 @@ use super::graph_pipeline::GraphOpRouting;
 use crate::dispatch::*;
 use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
 use medulla_server_api_knob_config::caller_rows::{ReplacedEnds, RowWriter};
+#[cfg(feature = "shacl")]
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "raft")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
@@ -879,6 +881,11 @@ async fn apply_one_change_envelope_inner(
         return *resp;
     }
 
+    #[cfg(feature = "shacl")]
+    let ahead = match &held {
+        Some(_) => None,
+        None => evaluate_rdf_envelopes(&ctx, std::slice::from_ref(&envelope)).await,
+    };
     let _mutation_guard = match held {
         Some(guard) => guard,
         None => {
@@ -888,11 +895,11 @@ async fn apply_one_change_envelope_inner(
     // An envelope whose version is stale keeps its RDF operations; the version check below
     // refuses it.
     #[cfg(feature = "shacl")]
-    let lowered = match lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false).await
-    {
-        Ok(lowered) => lowered,
-        Err((_, error)) => return Response::err(req_id, error),
-    };
+    let lowered =
+        match lower_rdf_envelopes(&ctx, std::slice::from_mut(&mut envelope), false, ahead).await {
+            Ok(lowered) => lowered,
+            Err((_, error)) => return Response::err(req_id, error),
+        };
     #[cfg(not(feature = "shacl"))]
     let lowered = LoweredEnvelopes::new();
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
@@ -1292,25 +1299,74 @@ type LoweredEnvelopes = std::collections::HashSet<usize>;
 /// Rewrite the RDF operations of `envelopes`, one commit in order, as rows. The caller holds
 /// the graph lock and the access check has passed. A stale envelope is refused here when
 /// `refuse_stale` is set and left to the caller's version check otherwise. A refusal names the
-/// envelope it is for.
+/// envelope it is for. `ahead` is what [`evaluate_rdf_envelopes`] found before the lock.
 #[cfg(feature = "shacl")]
 async fn lower_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     refuse_stale: bool,
+    ahead: Option<medulla_h_sparql::rdf::Evaluated>,
 ) -> Result<LoweredEnvelopes, (usize, String)> {
-    let Some(backend) = ctx.persistence.as_ref() else {
+    if ctx.persistence.is_none() {
+        return Ok(LoweredEnvelopes::new());
+    }
+    let authority = present_authority(ctx).await.map_err(|error| (0, error))?;
+    let Some(write) = rdf_write(ctx, authority.as_ref()) else {
         return Ok(LoweredEnvelopes::new());
     };
-    let write = medulla_h_sparql::rdf::EnvelopeRdfWrite {
+    let version = ctx.core.version();
+    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead).await
+}
+
+/// Evaluate the RDF operations of `envelopes` before the graph lock is taken, for a writer that
+/// asked for it (`before_the_lane`), so that other writers of the graph wait for the commit only
+/// (MEDULLA-TYPED-PACKS-R106.19).
+#[cfg(feature = "shacl")]
+async fn evaluate_rdf_envelopes(
+    ctx: &GraphOpRouting<'_>,
+    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+) -> Option<medulla_h_sparql::rdf::Evaluated> {
+    if !medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+        return None;
+    }
+    // The rights are read before the version, and the version before any row.
+    let authority = present_authority(ctx).await.ok()?;
+    let write = rdf_write(ctx, authority.as_ref())?;
+    let version = {
+        let _writer_done =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name)
+                .await;
+        ctx.core.version()
+    };
+    medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes, version).await
+}
+
+/// The authority of the caller by the policy as it stands now. It may have changed since the
+/// request was admitted, while the caller waited for the lock of the graph.
+#[cfg(feature = "shacl")]
+async fn present_authority(ctx: &GraphOpRouting<'_>) -> Result<Option<GraphReadAuthority>, String> {
+    let Some(admitted) = ctx.read_authority else {
+        return Ok(None);
+    };
+    let state = ctx.state.read().await;
+    if admitted.stands_in(&state.isolation) {
+        return Ok(Some(admitted.clone()));
+    }
+    GraphReadAuthority::from_verified(ctx.verified_context, &state.isolation).map(Some)
+}
+
+#[cfg(feature = "shacl")]
+fn rdf_write<'a>(
+    ctx: &'a GraphOpRouting<'_>,
+    read_authority: Option<&'a GraphReadAuthority>,
+) -> Option<medulla_h_sparql::rdf::EnvelopeRdfWrite<'a>> {
+    Some(medulla_h_sparql::rdf::EnvelopeRdfWrite {
         state: ctx.state,
         graph: ctx.graph_name,
         core: ctx.core,
-        read_authority: ctx.read_authority.as_ref(),
-        backend: backend.as_ref(),
-    };
-    let version = ctx.core.version();
-    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale).await
+        read_authority,
+        backend: ctx.persistence.as_ref()?.as_ref(),
+    })
 }
 
 async fn apply_change_envelope_batch(
@@ -1331,6 +1387,8 @@ async fn apply_change_envelope_batch(
             "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT: use per-envelope ApplyChangeEnvelope",
         );
     }
+    #[cfg(feature = "shacl")]
+    let ahead = evaluate_rdf_envelopes(&ctx, &envelopes).await;
     let _mutation_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
@@ -1343,7 +1401,7 @@ async fn apply_change_envelope_batch(
     }
     let mut envelopes = envelopes;
     #[cfg(feature = "shacl")]
-    let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true).await {
+    let lowered = match lower_rdf_envelopes(&ctx, &mut envelopes, true, ahead).await {
         Ok(lowered) => lowered,
         Err((index, error)) => {
             return Response::ok(

@@ -5,9 +5,10 @@
 //! The names are resolved against the caller's graph access in ONE step: every graph is
 //! checked for read access and read at one registry state, or the whole query is refused.
 
+use std::future::Future;
 use std::sync::Arc;
 
-use medulla_graph_core::graph::GraphView;
+use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_rdf::sparql::{query_graph_names, QueryGraphNames};
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -20,6 +21,8 @@ const SNAPSHOT_ATTEMPTS: usize = 16;
 
 /// The dataset parameters of the request.
 pub(super) struct DatasetUris<'a> {
+    /// The verified tenant of the caller; empty for a caller without one.
+    pub(super) tenant: &'a str,
     pub(super) default: &'a [String],
     pub(super) named: &'a [String],
 }
@@ -75,10 +78,10 @@ fn push_once(into: &mut Vec<String>, name: &str) {
     }
 }
 
-/// The graphs a dataset reads: its names and one unfiltered snapshot per distinct graph.
+/// The graphs a dataset reads: its names and what the caller may see of each distinct graph.
 pub(super) struct ResolvedDataset {
     pub(super) names: DatasetNames,
-    pub(super) graphs: Vec<(String, GraphView)>,
+    pub(super) graphs: Vec<(String, Arc<GraphView>)>,
 }
 
 /// The refusal for a graph the caller may not read and for a graph that does not exist: one
@@ -91,29 +94,41 @@ fn denied() -> String {
 ///
 /// Refuses `SPARQL_DATASET_LIMIT_EXCEEDED` when the distinct graph count passes the knob
 /// `sparql_dataset_max_graphs`. Under one registry read lock it checks each graph at
-/// `AccessLevel::Read` and takes a snapshot of every core; the snapshots are accepted only
-/// when no graph committed while they were taken, so every graph is read at one registry
-/// state. A denied graph and an unknown graph refuse alike (`ACCESS_DENIED`), and the whole
-/// query is refused. `Ok(None)` is a request that names no graph.
-pub(super) async fn resolve_dataset(
+/// `AccessLevel::Read` and notes its version. `read` then gives the view of the caller of each
+/// graph, a kept one where it still stands; the views are accepted only when no graph
+/// committed meanwhile, so every graph is read at one registry state. A denied graph and an
+/// unknown graph refuse alike (`ACCESS_DENIED`), and the whole query is refused. `Ok(None)` is
+/// a request that names no graph.
+pub(super) async fn resolve_dataset<F, V>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     uris: &DatasetUris<'_>,
     query: &str,
-) -> Result<Option<ResolvedDataset>, String> {
-    resolve_dataset_with(state, caller, uris, query, SNAPSHOT_ATTEMPTS, &|| {}).await
+    read: F,
+) -> Result<Option<ResolvedDataset>, String>
+where
+    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
+    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+{
+    let once = &|| {};
+    resolve_dataset_with(state, caller, uris, query, read, SNAPSHOT_ATTEMPTS, once).await
 }
 
 /// [`resolve_dataset`] with the retry bound and a hook run after each collect of snapshots
 /// and before its stability check (a test commits there to force an unstable collect).
-async fn resolve_dataset_with(
+async fn resolve_dataset_with<F, V>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     uris: &DatasetUris<'_>,
     query: &str,
+    read: F,
     attempts: usize,
     between_collects: &(dyn Fn() + Sync),
-) -> Result<Option<ResolvedDataset>, String> {
+) -> Result<Option<ResolvedDataset>, String>
+where
+    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
+    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+{
     if uris.default.is_empty() && uris.named.is_empty() && !mentions_dataset(query) {
         return Ok(None);
     }
@@ -133,9 +148,11 @@ async fn resolve_dataset_with(
             all.len()
         ));
     }
-    let _open = medulla_server_api::api::reentry::open_graphs(state, all.clone()).await?;
+    let _open =
+        medulla_server_api::api::reentry::open_graphs_to_read(state, uris.tenant, all.clone())
+            .await?;
     for _ in 0..attempts {
-        if let Some(graphs) = snapshot_once(state, caller, &all, between_collects).await? {
+        if let Some(graphs) = read_once(state, caller, &all, &read, between_collects).await? {
             return Ok(Some(ResolvedDataset { names, graphs }));
         }
     }
@@ -153,14 +170,19 @@ fn mentions_dataset(query: &str) -> bool {
     upper.contains("FROM") || upper.contains("GRAPH") || query.contains('\\')
 }
 
-/// One attempt: check and snapshot every graph under one read lock. `Ok(None)` when a graph
-/// committed between its version being noted and the last snapshot being taken.
-async fn snapshot_once(
+/// One attempt: check every graph and note its version under one read lock, then read them.
+/// `Ok(None)` when a graph committed after its version was noted.
+async fn read_once<F, V>(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     names: &[String],
+    read: &F,
     between_collects: &(dyn Fn() + Sync),
-) -> Result<Option<Vec<(String, GraphView)>>, String> {
+) -> Result<Option<Vec<(String, Arc<GraphView>)>>, String>
+where
+    F: Fn(Vec<Arc<GraphCore>>) -> V + Sync,
+    V: Future<Output = Result<Vec<Arc<GraphView>>, String>> + Send,
+{
     #[cfg(not(feature = "security"))]
     let _ = caller;
     let registry = state.read().await;
@@ -195,15 +217,15 @@ async fn snapshot_once(
         }
         cores.push((name.clone(), entry.core.clone(), entry.core.version()));
     }
-    let views: Vec<(String, GraphView)> = cores
-        .iter()
-        .map(|(name, core, _)| (name.clone(), core.analysis_snapshot()))
-        .collect();
+    // The graphs are read without the lock of the server: their versions say whether they moved.
+    drop(registry);
+    let views = read(cores.iter().map(|(_, core, _)| Arc::clone(core)).collect()).await?;
     between_collects();
     let stable = cores
         .iter()
         .all(|(_, core, version)| core.version() == *version);
-    Ok(stable.then_some(views))
+    let names = cores.into_iter().map(|(name, ..)| name);
+    Ok(stable.then(|| names.zip(views).collect()))
 }
 
 #[cfg(test)]
@@ -211,7 +233,11 @@ mod tests {
     use super::*;
 
     fn uris<'a>(default: &'a [String], named: &'a [String]) -> DatasetUris<'a> {
-        DatasetUris { default, named }
+        DatasetUris {
+            tenant: "",
+            default,
+            named,
+        }
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R746.2
@@ -278,6 +304,13 @@ mod tests {
         Arc::new(RwLock::new(state))
     }
 
+    /// The views without a filter: who may read a graph at all is what these tests ask.
+    #[cfg(feature = "security")]
+    async fn whole(cores: Vec<Arc<GraphCore>>) -> Result<Vec<Arc<GraphView>>, String> {
+        let view = |core: &Arc<GraphCore>| Arc::new(core.analysis_snapshot());
+        Ok(cores.iter().map(view).collect())
+    }
+
     // spec: MEDULLA-FEDERATED-QUERY-R746.2
     #[cfg(feature = "security")]
     #[tokio::test]
@@ -290,10 +323,12 @@ mod tests {
                     &state,
                     "reader",
                     &DatasetUris {
+                        tenant: "",
                         default: &default,
                         named: &[],
                     },
                     "SELECT * WHERE { ?s ?p ?o }",
+                    whole,
                 )
                 .await
             }
@@ -332,10 +367,12 @@ mod tests {
             &state,
             "reader",
             &DatasetUris {
+                tenant: "",
                 default: &[],
                 named: &many,
             },
             "SELECT * WHERE { ?s ?p ?o }",
+            whole,
         )
         .await
         .err()
@@ -361,6 +398,7 @@ mod tests {
             .clone();
         let default = vec!["mine".to_string(), "mine-too".to_string()];
         let uris = DatasetUris {
+            tenant: "",
             default: &default,
             named: &[],
         };
@@ -372,6 +410,7 @@ mod tests {
             "reader",
             &uris,
             "SELECT * WHERE { ?s ?p ?o }",
+            whole,
             3,
             &|| {
                 let attempt = bump.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
@@ -396,6 +435,7 @@ mod tests {
             "reader",
             &uris,
             "SELECT * WHERE { ?s ?p ?o }",
+            whole,
             3,
             &|| {},
         )

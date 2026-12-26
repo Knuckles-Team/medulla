@@ -348,12 +348,9 @@ pub(super) async fn resolve_authoritative_base_snapshot(
         }
     }
     match persistence.read_authoritative_graph_snapshot(fname).await {
-        // The durable image carries the rows; the mutation ledger is the live
-        // projection's. Row-local fast-path commits append to the live ledger
-        // without staging a durable image, so the stored ledger lags it. Staging
-        // on the stored ledger made every later staged delta fail its ledger
-        // pre-image and republish the stored image, discarding the logged
-        // methods replay depends on (MEDULLA-DURABLE-KERNEL-R078).
+        // The durable image carries the rows; the log is the live projection's alone.
+        // The copy starts with it, so that a method that clears the log is told from
+        // one that adds to it (MEDULLA-DURABLE-KERNEL-R078).
         Ok(Some((mut snapshot, version))) => {
             ctx.core.note_whole_copy();
             snapshot.ledger = ctx.core.get_ledger();

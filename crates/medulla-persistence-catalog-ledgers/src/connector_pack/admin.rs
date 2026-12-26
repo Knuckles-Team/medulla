@@ -6,6 +6,7 @@
 //! [`AgentLibraryStore::commit_pack_write`], so a lost response replays its
 //! recorded result and the same key with a different body is refused.
 
+use redb::ReadableTable;
 use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_template::{AgentTemplateMutationKind, TemplateOrigin};
@@ -49,7 +50,8 @@ pub enum BindingChange<'a> {
         /// The principal persistence id the connector is bound to.
         importer: &'a str,
     },
-    /// Remove the connector's binding; the bootstrap importer applies again.
+    /// Remove the connector's binding; the bootstrap importer applies again. A damaged release
+    /// row ends with it, so the pack can be bound and imported anew (MEDULLA-TYPED-PACKS-R106.22).
     Unbind,
 }
 
@@ -103,9 +105,42 @@ pub trait ConnectorPackAdminExt {
     /// Agent Library snapshot. The reconciler releases every engine pack body
     /// of the tenant that is NOT in this set.
     fn connector_pack_held_bodies(&self, tenant_id: &str) -> Result<BTreeSet<Digest256>, String>;
+
+    /// The stored connectors of a tenant whose names differ in letter case only, in pairs. An
+    /// import makes none; the engine opens a store that holds some and names them.
+    fn look_alike_connectors(&self, tenant_id: &str) -> Result<Vec<[String; 2]>, String>;
 }
 
 impl ConnectorPackAdminExt for AgentLibraryStore {
+    fn look_alike_connectors(&self, tenant_id: &str) -> Result<Vec<[String; 2]>, String> {
+        let read = self.read()?;
+        let mut spelled = std::collections::BTreeMap::new();
+        let mut pairs = BTreeSet::new();
+        for table in [
+            medulla_storage::CONNECTOR_PACK_BINDINGS,
+            medulla_storage::CONNECTOR_PACK_HEADS,
+        ] {
+            let rows = read.open_owner_table(table)?;
+            for row in rows
+                .range((tenant_id, "")..)
+                .map_err(|error| error.to_string())?
+            {
+                let (key, _) = row.map_err(|error| error.to_string())?;
+                let (of, name) = key.value();
+                if of != tenant_id {
+                    break;
+                }
+                let name = name.to_string();
+                let first = spelled.entry(name.to_ascii_lowercase());
+                let first = first.or_insert_with(|| name.clone());
+                if *first != name {
+                    pairs.insert([first.clone(), name]);
+                }
+            }
+        }
+        Ok(pairs.into_iter().collect())
+    }
+
     fn change_connector_pack_binding(
         &self,
         context: AgentLibraryMutationContext,
@@ -414,6 +449,45 @@ pub(super) fn admin_operation(
     }]
 }
 
+/// Refuse the first row of a connector whose name another one of the tenant has in other letter
+/// case (MEDULLA-TYPED-PACKS-R106.27). A name is plain ASCII, so case is the only other form it can
+/// have. The library has one writer, so of two such names at once one is refused. A connector that
+/// is stored already goes on; the projection worker names it when it starts.
+pub(super) fn refuse_look_alike(
+    write: &PackOwnerWrite<'_>,
+    tenant: &str,
+    connector: &str,
+) -> Result<(), String> {
+    let mut taken = None;
+    for table in [
+        medulla_storage::CONNECTOR_PACK_BINDINGS,
+        medulla_storage::CONNECTOR_PACK_HEADS,
+    ] {
+        let rows = write.open_table(table)?;
+        for row in rows
+            .range((tenant, "")..)
+            .map_err(|error| error.to_string())?
+        {
+            let (key, _) = row.map_err(|error| error.to_string())?;
+            let (of, name) = key.value();
+            if of != tenant {
+                break;
+            }
+            if name == connector {
+                return Ok(());
+            }
+            if name.eq_ignore_ascii_case(connector) {
+                taken = Some(name.to_string());
+            }
+        }
+    }
+    let Some(name) = taken else { return Ok(()) };
+    Err(format!(
+        "CONNECTOR_PACK_NAME_TAKEN: connector '{connector}' has the name of connector '{name}' in \
+         other letter case"
+    ))
+}
+
 fn apply_binding(
     write: &PackOwnerWrite<'_>,
     context: &AgentLibraryMutationContext,
@@ -421,12 +495,16 @@ fn apply_binding(
     importer: Option<&str>,
 ) -> Result<(), String> {
     let key = (context.tenant_id.as_str(), connector.as_str());
+    if importer.is_some() {
+        refuse_look_alike(write, key.0, key.1)?;
+    }
     let mut bindings = write.open_table(medulla_storage::CONNECTOR_PACK_BINDINGS)?;
     let Some(importer) = importer else {
         let removed = bindings.remove(key).map_err(|error| error.to_string())?;
-        return removed.map(|_| ()).ok_or_else(|| {
+        removed.map(|_| ()).ok_or_else(|| {
             "CONNECTOR_PACK_UNBOUND: connector has no importer binding".to_string()
-        });
+        })?;
+        return super::release::end_damaged_release(write, context, connector);
     };
     let row = ConnectorPackBindingRow {
         importer: super::ConnectorPackImporter::Agent(importer.to_string()),
@@ -485,6 +563,80 @@ mod tests {
         assert!(requested_uris(&[]).is_err());
         let twice = vec!["tool://demo/a".to_string(), "tool://demo/a".to_string()];
         assert!(requested_uris(&twice).is_err());
+    }
+
+    /// Put the binding of a connector into the store without the check of its name.
+    fn plant_binding(
+        store: &AgentLibraryStore,
+        context: &AgentLibraryMutationContext,
+        connector: &ResourceId,
+    ) {
+        let identity = PackWriteIdentity {
+            purpose: "connector-pack:bind",
+            kind: "connector-pack-test-plant",
+            slug: "connector-pack-test-plant",
+            subject: connector.as_str(),
+            revision: 0,
+            discriminator: Some(IMPORTER),
+            result_schema: CONNECTOR_PACK_BINDING_RESULT_SCHEMA_ID,
+            noun: "planted connector pack binding",
+        };
+        let effects = PackWriteEffects {
+            operations: admin_operation("connector-pack-test-plant", connector, IMPORTER),
+            outbox: Vec::new(),
+        };
+        let row = ConnectorPackBindingRow {
+            importer: super::super::ConnectorPackImporter::Agent(IMPORTER.to_string()),
+            bound_by: context.caller_principal.clone(),
+            bound_at_ms: context.created_at_ms,
+        };
+        store
+            .commit_pack_write(context, identity, effects, |write, _| {
+                let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "binding")?;
+                write
+                    .open_table(medulla_storage::CONNECTOR_PACK_BINDINGS)?
+                    .insert(
+                        (context.tenant_id.as_str(), connector.as_str()),
+                        bytes.as_slice(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+
+    /// A store that holds two spellings of one name opens, names both and lets both go on.
+    // spec: MEDULLA-TYPED-PACKS-R106.27
+    #[test]
+    fn a_store_with_two_spellings_opens_and_names_them() {
+        let (_dir, store) = open_agent_store();
+        let other = ResourceId::new("Demo").unwrap();
+        let bind = |connector: &ResourceId, key: &str, nonce| {
+            let change = BindingChange::Bind { importer: IMPORTER };
+            store.change_connector_pack_binding(context(&store, key, nonce), connector, change)
+        };
+        bind(&connector(), "bind-1", 1).unwrap();
+        assert!(store.look_alike_connectors("tenant-a").unwrap().is_empty());
+        let refused = bind(&other, "bind-2", 2).unwrap_err();
+        assert!(
+            refused.starts_with("CONNECTOR_PACK_NAME_TAKEN:"),
+            "{refused}"
+        );
+        assert!(refused.contains("'demo'"), "{refused}");
+
+        plant_binding(&store, &context(&store, "plant", 3), &other);
+        let pairs = store.look_alike_connectors("tenant-a").unwrap();
+        assert_eq!(pairs, [["Demo", "demo"].map(str::to_string)]);
+        let of = |name| super::super::overview::look_alikes_of(&pairs, name);
+        assert_eq!(
+            (of("demo"), of("Demo")),
+            (vec!["Demo".into()], vec!["demo".into()])
+        );
+        assert!(of("another").is_empty());
+        assert!(store.look_alike_connectors("tenant-b").unwrap().is_empty());
+        for (at, connector) in [other, connector()].iter().enumerate() {
+            bind(connector, &format!("again-{at}"), 4 + at as u8).unwrap();
+        }
     }
 
     #[test]

@@ -157,13 +157,14 @@ fn submit_batch(batch_id: &str, committed_at_ms: u64, native_version: u64) -> Mu
         version_expectation: VersionExpectation::Native(native_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation.clone()],
+        operations: vec![operation.clone()].into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.analytics-job.submitted".to_string(),
             key: batch_id.to_string(),
             payload: rmp_serde::to_vec_named(&operation).unwrap(),
             headers: BTreeMap::new(),
-        }],
+        }]
+        .into(),
         created_at_ms: committed_at_ms,
     };
     // `submit_envelope` mints before the operations and outbox exist, so the

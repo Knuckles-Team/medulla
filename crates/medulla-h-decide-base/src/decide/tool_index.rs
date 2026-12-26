@@ -10,35 +10,32 @@
 //! The library generation is the sum of the head `entry_revision` of every
 //! `Tool` and `Toolset` component of the tenant, whatever its lifecycle. A
 //! publish adds a head or raises one revision and a retirement raises one, so
-//! the sum only grows: that is the monotonic `index_revision`. A request whose
-//! generation equals the cached one reuses the cached index; otherwise the
-//! index is rebuilt by diffing component revisions, and every tool whose
-//! revision and definition digest are unchanged keeps its cached entry.
+//! the sum only grows: that is the monotonic `index_revision`. A request reads
+//! the heads alone. When none of them changed it reuses the cached index;
+//! otherwise it reads the changed components, every other one keeps its cached
+//! entry, and the word index is built again when a tool or toolset changed.
+//! No number of tools refuses a request.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_agent_types::agent_component::{
-    AgentComponentEntry, AgentComponentFacts, AgentComponentKind, AgentComponentSearchRequest,
+    AgentComponentEntry, AgentComponentFacts, AgentComponentKind,
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
-use medulla_decision_stats::decision::tool_relevance::IndexedTool;
+use medulla_decision_stats::decision::tool_relevance::{IndexedTool, ToolCatalog, UnpricedTool};
 use medulla_decision_types::decision::tool_relevance::{
     ToolEntry, MAX_TOOL_CAPABILITIES, TOOL_RELEVANCE_SCHEMA_VERSION,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::fleet_components::ComponentHead;
 use medulla_types_contract::contract::BoundedVec;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 
 /// The store slot the cache lives in.
 const SLOT: &str = "decide.tool_index";
-/// Entries one library page carries.
-const PAGE: u32 = 256;
-/// Most pages one scan walks before it refuses as unbounded: the catalog cap
-/// (`tool_subset.max_tools` at most 50000) plus the toolsets and retired heads.
-const MAX_PAGES: usize = 1024;
 /// The attribute a tool publisher stores its Q32 embedding in, as
 /// comma-separated integers. Attributes are the documented extension point of
 /// a component entry, so no new stored field exists.
@@ -48,45 +45,52 @@ pub(super) const NAME_ATTRIBUTE: &str = "name";
 /// The attribute naming the server that serves the tool when no `Toolset` or
 /// `McpServer` dependency does.
 pub(super) const SERVER_ATTRIBUTE: &str = "server_id";
-
-/// Why an index read failed.
-#[derive(Debug, PartialEq, Eq)]
-pub enum ToolIndexError {
-    /// More visible tools than the caller allows (`CATALOG_TOO_LARGE`).
-    TooLarge { visible: usize, max: usize },
-    /// The library read failed.
-    Read(String),
-}
+/// The attribute in which a pack import names the connector.
+const CONNECTOR_ATTRIBUTE: &str = "pack.connector";
 
 /// One tenant's index at one library generation.
 #[derive(Debug)]
 pub struct ToolIndex {
     /// The monotonic library generation the index was built from.
     pub generation: u64,
-    /// Visible published tools, sorted by tool id.
-    pub tools: Vec<IndexedTool>,
+    /// Visible published tools with their word index.
+    pub catalog: Arc<ToolCatalog>,
     /// Published toolsets: toolset id to the tool ids it allows, sorted.
-    pub roles: BTreeMap<String, Vec<String>>,
+    pub roles: Arc<BTreeMap<String, Arc<Vec<String>>>>,
     /// SHA-256 over the sorted `(tool_id, definition digest)` pairs, 64
     /// lowercase hex characters.
     pub catalog_digest: String,
     /// The per-component state the next rebuild diffs against.
-    seen: BTreeMap<String, Seen>,
+    seen: Vec<Seen>,
+}
+
+/// What the index keeps of one component, whatever its kind.
+#[derive(Debug, Clone)]
+struct Seen {
+    head: ComponentHead,
+    definition_digest: String,
+    held: Held,
 }
 
 #[derive(Debug, Clone)]
-struct Seen {
-    entry_revision: u64,
-    definition_digest: String,
-    tool: Option<IndexedTool>,
+enum Held {
+    /// A published tool that can be budgeted.
+    Tool(Arc<IndexedTool>),
+    /// A published tool of unknown cost: no budget can count it, so an answer names it as left
+    /// out.
+    Unpriced(UnpricedTool),
+    /// A published toolset: the tool ids it allows, sorted.
+    Role(Arc<Vec<String>>),
+    /// A tool or toolset that is retired: it counts for the generation alone.
+    Counted,
+    /// Any other kind.
+    Other,
 }
 
 impl ToolIndex {
     /// The definition digest of the published component behind `tool_id`.
     pub fn definition_digest(&self, tool_id: &str) -> Option<&str> {
-        self.seen
-            .get(tool_id)
-            .map(|seen| seen.definition_digest.as_str())
+        seen_of(&self.seen, tool_id).map(|seen| seen.definition_digest.as_str())
     }
 }
 
@@ -110,26 +114,27 @@ impl ToolIndexCache {
     }
 
     /// The tenant's index at the current library generation.
-    ///
-    /// `max_tools` bounds the visible tool count: a larger catalog is
-    /// `TooLarge` and is never cached.
     pub fn get(
         &self,
         store: &AgentLibraryStore,
         tenant_id: &str,
-        max_tools: usize,
-    ) -> Result<Arc<ToolIndex>, ToolIndexError> {
-        let heads = read_heads(store, tenant_id)?;
-        let generation: u64 = heads.iter().map(|entry| entry.entry_revision).sum();
+    ) -> Result<Arc<ToolIndex>, String> {
+        let heads = store.component_heads(tenant_id)?;
         let cached = self.tenants.lock().get(tenant_id).cloned();
-        if let Some(index) = &cached {
-            if index.generation == generation {
-                return check_size(index, max_tools).map(|()| Arc::clone(index));
-            }
+        if let Some(index) = cached.as_ref().filter(|index| index.holds(&heads)) {
+            return Ok(Arc::clone(index));
         }
-        self.rebuilds.fetch_add(1, Ordering::Relaxed);
-        let index = Arc::new(build(generation, heads, cached.as_deref()));
-        check_size(&index, max_tools)?;
+        let previous = cached.as_deref().map_or(&[][..], |index| &index.seen);
+        let seen = read(store, tenant_id, heads, previous)?;
+        let index = match cached.as_deref() {
+            // A component that is neither a tool nor a toolset came or changed.
+            Some(index) if counted(&index.seen).eq(counted(&seen)) => index.with(seen),
+            _ => {
+                self.rebuilds.fetch_add(1, Ordering::Relaxed);
+                build(seen)
+            }
+        };
+        let index = Arc::new(index);
         self.tenants
             .lock()
             .insert(tenant_id.to_string(), Arc::clone(&index));
@@ -137,139 +142,113 @@ impl ToolIndexCache {
     }
 }
 
-fn check_size(index: &ToolIndex, max_tools: usize) -> Result<(), ToolIndexError> {
-    if index.tools.len() > max_tools {
-        return Err(ToolIndexError::TooLarge {
-            visible: index.tools.len(),
-            max: max_tools,
-        });
+impl ToolIndex {
+    /// Whether the index was made of exactly these heads.
+    fn holds(&self, heads: &[ComponentHead]) -> bool {
+        self.seen.iter().map(|seen| &seen.head).eq(heads)
     }
-    Ok(())
+
+    /// The same index, made of `seen`.
+    fn with(&self, seen: Vec<Seen>) -> Self {
+        Self {
+            generation: self.generation,
+            catalog: Arc::clone(&self.catalog),
+            roles: Arc::clone(&self.roles),
+            catalog_digest: self.catalog_digest.clone(),
+            seen,
+        }
+    }
 }
 
-/// Every `Tool` and `Toolset` head of the tenant the library serves to it.
-fn read_heads(
+/// The heads of the tools and toolsets.
+fn counted(seen: &[Seen]) -> impl Iterator<Item = &ComponentHead> {
+    seen.iter()
+        .filter(|seen| !matches!(seen.held, Held::Other))
+        .map(|seen| &seen.head)
+}
+
+fn seen_of<'a>(seen: &'a [Seen], component_id: &str) -> Option<&'a Seen> {
+    seen.binary_search_by(|seen| seen.head.component_id.as_str().cmp(component_id))
+        .ok()
+        .map(|at| &seen[at])
+}
+
+/// What the index keeps of each head: from `previous` when the revision is the same, else read
+/// from the library.
+fn read(
     store: &AgentLibraryStore,
     tenant_id: &str,
-) -> Result<Vec<AgentComponentEntry>, ToolIndexError> {
-    let mut heads = Vec::new();
-    let mut cursor = None;
-    for _ in 0..MAX_PAGES {
-        let page = store
-            .search_components(&AgentComponentSearchRequest {
-                tenant_id: tenant_id.to_string(),
-                task: None,
-                capabilities: Vec::new(),
-                kinds: vec![AgentComponentKind::Tool, AgentComponentKind::Toolset],
-                read_only: false,
-                limit: Some(PAGE),
-                cursor: cursor.take(),
-                server_name: None,
-                upstream_name: None,
-            })
-            .map_err(ToolIndexError::Read)?;
-        heads.extend(page.entries);
-        match page.next_cursor {
-            Some(next) => cursor = Some(next),
-            None => {
-                // The search answers only published heads; the generation is
-                // over every `Tool` and `Toolset` head whatever its lifecycle
-                // (MEDULLA-DECISION-ENGINE-R134.110.7), so a retirement raises
-                // it. A non-published head enters `build` as a tombstone and
-                // never reaches a result, a count or the catalog digest.
-                let max_rows = MAX_PAGES * PAGE as usize;
-                let retired = store
-                    .component_heads_with_prefix(tenant_id, "", max_rows)
-                    .map_err(ToolIndexError::Read)?
-                    .into_iter()
-                    .filter(|entry| {
-                        matches!(
-                            entry.kind,
-                            AgentComponentKind::Tool | AgentComponentKind::Toolset
-                        ) && entry.lifecycle != AgentLibraryLifecycle::Published
-                    });
-                heads.extend(retired);
-                return Ok(heads);
-            }
+    heads: Vec<ComponentHead>,
+    previous: &[Seen],
+) -> Result<Vec<Seen>, String> {
+    let mut seen = Vec::with_capacity(heads.len());
+    let mut changed = Vec::new();
+    for head in heads {
+        match seen_of(previous, &head.component_id).filter(|old| old.head.revision == head.revision)
+        {
+            Some(old) => seen.push(Seen {
+                head,
+                ..old.clone()
+            }),
+            None => changed.push(head),
         }
     }
-    Err(ToolIndexError::Read(
-        "the tool catalog scan did not finish".to_string(),
-    ))
+    store.components_at(tenant_id, &changed, |head, entry| {
+        seen.push(Seen {
+            head: head.clone(),
+            held: held(&entry),
+            definition_digest: entry.definition_digest,
+        });
+    })?;
+    seen.sort_by(|a, b| a.head.component_id.cmp(&b.head.component_id));
+    Ok(seen)
 }
 
-fn build(
-    generation: u64,
-    heads: Vec<AgentComponentEntry>,
-    previous: Option<&ToolIndex>,
-) -> ToolIndex {
-    let mut seen = BTreeMap::new();
-    let mut roles = BTreeMap::new();
-    for entry in heads {
-        if entry.lifecycle != AgentLibraryLifecycle::Published {
-            seen.insert(
-                entry.component_id.clone(),
-                Seen {
-                    entry_revision: entry.entry_revision,
-                    definition_digest: entry.definition_digest.clone(),
-                    tool: None,
-                },
-            );
-            continue;
+fn held(entry: &AgentComponentEntry) -> Held {
+    let published = entry.lifecycle == AgentLibraryLifecycle::Published;
+    match entry.kind {
+        AgentComponentKind::Tool if published => tool(entry),
+        AgentComponentKind::Toolset if published => {
+            let mut allowed: Vec<String> = entry
+                .requires
+                .iter()
+                .filter(|dependency| dependency.kind == AgentComponentKind::Tool)
+                .map(|dependency| dependency.component_id.clone())
+                .collect();
+            allowed.sort();
+            allowed.dedup();
+            Held::Role(Arc::new(allowed))
         }
-        match entry.kind {
-            AgentComponentKind::Toolset => {
-                let mut allowed: Vec<String> = entry
-                    .requires
-                    .iter()
-                    .filter(|dependency| dependency.kind == AgentComponentKind::Tool)
-                    .map(|dependency| dependency.component_id.clone())
-                    .collect();
-                allowed.sort();
-                allowed.dedup();
-                roles.insert(entry.component_id.clone(), allowed);
-                seen.insert(
-                    entry.component_id.clone(),
-                    Seen {
-                        entry_revision: entry.entry_revision,
-                        definition_digest: entry.definition_digest.clone(),
-                        tool: None,
-                    },
-                );
-            }
-            _ => {
-                let unchanged = previous
-                    .and_then(|index| index.seen.get(&entry.component_id))
-                    .filter(|old| {
-                        old.entry_revision == entry.entry_revision
-                            && old.definition_digest == entry.definition_digest
-                    });
-                let tool = match unchanged {
-                    Some(old) => old.tool.clone(),
-                    None => indexed(&entry),
-                };
-                seen.insert(
-                    entry.component_id.clone(),
-                    Seen {
-                        entry_revision: entry.entry_revision,
-                        definition_digest: entry.definition_digest.clone(),
-                        tool,
-                    },
-                );
-            }
-        }
+        AgentComponentKind::Tool | AgentComponentKind::Toolset => Held::Counted,
+        _ => Held::Other,
     }
-    let mut tools: Vec<IndexedTool> = seen.values().filter_map(|seen| seen.tool.clone()).collect();
-    tools.sort_by(|a, b| a.entry.tool_id.cmp(&b.entry.tool_id));
+}
+
+fn build(seen: Vec<Seen>) -> ToolIndex {
+    let mut generation = 0;
+    let mut roles = BTreeMap::new();
+    let mut tools = Vec::new();
+    let mut unpriced = Vec::new();
     let mut digest = Sha256::new();
-    for tool in &tools {
-        let definition = seen
-            .get(&tool.entry.tool_id)
-            .map_or("", |seen| seen.definition_digest.as_str());
-        digest.update(tool.entry.tool_id.as_bytes());
-        digest.update([0u8]);
-        digest.update(definition.as_bytes());
-        digest.update(*b"\n");
+    for component in &seen {
+        let head = &component.head;
+        if !matches!(component.held, Held::Other) {
+            generation += head.revision;
+        }
+        match &component.held {
+            Held::Tool(tool) if head.visible => {
+                digest.update(head.component_id.as_bytes());
+                digest.update([0u8]);
+                digest.update(component.definition_digest.as_bytes());
+                digest.update(*b"\n");
+                tools.push(Arc::clone(tool));
+            }
+            Held::Unpriced(tool) if head.visible => unpriced.push(tool.clone()),
+            Held::Role(allowed) if head.visible => {
+                roles.insert(head.component_id.clone(), Arc::clone(allowed));
+            }
+            _ => {}
+        }
     }
     let catalog_digest = digest
         .finalize()
@@ -278,24 +257,16 @@ fn build(
         .collect();
     ToolIndex {
         generation,
-        tools,
-        roles,
+        catalog: Arc::new(ToolCatalog::new(tools, unpriced)),
+        roles: Arc::new(roles),
         catalog_digest,
         seen,
     }
 }
 
-/// The index value of one published tool component, or `None` when the tool
-/// cannot be budgeted: a tool that declares no schema size has an unknown
-/// cost, and an unknown cost is never read as zero.
-fn indexed(entry: &AgentComponentEntry) -> Option<IndexedTool> {
-    let AgentComponentFacts::Tool {
-        schema_tokens: Some(token_cost),
-        ..
-    } = &entry.facts
-    else {
-        return None;
-    };
+/// What the index keeps of one published tool component. A tool that declares no schema size has
+/// an unknown cost, and an unknown cost is never read as zero.
+fn tool(entry: &AgentComponentEntry) -> Held {
     let server_id = entry
         .attributes
         .get(SERVER_ATTRIBUTE)
@@ -313,11 +284,24 @@ fn indexed(entry: &AgentComponentEntry) -> Option<IndexedTool> {
                 .map(|dependency| dependency.component_id.clone())
         })
         .unwrap_or_default();
+    let connector = entry.attributes.get(CONNECTOR_ATTRIBUTE).cloned();
+    let connector = connector.unwrap_or_else(|| server_id.clone());
+    let AgentComponentFacts::Tool {
+        schema_tokens: Some(token_cost),
+        ..
+    } = &entry.facts
+    else {
+        return Held::Unpriced(UnpricedTool {
+            tool_id: entry.component_id.clone(),
+            connector,
+        });
+    };
     let mut capabilities = entry.declared_capabilities.clone();
     capabilities.sort();
     capabilities.dedup();
     capabilities.truncate(MAX_TOOL_CAPABILITIES);
-    Some(IndexedTool {
+    Held::Tool(Arc::new(IndexedTool {
+        connector,
         entry: ToolEntry {
             schema_version: TOOL_RELEVANCE_SCHEMA_VERSION,
             tool_id: entry.component_id.clone(),
@@ -338,5 +322,5 @@ fn indexed(entry: &AgentComponentEntry) -> Option<IndexedTool> {
                 .collect::<Option<Vec<i64>>>()
         }),
         visible: true,
-    })
+    }))
 }

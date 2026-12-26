@@ -883,7 +883,8 @@ fn an_unversioned_control_plane_outbox_row_reopens_with_its_commit_sequence() {
             key: "control-plane-event:0".to_string(),
             payload: vec![0],
             headers: BTreeMap::new(),
-        }];
+        }]
+        .into();
         batch
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],

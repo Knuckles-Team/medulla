@@ -114,7 +114,7 @@ fn index_envelope(rows: &[serde_json::Value]) -> ChangeEnvelope {
     for (ordinal, op) in operations.iter_mut().enumerate() {
         op.ordinal = ordinal as u32;
     }
-    envelope.mutation.operations = operations;
+    envelope.mutation.operations = operations.into();
     envelope
 }
 

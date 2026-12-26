@@ -2187,33 +2187,10 @@ fn classify_delete(delete: &Delete) -> Result<DeleteNodes, String> {
 
 // ── user-table dispatch + DDL/DML parsing (CONCEPT:MEDULLA-KG.query.register-user-tables-alongside) ───────────────────
 
-/// The read-only relations every served SQL projection carries beside the caller's own
-/// tables — the decision record views (EH-066). Reserved like `nodes`/`edges`: no user
-/// table, view, rename or `COPY` may take these names.
-pub const READ_ONLY_RELATION_NAMES: &[&str] = &[
-    "decisions",
-    "decision_evaluations",
-    "decision_resolutions",
-    // EH-394..EH-397: retrieval learning over the same visible log.
-    "decision_retrieval_outcomes",
-    "decision_hard_negatives",
-    "decision_source_trust",
-    "decision_class_usage",
-    "decision_proven_paths",
-    "decision_pointers",
-    // EH-525: learned reputations over the same visible log.
-    "reputation",
-];
-
-/// `nodes`/`edges` are the graph projection's reserved table names — a user
-/// `CREATE TABLE`/DML cannot use them, and DML routing sends them to the graph path —
-/// and [`READ_ONLY_RELATION_NAMES`] are reserved for the served read-only relations.
-fn is_reserved_table(leaf: &str) -> bool {
-    ["nodes", "edges"]
-        .iter()
-        .chain(READ_ONLY_RELATION_NAMES)
-        .any(|name| leaf.eq_ignore_ascii_case(name))
-}
+use medulla_tables::system_relation::is_reserved_relation as is_reserved_table;
+/// The names of the relations of the engine, reserved for them
+/// ([`medulla_tables::system_relation`]). DML on `nodes` and `edges` goes to the graph path.
+pub use medulla_tables::system_relation::{CATALOG_RELATION_NAMES, READ_ONLY_RELATION_NAMES};
 
 /// The named table target of an INSERT. Function/query targets are deliberately
 /// rejected: the engine's DML router only mutates named graph/user tables.
@@ -2944,9 +2921,8 @@ fn classify_drop(
     };
     match object_type {
         ObjectType::Table => {
-            if is_reserved_table(&name) {
-                return Err(format!("cannot DROP the reserved table `{name}`"));
-            }
+            // Also under a reserved name: a relation of the engine is no table of the store, so
+            // only a table that took the name otherwise is found there, and it can go.
             Ok(StatementKind::DropTable(DropTablePlan { name, if_exists }))
         }
         ObjectType::View => Ok(StatementKind::DropView(DropViewPlan { name, if_exists })),
@@ -3565,13 +3541,14 @@ fn classify_alter_table(
     operations: &[AlterTableOperation],
 ) -> Result<AlterTablePlan, String> {
     let table = last_ident(name);
-    if is_reserved_table(&table) {
-        return Err(format!("cannot ALTER the reserved table `{table}`"));
-    }
     let op = match operations {
         [one] => one,
         _ => return Err("ALTER TABLE supports exactly one operation per statement".to_string()),
     };
+    // A table that stands under a reserved name can only leave it.
+    if is_reserved_table(&table) && !matches!(op, AlterTableOperation::RenameTable { .. }) {
+        return Err(format!("cannot ALTER the reserved table `{table}`"));
+    }
     let action = match op {
         AlterTableOperation::AddColumn { column_def, .. } => alter_table_add_column(column_def)?,
         // CONCEPT:MEDULLA-KG.query.rename-table-moves-catalog — `DROP [COLUMN] [IF EXISTS] col`.
@@ -4775,16 +4752,26 @@ mod tests {
     /// EH-066: the decision record views' names are reserved like `nodes`/`edges`.
     #[test]
     fn read_only_relation_names_are_reserved() {
-        for name in READ_ONLY_RELATION_NAMES {
+        for name in READ_ONLY_RELATION_NAMES
+            .iter()
+            .chain(CATALOG_RELATION_NAMES)
+        {
             let upper = name.to_ascii_uppercase();
             for sql in [
                 format!("CREATE TABLE {upper} (id TEXT)"),
                 format!("CREATE VIEW {name} AS SELECT 1"),
-                format!("DROP TABLE {name}"),
+                format!("ALTER TABLE {name} DROP COLUMN id"),
                 format!("ALTER TABLE prices RENAME TO {name}"),
             ] {
                 let error = classify(&sql).unwrap_err();
                 assert!(error.contains("reserved table"), "{sql}: {error}");
+            }
+            // A table that took the name before it was reserved can leave it or go.
+            for sql in [
+                format!("DROP TABLE {name}"),
+                format!("ALTER TABLE {name} RENAME TO prices"),
+            ] {
+                assert!(classify(&sql).is_ok(), "{sql}");
             }
         }
     }

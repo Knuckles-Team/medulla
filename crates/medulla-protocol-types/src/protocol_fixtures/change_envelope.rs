@@ -78,8 +78,9 @@ pub fn minimal_envelope() -> ChangeEnvelope {
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"value": 1}))
                     .unwrap(),
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 0,
     };
     mutation

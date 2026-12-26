@@ -1931,13 +1931,11 @@ impl<'a> CallerRows<'a> {
     }
 }
 
-/// Take the rows `hidden` out of `seen`. The mutation ledger stays the one of the image, so the
-/// statement's own entries are the only ones it adds.
+/// Take the rows `hidden` out of `seen`.
 pub(crate) fn hide(seen: &GraphCore, hidden: &HashSet<String>) -> Result<(), String> {
     if hidden.is_empty() {
         return Ok(());
     }
-    let ledger = seen.ledger_len();
     let mut transaction = seen.txn();
     for id in hidden {
         transaction.remove_node(id.clone());
@@ -1947,8 +1945,7 @@ pub(crate) fn hide(seen: &GraphCore, hidden: &HashSet<String>) -> Result<(), Str
     for id in hidden {
         semantic.remove_embedding(id);
     }
-    drop(semantic);
-    seen.replace_ledger_suffix(ledger, &[])
+    Ok(())
 }
 
 /// The start of the id of every kept stored-query result; the rest is

@@ -5,9 +5,12 @@
 //! ([`PackCatalogState::replace_pack`]) and the worker ends its work
 //! ([`PackCatalogState::end_work`]).
 
+use std::collections::BTreeSet;
+
 use medulla_catalog_types::connector_pack::catalog_machine::PackCatalogEvent;
 use medulla_catalog_types::connector_pack::describe::{ConnectorStatement, PackAgreement};
-use medulla_catalog_types::connector_pack::overview::PackCatalogProgress;
+use medulla_catalog_types::connector_pack::namespace::{holds_namespace, RefusedClasses};
+use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackHeadView;
 use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::transition_refused::TransitionRefused;
@@ -66,6 +69,15 @@ pub struct WrittenCatalog {
     pub pack_digest: Digest256,
     /// The digest of its triples. An empty catalog has none, so nothing stands for it.
     pub content_digest: Option<Digest256>,
+    /// The texts that lack what the graph refuses to store.
+    #[serde(default, skip_serializing_if = "RedactedTexts::is_empty")]
+    pub redacted: RedactedTexts,
+    /// The classes of the pack that belong to another connector.
+    #[serde(default, skip_serializing_if = "RefusedClasses::is_empty")]
+    pub refused_classes: RefusedClasses,
+    /// The namespaces of its other classes that nobody held when they were judged.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub open_namespaces: BTreeSet<String>,
 }
 
 /// How the work on a catalog ended.
@@ -156,6 +168,26 @@ impl PackCatalogState {
         self.written.as_ref()
     }
 
+    /// Whether one of `connectors` holds the namespace of a class that the written catalog of
+    /// `head` calls its own, so that the catalog has to be derived again
+    /// (MEDULLA-TYPED-PACKS-R106.26). A failed attempt has its own time for the next one.
+    pub fn outdated_by<'a>(
+        &self,
+        head: &PackHeadView,
+        connectors: impl Iterator<Item = &'a str> + Clone,
+    ) -> bool {
+        let current = self.state == PackCatalogProgress::Written
+            && self.retry.is_none()
+            && self.stated.statement.pack_digest == head.pack_digest
+            && head.visible_record_id.as_ref() == Some(&head.record_id);
+        let open = self.written.iter().flat_map(|own| &own.open_namespaces);
+        current
+            && open.into_iter().any(|namespace| {
+                let mut others = connectors.clone();
+                others.any(|other| holds_namespace(other, namespace))
+            })
+    }
+
     /// The attempts that failed and that nothing has made good since.
     pub fn retry(&self) -> Option<&PackProjectionRetry> {
         self.retry.as_ref()
@@ -220,6 +252,9 @@ mod tests {
             graph: "catalog".into(),
             pack_digest: digest(pack),
             content_digest: Some(digest(content)),
+            redacted: RedactedTexts::default(),
+            refused_classes: RefusedClasses::default(),
+            open_namespaces: BTreeSet::new(),
         }
     }
 

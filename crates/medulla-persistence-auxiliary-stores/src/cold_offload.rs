@@ -572,17 +572,19 @@ pub async fn lazy_open(
 
     let page_size = page_size.max(1);
     let fetch_ticket = ticket.clone();
-    let page =
-        match tokio::task::spawn_blocking(move || fetch_ticket.materialize_page(None, page_size))
-            .await
-        {
-            Ok(page) => page,
-            Err(error) => {
-                ticket.note_failed_load();
-                tracing::warn!(graph = %graph_name, "the first page fetch failed: {error}");
-                return false;
-            }
-        };
+    let page = match tokio::task::spawn_blocking(move || {
+        let page = fetch_ticket.materialize_page(None, page_size);
+        fetch_ticket.build_first_page(page)
+    })
+    .await
+    {
+        Ok(page) => page,
+        Err(error) => {
+            ticket.note_failed_load();
+            tracing::warn!(graph = %graph_name, "the first page fetch failed: {error}");
+            return false;
+        }
+    };
     let mut s = state.write().await;
     let tracker = s.ensure_cold_tracker();
     admit_capacity(&mut s, &tracker, graph_name, cap);

@@ -43,7 +43,7 @@
 
 :IdentityUser a owl:Class ;
     rdfs:label "Identity User"@en ;
-    rdfs:comment "A user account in an identity provider."@en ;
+    rdfs:comment "The account a person signs in with, as an identity provider holds it. It is not a financial account."@en ;
     rdfs:subClassOf :Person .
 
 :SecurityAuditEvent a owl:Class ;

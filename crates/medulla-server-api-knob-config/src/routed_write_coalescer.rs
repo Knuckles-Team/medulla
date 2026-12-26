@@ -357,6 +357,14 @@ impl Default for RoutedWriteCoalescerRegistry {
 pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGuard> + '_ {
     let site = std::panic::Location::caller();
     async move {
+        if KEPT.try_with(|kept| *kept == lock_stripe(graph)) == Ok(true) {
+            let own = Arc::new(Mutex::new(())).lock_owned();
+            let name = format!("lock_graph:{graph}:kept");
+            return medulla_observe::locks()
+                .site(name)
+                .acquire_at(own, site)
+                .await;
+        }
         medulla_observe::locks()
             .site(format!("lock_graph:{graph}"))
             .acquire_at(striped_lock(&GRAPH_LANES, graph), site)
@@ -383,6 +391,39 @@ pub fn refuse_another_lane(lane: &GraphLockGuard, graph: &str) -> Result<(), Str
     }
 }
 
+tokio::task_local! {
+    /// The stripe whose lane this task keeps for the whole of its work.
+    static KEPT: usize;
+}
+
+/// Run `work` while this task keeps the lane of `graph`: each [`lock_graph`] of the graph that
+/// `work` itself makes passes at once, and every other task waits until `work` ends. It is for a
+/// write that lost its race against other writers, which must not lose it again
+/// (MEDULLA-TYPED-PACKS-R106.19).
+///
+/// The caller holds no lane. `work` takes the lane in one place at a time and waits for no other
+/// task that takes it.
+pub async fn with_graph_lane<F: Future>(graph: &str, work: F) -> F::Output {
+    let _lane = lock_graph(graph).await;
+    KEPT.scope(lock_stripe(graph), work).await
+}
+
+tokio::task_local! {
+    static BEFORE_THE_LANE: ();
+}
+
+/// Run `work`, whose envelopes are evaluated before the lane of their graph is taken, so that the
+/// other writers of the graph wait for the commit only. It is for a writer that comes again when
+/// it lost the race against another one: every other write is evaluated under the lane
+/// (MEDULLA-TYPED-PACKS-R106.19).
+pub async fn before_the_lane<F: Future>(work: F) -> F::Output {
+    BEFORE_THE_LANE.scope((), work).await
+}
+
+/// Whether this task runs inside [`before_the_lane`].
+pub fn is_before_the_lane() -> bool {
+    BEFORE_THE_LANE.try_with(|()| ()).is_ok()
+}
 /// The lanes of every graph in `graphs`, held together. They are taken in the order of their
 /// stripes, and two graphs of one stripe take it once, so two holders never wait for each other.
 /// The caller holds no other lane.
@@ -440,6 +481,22 @@ pub async fn striped_lock(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    // spec: MEDULLA-TYPED-PACKS-R106.19
+    #[tokio::test]
+    async fn a_kept_lane_passes_its_own_work_and_no_other() {
+        const GRAPH: &str = "kept-lane";
+        with_graph_lane(GRAPH, async {
+            drop(lock_graph(GRAPH).await);
+            drop(lock_graph(GRAPH).await);
+            let other = tokio::spawn(async { drop(lock_graph(GRAPH).await) });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(!other.is_finished());
+            other.abort();
+        })
+        .await;
+        drop(lock_graph(GRAPH).await);
+    }
 
     fn job(
         id: u64,

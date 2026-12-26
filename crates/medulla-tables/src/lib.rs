@@ -29,4 +29,6 @@ pub mod schema;
 #[cfg(feature = "sql")]
 pub mod sequence;
 #[cfg(feature = "sql")]
+pub mod system_relation;
+#[cfg(feature = "sql")]
 pub mod trigger;

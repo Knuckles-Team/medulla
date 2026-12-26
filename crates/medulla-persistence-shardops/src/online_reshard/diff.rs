@@ -57,21 +57,10 @@ pub(super) fn diff_edges(bulk: &RawGraphRows, latest: &RawGraphRows, delta: &mut
     }
 }
 
-/// Ledger (append-only) and, under `security`, audit diff halves of [`compute_delta`]:
-/// both simply copy entries with a seq beyond the bulk's tail. Split out so
+/// The audit half of [`compute_delta`], under `security`: the entries with a seq beyond the
+/// bulk's tail. Split out so
 /// `compute_delta` stays under the complexity cap.
-pub(super) fn diff_ledger_and_audit(
-    bulk: &RawGraphRows,
-    latest: &RawGraphRows,
-    delta: &mut RawGraphDelta,
-) {
-    let base_ledger_max = bulk.ledger.iter().map(|(seq, _)| *seq).max();
-    for (seq, line) in &latest.ledger {
-        if base_ledger_max.is_none_or(|m| *seq > m) {
-            delta.upsert_ledger.push((*seq, line.clone()));
-        }
-    }
-
+pub(super) fn diff_audit(bulk: &RawGraphRows, latest: &RawGraphRows, delta: &mut RawGraphDelta) {
     #[cfg(feature = "security")]
     {
         let base_audit_max = bulk.audit.iter().map(|(seq, _)| *seq).max();

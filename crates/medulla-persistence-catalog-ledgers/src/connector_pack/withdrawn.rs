@@ -13,6 +13,7 @@ use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_protocol_types::change_envelope::asset_name;
 use medulla_types_contract::contract::ResourceId;
 
 use super::describe::ConnectorPackDescribeExt;
@@ -24,7 +25,7 @@ use super::ConnectorPackCatalogExt;
 pub struct Withdrawn {
     /// Connectors whose pack nobody may import.
     pub connectors: Vec<String>,
-    /// Retired members of the other connectors.
+    /// Retired members of the other connectors, by the name their node has.
     pub members: Vec<(String, PackEntryKind, String)>,
 }
 
@@ -82,7 +83,9 @@ fn build(
         }
         for member in store.connector_pack_members(tenant, &connector)? {
             if member.lifecycle == AgentLibraryLifecycle::Retired {
-                let asset = member_name(member.kind, &member.uri)?;
+                let known_as = member_name(member.kind, &member.uri)?;
+                let entry = entry_name(&member.component_id).unwrap_or_else(|| known_as.clone());
+                let asset = asset_name(&known_as, &entry);
                 found.members.push((name.clone(), member.kind, asset));
             }
         }
@@ -90,9 +93,22 @@ fn build(
     Ok(found)
 }
 
+/// The name the server gives a member, which the id of its component ends with.
+pub fn entry_name(component_id: &str) -> Option<String> {
+    let name = component_id.rsplit('/').next()?;
+    medulla_catalog_types::connector_pack::ids::unescape_pack_name(name).ok()
+}
+
 /// The name of a tool, prompt or skill as its pack declares it, from its URI:
-/// `tool://<connector>/<name>`, `prompt://<connector>/<name>` and `skill://<name>/SKILL.md`.
+/// `tool://<connector>/<name>`, `prompt://<connector>/<name>` and `skill://<name>/SKILL.md`. A
+/// resource is asked for by its whole URI, so that is its name.
 pub fn member_name(kind: PackEntryKind, uri: &str) -> Result<String, String> {
+    if matches!(
+        kind,
+        PackEntryKind::Resource | PackEntryKind::ResourceTemplate
+    ) {
+        return Ok(uri.to_string());
+    }
     let path = uri.split_once("://").map_or("", |(_, path)| path);
     let (first, last) = path.split_once('/').unwrap_or((path, path));
     let name = if kind == PackEntryKind::Skill {

@@ -28,6 +28,7 @@ pub mod digest;
 pub mod ids;
 pub mod index;
 pub mod joined_import;
+pub mod namespace;
 pub mod ops;
 pub mod overview;
 pub mod page;
@@ -54,15 +55,31 @@ pub const MAX_PACK_IRI_ITEMS: usize = 64;
 /// Most violations one rejection may name.
 pub const MAX_PACK_VIOLATIONS: usize = 256;
 /// Largest encoded index the engine will read.
-pub const MAX_PACK_INDEX_BYTES: usize = 16 << 20;
+pub const MAX_PACK_INDEX_BYTES: usize = 32 << 20;
 /// Largest archive one pack may reference.
-pub const MAX_PACK_ARCHIVE_BYTES: u64 = 16 << 20;
+pub const MAX_PACK_ARCHIVE_BYTES: u64 = 32 << 20;
 /// Largest single entry body.
 pub const MAX_PACK_BODY_BYTES: u64 = 2 << 20;
 /// Largest single schema section.
 pub const MAX_PACK_SCHEMA_SECTION_BYTES: u64 = 1 << 20;
 /// Largest encoded import record.
-pub const MAX_PACK_RECORD_BYTES: usize = 4 << 20;
+pub const MAX_PACK_RECORD_BYTES: usize = 16 << 20;
+
+/// Why `part` of the pack of `connector` is refused for its size, or none when it is within
+/// `bound`.
+pub fn too_large(
+    connector: &medulla_types_contract::contract::ResourceId,
+    part: &str,
+    size: u64,
+    bound: u64,
+) -> Option<String> {
+    let name = connector.as_str();
+    (size > bound).then(|| {
+        format!(
+            "the {part} of connector '{name}' has {size} bytes, more than the {bound} of one pack"
+        )
+    })
+}
 
 /// The outbox topic one committed import publishes on.
 pub const CONNECTOR_PACK_IMPORT_TOPIC: &str = "medulla.connector-pack.import.v1";

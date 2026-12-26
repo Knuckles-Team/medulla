@@ -139,6 +139,8 @@ fn load_question(required: &[&str], max_tools: u16) -> LoadSetQuestion {
         embedding_version: VERSION.to_string(),
         persona: None,
         removed_capabilities: Vec::new(),
+        servers: None,
+        tools: None,
     }
 }
 
@@ -638,4 +640,181 @@ async fn the_always_on_capabilities_stay_outside_max_tools_and_a_policy_cannot_r
     )
     .unwrap_err();
     assert!(error.starts_with("ALWAYS_ON_TOOL_REMOVED:"), "{error}");
+}
+
+/// An isolation layer in which the person `decider` and a run on their behalf are plain agents.
+fn people() -> medulla_isolation::isolation::IsolationLayer {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    let mut isolation = ServerState::test_isolation("root");
+    isolation.add_role(Role::new("reader"));
+    isolation.add_grant(Grant {
+        role: "reader".to_string(),
+        resource: ResourceSelector::Graph("__commons__".to_string()),
+        action: RbacAction::Read,
+        effect: GrantEffect::Allow,
+    });
+    for agent_id in ["decider", RUN] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec!["reader".to_string()],
+        });
+    }
+    isolation
+}
+
+const RUN: &str = "agent:run-7";
+
+/// The person asks by themselves, a run asks on their behalf.
+fn asker(
+    agent_id: &str,
+) -> medulla_server_api_knob_config::authority_context::VerifiedRequestContext {
+    let run = agent_id == RUN;
+    medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
+        medulla_identity_core_types::acl::RequestContextClaims {
+            principal: "decider".to_string(),
+            tenant: TENANT.to_string(),
+            audience: "medulla".to_string(),
+            agent_id: agent_id.to_string(),
+            roles: Vec::new(),
+            scopes: vec!["kg:read".to_string()],
+            policy_version: "policy-test".to_string(),
+            delegation: if run {
+                vec![RUN.to_string()]
+            } else {
+                Vec::new()
+            },
+            node: None,
+            priority: None,
+            delegation_id: None,
+        },
+        format!("test:{agent_id}"),
+    )
+}
+
+async fn decide_for(
+    h: &Harness,
+    agent_id: &str,
+    request: DecideRequest,
+) -> Result<StatisticalDecisionRecord, String> {
+    let asker = asker(agent_id);
+    let answer = medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &asker, request);
+    let batch: DecisionBatch = decode(answer.await)?;
+    Ok(batch.records.as_slice()[0].clone())
+}
+
+/// The servers and the single tools of a question.
+type Set<'a> = (Option<&'a [&'a str]>, Option<&'a [&'a str]>);
+
+fn names<const N: usize>(list: Option<&[&str]>) -> Option<BoundedVec<String, N>> {
+    let owned = |list: &[&str]| list.iter().map(|name| name.to_string()).collect();
+    list.map(|list| BoundedVec::new(owned(list)).unwrap())
+}
+
+fn load_within(pin: &ComponentDependency, required: &[&str], set: Set) -> DecideRequest {
+    let mut question = load_question(required, 32);
+    (question.servers, question.tools) = (names(set.0), names(set.1));
+    load_set_request(pin, question)
+}
+
+fn designation_within(pin: &ComponentDependency, set: Set) -> DecideRequest {
+    use medulla_decision_policy_types::decision::capability_designation::{
+        CapabilityDesignationQuestion, DesignationAsk, DesignationWeights, QueryVector, Q32_ONE,
+    };
+    let mut request = load_set_request(pin, load_question(&[], 32));
+    request.question.kind = QuestionKind::CapabilityDesignation;
+    request.params = BoundedVec::new(vec![TypedParam {
+        name: medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM
+            .to_string(),
+        value: TypedValue::CapabilityDesignation(Box::new(DesignationAsk {
+            question: CapabilityDesignationQuestion {
+                tenant_id: TenantId::new(TENANT).unwrap(),
+                query_vector: QueryVector::from_f32(VERSION, &[1.0, 0.0, 0.0]).unwrap(),
+                required_capabilities: BTreeSet::new(),
+                required_policy_tags: BTreeSet::new(),
+                k: 1,
+                weights: DesignationWeights {
+                    cosine_q32: Q32_ONE,
+                    reward_q32: 0,
+                    prior_q32: 0,
+                },
+                ontology_prior: None,
+                target_classes: BTreeSet::new(),
+            },
+            graph: "__commons__".to_string(),
+            servers: names(set.0),
+            tools: names(set.1),
+        })),
+    }])
+    .unwrap();
+    request
+}
+
+/// Nothing of the record names a component of the other connector.
+fn silent_about_issues(record: &StatisticalDecisionRecord, case: &str) {
+    let text = serde_json::to_string(record).unwrap();
+    for outside in ["tool-a", "tool-b", "skill-a", "issues-connector"] {
+        assert!(!text.contains(outside), "{case} names {outside}: {text}");
+    }
+}
+
+/// A person and a run see the tools of the set they name, and nothing in the record tells of the
+/// others. Without a set only the System identity is answered.
+// spec: MEDULLA-DECISION-ENGINE-R134.110.8
+#[tokio::test]
+async fn a_load_set_and_a_designation_stay_within_the_named_tools() {
+    const WHOLE: Set = (None, None);
+    let mail: Set = (Some(&["mail-connector"]), None);
+    let h = Harness::with_isolation(people()).await;
+    let pin = schema_pin(&h);
+    seed(&h, fixture_rows()).await;
+    for asker in ["decider", RUN] {
+        for whole in [
+            load_within(&pin, &[], WHOLE),
+            designation_within(&pin, WHOLE),
+        ] {
+            let refused = decide_for(&h, asker, whole).await.unwrap_err();
+            assert!(refused.contains("TOOL_SET_REQUIRED"), "{asker}: {refused}");
+        }
+        let one = decide_for(&h, asker, load_within(&pin, &[], mail)).await;
+        let one = one.unwrap();
+        assert_eq!(
+            answer_of(&one).tools,
+            ["tool-c", "knowledge.flag", "skills.friction"]
+        );
+        silent_about_issues(&one, asker);
+        // The best place goes to a tool of the set, though another tool is nearer.
+        let best = decide_for(&h, asker, designation_within(&pin, mail)).await;
+        let best = best.unwrap();
+        assert!(serde_json::to_string(&best).unwrap().contains("tool-c"));
+        silent_about_issues(&best, asker);
+        // Another connector has a tool for it; the answer is the one for a capability that
+        // nobody has.
+        let answer = |capability| decide_for(&h, asker, load_within(&pin, capability, mail));
+        let elsewhere = answer(&["cap:issues"]).await.unwrap();
+        silent_about_issues(&elsewhere, asker);
+        let nowhere = answer(&["cap:nobody"]).await.unwrap();
+        assert_eq!(
+            format!("{:?}", elsewhere.outcome).replace("cap:issues", "cap:nobody"),
+            format!("{:?}", nowhere.outcome)
+        );
+        // A single tool takes part without the rest of its server.
+        let single: Set = (Some(&["mail-connector"]), Some(&["tool-b"]));
+        let two = decide_for(&h, asker, load_within(&pin, &[], single)).await;
+        let two = two.unwrap();
+        assert_eq!(answer_of(&two).tools[..2], ["tool-b", "tool-c"]);
+        assert!(!serde_json::to_string(&two).unwrap().contains("tool-a"));
+        // An empty set is no tool.
+        let none = decide_for(&h, asker, load_within(&pin, &[], (Some(&[]), None))).await;
+        let none = format!("{:?}", none.unwrap());
+        assert!(!none.contains("tool-c") && !none.contains("mail-connector"));
+    }
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let pin = schema_pin(&h);
+    seed(&h, fixture_rows()).await;
+    let whole = decide(&h, load_within(&pin, &[], WHOLE)).await.unwrap();
+    assert_eq!(answer_of(&whole.records.as_slice()[0]).tools.len(), 5);
 }

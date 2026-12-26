@@ -134,6 +134,8 @@ fn ask_of(
             target_classes: BTreeSet::new(),
         },
         graph: question.graph.clone(),
+        servers: question.servers.clone(),
+        tools: question.tools.clone(),
     })
 }
 

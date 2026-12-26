@@ -344,21 +344,102 @@ fn rejection_for(
 /// The lock of one tenant's packs, from a bounded striped table that keeps no
 /// attacker-controlled tenant strings.
 ///
-/// A pack write that can touch any pack of the tenant -- bind, unbind, retire,
+/// A pack write that can touch any pack of the tenant -- retire,
 /// approval, the attestation of a source and the body reconciler -- holds it
 /// alone, so none of them interleaves between what another write read and the
-/// commit that relies on it. An import, and the attestation of the catalog a
-/// connector serves itself, holds it together with those of other connectors
+/// commit that relies on it. An import, the attestation of the catalog a
+/// connector serves itself, and the change of the importer of one connector
+/// hold it together with those of other connectors
 /// ([`import_lock`]).
 ///
 /// A waiter whose request is cancelled (EH-536: client gone, deadline expired)
-/// stops queueing and gets the `CANCELLED` error instead of the lock.
+/// stops queueing and gets the `CANCELLED` error instead of the lock. A running import is never
+/// ended for a waiting write, and new imports wait behind that write. So the refusal names the
+/// imports it waited for, and so does the log once the wait is long.
 #[cfg(feature = "redb")]
 async fn tenant_pack_lock(
     tenant_id: &str,
 ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, String> {
     let stripe = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
-    unless_cancelled(stripe.write_owned()).await
+    let mut lock = Box::pin(unless_cancelled(stripe.write_owned()));
+    let taken = match tokio::time::timeout(LONG_WAIT, &mut lock).await {
+        Ok(taken) => taken,
+        Err(_) => {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_WRITE_WAITS",
+                imports = %running::imports_of(tenant_id),
+                "a write to the packs of a tenant waits for running imports; new imports wait behind it"
+            );
+            lock.await
+        }
+    };
+    taken.map_err(|error| format!("{error}; it waited for {}", running::imports_of(tenant_id)))
+}
+
+/// A write that waits longer for the packs of a tenant tells it in the log.
+#[cfg(feature = "redb")]
+const LONG_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The writes that share the packs of a tenant now, so that one that waits for them can name them.
+#[cfg(feature = "redb")]
+mod running {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+    use std::time::Instant;
+
+    struct Import {
+        tenant: String,
+        connector: String,
+        since: Instant,
+    }
+
+    static IMPORTS: Mutex<Vec<Import>> = Mutex::new(Vec::new());
+
+    fn imports() -> MutexGuard<'static, Vec<Import>> {
+        IMPORTS.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One entry, until it is dropped.
+    pub(super) struct Entry(Instant, String);
+
+    impl Entry {
+        pub(super) fn new(tenant: &str, connector: &str) -> Self {
+            let since = Instant::now();
+            imports().push(Import {
+                tenant: tenant.to_string(),
+                connector: connector.to_string(),
+                since,
+            });
+            Self(since, connector.to_string())
+        }
+    }
+
+    impl Drop for Entry {
+        fn drop(&mut self) {
+            let mut imports = imports();
+            let own = |one: &Import| one.since == self.0 && one.connector == self.1;
+            if let Some(at) = imports.iter().position(own) {
+                imports.swap_remove(at);
+            }
+        }
+    }
+
+    /// The oldest writes of this tenant that share it, each with its age.
+    pub(super) fn imports_of(tenant: &str) -> String {
+        const NAMED: usize = 5;
+        let imports = imports();
+        let mut own: Vec<_> = imports.iter().filter(|one| one.tenant == tenant).collect();
+        own.sort_by_key(|one| one.since);
+        let named = own.iter().take(NAMED).map(|one| {
+            let seconds = one.since.elapsed().as_secs();
+            format!("connector '{}' for {seconds} s", one.connector)
+        });
+        let named: Vec<String> = named.collect();
+        match own.len() {
+            0 => "another write to the packs of the tenant".to_string(),
+            count if count > NAMED => format!("{} and {} more", named.join(", "), count - NAMED),
+            _ => named.join(", "),
+        }
+    }
 }
 
 #[cfg(feature = "redb")]
@@ -399,6 +480,7 @@ struct ImportLock {
     /// Shared with the imports of other connectors, against every other pack write.
     _tenant: tokio::sync::OwnedRwLockReadGuard<()>,
     _connector: ConnectorLock,
+    _shown: running::Entry,
 }
 
 #[cfg(feature = "redb")]
@@ -413,8 +495,9 @@ impl ConnectorLock {
         Arc::clone(&locks[at])
     }
 
+    /// Names that differ in letter case only share a stripe (MEDULLA-TYPED-PACKS-R106.27).
     fn stripe_of(tenant_id: &str, name: &str) -> usize {
-        stripe_of(&(tenant_id, name), CONNECTOR_STRIPES)
+        stripe_of(&(tenant_id, name.to_ascii_lowercase()), CONNECTOR_STRIPES)
     }
 
     /// Lock the stripes of `names`, each once and in the order of the table, so that two writes
@@ -431,17 +514,18 @@ impl ConnectorLock {
 
     /// Share the tenant with other imports. The lock is fair: a write that waits for the tenant
     /// alone goes before every import that asks after it, so no stream of imports holds it up.
-    async fn share_tenant(self, tenant_id: &str) -> Result<ImportLock, String> {
+    async fn share_tenant(self, tenant_id: &str, connector: &str) -> Result<ImportLock, String> {
         let tenant = Arc::clone(&tenant_locks()[tenant_stripe(tenant_id)]);
         Ok(ImportLock {
             _tenant: unless_cancelled(tenant.read_owned()).await?,
             _connector: self,
+            _shown: running::Entry::new(tenant_id, connector),
         })
     }
 }
 
-/// Lock one connector of one tenant, and the MCP server its pack names, for an import or for the
-/// attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
+/// Lock one connector of one tenant, and the MCP server its pack names, for an import, for a change
+/// of who may import it, or for the attestation that import relies on (MEDULLA-TYPED-PACKS-R041.6, R041.8). `names` holds the
 /// connector and the server.
 ///
 /// Imports of different connectors run side by side: what an import reads and writes in the
@@ -451,7 +535,7 @@ impl ConnectorLock {
 #[cfg(feature = "redb")]
 async fn import_lock(tenant_id: &str, names: [&str; 2]) -> Result<ImportLock, String> {
     let connector = ConnectorLock::take(tenant_id, names).await?;
-    connector.share_tenant(tenant_id).await
+    connector.share_tenant(tenant_id, names[0]).await
 }
 
 /// Run the body reconciler when it is due. It needs the tenant alone, so it runs and gives the
@@ -684,15 +768,25 @@ fn validate_import_identity(
     {
         return Err("MALFORMED_INDEX: unsupported connector pack schema version".to_string());
     }
-    if request.index.archive.length > medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES
-    {
-        return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
-    }
+    let within = |part: &str, size: u64, bound: u64| {
+        let name = &request.index.connector;
+        match medulla_catalog_types::connector_pack::too_large(name, part, size, bound) {
+            Some(detail) => Err(format!("PACK_TOO_LARGE: {detail}")),
+            None => Ok(()),
+        }
+    };
+    within(
+        "archive",
+        request.index.archive.length,
+        medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES,
+    )?;
     let encoded =
         medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
-    if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
-        return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
-    }
+    within(
+        "index",
+        encoded.len() as u64,
+        medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES as u64,
+    )?;
     Ok(())
 }
 

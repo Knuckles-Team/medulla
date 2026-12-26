@@ -107,12 +107,11 @@ pub(super) fn path_pairs_sequence(
 ) -> Result<Vec<(String, String)>, String> {
     let left = path_pairs(ctx, a)?;
     let right = path_pairs(ctx, b)?;
+    let onward = path_pairs_adjacency(&right);
     let mut out = Vec::new();
     for (s, mid) in &left {
-        for (rs, o) in &right {
-            if rs == mid {
-                out.push((s.clone(), o.clone()));
-            }
+        for o in onward.get(mid.as_str()).into_iter().flatten() {
+            out.push((s.clone(), (*o).to_string()));
         }
     }
     Ok(dedup_pairs(out))
@@ -125,6 +124,8 @@ pub(super) fn path_pairs_zero_or_one(
     inner: &PropertyPathExpression,
 ) -> Result<Vec<(String, String)>, String> {
     let mut out = path_pairs(ctx, inner)?;
+    let ends: Vec<String> = out.iter().flat_map(|(s, o)| [s, o]).cloned().collect();
+    out.extend(ends.into_iter().map(|id| (id.clone(), id)));
     for id in ctx.active.node_properties.keys() {
         let iri = ctx.proj.node_iri(id);
         out.push((iri.clone(), iri));
@@ -138,38 +139,42 @@ pub(super) fn negated_edge_pairs(
     ctx: &Ctx,
     negated: &std::collections::HashSet<String>,
 ) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for ((s, o), blobs) in &ctx.active.edge_properties {
-        for blob in blobs {
-            if let Ok(v) = medulla_types::msgpack::decode_property_value(blob.as_slice()) {
-                if let Some(rel) = v.get("relationship").and_then(|x| x.as_str()) {
-                    if !negated.contains(&ctx.proj.pred_iri(rel)) {
-                        out.push((ctx.proj.node_iri(s), ctx.proj.node_iri(o)));
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    dedup_pairs(out)
+    dedup_pairs(pairs_where(ctx, |predicate| !negated.contains(predicate)))
 }
 
 /// Every `(subject, object)` resource pair carrying a typed edge whose projected
 /// predicate IRI equals `pred` (the path predicate, already a full IRI from spargebra).
 /// Subject/object are projected node IRIs so pairs match query terms + bind consistently.
 pub(super) fn edge_pairs(ctx: &Ctx, pred: &str) -> Vec<(String, String)> {
+    let one = TripleIndex::of(ctx.active)
+        .edges()
+        .filter(|(relation, _)| ctx.proj.pred_iri(relation) == pred)
+        .count()
+        <= 1;
+    let mut pairs = pairs_where(ctx, |predicate| predicate == pred);
+    pairs.extend(core_tree::statements(ctx, pred).cloned());
+    // Two stored relations may project to one predicate; a pair counts once.
+    if one {
+        pairs
+    } else {
+        dedup_pairs(pairs)
+    }
+}
+
+/// The projected pair of every edge whose projected predicate `takes`, once for each relation.
+fn pairs_where(ctx: &Ctx, takes: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    let index = TripleIndex::of(ctx.active);
     let mut out = Vec::new();
-    for ((s, o), blobs) in &ctx.active.edge_properties {
-        for blob in blobs {
-            if let Ok(v) = medulla_types::msgpack::decode_property_value(blob.as_slice()) {
-                if let Some(rel) = v.get("relationship").and_then(|x| x.as_str()) {
-                    if ctx.proj.pred_iri(rel) == pred {
-                        out.push((ctx.proj.node_iri(s), ctx.proj.node_iri(o)));
-                        break;
-                    }
-                }
-            }
+    for (relation, edges) in index.edges() {
+        if !takes(&ctx.proj.pred_iri(relation)) {
+            continue;
         }
+        out.extend(edges.iter().map(|edge| {
+            (
+                ctx.proj.node_iri(index.id(edge.subject)),
+                ctx.proj.node_iri(index.id(edge.object)),
+            )
+        }));
     }
     out
 }
@@ -186,6 +191,10 @@ pub(super) fn transitive_closure(
     let starts: HashSet<&str> = base.iter().map(|(s, _)| s.as_str()).collect();
     let mut out = bfs_reachable_pairs(&adj, &starts);
     if reflexive {
+        // The ends of the base are nodes of the graph, also those that only the core names.
+        for id in base.iter().flat_map(|(s, o)| [s, o]) {
+            out.insert((id.clone(), id.clone()));
+        }
         for id in ctx.active.node_properties.keys() {
             let iri = ctx.proj.node_iri(id);
             out.insert((iri.clone(), iri));
@@ -241,52 +250,67 @@ pub(super) fn dedup_pairs(v: Vec<(String, String)>) -> Vec<(String, String)> {
 /// IRIs, and the synthesized `rdf:type` object are all produced by `proj` so the
 /// projected triples match the caller's vocabulary (CONCEPT:MEDULLA-KG.ontology.lpg-rdf-projection-vocabulary).
 pub(super) fn match_triple_pattern(ctx: &Ctx, tp: &TriplePattern) -> Vec<Solution> {
+    let index = TripleIndex::of(ctx.active);
     let mut out = Vec::new();
-    match_triple_pattern_edges(ctx, tp, &mut out);
-    match_triple_pattern_nodes(ctx, tp, &mut out);
+    match_edges(ctx, &index, tp, &mut out);
+    match_types(ctx, &index, tp, &mut out);
+    match_links(ctx, &index, tp, &mut out);
+    match_literals(ctx, &index, tp, &mut out);
     out
 }
 
-/// EDGE patterns: object is a resource. Scan edges; project subject/predicate/object.
-pub(super) fn match_triple_pattern_edges(ctx: &Ctx, tp: &TriplePattern, out: &mut Vec<Solution>) {
-    let view = ctx.active;
-    let proj = ctx.proj;
-    for ((s, o), blobs) in &view.edge_properties {
-        for blob in blobs {
-            let Ok(v) = medulla_types::msgpack::decode_property_value(blob.as_slice()) else {
-                continue;
-            };
-            let Some(rel) = v.get("relationship").and_then(|x| x.as_str()) else {
-                continue;
-            };
-            let mut sol = Solution::new();
-            if !bind_subject(&tp.subject, &proj.node_iri(s), &mut sol) {
-                continue;
-            }
-            if !bind_predicate_iri(&tp.predicate, &proj.pred_iri(rel), &mut sol) {
-                continue;
-            }
-            if !bind_object_node(&tp.object, &proj.node_iri(o), &mut sol) {
-                continue;
-            }
-            out.push(sol);
-        }
+/// Bind one candidate triple whose object is a resource.
+fn bind_resources(
+    tp: &TriplePattern,
+    (subject, predicate, object): (&str, &str, &str),
+) -> Option<Solution> {
+    // A named term that differs is found before anything is bound.
+    if !may_be(&tp.subject, subject) || !may_be(&tp.object, object) {
+        return None;
+    }
+    let mut sol = Solution::new();
+    (bind_subject(&tp.subject, subject, &mut sol)
+        && bind_predicate_iri(&tp.predicate, predicate, &mut sol)
+        && bind_object_node(&tp.object, object, &mut sol))
+    .then_some(sol)
+}
+
+/// Whether `pattern` may bind the resource `node_id`.
+fn may_be(pattern: &TermPattern, node_id: &str) -> bool {
+    match pattern {
+        TermPattern::NamedNode(n) => names_node(n, node_id),
+        _ => true,
     }
 }
 
-/// NODE patterns: scan node property cells, yielding both the synthesized `rdf:type`
-/// triple and one literal triple per remaining scalar property.
-pub(super) fn match_triple_pattern_nodes(ctx: &Ctx, tp: &TriplePattern, out: &mut Vec<Solution>) {
-    let view = ctx.active;
-    let proj = ctx.proj;
-    for (id, blob) in &view.node_properties {
-        let Ok(v) = medulla_types::msgpack::decode_property_value(blob.as_slice()) else {
+/// Whether the predicate of `tp` may bind `predicate`.
+fn may_state(tp: &TriplePattern, predicate: &str) -> bool {
+    match &tp.predicate {
+        NamedNodePattern::NamedNode(n) => n.as_str() == predicate,
+        NamedNodePattern::Variable(_) => true,
+    }
+}
+
+/// EDGE patterns: the object is a resource.
+fn match_edges(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+    for (relation, edges) in index.edges() {
+        let predicate = ctx.proj.pred_iri(relation);
+        if !may_state(tp, &predicate) {
             continue;
-        };
-        let Some(obj) = v.as_object() else { continue };
-        let subj_iri = proj.node_iri(id);
-        match_triple_pattern_type(ctx, tp, obj, id, &subj_iri, out);
-        match_triple_pattern_literals(ctx, tp, obj, &subj_iri, out);
+        }
+        for edge in edges {
+            let subject = ctx.proj.node_iri(index.id(edge.subject));
+            let object = ctx.proj.node_iri(index.id(edge.object));
+            if let Some(sol) = bind_resources(tp, (&subject, &predicate, &object)) {
+                out.extend(std::iter::repeat_n(sol, edge.copies as usize));
+            }
+        }
+    }
+    if let NamedNodePattern::NamedNode(predicate) = &tp.predicate {
+        let predicate = predicate.as_str();
+        for (subject, object) in core_tree::statements(ctx, predicate) {
+            out.extend(bind_resources(tp, (subject, predicate, object)));
+        }
     }
 }
 
@@ -294,60 +318,92 @@ pub(super) fn match_triple_pattern_nodes(ctx: &Ctx, tp: &TriplePattern, out: &mu
 /// projection this is `None` (no synthesis — `rdf:type` comes from explicit typing
 /// edges, the prior behavior). Under a namespaced projection it yields `<subj>
 /// rdf:type <base + CamelCase(type)>`, matching AU's materialization.
-pub(super) fn match_triple_pattern_type(
-    ctx: &Ctx,
-    tp: &TriplePattern,
-    obj: &serde_json::Map<String, serde_json::Value>,
-    node_key: &str,
-    subj_iri: &str,
-    out: &mut Vec<Solution>,
-) {
-    for type_obj in ctx.proj.node_type_objects(node_key, obj) {
-        let mut sol = Solution::new();
-        if bind_subject(&tp.subject, subj_iri, &mut sol)
-            && bind_predicate_iri(&tp.predicate, RDF_TYPE_IRI, &mut sol)
-            && bind_object_node(&tp.object, &type_obj, &mut sol)
-        {
-            out.push(sol);
+fn match_types(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+    if !may_state(tp, RDF_TYPE_IRI) {
+        return;
+    }
+    for (class, nodes) in index.types() {
+        for node in nodes {
+            let key = index.id(*node);
+            let Some(object) = ctx.proj.node_type_iri(key, class) else {
+                continue;
+            };
+            out.extend(bind_resources(
+                tp,
+                (&ctx.proj.node_iri(key), RDF_TYPE_IRI, &object),
+            ));
         }
     }
-    // Links a reasoning pass entailed over an already-connected pair.
-    for (predicate, object) in ctx.proj.node_entailed_links(obj) {
-        let mut sol = Solution::new();
-        if bind_subject(&tp.subject, subj_iri, &mut sol)
-            && bind_predicate_iri(&tp.predicate, &predicate, &mut sol)
-            && bind_object_node(&tp.object, &object, &mut sol)
-        {
-            out.push(sol);
+}
+
+/// Links a reasoning pass entailed over an already-connected pair.
+fn match_links(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+    for (predicate, links) in index.links() {
+        let predicate = ctx.proj.pred_iri(predicate);
+        if !may_state(tp, &predicate) {
+            continue;
+        }
+        for (node, object) in links {
+            let subject = ctx.proj.node_iri(index.id(*node));
+            let object = ctx.proj.node_iri(object);
+            out.extend(bind_resources(tp, (&subject, &predicate, &object)));
         }
     }
 }
 
 /// LITERAL patterns: each scalar / typed-cell property (other than `type`/`node_type`,
-/// emitted as `rdf:type` above / engine bookkeeping) → a literal triple.
-pub(super) fn match_triple_pattern_literals(
+/// emitted as `rdf:type` above / engine bookkeeping) → a literal triple. Only the rows of the
+/// nodes that hold a wanted key are decoded.
+fn match_literals(ctx: &Ctx, index: &TripleIndex, tp: &TriplePattern, out: &mut Vec<Solution>) {
+    if matches!(tp.object, TermPattern::NamedNode(_)) {
+        return; // a resource pattern can't match a literal
+    }
+    let mut nodes: Vec<u32> = index
+        .literals()
+        .filter(|(key, _)| may_state(tp, &ctx.proj.pred_iri(key)))
+        .flat_map(|(_, nodes)| nodes.iter().copied())
+        .collect();
+    nodes.sort_unstable();
+    nodes.dedup();
+    for node in nodes {
+        let id = index.id(node);
+        let subject = ctx.proj.node_iri(id);
+        if !may_be(&tp.subject, &subject) {
+            continue;
+        }
+        let Some(blob) = ctx.active.node_properties.get(id) else {
+            continue;
+        };
+        if let Ok(serde_json::Value::Object(obj)) =
+            medulla_types::msgpack::decode_property_value(blob)
+        {
+            match_literals_of(ctx, tp, &obj, &subject, out);
+        }
+    }
+}
+
+fn match_literals_of(
     ctx: &Ctx,
     tp: &TriplePattern,
     obj: &serde_json::Map<String, serde_json::Value>,
-    subj_iri: &str,
+    subject: &str,
     out: &mut Vec<Solution>,
 ) {
-    let proj = ctx.proj;
-    for (k, cell) in literal_cells(obj) {
-        let Some(lit_val) = Binding::from_cell(cell) else {
+    for (key, cell) in literal_cells(obj) {
+        let predicate = ctx.proj.pred_iri(key);
+        if !may_state(tp, &predicate) {
+            continue;
+        }
+        let Some(literal) = Binding::from_cell(cell) else {
             continue;
         };
         let mut sol = Solution::new();
-        if !bind_subject(&tp.subject, subj_iri, &mut sol) {
-            continue;
+        if bind_subject(&tp.subject, subject, &mut sol)
+            && bind_predicate_iri(&tp.predicate, &predicate, &mut sol)
+            && bind_object_literal(&tp.object, &literal, &mut sol)
+        {
+            out.push(sol);
         }
-        if !bind_predicate_iri(&tp.predicate, &proj.pred_iri(k), &mut sol) {
-            continue;
-        }
-        if !bind_object_literal(&tp.object, &lit_val, &mut sol) {
-            continue;
-        }
-        out.push(sol);
     }
 }
 

@@ -92,7 +92,7 @@ where
 
 /// CONCEPT:MEDULLA-KG.sharding.reshard-on-restore — the DR round trip: populate a durable dir → ONLINE backup (live,
 /// no quiesce) → restore into a FRESH dir → reopen and assert every graph's
-/// nodes/edges/ledger survive identically.
+/// nodes, edges and schema survive identically.
 #[tokio::test(flavor = "multi_thread")]
 async fn backup_restore_roundtrip_preserves_everything() {
     // Both the source and the restored store open under the one injected posture, so the
@@ -132,14 +132,10 @@ async fn backup_restore_roundtrip_preserves_everything() {
     // itself.
     assert_eq!(report.graph_scopes(), graphs.len() as u64);
     // Capture the LIVE per-graph shape so restore can be proven identical.
-    let mut source: std::collections::HashMap<String, (usize, usize, usize)> =
-        std::collections::HashMap::new();
+    let mut source = std::collections::HashMap::new();
     for g in &graphs {
         let d = backend.read_graph_dump_blocking(g).unwrap().unwrap();
-        source.insert(
-            (*g).to_string(),
-            (d.nodes.len(), d.edges.len(), d.ledger.len()),
-        );
+        source.insert((*g).to_string(), (d.nodes, d.edges, d.schema_sources));
     }
     backend.shutdown();
 
@@ -179,15 +175,11 @@ async fn backup_restore_roundtrip_preserves_everything() {
         assert_eq!(dump.name, *g);
         assert_eq!(dump.nodes.len(), 2, "graph {g} nodes");
         assert_eq!(dump.edges.len(), 1, "graph {g} edges");
-        // Restored shape is IDENTICAL to the live source (nodes, edges, ledger).
-        // This is where the report's old `nodes`/`edges`/`ledger` counters are
-        // re-pinned: they claimed the copy was complete, this proves it is.
-        let src = source.get(*g).copied().expect("source shape");
-        assert_eq!(
-            (dump.nodes.len(), dump.edges.len(), dump.ledger.len()),
-            src,
-            "graph {g} shape identical after restore"
-        );
+        // The restored rows are those of the live source, byte for byte.
+        let (nodes, edges, schema_sources) = source.get(*g).expect("source rows");
+        assert_eq!(&dump.nodes, nodes, "graph {g} nodes after restore");
+        assert_eq!(&dump.edges, edges, "graph {g} edges after restore");
+        assert_eq!(&dump.schema_sources, schema_sources, "graph {g} schema");
         assert_node_a_carries_graph_tag(&dump, g);
     }
     rb.shutdown();

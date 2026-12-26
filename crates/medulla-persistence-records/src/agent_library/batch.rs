@@ -4,6 +4,7 @@ use super::*;
 use crate::agent_revision::definition_headers;
 use crate::agent_revision::RevisionDefinition;
 
+use medulla_protocol_types::mutation_batch::BatchList;
 pub(super) fn build_batch(
     owner: &medulla_storage::OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
     context: &AgentLibraryMutationContext,
@@ -50,6 +51,7 @@ pub(crate) fn native_lifecycle_batch(
     // exactly these, so building it from anything earlier fails closed with
     // "mutation batch content does not match its envelope's canonical payload
     // digest".
+    let (operations, outbox) = (BatchList::from(operations), BatchList::from(outbox));
     let envelope = compile_batch_envelope(owner, context, &operations, &outbox)?;
     let batch = MutationBatch::native(
         batch_id,
@@ -143,8 +145,8 @@ pub(super) fn build_batch_headers(
 fn compile_batch_envelope(
     owner: &medulla_storage::OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
     context: &AgentLibraryMutationContext,
-    operations: &[MutationOperation],
-    outbox: &[MutationOutboxIntent],
+    operations: &BatchList<MutationOperation>,
+    outbox: &BatchList<MutationOutboxIntent>,
 ) -> Result<MutationEnvelope, String> {
     let content = BatchContent {
         operations,

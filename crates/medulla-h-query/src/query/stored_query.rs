@@ -1046,6 +1046,7 @@ async fn withdrawn_assets(ctx: &QueryHandlerCtx<'_>) -> Result<String, String> {
                 PackEntryKind::Tool => "tool",
                 PackEntryKind::Prompt => "prompt",
                 PackEntryKind::Skill => "skill",
+                PackEntryKind::Resource => "mcp-resource",
                 _ => return None,
             };
             Some(asset_node(connector, kind, name))

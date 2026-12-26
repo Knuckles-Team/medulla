@@ -345,7 +345,6 @@ mod graph_schema_restart_tests {
             schema_sources: std::sync::Arc::new(sources),
             nodes: Vec::new(),
             edges: Vec::new(),
-            ledger: Vec::new(),
             semantic: Vec::new(),
             native: medulla_store_apply::redb_store::store_control::NativeOperationDumpRows::default(),
         };

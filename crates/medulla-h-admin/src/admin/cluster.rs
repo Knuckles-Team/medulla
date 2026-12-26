@@ -630,7 +630,6 @@ async fn handle_restore(
                 graphs: r.migration.graphs,
                 nodes: r.migration.nodes,
                 edges: r.migration.edges,
-                ledger: r.migration.ledger,
                 semantic: r.migration.semantic,
                 audit: r.migration.audit,
                 auxiliary: r.migration.auxiliary,

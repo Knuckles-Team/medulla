@@ -3274,8 +3274,9 @@ fn maintenance_batch(
                 query: batch_id,
                 idempotency_key: None,
             },
-        }],
-        outbox: Vec::new(),
+        }]
+        .into(),
+        outbox: Default::default(),
         created_at_ms: 0,
     };
     batch
@@ -3349,13 +3350,14 @@ fn internal_job_batch(
         version_expectation: VersionExpectation::Native(expected_version),
         fencing_token: None,
         authoritative_state: None,
-        operations: vec![operation.clone()],
+        operations: vec![operation.clone()].into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.analytics-job.transitioned".to_string(),
             key: batch_id,
             payload: rmp_serde::to_vec_named(&operation).map_err(codec_err)?,
             headers: std::collections::BTreeMap::from([("actor".to_string(), actor_digest)]),
-        }],
+        }]
+        .into(),
         created_at_ms: job.updated_at_ms.max(0) as u64,
     };
     batch
@@ -3591,7 +3593,7 @@ mod tests {
                 idempotency_key: None,
             },
         };
-        batch.operations = vec![operation.clone()];
+        batch.operations = vec![operation.clone()].into();
         batch.outbox[0].key = request_id;
         batch.outbox[0].payload = rmp_serde::to_vec_named(&operation).unwrap();
         // The operations and outbox above REPLACE the ones `internal_job_batch`

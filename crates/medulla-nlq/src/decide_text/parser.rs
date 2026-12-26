@@ -465,6 +465,7 @@ impl<'a> Parser<'a> {
             prompts: Default::default(),
             step_contracts: Default::default(),
             template_key: None,
+            tool_set: None,
         })))
     }
 }

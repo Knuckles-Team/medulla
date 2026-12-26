@@ -1,5 +1,6 @@
-//! The short wait of a call for its own graph while that graph is still being loaded
-//! (MEDULLA-DURABLE-KERNEL-R086.12).
+//! The short wait of a call for its graphs while they are still being loaded: for its own graph
+//! (MEDULLA-DURABLE-KERNEL-R086.12) and, in a read, for the others it reads
+//! (MEDULLA-DURABLE-KERNEL-R086.18).
 //!
 //! A connection gives each call one [`OpeningWait`]. The call waits at its own boundary, where it
 //! holds no lane and no lock and has changed nothing. A call that a handler sends to the engine
@@ -11,15 +12,82 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dashmap::DashMap;
+use medulla_core::registry::MaterializationPhase;
 use medulla_observe::lifecycle::Lifecycle;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, RwLock, Semaphore};
 use tokio::time::Instant;
+
+use crate::state::ServerState;
 
 /// The longest wait of one call.
 pub const LONGEST: Duration = Duration::from_secs(5);
 
 /// The pause a refused caller is told to make before it repeats the call.
 pub const RETRY_AFTER_MS: u64 = 1_000;
+
+/// How far a graph is.
+pub enum Opening {
+    /// Complete, unknown, or not loadable: no wait changes the answer.
+    Settled,
+    /// Known to the catalog and not in memory.
+    Closed,
+    /// In memory without all of its rows.
+    Loading,
+}
+
+/// How far `graph` is.
+pub fn opening(state: &ServerState, graph: &str) -> Opening {
+    let registry = &state.registry;
+    let failed = registry
+        .materialization_manifest(graph)
+        .is_some_and(|manifest| manifest.phase == MaterializationPhase::Failed);
+    if failed
+        || registry.get(graph).is_some()
+        || !registry.exists(graph)
+        || registry.unreadable(graph).is_some()
+    {
+        Opening::Settled
+    } else if registry.is_resident(graph) {
+        Opening::Loading
+    } else {
+        Opening::Closed
+    }
+}
+
+/// Wait until none of `graphs` is in memory without all of its rows, for as long as the running
+/// call may wait. The caller holds no lane and no lock.
+pub async fn until_loaded(state: &Arc<RwLock<ServerState>>, tenant: &str, graphs: &[String]) {
+    let Some(wait) = of_this_call() else {
+        return;
+    };
+    let loading = |state: &ServerState| {
+        graphs
+            .iter()
+            .any(|graph| matches!(opening(state, graph), Opening::Loading))
+    };
+    let (places, opened) = {
+        let current = state.read().await;
+        if !loading(&current) {
+            return;
+        }
+        (current.opening_places.clone(), current.graph_opened.clone())
+    };
+    let Some(_place) = wait.take_place(&places, tenant) else {
+        return;
+    };
+    wait.bounded(async {
+        loop {
+            // Armed before the look at the graphs, so a load that ends in between wakes the call.
+            let mut wake = std::pin::pin!(opened.notified());
+            wake.as_mut().enable();
+            if !loading(&*state.read().await) {
+                return;
+            }
+            wake.await;
+        }
+    })
+    .await;
+}
 
 /// How many calls of the server and of one tenant may wait at the same time.
 pub struct OpeningPlaces {

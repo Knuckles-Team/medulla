@@ -13,9 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::graph::{GraphCore, GraphSnapshot, GraphTxn};
 use crate::protocol::Method;
 use medulla_graph_core::index::{ChangeSet, NodeChange};
-use medulla_graph_schema_sources::{
-    lift_v2_integrity_policy, GraphSchemaSources, LegacyIntegrityPolicy,
-};
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_semantic_index::semantic::SemanticStore;
 
 /// The algorithm tag for row deltas that carry schema-source updates.
@@ -79,9 +77,7 @@ impl SegmentDigest {
     }
 }
 
-/// Persisted legacy rows accepted only by the one-time state decoder.
-pub const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";
-const ROW_DELTA_VERSION: u16 = 3;
+const ROW_DELTA_VERSION: u16 = 4;
 const MAX_DELTA_OPERATIONS: usize = 1_000_000;
 
 fn deserialize_required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -92,15 +88,10 @@ where
     <Option<T> as serde::Deserialize>::deserialize(deserializer)
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 /// The row-level difference between two graph snapshots, replayable as mutations.
 pub struct GraphRowDelta {
-    /// The persisted wire version that was decoded. This is deliberately not
-    /// serialized: new rows always encode the current `schema_version`, while recovery
-    /// uses it to bind a legacy v2 descriptor to actual v2 bytes.
-    #[serde(skip)]
-    decoded_wire_version: u16,
     schema_version: u16,
     operations: Vec<Method>,
     /// Whether an `AddNode` of `operations` replaces a node the `before` image already held.
@@ -108,100 +99,14 @@ pub struct GraphRowDelta {
     /// decoded delta reports `false` (a replayed commit reproduces its recorded wakeup instead).
     #[serde(skip)]
     replaces_existing_node: bool,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    ledger: Option<LedgerDelta>,
+    /// The write emptied the mutation ledger of the graph. That ledger lives in memory alone:
+    /// the graph writes its entries itself when it applies the operations.
+    clears_ledger: bool,
     /// Authoritative graph-control transition. `None` means unchanged; `Some`
     /// may carry an empty dynamic map, which is how detaching the final source
     /// is represented without ambiguity.
     #[serde(deserialize_with = "deserialize_required_option")]
     schema_sources: Option<std::sync::Arc<GraphSchemaSources>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct GraphRowDeltaCurrent {
-    schema_version: u16,
-    operations: Vec<Method>,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    ledger: Option<LedgerDelta>,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    schema_sources: Option<std::sync::Arc<GraphSchemaSources>>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LegacyGraphRowDelta {
-    schema_version: u16,
-    operations: Vec<Method>,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    ledger: Option<LedgerDelta>,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    integrity_policy: Option<LegacyIntegrityPolicy>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum GraphRowDeltaWire {
-    Current(GraphRowDeltaCurrent),
-    V2(LegacyGraphRowDelta),
-}
-
-impl<'de> Deserialize<'de> for GraphRowDelta {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        use serde::de::Error as _;
-        match GraphRowDeltaWire::deserialize(deserializer)? {
-            GraphRowDeltaWire::Current(value) if value.schema_version == ROW_DELTA_VERSION => {
-                let schema_sources = value
-                    .schema_sources
-                    .map(|sources| {
-                        std::sync::Arc::unwrap_or_clone(sources)
-                            .reconciled_current_core()
-                            .map(std::sync::Arc::new)
-                    })
-                    .transpose()
-                    .map_err(D::Error::custom)?;
-                Ok(Self {
-                    decoded_wire_version: value.schema_version,
-                    schema_version: value.schema_version,
-                    operations: value.operations,
-                    replaces_existing_node: false,
-                    ledger: value.ledger,
-                    schema_sources,
-                })
-            }
-            GraphRowDeltaWire::V2(value) if value.schema_version == 2 => Ok(Self {
-                decoded_wire_version: value.schema_version,
-                schema_version: ROW_DELTA_VERSION,
-                operations: value.operations,
-                replaces_existing_node: false,
-                ledger: value.ledger,
-                schema_sources: value
-                    .integrity_policy
-                    .map(|policy| lift_v2_integrity_policy(Some(policy)))
-                    .transpose()
-                    .map_err(D::Error::custom)?,
-            }),
-            GraphRowDeltaWire::Current(value) => Err(D::Error::custom(format!(
-                "unsupported graph row-delta version {}",
-                value.schema_version
-            ))),
-            GraphRowDeltaWire::V2(value) => Err(D::Error::custom(format!(
-                "unsupported legacy graph row-delta version {}",
-                value.schema_version
-            ))),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LedgerDelta {
-    source_len: u64,
-    retain: u64,
-    append: Vec<String>,
 }
 
 impl GraphRowDelta {
@@ -218,11 +123,10 @@ impl GraphRowDelta {
             matches!(operation, Method::AddNode { node_id, .. } if nodes.before.contains_key(node_id.as_str()))
         });
         let delta = Self {
-            decoded_wire_version: ROW_DELTA_VERSION,
             schema_version: ROW_DELTA_VERSION,
             operations,
             replaces_existing_node,
-            ledger: ledger_delta(before, after),
+            clears_ledger: after.ledger.is_empty() && !before.ledger.is_empty(),
             schema_sources: schema_sources_delta(before, after),
         };
         delta.validate()?;
@@ -234,22 +138,7 @@ impl GraphRowDelta {
         if self.schema_version != ROW_DELTA_VERSION {
             return Err("unsupported graph row-delta version".to_string());
         }
-        let ledger_operations = match self.ledger.as_ref() {
-            Some(ledger) if ledger.retain <= ledger.source_len => {
-                usize::try_from(ledger.source_len - ledger.retain)
-                    .ok()
-                    .and_then(|removed| removed.checked_add(ledger.append.len()))
-                    .ok_or_else(|| "graph row delta ledger size is invalid".to_string())?
-            }
-            Some(_) => return Err("graph row delta ledger prefix is invalid".to_string()),
-            None => 0,
-        };
-        if self
-            .operations
-            .len()
-            .checked_add(ledger_operations)
-            .is_none_or(|count| count > MAX_DELTA_OPERATIONS)
-        {
+        if self.operations.len() > MAX_DELTA_OPERATIONS {
             return Err("graph row delta exceeds the operation limit".to_string());
         }
         if self.operations.iter().any(|method| {
@@ -275,7 +164,7 @@ impl GraphRowDelta {
         self.replaces_existing_node
     }
 
-    /// This delta with `operations` in place of its own; its ledger and schema parts stay.
+    /// This delta with `operations` in place of its own; its other parts stay.
     pub fn with_operations(mut self, operations: Vec<Method>) -> Result<Self, String> {
         self.operations = operations;
         self.validate()?;
@@ -287,24 +176,14 @@ impl GraphRowDelta {
         &self.operations
     }
 
-    /// The ledger range and entry ids this delta patches, if any.
-    pub fn ledger_patch(&self) -> Option<(u64, u64, &[String])> {
-        self.ledger
-            .as_ref()
-            .map(|ledger| (ledger.source_len, ledger.retain, ledger.append.as_slice()))
+    /// Whether the write emptied the mutation ledger.
+    pub fn clears_ledger(&self) -> bool {
+        self.clears_ledger
     }
 
     /// The schema-source set this delta installs, if any.
     pub fn schema_sources_update(&self) -> Option<&std::sync::Arc<GraphSchemaSources>> {
         self.schema_sources.as_ref()
-    }
-
-    /// Whether this delta was produced by `algorithm`.
-    pub fn matches_algorithm(&self, algorithm: &str) -> bool {
-        matches!(
-            (algorithm, self.decoded_wire_version),
-            (ROW_DELTA_ALGORITHM, ROW_DELTA_VERSION) | (LEGACY_ROW_DELTA_ALGORITHM, 2)
-        )
     }
 
     /// Whether applying this delta keeps node-derived indexes valid without a rebuild.
@@ -351,11 +230,6 @@ impl GraphRowDelta {
         core: &GraphCore,
         mut noting: Option<(&mut ChangeSet, u64)>,
     ) -> Result<(), String> {
-        if let Some((source_len, _, _)) = self.ledger_patch() {
-            if core.ledger_len() as u64 != source_len {
-                return Err("graph row delta ledger pre-image does not match".to_string());
-            }
-        }
         let mut transaction = core.txn();
         ensure_final_edge_endpoints(&self.operations, &transaction)?;
         let mut semantic = core.semantic_store.write();
@@ -378,10 +252,8 @@ impl GraphRowDelta {
             );
         }
         drop(transaction);
-        if let Some((_, retain, append)) = self.ledger_patch() {
-            let retain = usize::try_from(retain)
-                .map_err(|_| "graph row delta ledger offset is invalid".to_string())?;
-            core.replace_ledger_suffix(retain, append)?;
+        if self.clears_ledger {
+            core.clear_ledger();
         }
         if let Some(sources) = self.schema_sources_update() {
             core.install_schema_sources(std::sync::Arc::clone(sources));
@@ -566,20 +438,6 @@ fn push_embedding_operations(
                 embedding: embeddings.after[node_id].clone(),
             }),
     );
-}
-
-fn ledger_delta(before: &GraphSnapshot, after: &GraphSnapshot) -> Option<LedgerDelta> {
-    let common_ledger_prefix = before
-        .ledger
-        .iter()
-        .zip(&after.ledger)
-        .take_while(|(left, right)| left == right)
-        .count();
-    (before.ledger != after.ledger).then(|| LedgerDelta {
-        source_len: before.ledger.len() as u64,
-        retain: common_ledger_prefix as u64,
-        append: after.ledger[common_ledger_prefix..].to_vec(),
-    })
 }
 
 fn schema_sources_delta(
@@ -822,7 +680,6 @@ mod tests {
 
         assert_eq!(canonical_nodes(&replayed), canonical_nodes(&after_snapshot));
         assert_eq!(edge_groups(&replayed), edge_groups(&after_snapshot));
-        assert_eq!(replayed.ledger, after_snapshot.ledger);
         assert_eq!(replayed.schema_sources, after_snapshot.schema_sources);
         assert_eq!(
             replayed.semantic_store.embeddings_snapshot(),
@@ -888,7 +745,7 @@ mod tests {
     }
 
     #[test]
-    fn delta_replays_embedding_removal_node_removal_and_ledger_suffix() {
+    fn delta_replays_embedding_removal_and_node_removal() {
         let before = GraphCore::new();
         for id in ["a", "b", "c"] {
             before.add_node(id.into(), props(serde_json::json!({ "id": id })));
@@ -912,7 +769,6 @@ mod tests {
         after_snapshot.semantic_store = medulla_semantic_index::semantic::SemanticStore::new();
         after_snapshot.nodes.retain(|(id, _)| id != "c");
         after_snapshot.edges.retain(|(_, target, _)| target != "c");
-        after_snapshot.ledger.push("appended".to_string());
 
         let delta = GraphRowDelta::between(&before_snapshot, &after_snapshot).unwrap();
         assert!(delta
@@ -920,10 +776,6 @@ mod tests {
             .iter()
             .any(|method| matches!(method, Method::RemoveNode { node_id } if node_id == "a")));
         assert!(!delta.preserves_node_derived_indexes());
-        let (source_len, retain, append) = delta.ledger_patch().unwrap();
-        assert_eq!(source_len, before_snapshot.ledger.len() as u64);
-        assert_eq!(retain, before_snapshot.ledger.len() as u64);
-        assert_eq!(append, ["appended".to_string()]);
         assert_replayed(&before_snapshot, &after_snapshot);
     }
 
@@ -934,7 +786,7 @@ mod tests {
         let snapshot = core.snapshot();
         let delta = GraphRowDelta::between(&snapshot, &snapshot).unwrap();
         assert!(delta.operations().is_empty());
-        assert!(delta.ledger_patch().is_none());
+        assert!(!delta.clears_ledger());
         assert!(delta.schema_sources_update().is_none());
         assert!(delta.preserves_node_derived_indexes());
     }
@@ -953,53 +805,49 @@ mod tests {
         assert!(replay.schema_sources().dynamic.is_empty());
     }
 
+    /// MEDULLA-DURABLE-KERNEL-R064.8: a delta carries rows and no ledger entry; the graph that
+    /// takes the rows writes the entries itself, and an emptied ledger is emptied there too.
     #[test]
-    fn v2_delta_lifts_a_policy_but_preserves_none_as_unchanged() {
-        const V2_DELTA_GOLDEN: &str = "84ae736368656d615f76657273696f6e02aa6f7065726174696f6e7390a66c6564676572c0b0696e746567726974795f706f6c69637981aa7368617065735f74746cd92b407072656669782073683a203c687474703a2f2f7777772e77332e6f72672f6e732f736861636c233e202e";
-        let with_policy = LegacyGraphRowDelta {
-            schema_version: 2,
-            operations: Vec::new(),
-            ledger: None,
-            integrity_policy: Some(LegacyIntegrityPolicy {
-                shapes_ttl: "@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string(),
-            }),
-        };
-        let golden = hex::decode(V2_DELTA_GOLDEN).unwrap();
-        assert_eq!(rmp_serde::to_vec_named(&with_policy).unwrap(), golden);
-        let decoded = GraphRowDelta::from_msgpack(&golden).unwrap();
-        assert!(decoded.matches_algorithm(LEGACY_ROW_DELTA_ALGORITHM));
-        assert!(!decoded.matches_algorithm(ROW_DELTA_ALGORITHM));
-        assert!(decoded
-            .schema_sources_update()
-            .unwrap()
-            .dynamic
-            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
+    fn a_delta_carries_no_ledger_entry_and_still_empties_a_cleared_ledger() {
+        let core = GraphCore::new();
+        core.add_node("a".into(), props(serde_json::json!({"v": "only-once"})));
+        let before = core.snapshot();
+        core.add_node("b".into(), props(serde_json::json!({"v": "only-once"})));
+        let after = core.snapshot();
+        let delta = GraphRowDelta::between(&before, &after).unwrap();
+        let encoded = delta.to_msgpack().unwrap();
+        let entry = after.ledger.last().unwrap().as_bytes();
+        assert!(!encoded.windows(entry.len()).any(|part| part == entry));
+        assert_eq!(replay(&before, &after).ledger, after.ledger);
 
-        let unchanged = LegacyGraphRowDelta {
-            schema_version: 2,
-            operations: Vec::new(),
-            ledger: None,
-            integrity_policy: None,
-        };
-        let decoded =
-            GraphRowDelta::from_msgpack(&rmp_serde::to_vec_named(&unchanged).unwrap()).unwrap();
-        assert!(decoded.schema_sources_update().is_none());
-        assert!(decoded.matches_algorithm(LEGACY_ROW_DELTA_ALGORITHM));
+        core.clear_ledger();
+        let cleared = core.snapshot();
+        assert!(GraphRowDelta::between(&after, &cleared)
+            .unwrap()
+            .clears_ledger());
+        assert!(replay(&after, &cleared).ledger.is_empty());
+    }
+
+    #[test]
+    fn a_delta_of_another_version_is_refused() {
+        let mut delta = delta_of(Vec::new());
+        delta.schema_version = ROW_DELTA_VERSION - 1;
+        let error = GraphRowDelta::from_msgpack(&delta.to_msgpack().unwrap()).unwrap_err();
+        assert_eq!(error, "unsupported graph row-delta version");
     }
 
     fn delta_of(operations: Vec<Method>) -> GraphRowDelta {
         GraphRowDelta {
-            decoded_wire_version: ROW_DELTA_VERSION,
             schema_version: ROW_DELTA_VERSION,
             operations,
             replaces_existing_node: false,
-            ledger: None,
+            clears_ledger: false,
             schema_sources: None,
         }
     }
 
     #[test]
-    fn apply_refuses_missing_endpoints_ledger_mismatch_and_non_row_operations() {
+    fn apply_refuses_missing_endpoints_and_non_row_operations() {
         let core = GraphCore::new();
         core.add_node("a".into(), props(serde_json::json!({})));
         core.add_node("gone".into(), props(serde_json::json!({})));
@@ -1032,17 +880,6 @@ mod tests {
         ]);
         readded_endpoint.apply_to(&core).unwrap();
         assert_eq!(core.node_count(), 3);
-
-        let mut ledger_mismatch = delta_of(Vec::new());
-        ledger_mismatch.ledger = Some(LedgerDelta {
-            source_len: core.ledger_len() as u64 + 1,
-            retain: 0,
-            append: Vec::new(),
-        });
-        assert_eq!(
-            ledger_mismatch.apply_to(&core).unwrap_err(),
-            "graph row delta ledger pre-image does not match"
-        );
 
         let non_row = delta_of(vec![Method::ClearGraph]);
         assert!(non_row.validate().is_err());

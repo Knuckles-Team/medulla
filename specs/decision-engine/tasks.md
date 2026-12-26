@@ -117,7 +117,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T083 [US5] MEDULLA-DECISION-ENGINE-R071 DecideText parser kept separate from the UQL core
 - [ ] T084 [US5] MEDULLA-DECISION-ENGINE-R072.1 Solver node count and optimality gap are emitted on the Assemble/solver path
 - [ ] T085 [US5] MEDULLA-DECISION-ENGINE-R072.100 Per-stage spans and metrics
-- [ ] T086 [US5] MEDULLA-DECISION-ENGINE-R073.1 One durable outbox event per imported component
+- [ ] T086 [US5] MEDULLA-DECISION-ENGINE-R073.1 An import names every component revision it wrote in durable outbox events
 - [ ] T087 [US5] MEDULLA-DECISION-ENGINE-R073.2 Competing served imports share one head compare-and-set
 - [ ] T088 [US5] MEDULLA-DECISION-ENGINE-R073.3 Fresh owner open and outdated-format refusal
 - [ ] T089 [US5] MEDULLA-DECISION-ENGINE-R073.4 Receipt covers every batch intent
@@ -736,7 +736,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T681 [US6] MEDULLA-DECISION-ENGINE-R035.751 Hot-path proof for the route pipeline
 - [x] T682 [US6] MEDULLA-DECISION-ENGINE-R046.750 Elastic topology admission against sandbox caps
 - [x] T683 [US6] MEDULLA-DECISION-ENGINE-R046.751 Topology admission hot path
-- [ ] T684 [US7] MEDULLA-DECISION-ENGINE-R134.751 Hot-path proof: tool relevance at the catalog cap
+- [ ] T684 [US7] MEDULLA-DECISION-ENGINE-R134.751 Hot-path proof: tool relevance over the tools of a whole installation
+- [ ] T3487 [US7] MEDULLA-DECISION-ENGINE-R134.110.8 A question about tools names its tools
 - [ ] T685 [US8] MEDULLA-DECISION-ENGINE-R650.1 Model
 - [ ] T686 [US8] MEDULLA-DECISION-ENGINE-R650.2.1 Persist descriptors and derive reliability
 - [ ] T687 [US8] MEDULLA-DECISION-ENGINE-R650.2.2 Generate the power descriptor

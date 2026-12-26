@@ -198,6 +198,7 @@ fn apply_sparql_shapes(
 pub(super) async fn handle_sparql(
     req_id: u64,
     (core, packs): (Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>),
+    joined: Arc<medulla_server_api::joined_views::JoinedViews>,
     request: SparqlQuery,
     shapes: Option<SparqlShapeGate>,
     #[cfg(feature = "security")] caller: &str,
@@ -224,35 +225,26 @@ pub(super) async fn handle_sparql(
     };
     // Each pack view is taken before the key is built, so the key names the exact
     // pack versions the evaluation reads; a pack write changes the key.
-    let pack_views: Vec<(String, Arc<GraphView>, u64)> = packs
-        .iter()
-        .map(|(name, pack)| {
-            #[cfg(feature = "result-cache")]
-            let (view, version) = sparql_snapshot(
-                pack,
-                #[cfg(feature = "security")]
-                caller,
-                #[cfg(feature = "security")]
-                rls,
-                #[cfg(feature = "security")]
-                authority,
-            );
-            #[cfg(not(feature = "result-cache"))]
-            let (view, version) = (
-                sparql_snapshot_uncached(
-                    pack,
-                    #[cfg(feature = "security")]
-                    caller,
-                    #[cfg(feature = "security")]
-                    rls,
-                    #[cfg(feature = "security")]
-                    authority,
-                ),
-                pack.version(),
-            );
-            (name.clone(), view, version)
-        })
-        .collect();
+    // Side by side: after a start every connector has a graph of its own to filter.
+    let (names, cores): (Vec<String>, Vec<Arc<GraphCore>>) = packs.into_iter().unzip();
+    let views = views_of_reader(
+        req_id,
+        cores,
+        #[cfg(feature = "security")]
+        caller,
+        #[cfg(feature = "security")]
+        rls,
+        #[cfg(feature = "security")]
+        authority,
+    );
+    let pack_views: Vec<(String, Arc<GraphView>, u64)> = match views.await {
+        Ok(views) => names
+            .into_iter()
+            .zip(views)
+            .map(|(name, (view, version))| (name, view, version))
+            .collect(),
+        Err(response) => return response,
+    };
     #[cfg(feature = "result-cache")]
     let cache_key = {
         let mut key = format!(
@@ -312,43 +304,32 @@ pub(super) async fn handle_sparql(
     // MEDULLA-FEDERATED-QUERY-R746.2: each graph of the dataset is held to the caller's
     // row-level filter before the dataset is built; the default set replaces the request
     // graph's snapshot as the default graph, and the named set becomes the named graphs.
-    let (snap, named_views, resolved) = match dataset {
-        None => (snap, Vec::new(), false),
+    let (snap, named_views, (resolved, names_default)) = match dataset {
+        None => (snap, Vec::new(), (false, false)),
         Some(dataset) => {
-            let super::dataset::ResolvedDataset { names, graphs } = dataset;
-            let filtered: Vec<(String, Arc<GraphView>)> = graphs
-                .into_iter()
-                .map(|(name, view)| {
-                    #[cfg(feature = "security")]
-                    let view = {
-                        let mut view = view;
-                        rls_filter(rls, authority, caller, &mut view);
-                        view
-                    };
-                    (name, Arc::new(view))
-                })
-                .collect();
+            let super::dataset::ResolvedDataset {
+                names,
+                graphs: filtered,
+            } = dataset;
             let view_of = |wanted: &String| {
                 filtered
                     .iter()
                     .find(|(name, _)| name == wanted)
                     .map(|(_, view)| Arc::clone(view))
             };
-            let snap = if names.default.is_empty() {
+            let names_default = !names.default.is_empty();
+            let snap = if !names_default {
                 snap
             } else {
-                let defaults: Vec<Arc<GraphView>> =
-                    names.default.iter().filter_map(&view_of).collect();
-                Arc::new(medulla_rdf::sparql::merge_views(
-                    defaults.iter().map(|view| &**view),
-                ))
+                let defaults = names.default.iter().filter_map(&view_of).collect();
+                joined.of(defaults)
             };
             let named_views = names
                 .named
                 .iter()
                 .filter_map(|name| view_of(name).map(|view| (name.clone(), view)))
                 .collect();
-            (snap, named_views, true)
+            (snap, named_views, (true, names_default))
         }
     };
     #[cfg(feature = "result-cache")]
@@ -358,14 +339,120 @@ pub(super) async fn handle_sparql(
         .min();
     evaluate_sparql(
         req_id,
-        (snap, pack_views),
+        std::iter::once(snap).chain(pack_views).collect(),
+        joined,
         (query, proj, mode, max_solutions, graph_media_type),
-        (named_views, resolved),
+        (named_views, resolved, names_default),
         shapes,
         #[cfg(feature = "result-cache")]
         (core, hash, (version, until_ms)),
     )
     .await
+}
+
+/// Run `work` for each item on as many threads as the processor ceiling allows, in the scope of
+/// the request, and answer in the order of the items.
+fn side_by_side<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R + Sync) -> Vec<R> {
+    use medulla_kernel::lock_recovery::LockRecovery as _;
+    let width = medulla_resource::detect_capacity()
+        .reserved_cpus()
+        .clamp(1, items.len().max(1));
+    if width == 1 {
+        return items.into_iter().map(work).collect();
+    }
+    let count = items.len();
+    let next = std::sync::Mutex::new(items.into_iter().enumerate());
+    let mut done: Vec<(usize, R)> = Vec::with_capacity(count);
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..width)
+            .map(|_| {
+                scope.spawn(medulla_semantic_index::unreadable::carry(|| {
+                    let mut own = Vec::new();
+                    loop {
+                        let item = next.lock_or_panic("the items of a request").next();
+                        let Some((at, item)) = item else { break own };
+                        own.push((at, work(item)));
+                    }
+                }))
+            })
+            .collect();
+        for run in runs {
+            match run.join() {
+                Ok(own) => done.extend(own),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+    });
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
+/// The views of `cores` for this reader, each with its version, made side by side.
+pub(super) async fn views_of_reader(
+    req_id: u64,
+    cores: Vec<Arc<GraphCore>>,
+    #[cfg(feature = "security")] caller: &str,
+    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    >,
+) -> Result<Vec<(Arc<GraphView>, u64)>, Response> {
+    #[cfg(feature = "security")]
+    let (caller, rls, authority) = (caller.to_string(), Arc::clone(rls), authority.cloned());
+    // The tenants the reader reaches come from the request graph, whichever view is first.
+    #[cfg(feature = "security")]
+    if let Some(authority) = &authority {
+        authority.tenant_reach_scopes();
+    }
+    let read = move || {
+        side_by_side(cores, |core| {
+            versioned_view(
+                &core,
+                #[cfg(feature = "security")]
+                &caller,
+                #[cfg(feature = "security")]
+                &rls,
+                #[cfg(feature = "security")]
+                authority.as_ref(),
+            )
+        })
+    };
+    compute_off_lock(req_id, read).await
+}
+
+/// The view of `core` for this reader, with the version it was made at or a lower one.
+fn versioned_view(
+    core: &Arc<GraphCore>,
+    #[cfg(feature = "security")] caller: &str,
+    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    >,
+) -> (Arc<GraphView>, u64) {
+    #[cfg(feature = "result-cache")]
+    return sparql_snapshot(
+        core,
+        #[cfg(feature = "security")]
+        caller,
+        #[cfg(feature = "security")]
+        rls,
+        #[cfg(feature = "security")]
+        authority,
+    );
+    #[cfg(not(feature = "result-cache"))]
+    {
+        let version = core.version();
+        let view = sparql_snapshot_uncached(
+            core,
+            #[cfg(feature = "security")]
+            caller,
+            #[cfg(feature = "security")]
+            rls,
+            #[cfg(feature = "security")]
+            authority,
+        );
+        (view, version)
+    }
 }
 
 /// The runtime ontologies of one graph as a readable view, with the composed digest
@@ -376,36 +463,51 @@ struct RuntimeOntology {
     digest: String,
 }
 
-/// Build the view of every `SchemaSourceOrigin::Ontology` source composed into
-/// `core`'s GraphSchema: the active revision's ontology Turtle lowered to graph rows
-/// with the same lowering a bulk RDF load uses. Engine core vocabulary and attached
-/// packs stay out: only a connector's imported ontology joins the default graph. The
-/// view is derived from the composed sources on every read, so it never outlives a
-/// revision or a withdrawal.
+/// The view of every `SchemaSourceOrigin::Ontology` source composed into `core`'s GraphSchema:
+/// the active revision's ontology Turtle lowered to graph rows with the same lowering a bulk RDF
+/// load uses. Attached packs stay out, since each has a graph of its own, and of the core
+/// vocabulary the evaluator adds the tree of classes and properties alone
+/// (MEDULLA-FEDERATED-QUERY-R767). The view stands for the composed digest, so it never outlives
+/// a revision or a withdrawal; the last ones are kept, because a joined view stands for the very
+/// views it was made from (MEDULLA-FEDERATED-QUERY-R768.1).
 fn runtime_ontology_view(core: &GraphCore) -> Result<RuntimeOntology, String> {
     use medulla_graph_schema_sources::SchemaSourceOrigin;
+    use medulla_kernel::lock_recovery::LockRecovery as _;
+    const KEPT: usize = 16;
+    static VIEWS: std::sync::Mutex<Vec<(String, Arc<GraphView>)>> =
+        std::sync::Mutex::new(Vec::new());
     let sources = core.schema_sources();
     let digest = sources.composed_digest().to_hex();
-    let mut triples = Vec::new();
-    for (id, source) in sources.all() {
-        if !matches!(source.origin, SchemaSourceOrigin::Ontology { .. }) {
-            continue;
-        }
-        let Some(document) = source.ontology_ttl.as_deref() else {
-            continue;
-        };
-        let parsed = medulla_rdf::mapping::parse_turtle(document)
-            .map_err(|error| format!("ontology source '{id}': {error}"))?;
-        triples.extend(parsed);
-    }
-    if triples.is_empty() {
+    let documents: Vec<(&str, &str)> = sources
+        .all()
+        .filter(|(_, source)| matches!(source.origin, SchemaSourceOrigin::Ontology { .. }))
+        .filter_map(|(id, source)| Some((id, source.ontology_ttl.as_deref()?)))
+        .collect();
+    if documents.is_empty() {
         return Ok(RuntimeOntology { view: None, digest });
     }
-    let scratch = GraphCore::new();
-    let mut iris = medulla_rdf::mapping::IriStore::default();
-    medulla_rdf::mapping::load_triples(&scratch, &mut iris, "runtime-ontology", triples)?;
+    let mut views = VIEWS.lock_or_panic("runtime ontology views");
+    let kept = match views.iter().position(|(of, _)| *of == digest) {
+        Some(at) => views.remove(at).1,
+        None => {
+            let mut triples = Vec::new();
+            for (id, document) in documents {
+                let parsed = medulla_rdf::mapping::parse_turtle(document)
+                    .map_err(|error| format!("ontology source '{id}': {error}"))?;
+                triples.extend(parsed);
+            }
+            let scratch = GraphCore::new();
+            let mut iris = medulla_rdf::mapping::IriStore::default();
+            medulla_rdf::mapping::load_triples(&scratch, &mut iris, "runtime-ontology", triples)?;
+            Arc::new(scratch.analysis_snapshot())
+        }
+    };
+    if views.len() >= KEPT {
+        views.remove(0);
+    }
+    views.push((digest.clone(), Arc::clone(&kept)));
     Ok(RuntimeOntology {
-        view: Some(Arc::new(scratch.analysis_snapshot())),
+        view: Some(kept),
         digest,
     })
 }
@@ -462,19 +564,15 @@ fn sparql_snapshot(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        match core.cached_filtered_view(&read_view_key(rls, authority, caller), probe_version) {
+        let reader = read_view_key(rls, authority, caller);
+        match core.cached_filtered_view(&reader, probe_version) {
             Some(cached) => (cached, probe_version),
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let (mut snap, built_version) = core.analysis_snapshot_versioned();
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
-                core.put_cached_filtered_view(
-                    read_view_key(rls, authority, caller),
-                    built_version,
-                    generation,
-                    snap.clone(),
-                );
+                core.put_cached_filtered_view(reader, built_version, generation, snap.clone());
                 (snap, built_version)
             }
         }
@@ -496,21 +594,15 @@ fn sparql_snapshot_uncached(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        return match core
-            .cached_filtered_view(&read_view_key(rls, authority, caller), probe_version)
-        {
+        let reader = read_view_key(rls, authority, caller);
+        return match core.cached_filtered_view(&reader, probe_version) {
             Some(cached) => cached,
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let mut snap = core.analysis_snapshot();
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
-                core.put_cached_filtered_view(
-                    read_view_key(rls, authority, caller),
-                    probe_version,
-                    generation,
-                    snap.clone(),
-                );
+                core.put_cached_filtered_view(reader, probe_version, generation, snap.clone());
                 snap
             }
         };
@@ -521,7 +613,8 @@ fn sparql_snapshot_uncached(
 
 async fn evaluate_sparql(
     req_id: u64,
-    (snap, pack_views): (Arc<GraphView>, Vec<Arc<GraphView>>),
+    parts: Vec<Arc<GraphView>>,
+    joined: Arc<medulla_server_api::joined_views::JoinedViews>,
     (query, proj, mode, max_solutions, graph_media_type): (
         String,
         medulla_rdf::sparql::Projection,
@@ -529,7 +622,7 @@ async fn evaluate_sparql(
         usize,
         Option<&'static str>,
     ),
-    (named_views, resolved): (Vec<(String, Arc<GraphView>)>, bool),
+    (named_views, resolved, names_default): (Vec<(String, Arc<GraphView>)>, bool, bool),
     shapes: Option<SparqlShapeGate>,
     #[cfg(feature = "result-cache")] (core, hash, (version, until_ms)): (
         Arc<GraphCore>,
@@ -540,18 +633,19 @@ async fn evaluate_sparql(
     #[cfg(feature = "result-cache")]
     let not_kept = shapes.is_some() || resolved || asks_clock_or_chance(&query);
     match compute_off_lock(req_id, move || {
-        let merged = (!pack_views.is_empty()).then(|| {
-            medulla_rdf::sparql::merge_views(
-                std::iter::once(&*snap).chain(pack_views.iter().map(|view| &**view)),
-            )
-        });
-        let view = merged.as_ref().unwrap_or(&snap);
+        let whole = joined.of(parts);
+        let view = &*whole;
         let named: Vec<(String, &GraphView)> = named_views
             .iter()
             .map(|(name, view)| (name.clone(), &**view))
             .collect();
         let dataset = if resolved {
-            medulla_rdf::sparql::Dataset::resolved(view, named)
+            let dataset = medulla_rdf::sparql::Dataset::resolved(view, named);
+            if names_default {
+                dataset
+            } else {
+                dataset.with_core_tree()
+            }
         } else {
             medulla_rdf::sparql::Dataset::new(view, named)
         };

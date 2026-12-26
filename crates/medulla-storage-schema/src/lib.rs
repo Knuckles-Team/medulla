@@ -153,6 +153,7 @@ fn domain_owner_key_type(name: &str) -> Option<&'static str> {
 fn connector_owner_key_type(name: &str) -> Option<&'static str> {
     match name {
         "connector_pack_heads"
+        | "connector_pack_releases"
         | "connector_pack_bindings"
         | "mcp_catalog_configs"
         | "concept_ids"
@@ -311,6 +312,7 @@ pub fn value_type_id(name: &str) -> &'static str {
         | "agent_component"
         | "agent_template"
         | "connector_pack_heads"
+        | "connector_pack_releases"
         | "connector_pack_members"
         | "connector_pack_imports"
         | "connector_pack_body_holders"
@@ -392,6 +394,7 @@ fn ledger_and_job_codec(name: &str) -> Option<&'static str> {
         | "agent_component"
         | "agent_template"
         | "connector_pack_heads"
+        | "connector_pack_releases"
         | "connector_pack_members"
         | "connector_pack_imports"
         | "connector_pack_body_holders"
@@ -659,6 +662,7 @@ fn connector_capabilities(name: &str) -> Option<u16> {
         | "write_back_idempotency"
         | "write_back_receipts" => CAP_READ | CAP_INSERT,
         "connector_pack_heads"
+        | "connector_pack_releases"
         | "connector_pack_members"
         | "mcp_catalog_configs"
         | "mcp_catalog_scopes"

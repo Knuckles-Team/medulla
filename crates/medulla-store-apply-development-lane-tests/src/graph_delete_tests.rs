@@ -142,7 +142,8 @@ fn lifecycle(shard: &Shard, id: &str, method: Method) {
         surface: MutationSurface::Lifecycle,
         domain: DurabilityDomain::Lifecycle,
         method,
-    }];
+    }]
+    .into();
     batch
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
             [1_u8; 32],

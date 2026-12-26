@@ -33,7 +33,8 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         surface: MutationSurface::Graph,
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-1", 3),
-    }];
+    }]
+    .into();
     seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
@@ -97,7 +98,8 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         surface: MutationSurface::Job,
         domain: DurabilityDomain::ControlPlane,
         method: terminal_method,
-    }];
+    }]
+    .into();
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(

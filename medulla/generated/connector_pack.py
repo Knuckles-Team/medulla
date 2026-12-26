@@ -234,6 +234,27 @@ class PackCatalogProgress(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
+class RedactedTexts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    count: Annotated[int, Field(ge=0)] = 0
+    names: list[str] = Field(default_factory=list)
+
+
+class RefusedClass(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    class_: str = Field(alias="class")
+    held_by: str
+
+
+class RefusedClasses(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    count: Annotated[int, Field(ge=0)] = 0
+    classes: list[RefusedClass] = Field(default_factory=list)
+
+
 class HeldPack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -244,8 +265,11 @@ class HeldPack(BaseModel):
     evidence_digest: Digest256 | None = None
     failed_attempt: str | None = None
     failed_detail: str | None = None
+    next_attempt_ms: int | None = None
     pack_digest: Digest256
     projection: PackProjectionState
+    redacted: RedactedTexts = Field(default_factory=RedactedTexts)
+    refused_classes: RefusedClasses = Field(default_factory=RefusedClasses)
     server_package_version: str
 
 
@@ -254,6 +278,7 @@ class ConnectorPackOverviewRow(BaseModel):
 
     connector: str
     held: HeldPack | None = None
+    look_alikes: list[str] = Field(default_factory=list)
 
 
 class ConnectorPackOverview(BaseModel):
@@ -1079,6 +1104,10 @@ ConnectorPackOverviewRow.model_rebuild()
 
 HeldPack.model_rebuild()
 
+RedactedTexts.model_rebuild()
+RefusedClass.model_rebuild()
+RefusedClasses.model_rebuild()
+
 ConnectorStatement.model_rebuild()
 
 StatementOutcomeAccepted.model_rebuild()
@@ -1243,6 +1272,9 @@ __all__ = [
     "ConnectorPackOverviewRequest",
     "ConnectorPackOverviewRow",
     "HeldPack",
+    "RedactedTexts",
+    "RefusedClass",
+    "RefusedClasses",
     "PackCatalogProgress",
     "ConnectorStatement",
     "StatementOutcomeAccepted",

@@ -881,13 +881,15 @@ pub(crate) fn sql_batch_at(batch_id: &str, version: u64) -> MutationBatch {
                     .to_string(),
                 idempotency_key: None,
             },
-        }],
+        }]
+        .into(),
         outbox: vec![MutationOutboxIntent {
             topic: "engine.projection.rebuild".to_string(),
             key: batch_id.to_string(),
             payload: vec![1],
             headers: Default::default(),
-        }],
+        }]
+        .into(),
         created_at_ms: 100,
     };
     batch
@@ -1335,7 +1337,7 @@ fn mutation_batch_write_budgets_leave_no_sql_or_receipt_effects() {
     assert_eq!(store.mutation_version("tenant-a", "graph-a").unwrap(), 0);
 
     let mut excessive_collection = sql_batch("excessive-collection");
-    excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001];
+    excessive_collection.outbox = vec![excessive_collection.outbox[0].clone(); 100_001].into();
     // The envelope covers the outbox, so only its size is wrong.
     remint_sql_envelope(
         &mut excessive_collection,
@@ -1786,4 +1788,64 @@ fn row_snapshot_visibility_precedes_output_byte_accounting() {
     assert!(page.encoded_bytes < page.scanned_bytes);
     assert!(page.scanned_bytes <= ROW_SNAPSHOT_MAX_SCAN_BYTES);
     assert_eq!(page.next_cursor, None);
+}
+
+/// Every statement, import and copy into the store of a tenant is a transaction, and none gives a
+/// table or a view the name of a relation of the engine.
+// spec: MEDULLA-TYPED-PACKS-R106.17
+#[test]
+fn no_transaction_takes_the_name_of_a_relation_of_the_engine() {
+    use medulla_tables::system_relation::{
+        CATALOG_RELATION_NAMES, GRAPH_RELATION_NAMES, READ_ONLY_RELATION_NAMES,
+    };
+    let (store, _path) = TableStore::open_temp().unwrap();
+    let mut txn = create_metrics_txn();
+    store.commit_txn(&txn).unwrap();
+    let names = [
+        GRAPH_RELATION_NAMES,
+        READ_ONLY_RELATION_NAMES,
+        CATALOG_RELATION_NAMES,
+        &["__identity__users"],
+    ];
+    for name in names.iter().flat_map(|names| names.iter()) {
+        let mut schema = metrics_schema();
+        schema.name = name.to_ascii_uppercase();
+        for op in [
+            TxnOp::CreateTable {
+                schema: schema.clone(),
+                if_not_exists: true,
+            },
+            TxnOp::RenameTable {
+                table: "metrics".into(),
+                new_name: name.to_string(),
+            },
+            TxnOp::CreateView {
+                name: name.to_string(),
+                select_sql: "SELECT 1".into(),
+                or_replace: true,
+            },
+        ] {
+            txn = TableTxn::new();
+            txn.push(op);
+            let refused = store.commit_txn(&txn).unwrap_err();
+            assert!(refused.contains("reserved table"), "{name}: {refused}");
+        }
+        // A table that stands there anyway can be renamed or dropped.
+        for gone in [
+            TxnOp::RenameTable {
+                table: schema.name.clone(),
+                new_name: format!("was_{name}"),
+            },
+            TxnOp::DropTable {
+                name: schema.name.clone(),
+                if_exists: false,
+            },
+        ] {
+            store.create_table(&schema, false).unwrap();
+            txn = TableTxn::new();
+            txn.push(gone);
+            store.commit_txn(&txn).unwrap();
+            assert!(store.get_schema(&schema.name).unwrap().is_none());
+        }
+    }
 }

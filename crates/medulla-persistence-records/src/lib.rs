@@ -33,6 +33,8 @@ pub mod agent_row;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod agent_template;
 #[cfg(feature = "redb")]
+pub mod catalog_snapshot;
+#[cfg(feature = "redb")]
 pub mod connector_pack_rows;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

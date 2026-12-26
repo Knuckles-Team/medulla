@@ -8,7 +8,6 @@ pub fn clear_graph_rows(
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    ledger: &mut ScopedOwnerTableMut<'_, (&str, u64), &str>,
 ) -> Result<(), String> {
     open_items::invalidate(transitions, graph)?;
     let node_keys: Vec<String> = nodes
@@ -41,52 +40,10 @@ pub fn clear_graph_rows(
     for (s, t, o) in edge_keys {
         let _ = edges.remove((graph, s.as_str(), t.as_str(), o));
     }
-    let seqs: Vec<u64> = ledger
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            let (row_graph, sequence) = key.value();
-            if row_graph != graph {
-                return Err("graph ledger row escaped its scope".to_string());
-            }
-            Ok(sequence)
-        })
-        .collect::<Result<_, String>>()?;
-    for seq in seqs {
-        let _ = ledger.remove((graph, seq));
-    }
     // MEDULLA-029: every edge for `graph` is gone — drop all cached ordinals so a later
     // AddEdge (incl. checkpoint re-population, which clears then re-adds) re-seeds from
     // the post-clear state. Covers ClearGraph, purge_graph_rows, and apply_checkpoint.
     invalidate_graph_edge_ords(graph);
-    Ok(())
-}
-
-/// `Method::ClearLedger`'s durable table-row effect: remove every durable
-/// `LEDGER` row for `graph`, leaving `nodes`/`edges`/resources untouched --
-/// the row-scoped sibling of [`clear_graph_rows`]'s ledger-clearing loop
-/// (factored out rather than shared, since `ClearGraph` legitimately clears
-/// nodes/edges/resources TOO and this method must not).
-pub(crate) fn clear_ledger_rows(
-    graph: &str,
-    ledger: &mut ScopedOwnerTableMut<'_, (&str, u64), &str>,
-) -> Result<(), String> {
-    let seqs: Vec<u64> = ledger
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            let (row_graph, sequence) = key.value();
-            if row_graph != graph {
-                return Err("graph ledger row escaped its scope".to_string());
-            }
-            Ok(sequence)
-        })
-        .collect::<Result<_, String>>()?;
-    for seq in seqs {
-        let _ = ledger.remove((graph, seq));
-    }
     Ok(())
 }
 

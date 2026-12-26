@@ -68,6 +68,15 @@ impl medulla_server_ops::api::admin::DecideApi for DecideSeam {
         read_only_relations(state, authority, query).await
     }
 
+    #[cfg(feature = "query")]
+    async fn system_relations(
+        &self,
+        state: &medulla_h_decide_base::decide::SharedState,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+    ) -> Option<medulla_server_auth::sql_catalog_acl::SharedSystemRelations> {
+        super::catalog_relations::served(state, authority).await
+    }
+
     #[cfg(all(feature = "decide", feature = "query"))]
     async fn decision_source(
         &self,
