@@ -242,7 +242,8 @@ async fn commit_txn(state: &Arc<RwLock<ServerState>>, id: &str) -> Response {
 }
 
 fn committed(response: &Response) -> bool {
-    let causes = medulla_protocol_types::protocol::unclassified_refusals(|_| true);
+    let causes =
+        medulla_protocol_types_result_contract::support_04::unclassified_refusals(|_| true);
     assert_eq!(response.error, None, "{response:?} {causes:?}");
     match response.result.as_ref() {
         Some(ResultPayload::Bool(value) | ResultPayload::Json(serde_json::Value::Bool(value))) => {

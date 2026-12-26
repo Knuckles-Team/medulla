@@ -214,6 +214,8 @@ pub struct UnclassifiedRefusal {
     pub cause: CauseRef,
     /// The crate that reported it.
     pub module: String,
+    /// The text the wire answer keeps back.
+    pub text: String,
 }
 
 /// The newest uncoded refusals, bounded; kept only in a test-support build.
@@ -313,6 +315,7 @@ impl Response {
                             request_id: id,
                             cause,
                             module: module.clone(),
+                            text: text.to_string(),
                         });
                     }
                     if let Ok(mut counts) = UNCLASSIFIED_BY_MODULE.lock() {
