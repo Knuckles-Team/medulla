@@ -226,34 +226,25 @@ pub(super) async fn handle_sparql(
     // Each pack view is taken before the key is built, so the key names the exact
     // pack versions the evaluation reads; a pack write changes the key.
     // Side by side: after a start every connector has a graph of its own to filter.
-    let filter = {
+    let (names, cores): (Vec<String>, Vec<Arc<GraphCore>>) = packs.into_iter().unzip();
+    let views = views_of_reader(
+        req_id,
+        cores,
         #[cfg(feature = "security")]
-        let (caller, rls, authority) = (caller.to_string(), Arc::clone(rls), authority.cloned());
-        // The tenants the reader reaches come from the request graph, whichever view is first.
+        caller,
         #[cfg(feature = "security")]
-        if let Some(authority) = &authority {
-            authority.tenant_reach_scopes();
-        }
-        move || {
-            side_by_side(packs, |(name, pack)| {
-                let (view, version) = versioned_view(
-                    &pack,
-                    #[cfg(feature = "security")]
-                    &caller,
-                    #[cfg(feature = "security")]
-                    &rls,
-                    #[cfg(feature = "security")]
-                    authority.as_ref(),
-                );
-                (name, view, version)
-            })
-        }
+        rls,
+        #[cfg(feature = "security")]
+        authority,
+    );
+    let pack_views: Vec<(String, Arc<GraphView>, u64)> = match views.await {
+        Ok(views) => names
+            .into_iter()
+            .zip(views)
+            .map(|(name, (view, version))| (name, view, version))
+            .collect(),
+        Err(response) => return response,
     };
-    let pack_views: Vec<(String, Arc<GraphView>, u64)> =
-        match compute_off_lock(req_id, filter).await {
-            Ok(views) => views,
-            Err(response) => return response,
-        };
     #[cfg(feature = "result-cache")]
     let cache_key = {
         let mut key = format!(
@@ -316,19 +307,10 @@ pub(super) async fn handle_sparql(
     let (snap, named_views, (resolved, names_default)) = match dataset {
         None => (snap, Vec::new(), (false, false)),
         Some(dataset) => {
-            let super::dataset::ResolvedDataset { names, graphs } = dataset;
-            let filtered: Vec<(String, Arc<GraphView>)> = graphs
-                .into_iter()
-                .map(|(name, view)| {
-                    #[cfg(feature = "security")]
-                    let view = {
-                        let mut view = view;
-                        rls_filter(rls, authority, caller, &mut view);
-                        view
-                    };
-                    (name, Arc::new(view))
-                })
-                .collect();
+            let super::dataset::ResolvedDataset {
+                names,
+                graphs: filtered,
+            } = dataset;
             let view_of = |wanted: &String| {
                 filtered
                     .iter()
@@ -339,11 +321,8 @@ pub(super) async fn handle_sparql(
             let snap = if !names_default {
                 snap
             } else {
-                let defaults: Vec<Arc<GraphView>> =
-                    names.default.iter().filter_map(&view_of).collect();
-                Arc::new(medulla_rdf::sparql::merge_views(
-                    defaults.iter().map(|view| &**view),
-                ))
+                let defaults = names.default.iter().filter_map(&view_of).collect();
+                joined.of(defaults)
             };
             let named_views = names
                 .named
@@ -406,6 +385,39 @@ fn side_by_side<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R + Sync) -
     });
     done.sort_unstable_by_key(|(at, _)| *at);
     done.into_iter().map(|(_, result)| result).collect()
+}
+
+/// The views of `cores` for this reader, each with its version, made side by side.
+pub(super) async fn views_of_reader(
+    req_id: u64,
+    cores: Vec<Arc<GraphCore>>,
+    #[cfg(feature = "security")] caller: &str,
+    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    >,
+) -> Result<Vec<(Arc<GraphView>, u64)>, Response> {
+    #[cfg(feature = "security")]
+    let (caller, rls, authority) = (caller.to_string(), Arc::clone(rls), authority.cloned());
+    // The tenants the reader reaches come from the request graph, whichever view is first.
+    #[cfg(feature = "security")]
+    if let Some(authority) = &authority {
+        authority.tenant_reach_scopes();
+    }
+    let read = move || {
+        side_by_side(cores, |core| {
+            versioned_view(
+                &core,
+                #[cfg(feature = "security")]
+                &caller,
+                #[cfg(feature = "security")]
+                &rls,
+                #[cfg(feature = "security")]
+                authority.as_ref(),
+            )
+        })
+    };
+    compute_off_lock(req_id, read).await
 }
 
 /// The view of `core` for this reader, with the version it was made at or a lower one.
