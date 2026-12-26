@@ -1535,7 +1535,17 @@ impl SeriesStore {
     /// is a deliberate admin action, not a best-effort default like `evict_before`'s "unknown
     /// series → 0 dropped".
     pub fn set_legal_hold(&self, series_id: &str, hold: bool) -> Result<()> {
+        self.set_legal_hold_admitted(series_id, hold, || Ok(()))
+    }
+
+    fn set_legal_hold_admitted(
+        &self,
+        series_id: &str,
+        hold: bool,
+        admit: fn() -> Result<()>,
+    ) -> Result<()> {
         self.maintain("legal-hold", series_id, |wtx| {
+            admit()?;
             {
                 let mut meta_tab = wtx.open_series_table(SERIES_META)?;
                 let mut meta = match meta_tab.get(series_id).map_err(redb_err)? {
@@ -1556,9 +1566,10 @@ impl SeriesStore {
         })
     }
 
-    /// Tenant/graph/series-scoped twin of [`SeriesStore::set_legal_hold`].
+    /// [`Self::set_legal_hold`] for a request, on the rights it still holds
+    /// (MEDULLA-IDENTITY-R760.29).
     pub fn set_legal_hold_scoped(&self, key: &SeriesKey, hold: bool) -> Result<()> {
-        self.set_legal_hold(&key.encode(), hold)
+        self.set_legal_hold_admitted(&key.encode(), hold, admit_request)
     }
 }
 
@@ -2662,7 +2673,7 @@ mod delete_series_tests {
 
     // spec: MEDULLA-IDENTITY-R760.29
     #[test]
-    fn a_request_without_its_right_deletes_and_trims_nothing() {
+    fn a_request_without_its_right_deletes_trims_and_holds_nothing() {
         let store = tmp_store();
         let key = SeriesKey::new("tenant", "g", "s");
         let points: Vec<Point> = (0..10).map(|i| Point::single(i * 1000, i as f64)).collect();
@@ -2672,10 +2683,12 @@ mod delete_series_tests {
         for refusal in [
             without_right(|| store.delete_scoped(&key)),
             without_right(|| store.evict_before_scoped(&key, 5_000)),
+            without_right(|| store.set_legal_hold_scoped(&key, true)),
         ] {
             assert!(refusal.contains("WRITE_CONFLICT: lost"), "{refusal}");
         }
         assert_eq!(store.scan_all_scoped(&key).unwrap(), points);
+        assert!(!store.meta(&key.encode()).unwrap().unwrap().legal_hold);
     }
 
     /// `delete_series` removes every chunk + the meta row; a subsequent `meta` is None

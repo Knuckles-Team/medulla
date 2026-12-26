@@ -259,6 +259,14 @@ pub fn user_err(msg: impl Into<String>) -> WireError {
     }
 }
 
+/// `answer`, where a commit that was refused because the actor lost a right says what the
+/// statement stored before (MEDULLA-IDENTITY-R760.29).
+fn with_stored_steps<T>(answer: WireResult<T>) -> WireResult<T> {
+    answer.map_err(|error| {
+        medulla_server_api::request_scope::refused_for_rights().map_or(error, user_err)
+    })
+}
+
 /// The "current transaction is aborted" error (SQLSTATE 25P02, CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned) —
 /// what a SQL client is told for every statement issued inside a failed transaction
 /// block until it is ended with COMMIT/ROLLBACK.
@@ -6323,8 +6331,10 @@ impl WireSession {
             // The work itself refuses a session nobody logged in to.
             Err(_) => None,
         };
-        let (answer, unreadable) =
-            medulla_server_api::request_scope::watched_on(rights, work).await;
+        let (answer, unreadable) = medulla_server_api::request_scope::watched_on(rights, async {
+            with_stored_steps(work.await)
+        })
+        .await;
         if unreadable {
             return Err(user_err(
                 medulla_server_api::request_scope::VECTORS_UNREADABLE,
@@ -6486,6 +6496,32 @@ mod property_graph_dispatch_tests {
 #[cfg(test)]
 mod session_parameter_tests {
     use super::*;
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[tokio::test]
+    async fn a_statement_that_lost_a_right_says_what_it_stored_before() {
+        use medulla_server_api::request_scope::{admit_rights, note_stored, watched_on};
+        struct Lost;
+        impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+            fn still_stand(&self) -> Result<(), String> {
+                Err("WRITE_CONFLICT: the caller lost a role".to_string())
+            }
+        }
+        let refused = watched_on(Some(Arc::new(Lost)), async {
+            note_stored("graph one");
+            assert!(admit_rights().is_err());
+            with_stored_steps::<()>(Err(user_err("the statement failed")))
+        });
+        let (answer, _) = refused.await;
+        let message = answer.unwrap_err().message;
+        assert!(message.starts_with("WRITE_CONFLICT: the caller lost a role"));
+        assert!(message.contains("graph one"), "{message}");
+        // Any other failure keeps its own words.
+        let other = watched_on(None, async {
+            with_stored_steps::<()>(Err(user_err("the statement failed")))
+        });
+        assert_eq!(other.await.0.unwrap_err().message, "the statement failed");
+    }
 
     /// MEDULLA-DURABLE-KERNEL-R035.2: the session GUCs the PG 16 dump/restore
     /// corpus pins are accepted in both SET and RESET form, and the list stays
