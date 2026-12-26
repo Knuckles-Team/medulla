@@ -23,6 +23,7 @@
 
 use tantivy::collector::TopDocs;
 use tantivy::directory::MmapDirectory;
+use tantivy::merge_policy::LogMergePolicy;
 use tantivy::query::{BooleanQuery, ConstScoreQuery, Occur, Query, QueryParser, TermSetQuery};
 use tantivy::schema::{
     Field, IndexRecordOption, Schema, TextFieldIndexing, TextOptions, Value, STORED, STRING,
@@ -38,14 +39,22 @@ use crate::TextHit;
 /// 50 MB writer heap — Tantivy's documented sane floor for a small embedded index.
 const WRITER_HEAP_BYTES: usize = 50_000_000;
 
+/// How many segments of one size the merge policy of Tantivy joins. Below that no merge runs
+/// after a commit, so the writer can be closed.
+const SEGMENTS_OF_A_MERGE: usize = 8;
+
 /// An embedded BM25 full-text index over `(node_id, text)`.
 ///
-/// One long-lived `IndexWriter` (Tantivy allows a single writer per index) is held so
-/// add/delete/commit are cheap; reads go through a fresh `Searcher` per query off a
+/// The `IndexWriter` (Tantivy allows a single one per index) is made with the first entry that
+/// waits for a commit, and closed after the commit unless its merges may still run: an open one
+/// holds its threads and an empty queue of more than 1 MB. Reads go through a fresh `Searcher` per query off a
 /// `Reader` that reloads on commit.
 pub struct TextIndex {
     index: Index,
-    writer: IndexWriter,
+    /// The merge policy counts from [`SEGMENTS_OF_A_MERGE`].
+    writer: Option<IndexWriter>,
+    /// Why an entry since the last commit was not taken. The commit answers with it.
+    refused: Option<TantivyError>,
     reader: tantivy::IndexReader,
     f_node_id: Field,
     f_text: Field,
@@ -92,14 +101,14 @@ impl TextIndex {
         index.tokenizers().register(Self::ANALYZER, analyzer);
 
         let (_schema, (f_node_id, f_text, f_digest)) = Self::build_schema();
-        let writer: IndexWriter = index.writer(WRITER_HEAP_BYTES)?;
         let reader = index
             .reader_builder()
             .reload_policy(tantivy::ReloadPolicy::Manual)
             .try_into()?;
         Ok(Self {
             index,
-            writer,
+            writer: None,
+            refused: None,
             reader,
             f_node_id,
             f_text,
@@ -145,22 +154,46 @@ impl TextIndex {
     /// re-index of one changed node is O(1 doc). Effective after [`Self::commit`].
     pub fn upsert(&mut self, node_id: &str, text: &str) {
         let term = Term::from_field_text(self.f_node_id, node_id);
+        let document = doc!(
+            self.f_node_id => node_id,
+            self.f_text => text,
+            self.f_digest => digest_of(text).as_slice(),
+        );
+        self.write(|writer| {
+            writer.delete_term(term);
+            writer.add_document(document).map(|_| ())
+        });
+    }
+
+    /// Hand `entry` to the writer, which is made when there is none. A refusal waits for the
+    /// commit.
+    fn write(&mut self, entry: impl FnOnce(&IndexWriter) -> tantivy::Result<()>) {
         self.pending = true;
-        self.writer.delete_term(term);
+        if let Err(error) = self.writer().and_then(|writer| entry(writer)) {
+            self.refused.get_or_insert(error);
+        }
+    }
+
+    fn writer(&mut self) -> tantivy::Result<&mut IndexWriter> {
+        if self.writer.is_none() {
+            let writer: IndexWriter = self.index.writer(WRITER_HEAP_BYTES)?;
+            let mut policy = LogMergePolicy::default();
+            policy.set_min_num_segments(SEGMENTS_OF_A_MERGE);
+            writer.set_merge_policy(Box::new(policy));
+            self.writer = Some(writer);
+        }
         self.writer
-            .add_document(doc!(
-                self.f_node_id => node_id,
-                self.f_text => text,
-                self.f_digest => digest_of(text).as_slice(),
-            ))
-            .expect("add_document into in-RAM/mmap index");
+            .as_mut()
+            .ok_or_else(|| TantivyError::InternalError("the index has no writer".into()))
     }
 
     /// Tombstone the document for `node_id`. Effective after [`Self::commit`].
     pub fn delete(&mut self, node_id: &str) {
         let term = Term::from_field_text(self.f_node_id, node_id);
-        self.pending = true;
-        self.writer.delete_term(term);
+        self.write(|writer| {
+            writer.delete_term(term);
+            Ok(())
+        });
     }
 
     /// Make the index hold exactly `wanted`, one body per id, and return how many documents
@@ -182,7 +215,7 @@ impl TextIndex {
             Ok(stored) => stored,
             // Segments that can not be read are replaced as a whole.
             Err(_) => {
-                self.writer.delete_all_documents()?;
+                self.writer()?.delete_all_documents()?;
                 HashMap::new()
             }
         };
@@ -229,12 +262,18 @@ impl TextIndex {
 
     /// Commit pending adds/deletes durably (a new segment + tombstones) and reload the
     /// reader so subsequent [`Self::search`] sees them. One round-trip-amortized commit
-    /// after a batch of upserts is the intended usage.
+    /// after a batch of upserts is the intended usage. An entry that was refused since the last
+    /// commit fails it after the others are written.
     pub fn commit(&mut self) -> tantivy::Result<()> {
-        self.writer.commit()?;
+        if let Some(writer) = &mut self.writer {
+            writer.commit()?;
+        }
         self.pending = false;
+        if self.index.searchable_segment_ids()?.len() < SEGMENTS_OF_A_MERGE {
+            self.writer = None;
+        }
         self.reader.reload()?;
-        Ok(())
+        self.refused.take().map_or(Ok(()), Err)
     }
 
     /// BM25 top-`k` for the natural-language `query` over the `text` field. Returns
@@ -317,6 +356,46 @@ mod tests {
         );
         ix.upsert("d4", "the lazy dog sleeps all day in the warm sun");
         ix.commit().unwrap();
+    }
+
+    /// An index holds a writer only from the first entry to the commit, except while its segments
+    /// may still be merged. Small commits without end stay few segments.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.15
+    #[test]
+    fn a_writer_is_held_only_while_it_has_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ix = TextIndex::open(dir.path()).unwrap();
+        assert!(ix.writer.is_none());
+        ix.upsert("d0", "first");
+        assert!(ix.writer.is_some());
+        ix.commit().unwrap();
+        assert!(ix.writer.is_none());
+        // A second reader of the directory writes while this one rests.
+        let mut other = TextIndex::open(dir.path()).unwrap();
+        other.upsert("other", "second");
+        other.commit().unwrap();
+        for n in 1..=60 {
+            ix.upsert(&format!("d{n}"), "another entry");
+            ix.commit().unwrap();
+        }
+        assert_eq!(ix.num_docs(), 62);
+        assert!(ix.index.searchable_segment_ids().unwrap().len() < 3 * SEGMENTS_OF_A_MERGE);
+    }
+
+    /// Two writers at once are refused by the index, and the commit says so instead of a panic.
+    // spec: MEDULLA-DURABLE-KERNEL-R086.15
+    #[test]
+    fn an_entry_that_finds_no_writer_fails_the_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut held = TextIndex::open(dir.path()).unwrap();
+        held.upsert("held", "waits for its commit");
+        let mut late = TextIndex::open(dir.path()).unwrap();
+        late.upsert("late", "comes too early");
+        assert!(late.commit().is_err());
+        held.commit().unwrap();
+        late.upsert("late", "comes again");
+        late.commit().unwrap();
+        assert_eq!(late.num_docs(), 2);
     }
 
     /// BM25 recall: a query term retrieves the docs containing it, most-relevant

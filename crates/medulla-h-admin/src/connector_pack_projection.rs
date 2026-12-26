@@ -738,6 +738,7 @@ pub mod worker {
         // A withdrawn pack leaves the catalog also when its own graph cannot be projected.
         let ready = projected.is_ok();
         let followed = catalog::follow(state, store, tenant, connector, ready, seat).await;
+        drop(medulla_server_api::api::dispatch_support::give_back_freed_memory());
         if let Err(error) = &followed {
             let recorded = catalog::fail(state, store, tenant, connector, at, error).await;
             report_unrecorded(connector, recorded);

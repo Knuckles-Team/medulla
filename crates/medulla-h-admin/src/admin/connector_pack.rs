@@ -298,6 +298,8 @@ async fn serve_import(
             }
             Err(error) => Err(error),
         };
+        // The archive and everything read from it are gone.
+        drop(medulla_server_api::api::dispatch_support::give_back_freed_memory());
         match outcome.or_else(|error| rejection_for(pack_digest, error)) {
             Ok(result) => Response::ok(
                 req_id,
