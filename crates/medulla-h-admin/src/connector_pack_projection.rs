@@ -913,13 +913,14 @@ pub mod worker {
         server: &medulla_server_api_knob_config::server_context::ServerContext,
         importer: &str,
     ) -> Result<VerifiedRequestContext, String> {
-        originator_with(server, importer, PACK_SCOPES)
+        let tenant = &server.request_policy()?.expected_tenant;
+        originator_with(tenant, importer, PACK_SCOPES)
     }
 
-    /// The context of one agent this worker writes for, holding exactly `scopes`.
+    /// The context of one agent this worker writes for in `tenant`, holding exactly `scopes`.
     #[cfg(feature = "jobs")]
     fn originator_with(
-        server: &medulla_server_api_knob_config::server_context::ServerContext,
+        tenant: &str,
         importer: &str,
         scopes: &[&str],
     ) -> Result<VerifiedRequestContext, String> {
@@ -929,11 +930,10 @@ pub mod worker {
                     .to_string(),
             );
         }
-        let tenant = server.request_policy()?.expected_tenant.clone();
-        let authority = medulla_jobs::actor_authority::actor_authority(importer, &tenant, scopes)
+        let authority = medulla_jobs::actor_authority::actor_authority(importer, tenant, scopes)
             .map_err(|error| {
-            format!("the connector pack projection authority was not captured: {error:?}")
-        })?;
+                format!("the connector pack projection authority was not captured: {error:?}")
+            })?;
         Ok(VerifiedRequestContext::acting_for_job(&authority, CONSUMER))
     }
 
@@ -943,7 +943,7 @@ pub mod worker {
     /// PLACEMENT-R790.3), so every write is refused with a typed code.
     #[cfg(not(feature = "jobs"))]
     fn originator_with(
-        _server: &medulla_server_api_knob_config::server_context::ServerContext,
+        _tenant: &str,
         _importer: &str,
         _scopes: &[&str],
     ) -> Result<VerifiedRequestContext, String> {

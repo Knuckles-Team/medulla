@@ -50,6 +50,10 @@ pub enum MarkedRowWork {
     /// An operation of the development lifecycle writes a delivery, the landing policy of a branch
     /// or the verdict of a gate, after its own check (MEDULLA-IDENTITY-R760.24).
     LandingRecord,
+    /// The projection of a connector writes what describes it to its tenant: the catalog and the
+    /// graph of its pack. No reader owns such a row, so one that it creates is shared with the
+    /// tenant (MEDULLA-TYPED-PACKS-R106.29). Nothing a connector reads from its system is one.
+    ConnectorCatalog,
 }
 
 tokio::task_local! {

@@ -23,6 +23,7 @@ pub mod ontology_diff_serve;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod ontology_import;
 
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 #[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;
@@ -94,7 +95,7 @@ pub async fn commit_pack_projection(
     let connector = connector.clone();
     let record_id = record_id.to_string();
     let tenant = verified.tenant().to_string();
-    commit_internal_graph_write(
+    let commit = commit_internal_graph_write(
         state,
         req_id,
         verified,
@@ -126,8 +127,8 @@ pub async fn commit_pack_projection(
             )?;
             Ok(committed)
         },
-    )
-    .await
+    );
+    with_marked_row_work(MarkedRowWork::ConnectorCatalog, commit).await
 }
 
 /// The resident, fully materialized internal graph `graph_name`, created

@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_kernel::graph_delta::GraphRowDelta;
+use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
@@ -80,8 +81,8 @@ struct Unlowered {
     /// The agent that writes it. The rows carry the agent the row rules read; only a store without
     /// row security has none.
     agent: Option<String>,
-    /// Whether that agent is a `System` identity, which owns no row.
-    system: bool,
+    /// Whose the rows are that it creates: a `System` identity owns none.
+    owner: OwnerStamp,
     entailments: EntailmentFreshness,
 }
 
@@ -257,10 +258,17 @@ async fn unlowered(
         Some(agent) => write.state.read().await.isolation.is_system(agent),
         None => false,
     };
+    let owner = if marked_row_work() == Some(MarkedRowWork::ConnectorCatalog) {
+        OwnerStamp::Shared
+    } else if system {
+        OwnerStamp::Never
+    } else {
+        OwnerStamp::Always
+    };
     Ok(Unlowered {
         index,
         agent,
-        system,
+        owner,
         entailments,
     })
 }
@@ -577,11 +585,7 @@ impl RdfRowStage {
         let writer = NodeWriter {
             principal: one.agent.as_deref(),
             tenant: envelope.mutation.identity.tenant().as_str(),
-            owner: if one.system {
-                OwnerStamp::Never
-            } else {
-                OwnerStamp::Always
-            },
+            owner: one.owner,
         };
         let rows = self.evaluate(
             write,
@@ -890,7 +894,7 @@ mod tests {
             vec![Unlowered {
                 index: 0,
                 agent: Some("host".to_string()),
-                system: false,
+                owner: OwnerStamp::Always,
                 entailments,
             }]
         };

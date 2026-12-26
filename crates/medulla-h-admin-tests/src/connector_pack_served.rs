@@ -50,6 +50,14 @@ mod catalog;
     feature = "shacl",
     feature = "sparql"
 ))]
+mod catalog_readers;
+#[cfg(all(
+    feature = "jobs",
+    feature = "owl",
+    feature = "query",
+    feature = "shacl",
+    feature = "sparql"
+))]
 mod catalog_sql;
 mod check_before_lock;
 mod concept_lineage;
@@ -267,7 +275,7 @@ impl Served {
         .await
     }
 
-    async fn call_as_tenant_on(
+    pub(crate) async fn call_as_tenant_on(
         &self,
         graph: &str,
         tenant: &str,

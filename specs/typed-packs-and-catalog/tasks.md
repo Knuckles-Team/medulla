@@ -264,6 +264,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3507 [US4] MEDULLA-TYPED-PACKS-R106.26 Behavior: a class belongs to the connector whose namespace it is in, whichever comes first
 - [ ] T3508 [US4] MEDULLA-TYPED-PACKS-R106.27 Security: two connectors never differ only in the letter case of their name
 - [ ] T3509 [US4] MEDULLA-TYPED-PACKS-R106.28 A system that describes its own tables has one set of classes per connected instance
+- [ ] T3513 [US4] MEDULLA-TYPED-PACKS-R106.29 Security: the members of a tenant read the catalog of its connectors
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring
