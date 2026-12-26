@@ -552,19 +552,15 @@ fn sparql_snapshot(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        match core.cached_filtered_view(&read_view_key(rls, authority, caller), probe_version) {
+        let reader = read_view_key(rls, authority, caller);
+        match core.cached_filtered_view(&reader, probe_version) {
             Some(cached) => (cached, probe_version),
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let (mut snap, built_version) = core.analysis_snapshot_versioned();
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
-                core.put_cached_filtered_view(
-                    read_view_key(rls, authority, caller),
-                    built_version,
-                    generation,
-                    snap.clone(),
-                );
+                core.put_cached_filtered_view(reader, built_version, generation, snap.clone());
                 (snap, built_version)
             }
         }
@@ -586,21 +582,15 @@ fn sparql_snapshot_uncached(
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        return match core
-            .cached_filtered_view(&read_view_key(rls, authority, caller), probe_version)
-        {
+        let reader = read_view_key(rls, authority, caller);
+        return match core.cached_filtered_view(&reader, probe_version) {
             Some(cached) => cached,
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let mut snap = core.analysis_snapshot();
                 rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
-                core.put_cached_filtered_view(
-                    read_view_key(rls, authority, caller),
-                    probe_version,
-                    generation,
-                    snap.clone(),
-                );
+                core.put_cached_filtered_view(reader, probe_version, generation, snap.clone());
                 snap
             }
         };
