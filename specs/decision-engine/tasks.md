@@ -2568,6 +2568,34 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3597 [US1] MEDULLA-DECISION-ENGINE-R801.11 Keep a limit of model time in a role and serve the time used
 - [ ] T3598 [US1] MEDULLA-DECISION-ENGINE-R811.9 Give policy records of an earlier form a code of their own
 - [ ] T3599 [US1] MEDULLA-DECISION-ENGINE-R914 Run the model forward.
+- [ ] T3600 [US6] MEDULLA-DECISION-ENGINE-R614.7 Topics are found, named, assigned and kept over time (rollup).
+- [ ] T3601 [US6] MEDULLA-DECISION-ENGINE-R614.7.1 One stated audience decides what a topic run reads and who sees its result.
+- [ ] T3602 [US6] MEDULLA-DECISION-ENGINE-R614.7.10 The same steps run inside every topic and inside the group where none fits.
+- [ ] T3603 [US6] MEDULLA-DECISION-ENGINE-R614.7.11 A topic name is checked before anybody is served with it.
+- [ ] T3604 [US6] MEDULLA-DECISION-ENGINE-R614.7.12 The way of making topics is chosen by a measurement on the own data.
+- [ ] T3605 [US6] MEDULLA-DECISION-ENGINE-R614.7.13 The token budget of a run is a hard limit.
+- [ ] T3606 [US6] MEDULLA-DECISION-ENGINE-R614.7.14 New items join the present tree, and a growing group without a topic asks for new ones.
+- [ ] T3607 [US6] MEDULLA-DECISION-ENGINE-R614.7.15 A topic keeps its id over runs, and a merge or a division leaves a history.
+- [ ] T3608 [US6] MEDULLA-DECISION-ENGINE-R614.7.16 A small classifier assigns at volume while it agrees with the model.
+- [ ] T3609 [US6] MEDULLA-DECISION-ENGINE-R614.7.17 The quality of topics is measured on own test sets by a judge that did not make them.
+- [ ] T3610 [US6] MEDULLA-DECISION-ENGINE-R614.7.18 A run explains each topic and can be repeated.
+- [ ] T3611 [US6] MEDULLA-DECISION-ENGINE-R614.7.19 Topic runs are served by ops of the present enrichment method.
+- [ ] T3612 [US6] MEDULLA-DECISION-ENGINE-R614.7.2 What was derived from a row follows every later change of its rights.
+- [ ] T3613 [US6] MEDULLA-DECISION-ENGINE-R614.7.20 Every refusal of a topic run has one code and changes nothing.
+- [ ] T3614 [US6] MEDULLA-DECISION-ENGINE-R614.7.21 Hot-path proof: a tree is made, followed, changed and explained.
+- [ ] T3615 [US6] MEDULLA-DECISION-ENGINE-R614.7.3 Every writer of topics uses one class, one identity and one write path.
+- [ ] T3616 [US6] MEDULLA-DECISION-ENGINE-R614.7.4 A topic run is one explicit state machine.
+- [ ] T3617 [US6] MEDULLA-DECISION-ENGINE-R614.7.5 A worker makes the model calls, and the engine checks every answer.
+- [ ] T3618 [US6] MEDULLA-DECISION-ENGINE-R614.7.6 Each item is read by a model once, and its summary and key phrases are kept.
+- [ ] T3619 [US6] MEDULLA-DECISION-ENGINE-R614.7.7 Key phrases are counted by the engine and by no model.
+- [ ] T3620 [US6] MEDULLA-DECISION-ENGINE-R614.7.8 A proposal of sub-topics is made from the phrases and their counts only.
+- [ ] T3621 [US6] MEDULLA-DECISION-ENGINE-R614.7.9 Each item gets one sub-topic, and that none fits is an answer of equal rank.
+- [ ] T3622 [US1] MEDULLA-DECISION-ENGINE-R912 Join the facts of an evaluation.
+- [ ] T3623 [US1] MEDULLA-DECISION-ENGINE-R912.1 Make a test set from runs.
+- [ ] T3624 [US1] MEDULLA-DECISION-ENGINE-R912.2 Record the differences of graders.
+- [ ] T3625 [US1] MEDULLA-DECISION-ENGINE-R912.3 Answer the cost of a solved task.
+- [ ] T3626 [US1] MEDULLA-DECISION-ENGINE-R912.4 Store a drift alert.
+- [ ] T3627 [US1] MEDULLA-DECISION-ENGINE-R912.5 Judge an utterance.
   - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-h-decide-families/src/decide/features/likeness.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`.
   - Outcome: A question that no workflow speaks of must abstain.
   - Refusal triggers: NO_WORKFLOW_FOR_QUESTION, WORKFLOW_TIE, PLAN_PARAMETER_CONFLICT.

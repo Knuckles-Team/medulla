@@ -420,6 +420,12 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Out of scope: the wording of the notes (`PIPE-RELEASE-R036.3`).
   - Accept: `pytest tests/sdlc/test_release_plan_served.py`.
 - [ ] T167 [US3] MEDULLA-SDLC-R018.15 Hot-path proof: from open rows to a published release.
+- [ ] T3399 [US1] MEDULLA-SDLC-R033 Share one build between the long jobs.
+- [ ] T3400 [US1] MEDULLA-SDLC-R033.1 Build the budget programs once.
+- [ ] T3401 [US1] MEDULLA-SDLC-R033.2 Split the cache benches and explain the slow one.
+- [ ] T3402 [US1] MEDULLA-SDLC-R033.3 Split the tests of the binding crates.
+- [ ] T3403 [US1] MEDULLA-SDLC-R033.4 Cut the Python suite into shards.
+- [ ] T3404 [US1] MEDULLA-SDLC-R033.5 Cut the full test of the facade into parts.
   - Files: new: `tests/sdlc/test_release_plan_served.py`.
   - Types: n/a: test only.
   - Wire: n/a: no wire change.

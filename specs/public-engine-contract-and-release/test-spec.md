@@ -696,6 +696,10 @@ Keep unexecuted cases explicit.
 | `MEDULLA-CONTRACT-R110` | n/a: the function takes no argument | n/a: the list is part of the build | n/a: the list is constant | n/a: nothing is written | n/a: the function only reads | n/a: one short list | n/a: the codes are public | MEDULLA-CONTRACT-R110 (a code that is removed is seen by the test of the caller) |
 | `MEDULLA-CONTRACT-R115` | n/a: no input | n/a: a build check | n/a: one build | n/a: no write | n/a: a build is deterministic | n/a: no wait | n/a: no rights involved | `MEDULLA-CONTRACT-R115` (a server above a stored limit is refused) |
 | `MEDULLA-CONTRACT-R119` | n/a: no new input | n/a: one store | n/a: a read | `MEDULLA-CONTRACT-R119` (a page ends at its bound and the cursor resumes) | `MEDULLA-CONTRACT-R119` (the cursor resumes after the last row read) | n/a: the scan bound limits the work | n/a: rights do not change | n/a: no stored form changes |
+| `MEDULLA-CONTRACT-R111` | MEDULLA-CONTRACT-R111 (a finding fails the check) | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: a repeat reads the same tree. | n/a: no limit is added. | MEDULLA-CONTRACT-R111 (the whole tree passes) | n/a: no stored data. |
+| `MEDULLA-CONTRACT-R112` | MEDULLA-CONTRACT-R112 (a finding fails the check) | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: a repeat reads the same tree. | n/a: no limit is added. | MEDULLA-CONTRACT-R112 (the whole tree passes) | n/a: no stored data. |
+| `MEDULLA-CONTRACT-R113` | MEDULLA-CONTRACT-R113 (a finding fails the check) | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: a repeat reads the same tree. | n/a: no limit is added. | MEDULLA-CONTRACT-R113 (the whole tree passes) | n/a: no stored data. |
+| `MEDULLA-CONTRACT-R114` | MEDULLA-CONTRACT-R114 (a finding fails the check) | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: a repeat reads the same tree. | n/a: no limit is added. | MEDULLA-CONTRACT-R114 (the whole tree passes) | n/a: no stored data. |
 
 ## Row test entries
 
@@ -996,3 +1000,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R110`: planned L2 `tests/contract/test_error_codes.py::test_the_list_equals_the_codes_of_the_build`.
 - `MEDULLA-CONTRACT-R115`: Test: `tests/release/test_shipped_server.py::test_a_server_above_its_size_limit_is_refused` (planned) (L2).
 - `MEDULLA-CONTRACT-R119`: Test: `crates/medulla-work-store/src/redb_store/work_item/read/tests.rs::a_page_counts_the_media_rows_it_passes_over` (L1, planned).
+- `MEDULLA-CONTRACT-R111`: planned L2, the `jscpd-differential` hook passes.
+- `MEDULLA-CONTRACT-R112`: planned L2, the `dupehound-changed-functions` hook passes.
+- `MEDULLA-CONTRACT-R113`: planned L2, the `complexity-staged` hook passes.
+- `MEDULLA-CONTRACT-R114`: planned L2, the `kiss-changed-rust` hook passes.
