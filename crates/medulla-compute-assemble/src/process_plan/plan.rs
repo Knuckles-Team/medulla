@@ -458,6 +458,7 @@ fn task_of(
         approval: None,
         duration_ms: None,
         priority_weight: None,
+        reasoning: None,
         foreach: None,
     };
     match (kind, &node.target) {

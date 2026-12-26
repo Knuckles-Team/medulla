@@ -768,21 +768,16 @@ async fn dispatch_catalog_admin_methods(
             })
             .await
         }
-        // MEDULLA-DECISION-ENGINE-R166.3: `Read` is a graph read served here and
+        // MEDULLA-DECISION-ENGINE-R166.3: `Read` and `Timetable` are reads served here and
         // holds no write; `Register` continues to the mutation gateway.
         Method::WorkflowRegistry { op } if !op.is_mutation() => {
-            let medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
-                *op
-            else {
-                unreachable!("only Register mutates");
-            };
             dispatch_boxed(async {
-                medulla_h_admin_content::admin::handle_workflow_registry_read(
+                medulla_h_admin_content::admin::handle_workflow_registry_query(
                     state,
                     req.id,
                     &req.graph,
                     verified_context,
-                    identity,
+                    *op,
                 )
                 .await
             })
@@ -796,6 +791,9 @@ async fn dispatch_catalog_admin_methods(
                     registration,
                 } => Some(registration.clone()),
                 medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read {
+                    ..
+                }
+                | medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Timetable {
                     ..
                 } => None,
             };

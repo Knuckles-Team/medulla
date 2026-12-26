@@ -141,6 +141,7 @@ pub fn model_facts_digest(facts: &PackModelFacts) -> Result<Digest256, String> {
         }
     }
     append_input_capabilities(&mut fields, facts.input_capabilities.as_ref())?;
+    append_reasoning_controls(&mut fields, facts.reasoning_controls.as_ref())?;
     Digest256::framed(
         MODEL_FACTS_DIGEST_DOMAIN,
         &fields.iter().map(Vec::as_slice).collect::<Vec<_>>(),
@@ -165,6 +166,29 @@ fn append_input_capabilities(
     }
     fields.push(capabilities.max_aggregate_bytes.to_be_bytes().to_vec());
     fields.push(capabilities.max_parts.to_be_bytes().to_vec());
+    Ok(())
+}
+
+/// Keep the reasoning controls after the input capabilities and omit them entirely when unknown.
+fn append_reasoning_controls(
+    fields: &mut Vec<Vec<u8>>,
+    controls: Option<&medulla_types_contract::reasoning::ReasoningControls>,
+) -> Result<(), String> {
+    let Some(controls) = controls else {
+        return Ok(());
+    };
+    controls.validate()?;
+    fields.push(b"reasoning_controls".to_vec());
+    fields.push(controls.form.as_str().as_bytes().to_vec());
+    fields.push(vec![u8::from(controls.can_switch_off)]);
+    for list in [
+        controls.values.as_slice(),
+        controls.default_value.as_slice(),
+        controls.strengths.as_slice(),
+    ] {
+        fields.push((list.len() as u64).to_be_bytes().to_vec());
+        fields.extend(list.iter().map(|text| text.as_bytes().to_vec()));
+    }
     Ok(())
 }
 
@@ -436,6 +460,40 @@ mod measured_model_tests {
         );
         wire["input_capabilities"]["max_parts"] = 0.into();
         assert!(model_facts_digest(&serde_json::from_value(wire).unwrap()).is_err());
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R815.1
+    #[test]
+    fn pack_model_reasoning_controls_are_digest_bound() {
+        let mut wire = serde_json::json!({
+            "provider":"vendor", "model_identity":"vendor/model-1",
+            "context_window_tokens":128000, "max_output_tokens":8192,
+            "supports_tools":true, "supports_structured_output":true, "supports_vision":true
+        });
+        let digest = |wire: &serde_json::Value| {
+            model_facts_digest(&serde_json::from_value(wire.clone()).unwrap())
+        };
+        let baseline = digest(&wire).unwrap();
+        wire["reasoning_controls"] = serde_json::json!({
+            "form":"named_levels", "values":["low", "high"], "default_value":"low",
+            "strengths":["code"]
+        });
+        let declared = digest(&wire).unwrap();
+        assert_ne!(declared, baseline);
+        for (field, value) in [
+            ("values", serde_json::json!(["low", "medium", "high"])),
+            ("can_switch_off", serde_json::json!(true)),
+            ("default_value", serde_json::json!("high")),
+            ("strengths", serde_json::json!([])),
+        ] {
+            let mut changed = wire.clone();
+            changed["reasoning_controls"][field] = value;
+            assert_ne!(digest(&changed).unwrap(), declared);
+        }
+        wire["reasoning_controls"]["default_value"] = "extreme".into();
+        assert!(digest(&wire)
+            .unwrap_err()
+            .starts_with("REASONING_CONTROLS_INVALID"));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R048.5

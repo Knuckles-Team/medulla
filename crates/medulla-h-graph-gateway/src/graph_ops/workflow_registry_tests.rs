@@ -6,7 +6,7 @@ use medulla_server_mutation::mutation::apply_coalescable_write;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types_orchestration::orchestration::workflows::{
     read_registration, WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry,
-    WorkflowRegistryError,
+    WorkflowRegistryError, WorkflowStep,
 };
 
 const TENANT: &str = "tenant-a";
@@ -25,6 +25,7 @@ fn registration(identity: WorkflowIdentity) -> WorkflowRegistrationEntry {
         owner_scope: String::new(),
         lifecycle: WorkflowLifecycle::Active,
         steps: Vec::new(),
+        steps_digest: None,
         skills: Vec::new(),
     }
 }
@@ -234,6 +235,67 @@ fn declared_skills_are_stored_and_read_back_and_a_bad_declaration_refuses() {
             refused.starts_with("INVALID_ARGUMENT: workflow skills"),
             "{refused}"
         );
+    }
+    assert_eq!(fresh.node_count(), 0);
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R166.8
+#[test]
+fn a_registration_keeps_its_steps_with_a_digest_of_its_own() {
+    let step = |id: &str, deps: &[&str]| WorkflowStep {
+        step_id: id.into(),
+        depends_on: deps.iter().map(|dep| dep.to_string()).collect(),
+        ..Default::default()
+    };
+    let core = GraphCore::new();
+    let mut request = registration(identity());
+    request.steps = vec![step("write", &["read"]), step("read", &[])];
+    let Admitted::Write(write, entry) =
+        admit_registration(&core, TENANT, "scope-a", &request).unwrap()
+    else {
+        panic!("a first registration writes");
+    };
+    apply_coalescable_write(&core, &write).unwrap();
+    let read =
+        read_registration(stored(&core, &identity()).as_ref(), "scope-a", &identity()).unwrap();
+    assert_eq!(read, entry);
+    assert_eq!(read.steps, request.steps);
+    let digest = read.steps_digest.clone().expect("steps have a digest");
+    assert_ne!(digest, read.identity.content_digest);
+
+    // The same steps commit nothing, stated with the digest or without it; other steps write.
+    request.steps_digest = Some(digest.clone());
+    assert!(matches!(
+        admit_registration(&core, TENANT, "scope-a", &request).unwrap(),
+        Admitted::Same(_)
+    ));
+    let mut turned = request.clone();
+    turned.steps.reverse();
+    assert_eq!(turned.digest_of_steps(), Some(digest));
+    let mut more = request.clone();
+    more.steps.push(step("check", &["write"]));
+    assert!(
+        admit_registration(&core, TENANT, "scope-a", &more)
+            .unwrap_err()
+            .contains("steps_digest"),
+        "a digest of other steps is refused"
+    );
+    more.steps_digest = None;
+    assert!(matches!(
+        admit_registration(&core, TENANT, "scope-a", &more).unwrap(),
+        Admitted::Write(..)
+    ));
+
+    // An unknown dependency and a cycle refuse and write nothing.
+    let fresh = GraphCore::new();
+    for steps in [
+        vec![step("a", &["gone"])],
+        vec![step("a", &["b"]), step("b", &["a"])],
+    ] {
+        let mut bad = registration(identity());
+        bad.steps = steps;
+        let refused = admit_registration(&fresh, TENANT, "scope-a", &bad).unwrap_err();
+        assert!(refused.starts_with("INVALID_ARGUMENT"), "{refused}");
     }
     assert_eq!(fresh.node_count(), 0);
 }

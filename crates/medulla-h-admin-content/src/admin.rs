@@ -63,7 +63,7 @@ pub use backup::backup_bundle_name;
 
 #[cfg(feature = "redb")]
 pub use package_validation::handle_publish_skill_package;
-pub use workflow_registry::handle_workflow_registry_read;
+pub use workflow_registry::{handle_workflow_registry_query, handle_workflow_registry_read};
 
 /// Non-redb build: every admin method returns a clean "not available" error.
 #[cfg(not(feature = "redb"))]

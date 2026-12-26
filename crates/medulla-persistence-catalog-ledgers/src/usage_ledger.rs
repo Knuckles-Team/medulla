@@ -27,6 +27,7 @@ use {
     medulla_decision_policy_types::usage::UsageGroupRollup,
     medulla_decision_policy_types::usage::UsageOutcome,
     medulla_decision_policy_types::usage::UsageRecord,
+    medulla_decision_policy_types::usage::USAGE_REASONING_INVALID,
 };
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -56,6 +57,8 @@ pub enum UsageRefusal {
     BatchTooLarge,
     /// A `content_digest` is not 64 lowercase hex characters.
     BadDigest,
+    /// The reasoning part does not fit the call.
+    ReasoningInvalid,
     /// A read cursor is malformed or names a key outside the tenant.
     BadCursor,
     /// A new price starts at or before the latest entry of its key with other prices.
@@ -73,6 +76,7 @@ impl UsageRefusal {
             Self::CachedExceedsInput => codes::USAGE_CACHED_EXCEEDS_INPUT,
             Self::BatchTooLarge => codes::USAGE_BATCH_TOO_LARGE,
             Self::BadDigest => codes::USAGE_BAD_DIGEST,
+            Self::ReasoningInvalid => codes::USAGE_REASONING_INVALID,
             Self::BadCursor => codes::USAGE_BAD_CURSOR,
             Self::PriceWindowOverlap => codes::PRICE_WINDOW_OVERLAP,
             Self::Store(_) => codes::USAGE_STORE_FAILED,
@@ -354,9 +358,10 @@ fn validate_batch(tenant: &str, records: &[UsageRecord]) -> Result<(), UsageRefu
         if record.tokens_cached > record.tokens_in {
             return Err(UsageRefusal::CachedExceedsInput);
         }
-        if record.validate().is_err() {
-            return Err(UsageRefusal::BadDigest);
-        }
+        record.validate().map_err(|code| match code {
+            USAGE_REASONING_INVALID => UsageRefusal::ReasoningInvalid,
+            _ => UsageRefusal::BadDigest,
+        })?;
     }
     Ok(())
 }

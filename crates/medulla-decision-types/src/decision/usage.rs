@@ -16,6 +16,8 @@ pub const USAGE_CACHED_EXCEEDS_INPUT: RefusalCode = RefusalCode::new("USAGE_CACH
 pub const USAGE_BATCH_TOO_LARGE: RefusalCode = RefusalCode::new("USAGE_BATCH_TOO_LARGE");
 /// A `content_digest` is not 64 lowercase hex characters.
 pub const USAGE_BAD_DIGEST: RefusalCode = RefusalCode::new("USAGE_BAD_DIGEST");
+/// The reasoning part of a record does not fit the call.
+pub const USAGE_REASONING_INVALID: RefusalCode = RefusalCode::new("USAGE_REASONING_INVALID");
 /// A new price entry starts at or before the latest entry of its key with other prices.
 pub const PRICE_WINDOW_OVERLAP: RefusalCode = RefusalCode::new("PRICE_WINDOW_OVERLAP");
 /// A read cursor is not hex, not UTF-8, or names a key outside the verified tenant.
@@ -31,6 +33,7 @@ pub const REFUSALS: &[RefusalCode] = &[
     USAGE_BATCH_TOO_LARGE,
     USAGE_CACHED_EXCEEDS_INPUT,
     USAGE_NEGATIVE_COUNT,
+    USAGE_REASONING_INVALID,
     USAGE_STORE_FAILED,
     USAGE_UNKNOWN_TENANT,
 ];

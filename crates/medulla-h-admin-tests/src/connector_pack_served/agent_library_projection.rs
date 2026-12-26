@@ -374,6 +374,7 @@ async fn published_components_project_and_their_warnings_are_reported() {
         supports_structured_output: true,
         supports_vision: false,
         input_capabilities: None,
+        reasoning_controls: None,
         modalities: Default::default(),
         cost: None,
         latency_declared: None,

@@ -230,6 +230,11 @@ pub enum FamilyAnswer {
     HeldItemAdmission(Box<crate::decision::held_item::HeldItemAnswer>),
     /// The verdict, champion and challenger of a `promotion` question (MEDULLA-DECISION-ENGINE-R805.14).
     Promotion(Box<medulla_decision_statistical_types::decision::promotion_answer::PromotionAnswer>),
+    /// The model and the reasoning setting of a `route` question (MEDULLA-DECISION-ENGINE-R039.4).
+    ModelChoice(Box<super::model_choice::ModelChoice>),
+    /// The best attempt of a run and what follows the last one, of a `run_adjustment` question
+    /// that states attempts (MEDULLA-DECISION-ENGINE-R158.8).
+    Attempts(Box<medulla_types_contract::attempts::AttemptAnswer>),
 }
 
 impl FamilyAnswer {

@@ -467,10 +467,11 @@ mod tests {
                     "urn:medulla:asset:agent-version:agent%3A1%401".into(),
                     "urn:medulla:r1066:tool-list-orders".into(),
                 ],
+                ..Default::default()
             },
             medulla_work_types_orchestration::orchestration::workflows::WorkflowStep {
                 step_id: "publish".into(),
-                served_by: Vec::new(),
+                ..Default::default()
             },
         ];
         let triples = emit_asset(AssetRecord::WorkflowDefinition(&definition), &links).unwrap();
@@ -624,6 +625,7 @@ mod tests {
             owner_scope: "tenant:1".into(),
             lifecycle: WorkflowLifecycle::Active,
             steps: Vec::new(),
+            steps_digest: None,
             skills: Vec::new(),
         }
     }

@@ -2468,3 +2468,48 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Security: the read runs over the caller's graph view; an invisible document answers DOCUMENT_NOT_FOUND and not the stale code.
   - Out of scope: the listing that returns the digest (`ARBORA-OPS-R868`).
   - Accept: `cargo test -p medulla-h-graph --locked read_span`.
+- [ ] T1157 [US1] MEDULLA-DECISION-ENGINE-R815.1 The record of a model names its reasoning controls.
+  - Files: `crates/medulla-types-contract/src/reasoning.rs`, `crates/medulla-agent-types/src/agent_component/facts.rs`, `crates/medulla-catalog-types/src/connector_pack/annotations.rs`.
+  - Outcome: Each value that can be asked for must be in the list of the profile.
+  - Refusal triggers: REASONING_CONTROLS_INVALID.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_each_form_of_control_is_stored_and_read -q`.
+- [ ] T1158 [US1] MEDULLA-DECISION-ENGINE-R039.4 Model and reasoning setting are chosen as one option.
+  - Files: `crates/medulla-h-decide-learning-stat-adapter/src/decide/family/route_reasoning.rs`, `crates/medulla-decision-types/src/decision/statistical/model_choice.rs`, `crates/medulla-h-decide/src/decide/stat_decide.rs`.
+  - Outcome: The answer must name exactly one legal pair or one named refusal.
+  - Refusal triggers: REASONING_VALUE_UNKNOWN, REASONING_VALUE_FORBIDDEN.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_wish_gives_one_pair_or_one_named_refusal -q`.
+- [ ] T1161 [US1] MEDULLA-DECISION-ENGINE-R158.8 A next attempt changes exactly one knob.
+  - Files: `crates/medulla-types-contract/src/attempts.rs`, `crates/medulla-h-decide-learning-stat-adapter/src/decide/family/run_adjustment.rs`, `crates/medulla-decision-policy-types/src/decision/run_adjustment.rs`.
+  - Outcome: The answer must name one changed knob with its reason, or the end.
+  - Refusal triggers: ATTEMPTS_EXHAUSTED, ATTEMPTS_INVALID.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_each_bad_end_changes_one_knob_until_the_limit -q`.
+- [ ] T1162 [US1] MEDULLA-DECISION-ENGINE-R158.9 The best graded attempt is the result.
+  - Files: `crates/medulla-types-contract/src/attempts.rs`.
+  - Outcome: The named attempt must have the best grade of the run.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_worse_second_attempt_does_not_win -q`.
+- [ ] T1164 [US1] MEDULLA-DECISION-ENGINE-R801.10 The usage record keeps the reasoning setting, its tokens and its time.
+  - Files: `crates/medulla-decision-policy-types/src/usage.rs`, `crates/medulla-persistence-catalog-ledgers/src/usage_ledger.rs`, `medulla/decision_client.py`.
+  - Outcome: The three settings and the reported numbers must be readable for each call.
+  - Refusal triggers: USAGE_REASONING_INVALID.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_the_ledger_keeps_the_three_settings -q`.
+- [ ] T1166 [US1] MEDULLA-DECISION-ENGINE-R134.111.23 A plan names the rank each step starts by.
+  - Files: `crates/medulla-types-contract/src/start_order.rs`, `crates/medulla-decision-program-types/src/decision/task_plan.rs`, `medulla/decision_client.py`.
+  - Outcome: Every step must have exactly one rank, and equal plans must have equal ranks.
+  - Refusal triggers: PLAN_CYCLE.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_plan_names_its_start_order_and_the_level_of_each_step -q`.
+- [ ] T1167 [US1] MEDULLA-DECISION-ENGINE-R134.111.24 A read shows how the steps run with a number of places.
+  - Files: `crates/medulla-types-contract/src/start_order.rs`, `crates/medulla-h-admin-content/src/admin/workflow_registry.rs`, `crates/medulla-work-types-orchestration/src/orchestration/workflows.rs`.
+  - Outcome: No instant must have more running steps than places.
+  - Refusal triggers: INVALID_ARGUMENT, WORKFLOW_IDENTITY_UNKNOWN, WORKFLOW_UNAUTHORIZED.
+  - Accept: `pytest tests/workflows/test_registry_served.py::test_the_timetable_of_a_workflow_and_of_stated_steps -q`.
+- [ ] T1168 [US1] MEDULLA-DECISION-ENGINE-R134.111.25 A step states its wish for reasoning, and the plan names the chosen level.
+  - Files: `crates/medulla-decision-program-types/src/decision/task_plan.rs`, `crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_task_plan.rs`, `medulla/decision_client.py`.
+  - Outcome: Each step with a wish must have exactly one setting in the plan.
+  - Refusal triggers: REASONING_VALUE_UNKNOWN, REASONING_VALUE_FORBIDDEN, STEP_KIND_CONFLICT.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_plan_names_its_start_order_and_the_level_of_each_step -q`.
+- [ ] T1169 [US1] MEDULLA-DECISION-ENGINE-R166.8 A workflow registration keeps its steps with their order, duration and wish.
+  - Files: `crates/medulla-work-types-orchestration/src/orchestration/workflows.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/workflow_registry.rs`.
+  - Outcome: `Read` must answer the stored steps and their digest.
+  - Refusal triggers: INVALID_ARGUMENT.
+  - Accept: `pytest tests/workflows/test_registry_served.py::test_a_registration_keeps_its_steps_and_refuses_a_plan_that_cannot_run -q`.

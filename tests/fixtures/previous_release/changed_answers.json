@@ -148,6 +148,7 @@
   "PremiseRef.provenance can be PremiseProvenanceRetrievedEntry",
   "PremiseRef.trust_tier is new",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAdmission",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerAttempts",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAutonomy",
   "StatisticalDecisionRecord.answer can be FamilyAnswerCapabilityDesignation",
   "StatisticalDecisionRecord.answer can be FamilyAnswerComparativeAnalysis",
@@ -159,6 +160,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerHarnessConfig",
   "StatisticalDecisionRecord.answer can be FamilyAnswerHeldItemAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerLoadSet",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerModelChoice",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPaperAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacement",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacementPlan",
@@ -185,8 +187,11 @@
   "StatisticalOutcomeAbstained.reasons can be AbstainReasonLimitBreach",
   "StatisticalOutcomeAdvisory.ranked_total is new",
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new",
   "ToolAssignmentRequest.servers is new",
   "ToolAssignmentRequest.tools is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
@@ -262,6 +267,7 @@
   "AbstainReasonUncoveredCapability.iri is gone",
   "AgentComponentDraft.kind has the new value planner_cost_head",
   "AgentComponentDraft.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "AgentComponentPublishRequest.body is new",
   "AgentComponentSearchRequest.kinds has the new value planner_cost_head",
   "AgentComponentSearchRequest.kinds has the new value playbook",
@@ -745,6 +751,7 @@
   "MethodUnifiedQueryParams.spec_report is new",
   "MethodUqlParams.budget is new",
   "MethodUsageParams.op can be UsageOpRead",
+  "MethodWorkflowRegistryParams.op can be WorkflowRegistryOpTimetable",
   "MutationBatch.graph_owner_tenant is new",
   "MutationOperation.method can be MethodActionList",
   "MutationOperation.method can be MethodAdmitWorkerTask",
@@ -969,6 +976,7 @@
   "PackAnnotations.prompt_role is new",
   "PackEntry.kind has the new value external_schema",
   "PackEntry.kind has the new value seed_part",
+  "PackModelFacts.reasoning_controls is new",
   "PackRef.kind has the new value external_schema",
   "PackRef.kind has the new value seed_part",
   "PackSection.chunks is new",
@@ -1033,6 +1041,7 @@
   "SourceIngestionRequest.kind has the new value skill_documents",
   "SourceIngestionRequest.source_chunk is new",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAdmission",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerAttempts",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAutonomy",
   "StatisticalDecisionRecord.answer can be FamilyAnswerCapabilityDesignation",
   "StatisticalDecisionRecord.answer can be FamilyAnswerComparativeAnalysis",
@@ -1044,6 +1053,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerHarnessConfig",
   "StatisticalDecisionRecord.answer can be FamilyAnswerHeldItemAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerLoadSet",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerModelChoice",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPaperAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacement",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacementPlan",
@@ -1075,8 +1085,11 @@
   "SyncRequest.doc_kind is new",
   "SyncStamp.committed_at_ms is new",
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new",
   "TemplateBase.model is new",
   "TemplateBase.model_identity is gone",
   "TemplateBase.model_profile is gone",
@@ -1106,7 +1119,9 @@
   "TypedParam.value can be TypedValueTrajectory",
   "TypedParam.value can be TypedValueTrajectoryJoin",
   "UsageRecord.agent_id is new",
+  "UsageRecord.first_word_ms is new",
   "UsageRecord.project_id is new",
+  "UsageRecord.reasoning is new",
   "VerifyIngestReadbackRequest.hydration_run is new",
   "ViolationOverBudget.level has the new value artifact_bytes",
   "ViolationOverBudget.level has the new value line_count",
@@ -1118,7 +1133,8 @@
   "WhyNot.violation can be ViolationPlacement",
   "WhyNot.violation can be ViolationUnknownAdequacy",
   "WorkflowRegistrationEntry.skills is new",
-  "WorkflowRegistrationEntry.steps is new"
+  "WorkflowRegistrationEntry.steps is new",
+  "WorkflowRegistrationEntry.steps_digest is new"
  ],
  "decode_get_control_lease": [
   "ControlLeaseView.decided_by is new",
@@ -1126,8 +1142,11 @@
  ],
  "decode_get_current_plan": [
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
-  "TaskPlanTask.foreach is new"
+  "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new"
  ],
  "decode_get_run_checkpoint": [
   "WorkItemView.effect_receipt is new",
@@ -1404,6 +1423,7 @@
   "AbstainReasonSurface.surface has the new value participant_read",
   "AbstainReasonUncoveredCapability.capability is new",
   "AbstainReasonUncoveredCapability.iri is gone",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "AgentGraphEdge.kind is new",
   "AgentRuntimeContract.conduct is new",
   "AssemblyConstraints.require_adequacy is new",
@@ -1470,12 +1490,14 @@
  "send_agent_component_current": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook"
  ],
  "send_agent_component_search": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook"
  ],
@@ -1559,6 +1581,7 @@
  "send_decision_commit": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook",
   "DecisionCommitResult.topology is new"

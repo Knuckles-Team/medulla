@@ -9,6 +9,7 @@
 pub mod feedback;
 pub mod harness_config;
 pub mod head;
+pub mod model_choice;
 pub mod nl;
 pub mod outcome;
 pub mod placement;
@@ -566,6 +567,7 @@ mod tests {
             approval: None,
             duration_ms: None,
             priority_weight: None,
+            reasoning: None,
             foreach: None,
         }
     }

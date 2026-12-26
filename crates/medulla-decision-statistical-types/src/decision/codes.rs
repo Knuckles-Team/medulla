@@ -492,8 +492,19 @@ pub const PROBE_SELECTION: &[RefusalCode] = &[NO_CATALOG_ENTRY_SELECTED];
 /// (MEDULLA-DECISION-ENGINE-R039.3); the question still answers.
 pub const PREFERENCE_NOT_LEGAL: RefusalCode = RefusalCode::new("PREFERENCE_NOT_LEGAL");
 
+/// No option has the reasoning value that was asked for (MEDULLA-DECISION-ENGINE-R039.4).
+pub const REASONING_VALUE_UNKNOWN: RefusalCode =
+    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_UNKNOWN);
+/// The policy forbids the reasoning value that was asked for (MEDULLA-DECISION-ENGINE-R039.4).
+pub const REASONING_VALUE_FORBIDDEN: RefusalCode =
+    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_FORBIDDEN);
+
 /// Every `route` family code, in declaration order.
-pub const ROUTE: &[RefusalCode] = &[PREFERENCE_NOT_LEGAL];
+pub const ROUTE: &[RefusalCode] = &[
+    PREFERENCE_NOT_LEGAL,
+    REASONING_VALUE_UNKNOWN,
+    REASONING_VALUE_FORBIDDEN,
+];
 /// Every `round_verdict` family code, in declaration order.
 pub const ROUND_VERDICT: &[RefusalCode] = &[ROUND_NO_PREDICTION];
 

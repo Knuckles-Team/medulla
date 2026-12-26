@@ -2653,6 +2653,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CACHED_EXCEEDS_INPUT",
             "USAGE_BATCH_TOO_LARGE",
             "USAGE_BAD_DIGEST",
+            "USAGE_REASONING_INVALID",
             "USAGE_BAD_CURSOR",
             "USAGE_STORE_FAILED",
             "PRICE_WINDOW_OVERLAP",

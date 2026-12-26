@@ -3,6 +3,8 @@
 //! This is the serializable type-level registry state. Engine initialization and
 //! served invocation are owned by the runtime layer.
 
+use medulla_types_contract::reasoning::StepReasoning;
+use medulla_types_contract::start_order::{start_order, timetable, OrderedStep, StepTimetable};
 use serde::{Deserialize, Serialize};
 
 /// Identity of one immutable workflow definition.
@@ -94,7 +96,7 @@ pub const MAX_STEP_ASSETS: usize = 64;
 /// (MEDULLA-TYPED-PACKS-R108.6). The step names the assets that serve it, by absolute
 /// IRI: the agent versions and tools it runs. The definition body stays addressed by its
 /// digest; a step is a catalog descriptor, not a copy of the body.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct WorkflowStep {
@@ -103,6 +105,26 @@ pub struct WorkflowStep {
     /// Absolute IRIs of the agent version and tool assets that serve this step.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub served_by: Vec<String>,
+    /// The steps that must have ended before this one starts (MEDULLA-DECISION-ENGINE-R166.8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+    /// The expected duration in milliseconds, positive when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u32>,
+    /// The wish for the reasoning of the model that runs the step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<StepReasoning>,
+}
+
+impl WorkflowStep {
+    fn ordered(&self) -> OrderedStep {
+        OrderedStep {
+            step_id: self.step_id.clone(),
+            depends_on: self.depends_on.clone(),
+            duration_ms: self.duration_ms,
+            priority_weight: None,
+        }
+    }
 }
 
 /// Most skills one registration may declare.
@@ -135,10 +157,16 @@ pub struct WorkflowRegistrationEntry {
     /// verified scope and refuses any other value.
     pub owner_scope: String,
     pub lifecycle: WorkflowLifecycle,
-    /// The steps of the definition, declared for the catalog (R108.6). Not stored on the
-    /// registration node: the catalog emitter reads them when the registration commits.
+    /// The steps of the definition: the catalog emitter reads them when the registration
+    /// commits (R108.6), and the registration node keeps them, so `Read` answers them and the
+    /// timetable is computed from them (R166.8).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<WorkflowStep>,
+    /// The digest of the engine over the steps, whatever order they were declared in; not the
+    /// content digest of the definition. The engine answers it for a registration with steps.
+    /// On `Register` it is absent or the same digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_digest: Option<String>,
     /// The skills the workflow runs, stored on the registration node and answered by
     /// `Read` (R166.7). A run's attestation gate reads them from here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -175,8 +203,35 @@ impl WorkflowRegistrationEntry {
         Ok(())
     }
 
-    /// The declared steps are bounded, named and unique; each served-by reference is
-    /// non-empty. IRI shape is checked by the catalog emitter, which owns the links.
+    /// The digest over the steps in the order of their ids, with the dependencies of each in
+    /// order; `None` for a registration without steps (MEDULLA-DECISION-ENGINE-R166.8).
+    pub fn digest_of_steps(&self) -> Option<String> {
+        if self.steps.is_empty() {
+            return None;
+        }
+        let mut steps = self.steps.clone();
+        for step in &mut steps {
+            step.depends_on.sort();
+            step.served_by.sort();
+        }
+        steps.sort_by(|a, b| a.step_id.cmp(&b.step_id));
+        Some(medulla_query_types::solve_scalar::digest_text(
+            "medulla/workflow-steps/v1",
+            &steps,
+        ))
+    }
+
+    /// The run of the stored steps with `places` places (MEDULLA-DECISION-ENGINE-R134.111.24).
+    pub fn timetable(&self, places: u16) -> Result<StepTimetable, String> {
+        if self.steps.is_empty() {
+            return Err("INVALID_ARGUMENT: the registration declares no steps".to_string());
+        }
+        let steps: Vec<OrderedStep> = self.steps.iter().map(WorkflowStep::ordered).collect();
+        steps_timetable(&steps, places)
+    }
+
+    /// The declared steps are bounded, named and unique, they depend on steps of the same
+    /// definition without a cycle, and each served-by reference is non-empty. IRI shape is checked by the catalog emitter, which owns the links.
     pub fn validate_steps(&self) -> Result<(), String> {
         let invalid = |detail: String| format!("INVALID_ARGUMENT: workflow steps: {detail}");
         if self.steps.len() > MAX_WORKFLOW_STEPS {
@@ -198,6 +253,19 @@ impl WorkflowRegistrationEntry {
                     step.step_id
                 )));
             }
+            if let Some(reasoning) = &step.reasoning {
+                reasoning
+                    .wish
+                    .validate()
+                    .map_err(|refused| invalid(format!("step {}: {refused}", step.step_id)))?;
+            }
+        }
+        let ordered: Vec<OrderedStep> = self.steps.iter().map(WorkflowStep::ordered).collect();
+        start_order(&ordered).map_err(|refused| invalid(refused.to_string()))?;
+        if self.steps_digest.is_some() && self.steps_digest != self.digest_of_steps() {
+            return Err(invalid(
+                "steps_digest is not the digest of these steps".to_string(),
+            ));
         }
         Ok(())
     }
@@ -221,6 +289,7 @@ impl WorkflowRegistrationEntry {
             "lifecycle": self.lifecycle.as_str(),
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_id,
             "skills": self.skills,
+            "steps": self.steps,
         })
     }
 
@@ -233,7 +302,7 @@ impl WorkflowRegistrationEntry {
         if text("type")? != WORKFLOW_NODE_TYPE {
             return None;
         }
-        Some(Self {
+        let mut entry = Self {
             identity: WorkflowIdentity {
                 workflow_id: text("workflow_id")?,
                 version: text("version")?,
@@ -242,12 +311,18 @@ impl WorkflowRegistrationEntry {
             owner_scope: text("owner_scope")?,
             lifecycle: super::workflow_machine::WORKFLOW_MACHINE
                 .state_from_stored(&text("lifecycle")?)?,
-            steps: Vec::new(),
+            steps: match properties.get("steps") {
+                Some(value) => serde_json::from_value(value.clone()).ok()?,
+                None => Vec::new(),
+            },
+            steps_digest: None,
             skills: match properties.get("skills") {
                 Some(value) => serde_json::from_value(value.clone()).ok()?,
                 None => Vec::new(),
             },
-        })
+        };
+        entry.steps_digest = entry.digest_of_steps();
+        Some(entry)
     }
 }
 
@@ -279,6 +354,40 @@ pub fn read_registration(
     Ok(entry)
 }
 
+/// What a timetable is computed for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum TimetableSource {
+    /// The stored steps of a registered workflow.
+    Workflow { identity: WorkflowIdentity },
+    /// The steps of a task plan, as its answer carries them.
+    Steps { steps: Vec<OrderedStep> },
+}
+
+/// The run of a plan for a number of places, and which steps it was computed over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkflowTimetable {
+    /// The digest of the stored steps; absent for steps the caller stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_digest: Option<String>,
+    /// When each step starts and ends.
+    pub timetable: StepTimetable,
+}
+
+/// The run of `steps` with `places` places, as a served answer
+/// (MEDULLA-DECISION-ENGINE-R134.111.24).
+pub fn steps_timetable(steps: &[OrderedStep], places: u16) -> Result<StepTimetable, String> {
+    if steps.is_empty() || steps.len() > MAX_WORKFLOW_STEPS {
+        return Err(format!(
+            "INVALID_ARGUMENT: a timetable is for 1 to {MAX_WORKFLOW_STEPS} steps"
+        ));
+    }
+    timetable(steps, places).map_err(|refused| format!("INVALID_ARGUMENT: {refused}"))
+}
+
 /// One workflow registry operation (`Method::WorkflowRegistry`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -290,6 +399,9 @@ pub enum WorkflowRegistryOp {
     },
     /// Read one registration by exact identity.
     Read { identity: WorkflowIdentity },
+    /// How the steps run with a number of places: a free place takes the ready step with the
+    /// best start rank (MEDULLA-DECISION-ENGINE-R134.111.24). It starts and stores nothing.
+    Timetable { of: TimetableSource, places: u16 },
 }
 
 impl WorkflowRegistryOp {
