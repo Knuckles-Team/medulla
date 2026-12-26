@@ -598,3 +598,31 @@ async fn an_item_without_attempts_left_is_counted_and_named() {
     );
     served.state.write().await.registry = registry;
 }
+
+/// Rows of an index that are removed before the enrichment ran do not hold up the queue.
+// spec: MEDULLA-REPO-INGEST-R600.3
+#[tokio::test(flavor = "multi_thread")]
+async fn an_index_that_lost_rows_is_enriched_from_what_is_left() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    for (graph, left) in [("code-one-gone", 1), ("code-all-gone", 0)] {
+        served.create(graph, true).await;
+        served.index(graph, true).await;
+        let item = served.waiting(graph).await;
+        let core = {
+            let state = served.state.read().await;
+            Arc::clone(&state.registry.get(graph).unwrap().core)
+        };
+        let symbols = core.get_nodes_by_label("SYMBOL", 100);
+        assert!(symbols.len() >= 2, "{graph}: {}", symbols.len());
+        for (at, (node_id, _)) in symbols.into_iter().skip(left).enumerate() {
+            let key = format!("remove-{graph}-{at}");
+            let remove = Method::RemoveNode { node_id };
+            served.send(graph, &key, true, remove).await;
+        }
+        served.drain(graph).await;
+        assert!(served.enriched(graph, &item).await, "{graph}");
+        assert_eq!(served.set_aside(graph, CONSUMER).await, 0, "{graph}");
+        assert!(core.get_nodes_by_label("CodeFeature", 10).is_empty());
+    }
+}

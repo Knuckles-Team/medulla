@@ -353,6 +353,7 @@ mod tests {
                 supports_structured_output: Some(true),
                 supports_vision: Some(false),
                 input_capabilities: None,
+                reasoning_controls: None,
                 shell_proficiency: None,
                 stopping_behaviour: None,
             }),

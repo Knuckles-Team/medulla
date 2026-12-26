@@ -322,12 +322,11 @@ pub(super) async fn stage_measurement(
 /// `AddNode`/`AddEdge` methods (CONCEPT:MEDULLA-KG.query.extended-cross-modal/MEDULLA-372), evaluating the query against
 /// `core`'s committed snapshot. Shared by the RPC [`stage_construct`] and the pgwire
 /// cross-modal txn seam so both surfaces lower a CONSTRUCT identically.
-/// Returns `(methods, schema_refs)` — see [`triples_to_methods`]'s doc.
 #[cfg(feature = "sparql")]
 pub(crate) fn construct_to_methods(
     core: &medulla_graph_core::graph::GraphCore,
     sparql: &str,
-) -> Result<(Vec<Method>, Vec<String>), String> {
+) -> Result<Vec<Method>, String> {
     let snap = core.analysis_snapshot();
     medulla_server_ops::api::query_txn::txn_support::construct_view_to_methods(&snap, sparql)
 }
@@ -367,10 +366,23 @@ pub(super) fn resolve_txn_default_core(
     }
 }
 
+/// The refusal of statements that can not be staged: with the code `error` names, or as an
+/// argument the caller has to correct.
+#[cfg(any(feature = "sparql", feature = "owl"))]
+fn not_staged(method: &str, error: &str) -> String {
+    let coded = error.split_once(": ").is_some_and(|(code, _)| {
+        medulla_protocol_types_result_contract::error_registry::declared_error_code(code)
+    });
+    if coded {
+        error.to_string()
+    } else {
+        format!("INVALID_ARGUMENT: {method}: {error}")
+    }
+}
+
 /// Stage OWL AXIOMS (Turtle) into the txn's cross-modal write-set (CONCEPT:MEDULLA-KG.txn.extended-cross-modal). The
-/// axioms are parsed + lowered to `AddNode`/`AddEdge` methods HERE (at stage time) so the
-/// commit path treats them as ordinary graph mutations riding the one cross-modal
-/// `WriteTransaction`. Acks `Bool(true)`.
+/// axioms are parsed + lowered to `AddNode`/`AddEdge` methods HERE (at stage time); the commit
+/// lays them over the graph as it is then, in the one cross-modal `WriteTransaction`. Acks `Bool(true)`.
 #[cfg(feature = "owl")]
 pub(super) async fn stage_axiom(
     state: &Arc<RwLock<ServerState>>,
@@ -386,22 +398,12 @@ pub(super) async fn stage_axiom(
     };
     let triples = match medulla_rdf::mapping::parse_turtle(&turtle) {
         Ok(t) => t,
-        Err(e) => return Response::err(req_id, format!("TxnAxiom: {e}")),
+        Err(e) => return Response::err(req_id, not_staged("TxnAxiom", &e)),
     };
-    // KNOWN GAP (BUG A3, 2026-08-12): `schema_refs` (the 2nd tuple element) is
-    // dropped here. This RPC staging surface (`TxnAxiom`, an explicit
-    // multi-statement transaction) does not yet carry the schema markers
-    // through to its later, separate commit point the way the pgwire
-    // off-txn auto-commit seam does (`WireSession::stage_or_commit_owl`) --
-    // doing so needs the SAME id set threaded through this txn's OWN staged
-    // write-set to its commit function, a larger, separately-scoped change.
-    // Fail-closed in the meantime: an axiom staged through THIS RPC surface
-    // does not get the TBox exemption (ordinary ABox default-deny), never a
-    // widened one.
-    let (methods, _schema_refs) =
+    let methods =
         match medulla_server_ops::api::query_txn::txn_support::triples_to_methods(&triples) {
             Ok(result) => result,
-            Err(error) => return Response::err(req_id, format!("TxnAxiom: {error}")),
+            Err(error) => return Response::err(req_id, not_staged("TxnAxiom", &error)),
         };
     if let Some(e) = s.open_txns.get(txn_id) {
         e.value().lock().stage_axiom(&core, methods, now_ms());
@@ -430,11 +432,9 @@ pub(super) async fn stage_construct(
         Err(resp) => return *resp,
     };
     let projected = read_authority.project_core(&core);
-    // KNOWN GAP (BUG A3): see `stage_axiom`'s identical note just above --
-    // `schema_refs` is dropped for this staged RPC surface too.
-    let (methods, _schema_refs) = match construct_to_methods(&projected, &sparql) {
+    let methods = match construct_to_methods(&projected, &sparql) {
         Ok(m) => m,
-        Err(e) => return Response::err(req_id, format!("TxnConstruct: {e}")),
+        Err(e) => return Response::err(req_id, not_staged("TxnConstruct", &e)),
     };
     if let Some(e) = s.open_txns.get(txn_id) {
         e.value().lock().stage_construct(&core, methods, now_ms());

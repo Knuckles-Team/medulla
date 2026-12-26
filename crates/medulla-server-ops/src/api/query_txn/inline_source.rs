@@ -50,6 +50,10 @@ pub fn registry_for_plan(
         let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
             medulla_server_api::state::federation_allow_from_env(),
         );
+        let allow = match caller {
+            Some(caller) => allow.for_tenant(caller.tenant_scope()),
+            None => allow,
+        };
         let mut registry = ForeignSourceRegistry::with_allow(allow);
         registry.grant_inline_sources(grant);
         registry

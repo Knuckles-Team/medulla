@@ -13,6 +13,8 @@ impl KernelMetrics {
     pub fn dispatch_deadline_exceeded(&self) {}
     pub fn asset_usage_dropped(&self) {}
     pub fn set_damaged_registrations(&self, _count: usize) {}
+    pub fn set_closed_graphs(&self, _counts: &std::collections::BTreeMap<String, u64>) {}
+    pub fn set_unreadable_records(&self, _count: usize) {}
     pub fn catalog_emit_failed(&self) {}
     pub fn catalog_emit_failures(&self) -> u64 {
         0

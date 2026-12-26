@@ -530,6 +530,318 @@ mod tests {
         assert_eq!(root.admit_delete(&core), Ok(()));
     }
 
+    /// What a change request says of its subject, its reviewers and its decision is written by the
+    /// stewardship alone; its owner writes the rest of the row and removes it.
+    // spec: MEDULLA-TYPED-PACKS-R802.10
+    #[tokio::test]
+    async fn a_change_request_changes_through_a_review_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let request = |state: &str| {
+            json!({"type": "cat:CatalogChangeRequest", "request_id": "request", "state": state,
+                   "reviewers": ["bob"], "_owner_id": "bob"})
+        };
+        let core = image();
+        core.add_node("request".into(), blob(request("open")));
+        core.add_node(
+            "half".into(),
+            blob(json!({"request_id": "half", "_owner_id": "bob"})),
+        );
+        let add = |id: &str, row: Value| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: blob(row),
+        };
+        let set = |id: &str, updates: Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(json!({})),
+            updates_msgpack: blob(updates),
+        };
+        let batch = Method::BatchUpdate {
+            operations_msgpack: blob(json!([
+                {"op": "upsert_node", "id": "request", "properties": request("approved")},
+            ])),
+        };
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let decisions = [
+            add("new", request("approved")),
+            Method::CreateNodeIfAbsent {
+                node_id: "new".into(),
+                properties_msgpack: blob(request("approved")),
+            },
+            add("request", request("approved")),
+            set("request", json!({"state": "approved"})),
+            set("request", json!({"reviewers": ["bob", "carol"]})),
+            set("request", json!({"scopes": [{"asset": "mine"}]})),
+            // The label comes last, or leaves first.
+            set("half", json!({"type": "cat:CatalogChangeRequest"})),
+            set("request", json!({"type": "Note"})),
+            batch,
+        ];
+        for method in &decisions {
+            let mut judged = vec![bob.refuse(&core, method)];
+            // A staged write arrives as the whole row it leaves.
+            if matches!(method, Method::AddNode { .. }) {
+                let staged = std::slice::from_ref(method);
+                judged.push(bob.refuse_changed_rows(&core, staged, EngineRows::Nothing));
+            }
+            for refused in judged {
+                let refused = refused.expect_err("only a review decides");
+                assert!(refused.contains("by the review alone"), "{refused}");
+            }
+            let reviewed = async { bob.refuse(&core, method) };
+            let reviewed = with_marked_row_work(MarkedRowWork::ReviewRecord, reviewed).await;
+            assert_eq!(reviewed, Ok(()), "{method:?}");
+        }
+        assert_eq!(
+            bob.refuse(&core, &set("request", json!({"note": "seen"}))),
+            Ok(())
+        );
+        let remove = Method::RemoveNode {
+            node_id: "request".into(),
+        };
+        assert_eq!(bob.refuse(&core, &remove), Ok(()));
+    }
+
+    /// A term of the glossary and its history change through the glossary alone; a term that a
+    /// source brought, and what else a row says, are written as before.
+    // spec: MEDULLA-TYPED-PACKS-R801.9
+    #[tokio::test]
+    async fn a_reviewed_term_changes_through_the_glossary_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let class = medulla_types::ontology_iri!("catalog#CatalogGlossaryTerm");
+        let core = image();
+        core.add_node(
+            "term".into(),
+            blob(json!({"type": class, "record": "{}", "status": "in_review",
+                        "definition": "reviewed", "_owner_id": "bob"})),
+        );
+        core.add_node(
+            "imported".into(),
+            blob(json!({"type": class, "definition": "theirs", "_owner_id": "bob"})),
+        );
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        let set = |id: &str, updates: Value| Method::CompareAndSetNodeFields {
+            node_id: id.into(),
+            conditions_msgpack: blob(json!({})),
+            updates_msgpack: blob(updates),
+        };
+        let history = Method::AddNode {
+            node_id: "glossary_move:t:term:approved".into(),
+            properties_msgpack: blob(
+                json!({"type": "cat:GlossaryStatusMove", "subject": "term", "to": "approved"}),
+            ),
+        };
+        for method in [
+            set("term", json!({"status": "approved"})),
+            set("term", json!({"definition": "another"})),
+            set("term", json!({"record": "{\"status\":\"approved\"}"})),
+            set("imported", json!({"record": "{}"})),
+            history,
+        ] {
+            let refused = bob.refuse(&core, &method).expect_err("only the glossary");
+            assert!(refused.contains("by the review alone"), "{refused}");
+            let glossary = async { bob.refuse(&core, &method) };
+            let glossary = with_marked_row_work(MarkedRowWork::ReviewRecord, glossary).await;
+            assert_eq!(glossary, Ok(()), "{method:?}");
+        }
+        for method in [
+            set("term", json!({"description": "a text"})),
+            set("imported", json!({"definition": "changed at its source"})),
+        ] {
+            assert_eq!(bob.refuse(&core, &method), Ok(()), "{method:?}");
+        }
+    }
+
+    /// What somebody decided, or what a decision was taken from, is written by its operation alone,
+    /// on a row of the caller too. A row of a source with the same label, and a rule that is only
+    /// proposed, are ordinary rows.
+    // spec: MEDULLA-TYPED-PACKS-R802.12
+    #[tokio::test]
+    async fn a_record_of_a_decision_is_written_by_its_operation_alone() {
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let approved = json!({"state": "approved", "approver": "alice"});
+        let review = MarkedRowWork::ReviewRecord;
+        let landing = MarkedRowWork::LandingRecord;
+        let kinds = [
+            (
+                "cat:DescriptionProposal",
+                json!({"target": "a", "state": "approved"}),
+                ("reviewed_by", json!("alice")),
+                review,
+            ),
+            (
+                "cat:Certification",
+                json!({"asset": "a", "level": "gold"}),
+                ("by", json!("alice")),
+                review,
+            ),
+            (
+                "cat:TrustFlag",
+                json!({"asset": "a", "flag": "endorsement"}),
+                ("principal", json!("alice")),
+                review,
+            ),
+            (
+                "CriticalElement",
+                json!({"element": "a", "gaps": ""}),
+                ("marked_by", json!("alice")),
+                review,
+            ),
+            (
+                "QualityRule",
+                json!({"rule": "{}", "state": approved}),
+                ("consecutive_failures", json!(0)),
+                review,
+            ),
+            (
+                "PolicySourceBinding",
+                json!({"policy_iri": "p", "source_ref": "s"}),
+                ("approver", json!("alice")),
+                review,
+            ),
+            (
+                "ProgramRevision",
+                json!({"held_out": {}, "program_ref": "p"}),
+                ("content_digest", json!("d")),
+                review,
+            ),
+            (
+                "SourceConnection",
+                json!({"connection_id": "c", "provider": "p"}),
+                ("credential_ref", json!("env://X")),
+                review,
+            ),
+            (
+                "SourceMapping",
+                json!({"connection_id": "c", "mapping": "{}"}),
+                ("state", json!("approved")),
+                review,
+            ),
+            (
+                "Release",
+                json!({"release_seal": "s"}),
+                ("version", json!("2")),
+                landing,
+            ),
+            (
+                "DeployRecord",
+                json!({"deploy_seal": "s"}),
+                ("target", json!("t")),
+                landing,
+            ),
+        ];
+        let bob = authority("bob");
+        let bob = bob.row_writer().unwrap();
+        for (label, content, (key, value), work) in kinds {
+            let mut row = content;
+            row["type"] = json!(label);
+            row["_owner_id"] = json!("bob");
+            let core = image();
+            core.add_node("held".into(), blob(row.clone()));
+            let create = Method::AddNode {
+                node_id: "new".into(),
+                properties_msgpack: blob(row),
+            };
+            let change = Method::CompareAndSetNodeFields {
+                node_id: "held".into(),
+                conditions_msgpack: blob(json!({})),
+                updates_msgpack: blob(json!({ key: value })),
+            };
+            for method in [create, change] {
+                let refused = bob.refuse(&core, &method).expect_err(label);
+                assert!(refused.starts_with("ACCESS_DENIED"), "{label}: {refused}");
+                let own = async { bob.refuse(&core, &method) };
+                assert_eq!(with_marked_row_work(work, own).await, Ok(()), "{label}");
+            }
+            let of_a_source = Method::AddNode {
+                node_id: "sourced".into(),
+                properties_msgpack: blob(json!({"type": label, "title": "theirs"})),
+            };
+            assert_eq!(bob.refuse(&core, &of_a_source), Ok(()), "{label}");
+        }
+        let proposed = Method::AddNode {
+            node_id: "proposed".into(),
+            properties_msgpack: blob(json!({"type": "QualityRule", "rule": "{}",
+                "state": {"state": "proposed"}})),
+        };
+        assert_eq!(bob.refuse(&image(), &proposed), Ok(()));
+    }
+
+    /// The domain of a row names who reviews it, so nobody but the owner of the row sets, changes or
+    /// ends it, in whatever form the write arrives. The ingest does so for a row it brought in.
+    // spec: MEDULLA-TYPED-PACKS-R802.11
+    #[tokio::test]
+    async fn only_the_owner_of_a_row_puts_it_into_a_domain() {
+        use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
+        use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
+        let relation = medulla_types::ontology_iri!("catalog#inBusinessDomain").to_string();
+        let edge = |relation: &str| blob(json!({ "relationship": relation }));
+        let core = image();
+        for domain in ["domain", "other-domain"] {
+            core.add_node(domain.into(), blob(json!({"_owner_id": "bob"})));
+        }
+        core.add_node(
+            "brought".into(),
+            blob(json!({"_shared_scope": "org", BROUGHT_IN_BY_KEY: "bob"})),
+        );
+        for source in ["shared", "brought"] {
+            core.add_edge(source.into(), "domain".into(), edge(&relation))
+                .unwrap();
+        }
+        let (alice, bob) = (authority("alice"), authority("bob"));
+        let (alice, bob) = (alice.row_writer().unwrap(), bob.row_writer().unwrap());
+        let link = |source: &str, relation: &str| Method::AddEdge {
+            source_id: source.into(),
+            target_id: "other-domain".into(),
+            properties_msgpack: edge(relation),
+        };
+        let unlink = |source: &str| Method::RemoveEdge {
+            source_id: source.into(),
+            target_id: "domain".into(),
+            relationship: None,
+        };
+        let batch = Method::BatchUpdate {
+            operations_msgpack: blob(json!([
+                {"op": "add_edge", "source": "shared", "target": "other-domain",
+                 "properties": {"relationship": relation}},
+            ])),
+        };
+        let judged = |writer: &RowWriter<'_>, method: &Method| {
+            [
+                writer.refuse(&core, method),
+                writer.refuse_changed_rows(
+                    &core,
+                    std::slice::from_ref(method),
+                    EngineRows::Nothing,
+                ),
+            ]
+        };
+        for method in [link("shared", &relation), unlink("shared")] {
+            for refused in judged(&bob, &method) {
+                let refused = refused.unwrap_err();
+                assert!(
+                    refused.starts_with("ACCESS_DENIED: the business"),
+                    "{refused}"
+                );
+            }
+            assert_eq!(judged(&alice, &method), [Ok(()), Ok(())]);
+        }
+        assert!(bob.refuse(&core, &batch).is_err());
+        assert_eq!(alice.refuse(&core, &batch), Ok(()));
+        // The owner of the domain does not end what others put into it.
+        let remove = Method::RemoveNode {
+            node_id: "domain".into(),
+        };
+        assert!(judged(&bob, &remove).iter().all(Result::is_err));
+        // Any other relation of a shared row is written as before.
+        let about = link("shared", "about");
+        assert_eq!(judged(&bob, &about), [Ok(()), Ok(())]);
+        let ingested = async { bob.refuse(&core, &unlink("brought")) };
+        let ingested = with_marked_row_work(MarkedRowWork::SourceSync, ingested).await;
+        assert_eq!(ingested, Ok(()));
+    }
+
     // spec: MEDULLA-IDENTITY-R944
     #[tokio::test]
     async fn the_stamp_of_a_promoted_claim_adds_markings_and_changes_nothing_else() {

@@ -337,7 +337,10 @@ def test_a_retrieval_tells_nothing_of_a_closed_row(
 
     try:
         for node, row in stored.items():
-            rows.author.nodes.add(node, {**row, **closed})
+            # Only the review writes a term, or the System identity in its place.
+            writes = keeper if node == f"term-{word}" else rows.author
+            owned = {"_owner_id": f"usr:a-{rows.word}"}
+            writes.nodes.add(node, {**row, **closed, **owned})
         keeper.edges.add(f"caller-{word}", f"callee-{word}", link)
         assert told(rows.reader) == set()
         assert told(keeper) == set(RETRIEVALS)

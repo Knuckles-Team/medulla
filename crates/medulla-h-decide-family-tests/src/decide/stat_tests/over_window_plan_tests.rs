@@ -40,6 +40,7 @@ fn publish_profile(h: &Harness, id: &str, window: u32) {
         supports_structured_output: false,
         supports_vision: false,
         input_capabilities: None,
+        reasoning_controls: None,
         modalities: Default::default(),
         cost: None,
         latency_declared: None,

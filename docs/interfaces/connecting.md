@@ -476,6 +476,17 @@ connection is opened. A value that is no list of ports stops the start with `KNO
 A caller who may register a source can reach every port in the list, so leave out the port of this
 engine and the ports of other services.
 
+#### Credentials of ClickHouse sources {#clickhouse-credentials}
+
+A ClickHouse source names its login by reference: `auth_ref` is `env://NAME`, and the environment
+variable `NAME` of the engine holds `user:password`. The engine sends the value to the address of the
+source. So the operator names each login with the tenant that may use it and the address it is for:
+`foreign.clickhouse.credentials`, or `MEDULLA_FOREIGN_CLICKHOUSE_CREDENTIALS`, holds up to 64 entries
+of the form `TENANT/NAME@host:port` with `,` between them, for example
+`acme/SALES_LOGIN@clickhouse.example.com:8443`. The list is empty by default. Every other login is
+refused with `OUTBOUND_TARGET_DENIED` when the source is registered and when it is read. A value that
+is no such list stops the start with `KNOB_INVALID`, and a change needs a restart.
+
 #### Certificates of SQL servers {#sql-certificates}
 
 **The engine checks the certificate of every SQL server.** A server without TLS, or without a valid

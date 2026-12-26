@@ -30,6 +30,28 @@ use std::time::Duration;
 /// is never coming, not to police latency.
 pub const RENDEZVOUS_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Let `other` take the one turn at `lock` it waits for, and hold the lock again.
+///
+/// The lock is fair, so a party that reads it several times gets one read per call, and the
+/// caller stands between two of them.
+pub async fn one_turn<T>(
+    lock: &Arc<tokio::sync::RwLock<T>>,
+    held: tokio::sync::OwnedRwLockWriteGuard<T>,
+) -> tokio::sync::OwnedRwLockWriteGuard<T> {
+    // The other party reaches the lock, or whatever else it waits for.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let mut next = Box::pin(Arc::clone(lock).write_owned());
+    std::future::poll_fn(|cx| {
+        let _ = std::future::Future::poll(next.as_mut(), cx);
+        std::task::Poll::Ready(())
+    })
+    .await;
+    drop(held);
+    tokio::time::timeout(RENDEZVOUS_TIMEOUT, next)
+        .await
+        .expect("the other party gives the lock back")
+}
+
 /// Meet the other party at `barrier`, or panic naming `what`.
 ///
 /// The wait happens on a helper thread so the deadline is enforceable --

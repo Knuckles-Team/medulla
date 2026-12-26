@@ -45,6 +45,7 @@ mutation {
 
 `createNode`/`updateNode`/`deleteNode`/`addEdge`/`removeEdge` map to native medulla-core mutations and bump the
 OCC version once per batch; returned objects are shaped by the same resolver the query path uses.
+`createNode` with an `id` that is taken is refused with `NODE_ID_EXISTS`; `updateNode` changes a node.
 
 ## Subscriptions — authenticated SSE (MEDULLA-064) {#subscriptions-authenticated-sse}
 

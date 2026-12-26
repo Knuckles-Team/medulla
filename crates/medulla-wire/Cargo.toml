@@ -161,3 +161,4 @@ medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-wire-core = { path = "../medulla-wire-core", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 tempfile = "3"
+medulla-observe = { path = "../medulla-observe" }

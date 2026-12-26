@@ -9,6 +9,7 @@
 //! `medulla-h-admin` and never reaches this module.
 
 use super::*;
+use medulla_decision_program_types::decision::task_plan::workflow::check_startable;
 use medulla_protocol_types_result_contract::result_contract::coordination::WorkflowRegistryRegister;
 use medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE;
 use medulla_work_types_orchestration::orchestration::workflows::{
@@ -51,6 +52,8 @@ pub fn admit_registration(
     let identity = &registration.identity;
     registration.validate_steps()?;
     registration.validate_skills()?;
+    registration.validate_texts()?;
+    check_startable(registration)?;
     WorkflowRegistry::default()
         .register(identity.clone())
         .map_err(|error| refuse(error, "invalid workflow identity"))?;
@@ -64,7 +67,10 @@ pub fn admit_registration(
         identity: identity.clone(),
         owner_scope: tenant_scope.to_string(),
         lifecycle: registration.lifecycle,
+        summary: registration.summary.clone(),
+        questions: registration.questions.clone(),
         steps: registration.steps.clone(),
+        steps_digest: registration.digest_of_steps(),
         skills: registration.skills.clone(),
     };
     let node_id = WorkflowRegistrationEntry::node_id(identity);
@@ -85,12 +91,17 @@ pub fn admit_registration(
                     format!("{node_id} belongs to another scope"),
                 ));
             }
-            if stored.lifecycle == entry.lifecycle && stored.skills == entry.skills {
+            if stored.lifecycle == entry.lifecycle
+                && stored.skills == entry.skills
+                && stored.steps == entry.steps
+                && stored.summary == entry.summary
+                && stored.questions == entry.questions
+            {
                 return Ok(Admitted::Same(entry));
             }
             // MEDULLA-ORCH-VOCAB-R815.9: a changed lifecycle fires the event of the
             // requested state on the stored one; `Reactivate` has no edge. Declaring other
-            // skills for the stored state is an update of the same node (R166.7).
+            // skills or steps for the stored state is an update of the same node (R166.7, R166.8).
             if stored.lifecycle != entry.lifecycle {
                 stored
                     .lifecycle
@@ -127,7 +138,7 @@ pub async fn handle_workflow_register(
     let WorkflowRegistryOp::Register { registration } = op.as_ref() else {
         return Some(Response::err(
             ctx.req_id,
-            "INVALID_ARGUMENT: WorkflowRegistry read is served by the catalog admin route",
+            "INVALID_ARGUMENT: a WorkflowRegistry read is served by the catalog admin route",
         ));
     };
     let (write, entry) =

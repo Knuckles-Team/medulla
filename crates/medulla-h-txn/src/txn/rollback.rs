@@ -26,6 +26,13 @@ pub(super) fn apply_staged(gtxn: &mut medulla_graph_core::graph::GraphTxn<'_>, m
             node_id,
             properties_msgpack,
         } => gtxn.add_node(node_id.clone(), properties_msgpack.clone()),
+        // The person an interaction names: the write set of the caller holds none.
+        Method::CreateNodeIfAbsent {
+            node_id,
+            properties_msgpack,
+        } => {
+            let _ = gtxn.create_node_if_absent(node_id.clone(), properties_msgpack.clone());
+        }
         Method::RemoveNode { node_id } => gtxn.remove_node(node_id.clone()),
         Method::AddEdge {
             source_id,

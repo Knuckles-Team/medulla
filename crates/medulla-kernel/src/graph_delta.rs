@@ -489,7 +489,10 @@ fn push_node_operations(
     operations.extend(removals.removed.iter().map(|node_id| Method::RemoveNode {
         node_id: node_id.clone(),
     }));
-    let changed_nodes: BTreeSet<&str> = nodes
+    // The write of a memory moves the counter of its tenant. The counter row holds the total
+    // after all of them, so it comes last (MEDULLA-DECISION-ENGINE-R154.1).
+    let counter = medulla_graph_core::graph::txn_nodes::MEMORY_USAGE_PREFIX;
+    let changed_nodes: BTreeSet<(bool, &str)> = nodes
         .after
         .iter()
         .filter_map(|(node_id, properties)| {
@@ -497,13 +500,18 @@ fn push_node_operations(
                 .before
                 .get(node_id)
                 .is_none_or(|previous| *previous != *properties);
-            (changed || removals.forced_replacements.contains(*node_id)).then_some(*node_id)
+            (changed || removals.forced_replacements.contains(*node_id))
+                .then_some((node_id.starts_with(counter), *node_id))
         })
         .collect();
-    operations.extend(changed_nodes.into_iter().map(|node_id| Method::AddNode {
-        node_id: node_id.to_string(),
-        properties_msgpack: nodes.after[node_id].to_vec(),
-    }));
+    operations.extend(
+        changed_nodes
+            .into_iter()
+            .map(|(_, node_id)| Method::AddNode {
+                node_id: node_id.to_string(),
+                properties_msgpack: nodes.after[node_id].to_vec(),
+            }),
+    );
 }
 
 fn push_edge_operations(
@@ -780,6 +788,31 @@ mod tests {
             after_snapshot.semantic_store.embeddings_snapshot()
         );
         assert!(encoded.len() < after_snapshot.to_msgpack().unwrap().len());
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R154.1
+    #[test]
+    fn delta_counts_a_changed_and_a_removed_memory_once() {
+        let memory = |text: &str| props(serde_json::json!({"tenant_scope": "t", "text": text}));
+        let before = GraphCore::new();
+        before.add_node("memory:t:kept".into(), memory("a"));
+        before.add_node("memory:t:gone".into(), memory("b"));
+        let total = 2 * memory("a").len();
+        let counter = props(serde_json::json!({"tenant_scope": "t", "bytes": total}));
+        before.add_node("memory-quota:t".into(), counter);
+        let staged = GraphCore::from_snapshot(before.snapshot(), 0).unwrap();
+        staged.add_node("memory:t:kept".into(), memory("a longer text"));
+        staged.remove_node("memory:t:gone".into());
+
+        let delta = GraphRowDelta::between(&before.snapshot(), &staged.snapshot()).unwrap();
+        let served = GraphCore::from_snapshot(before.snapshot(), 0).unwrap();
+        delta.apply_to(&served).unwrap();
+        let bytes = |core: &GraphCore| {
+            let row = core.get_node_properties("memory-quota:t").unwrap();
+            medulla_types::msgpack::decode_property_value(&row).unwrap()["bytes"].clone()
+        };
+        assert_eq!(bytes(&staged), memory("a longer text").len());
+        assert_eq!(bytes(&served), bytes(&staged));
     }
 
     #[test]

@@ -31,6 +31,9 @@ pub mod embedding_commit;
 pub mod family;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod model_profile;
+#[cfg(feature = "decide")]
+#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod prompt_candidates;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split

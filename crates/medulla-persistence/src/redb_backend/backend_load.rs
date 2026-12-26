@@ -165,6 +165,10 @@ impl RedbBackend {
                 None,
                 incarnation_id.clone(),
             );
+        } else if let Some(commons) = state.read().await.registry.get("__commons__") {
+            // A store without the commons holds no row of it: the empty image is complete, and a
+            // new node is absent without a look at the store (MEDULLA-DURABLE-KERNEL-R086.16).
+            commons.core.mark_bloom_complete();
         }
         let s = state.read().await;
         // MEDULLA-IDENTITY-R765.1: the durable row's recorded owning tenant

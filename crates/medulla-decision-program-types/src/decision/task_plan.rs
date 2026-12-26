@@ -7,8 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
+    AgentChoice, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
+};
 use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::plan_step::StepAgent;
+use medulla_types_contract::reasoning::{ReasoningSetting, StepReasoning};
 use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::start_order::{
+    start_order, OrderRefusal, OrderedStep, StartOrder, MAX_PLAN_STEPS,
+};
 
 use medulla_query_types::solve_scalar::digest_text;
 
@@ -19,6 +27,9 @@ mod call;
 mod control;
 pub mod critical_path;
 mod decompose;
+mod limits;
+pub mod workflow;
+pub use limits::PlanLimits;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod fanout;
 pub mod horizon;
@@ -33,8 +44,7 @@ pub use call::{
     task_bindings, ForeachSource, TaskPlanBinding, TaskPlanCall, TaskPlanForeach, BINDING_KEY,
     FOREACH_BOUNDS, FOREACH_NESTED, FOREACH_SOURCE_INVALID, FOREACH_WITHOUT_CALL,
     ITEM_INDEX_REFERENCE, ITEM_REF_OUTSIDE_FOREACH, MAX_BINDINGS_PER_CALL, MAX_BINDING_PATH_BYTES,
-    MAX_BINDING_PATH_SEGMENTS, MAX_CALL_ARGUMENT_BYTES, MAX_FOREACH_ITEMS, MAX_FOREACH_STEPS,
-    MAX_PLAN_EXPANDED_CALLS, MAX_TOOL_STEPS,
+    MAX_BINDING_PATH_SEGMENTS, MAX_CALL_ARGUMENT_BYTES, MAX_FOREACH_ITEMS,
 };
 pub use control::{
     control_fact, ApprovalSpec, BranchArm, BranchComparison, BranchCondition,
@@ -56,7 +66,7 @@ pub use horizon::{
     HorizonCheckpoint, HorizonKnobs, HorizonPartition,
 };
 
-pub const TASK_PLAN_POLICY_REVISION: &str = "bounded-explicit-dag-v2";
+pub const TASK_PLAN_POLICY_REVISION: &str = "bounded-explicit-dag-v3";
 
 /// The Agent Library component id a host publishes the canonical task-plan
 /// feature schema under (MEDULLA-DECISION-ENGINE-R134.111.7).
@@ -100,10 +110,9 @@ pub fn task_plan_feature_schema() -> super::statistical::features::FeatureSchema
         .expect("five features are within the schema bound"),
     }
 }
-pub const MAX_TASKS: u16 = 64;
-pub const MAX_CONCURRENCY: u16 = 8;
-pub const MAX_PROMPT_BYTES: usize = 16 * 1024;
-pub const MAX_TOTAL_PROMPT_BYTES: usize = 64 * 1024;
+/// The one candidate a question may declare instead of every task id, so that a plan is not
+/// bound by the number of candidates (MEDULLA-DECISION-ENGINE-R134.111.27).
+pub const PLAN_CANDIDATE: &str = "task_plan";
 
 /// A prompt step uses the host's already-bound agent. It cannot select
 /// credentials, models or a different principal. A task with `call` is a tool
@@ -116,7 +125,7 @@ pub struct TaskPlanTask {
     pub task_id: String,
     pub prompt: String,
     #[serde(default)]
-    pub depends_on: BoundedVec<String, 64>,
+    pub depends_on: BoundedVec<String, MAX_PLAN_STEPS>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<TaskPlanCall>,
     /// How the output task combines its dependency outputs (R134.1).
@@ -125,6 +134,14 @@ pub struct TaskPlanTask {
     /// The component id of the chosen skill or specialist (R134.1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
+    /// The agent that runs the step, pinned to one definition
+    /// (MEDULLA-DECISION-ENGINE-R134.111.26). Only a step that a model runs has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<StepAgent>,
+    /// Whether the step changes something outside its run. Absent is not stated, and a runner
+    /// takes such a step for one that changes something.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<bool>,
     /// A tool step that maps its call over an array output of a direct dependency
     /// (R134.111.19). It needs `call`; the engine validates the bounds and never runs a step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +168,19 @@ pub struct TaskPlanTask {
     /// The step's priority weight in units of `task_plan.weight_scale` (R134.15).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_weight: Option<u32>,
+    /// The wish for the reasoning of the model that runs this step
+    /// (MEDULLA-DECISION-ENGINE-R134.111.25). Only a step that a model runs has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<StepReasoning>,
+}
+
+/// The setting the engine chose for one step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct StepSetting {
+    pub task_id: String,
+    pub setting: ReasoningSetting,
 }
 
 /// The one typed artifact a plan's designated coordinator delivers
@@ -170,7 +200,7 @@ pub struct FinalArtifactDecl {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct TaskPlanProposal {
-    pub tasks: BoundedVec<TaskPlanTask, 64>,
+    pub tasks: BoundedVec<TaskPlanTask, MAX_PLAN_STEPS>,
     pub output_task_id: String,
     pub max_concurrency: u16,
     pub max_steps: u16,
@@ -186,7 +216,7 @@ pub struct TaskPlanProposal {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct TaskPlan {
-    pub tasks: BoundedVec<TaskPlanTask, 64>,
+    pub tasks: BoundedVec<TaskPlanTask, MAX_PLAN_STEPS>,
     pub output_task_id: String,
     pub max_concurrency: u16,
     pub max_steps: u16,
@@ -194,17 +224,24 @@ pub struct TaskPlan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_artifact: Option<FinalArtifactDecl>,
     pub total_tasks: u16,
+    /// The bounds of the policy the plan was checked with; the policy digest covers them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<PlanLimits>,
     pub policy_revision: String,
     pub policy_digest: String,
     pub input_digest: String,
     pub plan_digest: String,
+    /// Why each ranked step has its agent (MEDULLA-DECISION-ENGINE-R134.111.30). Like the run
+    /// context it explains the plan and is no part of what the plan digest covers.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub agent_choices: BoundedVec<AgentChoice, MAX_PLAN_STEPS>,
     /// The ranked skill tree of each subtask of a `skill_query` plan
     /// (MEDULLA-DECISION-ENGINE-R134.9); absent for every other plan, whose
     /// bytes stay unchanged.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
     pub skill_trees: BoundedVec<
         medulla_decision_statistical_types::decision::task_plan::skill_tree::TaskSkillTree,
-        64,
+        MAX_PLAN_STEPS,
     >,
     /// The weighted critical chain, present when the tasks carry durations and
     /// priority weights (R134.15). The plan digest covers it when present.
@@ -214,6 +251,16 @@ pub struct TaskPlan {
     /// the horizon limit has one horizon. The plan digest covers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub horizons: Option<horizon::HorizonPartition>,
+    /// The rank each step starts by, present on a served plan
+    /// (MEDULLA-DECISION-ENGINE-R134.111.23). A runner that takes the ready step with the
+    /// lowest rank whenever a place is free starts them the longest way first. The plan digest
+    /// covers it, so a run that goes on from a checkpoint keeps the order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_order: Option<StartOrder>,
+    /// The reasoning setting of each step that states a wish
+    /// (MEDULLA-DECISION-ENGINE-R134.111.25). The plan digest covers it.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub reasoning: BoundedVec<StepSetting, MAX_PLAN_STEPS>,
     /// The trajectory decision the request asked for, when it asked for one
     /// (MEDULLA-DECISION-ENGINE-R140.104). It is not part of the plan digest:
     /// the executable body is the same with or without it.
@@ -227,18 +274,14 @@ pub struct TaskPlan {
         Option<medulla_decision_statistical_types::decision::task_plan::context::TaskContext>,
 }
 
-/// The policy digest includes every engine bound and ordering rule.
-pub fn task_plan_policy_digest() -> String {
+/// The policy digest includes every bound and ordering rule.
+pub fn task_plan_policy_digest(limits: &PlanLimits) -> String {
     digest_text(
         "eg/task-plan-policy/v1",
         &(
             TASK_PLAN_POLICY_REVISION,
-            MAX_TASKS,
-            MAX_CONCURRENCY,
-            MAX_PROMPT_BYTES,
-            MAX_TOTAL_PROMPT_BYTES,
+            limits,
             (
-                MAX_TOOL_STEPS,
                 MAX_BINDINGS_PER_CALL,
                 MAX_CALL_ARGUMENT_BYTES,
                 MAX_BINDING_PATH_SEGMENTS,
@@ -254,6 +297,9 @@ pub fn task_plan_policy_digest() -> String {
 /// A `task_plan` request carries zero or more than one proposer parameter
 /// (MEDULLA-DECISION-ENGINE-R134.5).
 pub const PLAN_PARAMETER_CONFLICT: &str = "PLAN_PARAMETER_CONFLICT";
+
+/// A step names its agent by less than id, version and definition digest.
+pub const PLAN_AGENT_INVALID: &str = "PLAN_AGENT_INVALID";
 
 /// The `task_plan` family's refusal table (MEDULLA-DECISION-ENGINE-R134.6): every
 /// code the planner and its proposers raise, upper snake on the wire.
@@ -293,6 +339,17 @@ pub const TASK_PLAN_REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(CRITICAL_PATH_INVALID_DURATION),
     RefusalCode::new(CRITICAL_PATH_OVERFLOW),
     RefusalCode::new(horizon::HORIZON_UNSPLITTABLE),
+    RefusalCode::new(medulla_types_contract::plan_step::AGENT_UNKNOWN),
+    RefusalCode::new(medulla_types_contract::plan_step::AGENT_DIGEST_CHANGED),
+    RefusalCode::new(medulla_types_contract::plan_step::AGENT_TAKES_NO_NEW_WORK),
+    RefusalCode::new(PLAN_AGENT_INVALID),
+    RefusalCode::new(NO_AGENT_FOR_STEP),
+    RefusalCode::new(AGENT_TIE),
+    RefusalCode::new(EMPTY_AGENT_INDEX),
+    RefusalCode::new(workflow::NO_WORKFLOW_FOR_QUESTION),
+    RefusalCode::new(workflow::WORKFLOW_TIE),
+    RefusalCode::new(workflow::WORKFLOW_NOT_ACTIVE),
+    RefusalCode::new(workflow::WORKFLOW_NOT_STARTABLE),
 ];
 
 fn error(code: &str, detail: impl std::fmt::Display) -> String {
@@ -307,34 +364,96 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
 }
 
-fn validate_plan_bounds(proposal: &TaskPlanProposal) -> Result<(), String> {
+fn validate_plan_bounds(proposal: &TaskPlanProposal, limits: &PlanLimits) -> Result<(), String> {
     if proposal.tasks.is_empty() {
         return Err(error("EMPTY_PLAN", "at least one task is required"));
     }
     if proposal.max_steps == 0
-        || proposal.max_steps > MAX_TASKS
+        || proposal.max_steps > limits.max_tasks
         || proposal.tasks.len() > usize::from(proposal.max_steps)
-        || proposal.max_concurrency == 0
-        || proposal.max_concurrency > MAX_CONCURRENCY.min(proposal.max_steps)
     {
-        return Err(error("PLAN_BOUNDS", "invalid task or concurrency ceiling"));
+        return Err(error(
+            "PLAN_BOUNDS",
+            format!(
+                "{} tasks with max_steps {}; the policy allows {} (task_plan.max_tasks)",
+                proposal.tasks.len(),
+                proposal.max_steps,
+                limits.max_tasks
+            ),
+        ));
+    }
+    if proposal.max_concurrency == 0
+        || proposal.max_concurrency > limits.max_concurrency.min(proposal.max_steps)
+    {
+        return Err(error(
+            "PLAN_BOUNDS",
+            format!(
+                "max_concurrency {} with max_steps {}; the policy allows {} \
+                 (task_plan.max_concurrency)",
+                proposal.max_concurrency, proposal.max_steps, limits.max_concurrency
+            ),
+        ));
     }
     Ok(())
 }
 
-fn canonical_task(task: &TaskPlanTask, bytes: &mut usize) -> Result<TaskPlanTask, String> {
+/// The refusal of a text that is empty or larger than the policy allows.
+fn text_bounds(task: &TaskPlanTask, limits: &PlanLimits) -> String {
+    error(
+        "PLAN_TEXT_BOUNDS",
+        format!(
+            "{}: a prompt holds 1 to {} bytes (task_plan.max_prompt_bytes) and a plan {} \
+             (task_plan.max_total_prompt_bytes)",
+            task.task_id, limits.max_prompt_bytes, limits.max_total_prompt_bytes
+        ),
+    )
+}
+
+fn canonical_task(
+    task: &TaskPlanTask,
+    bytes: &mut usize,
+    limits: &PlanLimits,
+) -> Result<TaskPlanTask, String> {
     if !valid_id(&task.task_id) {
         return Err(error("INVALID_TASK_ID", &task.task_id));
     }
-    *bytes += task.prompt.len(); // at most 64 bounded prompt lengths below
+    let total = limits.max_total_prompt_bytes as usize;
+    *bytes += task.prompt.len();
     if task.prompt.trim().is_empty()
-        || task.prompt.len() > MAX_PROMPT_BYTES
-        || *bytes > MAX_TOTAL_PROMPT_BYTES
+        || task.prompt.len() > limits.max_prompt_bytes as usize
+        || *bytes > total
     {
-        return Err(error("PLAN_TEXT_BOUNDS", &task.task_id));
+        return Err(text_bounds(task, limits));
     }
     control::check_kind(task)?;
     call::check_foreach_has_call(task)?;
+    if (task.reasoning.is_some() || task.agent.is_some())
+        && (task.call.is_some() || control::control_fact(task).is_some())
+    {
+        return Err(error(
+            STEP_KIND_CONFLICT,
+            format!(
+                "{}: no model runs this step, so it has no agent and no reasoning",
+                task.task_id
+            ),
+        ));
+    }
+    if task
+        .agent
+        .as_ref()
+        .is_some_and(|agent| !agent.is_complete())
+    {
+        return Err(error(
+            PLAN_AGENT_INVALID,
+            format!(
+                "{}: an agent is named by its id, its version and its definition digest",
+                task.task_id
+            ),
+        ));
+    }
+    if let Some(reasoning) = &task.reasoning {
+        reasoning.wish.validate()?;
+    }
     let mut canonical = task.clone();
     control::canonicalize(task, &mut canonical)?;
     canonical.foreach = call::canonical_foreach(task)?;
@@ -342,8 +461,8 @@ fn canonical_task(task: &TaskPlanTask, bytes: &mut usize) -> Result<TaskPlanTask
         let (call, _, call_bytes) =
             call::canonical_call(&task.task_id, raw, task.foreach.is_some())?;
         *bytes += call_bytes;
-        if *bytes > MAX_TOTAL_PROMPT_BYTES {
-            return Err(error("PLAN_TEXT_BOUNDS", &task.task_id));
+        if *bytes > total {
+            return Err(text_bounds(task, limits));
         }
         canonical.call = Some(call);
     }
@@ -367,12 +486,15 @@ fn validate_dependencies(tasks: &BTreeMap<String, TaskPlanTask>) -> Result<(), S
     Ok(())
 }
 
-fn index(proposal: &TaskPlanProposal) -> Result<BTreeMap<String, TaskPlanTask>, String> {
-    validate_plan_bounds(proposal)?;
+fn index(
+    proposal: &TaskPlanProposal,
+    limits: &PlanLimits,
+) -> Result<BTreeMap<String, TaskPlanTask>, String> {
+    validate_plan_bounds(proposal, limits)?;
     let mut tasks = BTreeMap::new();
     let mut bytes = 0usize;
     for task in proposal.tasks.iter() {
-        let canonical = canonical_task(task, &mut bytes)?;
+        let canonical = canonical_task(task, &mut bytes, limits)?;
         if tasks.insert(task.task_id.clone(), canonical).is_some() {
             return Err(error("DUPLICATE_TASK_ID", &task.task_id));
         }
@@ -382,18 +504,32 @@ fn index(proposal: &TaskPlanProposal) -> Result<BTreeMap<String, TaskPlanTask>, 
 }
 
 fn ordered(tasks: &BTreeMap<String, TaskPlanTask>) -> Result<Vec<TaskPlanTask>, String> {
-    let mut finished = BTreeSet::new();
+    let mut open: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (id, task) in tasks {
+        open.insert(id, task.depends_on.len());
+        for dependency in task.depends_on.iter() {
+            dependents.entry(dependency).or_default().push(id);
+        }
+    }
+    let mut ready: BTreeSet<&str> = open
+        .iter()
+        .filter(|(_, count)| **count == 0)
+        .map(|(id, _)| *id)
+        .collect();
     let mut output = Vec::with_capacity(tasks.len());
-    while output.len() < tasks.len() {
-        let next = tasks.values().find(|task| {
-            !finished.contains(&task.task_id)
-                && task.depends_on.iter().all(|id| finished.contains(id))
-        });
-        let Some(task) = next else {
-            return Err(error("PLAN_CYCLE", "dependency graph is cyclic"));
-        };
-        finished.insert(task.task_id.clone());
-        output.push(task.clone());
+    while let Some(id) = ready.pop_first() {
+        output.push(tasks[id].clone());
+        for waiting in dependents.remove(id).unwrap_or_default() {
+            let count = open.get_mut(waiting).expect("a dependent is a task");
+            *count -= 1;
+            if *count == 0 {
+                ready.insert(waiting);
+            }
+        }
+    }
+    if output.len() < tasks.len() {
+        return Err(error("PLAN_CYCLE", "dependency graph is cyclic"));
     }
     Ok(output)
 }
@@ -431,10 +567,19 @@ fn check_output(tasks: &BTreeMap<String, TaskPlanTask>, output: &str) -> Result<
 /// Derive a bounded executable DAG from explicit caller claims. No model,
 /// external service, mutable state or authorization mechanism is consulted.
 pub fn plan_explicit_tasks(proposal: &TaskPlanProposal) -> Result<TaskPlan, String> {
-    let tasks = index(proposal)?;
+    plan_tasks_within(proposal, &PlanLimits::default())
+}
+
+/// [`plan_explicit_tasks`] with the bounds of a decision policy.
+pub fn plan_tasks_within(
+    proposal: &TaskPlanProposal,
+    limits: &PlanLimits,
+) -> Result<TaskPlan, String> {
+    limits.check()?;
+    let tasks = index(proposal, limits)?;
     let canonical = ordered(&tasks)?;
     call::check_bindings(&tasks)?;
-    call::check_foreach(&tasks)?;
+    call::check_foreach(&tasks, limits)?;
     control::check_control(&tasks)?;
     check_output(&tasks, &proposal.output_task_id)?;
     if let Some(decl) = &proposal.final_artifact {
@@ -448,13 +593,17 @@ pub fn plan_explicit_tasks(proposal: &TaskPlanProposal) -> Result<TaskPlan, Stri
         max_concurrency: proposal.max_concurrency,
         max_steps: proposal.max_steps,
         final_artifact: proposal.final_artifact.clone(),
+        limits: Some(*limits),
         policy_revision: TASK_PLAN_POLICY_REVISION.to_string(),
-        policy_digest: task_plan_policy_digest(),
+        policy_digest: task_plan_policy_digest(limits),
         input_digest: digest_text("eg/task-plan-input/v1", proposal),
         plan_digest: String::new(),
         skill_trees: BoundedVec::default(),
         critical_chain: None,
         horizons: None,
+        start_order: None,
+        reasoning: BoundedVec::default(),
+        agent_choices: BoundedVec::default(),
         trajectory: None,
         context: None,
     };
@@ -464,7 +613,8 @@ pub fn plan_explicit_tasks(proposal: &TaskPlanProposal) -> Result<TaskPlan, Stri
 
 /// The plan digest: the canonical body and policy, plus the critical chain when
 /// the plan carries one (R134.15) and the final-artifact declaration when the plan
-/// declares one (R134.101). A plan without any of them digests as before.
+/// declares one (R134.101). A plan with a start order or a reasoning setting digests all of
+/// them together (R134.111.23, R134.111.25); a plan without any of them digests as before.
 pub fn compute_plan_digest(plan: &TaskPlan) -> String {
     let body = (
         &plan.tasks,
@@ -475,7 +625,19 @@ pub fn compute_plan_digest(plan: &TaskPlan) -> String {
         &plan.policy_revision,
         &plan.policy_digest,
     );
-    if let Some(decl) = &plan.final_artifact {
+    if plan.start_order.is_some() || !plan.reasoning.is_empty() {
+        digest_text(
+            "eg/task-plan/v4",
+            &(
+                body,
+                &plan.critical_chain,
+                &plan.horizons,
+                &plan.final_artifact,
+                &plan.start_order,
+                &plan.reasoning,
+            ),
+        )
+    } else if let Some(decl) = &plan.final_artifact {
         digest_text(
             "eg/task-plan/v3",
             &(body, &plan.critical_chain, &plan.horizons, decl),
@@ -491,14 +653,71 @@ pub fn compute_plan_digest(plan: &TaskPlan) -> String {
 }
 
 /// The plan as `plan_explicit_tasks` derives it, without the engine-derived
-/// critical chain, horizons and run context a served plan adds.
+/// critical chain, horizons, start order, reasoning settings and run context a served plan adds.
 pub fn without_derived(plan: &TaskPlan) -> TaskPlan {
     let mut base = plan.clone();
     base.critical_chain = None;
     base.horizons = None;
+    base.start_order = None;
+    base.reasoning = BoundedVec::default();
+    base.agent_choices = BoundedVec::default();
     base.context = None;
     base.plan_digest = compute_plan_digest(&base);
     base
+}
+
+/// The plan with the bounds of the engine default, for a comparison with a digest that was
+/// compiled without a decision policy.
+pub fn under_default_limits(plan: &TaskPlan) -> TaskPlan {
+    let mut base = without_derived(plan);
+    let limits = PlanLimits::default();
+    base.limits = Some(limits);
+    base.policy_digest = task_plan_policy_digest(&limits);
+    base.plan_digest = compute_plan_digest(&base);
+    base
+}
+
+/// The proposal of a plan: its tasks in their canonical order. A plan that the engine drew up from
+/// it has this input digest, so a runner can bind the plan with nothing but the answer.
+pub fn proposal_of_plan(plan: &TaskPlan) -> TaskPlanProposal {
+    TaskPlanProposal {
+        tasks: plan.tasks.clone(),
+        output_task_id: plan.output_task_id.clone(),
+        max_concurrency: plan.max_concurrency,
+        max_steps: plan.max_steps,
+        final_artifact: plan.final_artifact.clone(),
+    }
+}
+
+/// The steps of a plan as the start order reads them.
+pub fn ordered_steps(plan: &TaskPlan) -> Vec<OrderedStep> {
+    plan.tasks
+        .iter()
+        .map(|task| OrderedStep {
+            step_id: task.task_id.clone(),
+            depends_on: task.depends_on.as_slice().to_vec(),
+            duration_ms: task.duration_ms,
+            priority_weight: task.priority_weight,
+        })
+        .collect()
+}
+
+/// Attach the start order and the reasoning settings, before the critical chain and the
+/// horizons: those name the digest of the plan they were computed over, so a checkpoint of a
+/// horizon is bound to the order and the settings too.
+pub fn attach_run_settings(plan: &mut TaskPlan, reasoning: Vec<StepSetting>) -> Result<(), String> {
+    plan.start_order = Some(start_order(&ordered_steps(plan)).map_err(
+        |refused| match refused {
+            OrderRefusal::ZeroDuration(step) => error(
+                CRITICAL_PATH_INVALID_DURATION,
+                format!("{step} has a zero duration"),
+            ),
+            other => error("PLAN_CYCLE", other),
+        },
+    )?);
+    plan.reasoning = BoundedVec::new(reasoning).map_err(|detail| error("PLAN_BOUNDS", detail))?;
+    plan.plan_digest = compute_plan_digest(plan);
+    Ok(())
 }
 
 #[cfg(test)]

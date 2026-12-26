@@ -1,7 +1,7 @@
 use super::*;
 
 /// The id prefix of a tenant's memory usage counter node.
-const MEMORY_USAGE_PREFIX: &str = "memory-quota:";
+pub const MEMORY_USAGE_PREFIX: &str = "memory-quota:";
 
 /// The tenant of a stored memory node: its id is `memory:<tenant>:<memory id>` and its properties
 /// carry the same `tenant_scope`. Anything else is not a memory node.

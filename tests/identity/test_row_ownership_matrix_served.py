@@ -27,6 +27,7 @@ from ._write_paths import (
     EDGES,
     KNOWS,
     MERGES,
+    REFUSES_A_TAKEN_ID,
     REMOVALS,
     TEXT,
     RefusedInAnswer,
@@ -192,7 +193,7 @@ def test_a_create_leaves_a_stored_row_as_it_is(
     before = scene.stored(target)
     answer = _answer(lambda: CREATES_ONLY[write](scene.writer, target), target.node)
     assert scene.stored(target) == before
-    if write == "cypher-create":
+    if write in REFUSES_A_TAKEN_ID:
         readable = ROWS[kind][2]
         assert answer.startswith("refused"), answer
         assert ("NODE_ID_EXISTS" in answer) == readable, answer

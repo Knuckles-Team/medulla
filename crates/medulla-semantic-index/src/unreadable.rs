@@ -33,6 +33,10 @@ pub const ROW_DAMAGED: &str =
 pub const ROW_UNAVAILABLE: &str = "BUSY: the store did not give a record this change depends on; \
      nothing was changed, try again";
 
+/// The refusal of a write that met a row of a store an I/O error closed: trying again does not help.
+pub const ROW_FAULTED: &str = "STORAGE_FAULT_LATCHED: a store this change depends on can not be \
+     read since an I/O error; nothing was changed; repair the storage, then start the engine again";
+
 static FOUND: AtomicU64 = AtomicU64::new(0);
 
 /// How a stored row could not be read. The stronger one is kept.
@@ -43,6 +47,8 @@ pub enum RowFault {
     Unavailable = 1,
     /// The row does not decode. Only a removal or a replacement helps.
     Damaged = 2,
+    /// The store is closed since an I/O error. Only a repair and a new start help.
+    Faulted = 3,
 }
 
 /// The rows one piece of work could not read. Work inside it shares them.
@@ -57,6 +63,7 @@ impl Rows {
         match self.fault.load(Ordering::Acquire) {
             0 => None,
             fault if fault == RowFault::Unavailable as u8 => Some(ROW_UNAVAILABLE),
+            fault if fault == RowFault::Faulted as u8 => Some(ROW_FAULTED),
             _ => Some(ROW_DAMAGED),
         }
     }
@@ -338,6 +345,12 @@ impl<F: Future> Watched<F> {
         self.on(RightsAtCommit::reading())
     }
 
+    /// Admit the request to read in the turn of a writer, on `rights`: a commit of it is refused.
+    #[must_use]
+    pub fn on_reading_in_turn(self, rights: Option<Arc<dyn CommitRights>>) -> Self {
+        self.on(RightsAtCommit::reading_in_turn(rights))
+    }
+
     /// Run `work`, the engine's own, under `name`.
     pub fn engine(name: &str, work: F) -> Self {
         Self {
@@ -519,6 +532,14 @@ mod tests {
         refused(Box::new(|| {
             finished(Watched::new(async { drop(admit_rights()) }).on_reading());
         }));
+        // Neither does one that may enter the turn of a writer: it reads there, and that is all.
+        let enters = || Watched::new(async { rights_at_commit().ask_to_read() });
+        assert_eq!(finished(enters().on_reading_in_turn(None)), Ok(()));
+        refused(Box::new(|| {
+            let writes = Watched::new(async { drop(admit_rights()) });
+            finished(writes.on_reading_in_turn(None));
+        }));
+        refused(Box::new(move || drop(finished(enters().on_reading()))));
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.13

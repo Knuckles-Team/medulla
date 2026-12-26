@@ -402,6 +402,7 @@ mod tests {
             supports_structured_output: true,
             supports_vision: false,
             input_capabilities: None,
+            reasoning_controls: None,
             modalities: Default::default(),
             cost: None,
             latency_declared: None,

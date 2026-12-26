@@ -101,6 +101,8 @@ bind: `127.0.0.1:9101` (one port per shard).
 | `medulla_access_denied_total` | counter | — | Isolation-ACL denials |
 | `medulla_raft_entries_refused_total` | counter | `kind` | Committed replicated entries this replica refused; `kind="decided_transaction"` can mean that it lacks rows other replicas hold |
 | `medulla_damaged_server_registrations` | gauge | — | Stored server registrations that cannot be read; the log names them |
+| `medulla_graphs_closed` | gauge | `reason` | Graphs that stay closed now because their stored rows could not be loaded; the log names them |
+| `medulla_storage_unreadable_records` | gauge | — | Damaged node records known now, each counted once; found by the scrub since the start |
 | `medulla_whole_image_writes_total` | counter | `reason` | Writes to one named row that were still staged on a copy of the whole graph |
 | `medulla_stored_image_writes_total` | counter | `reason` | Writes that read the whole graph back from the store because the graph in memory was not certain to be the stored one |
 | `medulla_tx_stamp_refused_total` | counter | — | Node writes refused because they named `tx_from` or `tx_to` |
@@ -229,6 +231,16 @@ the table writes are not (the `COMMIT` returns an error and the block ends). Thi
 an intentional trade-off (no distributed two-phase commit across the two engines).
 A transaction confined to a single store (only node ops, or only table ops) has no
 cross-store window and is fully atomic.
+
+A `COMMIT` over several graphs is sequenced too. Every graph is checked before the first
+one is written, and then they are written one after another, so a reader can see the
+change of one graph before the others hold it. If a storage fault stops the commit in
+between, the answer is `TRANSACTION_PARTIALLY_COMMITTED`: it names the graphs that are
+written and the one that refused, and the same `COMMIT` sent again writes the missing ones.
+
+A SPARQL update over several graphs is sequenced in the same way, but it is taken back
+when it is refused: each written graph returns to its content before the update. A
+graph that another writer has changed since is left as it is, and the answer names it.
 
 ## Authentication Protocol
 

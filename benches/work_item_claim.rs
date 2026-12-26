@@ -13,6 +13,7 @@
 //!
 //! Run: cargo bench --features full --bench work_item_claim
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -79,7 +80,9 @@ async fn seed(backend: &Arc<RedbBackend>) {
         let tasks: Vec<_> = (next..end)
             .map(|index| {
                 let backend = Arc::clone(backend);
-                tokio::spawn(async move { backend.record_durable(GRAPH, &ready_item(index)).await })
+                tokio::spawn(engine_work("bench", async move {
+                    backend.record_durable(GRAPH, &ready_item(index)).await
+                }))
             })
             .collect();
         for task in tasks {
@@ -119,7 +122,7 @@ fn main() {
             .expect("open redb backend"),
     );
     runtime.block_on(seed(&backend));
-    let mut samples = runtime.block_on(measure(&backend));
+    let mut samples = runtime.block_on(engine_work("bench", measure(&backend)));
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 

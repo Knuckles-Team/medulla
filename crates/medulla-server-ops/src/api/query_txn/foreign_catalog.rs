@@ -404,7 +404,8 @@ impl ForeignSourceCatalog {
             )
         })?;
         validate_search_capability(&spec)?;
-        verify_outbound_before_register(&spec, &self.allow).map_err(|error| {
+        let allow = self.allow.for_tenant(owner.tenant_scope());
+        verify_outbound_before_register(&spec, &allow).map_err(|error| {
             medulla_catalog_source_types::source_refusals::with_source(&name, error)
         })?;
         let key = CatalogKey {
@@ -492,7 +493,12 @@ impl ForeignSourceCatalog {
         caller: &CarrierAuthority,
         isolation: &IsolationLayer,
     ) -> OwnedForeignRegistry {
-        self.registry_for_scope(caller.owner_scope(), caller.agent_id(), isolation)
+        self.registry_for_scope(
+            caller.owner_scope(),
+            caller.agent_id(),
+            Some(caller.tenant_scope()),
+            isolation,
+        )
     }
 
     /// [`Self::registry_for`] for the owner `owner_scope` whose agent is `agent_id`.
@@ -500,12 +506,15 @@ impl ForeignSourceCatalog {
         &self,
         owner_scope: &str,
         agent_id: &str,
+        tenant_scope: Option<&str>,
         isolation: &IsolationLayer,
     ) -> OwnedForeignRegistry {
+        let mut tenant_scope = tenant_scope.map(str::to_string);
         let (mut shared, mut own) = (Vec::new(), Vec::new());
         for entry in self.entries.iter() {
             let (key, value) = (entry.key(), entry.value());
             if key.owner_scope == owner_scope {
+                tenant_scope.get_or_insert_with(|| value.tenant_scope.clone());
                 own.push((
                     key.name.clone(),
                     value.spec.clone(),
@@ -534,7 +543,12 @@ impl ForeignSourceCatalog {
                 .chain(&own)
                 .map(|(name, spec, _, _)| (name, spec)),
         );
-        let mut registry = ForeignSourceRegistry::with_allow(self.allow.clone());
+        // MEDULLA-FEDERATED-QUERY-R043.4: a read uses the credentials of its own tenant only.
+        let allow = match &tenant_scope {
+            Some(tenant_scope) => self.allow.for_tenant(tenant_scope),
+            None => self.allow.clone(),
+        };
+        let mut registry = ForeignSourceRegistry::with_allow(allow);
         for (name, spec, quota, acceleration) in shared.into_iter().chain(own) {
             registry.register_spec(name.clone(), spec);
             registry.set_quota(name.clone(), quota);
@@ -562,7 +576,7 @@ impl ForeignSourceCatalog {
         isolation: &IsolationLayer,
     ) -> Option<OwnedForeignRegistry> {
         let (owner_scope, agent_id) = plan_owner.split_once('\n')?;
-        Some(self.registry_for_scope(owner_scope, agent_id, isolation))
+        Some(self.registry_for_scope(owner_scope, agent_id, None, isolation))
     }
 
     /// Build a request-scoped registry with one already-admitted driver bound.
@@ -1239,7 +1253,8 @@ fn verify_outbound_before_register(
         return Ok(());
     }
     // MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: a ClickHouse destination passes the outbound gate, its
-    // credential must be a secret reference, and a capture request is refused (no change capture).
+    // credential must be one the operator gave this tenant for this address
+    // (MEDULLA-FEDERATED-QUERY-R043.4), and a capture request is refused (no change capture).
     if let ForeignSourceSpec::ClickHouse {
         host,
         port,
@@ -1265,17 +1280,12 @@ fn verify_outbound_before_register(
             return Err(medulla_federation_engine::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
-            let is_reference = ["env://", "openbao://"].iter().any(|scheme| {
-                reference
-                    .strip_prefix(scheme)
-                    .is_some_and(|rest| !rest.is_empty())
-            });
-            if !is_reference {
-                return Err(
-                    "INVALID_ARGUMENT: clickhouse: auth_ref must be a secret reference, not an inline secret"
-                        .to_string(),
-                );
-            }
+            medulla_catalog_source_types::source_credentials::admit(
+                reference,
+                allow.tenant_scope(),
+                host,
+                *port,
+            )?;
         }
         return medulla_federation_engine::clickhouse_foreign::check_outbound(
             host, *port, *tls, allow,
@@ -1295,8 +1305,7 @@ fn verify_outbound_before_register(
         auth_ref,
     } = spec
     {
-        // The destination passes the outbound gate, and the auth reference must be a secret
-        // reference, never an inline secret.
+        // The destination passes the outbound gate, and a login is refused: none would be used.
         medulla_federation_engine::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
         return medulla_lake::metastore::MetastoreCatalogSpec {
             endpoint: endpoint.clone(),

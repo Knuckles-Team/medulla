@@ -377,6 +377,9 @@ pub enum MergeChange {
     Node {
         id: String,
         properties_msgpack: Option<Vec<u8>>,
+        /// What the source branch says of the node, when it does not hold the whole row.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part_msgpack: Option<Vec<u8>>,
     },
     /// An edge, by its endpoints.
     Edge {

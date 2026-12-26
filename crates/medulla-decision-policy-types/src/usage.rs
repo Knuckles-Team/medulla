@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use medulla_types_contract::reasoning::{is_reasoning_value, ReasoningWish};
 use serde::{Deserialize, Serialize};
 
 /// Format identity of the usage and price records.
@@ -13,6 +14,29 @@ pub const USAGE_SCHEMA_VERSION: u16 = 1;
 
 /// Refusal code of a record whose `content_digest` is not 64 lowercase hex characters.
 pub const USAGE_BAD_DIGEST: &str = "USAGE_BAD_DIGEST";
+
+/// Refusal code of a record whose reasoning part does not fit the call.
+pub const USAGE_REASONING_INVALID: &str = "USAGE_REASONING_INVALID";
+
+/// The reasoning of one call (MEDULLA-DECISION-ENGINE-R801.10). A part that is absent is
+/// not known; it is never written as zero. The text of the reasoning is never recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct UsageReasoning {
+    /// The wish the caller stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<ReasoningWish>,
+    /// The value the engine chose for the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<String>,
+    /// The value the model reported that it used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<String>,
+    /// The tokens spent on reasoning; they are part of `tokens_out`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+}
 
 /// The closed outcome of one model call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,16 +92,43 @@ pub struct UsageRecord {
     /// (MEDULLA-DECISION-ENGINE-R801.9).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub agent_id: String,
+    /// The reasoning setting of the call and its tokens; absent when nothing is known of it
+    /// (MEDULLA-DECISION-ENGINE-R801.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<UsageReasoning>,
+    /// Milliseconds until the first word of the answer; `latency_ms` is the time until its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_word_ms: Option<u64>,
 }
 
 impl UsageRecord {
     /// `Ok` when the record may be stored; otherwise the stable refusal code.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if is_sha256_hex(&self.content_digest) {
-            Ok(())
-        } else {
-            Err(USAGE_BAD_DIGEST)
+        if !is_sha256_hex(&self.content_digest) {
+            return Err(USAGE_BAD_DIGEST);
         }
+        if !self.reasoning_fits() {
+            return Err(USAGE_REASONING_INVALID);
+        }
+        Ok(())
+    }
+
+    /// The named values are values, the reasoning is part of the output, and the first word
+    /// came before the end.
+    fn reasoning_fits(&self) -> bool {
+        let reasoning = self.reasoning.as_ref();
+        let wish = reasoning
+            .and_then(|part| part.asked.as_ref())
+            .is_none_or(|wish| wish.validate().is_ok());
+        let values = reasoning
+            .into_iter()
+            .flat_map(|part| part.chosen.iter().chain(&part.used))
+            .all(|value| is_reasoning_value(value));
+        let tokens = reasoning
+            .and_then(|part| part.tokens)
+            .is_none_or(|tokens| tokens <= self.tokens_out);
+        let first_word = self.first_word_ms.is_none_or(|ms| ms <= self.latency_ms);
+        wish && values && tokens && first_word
     }
 }
 
@@ -328,7 +379,47 @@ mod tests {
             content_digest: "a".repeat(64),
             project_id: "p-1".into(),
             agent_id: "a-1".into(),
+            reasoning: None,
+            first_word_ms: None,
         }
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R801.10
+    #[test]
+    fn the_reasoning_part_fits_the_call_and_unknown_is_not_zero() {
+        let mut known = record();
+        known.reasoning = Some(UsageReasoning {
+            asked: Some(ReasoningWish::Most),
+            chosen: Some("high".into()),
+            used: Some("medium".into()),
+            tokens: Some(known.tokens_out),
+        });
+        known.first_word_ms = Some(known.latency_ms);
+        assert_eq!(known.validate(), Ok(()));
+        let text = serde_json::to_string(&known).unwrap();
+        assert_eq!(serde_json::from_str::<UsageRecord>(&text).unwrap(), known);
+
+        // A record without the part reads back without it: nothing becomes zero.
+        let bare = serde_json::to_value(record()).unwrap();
+        assert!(bare.get("reasoning").is_none() && bare.get("first_word_ms").is_none());
+        let read: UsageRecord = serde_json::from_value(bare).unwrap();
+        assert_eq!((read.reasoning, read.first_word_ms), (None, None));
+
+        let refused = |change: &dyn Fn(&mut UsageRecord)| {
+            let mut bad = known.clone();
+            change(&mut bad);
+            assert_eq!(bad.validate(), Err(USAGE_REASONING_INVALID));
+        };
+        refused(&|bad| bad.first_word_ms = Some(bad.latency_ms + 1));
+        refused(&|bad| {
+            let above = bad.tokens_out + 1;
+            bad.reasoning.as_mut().unwrap().tokens = Some(above);
+        });
+        refused(&|bad| bad.reasoning.as_mut().unwrap().used = Some(" high".into()));
+        refused(&|bad| bad.reasoning.as_mut().unwrap().chosen = Some(String::new()));
+        let mut negative = serde_json::to_value(&known).unwrap();
+        negative["reasoning"]["tokens"] = (-1).into();
+        assert!(serde_json::from_value::<UsageRecord>(negative).is_err());
     }
 
     fn entry() -> PriceEntry {

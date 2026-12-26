@@ -164,14 +164,48 @@ pub async fn work_item_for_engine(
     tenant: &str,
     work_item_id: &str,
 ) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
-    use medulla_h_jobs::work_item_read::{answer, WorkItemRead};
     let method = Method::GetWorkItem {
         tenant: tenant.to_string(),
         work_item_id: work_item_id.to_string(),
         include_submitter: false,
         include_lease_expiry: false,
     };
-    let capture = capture_graph_dispatch(state, ctx, &method).await.ok()?;
+    let read = medulla_h_jobs::work_item_read::WorkItemRead::Get {
+        tenant: tenant.to_string(),
+        work_item_id: work_item_id.to_string(),
+        extras: Default::default(),
+    };
+    read_for_engine(state, ctx, &method, read).await
+}
+
+/// The live current plan of a run of the caller, read like [`work_item_for_engine`].
+#[cfg(feature = "redb")]
+pub async fn current_plan_for_engine(
+    state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
+    tenant: &str,
+    run_id: &str,
+) -> Option<medulla_decision_outcome_types::current_plan::CurrentPlanSnapshot> {
+    let method = Method::GetCurrentPlan {
+        tenant: tenant.to_string(),
+        run_id: run_id.to_string(),
+    };
+    let read = medulla_h_jobs::work_item_read::WorkItemRead::CurrentPlan {
+        tenant: tenant.to_string(),
+        run_id: run_id.to_string(),
+        actor: ctx.verified_context.principal().to_string(),
+    };
+    read_for_engine(state, ctx, &method, read).await
+}
+
+#[cfg(feature = "redb")]
+async fn read_for_engine<T: serde::de::DeserializeOwned>(
+    state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
+    method: &Method,
+    read: medulla_h_jobs::work_item_read::WorkItemRead,
+) -> Option<T> {
+    let capture = capture_graph_dispatch(state, ctx, method).await.ok()?;
     #[cfg(feature = "raft")]
     {
         let routed = resolve_routed_raft(
@@ -198,12 +232,7 @@ pub async fn work_item_for_engine(
         ),
         all_items: true,
     };
-    let read = WorkItemRead::Get {
-        tenant: tenant.to_string(),
-        work_item_id: work_item_id.to_string(),
-        extras: Default::default(),
-    };
-    let response = answer(
+    let response = medulla_h_jobs::work_item_read::answer(
         capture.req_id,
         capture.graph_name,
         &reader,
@@ -213,11 +242,7 @@ pub async fn work_item_for_engine(
     .await;
     match response.result {
         Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<
-                Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
-            >(&bytes)
-            .ok()
-            .flatten()
+            rmp_serde::from_slice::<Option<T>>(&bytes).ok().flatten()
         }
         _ => None,
     }

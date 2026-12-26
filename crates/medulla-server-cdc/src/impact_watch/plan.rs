@@ -26,8 +26,7 @@ use medulla_exec_incremental::exec::node_props;
 use medulla_protocol_types::protocol::Method;
 
 /// The label of a watch node.
-pub const WATCH_LABEL: &str =
-    medulla_server_api_knob_config::mutation_batch::node_stamp::IMPACT_WATCH_LABEL;
+pub const WATCH_LABEL: &str = medulla_row_guards::authority_guard::IMPACT_WATCH_LABEL;
 
 /// Which way impact flows along the watch's relationship.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]

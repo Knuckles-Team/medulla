@@ -544,7 +544,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.
 - [ ] T533 MEDULLA-FEDERATED-QUERY-R749.2 Hot-path proof: two concurrent guarded updates, exactly one commits.
 - [x] T633 MEDULLA-FEDERATED-QUERY-R749.3 A SPARQL update that is refused restores only what it has written.
-- [ ] T3530 MEDULLA-FEDERATED-QUERY-R749.4 Make a named graph only for a caller who can write it.
+- [x] T3530 MEDULLA-FEDERATED-QUERY-R749.4 A graph is made by naming it only for a caller who can write it.
 - [ ] T534 MEDULLA-FEDERATED-QUERY-R750 Verify: any absolute IRI names a graph, one connection addresses several, and the native transport secures them.
 - [ ] T535 MEDULLA-FEDERATED-QUERY-R751 Hybrid discovery ranks RDF nodes by their label and description literals (rollup).
 - [ ] T536 MEDULLA-FEDERATED-QUERY-R751.1 Behavior: the lexical text falls back to the RDF literals.
@@ -1371,11 +1371,11 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: INVALID_ARGUMENT.
   - Release: 3.3.6.
   - Accept: `pytest tests/federated/test_add_triples_keeps_values_served.py::test_a_replacing_load_leaves_the_values_of_the_last_body -q`.
-- [ ] T631 [US1] MEDULLA-FEDERATED-QUERY-R752.6 Compare both ways by a test, then lower staged triples against the graph.
+- [x] T631 [US1] MEDULLA-FEDERATED-QUERY-R752.6 Compare both ways by a test, then lower staged triples against the graph.
   - Files: `crates/medulla-server-ops/src/api/query_txn/txn_support.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-h-txn/src/txn/staging.rs`, `tests/pgwire_roundtrip.rs`.
   - Outcome: No route to a transaction must lose a property or store a relation twice.
   - Refusal triggers: n/a: the row states no refusal.
-  - Release: 3.3.7, after MEDULLA-FEDERATED-QUERY-R752.4.
+  - Release: 3.3.6.
   - Accept: `cargo test --test pgwire_roundtrip a_sparql_update_over_the_wire_equals_the_native_update`.
 - [ ] T632 [US1] MEDULLA-FEDERATED-QUERY-R766 Put the revisions of all sources in the key.
   - Files: `crates/medulla-h-query/src/query.rs`, `crates/medulla-query-cache/src/result_cache.rs`, new: `tests/federated/test_result_cache_sources_served.py`.
@@ -1418,3 +1418,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: ACCESS_DENIED for no credential, a wrong one, a token of another tenant and a token without a scope to read.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_http_person_reads_served.py -q`.
+- [x] T3537 [US1] MEDULLA-FEDERATED-QUERY-R043.4 Name the credentials of a source.
+  - Files: `crates/medulla-plan/src/clickhouse_connection.rs`, `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, `crates/medulla-server-ops/src/api/query_txn/inline_source.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `src/main.rs`, new: `crates/medulla-catalog-source-types/src/source_credentials.rs`, `tests/test_source_credentials.py`.
+  - Outcome: The test must use a named credential, one named for another address, one named for another tenant and one that nobody named, at the registration and in a plan; the stand-in server receives only the first.
+  - Refusal triggers: OUTBOUND_TARGET_DENIED for every credential that is not named for the tenant and the address.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_source_credentials.py -q`.

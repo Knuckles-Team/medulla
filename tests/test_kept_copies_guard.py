@@ -91,7 +91,11 @@ KEPT: dict[str, tuple[str, ...]] = {
     ),
     "work of the engine itself: open stores, leases, schedules, hooks, counts": (
         "medulla-ann-codes/door:REGISTRY",
+        "medulla-semantic-index/unreadable:ENGINE_TASKS",
+        "medulla-types-contract/readiness_report:CLOSED_GRAPHS",
+        "medulla-types-contract/readiness_report:DAMAGED_RECORDS",
         "medulla-catalog-source-types/remote_engine_ports:ALLOWED",
+        "medulla-catalog-source-types/source_credentials:NAMED",
         "medulla-core/view_status:BOARD",
         "medulla-federation/mcp:PORT",
         "medulla-federation-engine/clickhouse_foreign:READER",

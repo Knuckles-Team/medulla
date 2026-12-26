@@ -1559,17 +1559,21 @@ fn msgpack_roundtrip_preserves_nodes_edges_props() {
         props(serde_json::json!({"relationship": "CALLS"})),
     );
     g.ledger.lock().push("evt1".to_string());
-    let expected_ledger = g.get_ledger(); // includes auto ADD_NODE/ADD_EDGE entries
 
     let bytes = g.to_msgpack().unwrap();
     let g2 = GraphCore::new();
+    g2.add_node("gone".to_string(), p1.clone());
+    let own_ledger = g2.get_ledger();
     g2.from_msgpack(&bytes).unwrap();
 
     assert_eq!(g2.node_count(), 2);
     assert_eq!(g2.get_node_properties("a"), Some(p1));
     assert_eq!(g2.get_node_properties("b"), Some(p2));
     assert_eq!(g2.get_edge_properties("a", "b").len(), 1);
-    assert_eq!(g2.get_ledger(), expected_ledger);
+    // The log of changes stays with the graph that made them (MEDULLA-DURABLE-KERNEL-R064.8).
+    assert_eq!(own_ledger.len(), 1);
+    assert_eq!(g2.get_ledger(), own_ledger);
+    assert!(!bytes.windows(4).any(|window| window == b"evt1"));
 }
 
 /// BUG A1 follow-up (2026-08-12): the mutation ledger is an in-memory,

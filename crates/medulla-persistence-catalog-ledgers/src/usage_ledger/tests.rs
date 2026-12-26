@@ -33,6 +33,8 @@ fn record(run: &str, model: &str, at_ms: u64, tokens: (u64, u64, u64)) -> UsageR
         content_digest: "a".repeat(64),
         project_id: String::new(),
         agent_id: String::new(),
+        reasoning: None,
+        first_word_ms: None,
     }
 }
 

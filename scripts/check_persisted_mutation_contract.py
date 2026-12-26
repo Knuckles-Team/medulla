@@ -807,6 +807,9 @@ _INTERNAL_COMMIT_LANE = re.compile(
     r"|lock_graphs\(requests\.iter\(\)\.map\(\|request\|\s*request\.graph\)\)"
     r")\s*\.await\s*;"
 )
+_INTERNAL_COMMIT_BORROWED_LANE = re.compile(
+    r"\brefuse_another_lane\(\s*lane,\s*request\.graph,?\s*\)\s*\?\s*;"
+)
 _INTERNAL_COMMIT_CALLERS = {
     "commit_internal_graph_methods_with_nonce_mode",
     "commit_internal_graphs",
@@ -821,7 +824,8 @@ def _check_internal_graph_commit_lock(mutation_batch: str) -> None:
     promotion. The first authoritative read of a commit stands in
     ``open_internal_commit``, which takes no lock itself. Every function that calls it
     must hold the lane of each graph before the call and to its own end, so a caller
-    without the lock fails closed, also a new one.
+    without the lock fails closed, also a new one. A caller that is handed a held lane
+    compares it with the graph it writes, by ``refuse_another_lane``, before the call.
     """
 
     opening = _rust_code_mask(_function(mutation_batch, "open_internal_commit"))
@@ -840,8 +844,11 @@ def _check_internal_graph_commit_lock(mutation_batch: str) -> None:
                 continue
             callers.add(name)
             lane = _INTERNAL_COMMIT_LANE.search(body, 0, call_at)
+            borrowed = _INTERNAL_COMMIT_BORROWED_LANE.search(body, 0, call_at)
             require(
-                lane is not None and f"drop({lane.group(1)})" not in body,
+                borrowed is not None
+                or lane is not None
+                and f"drop({lane.group(1)})" not in body,
                 "internal graph commits must acquire lock_graph(request.graph), or "
                 "lock_graphs over all requests, before the first authoritative read: "
                 f"{name}",
@@ -1558,15 +1565,14 @@ def _check_m1_digest_contract(contract: str) -> None:
 
 
 def _check_m1_row_delta_versions(contract: str, row_delta_producer: str) -> None:
-    """The current producer, explicit legacy migration reader and retired identities."""
+    """The one format the producer writes and reads, and the retired identities."""
     require(
         'const ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-schema-sources";'
         in row_delta_producer
-        and 'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";'
-        in row_delta_producer
-        and "const ROW_DELTA_VERSION: u16 = 3;" in row_delta_producer,
-        "row-delta producer constant/version must identify current "
-        "schema-source and legacy readers",
+        and "LEGACY_ROW_DELTA_ALGORITHM" not in row_delta_producer
+        and "const ROW_DELTA_VERSION: u16 = 4;" in row_delta_producer,
+        "row-delta producer constant/version must identify the current "
+        "schema-source format and no reader of an earlier one",
     )
     _check_retired_row_delta_versions(contract, row_delta_producer)
 
@@ -1751,9 +1757,9 @@ def _check_m1_store_contract(native_store: str) -> None:
                 # `MUTATION_STORE_SCHEMA_VERSION` (u16 = 1) was renamed to
                 # `STORAGE_KERNEL_SCHEMA_VERSION` and bumped to 2 by the same
                 # commit (b90e42a7) that landed the storage/ledger key split
-                # ("ledger format v2"); re-baselined to the real current
-                # name/value, not merely moved.
-                "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 2;",
+                # ("ledger format v2"). Format 3 is the one that a store of another
+                # format is refused by (MEDULLA-DURABLE-KERNEL-R070.10).
+                "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 3;",
                 'b"eg/mutation-store-root/v1\\0"',
                 "pub struct StoreIncarnation",
                 # MutationStore -> MutationKernel; MutationWrite ->

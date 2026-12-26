@@ -277,6 +277,49 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
     assert!(state.read().await.registry.get("own-two").is_some());
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[tokio::test(flavor = "multi_thread")]
+async fn a_graph_that_was_written_after_its_clean_up_was_decided_is_kept() {
+    use medulla_kernel::kernel::dispatch_support::deleting_at_version;
+    const MADE: &str = "urn:kept:made";
+    let state = durable_state().await;
+    let created = Method::CreateGraph {
+        graph_name: MADE.to_string(),
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+    };
+    let created = send_method(&state, context(WRITER, &["*"]), created).await;
+    assert_eq!(created.refusal_text(), None);
+    grant(&state, MADE).await;
+    let version = async || {
+        let state = state.read().await;
+        let entry = state.registry.get(MADE).expect("the graph");
+        entry.core.version()
+    };
+    let decided_at = version().await;
+    let operations = rmp_serde::to_vec_named(&serde_json::json!([
+        {"op": "add_node", "id": "theirs", "properties": {"type": "Note"}}
+    ]))
+    .expect("encode");
+    let write = Method::MultiGraphBatchUpdate {
+        batches_msgpack: rmp_serde::to_vec_named(&[(MADE, operations)]).expect("encode"),
+    };
+    let written = send_method(&state, context(WRITER, &["*"]), write).await;
+    assert_eq!(written.refusal_text(), None);
+    let delete = |at| {
+        let method = Method::DeleteGraph {
+            graph_name: MADE.to_string(),
+        };
+        deleting_at_version(at, send_method(&state, context(WRITER, &["*"]), method))
+    };
+    let kept = delete(decided_at).await;
+    let text = kept.refusal_text().unwrap_or_default();
+    assert!(text.starts_with("WRITE_CONFLICT: "), "{text}");
+    assert!(stored_in_graph(&state, MADE, "theirs").await);
+    let removed = delete(version().await).await;
+    assert_eq!(removed.refusal_text(), None);
+    assert!(!state.read().await.registry.exists(MADE));
+}
+
 // spec: MEDULLA-IDENTITY-R760.29
 #[cfg(feature = "rdf")]
 #[tokio::test(flavor = "multi_thread")]
@@ -319,6 +362,79 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
         .core
         .node_count();
     assert_eq!(after, before);
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[cfg(feature = "sparql-http")]
+#[tokio::test(flavor = "multi_thread")]
+async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
+    use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
+    let quads = |graph: &str| Method::AddTriples {
+        turtle: String::new(),
+        ntriples: String::new(),
+        nquads: format!("<urn:kept:s> <urn:kept:p> <urn:kept:o> <{graph}> .\n"),
+        trig: String::new(),
+        replace_named: false,
+    };
+    let update = |graph: &str| Method::ApplyMutation {
+        event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
+        query: format!(
+            "INSERT DATA {{ GRAPH <urn:kept:mine> {{ <urn:kept:s> <urn:kept:p> <urn:kept:o> }} \
+             GRAPH <{graph}> {{ <urn:kept:s> <urn:kept:p> <urn:kept:o> }} }}"
+        ),
+        idempotency_key: None,
+    };
+    let state = durable_state().await;
+    grant(&state, "urn:kept:mine").await;
+    let ways: [(&str, &dyn Fn(&str) -> Method); 2] =
+        [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
+    for (graph, way) in ways {
+        // The same answer again: the first one left nothing behind.
+        for _ in 0..2 {
+            let refused = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+            let text = refused.refusal_text().unwrap_or_default();
+            assert!(
+                text.contains("SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: "),
+                "{text}"
+            );
+            assert!(!text.contains("compensation"), "{text}");
+            let state = state.read().await;
+            assert!(!state.registry.exists(graph), "{graph} was made");
+            assert!(
+                !state.registry.exists("urn:kept:mine"),
+                "a graph beside it was made"
+            );
+        }
+        grant(&state, graph).await;
+        let written = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+        assert_eq!(written.refusal_text(), None, "{graph}");
+    }
+}
+
+fn verify() -> Method {
+    let request = serde_json::json!({
+        "schema_version": "1", "work_item_id": "work-item:absent", "capability": [0],
+    });
+    Method::VerifyWorkItemClaimCapability {
+        request: serde_json::from_value(request).expect("a request"),
+    }
+}
+
+/// A read that is answered in the turn of the writer is no unnamed work: it is answered, on the
+/// rights its caller holds then.
+// spec: MEDULLA-IDENTITY-R760.29
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_in_the_turn_of_the_writer_is_answered_on_the_rights_held_then() {
+    let state = durable_state().await;
+    hold_roles(&state, &[MEMBER, "editor"]).await;
+    let answer = send_method(&state, context(WRITER, &["*"]), verify()).await;
+    assert_eq!(
+        answer.refusal_text().as_deref(),
+        Some("ACCESS_DENIED: WorkItem claim capability not verified")
+    );
+    let refused = sent_and_waited(&state, verify(), &[MEMBER]).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.contains("the caller lost the role 'editor'"), "{text}");
 }
 
 /// The two writes a coordinator of their own answers, in a build with replication before the
@@ -374,4 +490,65 @@ async fn a_coordinated_rdf_write_is_held_to_the_same_rights() {
         assert!(text.contains("ACCESS_DENIED: "), "{event}: {text}");
         assert!(!is_stored("never").await, "{event}");
     }
+}
+
+// spec: MEDULLA-IDENTITY-R760.29
+/// The writer stops being a System identity at each point between two looks at the state, from
+/// the arrival of its request until the write waits for its turn. A record of the governance is
+/// written by a System identity only, so none may be stored.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_judged_before_the_rights_changed_is_not_stored() {
+    let site = format!("lock_graph:{GRAPH}");
+    for turns in 0..200 {
+        let state = durable_state().await;
+        let stand = |role| AgentIdentity {
+            agent_id: WRITER.to_string(),
+            role,
+            teams: Vec::new(),
+            roles: vec![MEMBER.to_string()],
+        };
+        let system = stand(AgentRole::System);
+        let registered = state.write().await.isolation.try_register_agent(system);
+        registered.expect("the writer is a System identity");
+        let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+        let mut held = Arc::clone(&state).write_owned().await;
+        let record = Method::AddNode {
+            node_id: "approval-receipt:early".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "ApprovalReceipt", "node_type": "ApprovalReceipt",
+            }))
+            .expect("encode"),
+        };
+        let sent = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move { send_method(&state, context(WRITER, &["*"]), record).await }
+        });
+        for _ in 0..turns {
+            held = medulla_kernel::test_rendezvous::one_turn(&state, held).await;
+        }
+        let changed = held.isolation.try_register_agent(stand(AgentRole::Agent));
+        changed.expect("the writer is an agent now");
+        let waited = medulla_observe::locks()
+            .snapshot()
+            .iter()
+            .any(|row| row.name == site && row.waiters > 0);
+        drop(held);
+        drop(lane);
+        let answer = tokio::time::timeout(RENDEZVOUS_TIMEOUT, sent)
+            .await
+            .expect("the write finishes once the graph is free")
+            .expect("the write did not panic");
+        let text = answer.refusal_text().unwrap_or_default();
+        // Judged after the change, or stopped by it.
+        assert!(
+            text.starts_with("POLICY_DENIED") || text.starts_with("WRITE_CONFLICT"),
+            "after {turns} turns: {text}"
+        );
+        assert!(!stored(&state, "approval-receipt:early").await, "{turns}");
+        if waited {
+            assert!(turns > 0, "the state was looked at before the write waited");
+            return;
+        }
+    }
+    panic!("the write never waited for the graph");
 }

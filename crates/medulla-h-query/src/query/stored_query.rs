@@ -128,7 +128,7 @@ pub(crate) async fn dispatch_stored_query(
             args,
         } => Ok(reply::<results::StoredQueryCall>(
             ctx.req_id,
-            handle_stored_call(ctx, &name, version, &args).await,
+            handle_stored_call(ctx, &name, version, &args, Fresh::Keep).await,
         )),
         Method::StoredQueryGet { name, version } => Ok(reply::<results::StoredQueryGet>(
             ctx.req_id,
@@ -910,6 +910,15 @@ fn run_refusal(text: String) -> StoredQueryRefusal {
     refuse(code, text.clone())
 }
 
+/// What a call does with a result it had to compute.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fresh {
+    /// It is kept for the next call. The graph of the request is a staged one, which is committed.
+    Keep,
+    /// It is only answered. The request is a read and its graph is the served one.
+    Answer,
+}
+
 /// `StoredQueryCall`: resolve the version, check the share scope, bind the arguments, then
 /// serve the rows (materialized or fresh) with their freshness.
 pub(crate) async fn handle_stored_call(
@@ -917,6 +926,7 @@ pub(crate) async fn handle_stored_call(
     name: &str,
     version: Option<u32>,
     args: &BTreeMap<String, Value>,
+    fresh: Fresh,
 ) -> Result<StoredCall, StoredQueryRefusal> {
     let not_found = || refuse(STORED_QUERY_NOT_FOUND, format!("no stored query `{name}`"));
     if let Some(query) = builtin_query(ctx, name, version) {
@@ -982,7 +992,7 @@ pub(crate) async fn handle_stored_call(
         outcome.ok_or_else(|| "the run was skipped".to_string())
     })
     .map_err(internal)?;
-    if served == Served::Recomputed {
+    if served == Served::Recomputed && fresh == Fresh::Keep {
         result.warnings = warnings.clone();
         let props = json!({
             "type": RESULT_LABEL,
@@ -1087,7 +1097,8 @@ async fn call_builtin(
 // ── UQL: CALL STORED name[@version](arg = literal, …) ─────────────────────────────────
 
 /// Serve a `CALL STORED` statement through the same handler as `StoredQueryCall`, answering
-/// in the shape of every UQL read.
+/// in the shape of every UQL read. A statement is a read: it is answered from a kept result
+/// that is not due, and one it computes anew is not kept.
 pub(crate) async fn handle_call_stored_statement(
     ctx: &QueryHandlerCtx<'_>,
     call: medulla_uql::CallStored,
@@ -1111,7 +1122,8 @@ pub(crate) async fn handle_call_stored_statement(
             (name, value)
         })
         .collect();
-    let called = match handle_stored_call(ctx, &call.name, call.version, &args).await {
+    let called = match handle_stored_call(ctx, &call.name, call.version, &args, Fresh::Answer).await
+    {
         Ok(called) => called,
         Err(refusal) => return Response::err(ctx.req_id, refusal.to_string()),
     };

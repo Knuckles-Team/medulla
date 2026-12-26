@@ -220,7 +220,12 @@ fn disabling_a_principal_removes_its_rbac_identity() {
             status: UserStatus::Disabled,
         },
     });
+    // MEDULLA-IDENTITY-R760.29: what the person sent before, and what waits, is not stored.
+    let waits = layer.admitted_rights("usr:alice", None, NOW).unwrap();
+    assert_eq!(waits.still_stand(), Ok(()));
     apply(&mut layer, disable, &stamp(IDENTITY_ADMIN_SCOPE)).unwrap();
+    let lost = crate::rbac_persist::kept_rights::refusal("its identity");
+    assert_eq!(waits.still_stand(), Err(lost));
     assert!(layer.get_identity("usr:alice").is_none());
     assert!(!can_read(&layer));
 }
@@ -773,6 +778,7 @@ fn identity_write_records_tenant_and_the_authorization_digest_change() {
 #[path = "identity_store_tests/admission.rs"]
 mod admission;
 mod approval_keys;
+mod delegation_bound;
 #[path = "identity_store_tests/session_evidence.rs"]
 mod session_evidence;
 

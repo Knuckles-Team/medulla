@@ -102,8 +102,8 @@ impl FinanceAlertEnvelope {
     }
 }
 
-/// The outbox topic every finance alert intent publishes on.
-#[cfg(feature = "finance")]
+/// The outbox topic every finance alert intent publishes on. It exists in every build: no caller
+/// writes on it, whether or not the build has the alerts.
 pub const FINANCE_EVENTS_TOPIC: &str = "finance.events.v1";
 
 #[cfg(all(test, feature = "finance"))]

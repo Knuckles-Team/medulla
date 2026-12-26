@@ -395,8 +395,14 @@ fn sealed(
     medulla_decision_program_types::decision::task_plan::TaskPlan,
     medulla_decision_statistical_types::decision::process_plan::ProcessPlanRefusal,
 > {
-    let drafted =
-        super::plan::plan_from_workflow(workflow, bindings, callee, max_call_depth, 86_400)?;
+    let drafted = super::plan::plan_from_workflow(
+        workflow,
+        bindings,
+        callee,
+        max_call_depth,
+        86_400,
+        &Default::default(),
+    )?;
     medulla_decision_program_types::decision::task_plan::plan_explicit_tasks(&drafted.proposal)
         .map_err(|message| super::plan::engine_refusal(&message))
 }
@@ -523,7 +529,9 @@ fn workflow_maps_to_canonical_plan() {
         BranchKind::Parallel
     );
     // The flow condition is also returned as a decision question for the caller to register.
-    let drafted = super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 86_400).unwrap();
+    let drafted =
+        super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 86_400, &Default::default())
+            .unwrap();
     assert_eq!(
         drafted.questions,
         vec![super::plan::ConditionQuestion {
@@ -550,14 +558,22 @@ fn plan_refuses_loops_unbound_steps_and_deep_calls() {
         .cloned()
         .collect();
     let refused =
-        super::plan::plan_from_workflow(&wf, &partial, &no_callee, 4, 86_400).unwrap_err();
+        super::plan::plan_from_workflow(&wf, &partial, &no_callee, 4, 86_400, &Default::default())
+            .unwrap_err();
     assert_eq!(refused.code, PROCESS_STEP_UNBOUND);
     assert_eq!(refused.steps, vec!["s9".to_string()]);
     // A flow back into the XOR split is a loop.
     let mut looped = wf.clone();
     looped.flows.push(flow("s7", "s4", None, false));
-    let refused =
-        super::plan::plan_from_workflow(&looped, &bindings, &no_callee, 4, 86_400).unwrap_err();
+    let refused = super::plan::plan_from_workflow(
+        &looped,
+        &bindings,
+        &no_callee,
+        4,
+        86_400,
+        &Default::default(),
+    )
+    .unwrap_err();
     assert_eq!(refused.code, PROCESS_PLAN_LOOP);
     assert!(
         refused.steps.contains(&"s4".to_string()),
@@ -590,6 +606,7 @@ fn plan_refuses_loops_unbound_steps_and_deep_calls() {
         &no_callee,
         4,
         86_400,
+        &Default::default(),
     )
     .unwrap_err();
     assert_eq!(refused.code, WORKFLOW_UNKNOWN);
@@ -619,7 +636,8 @@ fn plan_refuses_loops_unbound_steps_and_deep_calls() {
         vec!["s2:s2".to_string()]
     );
     let refused =
-        super::plan::plan_from_workflow(&caller, &[post], &callee, 0, 86_400).unwrap_err();
+        super::plan::plan_from_workflow(&caller, &[post], &callee, 0, 86_400, &Default::default())
+            .unwrap_err();
     assert_eq!(refused.code, PROCESS_PLAN_CALL_DEPTH);
     assert_eq!(refused.steps, vec!["s2".to_string()]);
 }
@@ -662,7 +680,9 @@ fn several_boundaries_on_one_activity_split_normal_and_trigger_arms() {
         )
     };
     let bindings: Vec<StepBinding> = ["s2", "s5", "s6", "s7"].into_iter().map(prompt).collect();
-    let drafted = super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 86_400).unwrap();
+    let drafted =
+        super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 86_400, &Default::default())
+            .unwrap();
     let task = |id: &str| {
         drafted
             .proposal
@@ -750,7 +770,9 @@ fn equal_canonical_digest_gives_equal_plan_digest() {
 #[test]
 fn approval_timeout_is_the_knob_value() {
     let (wf, bindings) = invoice();
-    let drafted = super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 3_600).unwrap();
+    let drafted =
+        super::plan::plan_from_workflow(&wf, &bindings, &no_callee, 4, 3_600, &Default::default())
+            .unwrap();
     let approvals: Vec<u64> = drafted
         .proposal
         .tasks

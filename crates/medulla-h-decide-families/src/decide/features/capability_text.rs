@@ -19,7 +19,7 @@ use {
 };
 
 /// `Q32` one.
-const Q32_ONE: f64 = 4_294_967_296.0;
+pub const Q32_ONE: f64 = 4_294_967_296.0;
 
 /// The ranking weights: `decision.rank.name_weight` (starting value 2.0), the
 /// weight of a name match in the rarity-weighted overlap, and
@@ -133,6 +133,16 @@ const STOPWORDS: &[&str] = &[
     "on", "or", "that", "the", "this", "to", "with",
 ];
 
+/// Words of a question or a request that say nothing about its subject.
+const QUESTION_WORDS: &[&str] = &[
+    "about", "all", "am", "any", "been", "but", "can", "could", "did", "do", "does", "each", "get",
+    "give", "had", "has", "have", "her", "his", "how", "i", "if", "its", "let", "many", "may",
+    "me", "much", "must", "my", "no", "not", "now", "our", "out", "please", "s", "shall", "should",
+    "so", "some", "t", "tell", "than", "their", "them", "then", "there", "these", "they", "those",
+    "us", "want", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will",
+    "would", "you", "your",
+];
+
 /// Embeds texts when the embedding model is ready: one vector per text in
 /// order, or `None` while the model is not ready.
 pub type Embed<'a> = &'a dyn Fn(&[String]) -> Option<Vec<Vec<f32>>>;
@@ -149,6 +159,17 @@ fn fold_plural(term: &str) -> String {
     } else {
         term.to_string()
     }
+}
+
+/// The folded words of `text` in order, without the words that carry no signal.
+pub fn content_words(text: &str) -> Vec<String> {
+    medulla_text::tokenize(text)
+        .into_iter()
+        .filter(|token| {
+            !STOPWORDS.contains(&token.as_str()) && !QUESTION_WORDS.contains(&token.as_str())
+        })
+        .map(|token| fold_plural(&token))
+        .collect()
 }
 
 /// The folded, stopword-free terms of `text`.

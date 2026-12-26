@@ -394,8 +394,16 @@ fn apply_argument_map(core: &GraphCore, m: &Method) -> bool {
     };
     let map_node = format!("argument_map:{map_id}");
     let aif_node = |aif_id: &str| format!("aif_node:{map_id}:{aif_id}");
-    if let Some(blob) = core.get_node_properties(&map_node) {
-        if let Ok(props) = medulla_types::msgpack::decode_property_object(&blob) {
+    // The map stays whose it is: each row built anew keeps the access keys of the stored one.
+    let access = core.get_node_properties(&map_node);
+    let row = |mut props: serde_json::Value| {
+        if let Some(props) = props.as_object_mut() {
+            medulla_graph_core::rls::carry_access(access.as_deref(), props);
+        }
+        rmp_serde::to_vec_named(&props).unwrap_or_default()
+    };
+    if let Some(blob) = access.as_deref() {
+        if let Ok(props) = medulla_types::msgpack::decode_property_object(blob) {
             if let Some(json_text) = props
                 .get("json")
                 .and_then(|value| value.as_str())
@@ -429,10 +437,7 @@ fn apply_argument_map(core: &GraphCore, m: &Method) -> bool {
         "map_id": map_id,
         "json": json,
     });
-    core.add_node(
-        map_node.clone(),
-        rmp_serde::to_vec_named(&map_props).unwrap_or_default(),
-    );
+    core.add_node(map_node.clone(), row(map_props));
     for node in &map.nodes {
         let props = serde_json::json!({
             "type": "AifNode",
@@ -440,10 +445,7 @@ fn apply_argument_map(core: &GraphCore, m: &Method) -> bool {
             "kind": node.kind,
             "text": node.text,
         });
-        core.add_node(
-            aif_node(&node.node_id),
-            rmp_serde::to_vec_named(&props).unwrap_or_default(),
-        );
+        core.add_node(aif_node(&node.node_id), row(props));
     }
     for edge in &map.edges {
         let props = serde_json::json!({
@@ -1040,5 +1042,43 @@ mod tests {
         )
         .unwrap();
         assert_eq!(core.node_count(), 0);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R700.3
+    #[test]
+    fn a_map_put_again_stays_whose_it_is() {
+        use medulla_result_types::argument_map::{AifNode, ArgumentMap};
+        let core = GraphCore::new();
+        let put = |text: &str| Method::ArgumentMapPut {
+            map_id: "m".into(),
+            map: ArgumentMap {
+                nodes: vec![AifNode {
+                    node_id: "a".into(),
+                    text: text.into(),
+                    kind: "I".into(),
+                }],
+                edges: vec![],
+            },
+        };
+        let row = |id: &str| {
+            let stored = core.get_node_properties(id).unwrap();
+            medulla_types::msgpack::decode_property_object(&stored).unwrap()
+        };
+        apply(&core, &put("first")).unwrap();
+        assert!(!row("argument_map:m").contains_key("_owner_id"));
+
+        let mut owned = row("argument_map:m");
+        owned.insert("_owner_id".into(), "usr:alice".into());
+        owned.insert("_shared_scope".into(), "org".into());
+        core.add_node(
+            "argument_map:m".into(),
+            rmp_serde::to_vec_named(&owned).unwrap(),
+        );
+        apply(&core, &put("second")).unwrap();
+        for id in ["argument_map:m", "aif_node:m:a"] {
+            assert_eq!(row(id)["_owner_id"], "usr:alice", "{id}");
+            assert_eq!(row(id)["_shared_scope"], "org", "{id}");
+        }
+        assert_eq!(row("aif_node:m:a")["text"], "second");
     }
 }

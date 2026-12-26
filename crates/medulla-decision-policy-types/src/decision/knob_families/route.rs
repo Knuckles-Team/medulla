@@ -50,12 +50,25 @@ pub const COST_TIE_EPSILON: KnobSpec = KnobSpec {
     safety: KnobSafety::Tunable,
 };
 
+/// How many reasoning values of a model the tenant allows, counted from the least one with
+/// `off` as the first; 16 allows every value a model can list
+/// (MEDULLA-DECISION-ENGINE-R039.4).
+pub const REASONING_VALUES_ALLOWED: KnobSpec = KnobSpec {
+    name: "route.reasoning_values_allowed",
+    unit: "values",
+    default: KnobValue::Integer(16),
+    min: KnobValue::Integer(1),
+    max: KnobValue::Integer(16),
+    safety: KnobSafety::Tunable,
+};
+
 /// Every route knob, each `Tunable`.
 pub const KNOBS: &[KnobSpec] = &[
     FAST_PATH_MAX_TOKENS,
     TEAM_REUSE_MIN_SAMPLES,
     TEAM_REUSE_MIN_RATE,
     COST_TIE_EPSILON,
+    REASONING_VALUES_ALLOWED,
 ];
 
 /// The cost tie epsilon the pinned policy sets, in micros: the knob or its
@@ -66,6 +79,16 @@ pub fn cost_tie_epsilon_micros(
     match policy.knob(&COST_TIE_EPSILON) {
         KnobValue::DecimalMicros(micros) => micros.clamp(0, 200_000),
         _ => 20_000,
+    }
+}
+
+/// How many reasoning values the pinned policy allows: the knob, or its default.
+pub fn reasoning_values_allowed(
+    policy: &medulla_decision_statistical_types::decision::policy::DecisionPolicy,
+) -> usize {
+    match policy.knob(&REASONING_VALUES_ALLOWED) {
+        KnobValue::Integer(values) => values.clamp(1, 16) as usize,
+        _ => 16,
     }
 }
 
@@ -141,5 +164,7 @@ mod tests {
         let policy =
             medulla_decision_statistical_types::decision::policy::DecisionPolicy::engine_default();
         assert_eq!(cost_tie_epsilon_micros(&policy), 20_000);
+        assert!(!REASONING_VALUES_ALLOWED.admits(&KnobValue::Integer(0)));
+        assert_eq!(reasoning_values_allowed(&policy), 16);
     }
 }

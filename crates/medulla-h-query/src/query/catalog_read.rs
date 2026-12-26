@@ -24,7 +24,7 @@ use {
     medulla_catalog_source_types::catalog_relevance::CATALOG_SEARCH_PAGE_MAX,
 };
 
-use super::stored_query::handle_stored_call;
+use super::stored_query::{handle_stored_call, Fresh};
 use super::*;
 
 /// One validated page request.
@@ -113,7 +113,7 @@ async fn run(
     name: &str,
     args: BTreeMap<String, Value>,
 ) -> Result<Vec<Value>, String> {
-    match handle_stored_call(ctx, name, None, &args).await {
+    match handle_stored_call(ctx, name, None, &args, Fresh::Answer).await {
         Ok(called) => Ok(called.rows.as_array().cloned().unwrap_or_default()),
         Err(refusal) if refusal.code == STORED_QUERY_NOT_FOUND => Ok(Vec::new()),
         Err(refusal) => Err(refusal.to_string()),

@@ -70,8 +70,16 @@ pub(super) async fn ensure_target_graph(
     verified: &VerifiedRequestContext,
     target: &str,
 ) -> Result<(), Box<Response>> {
-    if timed_read(state).await.registry.exists(target) {
-        return Ok(());
+    let graph_type = medulla_protocol_types_result_contract::support_04::GraphType::Agent;
+    {
+        let current = timed_read(state).await;
+        if current.registry.exists(target) {
+            return Ok(());
+        }
+        medulla_server_auth::access::admit_graph_made_by_name(
+            &current, verified, target, graph_type,
+        )
+        .map_err(|denied| Box::new(Response::err(req.id, denied)))?;
     }
     let request = GraphLifecycleRequest::verified(
         req.id,
@@ -84,13 +92,7 @@ pub(super) async fn ensure_target_graph(
     // graph must not consume it first (MEDULLA-BRANCH-MERGE-R002).
     .without_attempt_nonce()
     .with_admitted_name();
-    let created = create_graph(
-        state,
-        request,
-        target.to_string(),
-        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
-    )
-    .await;
+    let created = create_graph(state, request, target.to_string(), graph_type).await;
     match created.refusal_text() {
         Some(_) => Err(Box::new(created)),
         None => Ok(()),

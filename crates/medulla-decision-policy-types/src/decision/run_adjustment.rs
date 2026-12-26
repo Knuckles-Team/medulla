@@ -47,6 +47,8 @@ pub const REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(WIDEN_MID_RUN),
     RefusalCode::new(WINDOW_STALE),
     RefusalCode::new(RATE_UNKNOWN),
+    RefusalCode::new(medulla_types_contract::attempts::ATTEMPTS_EXHAUSTED),
+    RefusalCode::new(medulla_types_contract::attempts::ATTEMPTS_INVALID),
 ];
 
 /// Error rate at or above which the model moves up and the width down.
@@ -104,8 +106,39 @@ pub const WIDTH_WINDOW_MAX_AGE_S: KnobSpec = KnobSpec {
     max: KnobValue::Integer(86_400),
     safety: KnobSafety::Tunable,
 };
+/// How many attempts may follow the first one of a run (MEDULLA-DECISION-ENGINE-R158.8).
+pub const ATTEMPTS_FURTHER: KnobSpec = KnobSpec {
+    name: "attempts.further",
+    unit: "attempts",
+    default: KnobValue::Integer(2),
+    min: KnobValue::Integer(0),
+    max: KnobValue::Integer(15),
+    safety: KnobSafety::Tunable,
+};
+/// What all attempts of a run may cost together, as a multiple of the expected cost of the
+/// first one (MEDULLA-DECISION-ENGINE-R158.8).
+pub const ATTEMPTS_COST_FACTOR: KnobSpec = KnobSpec {
+    name: "attempts.cost_factor",
+    unit: "times",
+    default: KnobValue::Integer(3),
+    min: KnobValue::Integer(1),
+    max: KnobValue::Integer(100),
+    safety: KnobSafety::Tunable,
+};
 
-/// The `width.*` knobs.
+/// How many further attempts the pinned policy allows, and the cost factor.
+pub fn attempt_limits(policy: &DecisionPolicy) -> (u32, u64) {
+    let count = |spec: &KnobSpec, default: i64| match policy.knob(spec) {
+        KnobValue::Integer(value) => value.max(0),
+        _ => default,
+    };
+    (
+        count(&ATTEMPTS_FURTHER, 2) as u32,
+        count(&ATTEMPTS_COST_FACTOR, 3) as u64,
+    )
+}
+
+/// The `width.*` and `attempts.*` knobs.
 pub const KNOBS: &[KnobSpec] = &[
     WIDTH_ERROR_HI,
     WIDTH_ERROR_LO,
@@ -113,6 +146,8 @@ pub const KNOBS: &[KnobSpec] = &[
     WIDTH_MIN_RUNS,
     WIDTH_LATENCY_P95_CAP_MS,
     WIDTH_WINDOW_MAX_AGE_S,
+    ATTEMPTS_FURTHER,
+    ATTEMPTS_COST_FACTOR,
 ];
 
 /// The resolved `width.*` knob values one decision reads.

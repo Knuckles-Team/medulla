@@ -562,7 +562,14 @@ impl CrossShardCoordinator {
         let (all_yes, prepared_groups) = self.run_prepare_phase(redb, &txn.txn_id, &writing).await;
 
         // ── THE ATOMIC COMMIT POINT: durably record the decision ────────────────
+        // The rights of the caller are asked for the last time here: what is decided finishes on
+        // every group (MEDULLA-IDENTITY-R760.29).
         let commit = all_yes && prepared_groups.len() == writing.len();
+        let rights = match commit {
+            true => medulla_server_api::request_scope::settle_rights(),
+            false => Ok(()),
+        };
+        let commit = commit && rights.is_ok();
         let commit = if retain_decision {
             match certificate::decide_recoverable(redb, &txn.txn_id, commit, certificate.clone())
                 .await
@@ -590,7 +597,7 @@ impl CrossShardCoordinator {
             // then the decision record. Nothing was applied → a true rollback.
             self.apply_abort(redb, &txn.txn_id, &prepared_groups, !retain_decision)
                 .await?;
-            Ok(TxnOutcome::Aborted)
+            rights.map(|()| TxnOutcome::Aborted)
         }
     }
 
@@ -691,6 +698,8 @@ impl CrossShardCoordinator {
             return Err("cross-shard prepare exceeds limits".to_string());
         }
         let blob = encode_prepared_slices(txn_id, gid, slices)?;
+        // A caller that lost a right prepares nothing (MEDULLA-IDENTITY-R760.29).
+        medulla_server_api::request_scope::admit_rights()?;
         redb.xshard_prepare_put(txn_id, gid, blob).await?;
         Ok(true)
     }

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use medulla_h_jobs_executor_quality::quality_rule::put_quality_rule;
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::QualityRulePut as QualityRulePutResult;
 use medulla_protocol_types_result_contract::support_04::Response;
@@ -57,13 +58,17 @@ async fn put(
         .map_err(|refusal| refusal.to_string())?;
     let operations_msgpack = rmp_serde::to_vec_named(&operations)
         .map_err(|_| "quality rule batch encoding failed".to_string())?;
-    let response = dispatch_graph_op(
-        state,
-        target.graph,
-        target.req_id,
-        target.caller,
-        target.verified,
-        Method::BatchUpdate { operations_msgpack },
+    // Only this operation approves a rule, in the name of its caller (MEDULLA-TYPED-PACKS-R802.12).
+    let response = with_marked_row_work(
+        MarkedRowWork::ReviewRecord,
+        dispatch_graph_op(
+            state,
+            target.graph,
+            target.req_id,
+            target.caller,
+            target.verified,
+            Method::BatchUpdate { operations_msgpack },
+        ),
     )
     .await;
     if let Some(refusal) = response.refusal_text() {

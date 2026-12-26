@@ -6,6 +6,7 @@
 //! live in the scope of `medulla_semantic_index::unreadable`, and the durable commit asks again.
 
 use medulla_semantic_index::unreadable::{admit_rows, note_row, RowFault, ROW_UNAVAILABLE};
+use medulla_types_contract::storage_faults::storage_fault_in;
 
 /// Record that the stored row `id` is there and can not be read.
 pub fn note(id: &str, reason: impl std::fmt::Display) {
@@ -22,6 +23,8 @@ fn is_damaged(reason: &str) -> bool {
 pub fn unavailable(id: &str, reason: &str) {
     let fault = if is_damaged(reason) {
         RowFault::Damaged
+    } else if storage_fault_in(reason).is_some() {
+        RowFault::Faulted
     } else {
         RowFault::Unavailable
     };
@@ -35,7 +38,7 @@ pub fn stored(id: &str, reason: &str) -> Result<bool, String> {
         return Ok(true);
     }
     unavailable(id, reason);
-    Err(ROW_UNAVAILABLE.to_string())
+    Err(storage_fault_in(reason).unwrap_or_else(|| ROW_UNAVAILABLE.to_string()))
 }
 
 /// The row `id` as `read` takes it from its properties. A listing leaves a row out that `read`

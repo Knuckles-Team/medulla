@@ -530,15 +530,16 @@ pub enum ForeignSourceSpec {
     },
     /// A Hive metastore catalog, read through the `hive()` SQL table function
     /// (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3). The endpoint lives only here, never in SQL text.
-    /// `auth_ref` is a secret reference (`env://` or `openbao://`), never a secret.
+    /// The engine reads a metastore without a login, so a source that names one is refused.
     Metastore {
         /// `host:port` of the metastore Thrift service.
         endpoint: String,
         /// The one database the source may name; `None` admits every database.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         database_filter: Option<String>,
-        /// Secret reference for the metastore credential.
-        auth_ref: String,
+        /// Leave this out: a source with a login is refused with `METASTORE_SPEC_INVALID`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auth_ref: Option<String>,
     },
     /// One table of a read-only warehouse or lake source (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2):
     /// `config` names the kind and its connection fields. The engine serves `duck_db`. It
@@ -566,7 +567,8 @@ pub enum ForeignSourceSpec {
     },
     /// One table of a live ClickHouse server, read over its HTTP interface
     /// (MEDULLA-UNIFIED-DATA-PLANE-R017.2.2). The destination passes the shared outbound gate;
-    /// `auth_ref` is a secret reference (`env://` or `openbao://`), never a secret. ClickHouse has
+    /// `auth_ref` is `env://NAME`, a variable of the engine that the operator named for this tenant
+    /// and address in `foreign.clickhouse.credentials`, never a secret. ClickHouse has
     /// no change capture, so a `watermark` is a capture request and registration refuses it
     /// `CAPABILITY_UNSUPPORTED` (reason `clickhouse_no_cdc`). `columns` is the mapped-column set a
     /// column read may expose and `id_column` names the column carrying the row id (empty: the

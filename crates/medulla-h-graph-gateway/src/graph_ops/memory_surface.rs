@@ -292,9 +292,13 @@ fn scan_usage(core: &GraphCore, tenant: &str) -> u64 {
         .sum()
 }
 
-/// The counter node properties holding `bytes`.
+/// The counter node properties holding `bytes`. They name the tenant as the stamp of a stored
+/// node does, so the row in memory is the stored one.
 fn usage_props(tenant: &str, bytes: u64) -> serde_json::Value {
-    serde_json::json!({"type": USAGE_NODE_TYPE, TENANT_KEY: tenant, "bytes": bytes})
+    use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    serde_json::json!({
+        "type": USAGE_NODE_TYPE, TENANT_KEY: tenant, NODE_TENANT_PROPERTY: tenant, "bytes": bytes
+    })
 }
 
 /// Decode one node of `tenant`; anything else reads as absent. The record's own

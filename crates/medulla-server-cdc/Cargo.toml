@@ -51,6 +51,7 @@ medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["streaming"] }
 
 [features]

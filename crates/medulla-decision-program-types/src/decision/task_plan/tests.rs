@@ -1,5 +1,9 @@
 use super::*;
 
+fn index(proposal: &TaskPlanProposal) -> Result<BTreeMap<String, TaskPlanTask>, String> {
+    super::index(proposal, &PlanLimits::default())
+}
+
 fn task(id: &str, deps: &[&str]) -> TaskPlanTask {
     TaskPlanTask {
         task_id: id.into(),
@@ -14,6 +18,9 @@ fn task(id: &str, deps: &[&str]) -> TaskPlanTask {
         approval: None,
         duration_ms: None,
         priority_weight: None,
+        reasoning: None,
+        agent: None,
+        changes: None,
         foreach: None,
     }
 }
@@ -126,16 +133,19 @@ fn invalid_graphs_refuse() {
     refuses(|p| p.output_task_id = "c".into(), "DISCONNECTED_OUTPUT");
 }
 
+/// The default bound of one prompt.
+const PROMPT: usize = 1_048_576;
+
 // spec: MEDULLA-DECISION-ENGINE-R134.111.4
 #[test]
 fn work_and_text_bounds_refuse() {
-    for value in [0, 3, 65] {
+    for value in [0, 3, 1_001] {
         refuses(|p| p.max_steps = value, "PLAN_BOUNDS");
     }
-    for value in [0, 5, 9] {
+    for value in [0, 5, 257] {
         refuses(|p| p.max_concurrency = value, "PLAN_BOUNDS");
     }
-    for prompt in [" ".into(), "x".repeat(MAX_PROMPT_BYTES + 1)] {
+    for prompt in [" ".into(), "x".repeat(PROMPT + 1)] {
         refuses(
             |p| {
                 p.tasks = BoundedVec::new(vec![TaskPlanTask {
@@ -151,7 +161,7 @@ fn work_and_text_bounds_refuse() {
     input.tasks = BoundedVec::new(
         (0..5)
             .map(|i| TaskPlanTask {
-                prompt: "x".repeat(MAX_PROMPT_BYTES),
+                prompt: "x".repeat(PROMPT),
                 ..task(&format!("t{i}"), &[])
             })
             .collect(),
@@ -201,6 +211,9 @@ fn maximum_bounded_chain_is_valid() {
             approval: None,
             duration_ms: None,
             priority_weight: None,
+            reasoning: None,
+            agent: None,
+            changes: None,
             foreach: None,
         })
         .collect();
@@ -220,7 +233,7 @@ fn maximum_bounded_chain_is_valid() {
 #[test]
 fn deserialization_enforces_collection_bounds() {
     let mut value = serde_json::to_value(proposal()).unwrap();
-    value["tasks"] = serde_json::json!((0..65)
+    value["tasks"] = serde_json::json!((0..=medulla_types_contract::start_order::MAX_PLAN_STEPS)
         .map(|i| task(&format!("t{i}"), &[]))
         .collect::<Vec<_>>());
     assert!(serde_json::from_value::<TaskPlanProposal>(value).is_err());
@@ -239,7 +252,7 @@ fn index_refusal_precedence_is_stable() {
     input.tasks = BoundedVec::new(vec![task("bad id", &[])]).unwrap();
     assert_eq!(
         index(&input).unwrap_err(),
-        "PLAN_BOUNDS: invalid task or concurrency ceiling"
+        "PLAN_BOUNDS: 1 tasks with max_steps 0; the policy allows 1000 (task_plan.max_tasks)"
     );
     input.max_steps = 4;
     let mut invalid = task("bad id", &["missing", "missing"]);
@@ -248,7 +261,11 @@ fn index_refusal_precedence_is_stable() {
     assert_eq!(index(&input).unwrap_err(), "INVALID_TASK_ID: bad id");
     invalid.task_id = "a".into();
     input.tasks = BoundedVec::new(vec![invalid.clone()]).unwrap();
-    assert_eq!(index(&input).unwrap_err(), "PLAN_TEXT_BOUNDS: a");
+    assert_eq!(
+        index(&input).unwrap_err(),
+        "PLAN_TEXT_BOUNDS: a: a prompt holds 1 to 1048576 bytes (task_plan.max_prompt_bytes) \
+         and a plan 4194304 (task_plan.max_total_prompt_bytes)"
+    );
     invalid.prompt = "Valid prompt".into();
     input.tasks = BoundedVec::new(vec![task("a", &[]), invalid]).unwrap();
     assert_eq!(index(&input).unwrap_err(), "DUPLICATE_DEPENDENCY: a");
@@ -260,7 +277,7 @@ fn index_accepts_exact_total_prompt_byte_limit() {
     let mut input = proposal();
     let mut tasks = input.tasks.as_slice().to_vec();
     for task in &mut tasks {
-        task.prompt = "é".repeat(MAX_PROMPT_BYTES / 2);
+        task.prompt = "é".repeat(PROMPT / 2);
     }
     input.tasks = BoundedVec::new(tasks).unwrap();
     assert!(index(&input).is_ok());
@@ -268,7 +285,8 @@ fn index_accepts_exact_total_prompt_byte_limit() {
     tasks.push(task("extra", &[]));
     input.tasks = BoundedVec::new(tasks).unwrap();
     input.max_steps = 5;
-    assert_eq!(index(&input).unwrap_err(), "PLAN_TEXT_BOUNDS: extra");
+    let told = index(&input).unwrap_err();
+    assert!(told.starts_with("PLAN_TEXT_BOUNDS: extra: "), "{told}");
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R134.111.7
@@ -439,7 +457,7 @@ fn binding_bounds() {
     );
     let tools = TaskPlanProposal {
         tasks: BoundedVec::new(
-            (0..MAX_TOOL_STEPS)
+            (0..64)
                 .map(|i| {
                     let deps: Vec<String> = (i > 0)
                         .then(|| format!("t{:02}", i - 1))
@@ -460,18 +478,18 @@ fn binding_bounds() {
     let mut over_total = mixed(bound_arguments(0, MAX_CALL_ARGUMENT_BYTES - base));
     let mut tasks = over_total.tasks.as_slice().to_vec();
     for task in &mut tasks {
-        task.prompt = "x".repeat(MAX_PROMPT_BYTES);
+        task.prompt = "x".repeat(PROMPT);
     }
     for i in 0..2 {
         tasks.push(TaskPlanTask {
-            prompt: "x".repeat(MAX_PROMPT_BYTES),
+            prompt: "x".repeat(PROMPT),
             ..task(&format!("p{i}"), &[])
         });
     }
     tasks[1].depends_on = BoundedVec::new(vec!["a".into(), "p0".into(), "p1".into()]).unwrap();
     over_total.tasks = BoundedVec::new(tasks).unwrap();
     over_total.max_steps = 4;
-    // Four full prompts fit; the call text pushes the plan past 64 KiB.
+    // Four full prompts fit; the call text pushes the plan past the total.
     assert!(plan_explicit_tasks(&over_total)
         .unwrap_err()
         .starts_with("PLAN_TEXT_BOUNDS"));
@@ -590,7 +608,10 @@ fn digest_covers_calls_and_bindings() {
     );
     let prompt_only = plan_explicit_tasks(&proposal()).unwrap();
     assert_ne!(prompt_only.policy_digest, "");
-    assert_eq!(base.policy_digest, task_plan_policy_digest());
+    assert_eq!(
+        base.policy_digest,
+        task_plan_policy_digest(&PlanLimits::default())
+    );
 }
 
 fn aggregated(op: AggregationOp, reducer_id: Option<&str>) -> TaskPlanProposal {
@@ -638,7 +659,7 @@ fn aggregation_round_trips() {
     let plain = serde_json::to_value(plan_explicit_tasks(&proposal()).unwrap()).unwrap();
     assert!(plain["tasks"][0].get("aggregation").is_none());
     assert!(plain["tasks"][0].get("assignee").is_none());
-    assert_eq!(plan.policy_revision, "bounded-explicit-dag-v2");
+    assert_eq!(plan.policy_revision, "bounded-explicit-dag-v3");
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R134.1
@@ -1099,10 +1120,14 @@ fn independence_is_the_empty_dependency_closure() {
         None,
         &[("s", 900_000)],
     ));
-    let proposal = decompose_task(&facts("out", all), &knobs()).unwrap();
+    let proposal = decompose_task(&facts("out", all.clone()), &knobs()).unwrap();
     assert_eq!(independent_count(&proposal), 12);
-    // The concurrency ceiling caps the count; the topology question gets the count.
-    assert_eq!(proposal.max_concurrency, MAX_CONCURRENCY);
+    assert_eq!(proposal.max_concurrency, 12);
+    // The policy caps the places; the topology question gets the count.
+    let mut tight = knobs();
+    tight.limits.max_concurrency = 8;
+    let capped = decompose_task(&facts("out", all), &tight).unwrap();
+    assert_eq!(capped.max_concurrency, 8);
     let requirements = topology_requirements(
         medulla_agent_graph_types::agent_fixtures::topology::requirements(1),
         &proposal,
@@ -1348,7 +1373,7 @@ fn refuses_each_foreach_defect() {
     }
     assert!(plan_explicit_tasks(&foreach_plan(1)).is_ok());
     assert!(plan_explicit_tasks(&foreach_plan(MAX_FOREACH_ITEMS)).is_ok());
-    // Five foreach steps of 256 expand to 1,280 calls, past the plan bound of 1,024.
+    // Forty foreach steps of 256 expand to 10,240 calls, past the default of 10,000.
     let wide = |count: usize| {
         let mut tasks = vec![task("a", &[])];
         let ids: Vec<String> = (0..count).map(|i| format!("f{i}")).collect();
@@ -1370,30 +1395,16 @@ fn refuses_each_foreach_defect() {
             tasks: BoundedVec::new(tasks).unwrap(),
         }
     };
-    assert!(
-        plan_explicit_tasks(&wide(4)).is_ok(),
-        "4 x 256 = 1,024 is the ceiling"
-    );
-    assert!(foreach_refusal(wide(5)).starts_with("FOREACH_BOUNDS: task=f4 pointer=/foreach"));
-    // More than eight foreach steps refuse even with small bounds.
-    let many = {
-        let mut p = wide(9);
-        let tasks: Vec<TaskPlanTask> = p
-            .tasks
-            .as_slice()
-            .iter()
-            .cloned()
-            .map(|mut t| {
-                if let Some(f) = &mut t.foreach {
-                    f.max_items = 1;
-                }
-                t
-            })
-            .collect();
-        p.tasks = BoundedVec::new(tasks).unwrap();
-        p
+    assert!(plan_explicit_tasks(&wide(39)).is_ok());
+    assert!(foreach_refusal(wide(40)).starts_with("FOREACH_BOUNDS: task="));
+    let tight = PlanLimits {
+        max_expanded_calls: 1_024,
+        ..PlanLimits::default()
     };
-    assert!(foreach_refusal(many).starts_with("FOREACH_BOUNDS: task=f8 pointer=/foreach"));
+    assert!(plan_tasks_within(&wide(4), &tight).is_ok());
+    assert!(plan_tasks_within(&wide(5), &tight)
+        .unwrap_err()
+        .starts_with("FOREACH_BOUNDS: task=f4 pointer=/foreach"));
 
     // item_ref_outside_foreach: `item.` or `item_index` in a task without foreach.
     for arguments in [
@@ -1421,4 +1432,241 @@ fn refuses_each_foreach_defect() {
         foreach_refusal(nested),
         "FOREACH_NESTED: task=c pointer=/foreach/source"
     );
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.23
+#[test]
+fn the_start_order_is_the_longest_way_first_and_the_digest_covers_it() {
+    let mut plan = plan_explicit_tasks(&proposal()).unwrap();
+    let bare = plan.clone();
+    attach_run_settings(&mut plan, Vec::new()).unwrap();
+    let order = plan
+        .start_order
+        .clone()
+        .expect("a served plan has an order");
+    assert_eq!(
+        order.basis,
+        medulla_types_contract::start_order::StepLengthBasis::EqualLengths
+    );
+    let ids: Vec<&str> = order.ranks.iter().map(|r| r.step_id.as_str()).collect();
+    assert_eq!(ids, ["b", "a", "c", "join"]);
+    assert_ne!(plan.plan_digest, bare.plan_digest);
+    assert_eq!(plan.plan_digest, compute_plan_digest(&plan));
+    assert_eq!(without_derived(&plan), bare);
+
+    let mut turned = plan.clone();
+    turned.start_order.as_mut().unwrap().ranks.swap(0, 1);
+    assert_ne!(compute_plan_digest(&turned), plan.plan_digest);
+    // The declared order of the steps changes neither the ranks nor the digest.
+    let mut reversed = proposal();
+    let mut tasks = reversed.tasks.as_slice().to_vec();
+    tasks.reverse();
+    reversed.tasks = BoundedVec::new(tasks).unwrap();
+    let mut other = plan_explicit_tasks(&reversed).unwrap();
+    attach_run_settings(&mut other, Vec::new()).unwrap();
+    assert_eq!(other.plan_digest, plan.plan_digest);
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.25
+#[test]
+fn a_step_states_its_wish_and_the_digest_covers_the_level() {
+    use medulla_types_contract::reasoning::{ReasoningWish, SettingReason, StepReasoning};
+    let wish = StepReasoning {
+        wish: ReasoningWish::Most,
+        model_profile: Some("large".into()),
+    };
+    let with = |change: &dyn Fn(&mut TaskPlanTask)| {
+        let mut proposal = proposal();
+        let mut tasks = proposal.tasks.as_slice().to_vec();
+        change(&mut tasks[1]);
+        proposal.tasks = BoundedVec::new(tasks).unwrap();
+        plan_explicit_tasks(&proposal)
+    };
+    let bare = plan_explicit_tasks(&proposal()).unwrap();
+    let mut plan = with(&|task| task.reasoning = Some(wish.clone())).unwrap();
+    assert_ne!(plan.input_digest, bare.input_digest);
+    let level = |value: &str| {
+        vec![StepSetting {
+            task_id: "c".into(),
+            setting: ReasoningSetting {
+                wish: Some(ReasoningWish::Most),
+                value: Some(value.into()),
+                reason: SettingReason::AsWished,
+            },
+        }]
+    };
+    attach_run_settings(&mut plan, level("high")).unwrap();
+    let mut lower = plan.clone();
+    attach_run_settings(&mut lower, level("low")).unwrap();
+    assert_ne!(plan.plan_digest, lower.plan_digest);
+    let text = serde_json::to_string(&plan).unwrap();
+    assert_eq!(serde_json::from_str::<TaskPlan>(&text).unwrap(), plan);
+
+    // A step that no model runs has no reasoning, and an exact wish names its value.
+    let refused = with(&|task| {
+        task.reasoning = Some(wish.clone());
+        task.call = tool("c", &["b"], serde_json::json!({})).call;
+    })
+    .unwrap_err();
+    assert!(refused.starts_with(STEP_KIND_CONFLICT), "{refused}");
+    let refused = with(&|task| {
+        task.reasoning = Some(StepReasoning {
+            wish: ReasoningWish::Exact {
+                value: String::new(),
+            },
+            model_profile: None,
+        });
+    })
+    .unwrap_err();
+    assert!(refused.starts_with("REASONING_VALUE_UNKNOWN"), "{refused}");
+}
+
+fn agent(digest: &str) -> StepAgent {
+    StepAgent {
+        agent_id: "reader".into(),
+        version: "1.0.0".into(),
+        definition_digest: digest.into(),
+    }
+}
+
+fn wide_plan(count: usize) -> TaskPlanProposal {
+    let ids: Vec<String> = (0..count - 1).map(|i| format!("t{i:05}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let mut tasks: Vec<TaskPlanTask> = ids.iter().map(|id| task(id, &[])).collect();
+    tasks.push(task("out", &ids));
+    TaskPlanProposal {
+        tasks: BoundedVec::new(tasks).unwrap(),
+        output_task_id: "out".into(),
+        max_concurrency: 256,
+        max_steps: count as u16,
+        final_artifact: None,
+    }
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.27
+#[test]
+fn the_bounds_are_values_of_the_policy_and_the_plan_says_which() {
+    use medulla_decision_statistical_types::decision::knob_families::task_plan as knobs;
+    use medulla_decision_statistical_types::decision::knobs::KnobValue;
+    let mut policy =
+        medulla_decision_statistical_types::decision::policy::DecisionPolicy::engine_default();
+    assert_eq!(PlanLimits::from_policy(&policy), PlanLimits::default());
+    let plan = plan_explicit_tasks(&wide_plan(1_000)).unwrap();
+    assert_eq!((plan.total_tasks, plan.max_concurrency), (1_000, 256));
+    assert_eq!(plan.limits, Some(PlanLimits::default()));
+    let refused = plan_explicit_tasks(&wide_plan(1_001)).unwrap_err();
+    assert!(
+        refused.starts_with("PLAN_BOUNDS: 1001 tasks")
+            && refused.contains("allows 1000 (task_plan.max_tasks)"),
+        "{refused}"
+    );
+
+    policy
+        .knobs
+        .insert(knobs::MAX_TASKS.knob_name(), KnobValue::Integer(3));
+    let tight = PlanLimits::from_policy(&policy);
+    assert!(plan_tasks_within(&proposal(), &tight)
+        .unwrap_err()
+        .contains("allows 3 (task_plan.max_tasks)"));
+    policy
+        .knobs
+        .insert(knobs::MAX_TASKS.knob_name(), KnobValue::Integer(10_000));
+    let large = PlanLimits::from_policy(&policy);
+    let more = plan_tasks_within(&wide_plan(1_001), &large).unwrap();
+    assert_eq!(more.limits, Some(large));
+    // The same plan under other bounds has another policy digest and another plan digest.
+    let held = plan_tasks_within(&proposal(), &large).unwrap();
+    let usual = plan_explicit_tasks(&proposal()).unwrap();
+    assert_ne!(held.policy_digest, usual.policy_digest);
+    assert_ne!(held.plan_digest, usual.plan_digest);
+    // Bounds that no policy can state are refused, wherever a plan comes from.
+    let beyond = PlanLimits {
+        max_tasks: 10_001,
+        ..large
+    };
+    assert!(plan_tasks_within(&proposal(), &beyond)
+        .unwrap_err()
+        .starts_with("PLAN_BOUNDS"));
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.27
+#[test]
+fn a_plan_of_the_largest_size_is_ordered_without_copies_of_its_ways() {
+    let count = 10_000;
+    let limits = PlanLimits {
+        max_tasks: count as u16,
+        ..PlanLimits::default()
+    };
+    let chain = TaskPlanProposal {
+        tasks: BoundedVec::new(
+            (0..count)
+                .map(|i| TaskPlanTask {
+                    duration_ms: Some(1),
+                    priority_weight: Some(1),
+                    ..if i == 0 {
+                        task("t00000", &[])
+                    } else {
+                        task(&format!("t{i:05}"), &[&format!("t{:05}", i - 1)])
+                    }
+                })
+                .collect(),
+        )
+        .unwrap(),
+        output_task_id: format!("t{:05}", count - 1),
+        max_concurrency: 1,
+        max_steps: count as u16,
+        final_artifact: None,
+    };
+    let mut plan = plan_tasks_within(&chain, &limits).unwrap();
+    attach_run_settings(&mut plan, Vec::new()).unwrap();
+    attach_critical_chain(&mut plan, &CriticalPathKnobs { weight_scale: 1 }).unwrap();
+    let held = plan.critical_chain.unwrap();
+    assert_eq!(held.critical_chain_step_ids.len(), count);
+    assert_eq!(held.total_weight_units, count as u64);
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R134.111.26
+#[test]
+fn the_agent_of_a_step_and_whether_it_changes_something_are_in_the_digest() {
+    let with = |change: &dyn Fn(&mut TaskPlanTask)| {
+        let mut input = proposal();
+        let mut tasks = input.tasks.as_slice().to_vec();
+        change(&mut tasks[0]);
+        input.tasks = BoundedVec::new(tasks).unwrap();
+        plan_explicit_tasks(&input)
+    };
+    let digests: std::collections::BTreeSet<String> = [
+        with(&|_| ()),
+        with(&|task| task.agent = Some(agent("d1"))),
+        with(&|task| task.agent = Some(agent("d2"))),
+        with(&|task| task.changes = Some(true)),
+        with(&|task| task.changes = Some(false)),
+    ]
+    .into_iter()
+    .map(|plan| plan.unwrap().plan_digest)
+    .collect();
+    assert_eq!(digests.len(), 5);
+    for broken in [
+        StepAgent {
+            agent_id: " ".into(),
+            ..agent("d1")
+        },
+        StepAgent {
+            version: String::new(),
+            ..agent("d1")
+        },
+        agent(""),
+    ] {
+        assert!(with(&|task| task.agent = Some(broken.clone()))
+            .unwrap_err()
+            .starts_with("PLAN_AGENT_INVALID: "));
+    }
+    // No model runs a tool step.
+    let refused = with(&|task| {
+        *task = TaskPlanTask {
+            agent: Some(agent("d1")),
+            ..tool(&task.task_id, &[], serde_json::json!({}))
+        }
+    });
+    assert!(refused.unwrap_err().starts_with("STEP_KIND_CONFLICT: "));
 }

@@ -8,7 +8,8 @@
 //! its commit, in whichever step asked for the room, and a step hands its error on as text.
 
 use medulla_storage_recovery::physical::storage_faults::{
-    note_storage_fault, store_file_name, STORAGE_FAULT_LATCHED,
+    closed_store_refusal, ended_commit_refusal, note_storage_fault, store_file_name,
+    STORAGE_FAULT_LATCHED,
 };
 use redb::backends::FileBackend;
 use redb::{CommitError, StorageBackend, StorageError, TransactionError};
@@ -139,12 +140,7 @@ impl StorageFaultLatch {
         match error {
             CommitError::Storage(cause) if is_io_fault(cause) => {
                 self.record(&cause.to_string());
-                format!(
-                    "{STORAGE_FAULT_LATCHED}: an I/O error ended the commit to the store '{}': it is \
-                     not known whether this write is kept until the engine starts again; read \
-                     before you send it again. Every later write is refused",
-                    store_file_name(&self.path)
-                )
+                ended_commit_refusal(&store_file_name(&self.path))
             }
             _ => error.to_string(),
         }
@@ -157,11 +153,7 @@ fn is_io_fault(error: &StorageError) -> bool {
 }
 
 fn refusal(path: &Path) -> String {
-    format!(
-        "{STORAGE_FAULT_LATCHED}: the store '{}' refuses every write since an I/O error; repair \
-         the storage, then start the engine again",
-        store_file_name(path)
-    )
+    closed_store_refusal(&store_file_name(path))
 }
 
 #[cfg(test)]

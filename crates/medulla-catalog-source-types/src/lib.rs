@@ -15,7 +15,9 @@ pub mod document_source_catalog;
 // classifications and relationships. Pure serde.
 pub mod open_metadata;
 // MEDULLA-FEDERATED-QUERY-R043.3 — the ports a remote engine may be reached on.
+pub mod outbound_host;
 pub mod remote_engine_ports;
+pub mod source_credentials;
 // MEDULLA-FEDERATED-QUERY-R043.1 — refusals of a source whose connection needs a setting.
 pub mod source_refusals;
 // MEDULLA-UNIFIED-DATA-PLANE-R702 and R763.1 — dataset and column lineage.

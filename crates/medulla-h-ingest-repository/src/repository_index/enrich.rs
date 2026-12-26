@@ -218,6 +218,41 @@ fn committed_rows(index: &ChangeEnvelope) -> Vec<Row> {
         .collect()
 }
 
+/// The rows of `rows` that are still stored: whoever removes one of them before the enrichment runs
+/// takes its facts away, and an edge to it could never be written.
+fn stored_rows(
+    rows: Vec<Row>,
+    is_stored: &dyn Fn(&str) -> Result<bool, String>,
+) -> Result<Vec<Row>, String> {
+    let mut known: HashMap<String, bool> = HashMap::new();
+    let mut holds = |id: &str| -> Result<bool, String> {
+        if let Some(held) = known.get(id) {
+            return Ok(*held);
+        }
+        let held = is_stored(id)?;
+        known.insert(id.to_string(), held);
+        Ok(held)
+    };
+    let mut kept = Vec::with_capacity(rows.len());
+    for row in rows {
+        let stands = match &row {
+            // The rule of a service names the service it belongs to.
+            Row::Node { id, properties } => {
+                let service = (properties.get("type").map(String::as_str)
+                    == Some(super::scope_facts::SERVICE_PREFIX_TYPE))
+                .then(|| properties.get("service"))
+                .flatten();
+                holds(id)? && service.map_or(Ok(true), |service| holds(service))?
+            }
+            Row::Edge { source, target, .. } => holds(source)? && holds(target)?,
+        };
+        if stands {
+            kept.push(row);
+        }
+    }
+    Ok(kept)
+}
+
 fn code_kind(symbol_type: &str) -> Option<CodeKind> {
     match symbol_type {
         "Module" => Some(CodeKind::Module),
@@ -313,15 +348,14 @@ pub struct CommittedFacts {
     pub package_dependencies: BTreeSet<(String, String)>,
 }
 
-/// Rebuild the enrichment input from the committed index envelope of `digest`.
-pub fn committed_facts(index: &ChangeEnvelope, digest: &str) -> Result<CommittedFacts, String> {
-    let rows = committed_rows(index);
+/// Rebuild the enrichment input from the rows of the committed index envelope of `digest`.
+fn committed_facts(rows: &[Row], digest: &str) -> Result<CommittedFacts, String> {
     let mut entities = Vec::new();
     let mut symbols = BTreeSet::new();
     let mut qualified: Vec<(String, CodeKind, String)> = Vec::new();
     let mut packages = BTreeSet::new();
     let mut layers = BTreeSet::new();
-    for row in &rows {
+    for row in rows {
         let Row::Node { id, properties } = row else {
             continue;
         };
@@ -385,7 +419,7 @@ pub fn committed_facts(index: &ChangeEnvelope, digest: &str) -> Result<Committed
     let mut calls = Vec::new();
     let mut package_layers = BTreeMap::new();
     let mut package_dependencies = BTreeSet::new();
-    for row in &rows {
+    for row in rows {
         let Row::Edge {
             source,
             target,
@@ -601,12 +635,14 @@ fn lower_output(
 /// Run the enrichment of one claimed follow-on work item over its committed
 /// index envelope and lower the output as the `repository-enrich:<digest>`
 /// write-set. R601.3 (history) and R602.3 (service links) attach their hooks
-/// here; R603.3 decides which committed files the run reads. `stored` answers the
+/// here; R603.3 decides which committed files the run reads. `is_stored` answers whether a row of
+/// the index is still there: one that was removed since is not read. `stored` answers the
 /// rung of the fact already stored on a subject, `stored_fingerprint` answers the
 /// fingerprint stored under a fingerprint node id, `history` bounds the history pass.
 pub fn run_after_commit(
     index: &ChangeEnvelope,
     item: &FollowOn,
+    is_stored: &dyn Fn(&str) -> Result<bool, String>,
     stored: &dyn Fn(&str) -> Option<ProvenanceRung>,
     stored_fingerprint: &dyn Fn(&str) -> Option<medulla_enrich::fingerprint::StructuralFingerprint>,
     history: &HistoryConfig,
@@ -614,8 +650,8 @@ pub fn run_after_commit(
     if index.envelope_id != item.index_envelope_id() {
         return Err("CONFLICT: repository enrichment read the wrong index envelope".into());
     }
-    let rows = committed_rows(index);
-    let mut facts = committed_facts(index, &item.index_digest)?;
+    let rows = stored_rows(committed_rows(index), is_stored)?;
+    let mut facts = committed_facts(&rows, &item.index_digest)?;
     // Only structurally changed files re-enter enrichment (MEDULLA-REPO-INGEST-R603.3).
     let files = fingerprint::file_fingerprints(&rows);
     let current: Vec<_> = files.iter().map(|file| file.print.clone()).collect();
@@ -764,6 +800,8 @@ mod worker {
 
     const IDLE: Duration = Duration::from_millis(500);
     const LEASE_MS: u64 = 10 * 60 * 1_000;
+    /// How often a write that the engine refuses as invalid is computed anew.
+    const REFUSED_WRITE_ATTEMPTS: u32 = 3;
 
     pub async fn run(state: Arc<RwLock<ServerState>>, timeout_ms: u64, history: HistoryConfig) {
         let mut sweeps = Sweeps::new("REPOSITORY_ENRICH_SWEEP_FAILED");
@@ -897,7 +935,15 @@ mod worker {
                     let value = medulla_types::msgpack::decode_property_value(&bytes).ok()?;
                     super::fingerprint::stored_fingerprint(&value)
                 };
-                run_after_commit(&index, &run_item, &stored, &stored_print, &history)
+                let is_stored = |id: &str| core.is_stored(id);
+                run_after_commit(
+                    &index,
+                    &run_item,
+                    &is_stored,
+                    &stored,
+                    &stored_print,
+                    &history,
+                )
             }),
         )
         .await
@@ -906,15 +952,22 @@ mod worker {
         medulla_graph_core::unreadable::refuse_commit()?;
         commit(state, graph, &item, write_set)
             .await
-            .map_err(|error| {
-                // The person has no right to the graph any more. An operator who gives it back
-                // rewinds to the item.
-                if error.starts_with("ACCESS_DENIED") {
-                    Stopped::Refused(error)
-                } else {
-                    Stopped::Later(error)
-                }
-            })
+            .map_err(|error| uncommitted(error, lease.attempt))
+    }
+
+    /// How the work item of a refused commit ends at its `attempt`.
+    fn uncommitted(error: String, attempt: u32) -> Stopped {
+        // The person has no right to the graph any more. An operator who gives it back rewinds to
+        // the item.
+        let denied = error.starts_with("ACCESS_DENIED");
+        // The write itself is refused. A row that was removed while the item ran is not read again,
+        // so what is refused after that stays refused, and the items behind it do not wait.
+        let refused = error.starts_with("INVALID_ARGUMENT") && attempt >= REFUSED_WRITE_ATTEMPTS;
+        if denied || refused {
+            Stopped::Refused(error)
+        } else {
+            Stopped::Later(error)
+        }
     }
 
     /// Refuse a work item that did not come with the index it names, or that names another
@@ -1113,6 +1166,29 @@ mod worker {
         /// The enrichment runs as the actor who committed the index, and only for the work item
         /// that came with that commit.
         // spec: MEDULLA-INCREMENTAL-VIEWS-R018.8
+        #[test]
+        fn a_write_that_stays_refused_is_set_aside_and_a_passing_fault_is_not() {
+            let ends = |error: &str, attempt| matches!(uncommitted(error.into(), attempt), Stopped::Refused(told) if told == error);
+            for (error, ended) in [
+                (
+                    "INVALID_ARGUMENT: AddEdge requires durable endpoints",
+                    [false, false, true],
+                ),
+                ("ACCESS_DENIED: no grant", [true, true, true]),
+                ("STALE_VERSION: another writer won", [false, false, false]),
+                (
+                    "STORAGE_FAULT_LATCHED: repair the storage",
+                    [false, false, false],
+                ),
+            ] {
+                assert_eq!(
+                    [1, 2, 3].map(|attempt| ends(error, attempt)),
+                    ended,
+                    "{error}"
+                );
+            }
+        }
+
         #[test]
         fn a_work_item_names_the_actor_of_its_own_index() {
             let index = compile_methods(

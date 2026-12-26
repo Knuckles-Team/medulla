@@ -177,7 +177,7 @@ pub(super) async fn control(
                     operations
                 }
             };
-            commit(state, &target, bounded(operations)?).await?;
+            commit_review(state, &target, bounded(operations)?).await?;
         }
         Ok(write.receipt)
     }
@@ -221,7 +221,7 @@ pub(super) async fn mapping_control(
                 "id": mapping_node_id(tenant, &connection_id),
                 "properties": mapping_properties(&write.mapping, &target)?,
             })])?;
-            commit(state, &target, operations).await?;
+            commit_review(state, &target, operations).await?;
         }
         Ok(write.receipt())
     }

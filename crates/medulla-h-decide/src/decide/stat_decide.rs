@@ -323,9 +323,17 @@ pub(super) async fn serve(
             telemetry::Stage::Candidates,
             &family,
             verified.tenant(),
-            medulla_h_decide_families::decide::family::task_context::with_task_context(
-                state, verified, request,
-            ),
+            async {
+                let request =
+                    medulla_h_decide_families::decide::family::workflow_plan::with_workflow(
+                        state, verified, request,
+                    )
+                    .await?;
+                medulla_h_decide_families::decide::family::task_context::with_task_context(
+                    state, verified, request,
+                )
+                .await
+            },
         )
         .await?
     } else if request.question.kind == QuestionKind::SkillEvolution {
@@ -719,6 +727,31 @@ pub fn decide_blocking(
             },
         )
     })?;
+    // An option that cannot meet the wish for its reasoning is no option of the question
+    // (MEDULLA-DECISION-ENGINE-R039.4).
+    let reasoning = medulla_h_decide_learning_stat_adapter::decide::family::route_reasoning::read(
+        ctx,
+        request,
+        &policy.policy,
+        &candidates.views,
+    )?;
+    let narrowed = match reasoning
+        .as_ref()
+        .and_then(|reasoning| reasoning.remaining(&candidates.views))
+    {
+        Some(keep) => {
+            candidates.views.retain(|view| keep.contains(&view.id));
+            candidates
+                .entries
+                .retain(|entry| keep.contains(&entry.component_id));
+            Some(
+                medulla_h_decide_learning_stat_adapter::decide::family::route_reasoning::narrowed(
+                    request, &keep,
+                )?,
+            )
+        }
+        None => None,
+    };
     let (pinned, provider_binding) = telemetry::stage(Stage::Constraints, family, tenant, || {
         registry.constraints(request)?;
         let provider_binding = registry.bind(ctx, request)?;
@@ -843,18 +876,23 @@ pub fn decide_blocking(
         )? {
             return Ok(ranked);
         }
-        let executed =
-            match registry.conclude_with_log(ctx, &reader, request, &policy.policy, graph_view) {
-                Some(result) => result?,
-                None => execute(
-                    ctx,
-                    request,
-                    &pinned,
-                    &policy,
-                    &candidates.views,
-                    pool.as_ref(),
-                )?,
-            };
+        let executed = match registry.conclude_with_log(
+            ctx,
+            &reader,
+            narrowed.as_ref().unwrap_or(request),
+            &policy.policy,
+            graph_view,
+        ) {
+            Some(result) => result?,
+            None => execute(
+                ctx,
+                request,
+                &pinned,
+                &policy,
+                &candidates.views,
+                pool.as_ref(),
+            )?,
+        };
         registry.refine(
             Some(request),
             &pinned,
@@ -893,6 +931,12 @@ pub fn decide_blocking(
     // abstains (MEDULLA-DECISION-ENGINE-R132.3, R132.4).
     let (executed, entries) =
         medulla_h_decide_commit::decide::entry_stage::apply(request, &policy.policy, executed)?;
+    // The answer names the model with its one setting last: a decision that a stage above
+    // withheld names none (MEDULLA-DECISION-ENGINE-R039.4).
+    let executed = match reasoning {
+        Some(reasoning) => reasoning.answer(ctx, request, &candidates.views, executed)?,
+        None => executed,
+    };
     let mut trajectory_premises = trajectory_premises;
     trajectory_premises.extend(safety_premises);
     trajectory_premises.extend(limit_premises);

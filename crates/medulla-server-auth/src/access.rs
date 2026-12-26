@@ -76,7 +76,7 @@ pub use control_work_items::{
 };
 
 mod new_graph;
-pub use new_graph::admit_new_graph;
+pub use new_graph::{admit_graph_made_by_name, admit_new_graph};
 
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML

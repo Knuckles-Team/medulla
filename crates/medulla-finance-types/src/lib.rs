@@ -5,7 +5,6 @@
 
 // MEDULLA-FINANCE-PRIMITIVES-R011.1 — the typed finance alert envelope staged for
 // the finance outbox topic family.
-#[cfg(feature = "finance")]
 pub mod finance_event_envelope;
 // MEDULLA-FINANCE-PRIMITIVES-R011.5 — the FinanceReceipt delivery machine and its served wire types.
 pub mod finance_receipt;

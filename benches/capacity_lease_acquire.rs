@@ -13,6 +13,7 @@
 //!
 //! Run: cargo bench --features full --bench capacity_lease_acquire
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -119,7 +120,7 @@ async fn write_lane(backend: Arc<RedbBackend>, lane: usize) -> Vec<f64> {
 
 async fn measure(backend: &Arc<RedbBackend>) -> Vec<f64> {
     let lanes: Vec<_> = (0..WRITERS)
-        .map(|lane| tokio::spawn(write_lane(Arc::clone(backend), lane)))
+        .map(|lane| tokio::spawn(engine_work("bench", write_lane(Arc::clone(backend), lane))))
         .collect();
     let mut samples = Vec::with_capacity(LEASES);
     for lane in lanes {
@@ -145,7 +146,9 @@ fn main() {
             .expect("open redb backend"),
     );
     runtime
-        .block_on(backend.record_durable(GRAPH, &provision()))
+        .block_on(engine_work("bench", async {
+            backend.record_durable(GRAPH, &provision()).await
+        }))
         .expect("provision cell");
     let rss_before = rss_mib();
     let mut samples = runtime.block_on(measure(&backend));

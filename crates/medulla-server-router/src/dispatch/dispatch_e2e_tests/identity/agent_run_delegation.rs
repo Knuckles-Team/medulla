@@ -9,7 +9,7 @@ use medulla_result_types::epistemic_operations::{
 };
 use medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant;
 use medulla_server_router_arms_request_boundary::dispatch::request_boundary::authorization::{
-    check_agent_run_delegation, DispatchAuthority,
+    check_work_item_start, DispatchAuthority,
 };
 use medulla_work_types_orchestration::native_control::{
     NativeControlSchemaVersion, SubmitWorkItemRequest,
@@ -80,7 +80,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
 }
 
 async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(), Box<Response>> {
-    check_agent_run_delegation(
+    check_work_item_start(
         state,
         request,
         &context(OWNER, &[]),

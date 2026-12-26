@@ -597,6 +597,14 @@ async fn commit_writes(
         )
     })?;
     let request_id = session.next_request_id()?;
+    // MEDULLA-IDENTITY-R760.29: the store asks these again when the write is its turn. They are
+    // read before the write is judged, so what is lost from here on is noticed.
+    let rights = medulla_server_api::request_scope::admitted_rights(
+        &session.state,
+        verified.agent_id(),
+        Some(&verified),
+    )
+    .await;
     let (graph, graph_context) = graph_context(session).await?;
     let (carrier, read_authority) = authorize_cypher(&verified, &graph, &graph_context, true)?;
     let method = receipt_method(&writes);
@@ -624,13 +632,6 @@ async fn commit_writes(
         materialization_manifest: graph_context.materialization_manifest.as_ref(),
         write_coalescer: None,
     };
-    // MEDULLA-IDENTITY-R760.29: the store asks these again when the write is its turn.
-    let rights = medulla_server_api::request_scope::admitted_rights(
-        &session.state,
-        verified.agent_id(),
-        Some(&verified),
-    )
-    .await;
     let commit = medulla_server_mutation::mutation::commit_conditional_mutation_async(
         &ctx,
         &plan,
@@ -979,7 +980,10 @@ mod tests {
     /// protocol modules depend on one another's test helpers while retaining the
     /// non-System identity and mandatory security grants exercised by these tests.
     fn bolt_test_isolation() -> IsolationLayer {
-        let mut isolation = IsolationLayer::default();
+        with_test_agents(IsolationLayer::default())
+    }
+
+    fn with_test_agents(mut isolation: IsolationLayer) -> IsolationLayer {
         #[cfg(feature = "security")]
         {
             use medulla_identity_core_types::acl::Grant;
@@ -1530,6 +1534,89 @@ mod tests {
         let taken = in_transaction(&state, AGENT, create, MSG_COMMIT).await;
         assert!(taken.is_err(), "{taken:?}");
         assert_eq!(core.get_node_properties("theirs"), before);
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    /// The caller loses its role at each point between two looks at the state, from the start of
+    /// the commit until the write waits for its turn. It writes the graph by that role only, so
+    /// nothing may be stored.
+    #[cfg(feature = "security")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bolt_stores_nothing_for_a_caller_that_lost_its_role_since_it_was_judged() {
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        const AGENT: &str = "service:bolt-test";
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        // Nobody takes the role away: the write is stored.
+        let mut kept = true;
+        let mut turns = 0;
+        while turns < 200 {
+            let state = test_state(false);
+            let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("bolt-rights");
+            let store = medulla_isolation::test_scope_grant::open_rbac_store(&dir).unwrap();
+            let layer = IsolationLayer::with_policy_store(Arc::new(store)).unwrap();
+            state.write().await.isolation = with_test_agents(layer);
+            let mut session = BoltSession::new(state.clone());
+            let auth = auth_map(&signed_session_request("__commons__"));
+            let (verified, graph, seed) = authenticate_session(&state, &auth).await.unwrap();
+            session.authority = Some(verified);
+            session.graph = Some(graph);
+            session.request_seed = Some(seed);
+
+            let lane =
+                medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__")
+                    .await;
+            let mut held = Arc::clone(&state).write_owned().await;
+            let sent = tokio::spawn(async move {
+                let write = BufferedCypher {
+                    query: "CREATE (n:Note {id: 'early'}) RETURN n.id AS id".to_string(),
+                    params: Default::default(),
+                };
+                let answer = commit_writes(&mut session, vec![write], None).await;
+                answer.map(|_| ()).map_err(|failure| failure.message)
+            });
+            for _ in 0..if kept { 0 } else { turns } {
+                held = medulla_kernel::test_rendezvous::one_turn(&state, held).await;
+            }
+            let without_role = AgentIdentity {
+                agent_id: AGENT.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            };
+            if !kept {
+                held.isolation.try_register_agent(without_role).unwrap();
+            }
+            let core = held.registry.get("__commons__").unwrap().core.clone();
+            let waited = medulla_observe::locks()
+                .snapshot()
+                .iter()
+                .any(|row| row.name == "lock_graph:__commons__" && row.waiters > 0);
+            drop(held);
+            drop(lane);
+            let answer = tokio::time::timeout(std::time::Duration::from_secs(60), sent)
+                .await
+                .expect("the commit ends once the graph is free")
+                .unwrap();
+            if std::mem::take(&mut kept) {
+                assert_eq!(answer, Ok(()));
+                assert!(core.has_node("early"), "the write is stored with the role");
+                continue;
+            }
+            assert!(!core.has_node("early"), "after {turns} turns: {answer:?}");
+            let refusal = answer.expect_err("a write that is not stored is refused");
+            assert!(
+                refusal.contains("lost the role")
+                    || refusal.contains("cannot access the graph")
+                    || refusal == "ACCESS_DENIED",
+                "after {turns} turns: {refusal}"
+            );
+            if waited {
+                assert!(turns > 0, "the state was looked at before the write waited");
+                return;
+            }
+            turns += 1;
+        }
+        panic!("the write never waited for the graph");
     }
 
     #[tokio::test]

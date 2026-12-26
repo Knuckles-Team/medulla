@@ -846,6 +846,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &["CANDIDATE_PLAN_REFUSED", "PARAMETER_INVALID"],
     ),
     ("GetRunWorkItem", &["RUN_ADMISSION_UNAVAILABLE"]),
+    // MEDULLA-IDENTITY-R760.29: answered in the turn of the writer, on the rights held then.
+    ("VerifyWorkItemClaimCapability", &["WRITE_CONFLICT"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R040.4: a blocked embedding-model promotion.
     // MEDULLA-FEDERATED-QUERY-R039.2.2/R039.2.4: the chunk-encoding recipe the
     // worker runs refuses an unsupported position mode, an invalid overlap and
@@ -2292,6 +2294,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "WorkflowRegistry",
         &[
+            // MEDULLA-DECISION-ENGINE-R166.9: a registration that names agents can be started.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_AGENT_INVALID",
+            "PLAN_BOUNDS",
+            "PLAN_TEXT_BOUNDS",
+            "WORKFLOW_NOT_STARTABLE",
             "WORKFLOW_ID_MISSING",
             "WORKFLOW_VERSION_MISSING",
             "WORKFLOW_DIGEST_INVALID",
@@ -2344,12 +2354,20 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "UNKNOWN_VIEW",
         ],
     ),
-    ("GraphQl", &["REPLAY_NONCE_CONSUMED"]),
+    ("GraphQl", &["NODE_ID_EXISTS", "REPLAY_NONCE_CONSUMED"]),
+    ("Sql", &["NODE_ID_EXISTS"]),
     // MEDULLA-DURABLE-KERNEL-R865 (child input), R750.750.1 (signed agent-turn
     // envelope) and R750.752 (conversation head).
     (
         "SubmitWorkItem",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_DIGEST_CHANGED",
+            "PLAN_NOT_BOUND",
+            "PLAN_STEP_UNKNOWN",
             "CARRIER_SIGNATURE_INVALID",
             "CHILD_TARGET_TERMINAL",
             // MEDULLA-DURABLE-KERNEL-R750.752: a moved conversation head.
@@ -2375,6 +2393,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "SubmitWorkItems",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_DIGEST_CHANGED",
+            "PLAN_NOT_BOUND",
+            "PLAN_STEP_UNKNOWN",
             "DELEGATION_INVALID",
             "WORK_ITEM_KIND_UNKNOWN",
             "WORKFLOW_IDENTITY_UNKNOWN",
@@ -2387,12 +2412,25 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "ClaimWorkItem",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
             "DELEGATION_INVALID",
             "REPLAY_NONCE_CONSUMED",
             // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
             "WORK_ITEM_STATUS_UNKNOWN",
             // MEDULLA-IDENTITY-R763.3: `expected_submitter` did not submit the item.
             "WORK_ITEM_SUBMITTER_MISMATCH",
+        ],
+    ),
+    // MEDULLA-DECISION-ENGINE-R134.111.26: the agents of a plan are looked at when it is bound.
+    (
+        "PublishCurrentPlan",
+        &[
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.
@@ -2650,6 +2688,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CACHED_EXCEEDS_INPUT",
             "USAGE_BATCH_TOO_LARGE",
             "USAGE_BAD_DIGEST",
+            "USAGE_REASONING_INVALID",
             "USAGE_BAD_CURSOR",
             "USAGE_STORE_FAILED",
             "PRICE_WINDOW_OVERLAP",
@@ -4533,6 +4572,10 @@ mod tests {
                 "stops the start, no request",
             ),
             ("MEDULLA_CONNECTOR_PACK_IMPORTERS", "the name of a setting"),
+            (
+                "CONNECTOR_PACK_WRITE_WAITS",
+                "a log line, the write goes on once it has its turn",
+            ),
             (
                 "PACK_RELEASE_NOT_HELD",
                 "the approval that meets it goes on",

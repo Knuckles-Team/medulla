@@ -41,17 +41,16 @@ pub async fn exec_sql_write_insert_nodes(
     let visible = read_core.clone();
     let r = compute_off_lock(req_id, move || {
         let mut n = 0usize;
+        let mut inserted = std::collections::HashSet::new();
         for node in ins.rows {
-            if core.has_node(&node.node_id) && !visible.has_node(&node.node_id) {
-                medulla_kernel::metrics::process().access_denied();
-                return Err(
-                    "ACCESS_DENIED: node write is outside the visible row scope".to_string()
-                );
-            }
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| format!("encode node properties: {e}"))?;
-            core.add_node(node.node_id, blob);
-            n += 1;
+            n += insert_node_row(
+                &core,
+                &visible,
+                &mut inserted,
+                ins.on_conflict.as_ref(),
+                node.node_id,
+                node.properties,
+            )?;
         }
         Ok::<usize, String>(n)
     })
@@ -192,6 +191,7 @@ pub async fn exec_sql_write_insert_select(
 pub fn apply_insert_nodes_select_row(
     core: &Arc<GraphCore>,
     visible: &Arc<GraphCore>,
+    inserted: &mut std::collections::HashSet<String>,
     id_pos: usize,
     columns: &[String],
     on_conflict: Option<&medulla_sql_lang::sql::classify::OnConflict>,
@@ -204,11 +204,27 @@ pub fn apply_insert_nodes_select_row(
             props.insert(col.clone(), row[i].clone());
         }
     }
-    if core.has_node(&node_id) && !visible.has_node(&node_id) {
+    insert_node_row(core, visible, inserted, on_conflict, node_id, props)
+}
+
+/// Insert one node under its `ON CONFLICT` clause, for a `VALUES` row and for a row of a
+/// `SELECT`. Returns `1` if the row counted as written, `0` if skipped (`DO NOTHING`).
+/// `inserted` holds the ids of the earlier rows of the statement: `visible` was taken before it.
+#[cfg(feature = "query")]
+fn insert_node_row(
+    core: &GraphCore,
+    visible: &GraphCore,
+    inserted: &mut std::collections::HashSet<String>,
+    on_conflict: Option<&medulla_sql_lang::sql::classify::OnConflict>,
+    node_id: String,
+    props: serde_json::Map<String, serde_json::Value>,
+) -> Result<usize, String> {
+    let stored = inserted.contains(&node_id) || visible.has_node(&node_id);
+    if core.has_node(&node_id) && !stored {
         medulla_kernel::metrics::process().access_denied();
         return Err("ACCESS_DENIED: node write is outside the visible row scope".to_string());
     }
-    if visible.has_node(&node_id) {
+    if stored {
         match on_conflict.map(|oc| &oc.action) {
             Some(medulla_sql_lang::sql::classify::OnConflictAction::DoNothing) => return Ok(0),
             Some(medulla_sql_lang::sql::classify::OnConflictAction::DoUpdate(set)) => {
@@ -216,11 +232,12 @@ pub fn apply_insert_nodes_select_row(
                 core.compare_and_set_fields(&node_id, &empty, set);
                 return Ok(1);
             }
-            None => {}
+            None => return Err(medulla_sql_lang::sql::classify::node_id_exists(&node_id)),
         }
     }
     let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(props))
         .map_err(|e| format!("encode node properties: {e}"))?;
+    inserted.insert(node_id.clone());
     core.add_node(node_id, blob);
     Ok(1)
 }
@@ -249,10 +266,12 @@ pub fn resolve_insert_nodes_select(
         .position(|c| c.eq_ignore_ascii_case("id"))
         .ok_or("INSERT INTO nodes … SELECT must include the `id` column")?;
     let mut n = 0usize;
+    let mut inserted = std::collections::HashSet::new();
     for row in read.rows {
         n += apply_insert_nodes_select_row(
             core,
             visible,
+            &mut inserted,
             id_pos,
             &ins.columns,
             ins.on_conflict.as_ref(),

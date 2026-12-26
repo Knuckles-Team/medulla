@@ -1999,6 +1999,12 @@ fn reparse_expr(text: &str) -> Option<Expr> {
         .ok()
 }
 
+/// The refusal of a plain `INSERT INTO nodes` whose id the graph holds
+/// (MEDULLA-UNIFIED-DATA-PLANE-R941).
+pub fn node_id_exists(id: &str) -> String {
+    format!("NODE_ID_EXISTS: node `{id}` already exists; change it with ON CONFLICT (id) DO UPDATE")
+}
+
 /// Decode `INSERT INTO nodes (id, …) VALUES (…)[, (…)…]` into [`InsertNodes`].
 /// Only the `nodes` table, a column list including `id`, and literal `VALUES`
 /// rows are accepted — anything else is an explicit error (no silent mis-route).

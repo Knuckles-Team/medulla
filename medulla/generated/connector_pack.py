@@ -21,6 +21,7 @@ from ._shared import (
     ModelInputMediaType,
     Nonce,
     ObservationRef,
+    ReasoningControls,
     ShellProficiency,
     StoppingBehaviour,
     ToolFactDeclarer,
@@ -756,6 +757,7 @@ class PackModelFacts(BaseModel):
     max_output_tokens: Annotated[int, Field(ge=0)]
     model_identity: str
     provider: str
+    reasoning_controls: ReasoningControls | None = None
     shell_proficiency: MeasuredFact_ShellProficiency | None = None
     stopping_behaviour: MeasuredFact_StoppingBehaviour | None = None
     supports_structured_output: bool | None = None
@@ -1232,6 +1234,7 @@ __all__ = [
     "ChangeRequestRef",
     "PackReleaseEvidence",
     "PackImportReceipt",
+    "ReasoningControls",
     "SeedImportReceipt",
     "SeedPartOutcome",
     "PackImportResult",

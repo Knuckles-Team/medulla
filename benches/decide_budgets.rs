@@ -1004,6 +1004,9 @@ fn maximum_plan_request(asked: &DecideRequest) -> DecideRequest {
             call: None,
             aggregation: None,
             assignee: None,
+            agent: None,
+            changes: None,
+            reasoning: None,
             branch: None,
             join: None,
             decision: None,
@@ -2183,6 +2186,16 @@ fn bench_load_set(
         embedding_version: LOAD_SET_VERSION.to_string(),
         persona: None,
         removed_capabilities: Vec::new(),
+        // Every pack, by name: only the System identity may ask without a set.
+        servers: Some(
+            BoundedVec::new(
+                (0..LOAD_SET_PACKS)
+                    .map(|pack| format!("bench-pack-{pack}"))
+                    .collect(),
+            )
+            .expect("the packs fit the bound"),
+        ),
+        tools: None,
     };
     let asked = typed_request(
         &asked,
@@ -3959,8 +3972,15 @@ fn bench_process_plan(c: &mut Criterion, report: &mut BTreeMap<String, serde_jso
     let no_callee =
         |_: &str| -> Option<medulla_compute_assemble::process_plan::plan::Callee> { None };
     let plan = || {
-        let drafted = plan_from_workflow(black_box(&workflow), &bindings, &no_callee, 4, 86_400)
-            .expect("the bench workflow plans");
+        let drafted = plan_from_workflow(
+            black_box(&workflow),
+            &bindings,
+            &no_callee,
+            4,
+            86_400,
+            &Default::default(),
+        )
+        .expect("the bench workflow plans");
         black_box(plan_explicit_tasks(&drafted.proposal).expect("the proposal seals"));
     };
     plan();

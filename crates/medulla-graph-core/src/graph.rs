@@ -55,7 +55,7 @@ mod snapshot;
 mod txn_edges;
 mod txn_maintenance;
 mod txn_memory;
-mod txn_nodes;
+pub mod txn_nodes;
 mod txn_scene;
 mod txn_trajectory;
 mod version_commits;

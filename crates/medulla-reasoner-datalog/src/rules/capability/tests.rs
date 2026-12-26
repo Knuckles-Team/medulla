@@ -17,6 +17,7 @@ fn model(window: u32, vision: bool, output: &[&str]) -> AgentComponentFacts {
         supports_structured_output: false,
         supports_vision: vision,
         input_capabilities: None,
+        reasoning_controls: None,
         modalities: ModalityFacts {
             input: vec!["eg:modality/text".into()],
             output: output.iter().map(|m| m.to_string()).collect(),

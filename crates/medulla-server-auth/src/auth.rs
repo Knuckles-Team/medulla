@@ -1249,7 +1249,10 @@ pub fn authentication_refusal(error: &str) -> String {
     if error.starts_with("NODE_MISMATCH:") {
         return "NODE_MISMATCH: Authentication failed".to_string();
     }
-    AUTHENTICATION_FAILED.to_string()
+    // The nonce of a read must be stored first. A store that can not take it is no fault of the
+    // caller, whose signature was verified before (MEDULLA-DURABLE-KERNEL-R884.1).
+    medulla_types_contract::storage_faults::unrecorded_request_refusal(error)
+        .unwrap_or_else(|| AUTHENTICATION_FAILED.to_string())
 }
 
 // ── policy entry point ─────────────────────────────────────────────────────
