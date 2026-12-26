@@ -155,7 +155,10 @@ fn a_value_written_over_an_item_is_named_too() {
         });
     };
     store("foreign", "foreign");
-    assert_eq!(listed(&temp.shard, "after-foreign"), [id.clone()]);
+    assert_eq!(
+        listed(&temp.shard, "after-foreign"),
+        std::slice::from_ref(&id)
+    );
     for (number, damaged) in [id.as_str(), "work-item:chosen"].into_iter().enumerate() {
         store(&format!("damage-{number}"), damaged);
         let refused = submit(&temp.shard, &format!("refused-{number}"), 4_096).unwrap_err();

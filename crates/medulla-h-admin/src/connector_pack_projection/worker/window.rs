@@ -14,8 +14,10 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
+use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc;
+use medulla_kernel::lock_recovery::LockRecovery as _;
+use tokio::sync::Notify;
 use tokio::task::{Id, JoinError, JoinSet};
 
 /// The fixed limits of one sweep.
@@ -57,30 +59,49 @@ pub(super) trait Stream {
 /// The place of a row that is being decided. Dropping it says nothing: a row ends with its task.
 pub(crate) struct Seat {
     position: usize,
-    tell: mpsc::UnboundedSender<Told>,
+    board: Arc<Board>,
 }
 
-/// The position of a row, and whether it rests from now on.
-type Told = (usize, bool);
+/// What the rows said since the sweep last looked. It holds one entry for a row, the last thing
+/// that it said.
+#[derive(Default)]
+struct Board {
+    said: Mutex<HashMap<usize, bool>>,
+    news: Notify,
+}
+
+impl Board {
+    fn say(&self, position: usize, rests: bool) {
+        let mut said = self.said.lock_recovering("what the rows of a sweep said");
+        said.insert(position, rests);
+        drop(said);
+        self.news.notify_one();
+    }
+
+    fn take(&self) -> HashMap<usize, bool> {
+        std::mem::take(&mut *self.said.lock_recovering("what the rows of a sweep said"))
+    }
+}
 
 impl Seat {
     /// The row waits for others from now on, and its place is free.
     pub(super) fn rest(&self) {
-        // A sweep that is gone gives no places.
-        let _ = self.tell.send((self.position, true));
+        self.board.say(self.position, true);
     }
 
     /// The row is worked on again. It does not wait for a place: it holds what it has read, and
     /// the others that start wait until enough places are free again.
     pub(super) fn resume(&self) {
-        let _ = self.tell.send((self.position, false));
+        self.board.say(self.position, false);
     }
 
     /// A place outside of any sweep.
     #[cfg(any(test, feature = "test-support"))]
     pub(super) fn alone() -> Self {
-        let (tell, _) = mpsc::unbounded_channel();
-        Self { position: 0, tell }
+        Self {
+            position: 0,
+            board: Arc::default(),
+        }
     }
 }
 
@@ -179,7 +200,7 @@ impl<L, R, O> Window<L, R, O> {
     }
 
     /// What a row said at its seat. One that is decided already has no place to give.
-    fn told(&mut self, (position, rests): Told) {
+    fn told(&mut self, position: usize, rests: bool) {
         let row = position.checked_sub(self.first);
         let Some(row) = row.and_then(|at| self.held.get_mut(at)) else {
             return;
@@ -232,10 +253,10 @@ where
     let mut claimed = 0;
     let mut failure = None;
     let mut occupied = (0, 0);
-    let (tell, mut heard) = mpsc::unbounded_channel();
+    let board = Arc::new(Board::default());
     loop {
-        while let Ok(told) = heard.try_recv() {
-            window.told(told);
+        for (position, rests) in board.take() {
+            window.told(position, rests);
         }
         let decided = window.take_decided();
         if !decided.is_empty() {
@@ -257,7 +278,7 @@ where
         while let Some((position, record)) = window.start() {
             let seat = Seat {
                 position,
-                tell: tell.clone(),
+                board: Arc::clone(&board),
             };
             let work = medulla_server_api::request_scope::task(decide(record, seat));
             running.insert(tasks.spawn(work).id(), position);
@@ -278,7 +299,7 @@ where
                     window.decided(position, outcome);
                 }
             }
-            Some(told) = heard.recv() => window.told(told),
+            () = board.news.notified() => {}
             () = stream.arrival(), if wakes => {}
         }
     }
@@ -303,7 +324,6 @@ fn outcome_of<O>(joined: Result<(Id, O), JoinError>) -> (Id, Option<O>) {
 mod tests {
     use std::collections::BTreeSet;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
 
     use super::*;
 
@@ -543,14 +563,14 @@ mod tests {
             window.start();
         }
         assert_eq!((window.occupied(), window.room()), ((2, 0), 0));
-        window.told((0, true));
+        window.told(0, true);
         assert_eq!((window.occupied(), window.room()), ((1, 1), 1));
-        window.told((0, false));
+        window.told(0, false);
         assert_eq!((window.occupied(), window.room()), ((2, 0), 0));
         window.decided(0, Some(true));
-        window.told((0, true));
+        window.told(0, true);
         assert_eq!(window.take_decided().len(), 1);
-        window.told((0, true));
+        window.told(0, true);
         assert_eq!(window.occupied(), (1, 0));
     }
 }

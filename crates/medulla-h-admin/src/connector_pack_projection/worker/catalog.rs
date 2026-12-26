@@ -22,7 +22,7 @@ use medulla_catalog::connector::{
 };
 use medulla_catalog::emit::{Object, CAT};
 use medulla_catalog_types::connector_pack::describe::StatedEffect;
-use medulla_catalog_types::connector_pack::namespace::ClassClaims;
+use medulla_catalog_types::connector_pack::namespace::{is_of_the_engine, ClassClaims};
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
 use medulla_kernel::commit_clock::{self, CommitClock};
@@ -211,44 +211,46 @@ pub(super) async fn follow(
             };
         }
     }
-    let mut attempt = 0;
-    while !holds {
-        attempt += 1;
-        let refused = claims.refused.keys().cloned().collect();
-        let mut change =
-            difference(state, tenant, connector.as_str(), stated, &desired, refused).await?;
-        change.overtaken = attempt - 1;
-        if attempt == 1 && parts::is_large(change.size()) && change.classes.is_empty() {
-            // It has a commit of its own, so it is evaluated while its graph is written. What
-            // refuses it here may be gone when it is its turn, so it comes again as any other.
-            if let Some(gate) = &gate {
-                match write_ahead(state, change, gate, seat).await? {
-                    Some(again) => change = again,
-                    None => break,
+    if !holds {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let refused = claims.refused.keys().cloned().collect();
+            let mut change =
+                difference(state, tenant, connector.as_str(), stated, &desired, refused).await?;
+            change.overtaken = attempt - 1;
+            if attempt == 1 && parts::is_large(change.size()) && change.classes.is_empty() {
+                // It has a commit of its own, so it is evaluated while its graph is written. What
+                // refuses it here may be gone when it is its turn, so it comes again as any other.
+                if let Some(gate) = &gate {
+                    match write_ahead(state, change, gate, seat).await? {
+                        Some(again) => change = again,
+                        None => break,
+                    }
+                    seat.resume();
                 }
-                seat.resume();
             }
-        }
-        if let Some(gate) = &gate {
-            if !gate.visible().await? {
-                return kept.await;
+            if let Some(gate) = &gate {
+                if !gate.visible().await? {
+                    return kept.await;
+                }
             }
-        }
-        if change.size() == 0 && change.classes.is_empty() {
-            break;
-        }
-        let written = {
-            let _held = at_rest(change.size()).await?;
-            seat.rest();
-            write_together(state, change).await
-        };
-        match written {
-            Ok(()) => break,
-            Err(error) if attempt < ATTEMPTS && overtaken(&error) => seat.resume(),
-            Err(error) if overtaken(&error) => {
-                return Err(format!("PACK_PROJECTION_STORE_BUSY: {error}"))
+            if change.size() == 0 && change.classes.is_empty() {
+                break;
             }
-            Err(error) => return Err(error),
+            let written = {
+                let _held = at_rest(change.size()).await?;
+                seat.rest();
+                write_together(state, change).await
+            };
+            match written {
+                Ok(()) => break,
+                Err(error) if attempt < ATTEMPTS && overtaken(&error) => seat.resume(),
+                Err(error) if overtaken(&error) => {
+                    return Err(format!("PACK_PROJECTION_STORE_BUSY: {error}"))
+                }
+                Err(error) => return Err(error),
+            }
         }
     }
     if !wanted.redacted.is_empty() {
@@ -414,7 +416,7 @@ async fn desired(
             }
         }
         let own = classes.values().map(String::as_str);
-        let own = own.filter(|class| !medulla_catalog::connector::is_of_the_engine(class));
+        let own = own.filter(|class| !is_of_the_engine(connector.as_str(), class));
         let names = store.connector_names(&tenant)?;
         let claims = ClassClaims::judge(connector.as_str(), own, &names);
         let mut triples = connector_catalog(&ConnectorSurface {

@@ -68,8 +68,7 @@ async fn send_as(
             draft.mutation.operations = vec![MutationOperation {
                 method: write.clone(),
                 ..draft.mutation.operations[0].clone()
-            }]
-            .into();
+            }];
             draft.content_version.object_id = name.clone();
             draft.policies[0].object_id = name;
             draft
@@ -396,7 +395,7 @@ async fn a_large_write_gets_through_beside_small_ones() {
     let small = tokio::spawn({
         let state = Arc::clone(&state);
         async move {
-            for id in 2_000.. {
+            for id in 2_000..=u64::MAX {
                 let write = add(format!("<urn:small:{id}> <urn:p:label> \"{id}\" ."));
                 let written = request(id, "__commons__", Some("worker1"), write);
                 assert_ok(&dispatch_on_heap(&state, written).await);

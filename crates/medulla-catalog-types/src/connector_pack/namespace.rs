@@ -96,6 +96,43 @@ pub fn holds_namespace(connector: &str, namespace: &str) -> bool {
     format!("{}-", connector.to_ascii_lowercase()).starts_with(&format!("{namespace}-"))
 }
 
+/// Where the vocabulary of the engine and those of its connectors are.
+const ONTOLOGY_ROOT: &str = "https://knuckles-team.github.io/ontology/";
+/// The parts of [`ONTOLOGY_ROOT`] that the ontology of the engine is made of. No connector holds
+/// one, whatever its name.
+const ENGINE_NAMESPACES: [&str; 16] = [
+    "catalog",
+    "concept",
+    "concept-scheme",
+    "connector-pack",
+    "connector-seed",
+    "core",
+    "data-platform",
+    "downtime-work",
+    "identity-metadata",
+    "infrastructure",
+    "pillar",
+    "placement",
+    "reasoning",
+    "sdd-spec",
+    "swarm",
+    "virtual-graph",
+];
+
+/// Whether `class` is in the engine's own vocabulary, where the pack of `connector` declares
+/// none: under [`ONTOLOGY_ROOT`], and neither under `connector/` nor in a namespace there that
+/// the connector holds.
+pub fn is_of_the_engine(connector: &str, class: &str) -> bool {
+    let Some(rest) = class.strip_prefix(ONTOLOGY_ROOT) else {
+        return false;
+    };
+    let namespace = rest.split_once('#').map(|(namespace, _)| namespace);
+    let of_the_connector = namespace.is_some_and(|namespace| {
+        !ENGINE_NAMESPACES.contains(&namespace) && holds_namespace(connector, namespace)
+    });
+    !rest.starts_with("connector/") && !of_the_connector
+}
+
 /// The last part of the IRI before the class itself, in small letters.
 fn namespace_of(class: &str) -> Option<String> {
     let rest = class
@@ -112,6 +149,36 @@ mod tests {
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.26
+    #[test]
+    fn a_connector_declares_in_its_own_namespace_and_never_in_one_of_the_engine() {
+        let class = |namespace: &str| format!("{ONTOLOGY_ROOT}{namespace}#Dashboard");
+        assert!(!is_of_the_engine("demo-mcp", &class("demo")));
+        assert!(!is_of_the_engine("demo-mcp", &class("connector/other")));
+        assert!(!is_of_the_engine(
+            "demo-mcp",
+            "https://example.org/demo#Dashboard"
+        ));
+        assert!(is_of_the_engine("other-mcp", &class("demo")));
+        assert!(is_of_the_engine("catalog-mcp", &class("catalog")));
+
+        // The list is the one the ontology of the engine shows.
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../medulla-core/ontology");
+        let mut shown = BTreeSet::new();
+        for file in std::fs::read_dir(folder).unwrap() {
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+            let after = text.split(ONTOLOGY_ROOT).skip(1);
+            let named = after.filter_map(|rest| {
+                let end = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '-'))?;
+                rest[end..]
+                    .starts_with('#')
+                    .then(|| rest[..end].to_string())
+            });
+            shown.extend(named);
+        }
+        assert_eq!(shown, ENGINE_NAMESPACES.map(String::from).into());
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.26

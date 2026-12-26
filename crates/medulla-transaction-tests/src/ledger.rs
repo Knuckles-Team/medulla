@@ -247,13 +247,13 @@ fn sagas_begun_at_the_same_moment_all_end_in_the_ledger() {
     let dir = tempfile::tempdir().unwrap();
     let store = saga_store(&dir.path().join("native.redb"));
     let sagas = sagas_of(&store, 8);
-    let together = std::sync::Barrier::new(sagas.len());
+    let together = &std::sync::Arc::new(std::sync::Barrier::new(sagas.len()));
     std::thread::scope(|threads| {
         for saga in &sagas {
             threads.spawn(|| {
-                together.wait();
+                medulla_kernel::test_rendezvous::meet(together, "every saga is ready to begin");
                 assert!(matches!(begin_saga(&store, saga), Ok(Execute)));
-                together.wait();
+                medulla_kernel::test_rendezvous::meet(together, "every saga has begun");
                 assert_eq!(end_saga(&store, saga), Ok(false));
             });
         }

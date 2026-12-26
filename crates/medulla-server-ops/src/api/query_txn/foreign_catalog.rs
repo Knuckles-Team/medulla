@@ -1764,7 +1764,7 @@ mod tests {
         // spec: MEDULLA-FEDERATED-QUERY-R043.1
         #[test]
         fn refused_registrations_never_fill_the_count() {
-            use medulla_catalog_source_types::source_refusals::{
+            use medulla_types_contract::readiness_report::{
                 note_source_refused, refused_source_count,
             };
             let a = carrier("agent-a");

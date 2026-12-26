@@ -19,7 +19,7 @@ use medulla_h_decide_base::decide::model_profile::{controls_of, model_profile};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_families::decide::candidates::library_candidates;
-use medulla_h_decide_families::decide::family::agent_plan::plan_over_agents;
+use medulla_h_decide_families::decide::family::agent_plan::{plan_over_agents, AgentIndex};
 use medulla_h_decide_families::decide::family::task_context::{
     BODY_PARAM, DIGEST_PARAM, REPO_PARAM, ROW_PARAM,
 };
@@ -232,9 +232,9 @@ fn proposal_of(
         (AGENT_QUERY_PARAM, TypedValue::AgentPlanQuery(query)) => {
             // The library is read only when a part has no agent yet.
             let agents = if query.parts.iter().any(|part| part.agent.is_none()) {
-                ctx.store.offered_agents(ctx.tenant_id)?
+                AgentIndex::of(ctx.store, ctx.tenant_id)?
             } else {
-                Vec::new()
+                Default::default()
             };
             let limits = PlanLimits::from_policy(policy);
             let knobs = AgentPlanKnobs::from_policy(policy);

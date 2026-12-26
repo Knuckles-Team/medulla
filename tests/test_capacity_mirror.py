@@ -93,6 +93,7 @@ def test_the_lease_client_reads_an_answer_with_every_field_of_the_contract() -> 
         "cells": [],
         "leases": [],
         "next_cursor": None,
+        "next_cells_cursor": None,
         "transitions": [],
         "unreadable_cells": ["cell-1"],
         "unreadable_leases": ["lease-1"],

@@ -9,9 +9,8 @@
 use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
-pub use medulla_graph_core::row_markings::{
-    missing_markings, piece_of, relation_only, withheld_by_markings, withhold_marked_rows, Piece,
-    Withheld,
+use medulla_graph_core::row_markings::{
+    missing_markings, piece_of, withhold_marked_rows, Piece, Withheld,
 };
 
 use crate::carrier::GraphReadAuthority;

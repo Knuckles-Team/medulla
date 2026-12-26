@@ -383,7 +383,7 @@ def test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them(tmp_path, monke
 
         def abstained(parts: dict) -> str:
             record = ask(parts)[1]
-            assert record["answer"] is None
+            assert record.get("answer") is None
             assert record["outcome"]["outcome"] == "abstained"
             return str(record["outcome"]["reasons"])
 
@@ -452,7 +452,7 @@ def test_a_question_finds_the_registered_workflow_that_answers_it(
         assert found["best"]["identity"]["workflow_id"] == "outage"
         assert found["matches"][0]["text"] == "Which deployment caused the outage?"
         none = ask("Which restaurant is open this quarter?")[1]
-        assert none["answer"] is None
+        assert none.get("answer") is None
         assert "NO_WORKFLOW_FOR_QUESTION" in str(none["outcome"])
         twin = dict(IDENTITY, workflow_id="outage-two")
         _register(

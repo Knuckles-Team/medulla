@@ -340,6 +340,7 @@ pub const TASK_PLAN_REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(CRITICAL_PATH_OVERFLOW),
     RefusalCode::new(horizon::HORIZON_UNSPLITTABLE),
     RefusalCode::new(medulla_types_contract::plan_step::AGENT_UNKNOWN),
+    RefusalCode::new(medulla_types_contract::plan_step::AGENT_AMBIGUOUS),
     RefusalCode::new(medulla_types_contract::plan_step::AGENT_DIGEST_CHANGED),
     RefusalCode::new(medulla_types_contract::plan_step::AGENT_TAKES_NO_NEW_WORK),
     RefusalCode::new(PLAN_AGENT_INVALID),

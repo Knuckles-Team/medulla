@@ -62,6 +62,10 @@ UNSAFE_BOUNDARIES = {
         "malloc_trim gives free pages back to the system; it takes no pointer and std "
         "has no such call"
     ),
+    (MEMORY, "in_use"): (
+        "asks glibc for mallinfo2 with dlsym, because the release is built for a glibc "
+        "without it; std has no count of the bytes the allocator handed out"
+    ),
     (CUDA, "try_join"): "cudarc kernel launches are unsafe fn calls",
     (DDS, "clone_out"): "implements the cyclonedds DdsType::clone_out unsafe fn",
     (ACL, "drop"): "frees a block the system allocated with LocalAlloc",

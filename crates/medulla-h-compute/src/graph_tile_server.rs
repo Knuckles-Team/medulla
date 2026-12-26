@@ -195,7 +195,7 @@ async fn resolve_source(
         .cloned()
         .unwrap_or_else(|| "__commons__".to_string());
     let Ok(_open) =
-        medulla_server_api::api::reentry::open_graphs(&state, vec![graph_name.clone()]).await
+        medulla_server_api::api::reentry::open_graphs(state, vec![graph_name.clone()]).await
     else {
         return Box::new(RealClusterSource::empty());
     };

@@ -26,10 +26,11 @@ use super::project::{
 };
 use super::records::{
     decode_record, discovery_record_id, enabled_override, override_counts, skill_type_override,
-    DiscoveryBody, OverrideBody, Viewer, DISCOVERY_NODE_TYPE, OVERRIDE_NODE_TYPE,
+    DiscoveryBody, OverrideBody, Viewer, OVERRIDE_NODE_TYPE,
 };
 use super::skill_read::SkillGraphRead;
 use super::*;
+use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 
 /// The `__commons__` half of one read, taken under the registry graph's lock so
 /// observations, overrides and registrations are one committed image.
@@ -371,7 +372,7 @@ async fn list_members(
     let store = component_store(state).await?;
     let (reader, tenant, asked) = (store.clone(), tenant_id.to_string(), request.clone());
     // The first page goes through every member, so it does not hold a thread of the server.
-    let cut = tokio::task::spawn_blocking(move || {
+    let cut = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let cut = cut_members(&view, &members(&reader, &tenant)?, &asked)?;
         Ok::<_, String>((view, cut))
     });

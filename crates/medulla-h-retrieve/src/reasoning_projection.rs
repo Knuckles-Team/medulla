@@ -416,6 +416,9 @@ async fn retire_image(persist_dir: Option<String>, graph_fname: String) -> bool 
 /// What tells one image file from another: a published image is a new file.
 #[cfg(feature = "redb")]
 type ImageStamp = (SystemTime, u64, u64);
+/// The stamp each image was checked at, and what the check found.
+#[cfg(feature = "redb")]
+type CheckedImages = HashMap<PathBuf, (ImageStamp, Option<String>)>;
 
 #[cfg(feature = "redb")]
 fn image_stamp(path: &Path) -> Option<ImageStamp> {
@@ -433,14 +436,12 @@ fn image_stamp(path: &Path) -> Option<ImageStamp> {
 /// The images this process has read and found valid for the incarnation beside the stamp. A sweep reads an image again only when the
 /// file is another one, so a graph without new events costs a sweep no decoding.
 #[cfg(feature = "redb")]
-fn checked_images() -> std::sync::MutexGuard<'static, HashMap<PathBuf, (ImageStamp, Option<String>)>>
-{
-    static CHECKED: OnceLock<std::sync::Mutex<HashMap<PathBuf, (ImageStamp, Option<String>)>>> =
-        OnceLock::new();
+fn checked_images() -> std::sync::MutexGuard<'static, CheckedImages> {
+    use medulla_kernel::lock_recovery::LockRecovery as _;
+    static CHECKED: OnceLock<std::sync::Mutex<CheckedImages>> = OnceLock::new();
     CHECKED
         .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_recovering("the checked reasoning images")
 }
 
 #[cfg(feature = "redb")]
@@ -2552,11 +2553,14 @@ mod tests {
     #[test]
     fn a_pause_ends_by_the_clock_when_the_worker_that_began_it_is_gone() {
         let graph = "paused-by-one-that-is-gone";
-        let gone = std::thread::spawn(move || {
-            pause::after_stop(graph, 1_000);
-            panic!("the worker ends");
+        let gone = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                pause::after_stop(graph, 1_000);
+                panic!("the worker ends");
+            });
+            worker.join()
         });
-        assert!(gone.join().is_err());
+        assert!(gone.is_err());
         assert!(pause::waits(graph, 1_000 + CLAIM_LEASE_MS));
         assert!(!pause::waits(graph, 1_001 + CLAIM_LEASE_MS));
         // The clock may be read again without a new wait.

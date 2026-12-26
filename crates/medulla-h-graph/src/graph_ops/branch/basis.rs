@@ -3,8 +3,9 @@
 //! A graph keeps no history of its edges, so a merge cannot read what `main` held between two
 //! nodes when the branch was cut. The branch keeps it: with its first write between two nodes,
 //! or its removal of a node, it records a digest of the edges `main` holds there. The merge
-//! compares the record with the edges `main` holds then. The record is a history row of the
-//! branch, committed with the write, so it lives as long as the branch.
+//! compares the record with the edges `main` holds then. Of a node it keeps the row that `main`
+//! held at the cut: the history of the rows lives in memory and ends with the process. The record
+//! is a history row of the branch, committed with the write, so it lives as long as the branch.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -21,7 +22,7 @@ use tokio::sync::RwLock;
 use super::time_travel::VersionState;
 
 /// The history rows of a branch that hold what `main` held.
-pub(super) const BASIS_ROWS: &str = "main-edges:";
+pub(super) const BASIS_ROWS: &str = "main-held:";
 /// The record of a place that `main` already changed after the branch was cut.
 const MOVED: &str = "moved";
 
@@ -103,23 +104,56 @@ impl Place {
     }
 }
 
-/// The places whose edges the branch write `mutation` changes.
-fn places_of(mutation: &Method) -> BTreeSet<Place> {
-    let mut write = VersionState::default();
-    write.apply_mutation(mutation, "");
-    write.edge_places()
+/// The key of the record of the node `id`.
+fn node_key(id: &str) -> String {
+    format!("{BASIS_ROWS}row:{id}")
 }
 
-/// What `main`, the graph `graph`, holds now at every place that `mutation` changes, as history
-/// rows of the branch that was cut at `base_version` and made at `created_at_ms`.
+/// The row of a node as a record holds it: nothing for a node that `main` did not hold.
+fn node_record(row: Option<&[u8]>) -> Vec<u8> {
+    row.map_or_else(Vec::new, |row| [&[1], row].concat())
+}
+
+/// The row of the node `id` that `main` held at the cut. `None` when nobody knows it any more.
+pub(super) fn node_at_cut(
+    main: &GraphCore,
+    id: &str,
+    base_version: u64,
+    record: &BTreeMap<String, Vec<u8>>,
+) -> Option<Option<Vec<u8>>> {
+    match record.get(&node_key(id)) {
+        Some(held) => Some(held.split_first().map(|(_, row)| row.to_vec())),
+        None => {
+            let held = main.node_properties_at(id, base_version).ok()?;
+            Some(held.map(|row| row.as_ref().clone()))
+        }
+    }
+}
+
+/// `row` as neither side of a merge holds it. It stands for a row at the cut that nobody knows,
+/// so the merge names the node and does not write over what `main` holds.
+pub(super) fn held_by_nobody(row: &[u8]) -> Result<Vec<u8>, String> {
+    let mut row = decode_property_value(row)
+        .map_err(|_| format!("INTERNAL: {} bytes of a node row do not decode", row.len()))?;
+    if let Some(row) = row.as_object_mut() {
+        row.insert("\0unknown at the cut".to_string(), Value::Bool(true));
+    }
+    rmp_serde::to_vec_named(&row).map_err(|error| error.to_string())
+}
+
+/// What `main`, the graph `graph`, holds now at every place that `mutation` changes, and what it
+/// held at the cut of every node written, as history rows of the branch that was cut at
+/// `base_version` and made at `created_at_ms`.
 pub async fn record_of_main(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
     (base_version, created_at_ms): (u64, u64),
     mutation: &Method,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let places = places_of(mutation);
-    if places.is_empty() {
+    let mut write = VersionState::default();
+    write.apply_mutation(mutation, "");
+    let (places, nodes) = (write.edge_places(), write.touched_nodes());
+    if places.is_empty() && nodes.is_empty() {
         return Ok(Vec::new());
     }
     let core = {
@@ -142,7 +176,14 @@ pub async fn record_of_main(
         };
         (place.row_key(), held.into_bytes())
     };
-    Ok(places.into_iter().map(record).collect())
+    let of_node = |id: &String| {
+        let held = core.node_properties_at(id, base_version).ok()?;
+        let held = node_record(held.as_ref().map(|row| row.as_slice()));
+        Some((node_key(id), held))
+    };
+    let mut rows: Vec<_> = nodes.iter().filter_map(of_node).collect();
+    rows.extend(places.into_iter().map(record));
+    Ok(rows)
 }
 
 /// What a merge into `main` does at each place the branch changed edges.
@@ -155,8 +196,8 @@ pub(super) struct EdgePlan {
     pub planned_on: BTreeMap<Place, String>,
 }
 
-/// Compare `main` with the record of the branch. `landed` is the branch as `main` took it over
-/// the last time, when it did.
+/// Compare `main` with the record of the branch, and where the branch has landed, with what it
+/// landed. `landed` is the branch as `main` took it over the last time, when it did.
 pub(super) fn compare(
     main: &GraphCore,
     source: &VersionState,
@@ -168,12 +209,17 @@ pub(super) fn compare(
         settled: BTreeSet::new(),
         planned_on: BTreeMap::new(),
     };
+    let landed = landed.map(|landed| (landed, landed.edge_places()));
     for place in source.edge_places() {
         let digest = place.digest(main);
-        let unchanged = record.get(&place.row_key()).map(Vec::as_slice) == Some(digest.as_bytes());
+        // What the branch landed at a place replaces the record made before it landed.
+        let unchanged = match &landed {
+            Some((landed, places)) if places.contains(&place) => landed.is_held_at(&place, main),
+            _ => record.get(&place.row_key()).map(Vec::as_slice) == Some(digest.as_bytes()),
+        };
         if source.is_held_at(&place, main) {
             plan.settled.insert(place);
-        } else if unchanged || landed.is_some_and(|landed| landed.is_held_at(&place, main)) {
+        } else if unchanged {
             plan.planned_on.insert(place, digest);
         } else {
             plan.conflicts.insert(place);
@@ -198,5 +244,39 @@ pub(super) fn same_edge(left: &[u8], right: &[u8]) -> bool {
     match (said(left), said(right)) {
         (Some(left), Some(right)) => left == right,
         _ => left == right,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-BRANCH-MERGE-R012
+    #[test]
+    fn a_node_is_compared_with_the_row_main_held_at_the_cut() {
+        let row = rmp_serde::to_vec_named(&serde_json::json!({"type": "Part", "n": 1})).unwrap();
+        let main = GraphCore::new();
+        main.add_node("kept".to_string(), row.clone());
+        let written_again = BTreeMap::from([
+            (node_key("kept"), node_record(Some(b"at the cut"))),
+            (node_key("new"), node_record(None)),
+        ]);
+        let at_cut = |id, version| node_at_cut(&main, id, version, &written_again);
+        assert_eq!(at_cut("kept", 0), Some(Some(b"at the cut".to_vec())));
+        assert_eq!(at_cut("new", 0), Some(None));
+
+        // Without a record the history in memory answers, and nobody a version it does not reach.
+        let nothing = BTreeMap::new();
+        let now = main.version();
+        assert_eq!(
+            node_at_cut(&main, "kept", now, &nothing),
+            Some(Some(row.clone()))
+        );
+        assert_eq!(node_at_cut(&main, "kept", now + 1, &nothing), None);
+
+        let unlike = held_by_nobody(&row).unwrap();
+        let unlike = decode_property_value(&unlike).unwrap();
+        assert_eq!((&unlike["type"], &unlike["n"]), (&"Part".into(), &1.into()));
+        assert_ne!(unlike, decode_property_value(&row).unwrap());
     }
 }

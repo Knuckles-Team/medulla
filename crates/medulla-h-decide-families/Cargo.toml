@@ -12,6 +12,7 @@ name = "medulla_h_decide_families"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
 medulla-h-decide-base = { path = "../medulla-h-decide-base" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-types-contract = { path = "../medulla-types-contract" }
@@ -38,6 +39,7 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
 medulla-text = { path = "../medulla-text" }
+parking_lot = "0.12"
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }

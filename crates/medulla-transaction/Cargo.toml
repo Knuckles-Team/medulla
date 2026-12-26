@@ -10,6 +10,7 @@ license = "MIT"
 name = "medulla_transaction"
 
 [dependencies]
+parking_lot = "0.12"
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-storage = { path = "../medulla-storage" }
 medulla-storage-recovery = { path = "../medulla-storage-recovery" }

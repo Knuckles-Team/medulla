@@ -169,17 +169,24 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
     bound = max(resident_growth, 0) + (PAYLOAD_BYTES // 1024) // 4
     assert peak_growth <= bound, (peak_growth, resident_growth, bound)
 
+
+def test_a_corrupt_chunk_and_a_gap_leave_the_graph_as_it_was(
+    small_frame_engine,
+) -> None:
+    """Verifies the refusals of MEDULLA-FEDERATED-QUERY-R747.6."""
+    client, _, _ = small_frame_engine
+    held = _count(client)
     # One chunk corrupted after the digest was taken: nothing moves.
     other = _lines("other", 0, 10)
     stage = uuid.uuid4().hex
     _stage(client, stage, 0, other)
     with pytest.raises(Exception, match="RDF_STAGE_DIGEST_MISMATCH"):
         _commit(client, stage, 1, hashlib.sha256(other + b"x").hexdigest())
-    assert _count(client) == loaded
+    assert _count(client) == held
 
     # A gap: chunk 2 after one chunk held.
     stage = uuid.uuid4().hex
     _stage(client, stage, 0, other)
     with pytest.raises(Exception, match="RDF_STAGE_SEQUENCE_GAP"):
         _stage(client, stage, 2, other)
-    assert _count(client) == loaded
+    assert _count(client) == held

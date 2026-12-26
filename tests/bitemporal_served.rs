@@ -297,6 +297,10 @@ async fn engine_stamps_tx_time_and_refuses_an_inverted_interval() {
                 )
                 .unwrap()
             }
+            // A commit writes the changed edges of a pair as their removal and their new rows.
+            ["REMOVE_EDGE", source, target] => {
+                replayed.remove_edge(source.to_string(), target.to_string());
+            }
             _ => {}
         }
     }

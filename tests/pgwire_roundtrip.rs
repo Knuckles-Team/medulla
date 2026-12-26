@@ -662,17 +662,17 @@ async fn extended_update_authoritative_is_durable_without_checkpoint() {
     let (addr, listener) = spawn_listener_abortable(state).await;
     let client = connect(&addr).await;
 
-    // Seed `n1` durably via a wire INSERT (also commit-before-ack), then UPDATE it
+    // Seed `d1` (the state already holds `n1`) durably via a wire INSERT (also commit-before-ack), then UPDATE it
     // over the extended/prepared protocol with a bound parameter.
     client
         .execute(
-            "INSERT INTO nodes (id, type, rank, _visibility, _owner) VALUES ('n1','Agent',1,'public', 'tester')",
+            "INSERT INTO nodes (id, type, rank, _visibility, _owner) VALUES ('d1','Agent',1,'public', 'tester')",
             &[],
         )
         .await
         .expect("seed INSERT");
     let affected = client
-        .execute("UPDATE nodes SET rank = $1 WHERE id = $2", &[&99i64, &"n1"])
+        .execute("UPDATE nodes SET rank = $1 WHERE id = $2", &[&99i64, &"d1"])
         .await
         .expect("extended UPDATE");
     assert_eq!(affected, 1);
@@ -687,7 +687,7 @@ async fn extended_update_authoritative_is_durable_without_checkpoint() {
     let _ = listener.await;
     backend.shutdown();
     drop(backend);
-    let (reopened, stored) = reopened_node(&dir_s, "n1").await;
+    let (reopened, stored) = reopened_node(&dir_s, "d1").await;
     assert!(
         stored.is_some(),
         "extended-protocol authoritative UPDATE must be durable in redb WITHOUT a checkpoint"
@@ -1523,7 +1523,8 @@ fn unstamped_row(
 ) -> serde_json::Map<String, serde_json::Value> {
     let blob = core.get_node_properties(id).expect("stored row");
     let mut row = medulla_types::msgpack::decode_property_object(&blob).expect("row");
-    row.retain(|key, _| !key.starts_with('_'));
+    let tenant = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    row.retain(|key, _| !key.starts_with('_') && key != tenant);
     row
 }
 
@@ -1683,13 +1684,14 @@ async fn an_insert_over_the_wire_never_replaces_a_stored_node() {
     assert_eq!(unstamped_row(&core, "k3")["title"], "one");
 
     // A transaction that removes the node may insert it again.
-    client
-        .batch_execute(
-            "BEGIN; DELETE FROM nodes WHERE id = 'k1'; \
-             INSERT INTO nodes (id, title) VALUES ('k1', 'again'); COMMIT",
-        )
-        .await
-        .expect("removed and inserted");
+    for statement in [
+        "BEGIN",
+        "DELETE FROM nodes WHERE id = 'k1'",
+        "INSERT INTO nodes (id, title) VALUES ('k1', 'again')",
+        "COMMIT",
+    ] {
+        client.simple_query(statement).await.expect(statement);
+    }
     assert_eq!(unstamped_row(&core, "k1")["title"], "again");
 }
 

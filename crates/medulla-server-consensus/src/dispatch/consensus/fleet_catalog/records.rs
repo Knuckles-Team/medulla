@@ -14,8 +14,6 @@ use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// `node_type` of one discovery observation.
-pub use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 /// `node_type` of one operator override.
 pub const OVERRIDE_NODE_TYPE: &str = "FleetOverride";
 /// The digest domain of a record written while its id is reserved for the catalog. A row from
@@ -308,6 +306,7 @@ pub fn enabled_override(record: &StoredRecord<OverrideBody>) -> Option<(bool, u6
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 
     fn meta(revision: u64, digest: &str) -> RecordMeta {
         RecordMeta {
@@ -394,7 +393,7 @@ mod tests {
         };
         let on = FleetOverride::Enabled { enabled: true };
         let off = FleetOverride::Enabled { enabled: false };
-        for value in [skill.clone(), on.clone(), off.clone()] {
+        for value in [skill, on, off] {
             assert!(override_counts(&stored(value, None)));
         }
         assert!(!override_counts(&stored(skill, Some("before"))));

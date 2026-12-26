@@ -385,8 +385,10 @@ const LONG_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// The writes that share the packs of a tenant now, so that one that waits for them can name them.
 #[cfg(feature = "redb")]
 mod running {
-    use std::sync::{Mutex, MutexGuard, PoisonError};
+    use std::sync::{Mutex, MutexGuard};
     use std::time::Instant;
+
+    use medulla_kernel::lock_recovery::LockRecovery as _;
 
     struct Import {
         tenant: String,
@@ -397,7 +399,7 @@ mod running {
     static IMPORTS: Mutex<Vec<Import>> = Mutex::new(Vec::new());
 
     fn imports() -> MutexGuard<'static, Vec<Import>> {
-        IMPORTS.lock().unwrap_or_else(PoisonError::into_inner)
+        IMPORTS.lock_recovering("the running pack imports")
     }
 
     /// One entry, until it is dropped.

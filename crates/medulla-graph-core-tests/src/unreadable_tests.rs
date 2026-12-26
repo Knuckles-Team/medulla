@@ -31,7 +31,10 @@ mod tests {
             assert!(refuse_commit().is_ok());
             // Work on another thread tells the request that waits for it.
             let work = carry(|| assert_eq!(decoded::<u8, _>("row", Err("cut off")), None));
-            std::thread::spawn(work).join().unwrap();
+            medulla_kernel::test_rendezvous::join_bounded(
+                std::thread::spawn(work),
+                "work on another thread",
+            );
             assert_eq!(refuse_commit(), Err(ROW_DAMAGED.to_string()));
         });
         assert!(refuse_commit().is_ok(), "nothing is left on the thread");

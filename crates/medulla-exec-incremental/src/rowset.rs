@@ -172,11 +172,11 @@ pub struct RowSet {
     order: Vec<String>,
     /// MEDULLA-FEDERATED-QUERY-R039: set by a top-`k` rank that could not return `k`
     /// rows. `limit` keeps it; any step that rebuilds the rows starts without one.
-    shortfall: Option<medulla_types::retrieval::Shortfall>,
+    shortfall: Option<Box<medulla_types::retrieval::Shortfall>>,
     /// MEDULLA-FEDERATED-QUERY-R040.2.5: the topic evidence of a topic-fused rank, with a
     /// component entry for every fused candidate. `limit` keeps it; `execute_ranked` trims it
     /// to the rows of the final answer.
-    topic_receipt: Option<medulla_types::retrieval::TopicReceipt>,
+    topic_receipt: Option<Box<medulla_types::retrieval::TopicReceipt>>,
     /// MEDULLA-FEDERATED-QUERY-R040.5.6: the rows a top-`k` vector rank visited and whether
     /// that stayed within `4 * result_rows + 64`. `limit` keeps it.
     ann_visits: Option<medulla_types::retrieval::TraceAnn>,
@@ -246,7 +246,7 @@ impl RowSet {
         mut self,
         shortfall: Option<medulla_types::retrieval::Shortfall>,
     ) -> Self {
-        self.shortfall = shortfall;
+        self.shortfall = shortfall.map(Box::new);
         self
     }
 
@@ -255,18 +255,18 @@ impl RowSet {
         mut self,
         receipt: Option<medulla_types::retrieval::TopicReceipt>,
     ) -> Self {
-        self.topic_receipt = receipt;
+        self.topic_receipt = receipt.map(Box::new);
         self
     }
 
     /// The topic evidence of a topic-fused rank, when one ran.
     pub fn topic_receipt(&self) -> Option<&medulla_types::retrieval::TopicReceipt> {
-        self.topic_receipt.as_ref()
+        self.topic_receipt.as_deref()
     }
 
     /// The typed shortfall of a top-`k` rank, when it could not return `k` rows.
     pub fn shortfall(&self) -> Option<&medulla_types::retrieval::Shortfall> {
-        self.shortfall.as_ref()
+        self.shortfall.as_deref()
     }
 
     /// Replace every cell of type `ty` with `incoming`, keeping cells of other types.

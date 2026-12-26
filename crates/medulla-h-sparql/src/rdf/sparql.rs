@@ -188,6 +188,14 @@ fn apply_sparql_shapes(
     Ok(())
 }
 
+/// The graph a query asks, the pack graphs beside it by name, and the kept joined views.
+#[cfg(feature = "sparql")]
+pub(super) type AskedGraphs = (
+    Arc<GraphCore>,
+    Vec<(String, Arc<GraphCore>)>,
+    Arc<medulla_server_api::joined_views::JoinedViews>,
+);
+
 /// Evaluate a SPARQL SELECT against the caller-visible graph snapshot, its default
 /// graph unioned with the caller-filtered view of each of the tenant's visible pack
 /// graphs in `packs` (MEDULLA-MEDIA-VOCAB-R655). `proj` is the
@@ -197,8 +205,7 @@ fn apply_sparql_shapes(
 #[cfg(feature = "sparql")]
 pub(super) async fn handle_sparql(
     req_id: u64,
-    (core, packs): (Arc<GraphCore>, Vec<(String, Arc<GraphCore>)>),
-    joined: Arc<medulla_server_api::joined_views::JoinedViews>,
+    (core, packs, joined): AskedGraphs,
     request: SparqlQuery,
     shapes: Option<SparqlShapeGate>,
     #[cfg(feature = "security")] caller: &str,

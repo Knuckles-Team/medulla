@@ -35,6 +35,7 @@ use super::*;
 use medulla_decision_run_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
+use medulla_graph_core::rls::ENGINE_RECORD_KEY;
 use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access;
 use medulla_kernel::kernel::dispatch_support::{
@@ -44,7 +45,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
-use medulla_row_guards::authority_guard::{ENGINE_RECORD_KEY, THREAD_ID_PREFIX};
+use medulla_row_guards::authority_guard::THREAD_ID_PREFIX;
 use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_types::tenant_identity::same_tenant;
 use medulla_types_contract::contract::ResourceId;
@@ -283,7 +284,7 @@ pub fn admit(
             if !privileged && !adds_members(core, tenant_scope, agent_id, session_id) {
                 return Err(session_unknown(session_id));
             }
-            let names_as = Some(agent_id).filter(|_| !privileged);
+            let names_as = (!privileged).then_some(agent_id);
             admit_member(core, tenant_scope, names_as, session_id, participant_id)
         }
         ParticipantOp::PutScope { scope } => admit_scope(core, tenant_scope, agent_id, scope),

@@ -41,7 +41,7 @@ fn base(tenant_id: &str, agent_id: &str) -> AgentLibraryEntryDraft {
     }
 }
 
-fn template(tenant_id: &str, template_id: &str) -> AgentTemplateDraft {
+pub(crate) fn template(tenant_id: &str, template_id: &str) -> AgentTemplateDraft {
     AgentTemplateDraft {
         template_id: template_id.to_string(),
         version: "1.0.0".to_string(),
@@ -111,7 +111,7 @@ pub fn seeded(store: &AgentLibraryStore, mut draft: AgentTemplateDraft) -> Agent
     draft
 }
 
-fn publish(
+pub(crate) fn publish(
     store: &AgentLibraryStore,
     key: &str,
     nonce: u8,

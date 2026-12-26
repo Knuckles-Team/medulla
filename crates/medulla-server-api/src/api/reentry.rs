@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use crate::state::ServerState;
+use medulla_catalog_types::connector_pack::pack_graphs::PackGraphs;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
@@ -514,6 +515,44 @@ pub async fn open_graphs_to_read(
     load_side_by_side(state, &names).await;
     crate::opening_wait::until_loaded(state, tenant, &names).await;
     open_graphs(state, names).await
+}
+
+/// [`open_graphs_to_read`] for the graphs of connector packs that a question of `agent` reads
+/// beside the graph it names. The rights are asked before any graph is opened: one that a rule
+/// denies to `agent` is left out (MEDULLA-FEDERATED-QUERY-R768).
+pub async fn open_pack_graphs(
+    state: &Arc<RwLock<ServerState>>,
+    (agent, tenant): (&str, &str),
+    packs: PackGraphs,
+) -> Result<Vec<OpenPack>, String> {
+    let judged = {
+        let current = state.read().await;
+        packs.judged(|graph| current.isolation.reads_pack_graph(agent, graph))
+    };
+    let names = judged.iter().map(|(_, graph)| graph.clone()).collect();
+    let open = open_graphs_to_read(state, tenant, names).await?;
+    let mut connectors: std::collections::HashMap<String, String> = judged
+        .into_iter()
+        .map(|(connector, graph)| (graph, connector))
+        .collect();
+    let packs = open.into_iter().filter_map(|(graph, core)| {
+        Some(OpenPack {
+            connector: connectors.remove(&graph)?,
+            graph,
+            core,
+        })
+    });
+    Ok(packs.collect())
+}
+
+/// The graph of a connector pack that the reader may read.
+pub struct OpenPack {
+    /// The connector the pack is of.
+    pub connector: String,
+    /// The name of the graph.
+    pub graph: String,
+    /// The graph, before the rules over its rows.
+    pub core: Arc<medulla_graph_core::graph::GraphCore>,
 }
 
 /// Load the first page of each graph of `names` that is not in memory, as many at a time as the

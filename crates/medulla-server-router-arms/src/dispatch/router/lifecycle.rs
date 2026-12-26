@@ -557,15 +557,14 @@ fn rights_left_refusal(error: &str) -> String {
 /// graph by.
 async fn end_access_before_purge(
     state: &Arc<RwLock<ServerState>>,
-    req_id: u64,
     req_agent_id: Option<&str>,
     graph_name: &str,
     state_machine_authorized: bool,
-) -> Result<usize, Response> {
+) -> Result<usize, String> {
     let mut s = timed_write(state).await;
     if !state_machine_authorized {
         if let Some(entry) = s.registry.catalog_record(graph_name) {
-            if let Err(denied) = check_graph_access(
+            check_graph_access(
                 &s.isolation,
                 req_agent_id,
                 graph_name,
@@ -573,22 +572,16 @@ async fn end_access_before_purge(
                 entry.owner.as_deref(),
                 entry.importing.as_deref(),
                 AccessLevel::Write,
-            ) {
-                return Err(Response::err(req_id, denied));
-            }
+            )?;
         }
     }
     // The rights the caller deletes by end here, before the purge commits.
-    medulla_server_api::request_scope::settle_rights()
-        .map_err(|refusal| Response::err(req_id, refusal))?;
+    medulla_server_api::request_scope::settle_rights()?;
     end_graph_access(&mut s, req_agent_id, graph_name).map_err(|e| {
-        Response::err(
-            req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INTERNAL",
-                "the graph is not deleted, its rights could not be removed: ",
-                &e,
-            ),
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
+            "INTERNAL",
+            "the graph is not deleted, its rights could not be removed: ",
+            &e,
         )
     })
 }
@@ -846,7 +839,6 @@ async fn delete_declared_graph(
     }
     let ended = match end_access_before_purge(
         state,
-        req_id,
         req_agent_id.as_deref(),
         graph_name,
         state_machine_authorized,
@@ -854,7 +846,7 @@ async fn delete_declared_graph(
     .await
     {
         Ok(ended) => ended,
-        Err(refused) => return refused,
+        Err(refused) => return Response::err(req_id, refused),
     };
     if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(
         medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(

@@ -169,7 +169,7 @@ async fn project_row(
     let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
     let (rows, scope) = (Arc::clone(store), tenant.to_string());
     let payload = lease.record.intent.payload.clone();
-    let (event, components) = tokio::task::spawn_blocking(move || {
+    let (event, components) = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         rows.components_of_event(&scope, &payload, |kind| {
             kind == AgentComponentKind::SystemPrompt
         })

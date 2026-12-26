@@ -30,7 +30,7 @@ pub const MAX_TOOL_CAPABILITIES: usize = 64;
 pub const MAX_TASK_EMBEDDING: usize = 4096;
 /// Most capabilities one request may require.
 pub const MAX_REQUIRED_CAPABILITIES: usize = 64;
-pub use medulla_decision_statistical_types::decision::tool_set::{
+use medulla_decision_statistical_types::decision::tool_set::{
     ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS, TOOL_SET_REQUIRED,
 };
 

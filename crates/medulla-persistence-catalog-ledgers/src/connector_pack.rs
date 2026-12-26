@@ -10,10 +10,10 @@ use std::collections::BTreeMap;
 
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::{
-    connector_pack::ConnectorPackStatus, connector_pack::ConnectorRelationshipMapping,
-    connector_pack::ConnectorSchemaMapping, connector_pack::McpCatalogSnapshotBinding,
-    connector_pack::PackEntryKind, connector_pack::PackMemberCounts,
-    connector_pack::PackProjectionState,
+    connector_pack::pack_graphs::PackGraphs, connector_pack::ConnectorPackStatus,
+    connector_pack::ConnectorRelationshipMapping, connector_pack::ConnectorSchemaMapping,
+    connector_pack::McpCatalogSnapshotBinding, connector_pack::PackEntryKind,
+    connector_pack::PackMemberCounts, connector_pack::PackProjectionState,
 };
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
@@ -143,20 +143,13 @@ pub trait ConnectorPackCatalogExt {
         connector: &ResourceId,
     ) -> Result<ResolvedConnectorSchemaHead, String>;
 
-    /// The physical pack graph names of every connector of `tenant_id` whose
-    /// head has a completed projection, in connector order. A committed head
+    /// The pack graphs of every connector of `tenant_id` whose head has a completed
+    /// projection, in connector order, for the rights of the reader to be asked. A committed head
     /// that never projected has no readable pack graph, so it is skipped; a
     /// head whose newer record is still projecting keeps its visible graph.
     /// The served SPARQL default graph unions these graphs
     /// (MEDULLA-MEDIA-VOCAB-R655).
-    fn visible_connector_pack_graphs(&self, tenant_id: &str) -> Result<Vec<String>, String>;
-
-    /// Every visible pack head of `tenant_id` as `(connector, projection graph)`,
-    /// in connector order (MEDULLA-DECISION-ENGINE-R650.3).
-    fn visible_connector_pack_graph_entries(
-        &self,
-        tenant_id: &str,
-    ) -> Result<Vec<(String, String)>, String>;
+    fn visible_connector_pack_graphs(&self, tenant_id: &str) -> Result<PackGraphs, String>;
 
     /// The applied projection revision of the pack graph `graph` of `tenant_id`
     /// (MEDULLA-DURABLE-KERNEL-R878): the binding revision of the head when the graph
@@ -344,18 +337,7 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
         })
     }
 
-    fn visible_connector_pack_graphs(&self, tenant_id: &str) -> Result<Vec<String>, String> {
-        Ok(self
-            .visible_connector_pack_graph_entries(tenant_id)?
-            .into_iter()
-            .map(|(_, graph)| graph)
-            .collect())
-    }
-
-    fn visible_connector_pack_graph_entries(
-        &self,
-        tenant_id: &str,
-    ) -> Result<Vec<(String, String)>, String> {
+    fn visible_connector_pack_graphs(&self, tenant_id: &str) -> Result<PackGraphs, String> {
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
         let mut graphs = Vec::new();
@@ -371,7 +353,7 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
                 )?,
             ));
         }
-        Ok(graphs)
+        Ok(PackGraphs::found(graphs))
     }
 
     fn connector_pack_projection_watermark(
@@ -406,18 +388,11 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
         tenant_id: &str,
         required: &[String],
     ) -> Result<Option<String>, String> {
+        // Whether the tenant has a pack is no question of a reader: no graph is opened.
         let visible = self.visible_connector_pack_graphs(tenant_id)?;
+        let visible = visible.judged(|_| true);
         for id in required {
-            let present = ResourceId::new(id.as_str())
-                .ok()
-                .and_then(|connector| {
-                    medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
-                        tenant_id, &connector,
-                    )
-                    .ok()
-                })
-                .is_some_and(|graph| visible.contains(&graph));
-            if !present {
+            if !visible.iter().any(|(connector, _)| connector == id) {
                 return Ok(Some(id.clone()));
             }
         }

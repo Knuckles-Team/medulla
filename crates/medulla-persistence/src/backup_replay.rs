@@ -172,7 +172,10 @@ pub async fn replay_archive(
 ) -> Result<ReplayReport, String> {
     let backend =
         RedbBackend::open_with_shards(persist_dir.to_string_lossy().into_owned(), 1024, shards)?;
-    let replayed = replay_into(&backend, archive, tenant, target).await;
+    let replay = replay_into(&backend, archive, tenant, target);
+    let replayed = medulla_semantic_index::unreadable::Watched::engine("archive replay", replay)
+        .await
+        .0;
     let closed = backend.close();
     match (replayed, closed) {
         (Ok(report), Ok(())) => Ok(report),

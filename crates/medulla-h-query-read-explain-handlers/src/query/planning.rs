@@ -52,7 +52,7 @@ pub fn served_dependency_set(
     use medulla_query_cache::dep_scope::{DepSet, Dim};
     let reads = plan_dependency_set(plan, embedding_generation)?;
     let rights = [
-        Dim::Label(medulla_server_api_knob_config::read_scope::TENANT_PARENT_LABEL.into()),
+        Dim::Label(medulla_row_guards::authority_guard::TENANT_PARENT_LABEL.into()),
         Dim::Label(medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL.into()),
         Dim::Key("members".into()),
     ];

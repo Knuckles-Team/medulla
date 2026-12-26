@@ -101,10 +101,8 @@ fn issued_by(
         .ok()
         .filter(|replay| replay.operation == "acquire")
         .and_then(|replay| replay.decode_result::<CapacityAcquireResult>().ok());
-    let issued = answer.into_iter().flat_map(|answer| answer.leases);
-    issued
-        .filter(|lease| lease.lease_id == lease_id && lease.tenant_ref == tenant)
-        .last()
+    let mut issued = answer.into_iter().flat_map(|answer| answer.leases);
+    issued.rfind(|lease| lease.lease_id == lease_id && lease.tenant_ref == tenant)
 }
 
 /// Bring every cell to what its open leases hold, and offer what became free to its queue.

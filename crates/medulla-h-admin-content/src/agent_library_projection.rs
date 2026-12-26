@@ -694,7 +694,7 @@ pub mod worker {
             return Ok((vec![Subject::Agent(Box::new(event))], originator));
         }
         let (rows, scope) = (Arc::clone(store), tenant.to_string());
-        let read = tokio::task::spawn_blocking(move || {
+        let read = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             rows.components_of_event(&scope, &payload, super::map::projects)
         });
         let read = read

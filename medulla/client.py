@@ -13874,6 +13874,8 @@ _HEAVY_RPC_METHODS = frozenset(
         "PersonalizedPagerank",
         "BatchUpdate",
         "MultiGraphBatchUpdate",
+        # The commit of a staged RDF body builds, checks and writes a whole graph.
+        "RdfStageCommit",
         "FromMsgpack",
         "ToMsgpack",
         "Reconcile",
@@ -15870,6 +15872,8 @@ class RdfClient:
         batch. Returns the load report ``{triples, multivalue, dropped_multivalue}``
         where ``triples`` is the count the commit inserted. On a refusal nothing is
         sent to abort: the stage expires on the server, and the refusal is re-raised.
+        A commit without an answer raises an error that names the stage and how to ask
+        whether it was written.
         ``chunk_bytes`` above the server's per-chunk bound raises
         ``ValueError("RDF_STAGE_CHUNK_TOO_LARGE")`` before any send.
         """
@@ -15891,19 +15895,28 @@ class RdfClient:
                 graph,
             )
             seq += 1
-        report = (
-            await _gen.graph.send_rdf_stage_commit(
-                self._client,
-                {
-                    "stage_id": stage_id,
-                    "graph": graph,
-                    "mode": mode,
-                    "chunk_count": seq,
-                    "sha256": digest.hexdigest(),
-                },
-                graph,
-            )
-        ).payload
+        try:
+            report = (
+                await _gen.graph.send_rdf_stage_commit(
+                    self._client,
+                    {
+                        "stage_id": stage_id,
+                        "graph": graph,
+                        "mode": mode,
+                        "chunk_count": seq,
+                        "sha256": digest.hexdigest(),
+                    },
+                    graph,
+                )
+            ).payload
+        except (TimeoutError, ConnectionError) as error:
+            kind = TimeoutError if isinstance(error, TimeoutError) else ConnectionError
+            raise kind(
+                f"{error}; the graph may be written. Send the RdfStageCommit of stage"
+                f" '{stage_id}' again: its refusal names the state, Sealed while the"
+                " commit runs, Committed when the graph is written, Aborted when it is"
+                " not"
+            ) from error
         return {
             "triples": int(report.get("inserted", 0)),
             "multivalue": 0,

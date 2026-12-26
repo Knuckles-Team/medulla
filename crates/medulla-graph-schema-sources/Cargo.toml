@@ -18,6 +18,7 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-decision-run-types = { path = "../medulla-decision-run-types", features = ["contract-schema"] }
 
 [dependencies]
+parking_lot = "0.12"
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }

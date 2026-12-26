@@ -51,10 +51,13 @@ fn after(change: impl FnOnce(&mut IsolationLayer)) -> (Result<(), String>, Resul
     (rights.still_stand(), again.still_stand())
 }
 
+/// What happens to the rights while a write waits.
+type Change = fn(&mut IsolationLayer);
+
 // spec: MEDULLA-IDENTITY-R760.29
 #[test]
 fn a_right_lost_while_the_write_waits_refuses_it_and_the_write_sent_again_is_judged_anew() {
-    let lost: [(&str, &str, fn(&mut IsolationLayer)); 6] = [
+    let lost: [(&str, &str, Change); 6] = [
         ("removed", "its identity", |layer| {
             layer.unregister_agent(ALICE)
         }),
@@ -91,7 +94,7 @@ fn a_right_lost_while_the_write_waits_refuses_it_and_the_write_sent_again_is_jud
 // spec: MEDULLA-IDENTITY-R760.29
 #[test]
 fn a_change_that_takes_nothing_from_the_caller_lets_its_write_commit() {
-    let kept: [(&str, fn(&mut IsolationLayer)); 6] = [
+    let kept: [(&str, Change); 6] = [
         ("another person", |layer| {
             layer.unregister_agent("agent:bob")
         }),

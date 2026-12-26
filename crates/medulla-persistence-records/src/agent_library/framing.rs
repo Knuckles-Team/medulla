@@ -17,8 +17,9 @@ use medulla_agent_types::agent_library::{
     AgentLibraryCurrentEntry, AgentLibraryLifecycle, AgentStop,
 };
 use medulla_agent_types::agent_template::AgentTemplateEntry;
+use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
 use medulla_types_contract::plan_step::{
-    StepAgent, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, AGENT_UNKNOWN,
+    StepAgent, AGENT_AMBIGUOUS, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, AGENT_UNKNOWN,
 };
 
 use super::super::agent_component::{component_tables, ComponentLayer};
@@ -27,6 +28,7 @@ use super::super::agent_revision::{
     decode_revision, require_physical_key, RevisionLayer, RevisionTables,
 };
 use super::super::agent_template::{template_tables, TemplateLayer};
+use super::super::connector_pack_rows::visibility::PackVisibility;
 use super::*;
 
 /// Most agents a retirement names; the count is of all of them.
@@ -51,6 +53,7 @@ pub(super) struct NewWork<'a> {
     names_limits: bool,
     retired_prompts: RefCell<BTreeMap<String, bool>>,
     templates: RefCell<BTreeMap<String, Option<Arc<AgentTemplateEntry>>>>,
+    packs: RefCell<PackVisibility>,
 }
 
 /// A stop as the refusal of a delegation.
@@ -78,11 +81,47 @@ impl<'a> NewWork<'a> {
             names_limits,
             retired_prompts: RefCell::default(),
             templates: RefCell::default(),
+            packs: RefCell::default(),
         })
     }
 
     pub(super) fn rows(&self) -> &ScopedRead<'a, medulla_storage::AgentLibraryOwner> {
         &self.read
+    }
+
+    pub(super) fn tenant_id(&self) -> &str {
+        self.tenant_id
+    }
+
+    /// Whether the members of the pack of `connector` are shown.
+    pub(super) fn pack_shown(&self, connector: &str) -> Result<bool, String> {
+        let packs = self
+            .read
+            .open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+        let member = format!("{PACK_COMPONENT_ID_PREFIX}{connector}/");
+        self.packs.borrow_mut().visible(&member, |connector| {
+            let head = packs.get((self.tenant_id, connector));
+            let head = head.map_err(|error| error.to_string())?;
+            Ok(head.map(|row| row.value().to_vec()))
+        })
+    }
+
+    /// The connectors of the tenant that have a pack, each with whether its members are shown.
+    pub(super) fn packs(&self) -> Result<Vec<(String, bool)>, String> {
+        let fault = |error: redb::StorageError| error.to_string();
+        let packs = self
+            .read
+            .open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
+        let mut found = Vec::new();
+        for row in packs.range((self.tenant_id, "")..).map_err(fault)? {
+            let (key, _) = row.map_err(fault)?;
+            let (tenant, connector) = key.value();
+            if tenant != self.tenant_id {
+                break;
+            }
+            found.push((connector.to_string(), self.pack_shown(connector)?));
+        }
+        Ok(found)
     }
 
     /// The revision of one record that `wanted` accepts, its head first. The rows after it are
@@ -226,7 +265,7 @@ impl<'a> NewWork<'a> {
         self.looser(&agent.agent_id, &of.template_id, base)
     }
 
-    fn stop_of_template(
+    pub(super) fn stop_of_template(
         &self,
         template: &AgentTemplateEntry,
         bindings: &BTreeMap<String, ComponentDependency>,
@@ -352,8 +391,10 @@ impl AgentLibraryStore {
     }
 
     /// Refuse a step whose agent is not published any more, has another version or definition than
-    /// the step names, or takes no new work (MEDULLA-DECISION-ENGINE-R134.111.26). The refusal
-    /// names the version the library has now, which every reader of the tenant may see.
+    /// the step names, or takes no new work (MEDULLA-DECISION-ENGINE-R134.111.26). A template is
+    /// an agent under its own id, and an id that both take steps under names none of them
+    /// (R134.111.33). The refusal names the version the tenant has now, which every reader of it
+    /// may see.
     pub fn check_step_agents(
         &self,
         tenant_id: &str,
@@ -365,20 +406,30 @@ impl AgentLibraryStore {
         let work = NewWork::new(self, tenant_id, false)?;
         for asked in agents {
             let id = &asked.agent_id;
-            let entry = work
-                .agent(id, |_| true)?
-                .filter(|entry| entry.lifecycle == AgentLibraryLifecycle::Published)
+            let named = work.named(id)?;
+            if named.iter().filter(|named| named.stop.is_none()).count() > 1 {
+                return Err(format!(
+                    "{AGENT_AMBIGUOUS}: '{id}' is a published agent and a published template"
+                ));
+            }
+            let held = named
+                .iter()
+                .find(|named| named.agent == *asked)
+                .or_else(|| named.iter().find(|named| named.stop.is_none()))
+                .or(named.first())
                 .ok_or_else(|| format!("{AGENT_UNKNOWN}: no agent '{id}' is published"))?;
-            if entry.version != asked.version || entry.definition_digest != asked.definition_digest
-            {
+            if held.agent != *asked {
                 return Err(format!(
                     "{AGENT_DIGEST_CHANGED}: agent '{id}' has version {} with definition {}, and \
                      the step names version {} with {}",
-                    entry.version, entry.definition_digest, asked.version, asked.definition_digest
+                    held.agent.version,
+                    held.agent.definition_digest,
+                    asked.version,
+                    asked.definition_digest
                 ));
             }
-            if let Some(stop) = work.stop_of(&entry)? {
-                return Err(format!("{AGENT_TAKES_NO_NEW_WORK}: {}", stop.refusal()));
+            if let Some(stop) = &held.stop {
+                return Err(format!("{AGENT_TAKES_NO_NEW_WORK}: {stop}"));
             }
         }
         Ok(())

@@ -8,7 +8,7 @@ use medulla_decision_statistical_types::decision::tool_set::{
 };
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::request::LibraryCandidateScope;
-pub use medulla_persistence_catalog_ledgers::decision_record::{is_connector_kind, within};
+use medulla_persistence_catalog_ledgers::decision_record::is_connector_kind;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {

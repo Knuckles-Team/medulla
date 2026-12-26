@@ -448,10 +448,9 @@ pub fn is_before_the_lane() -> bool {
 /// Wait for what the writer of this task named in [`before_the_lane_until`], once. Called between
 /// the evaluation and the lane.
 pub async fn ready_for_the_lane() -> Result<(), String> {
+    use medulla_kernel::lock_recovery::LockRecovery as _;
     let ready = BEFORE_THE_LANE.try_with(|ready| {
-        let mut ready = ready
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut ready = ready.lock_recovering("what a write waits for before its lane");
         ready.take()
     });
     match ready {

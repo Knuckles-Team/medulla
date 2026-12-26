@@ -354,13 +354,13 @@ async fn a_catalog_whose_publication_never_came_is_whole_after_a_start() {
     assert_eq!(durable().await, Some(before));
 
     // A publication needs the vectors of the graph, and this reader keeps them.
-    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (release, released) = std::sync::mpsc::sync_channel::<()>(1);
     let (keeps, kept) = tokio::sync::oneshot::channel();
     let held = Arc::clone(&core);
     let reader = std::thread::spawn(move || {
         let _vectors = held.semantic_store.read();
         keeps.send(()).unwrap();
-        let _ = released.recv();
+        let _ = released.recv_timeout(std::time::Duration::from_secs(600));
     });
     kept.await.unwrap();
     let writing = projecting(&served, name).await;
@@ -380,7 +380,7 @@ async fn a_catalog_whose_publication_never_came_is_whole_after_a_start() {
     copied(served.dir.path(), end.path());
 
     release.send(()).unwrap();
-    reader.join().unwrap();
+    medulla_kernel::test_rendezvous::join_bounded(reader, "the reader of the vectors");
     assert_eq!(writing.await.unwrap(), Ok(true));
     let whole = stored(&served).await;
     assert!(whole.iter().any(|t| t.contains("tool:t899>")));

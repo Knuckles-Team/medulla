@@ -31,7 +31,7 @@ declared in one struct or enum variant.  A pin added tomorrow is enumerated
 tomorrow, and lands as unresolved debt until someone resolves it.
 
 For each pin, require a production resolver: a function that OPENS the target
-layer's durable head/revision tables, lexically reachable from the source
+layer's durable head table, lexically reachable from the source
 layer's admitted write.  Both halves matter -- a read of the target store that
 the admission path never calls resolves nothing, and an admission path that
 calls nothing which reads the target store admits unresolvable pins.
@@ -147,6 +147,12 @@ _FN_HEADER = re.compile(
     r"(?:unsafe\s+)?fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
 )
 _CALL = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+# A call and the type it names, if any. `AgentLibraryEntry::publish(` builds a value;
+# the bodies are keyed by name alone, so without the type it would count as the
+# `publish` of the store.
+_TYPED_CALL = re.compile(
+    r"(?:\b([A-Z][A-Za-z0-9_]*)\s*::\s*)?\b([a-z_][A-Za-z0-9_]*)\s*\("
+)
 
 
 class GateError(RuntimeError):
@@ -247,16 +253,42 @@ def _carries_only(fields: dict[str, str], permitted: set[str]) -> bool:
     return carried <= permitted
 
 
+def _reference_bundles(
+    containers: dict[str, tuple[str, dict[str, str]]],
+    plain: set[str],
+    references: set[str],
+) -> set[str]:
+    """Structs that only group references, such as `ResolvedDefaults`.
+
+    Each carries at least one reference or bundle, and beside them only plain values.
+    """
+
+    bundles: set[str] = set()
+    while True:
+        grown = {
+            name
+            for name, (keyword, fields) in containers.items()
+            if keyword == "struct"
+            and name not in references
+            and _carries_only(fields, plain | bundles)
+            and not _carries_only(fields, plain - references)
+        }
+        if grown == bundles:
+            return bundles
+        bundles = grown
+
+
 def _reference_types(
     containers: dict[str, tuple[str, dict[str, str]]], layers: set[str]
 ) -> dict[str, str]:
     """Contract types that are a POINTER to a record rather than a record.
 
     A reference carries an identity and a digest and nothing else that is
-    itself a definition: every field is a scalar, a data-free enum, or another
-    reference.  A draft or an entry fails that at once -- it embeds the thing
-    it describes (`base: AgentLibraryEntryDraft`, `params: Vec<TemplateParam>`,
-    `shape: AgentGraphShape`) -- which is what separates the two without keying
+    itself a definition: every field is a scalar, a data-free enum, another
+    reference, or a bundle of references.  A draft or an entry fails that at
+    once -- it embeds the thing it describes (`base: AgentLibraryEntryDraft`,
+    `params: Vec<TemplateParam>`, `shape: AgentGraphShape`) -- which is what
+    separates the two without keying
     on a name suffix that a rename would break.
 
     Computed as a fixpoint, because a reference may carry references
@@ -270,7 +302,8 @@ def _reference_types(
     }
     candidates = _reference_candidates(containers, layers)
     while True:
-        permitted = _SCALARS | data_free | set(candidates)
+        plain = _SCALARS | data_free | set(candidates)
+        permitted = plain | _reference_bundles(containers, plain, set(candidates))
         surviving = {
             name: target
             for name, target in candidates.items()
@@ -500,6 +533,12 @@ _RESOLVER_CALL_DEPTH = 3
 _ANCHOR_CALLER_LEVELS = 2
 
 
+def _calls_of_unnamed_types(body: str) -> set[str]:
+    """What a body calls, without the functions of a type that it names."""
+
+    return {name for owner, name in _TYPED_CALL.findall(body) if owner in ("", "Self")}
+
+
 def _called_directly(
     bodies: dict[str, str], start: set[str], targets: set[str]
 ) -> set[str]:
@@ -521,7 +560,7 @@ def _called_directly(
     for _ in range(_RESOLVER_CALL_DEPTH):
         step: set[str] = set()
         for caller in frontier:
-            for name in set(_CALL.findall(bodies.get(caller, ""))):
+            for name in _calls_of_unnamed_types(bodies.get(caller, "")):
                 if name in targets:
                     hit.add(name)
                 if name in bodies and name not in seen:
@@ -532,13 +571,17 @@ def _called_directly(
 
 
 def _store_readers(bodies: dict[str, str], layers: set[str]) -> dict[str, set[str]]:
-    """Functions that open each layer's durable head/revision tables."""
+    """Functions that open each layer's durable head table.
+
+    Only the head tells that a pinned revision is published, so a function that reads
+    the revisions alone, for one attribute of one pin, resolves no pin.
+    """
 
     return {
         layer: {
             name
             for name, body in bodies.items()
-            if re.search(rf"\bAGENT_{layer}_(?:HEADS|REVISIONS)\b", body)
+            if re.search(rf"\bAGENT_{layer}_HEADS\b", body)
         }
         for layer in layers
     }

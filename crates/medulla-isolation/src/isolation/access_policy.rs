@@ -201,6 +201,40 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether `agent_id` may have the graph `graph_name` of a connector pack read into a question
+    /// over all connectors (MEDULLA-FEDERATED-QUERY-R768). A pack belongs to its whole tenant, so
+    /// a grant is not needed; an explicit `Deny` counts here as everywhere. Who the policy does
+    /// not know reads none.
+    #[cfg(feature = "security")]
+    pub fn reads_pack_graph(&self, agent_id: &str, graph_name: &str) -> bool {
+        use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceContext};
+        let Some(Ok(authority)) = self
+            .persist
+            .as_ref()
+            .map(|store| store.authority_snapshot())
+        else {
+            return false;
+        };
+        authority
+            .identities()
+            .get(agent_id)
+            .is_some_and(|identity| {
+                let graph = ResourceContext::graph(graph_name);
+                let ruled = || {
+                    authority
+                        .policy()
+                        .evaluate(&identity.roles, &graph, RbacAction::Read)
+                };
+                identity.role == AgentRole::System || ruled() != Some(GrantEffect::Deny)
+            })
+    }
+
+    /// Whether `agent_id` may have a pack graph read; a build without rules denies none.
+    #[cfg(not(feature = "security"))]
+    pub fn reads_pack_graph(&self, agent_id: &str, _graph_name: &str) -> bool {
+        self.agents.contains_key(agent_id)
+    }
+
     /// Whether `agent_id` is a provisioned identity holding a tenant role
     /// (MEDULLA-IDENTITY-R763). Read from the same identity source the graph decision
     /// above reads, so an identity the chokepoint does not know holds no role here either.
@@ -1104,6 +1138,25 @@ mod tests {
                 "{denied}"
             );
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R768
+    #[test]
+    fn a_pack_graph_is_read_unless_a_rule_denies_it_or_the_reader_is_unknown() {
+        let mut layer = IsolationLayer::new();
+        member(&mut layer, "member", &["tenant:acme"]);
+        layer.try_add_role(Role::new("tenant:acme")).unwrap();
+        layer
+            .try_add_grant(Grant {
+                role: "tenant:acme".to_string(),
+                resource: ResourceSelector::Graph("pack__shut".to_string()),
+                action: RbacAction::Read,
+                effect: GrantEffect::Deny,
+            })
+            .unwrap();
+        assert!(layer.reads_pack_graph("member", "pack__open"));
+        assert!(!layer.reads_pack_graph("member", "pack__shut"));
+        assert!(!layer.reads_pack_graph("nobody", "pack__open"));
     }
 
     // spec: MEDULLA-IDENTITY-R765.3

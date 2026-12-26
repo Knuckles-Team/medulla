@@ -112,6 +112,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3185 [US1] MEDULLA-DURABLE-KERNEL-R064.3 A shape that cannot be evaluated over the stored data is reported with its cause
 - [ ] T3186 [US1] MEDULLA-DURABLE-KERNEL-R064.4 A write that names its row is staged on that row, not on a copy of the graph
 - [ ] T3310 [US1] MEDULLA-DURABLE-KERNEL-R064.5 A write that needs the whole graph copies it from memory, not from the store
+- [ ] T3591 [US1] MEDULLA-DURABLE-KERNEL-R064.9 A batch of rows is staged on the rows it names
 - [ ] T3315 [US1] MEDULLA-DURABLE-KERNEL-R064.6 A row written while the label index is built is in the index
 - [ ] T3350 [US1] MEDULLA-DURABLE-KERNEL-R064.7 The rows of a committed change envelope are published row by row, not with a copy of the graph
 - [ ] T3490 [US1] MEDULLA-DURABLE-KERNEL-R064.8 A commit stores the rows of a graph, and no copy of them in a log

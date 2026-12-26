@@ -735,7 +735,8 @@ impl AgentTemplateEntry {
         ))
     }
 
-    fn refuse_blocked(&self) -> Result<(), String> {
+    /// Refuse a template that states why no agent can be made of it.
+    pub fn refuse_blocked(&self) -> Result<(), String> {
         let Some(reason) = self.blocked else {
             return Ok(());
         };
@@ -2034,7 +2035,12 @@ mod tests {
             )
         };
         assert_eq!(judge(&old), (Ok(()), None));
-        let cases: [(&str, &dyn Fn(&mut AgentTemplateDraft), Option<&str>); 8] = [
+        type Case<'a> = (
+            &'a str,
+            &'a dyn Fn(&mut AgentTemplateDraft),
+            Option<&'a str>,
+        );
+        let cases: [Case<'_>; 8] = [
             (
                 "a limit more",
                 &|d| d.base.runtime.conduct.guardrails.never.push("pay".into()),

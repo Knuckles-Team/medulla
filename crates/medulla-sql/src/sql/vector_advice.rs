@@ -55,7 +55,7 @@ fn now_ms() -> i64 {
 fn table_schemas(store: &TableStore) -> Result<Vec<TableSchema>, String> {
     let mut tables = Vec::new();
     for name in store.list_tables()? {
-        if medulla_sql_lang::sql::classify::READ_ONLY_RELATION_NAMES
+        if medulla_tables::system_relation::READ_ONLY_RELATION_NAMES
             .iter()
             .any(|reserved| name.eq_ignore_ascii_case(reserved))
         {

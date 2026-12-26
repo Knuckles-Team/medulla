@@ -945,7 +945,8 @@ impl GraphReadAuthority {
         target: Option<&str>,
         image: &[u8],
     ) -> Option<Vec<u8>> {
-        use crate::row_sight::{relation_only, RowSight};
+        use crate::row_sight::RowSight;
+        use medulla_graph_core::row_markings::relation_only;
         let Some(target) = target else {
             let now = self.sight_of(core, node_id).unwrap_or(RowSight::Full);
             return match (self.row_sight(core, node_id, image), now) {
@@ -974,7 +975,8 @@ impl GraphReadAuthority {
         let content = ends
             .iter()
             .all(|end| matches!(end, None | Some(RowSight::Full)))
-            && crate::row_sight::withheld_by_markings(image, &self.held_markings()).is_none();
+            && medulla_graph_core::row_markings::withheld_by_markings(image, &self.held_markings())
+                .is_none();
         Some(if content {
             image.to_vec()
         } else {
@@ -1073,8 +1075,11 @@ impl GraphReadAuthority {
         self.agent_admitted(&self.actor, properties_msgpack, is_schema)
             && self.tenant_admits_blob(properties_msgpack)
             && !self.kept_by_another("", properties_msgpack)
-            && crate::row_sight::withheld_by_markings(properties_msgpack, &self.held_markings())
-                .is_none()
+            && medulla_graph_core::row_markings::withheld_by_markings(
+                properties_msgpack,
+                &self.held_markings(),
+            )
+            .is_none()
     }
 
     /// Whether the row rules let the agent `other`, who need not be the caller, read this row.
@@ -1261,8 +1266,9 @@ impl GraphReadAuthority {
             // none here, so no neighbour and no score comes from it.
             let held = self.held_markings();
             let withheld = |id: &str| {
-                core.get_node_properties(id)
-                    .is_some_and(|blob| crate::row_sight::missing_markings(&blob, &held).is_some())
+                core.get_node_properties(id).is_some_and(|blob| {
+                    medulla_graph_core::row_markings::missing_markings(&blob, &held).is_some()
+                })
             };
             for node_id in node_ids
                 .iter()

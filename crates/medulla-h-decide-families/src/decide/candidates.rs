@@ -47,10 +47,11 @@ use {
 };
 
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
-use medulla_h_decide_base::decide::family::support::{named_tools, within};
+use medulla_h_decide_base::decide::family::support::named_tools;
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_base::decide::stat_classes::{current_rules, derive, DerivedClasses};
 use medulla_h_decide_base::decide::stat_support::refusal;
+use medulla_persistence_catalog_ledgers::decision_record::within;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
 /// Domain of a declared option set's digest.

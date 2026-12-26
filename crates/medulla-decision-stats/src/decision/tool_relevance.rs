@@ -10,12 +10,13 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_types::decision::statistical::tool_subset::{
     smallest_covering_subset, ToolCoverageCandidate, ToolSubsetRequestBody,
 };
 use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, ToolEntry, ToolRanking, ToolRankingKnobs,
-    ToolRelevanceError, ToolRelevanceRefusal, ToolSet, MAX_REQUIRED_CAPABILITIES,
+    ToolRelevanceError, ToolRelevanceRefusal, MAX_REQUIRED_CAPABILITIES,
 };
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;

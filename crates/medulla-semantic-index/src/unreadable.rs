@@ -442,6 +442,10 @@ mod tests {
         }
     }
 
+    fn on_a_thread<T: Send>(work: impl FnOnce() -> T + Send) -> std::thread::Result<T> {
+        std::thread::scope(|scope| scope.spawn(work).join())
+    }
+
     fn finished<F: Future>(request: Watched<F>) -> F::Output {
         let mut request = std::pin::pin!(request);
         let waker = std::task::Waker::noop();
@@ -462,16 +466,10 @@ mod tests {
                 let held = admit_rights();
                 let elsewhere = rights_at_commit();
                 lost.0.store(true, Ordering::Release);
-                let elsewhere = std::thread::spawn(move || elsewhere.ask());
+                let elsewhere = on_a_thread(move || elsewhere.ask());
                 let inner = refuse_if_read(admit_rights);
                 let settled = settle_rights();
-                (
-                    held,
-                    admit_rights(),
-                    elsewhere.join().unwrap(),
-                    inner,
-                    settled,
-                )
+                (held, admit_rights(), elsewhere.unwrap(), inner, settled)
             })
             .on_rights(Some(Arc::clone(&rights))),
         );
@@ -507,7 +505,7 @@ mod tests {
         assert_eq!(as_front("S3", whose), front);
         // The name goes along to a thread and to a task, and is not left behind.
         let carried = as_front("S3", || carry(whose));
-        assert_eq!(std::thread::spawn(carried).join().unwrap(), front);
+        assert_eq!(on_a_thread(carried).unwrap(), front);
         let carried = as_engine("sweep", || Watched::carried(async { whose() }));
         assert_eq!(finished(carried), named("engine: sweep"));
         let admitted = Watched::new(async { whose() }).on_rights(None);
@@ -516,7 +514,7 @@ mod tests {
         // Work nobody named, on this thread or on one it was not carried to, and a request that
         // was admitted to read. A test ends there; the shipped engine refuses.
         let refused = |work: Box<dyn FnOnce() + Send>| {
-            let reason = std::thread::spawn(work).join().unwrap_err();
+            let reason = on_a_thread(work).unwrap_err();
             let reason = reason.downcast::<String>().unwrap();
             assert!(reason.starts_with(WORK_UNNAMED), "{reason}");
         };

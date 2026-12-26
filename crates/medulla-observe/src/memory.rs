@@ -12,7 +12,7 @@
 //! Where the C library does not tell what is in use (glibc before 2.33) nothing is known to be
 //! free, so nothing is returned, and [`Look::now`] says so.
 
-use std::sync::{Mutex, PoisonError, TryLockError};
+use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 /// How much freed memory the process may hold. The larger of the two counts.
@@ -98,8 +98,13 @@ impl GiveBack {
     pub fn when_due(&self, limit: Limit) -> Option<Look> {
         let mut left = match self.left.try_lock() {
             Ok(left) => left,
-            Err(TryLockError::Poisoned(poisoned)) => PoisonError::into_inner(poisoned),
             Err(TryLockError::WouldBlock) => return None,
+            Err(TryLockError::Poisoned(_)) => {
+                // The number is only a mark to compare with, so the next call may go on from it.
+                tracing::error!("a call that gives memory back panicked");
+                self.left.clear_poison();
+                return None;
+            }
         };
         let started = Instant::now();
         let before = usage()?;

@@ -36,7 +36,7 @@ use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 use medulla_graph_schema_sources::IcvMode;
 
 use medulla_server_api_knob_config::seen_rows::SeenRows;
-pub use medulla_server_api_knob_config::violation_rows::ViolationLog;
+use medulla_server_api_knob_config::violation_rows::ViolationLog;
 use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
 
 /// The mode of the graph's operator policy; `Enforce` when none is configured.

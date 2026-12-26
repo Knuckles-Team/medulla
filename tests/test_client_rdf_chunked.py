@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from medulla.client import MedullaClient, RdfClient
+from medulla.client import _HEAVY_RPC_METHODS, MedullaClient, RdfClient
 
 pytestmark = pytest.mark.no_engine
 
@@ -97,3 +97,28 @@ async def test_a_chunk_size_above_the_server_bound_raises_before_any_send() -> N
             [b"x"], graph="g", media_type="text/turtle", chunk_bytes=33_554_433
         )
     assert stub.sent == []
+
+
+@pytest.mark.parametrize("lost", [TimeoutError, ConnectionResetError])
+@pytest.mark.asyncio
+async def test_a_commit_without_an_answer_names_the_stage_to_ask_for(
+    lost: type[OSError],
+) -> None:
+    class Unanswered(_Stub):
+        async def _send(self, method: str, *args: Any, **kwargs: Any) -> Any:
+            answer = await super()._send(method, *args, **kwargs)
+            if method == "RdfStageCommit":
+                raise lost("no answer")
+            return answer
+
+    stub = Unanswered()
+    kind = TimeoutError if lost is TimeoutError else ConnectionError
+    with pytest.raises(kind, match="the graph may be written") as raised:
+        await RdfClient(stub).add_triples_chunked(
+            [b"x"], graph="g", media_type="application/n-triples"
+        )
+    assert stub.sent[-1][1]["stage_id"] in str(raised.value)
+
+
+def test_a_staged_commit_has_the_time_of_a_whole_graph_write() -> None:
+    assert "RdfStageCommit" in _HEAVY_RPC_METHODS

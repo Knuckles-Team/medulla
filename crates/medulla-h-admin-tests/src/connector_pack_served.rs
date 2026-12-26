@@ -822,7 +822,7 @@ async fn a_cancelled_waiter_leaves_the_pack_lock_queue() {
     )
     .await
     .expect("a cancelled waiter must not wait for the holder");
-    let refused = waited.err().expect("the lock is held");
+    let refused = waited.expect_err("the lock is held");
     assert!(refused.starts_with(CANCELLED), "{refused}");
     drop(held);
 }
@@ -843,7 +843,7 @@ async fn a_write_that_is_given_up_names_the_import_it_waited_for() {
         tokio::task::yield_now().await;
         cancel.cancel();
     });
-    let refused = waited.err().expect("an import runs");
+    let refused = waited.expect_err("an import runs");
     assert!(refused.contains("connector 'slow-api' for "), "{refused}");
     assert!(!refused.contains("elsewhere"), "{refused}");
     drop(held);

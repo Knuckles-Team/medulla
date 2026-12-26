@@ -17,6 +17,7 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
+use medulla_graph_core::rls::ENGINE_RECORD_KEY;
 use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
@@ -33,7 +34,7 @@ use medulla_query_types::wire::BatchOperation;
 use medulla_row_guards::authority_guard::{
     forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
     refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    refuse_server_registration, WriteCaller, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
+    refuse_server_registration, WriteCaller, THREAD_ID_PREFIX,
 };
 use medulla_row_guards::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_row_guards::sealed_guard::{written_nodes, StoredNodeRows};

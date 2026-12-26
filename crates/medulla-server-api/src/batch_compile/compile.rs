@@ -786,8 +786,8 @@ fn finish_batch(
         version_expectation,
         fencing_token,
         authoritative_state: ctx.authoritative_state,
-        operations: operations.into(),
-        outbox: outbox.into(),
+        operations,
+        outbox,
         created_at_ms: ctx.created_at_ms,
     };
     batch.validate()?;

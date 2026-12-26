@@ -386,8 +386,8 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     };
     let state = durable_state().await;
     grant(&state, "urn:kept:mine").await;
-    let ways: [(&str, &dyn Fn(&str) -> Method); 2] =
-        [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
+    type Way<'a> = &'a dyn Fn(&str) -> Method;
+    let ways: [(&str, Way<'_>); 2] = [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
     for (graph, way) in ways {
         // The same answer again: the first one left nothing behind.
         for _ in 0..2 {

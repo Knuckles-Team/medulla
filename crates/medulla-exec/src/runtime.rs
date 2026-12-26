@@ -45,7 +45,9 @@
 //!    footprint exceeds it spill through a disk round-trip.
 
 use crate::exec::{Driver, PlanCtx, SerialDriver};
-use medulla_exec_incremental::rowset::{RowSet, StageInput};
+use medulla_exec_incremental::rowset::RowSet;
+#[cfg(feature = "par-runtime")]
+use medulla_exec_incremental::rowset::StageInput;
 use medulla_query_types::wire::Op;
 
 /// Dispatch an (already `plan_optimize`-d) op list to a physical [`Driver`] chosen from the

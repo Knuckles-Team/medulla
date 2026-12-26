@@ -32,6 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   the registered workflow that answers a question in words (`workflow_query`). Both rank without a trained
   model, say why, and abstain when nothing is near enough or two are equal
   (MEDULLA-DECISION-ENGINE-R134.111.30, MEDULLA-DECISION-ENGINE-R134.111.31).
+- The agents that come with connectors take steps: `agent_query` ranks them with the agents of the library, and
+  a plan, a workflow and the start of a step name one by the id, version and digest of its template. An id that
+  an agent and a template share is refused with `AGENT_AMBIGUOUS` (MEDULLA-DECISION-ENGINE-R134.111.33).
 - The bounds of a plan are policy values: 1,000 steps, 256 at once and 4 MiB of prompts by default. The
   answer names them in `limits`; the policy revision is `bounded-explicit-dag-v3`
   (MEDULLA-DECISION-ENGINE-R134.111.27).
@@ -41,6 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 A class belongs to the connector whose namespace it is in, whichever pack came first. A pack that declares one
 in the namespace of another connector keeps everything else; its state (`refused_classes`) and the log name the
 class and its holder (MEDULLA-TYPED-PACKS-R106.26).
+A connector may also declare classes in the namespace of its own name outside of `connector/`; a pack that did had
+no catalog. The namespaces of the engine's own ontology belong to no connector (MEDULLA-TYPED-PACKS-R106.26).
 
 A connector name that differs from a stored one in letter case only is refused with
 `CONNECTOR_PACK_NAME_TAKEN` (MEDULLA-TYPED-PACKS-R106.27).
@@ -248,12 +253,13 @@ marked row enters a decision (MEDULLA-IDENTITY-R944).
 The source of a record decides first who reads it, before the scope the record names. An ingest
 compares a document only with documents its sender may read (MEDULLA-IDENTITY-R944).
 
-A write commits only on the rights its caller still holds when it is its turn. A caller that lost a role,
-a team, a grant or an elevation while its write waited gets `WRITE_CONFLICT` with the right that is gone
+The rights of a request are judged when it is admitted. A write of a graph, a key-value, a blob, a time
+series or an SQL table and a new statechart instance ask for them again when it is their turn: a caller that
+lost a role, a team, a grant or an elevation while its write waited gets `WRITE_CONFLICT` with the right that is gone
 and the steps that are stored, or `ACCESS_DENIED` when it no longer writes the graph; a revoked delegation
 gives `DELEGATION_INVALID` (MEDULLA-IDENTITY-R760.29).
 
-Every commit says whose work it is: a request, the engine's own work by its name, or the S3 service or the
+A commit to one of these stores says whose work it is: a request, the engine's own work by its name, or the S3 service or the
 KV cache, which know their callers by one configured credential. A commit that says none of these is
 refused with `INTERNAL` and logged (MEDULLA-IDENTITY-R760.29).
 
@@ -2010,9 +2016,15 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   settings before the upgrade.
   A known limit of several Raft groups stays for 3.3.7: a transaction over several groups does not
   hold its rows between prepare and commit (MEDULLA-CLUSTER-R013.6). One server is not affected.
-  A known limit of branches stays for 3.3.7: when `main` removes an edge after a branch was cut and the branch
-  then writes between the same nodes for the first time, the merge writes the edge of the branch and names no
-  conflict (MEDULLA-BRANCH-MERGE-R012.1).
+  A known limit of branches stays for 3.3.7: when `main` removes an edge, or writes one as part of a batch, after
+  a branch was cut and the branch then writes between the same nodes for the first time, the merge writes the
+  edge of the branch and names no conflict (MEDULLA-BRANCH-MERGE-R012.1).
+  A known limit of one request stays for 3.3.7: it may hold 1,000,000 MessagePack values, and a larger one is
+  refused as `invalid or over-complex request encoding`. A connector pack of about 10,000 entries fits; for a
+  larger one raise `MEDULLA_MAX_MSGPACK_ITEMS` (at most 4,000,000) (MEDULLA-CONTRACT-R098.1).
+  A known limit of batches stays for 3.3.7: `BatchUpdate` takes longer the more rows its graph holds. 100,000
+  nodes in batches of 2,000 take 22 s in an empty graph and 92 s in one of 700,000
+  (MEDULLA-DURABLE-KERNEL-R064.9).
 - **Filters on declared source columns go to the source.** When a foreign source is registered
   with declared columns, a `WHERE` directly after the scan on a declared column is now
   evaluated by the source, also when the column has the same name as a node property (`name`,

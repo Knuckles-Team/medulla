@@ -22,6 +22,7 @@ use medulla_decision_types::decision::statistical::{
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use {
     medulla_decision_program_types::decision::usage_guidance::DEFAULT_USAGE_GUIDANCE_GRAPH,
     medulla_decision_program_types::decision::usage_guidance::USAGE_GUIDANCE_CONNECTOR_PARAM,
@@ -449,20 +450,23 @@ pub async fn with_usage_guidance_runtime(
     // R177.3: the pack facts are read through the tenant-visible view, which
     // holds the question graph and every visible pack projection graph of the
     // tenant (the surface a pack import projects lives in its pack graph).
-    let pack_names: Vec<String> = store
+    let packs = store
         .visible_connector_pack_graphs(verified.tenant())?
-        .into_iter()
-        .filter(|name| *name != graph)
-        .collect();
-    let packs =
-        medulla_server_api::api::reentry::open_graphs_to_read(state, verified.tenant(), pack_names)
-            .await?;
+        .without(&graph);
+    let packs = medulla_server_api::api::reentry::open_pack_graphs(
+        state,
+        (verified.agent_id(), verified.tenant()),
+        packs,
+    )
+    .await?;
+    let authority = GraphReadAuthority::from_verified(verified, &state.read().await.isolation)?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
     let set = question.tools.clone();
     let facts = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
-        for (name, pack) in &packs {
-            triples.extend(medulla_rdf::mapping::export_triples(pack, name)?);
+        for pack in &packs {
+            let rows = authority.project_core(&pack.core);
+            triples.extend(medulla_rdf::mapping::export_triples(&rows, &pack.graph)?);
         }
         let facts = facts_of_triples(&triples);
         Ok::<_, String>(facts_of(&connector, &job_class, &facts).within(&set, &connector))

@@ -214,11 +214,10 @@ impl<'a> StreamingRequest<'a> {
     }
 
     /// Attach the graph whose rows decide what the caller reads of an event.
-    async fn attach_graph(&self, graph: &str) -> Result<(), Response> {
+    async fn attach_graph(&self, graph: &str) -> Result<(), String> {
         let open =
             medulla_server_api::api::reentry::open_graphs(self.state, vec![graph.to_string()])
-                .await
-                .map_err(|refusal| Response::err(self.req_id, refusal))?;
+                .await?;
         for (_, core) in &open {
             self.read_authority.attach_source(core);
         }
@@ -237,7 +236,7 @@ impl<'a> StreamingRequest<'a> {
             Err(response) => return response,
         };
         if let Err(refusal) = self.attach_graph(&access_graph).await {
-            return refusal;
+            return Response::err(self.req_id, refusal);
         }
         // B-8: `read` now returns a typed `CdcReadResult` carrying
         // `gap`/`watermark`/`head_seq`/`epoch` instead of a bare `Vec<CdcEvent>`
@@ -340,7 +339,7 @@ impl<'a> StreamingRequest<'a> {
             Err(response) => return response,
         };
         if let Err(refusal) = self.attach_graph(&graph).await {
-            return refusal;
+            return Response::err(self.req_id, refusal);
         }
         // Arm the change-notification future BEFORE the first pending check so a
         // write landing in the gap between the check and the await still wakes us
@@ -583,7 +582,7 @@ impl<'a> StreamingRequest<'a> {
             Err(response) => return response,
         };
         if let Err(refusal) = self.attach_graph(&graph).await {
-            return refusal;
+            return Response::err(self.req_id, refusal);
         }
         let prefix = owned_prefix(self.carrier, "trigger");
         // B-8 follow-up: `fired` now returns a typed `FiredTriggersResult`

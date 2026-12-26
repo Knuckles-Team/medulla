@@ -2187,10 +2187,9 @@ fn classify_delete(delete: &Delete) -> Result<DeleteNodes, String> {
 
 // ── user-table dispatch + DDL/DML parsing (CONCEPT:MEDULLA-KG.query.register-user-tables-alongside) ───────────────────
 
+// The names of the relations of the engine are reserved for them. DML on `nodes` and `edges` goes
+// to the graph path.
 use medulla_tables::system_relation::is_reserved_relation as is_reserved_table;
-/// The names of the relations of the engine, reserved for them
-/// ([`medulla_tables::system_relation`]). DML on `nodes` and `edges` goes to the graph path.
-pub use medulla_tables::system_relation::{CATALOG_RELATION_NAMES, READ_ONLY_RELATION_NAMES};
 
 /// The named table target of an INSERT. Function/query targets are deliberately
 /// rejected: the engine's DML router only mutates named graph/user tables.
@@ -4752,6 +4751,7 @@ mod tests {
     /// EH-066: the decision record views' names are reserved like `nodes`/`edges`.
     #[test]
     fn read_only_relation_names_are_reserved() {
+        use medulla_tables::system_relation::{CATALOG_RELATION_NAMES, READ_ONLY_RELATION_NAMES};
         for name in READ_ONLY_RELATION_NAMES
             .iter()
             .chain(CATALOG_RELATION_NAMES)

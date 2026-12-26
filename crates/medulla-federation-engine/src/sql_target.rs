@@ -22,8 +22,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use medulla_catalog_source_types::allowed_files::{self, FOREIGN_SQL_ALLOWED_ROOTS};
-use medulla_catalog_source_types::source_refusals::{
-    note_source_refused, source_registered, source_removed, SOURCE_TLS_REQUIRED, TLS_REFUSAL,
+use medulla_catalog_source_types::source_refusals::{SOURCE_TLS_REQUIRED, TLS_REFUSAL};
+use medulla_types_contract::readiness_report::{
+    note_source_refused, source_registered, source_removed,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlPool, MySqlPoolOptions, MySqlSslMode,
@@ -558,6 +559,9 @@ mod tests {
     use std::net::TcpListener;
     use std::path::{Path, PathBuf};
 
+    /// How long a server of a test may take to answer.
+    const ANSWER_LIMIT: Duration = Duration::from_secs(30);
+
     /// A listener on `address` that answers `accept` at once.
     fn listener(address: &str) -> TcpListener {
         let listener = TcpListener::bind(address).expect("a loopback listener");
@@ -734,10 +738,12 @@ mod tests {
         let server = TcpListener::bind("127.0.0.1:0").expect("a loopback listener");
         let port = server.local_addr().unwrap().port();
         let allow = OutboundAllow::from_entries([format!("127.0.0.1:{port}")]);
-        let login = std::thread::spawn(move || take_login(&server));
+        let (sends, login) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || sends.send(take_login(&server)));
         let dsn = format!("postgres://caller@127.0.0.1:{port}?sslmode=disable");
         assert!(crate::federation::fetch_sql_columns(&dsn, "SELECT 1", &allow).is_err());
-        let sent = String::from_utf8_lossy(&login.join().expect("a login")).into_owned();
+        let sent = String::from_utf8_lossy(&login.recv_timeout(ANSWER_LIMIT).expect("a login"))
+            .into_owned();
         assert!(sent.contains("caller"), "{sent:?}");
         assert!(!sent.contains("operator"), "{sent:?}");
     }
@@ -748,7 +754,7 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R043.1
     #[test]
     fn a_server_without_tls_is_refused_and_receives_no_login() {
-        use medulla_catalog_source_types::source_refusals::refused_source_count;
+        use medulla_types_contract::readiness_report::refused_source_count;
         const NAME: &str = "a_server_without_tls_is_refused_and_receives_no_login";
         if std::env::var_os("SQL_TARGET_CHILD").is_none() {
             run_with(NAME, &[("PGSSLMODE", "disable")]);
@@ -757,7 +763,8 @@ mod tests {
         let server = TcpListener::bind("127.0.0.1:0").expect("a loopback listener");
         let port = server.local_addr().unwrap().port();
         let allow = OutboundAllow::from_entries([format!("127.0.0.1:{port}")]);
-        let served = std::thread::spawn(move || {
+        let (sends, served) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
             use std::io::Write;
             let (mut client, _) = server.accept().expect("a connection");
             let mut request = [0u8; 8];
@@ -765,7 +772,7 @@ mod tests {
             client.write_all(b"N").expect("no TLS");
             let mut rest = Vec::new();
             let _ = client.read_to_end(&mut rest);
-            (request, rest)
+            sends.send((request, rest))
         });
         let dsn = format!("postgres://caller:word@127.0.0.1:{port}/db"); // sanitizer:ignore
         registered(&dsn);
@@ -773,7 +780,7 @@ mod tests {
         assert!(refusal.starts_with(SOURCE_TLS_REQUIRED), "{refusal}");
         assert!(refusal.contains("sslrootcert") && refusal.contains("sslmode"));
         assert!(!refusal.contains("word"), "{refusal}");
-        let (request, rest) = served.join().expect("the server");
+        let (request, rest) = served.recv_timeout(ANSWER_LIMIT).expect("the server");
         assert_eq!(request, [0, 0, 0, 8, 4, 210, 22, 47], "TLS is asked for");
         assert!(rest.is_empty(), "nothing is sent without TLS: {rest:?}");
         assert_eq!(refused_source_count(), 1);

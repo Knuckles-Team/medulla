@@ -7,7 +7,7 @@
 //! [`LatchedFile`] sets it at the I/O error itself. A write that needs a larger file fails before
 //! its commit, in whichever step asked for the room, and a step hands its error on as text.
 
-use medulla_storage_recovery::physical::storage_faults::{
+use medulla_types_contract::storage_faults::{
     closed_store_refusal, ended_commit_refusal, note_storage_fault, store_file_name,
     STORAGE_FAULT_LATCHED,
 };
@@ -164,9 +164,7 @@ mod tests {
     use crate::owner::layout::OwnerLayout;
     use crate::physical::clean_marker::marker_path;
     use crate::physical::root::PhysicalStore;
-    use medulla_storage_recovery::physical::storage_faults::{
-        storage_fault_in, storage_faults, LATER_FAULT,
-    };
+    use medulla_types_contract::storage_faults::{storage_fault_in, storage_faults, LATER_FAULT};
 
     /// A file whose disk is full once `full` is set. It can still be read.
     #[derive(Debug)]

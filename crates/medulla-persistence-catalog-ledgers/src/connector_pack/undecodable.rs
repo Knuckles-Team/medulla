@@ -437,10 +437,10 @@ mod tests {
         assert!(replaced.head.is_none());
         assert_eq!(replaced.members, PackMemberCounts::default());
         // The list of the visible packs leaves the pack out and serves the others.
-        assert_eq!(
-            store.visible_connector_pack_graphs("tenant-a").unwrap(),
-            Vec::<String>::new()
-        );
+        assert!(store
+            .visible_connector_pack_graphs("tenant-a")
+            .unwrap()
+            .is_empty());
         // Neither the body reconcile an import starts with nor the projection retries of the
         // other packs stop at it.
         assert!(store

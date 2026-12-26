@@ -22,6 +22,9 @@ const OPEN_END: &str = "\0open\0";
 /// The last lease that the pieces read so far have covered. It lies after [`OPEN_END`].
 const REACHED: &str = "\0openat";
 
+/// An open lease by its id: the row it has, or why that cannot be read.
+type OpenRow = (String, Result<CapacityLease, String>);
+
 type Entries<'w> =
     ScopedOwnerTableMut<'w, (&'static str, &'static str, &'static str), &'static [u8]>;
 
@@ -187,7 +190,7 @@ impl<'w, 's> LeaseRows<'w, 's> {
     }
 
     /// The rows of the entries. The state of the entries follows them.
-    fn open_rows(&mut self) -> Result<Vec<(String, Result<CapacityLease, String>)>, String> {
+    fn open_rows(&mut self) -> Result<Vec<OpenRow>, String> {
         let entries = self.entries()?;
         if is_unfinished(self.state(&entries)?) {
             return Err(still_building(self.graph));
@@ -201,7 +204,7 @@ impl<'w, 's> LeaseRows<'w, 's> {
         self.read_open_rows().map(drop)
     }
 
-    fn read_open_rows(&mut self) -> Result<Vec<(String, Result<CapacityLease, String>)>, String> {
+    fn read_open_rows(&mut self) -> Result<Vec<OpenRow>, String> {
         let mut entries = self.entries()?;
         let kept = entries.range_inclusive((self.graph, OPEN, ""), (self.graph, OPEN_END, ""))?;
         let rows: Vec<_> = open_ids(kept)?

@@ -98,7 +98,7 @@ pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
 const SCHEDULE_LABEL: &str = "Schedule";
 const SCHEDULE_BODY: &str = "schedule_body";
 
-pub use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
+use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A
@@ -610,10 +610,10 @@ fn lifts_a_legal_hold(current: Option<&Row>, after: Option<&Row>) -> bool {
 /// The ids of the batch `operations` of a merge that would change the record of a decision or lift
 /// a legal hold, over the rows `stored` answers. An administrator merges them
 /// (MEDULLA-IDENTITY-R760.32).
-pub fn decisions_changed<'a>(
-    operations: &'a [serde_json::Value],
+pub fn decisions_changed(
+    operations: &[serde_json::Value],
     stored: impl Fn(&str) -> Option<Vec<u8>>,
-) -> Vec<&'a str> {
+) -> Vec<&str> {
     let changes = |id: &str, after: Option<&Row>| {
         let current = stored(id).as_deref().and_then(decode_row);
         let current = current.as_ref();
@@ -1230,7 +1230,7 @@ mod tests {
     fn caller(agent_id: &str, privileged: bool) -> WriteCaller<'_> {
         WriteCaller {
             agent_id,
-            principal: Some("p-alice").filter(|_| agent_id == "alice"),
+            principal: (agent_id == "alice").then_some("p-alice"),
             privileged,
             steward_may_change: &|_, _| false,
             own_metadata: &|_| false,

@@ -27,9 +27,10 @@ use super::records::{
     content_digest, decode_record, discovery_node_id, discovery_record_id, lost_race,
     override_node_id, override_record_id, plan_write, record_properties, revision_condition,
     revision_properties, DiscoveryBody, OverrideBody, RecordMeta, RecordWriter, WritePlan,
-    DISCOVERY_NODE_TYPE, OVERRIDE_NODE_TYPE,
+    OVERRIDE_NODE_TYPE,
 };
 use super::*;
+use medulla_catalog_types::fleet_catalog::DISCOVERY_NODE_TYPE;
 
 /// One record write, decided except for the stored state it races.
 struct RecordWrite {

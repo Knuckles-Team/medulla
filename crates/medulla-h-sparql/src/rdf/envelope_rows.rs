@@ -429,7 +429,7 @@ fn put_rows(
     let replaced = side_by_side(&work, |(one, rows)| {
         let mut batch = targets[one.index].lock_or_panic("the batch of an envelope");
         replace_with_rows(
-            &mut **batch,
+            &mut batch,
             rows.operations().to_vec(),
             SourceDirtyBasis::RowDelta {
                 operations: rows.operations(),

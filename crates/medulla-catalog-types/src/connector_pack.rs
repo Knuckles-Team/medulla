@@ -31,6 +31,7 @@ pub mod joined_import;
 pub mod namespace;
 pub mod ops;
 pub mod overview;
+pub mod pack_graphs;
 pub mod page;
 pub mod previous_release;
 pub mod rapid_r075;

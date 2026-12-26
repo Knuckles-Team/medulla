@@ -85,6 +85,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T109 [US3] MEDULLA-CONTRACT-R053.7.1 Whole-repo hooks run at pre-push or in CI, never at commit
 - [ ] T110 [US3] MEDULLA-CONTRACT-R053.7.2 A spec or docs file that a package's sources read selects that package on a pull request
 - [ ] T225 [US3] MEDULLA-CONTRACT-R053.7.3 Both lock files are checked against their manifests on every run
+- [ ] T3590 [US5] MEDULLA-CONTRACT-R069.6 The whole workspace compiles with its default features.
 - [ ] T070 [US3] MEDULLA-CONTRACT-R053.8 The wheel base is the extension crate; each platform publishes independently
 - [ ] T071 [US3] MEDULLA-CONTRACT-R053.9 Every release wheel folds in the server built for its own platform
 - [ ] T072 [US3] MEDULLA-CONTRACT-R053.10 The packaged server reports the release version
@@ -160,8 +161,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T140 [US5] MEDULLA-CONTRACT-R066.2 Release and serving builds link a prebuilt library pinned by version and checksum.
 - [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image.
 - [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 15,000 lines of Rust and a change rebuilds only its own domain (rollup).
-- [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image (rollup).
-- [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 25,000 lines of Rust and a change rebuilds only its own domain (rollup).
 - [ ] T143 [US5] MEDULLA-CONTRACT-R067.1 The xtask check `crate-size-budget`.
 - [ ] T144 [US5] MEDULLA-CONTRACT-R067.2 Split `medulla-decision-types` into four crates by dependency layer.
 - [ ] T145 [US5] MEDULLA-CONTRACT-R067.3 Split `medulla-catalog-types` into two crates.
@@ -1338,6 +1337,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: changing any refusal code or text, localising the detail, and refusals that already hold one cause.
   - Docs: `specs/public-engine-contract-and-release/spec.md`.
   - Accept: `cargo test -p medulla-jobs each_invalid_schedule_cause_names_its_check_and_path` and `cargo test -p medulla-types a_check_detail_holds_no_input_value_and_no_other_tenant`.
+- [ ] T3592 MEDULLA-CONTRACT-R098.1 Name the bound when a request holds more values than the server decodes.
 - [x] T290 MEDULLA-CONTRACT-R028.1 A test step that selects no test fails
   - Files: `scripts/cargo_test_rescue.py`, `.github/workflows/ci.yml`, `tests/test_cargo_test_rescue.py`, `tests/test_release_python_suite_contract.py`.
   - Accept: `python3 -m pytest tests/test_cargo_test_rescue.py tests/test_release_python_suite_contract.py`.

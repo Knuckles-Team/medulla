@@ -49,7 +49,7 @@ use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.
-pub const MARKINGS_PROPERTY: &str = medulla_server_api_knob_config::read_scope::MARKINGS_KEY;
+pub const MARKINGS_PROPERTY: &str = medulla_graph_core::rls::MARKINGS_KEY;
 /// The node id prefix of a registered marking.
 pub const MARKING_NODE_PREFIX: &str = "marking:";
 /// Edges fetched per page while building the lineage map.

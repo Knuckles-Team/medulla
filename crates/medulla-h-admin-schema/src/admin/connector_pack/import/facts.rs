@@ -85,7 +85,7 @@ pub fn facts(
                 shell_proficiency: model.shell_proficiency.clone(),
                 stopping_behaviour: model.stopping_behaviour.clone(),
                 input_capabilities: model.input_capabilities.clone(),
-                reasoning_controls: model.reasoning_controls.clone(),
+                reasoning_controls: model.reasoning_controls.clone().map(Box::new),
             }
         }
         PackEntryKind::Prompt if is_system_prompt(entry) => AgentComponentFacts::SystemPrompt {

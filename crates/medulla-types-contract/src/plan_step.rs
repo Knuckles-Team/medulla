@@ -3,12 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The agent that runs a step, pinned to one definition in the agent library.
+/// The agent that runs a step, pinned to one definition: an agent of the library, or a template
+/// under its own id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct StepAgent {
-    /// The id of the agent in the library of the tenant.
+    /// The id of the agent or the template of the tenant.
     pub agent_id: String,
     /// The version its entry states.
     pub version: String,
@@ -33,6 +34,8 @@ pub const PLAN_DIGEST_CHANGED: &str = "PLAN_DIGEST_CHANGED";
 pub const PLAN_STEP_UNKNOWN: &str = "PLAN_STEP_UNKNOWN";
 /// The tenant has no published agent of this id.
 pub const AGENT_UNKNOWN: &str = "AGENT_UNKNOWN";
+/// The tenant has a published agent and a published template of this id, and both take steps.
+pub const AGENT_AMBIGUOUS: &str = "AGENT_AMBIGUOUS";
 /// The published agent has another version or definition than the step names.
 pub const AGENT_DIGEST_CHANGED: &str = "AGENT_DIGEST_CHANGED";
 /// The agent is published and takes no new work.

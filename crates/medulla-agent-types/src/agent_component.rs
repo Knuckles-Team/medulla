@@ -1059,7 +1059,7 @@ fn put_facts(hasher: &mut Sha256, facts: &AgentComponentFacts) {
                 latency_observed_ref.as_ref().map(|r| r.digest.as_str()),
             );
             put_input_capabilities(hasher, input_capabilities.as_ref());
-            put_reasoning_controls(hasher, reasoning_controls.as_ref());
+            put_reasoning_controls(hasher, reasoning_controls.as_deref());
             if let Some(fact) = shell_proficiency {
                 put_measured_fact(
                     hasher,

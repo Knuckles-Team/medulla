@@ -29,16 +29,14 @@ use {
 use crate::carrier::GraphReadAuthority;
 use crate::row_sight::RowReads;
 
-pub use medulla_graph_core::rls::{MARKINGS_KEY, MARKING_SCOPE_PREFIX, REDACTED_KEY};
+use medulla_graph_core::rls::MARKING_SCOPE_PREFIX;
 use medulla_isolation::isolation::principal_rows::{
     is_label, kept_from, node_unit, METADATA_LABELS,
 };
-pub use medulla_isolation::isolation::principal_rows::{
-    ReadPrincipal, KNOWLEDGE_UNIT_LABEL, OWNER_TENANT_KEY,
-};
+use medulla_isolation::isolation::principal_rows::{ReadPrincipal, KNOWLEDGE_UNIT_LABEL};
 
 /// The label of a stored tenant parent link node (keys `tenant`, `parent`, `shared`).
-pub use medulla_row_guards::authority_guard::TENANT_PARENT_LABEL;
+use medulla_row_guards::authority_guard::TENANT_PARENT_LABEL;
 /// The node key that places a node in a tenant's graph.
 pub const TENANT_KEY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 
@@ -162,7 +160,8 @@ fn redacted_nodes(view: &GraphView, caller: &ReadCaller) -> Vec<String> {
     view.node_properties
         .iter()
         .filter(|(_, blob)| {
-            crate::row_sight::missing_markings(blob, &caller.held_markings).is_some()
+            medulla_graph_core::row_markings::missing_markings(blob, &caller.held_markings)
+                .is_some()
         })
         .map(|(id, _)| id.clone())
         .collect()
@@ -421,7 +420,7 @@ pub fn scope_view(
     narrowed
         .edge_properties
         .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
-    crate::row_sight::withhold_marked_rows(&mut narrowed, &caller.held_markings);
+    medulla_graph_core::row_markings::withhold_marked_rows(&mut narrowed, &caller.held_markings);
     // This copy lacks superseded units, which the one it was made from still holds.
     narrowed.reader = format!(
         "{}\0scoped\0{}\0{}",
@@ -509,7 +508,7 @@ pub(crate) fn withheld_row(
     id: &str,
     blob: &[u8],
 ) -> bool {
-    if crate::row_sight::missing_markings(blob, &caller.held_markings).is_some() {
+    if medulla_graph_core::row_markings::missing_markings(blob, &caller.held_markings).is_some() {
         return true;
     }
     let named = |label: &&str| contains(blob, label.as_bytes());
@@ -750,7 +749,7 @@ mod tests {
         );
         let denied = scope_view(view, &caller("b", "acme"), &vars).unwrap();
         let redacted = denied.view.node_row_object("marked").unwrap();
-        let notice = serde_json::json!({(REDACTED_KEY): true, (medulla_graph_core::rls::MISSING_MARKINGS_KEY): ["pii"]});
+        let notice = serde_json::json!({(medulla_graph_core::rls::REDACTED_KEY): true, (medulla_graph_core::rls::MISSING_MARKINGS_KEY): ["pii"]});
         assert_eq!(serde_json::Value::Object(redacted), notice);
         assert_eq!(
             denied.view.node_row_object("plain").unwrap()["type"],

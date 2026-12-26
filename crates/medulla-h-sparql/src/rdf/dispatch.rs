@@ -430,10 +430,10 @@ async fn try_handle_sparql(
                                 ),
                             });
                         let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));
+                        let joined = Arc::clone(&state.read().await.joined_views);
                         let response = super::sparql::handle_sparql(
                             req_id,
-                            (core, packs),
-                            Arc::clone(&state.read().await.joined_views),
+                            (core, packs, joined),
                             super::sparql::SparqlQuery {
                                 query: query.clone(),
                                 proj: projection,
@@ -542,7 +542,7 @@ async fn visible_pack_graphs(
             return Ok(Vec::new());
         };
         let tenant = carrier.log_owner().0;
-        let names = {
+        let packs = {
             let state = state.read().await;
             let Some(persist_dir) = state.persist_dir.as_deref() else {
                 return Ok(Vec::new());
@@ -555,11 +555,16 @@ async fn visible_pack_graphs(
         };
         // The head table names the pack graphs; a graph that is cold (after a restart none
         // is resident) opens on this first query rather than being skipped.
-        let names = names
+        let open = medulla_server_api::api::reentry::open_pack_graphs(
+            state,
+            (carrier.agent_id(), tenant),
+            packs.without(graph_name),
+        )
+        .await?;
+        Ok(open
             .into_iter()
-            .filter(|name| name != graph_name)
-            .collect();
-        medulla_server_api::api::reentry::open_graphs_to_read(state, tenant, names).await
+            .map(|pack| (pack.graph, pack.core))
+            .collect())
     }
     #[cfg(not(feature = "redb"))]
     {

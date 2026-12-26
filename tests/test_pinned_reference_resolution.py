@@ -180,6 +180,6 @@ def test_removing_the_library_resolver_is_reported(gate, monkeypatch, real):
 @pytest.mark.spec("MEDULLA-CONTRACT-R036")
 def test_removing_the_template_resolver_is_reported(gate, monkeypatch, real):
     planted = _without_call(
-        real["bodies"], "prepare_template_entry", "admit_entry_references_in_write"
+        real["bodies"], "prepare_template_entry", "resolve_component_pins_in_write"
     )
     assert _unresolved(gate, monkeypatch, real, planted) == {("TEMPLATE", "COMPONENT")}

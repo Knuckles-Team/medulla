@@ -186,7 +186,7 @@ pub(super) async fn serve(
         {
             return Err(refusal(
                 StatisticalErrorCode::ParameterInvalid,
-                &format!("max_records must be 1 to {MAX_DECIDE_RECORDS}"),
+                format!("max_records must be 1 to {MAX_DECIDE_RECORDS}"),
             ));
         }
         Ok(())

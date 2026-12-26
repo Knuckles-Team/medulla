@@ -6,7 +6,9 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Weak};
+
+use parking_lot::{Mutex, MutexGuard};
 
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_protocol_types::mutation_batch::MutationBatch;
@@ -33,7 +35,7 @@ struct Unannounced {
 
 fn followers() -> MutexGuard<'static, Vec<Weak<Arrivals>>> {
     static FOLLOWERS: Mutex<Vec<Weak<Arrivals>>> = Mutex::new(Vec::new());
-    FOLLOWERS.lock().unwrap_or_else(PoisonError::into_inner)
+    FOLLOWERS.lock()
 }
 
 impl Arrivals {
@@ -57,7 +59,7 @@ impl Arrivals {
     /// Take the scopes that are due. A row that is committed from here on makes its scope due
     /// again, so a follower takes first and reads the rows afterwards.
     pub fn take(&self) -> BTreeSet<String> {
-        std::mem::take(&mut *self.due.lock().unwrap_or_else(PoisonError::into_inner))
+        std::mem::take(&mut *self.due.lock())
     }
 
     /// Whether rows were written that no announcement has named, found once per such row at the
@@ -69,10 +71,7 @@ impl Arrivals {
             .written
             .load(Ordering::Acquire)
             .saturating_sub(announced);
-        let mut known = self
-            .unannounced
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut known = self.unannounced.lock();
         let stands = open == known.last;
         known.last = open;
         if open < known.settled {
@@ -120,7 +119,7 @@ pub(crate) fn committed(batches: &[&MutationBatch]) {
             }
             rows += added;
             if let Some(name) = name_of(&batch.identity) {
-                let mut due = follower.due.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut due = follower.due.lock();
                 if !due.contains(name) {
                     due.insert(name.to_string());
                 }

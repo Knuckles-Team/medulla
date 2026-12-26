@@ -746,6 +746,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T690 [US8] MEDULLA-DECISION-ENGINE-R650.4 Descriptor refusals
 - [ ] T691 [US8] MEDULLA-DECISION-ENGINE-R650.5 Descriptor evidence
 - [ ] T692 [US8] MEDULLA-DECISION-ENGINE-R650.6 Descriptor designation hot path
+- [ ] T3588 [US8] MEDULLA-DECISION-ENGINE-R650.7 Designate the tools of a pack with the capabilities the pack states
 - [x] T693 [US8] MEDULLA-DECISION-ENGINE-R651.1 Model
 - [x] T694 [US8] MEDULLA-DECISION-ENGINE-R651.2.1 Behavior: mementos and session priming
 - [x] T695 [US8] MEDULLA-DECISION-ENGINE-R651.2.2 Behavior: embedding drift report
@@ -2550,6 +2551,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-persistence-catalog-ledgers ranking`.
 - [ ] T1177 [US1] MEDULLA-DECISION-ENGINE-R134.111.32 A running plan takes new steps and names the plan before.
+- [ ] T3589 [US1] MEDULLA-DECISION-ENGINE-R134.111.33 The agents that come with connectors take steps.
   - Files: `crates/medulla-work-store/src/redb_store/work_item/current_plan.rs`, new: `tests/orchestration/test_plan_extension_served.py`.
   - Outcome: The bound plan holds every old step unchanged and each new step.
   - Refusal triggers: PLAN_NOT_BOUND, PLAN_DIGEST_CHANGED, PLAN_STEP_CHANGED, PLAN_CYCLE, PLAN_BOUNDS.

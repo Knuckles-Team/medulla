@@ -295,16 +295,28 @@ fn run_edge_ordinal_probe_rows(
     Ok((cold, hot, reseeded))
 }
 
-pub fn apply_batch_add_node_row(
-    graph: &str,
+/// `BatchOperation::AddNode`. An upsert keeps the properties it does not name.
+pub struct BatchNodeRow<'a> {
+    graph: &'a str,
     index: usize,
-    id: &str,
-    mut properties_msgpack: Vec<u8>,
+    id: &'a str,
+    properties_msgpack: Vec<u8>,
     upsert: bool,
+}
+
+pub fn apply_batch_add_node_row(
+    input: BatchNodeRow<'_>,
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
+    let BatchNodeRow {
+        graph,
+        index,
+        id,
+        mut properties_msgpack,
+        upsert,
+    } = input;
     if upsert {
         let current = nodes
             .get((graph, id))
@@ -447,11 +459,13 @@ pub fn apply_batch_rows(
                 upsert,
             } => {
                 apply_batch_add_node_row(
-                    graph,
-                    index,
-                    id.as_str(),
-                    properties_msgpack,
-                    upsert,
+                    BatchNodeRow {
+                        graph,
+                        index,
+                        id: id.as_str(),
+                        properties_msgpack,
+                        upsert,
+                    },
                     nodes,
                     transitions,
                     crypto,

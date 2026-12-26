@@ -9,10 +9,11 @@ use medulla_decision_statistical_types::decision::process_plan::ProcessPlanReque
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_types::decision::statistical::{CandidateSource, DecideRequest, TypedValue};
-use medulla_h_decide_base::decide::family::support::{is_connector_kind, json_param, named_tools};
+use medulla_h_decide_base::decide::family::support::{json_param, named_tools};
 use medulla_h_decide_base::decide::{stat_designation, stat_load_set, stat_usage_guidance};
 use medulla_h_decide_learning::decide::family::process_plan::PARAM_REQUEST;
 use medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance;
+use medulla_persistence_catalog_ledgers::decision_record::is_connector_kind;
 
 /// What a question of one kind reads of the tenant's tools and connectors, beside the components
 /// its candidate source names.

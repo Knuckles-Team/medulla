@@ -57,7 +57,8 @@ impl GraphCore {
             }
         }
         changed.nodes.extend(then.into_keys().map(str::to_string));
-        let mut then: HashMap<&str, HashMap<&str, Vec<&Arc<Vec<u8>>>>> = HashMap::new();
+        type RowsByTarget<'a> = HashMap<&'a str, Vec<&'a Arc<Vec<u8>>>>;
+        let mut then: HashMap<&str, RowsByTarget<'_>> = HashMap::new();
         for (source, target, row) in &copy.edges {
             let of_source = then.entry(source).or_default();
             of_source.entry(target).or_default().push(row);
@@ -236,14 +237,14 @@ mod tests {
             core.add_node("a".to_string(), vec![1]);
             std::thread::scope(|scope| {
                 let writer = core.txn();
-                let started = Arc::new(std::sync::Barrier::new(2));
-                let waiting = Arc::clone(&started);
+                let (starts, started) = std::sync::mpsc::sync_channel(1);
                 let core = &core;
                 let evictor = scope.spawn(move || {
-                    waiting.wait();
+                    starts.send(()).unwrap();
                     evict(core);
                 });
-                started.wait();
+                let limit = std::time::Duration::from_secs(30);
+                started.recv_timeout(limit).expect("the eviction starts");
                 std::thread::sleep(std::time::Duration::from_millis(50));
                 assert_eq!(core.evictions(), 0, "noted while the rows were there");
                 drop(writer);

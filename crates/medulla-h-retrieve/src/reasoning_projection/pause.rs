@@ -7,7 +7,9 @@
 //! twice as long each time, up to a bound, and a wait writes nothing.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock};
+
+use medulla_kernel::lock_recovery::LockRecovery as _;
 
 use super::CLAIM_LEASE_MS;
 use crate::reasoning_pause::{ReasoningPauseEvent, ReasoningPauseState};
@@ -27,8 +29,7 @@ fn paused() -> std::sync::MutexGuard<'static, HashMap<String, Pause>> {
     static PAUSED: OnceLock<Mutex<HashMap<String, Pause>>> = OnceLock::new();
     PAUSED
         .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+        .lock_recovering("the graphs reasoning waits for")
 }
 
 /// Whether the worker still waits on the graph. A deadline that has passed ends the wait here,

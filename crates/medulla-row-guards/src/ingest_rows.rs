@@ -7,9 +7,9 @@
 
 use serde_json::{Map, Value};
 
-use crate::authority_guard::BROUGHT_IN_BY_KEY;
 use crate::protocol::Method;
 use crate::sealed_guard::{decode_row, StoredNodeRows};
+use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
 
 type Row = Map<String, Value>;
 

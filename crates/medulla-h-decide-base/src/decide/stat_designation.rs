@@ -13,6 +13,7 @@ use medulla_decision_types::decision::statistical::{
 };
 use medulla_server_api::state::{ErasedHandle, ServerState};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use {
     medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
     medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
@@ -289,22 +290,27 @@ async fn pack_descriptors(
     let Ok(store) = state.write().await.ensure_agent_library() else {
         return BTreeMap::new();
     };
-    let Ok(entries) = store.visible_connector_pack_graph_entries(&tenant) else {
+    let Ok(packs) = store.visible_connector_pack_graphs(&tenant) else {
         return BTreeMap::new();
     };
-    let names: Vec<String> = entries.iter().map(|(_, graph)| graph.clone()).collect();
-    let Ok(cores) =
-        medulla_server_api::api::reentry::open_graphs_to_read(state, &tenant, names).await
+    let Ok(packs) = medulla_server_api::api::reentry::open_pack_graphs(
+        state,
+        (verified.agent_id(), &tenant),
+        packs,
+    )
+    .await
     else {
+        return BTreeMap::new();
+    };
+    let authority = GraphReadAuthority::from_verified(verified, &state.read().await.isolation);
+    let Ok(authority) = authority else {
         return BTreeMap::new();
     };
     medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut found = BTreeMap::new();
-        for (connector, graph) in entries {
-            let Some((_, core)) = cores.iter().find(|(name, _)| *name == graph) else {
-                continue;
-            };
-            let Ok(triples) = medulla_rdf::mapping::export_triples(core, &graph) else {
+        for pack in packs {
+            let rows = authority.project_core(&pack.core);
+            let Ok(triples) = medulla_rdf::mapping::export_triples(&rows, &pack.graph) else {
                 continue;
             };
             let Ok(descriptors) =
@@ -315,7 +321,7 @@ async fn pack_descriptors(
                 continue;
             };
             for (iri, descriptor) in descriptors {
-                found.insert((connector.clone(), iri), descriptor);
+                found.insert((pack.connector.clone(), iri), descriptor);
             }
         }
         found

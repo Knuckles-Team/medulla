@@ -236,7 +236,10 @@ impl AgentLibraryStore {
             nonce: &nonce,
         };
         let (batch, result) = self.stage_pack_write(txn, &admission, identity, effects, apply)?;
-        Ok(Admitted::Staged { batch, result })
+        Ok(Admitted::Staged {
+            batch: Box::new(batch),
+            result,
+        })
     }
 
     /// Stage the batch, apply its owner rows and finish its ledger half
@@ -323,7 +326,7 @@ pub trait PackWriteJob<R>: Send {
 enum Admitted<R> {
     /// Its rows and its ledger half are staged.
     Staged {
-        batch: medulla_protocol_types::mutation_batch::MutationBatch,
+        batch: Box<medulla_protocol_types::mutation_batch::MutationBatch>,
         result: R,
     },
     /// Its identity was committed before.

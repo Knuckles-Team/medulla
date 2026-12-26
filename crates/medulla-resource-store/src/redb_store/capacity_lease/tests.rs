@@ -802,7 +802,10 @@ fn a_damaged_lease_is_named_and_stops_no_release_and_no_sweep() {
         let status = page("tenant-a", 10, None);
         let shown: Vec<_> = status.leases.iter().map(|lease| &lease.lease_id).collect();
         assert_eq!(shown, [&held.lease_id, &waiting.lease_id]);
-        assert_eq!(status.unreadable_leases, [damaged.lease_id.clone()]);
+        assert_eq!(
+            status.unreadable_leases,
+            std::slice::from_ref(&damaged.lease_id)
+        );
         assert_eq!(page("tenant-b", 10, None).unreadable_leases, [""; 0]);
         let first = page("tenant-a", 1, None);
         assert_eq!(first.leases, []);

@@ -548,15 +548,16 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-server-router kept_rights`.
 - [ ] T3495 [US1] MEDULLA-IDENTITY-R760.30 Ask the rights of a request where a store file opens its write
+  - First step: list the work of the engine that opens a store file without a name, and name it.
+  - Files: `crates/medulla-transaction/src/turn.rs`, `crates/medulla-transaction/src/admitted.rs`, `crates/medulla-transaction-tests/src/turn.rs`.
+  - Outcome: no kind of store file takes a write of a request without a rule for its rights
+  - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.
+  - Release: 3.3.7.
+  - Accept: `cargo nextest run -p medulla-transaction-tests turn`.
 - [ ] T3540 [US1] MEDULLA-IDENTITY-R760.33 Bind a claim capability to its lease and its holder
 - [ ] T3544 [US1] MEDULLA-IDENTITY-R760.34 Give the log of changes to administrators
 - [ ] T3497 [US1] MEDULLA-IDENTITY-R760.31 Name the writer and the request in the audit line of a write
 - [x] T3538 [US1] MEDULLA-IDENTITY-R760.32 A given decision and a legal hold are not written by a plain write
-  - Files: `crates/medulla-transaction/src/turn.rs`, `crates/medulla-transaction/src/admitted.rs`, `crates/medulla-transaction-tests/src/turn.rs`.
-  - Outcome: no kind of store file takes a write of a request without a rule for its rights
-  - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.
-  - Release: 3.3.6.
-  - Accept: `cargo nextest run -p medulla-transaction-tests turn`.
 - [x] T3545 MEDULLA-IDENTITY-R760.10 Only the media runtime writes the rows of its records
 - [x] T3546 MEDULLA-IDENTITY-R023.17 A metadata label is judged where a label can stand, not in text
 - [x] T3547 MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person

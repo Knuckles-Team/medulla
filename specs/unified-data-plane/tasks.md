@@ -82,6 +82,7 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T071 [US5] MEDULLA-UNIFIED-DATA-PLANE-R760.4 Refusal: served incident authority
 - [ ] T072 [US5] MEDULLA-UNIFIED-DATA-PLANE-R760.5 Evidence: served incident authority
 - [ ] T073 [US5] MEDULLA-UNIFIED-DATA-PLANE-R760.6 Hot-path proof: correlate 100,000 anomalies in one pass
+  - Outcome: a call writes one evidence row per incident, so 10,000 readings over 100 entities stay within the budget
 - [ ] T074 [US1] MEDULLA-UNIFIED-DATA-PLANE-R037 Virtual-graph vocabulary is a Medulla core schema source
 - [ ] T075 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.1 Model: `MetadataContract`/`AccelerationPolicy` are typed models with a capability refusal and a watermark-missing live fallback
 - [ ] T076 [US4] MEDULLA-UNIFIED-DATA-PLANE-R038.3.1 Transactional row stores answer through one consistent snapshot: Model

@@ -14,6 +14,7 @@ name = "medulla_h_query_read_explain_handlers"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-row-guards = { path = "../medulla-row-guards" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-sql = { path = "../medulla-sql" }

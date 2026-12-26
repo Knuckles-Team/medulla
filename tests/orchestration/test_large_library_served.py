@@ -29,20 +29,29 @@ from medulla.testing.synthetic.packs.spec import assemble
 pytestmark = pytest.mark.no_engine  # The test owns its engine.
 
 TOOLS = int(os.environ.get("MEDULLA_TEST_LIBRARY_TOOLS", "5000"))
+OF_ONE_CONNECTOR = 5_000
 KINDS = ["model_profile", "system_prompt", "tool", "skill", "ontology"]
 WANTED = "eg:capability/retrieval/web-search"
 
 
 async def _load(engine) -> None:
-    spec = base_spec(0, "large-library")
-    pack = assemble(spec.with_entries(_tools(spec, TOOLS)))
+    """The tools of the tenant, from as many connectors as it takes.
+
+    One connector sends its tools in one request, whose number of values the server
+    bounds; a tenant has several connectors.
+    """
     client = await pack_admin_client(engine.socket, auth_secret=engine.secret)
     try:
-        await _bind(client, "large-library", IMPORTER)
-        result = await _import(client, pack, expected_head=None)
+        for number, start in enumerate(range(0, TOOLS, OF_ONE_CONNECTOR)):
+            name = f"large-library-{number}"
+            spec = base_spec(number, name)
+            tools = _tools(spec, min(OF_ONE_CONNECTOR, TOOLS - start))
+            await _bind(client, name, IMPORTER)
+            pack = assemble(spec.with_entries(tools))
+            result = await _import(client, pack, expected_head=None)
+            assert result["result"] == "imported", result
     finally:
         await client.close()
-    assert result["result"] == "imported", result
 
 
 async def _rules(engine) -> dict:

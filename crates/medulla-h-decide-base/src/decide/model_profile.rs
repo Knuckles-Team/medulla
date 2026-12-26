@@ -28,7 +28,7 @@ pub fn controls_of(entry: &AgentComponentEntry) -> Option<&ReasoningControls> {
     match &entry.facts {
         AgentComponentFacts::ModelProfile {
             reasoning_controls, ..
-        } => reasoning_controls.as_ref(),
+        } => reasoning_controls.as_deref(),
         _ => None,
     }
 }

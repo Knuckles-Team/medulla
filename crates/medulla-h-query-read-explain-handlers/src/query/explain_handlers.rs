@@ -160,7 +160,7 @@ pub async fn handle_explain_policy(
         .is_some_and(|carrier| carrier.reads_schema_provenance());
     let full = administers_policy.then(|| {
         let mut full = core.analysis_snapshot();
-        medulla_server_api_knob_config::row_sight::withhold_marked_rows(
+        medulla_graph_core::row_markings::withhold_marked_rows(
             &mut full,
             &ctx.read_authority
                 .map(|authority| authority.held_markings())
@@ -249,7 +249,7 @@ pub async fn handle_explain_belief(
             // The skeleton counts the premises the caller does not see and names none of them: only
             // the ids of the caller's own rows are told. The content of a marked row takes no part.
             let mut snap = core.analysis_snapshot();
-            medulla_server_api_knob_config::row_sight::withhold_marked_rows(
+            medulla_graph_core::row_markings::withhold_marked_rows(
                 &mut snap,
                 &ctx.read_authority
                     .map(|authority| authority.held_markings())

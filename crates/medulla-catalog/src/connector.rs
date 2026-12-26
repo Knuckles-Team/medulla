@@ -13,6 +13,8 @@ use serde_json::Value;
 pub use crate::emit::encode;
 use medulla_protocol_types::change_envelope::{asset_name, names_a_node, shown_address};
 
+use medulla_catalog_types::connector_pack::namespace::is_of_the_engine;
+
 use crate::emit::{Object, Triple, CAT, CORE, OWNER_MISSING_FLAG, SKOS_PREF_LABEL};
 
 /// The connector pack vocabulary namespace.
@@ -21,7 +23,6 @@ const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 const RDFS_COMMENT: &str = "http://www.w3.org/2000/01/rdf-schema#comment";
 const OWL_CLASS: &str = "http://www.w3.org/2002/07/owl#Class";
-const ONTOLOGY_ROOT: &str = "https://knuckles-team.github.io/ontology/";
 /// How many characters of a description the catalog shows.
 const COMMENT_CHARS: usize = 500;
 
@@ -526,15 +527,8 @@ impl Catalog<'_> {
     fn declares(&self, class: &str) -> bool {
         self.surface.classes.values().any(|own| own == class)
             && !self.surface.refused.contains(class)
-            && !is_of_the_engine(class)
+            && !is_of_the_engine(self.surface.connector, class)
     }
-}
-
-/// Whether a class is in the engine's own vocabulary, where no connector declares one.
-pub fn is_of_the_engine(class: &str) -> bool {
-    class
-        .strip_prefix(ONTOLOGY_ROOT)
-        .is_some_and(|rest| !rest.starts_with("connector/"))
 }
 
 fn digest_of(value: &Value) -> String {
@@ -783,7 +777,7 @@ mod tests {
         let tool = asset_node("demo", "tool", "list");
         assert_eq!(
             values(&triples, &orders, &format!("{CAT}hasField")),
-            [field.clone()]
+            std::slice::from_ref(&field)
         );
         assert_eq!(
             values(&triples, &orders, &format!("{CAT}flag")),
@@ -791,7 +785,7 @@ mod tests {
         );
         assert_eq!(
             values(&triples, &tool, &format!("{CAT}lineageTo")),
-            [orders.clone()]
+            std::slice::from_ref(&orders)
         );
         let key = asset_node("demo", "key", "orders.id");
         assert_eq!(values(&triples, &key, &format!("{CAT}keyField")), [field]);
@@ -889,7 +883,7 @@ mod tests {
             values(&triples, &node, RDF_TYPE),
             [format!("{CAT}AgentTemplateAsset"), format!("{CAT}Asset")]
         );
-        assert_eq!(of(&node, "usesAsset"), [prompt.clone()]);
+        assert_eq!(of(&node, "usesAsset"), std::slice::from_ref(&prompt));
         assert_eq!(of(&prompt, "usesAsset"), [tool]);
         assert_eq!(of(&node, "describes"), ["urn:library:template"]);
         assert_eq!(of(&node, "notStartable"), ["no_skill"]);

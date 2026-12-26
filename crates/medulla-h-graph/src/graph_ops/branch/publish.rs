@@ -433,9 +433,12 @@ impl MergeApplyPlan {
     /// the same operations, applies them again over the same rows and commits the head move,
     /// and a merge whose registry write did commit answers its original receipt.
     pub async fn commit<E: MergeEffects>(
-        self,
+        mut self,
         effects: &E,
     ) -> Result<BranchMergeReceipt, MergeCommitError> {
+        if self.trunk {
+            stamp_edges(&mut self.operations, now_ms());
+        }
         if let Some(step) = &self.registry {
             match step
                 .target
@@ -765,34 +768,46 @@ fn base_version_of(merge_base: &str) -> Result<u64, PublishError> {
         })
 }
 
+/// The rows of nodes at the cut, the rows now, and the nodes whose row at the cut nobody knows.
+type TrunkRows = (
+    BTreeMap<String, Vec<u8>>,
+    BTreeMap<String, Vec<u8>>,
+    Vec<String>,
+);
+
 /// The node rows of the base graph `graph` for `ids`: as of `base_version` (what the branch was
-/// cut from) and as they stand now (what `main` holds). The graph keeps a version-indexed image
-/// per node, so a node `main` changed after the cut differs between the two.
+/// cut from) and as they stand now (what `main` holds). The branch recorded the row it first wrote
+/// over, so a node `main` changed after the cut differs between the two, also after a restart. The
+/// third part names the nodes whose row at the cut nobody knows; there the first part is as the
+/// second.
 async fn trunk_node_rows(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
     base_version: u64,
     ids: &std::collections::BTreeSet<String>,
-) -> Result<(BTreeMap<String, Vec<u8>>, BTreeMap<String, Vec<u8>>), PublishError> {
+    record: &BTreeMap<String, Vec<u8>>,
+) -> Result<TrunkRows, PublishError> {
     let s = state.read().await;
     let entry = s
         .registry
         .get(graph)
         .ok_or_else(|| PublishError::Failed(format!("graph {graph} is not loaded")))?;
     let (mut base, mut current) = (BTreeMap::new(), BTreeMap::new());
+    let mut unknown = Vec::new();
     for id in ids {
-        let at_base = entry
-            .core
-            .node_properties_at(id, base_version)
-            .map_err(|error| PublishError::Failed(error.to_string()))?;
-        if let Some(bytes) = at_base {
-            base.insert(id.clone(), bytes.as_ref().clone());
+        let now = entry.core.get_node_properties(id);
+        let at_cut = basis::node_at_cut(&entry.core, id, base_version, record);
+        if at_cut.is_none() && now.is_some() {
+            unknown.push(id.clone());
         }
-        if let Some(bytes) = entry.core.get_node_properties(id) {
-            current.insert(id.clone(), bytes);
+        if let Some(row) = at_cut.unwrap_or_else(|| now.clone()) {
+            base.insert(id.clone(), row);
+        }
+        if let Some(row) = now {
+            current.insert(id.clone(), row);
         }
     }
-    Ok((base, current))
+    Ok((base, current, unknown))
 }
 
 /// The three-way classification of a branch's node writes against `main`: the base is the base
@@ -844,7 +859,7 @@ struct TrunkEdges {
 async fn trunk_edges(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
-    source_branch: &super::BranchTarget,
+    record: &BTreeMap<String, Vec<u8>>,
     source_chain: &[ChainEntry],
     source_state: &VersionState,
     trunk_chain: &[ChainEntry],
@@ -858,15 +873,13 @@ async fn trunk_edges(
         entry.map(|entry| Arc::clone(&entry.core))
     }
     .ok_or_else(|| PublishError::Failed(format!("graph {graph} is not loaded")))?;
-    let record = rows_of(source_branch, basis::BASIS_ROWS).await?;
     let on_main = |id: &str| trunk_chain.iter().any(|(held, _)| held.id == id);
     let landed = source_chain
         .iter()
         .rev()
         .find(|(commit, _)| on_main(&commit.id))
         .and_then(|(commit, _)| fold_to_commit(source_chain, &commit.id));
-    let record = record.into_iter().collect();
-    let plan = basis::compare(&main, source_state, landed.as_ref(), &record);
+    let plan = basis::compare(&main, source_state, landed.as_ref(), record);
     Ok(TrunkEdges { main, plan })
 }
 
@@ -925,6 +938,20 @@ impl TrunkEdges {
             });
         }
         Ok(named)
+    }
+}
+
+/// Give each edge a merge writes into `main` the time it is written, as a plain write does. A
+/// branch that writes there for the first time afterwards sees by it that `main` moved.
+fn stamp_edges(operations: &mut [serde_json::Value], tx_now: u64) {
+    for operation in operations {
+        if operation["op"] != "add_edge" {
+            continue;
+        }
+        if let Some(edge) = operation["properties"].as_object_mut() {
+            edge.entry("valid_from").or_insert_with(|| tx_now.into());
+            edge.insert("tx_from".to_string(), tx_now.into());
+        }
     }
 }
 
@@ -1063,14 +1090,25 @@ pub async fn plan_trunk_merge(
         })));
     }
     let touched = source_state.touched_nodes();
+    let record: BTreeMap<_, _> = rows_of(&source_branch, basis::BASIS_ROWS)
+        .await?
+        .into_iter()
+        .collect();
     let (mut base_rows, mut target_rows) = (BTreeMap::new(), BTreeMap::new());
     if !touched.is_empty() {
         let base_version = base_version_of(&classified.merge_base)?;
-        (base_rows, target_rows) = trunk_node_rows(state, graph, base_version, &touched).await?;
+        let unknown;
+        (base_rows, target_rows, unknown) =
+            trunk_node_rows(state, graph, base_version, &touched, &record).await?;
         // The branch may hold a part of a row only (MEDULLA-FEDERATED-QUERY-R752.6).
         source_state
             .complete_over(&base_rows)
             .map_err(PublishError::Failed)?;
+        for id in unknown {
+            if let Some(row) = base_rows.get_mut(&id) {
+                *row = basis::held_by_nobody(row).map_err(PublishError::Failed)?;
+            }
+        }
     }
     let mut operations = source_state
         .trunk_operations()
@@ -1078,7 +1116,7 @@ pub async fn plan_trunk_merge(
     let edges = trunk_edges(
         state,
         graph,
-        &source_branch,
+        &record,
         &source_chain,
         &source_state,
         &trunk_chain,

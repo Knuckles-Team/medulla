@@ -123,6 +123,12 @@ fn portions(
     take(portion).map(drop)
 }
 
+/// The rows that wait for a walker, until one of them refuses.
+type Rows = Mutex<Option<mpsc::Receiver<Vec<BatchRow>>>>;
+
+/// The longest that a walker waits for the rows of one portion.
+const LONGEST_READ: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// Walk with several threads. The first refusal ends the walk.
 fn side_by_side(
     rtx: &ReadTransaction,
@@ -135,7 +141,7 @@ fn side_by_side(
     let waiting = Mutex::new(Some(waiting));
     let walk = || {
         let checked = Walker::open(rtx, root, authenticate).and_then(|mut walker| {
-            while let Some(portion) = next(&waiting) {
+            while let Some(portion) = next(&waiting)? {
                 walker.check(&portion)?;
             }
             Ok((walker.counts, walker.linked))
@@ -162,8 +168,20 @@ fn side_by_side(
     })
 }
 
-fn next(waiting: &Mutex<Option<mpsc::Receiver<Vec<BatchRow>>>>) -> Option<Vec<BatchRow>> {
-    waiting.lock().expect(WALK_LOCK).as_ref()?.recv().ok()
+/// The next rows to check, and `None` when there are no more. A read of the store that does not
+/// end within [`LONGEST_READ`] refuses the walk.
+fn next(waiting: &Rows) -> Result<Option<Vec<BatchRow>>, String> {
+    let waiting = waiting.lock().expect(WALK_LOCK);
+    let Some(rows) = waiting.as_ref() else {
+        return Ok(None);
+    };
+    match rows.recv_timeout(LONGEST_READ) {
+        Ok(portion) => Ok(Some(portion)),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Ok(None),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            Err("the ledger walk stopped: the store gives no further rows".to_string())
+        }
+    }
 }
 
 impl<'a> Walker<'a> {

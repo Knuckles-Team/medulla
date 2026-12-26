@@ -1437,7 +1437,7 @@ pub fn load_allowed_roots(
 
 /// The list-valued key naming the ports a remote engine may be reached on
 /// (MEDULLA-FEDERATED-QUERY-R043.3); the default is the empty list.
-pub use medulla_catalog_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
+use medulla_catalog_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
 use medulla_catalog_source_types::source_credentials::{
     self, SourceCredential, FOREIGN_CLICKHOUSE_CREDENTIALS,
 };

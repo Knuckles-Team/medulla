@@ -364,23 +364,24 @@ impl ObjectStoreBackend {
     }
 
     /// Restore every graph the root holds into `redb` on a runtime of its own
-    /// (the open path is synchronous), through [`Self::restore_into`].
+    /// (the open path is synchronous), through [`Self::restore_into`]. It is the engine's own work.
     #[cfg(feature = "redb")]
     pub fn restore_blocking(
         &self,
         redb: &crate::redb_backend::RedbBackend,
         hold: &EngineHold,
     ) -> Result<usize, String> {
+        let restore = || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| format!("OBJECT_SEGMENT_MISSING: restore runtime: {error}"))?;
+            runtime.block_on(self.restore_into(redb, hold))
+        };
         std::thread::scope(|scope| {
             scope
                 .spawn(|| {
-                    let runtime = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .map_err(|error| {
-                            format!("OBJECT_SEGMENT_MISSING: restore runtime: {error}")
-                        })?;
-                    runtime.block_on(self.restore_into(redb, hold))
+                    medulla_semantic_index::unreadable::as_engine("object root restore", restore)
                 })
                 .join()
                 .map_err(|_| "OBJECT_SEGMENT_MISSING: the restore thread panicked".to_string())?

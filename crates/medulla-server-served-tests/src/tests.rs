@@ -1318,7 +1318,7 @@ async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
             let compiled = if forged {
                 draft.mutation.operations[0].method.clone()
             } else {
-                write.clone().into()
+                write.clone()
             };
             let mut batch = sent_batch(
                 &draft,

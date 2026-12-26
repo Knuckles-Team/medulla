@@ -2292,6 +2292,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "WorkflowRegistry",
         &[
             // MEDULLA-DECISION-ENGINE-R166.9: a registration that names agents can be started.
+            "AGENT_AMBIGUOUS",
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
@@ -2359,6 +2360,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "SubmitWorkItem",
         &[
             // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_AMBIGUOUS",
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
@@ -2391,6 +2393,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "SubmitWorkItems",
         &[
             // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_AMBIGUOUS",
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
@@ -2410,6 +2413,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "ClaimWorkItem",
         &[
             // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_AMBIGUOUS",
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
@@ -2425,6 +2429,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "PublishCurrentPlan",
         &[
+            "AGENT_AMBIGUOUS",
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",

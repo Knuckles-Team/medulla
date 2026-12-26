@@ -391,7 +391,7 @@ async fn named_until_loaded(panics: bool) {
     }
     let opened =
         medulla_server_api::api::reentry::open_graphs(&state, vec![GRAPH.to_string()]).await;
-    let refused = opened.err().expect("a second graph is named the same way");
+    let refused = opened.expect_err("a second graph is named the same way");
     assert!(refused.starts_with("GRAPH_UNREADABLE"), "{refused}");
 
     source

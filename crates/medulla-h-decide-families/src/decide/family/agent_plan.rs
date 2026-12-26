@@ -4,7 +4,8 @@
 //! what the agent says of itself, over the agents of the tenant that take new work, saturated as
 //! `s / (s + k)`. No trained model is asked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use medulla_decision_program_types::decision::task_plan::{
     plan_tasks_within, proposal_of_plan, PlanLimits, TaskPlanProposal, TaskPlanTask,
@@ -16,7 +17,9 @@ use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats::decision::skill_plan::relevance_reaches;
 use medulla_decision_stats_records::decision::bm25::WordIndex;
 use medulla_persistence_records::agent_library::offered::OfferedAgent;
+use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_types_contract::contract::BoundedVec;
+use parking_lot::Mutex;
 
 use crate::decide::features::capability_text::content_words;
 
@@ -24,6 +27,46 @@ use crate::decide::features::capability_text::content_words;
 const MAX_NAMED_WORDS: usize = 16;
 /// Most parts an abstention names.
 const MAX_NAMED_PARTS: usize = 16;
+
+/// The words of the agents offered to a tenant, made once for each set of them.
+#[derive(Default)]
+pub struct AgentIndex {
+    agents: Arc<Vec<OfferedAgent>>,
+    /// The words of each agent, by position.
+    said: Vec<BTreeSet<String>>,
+    words: WordIndex,
+}
+
+/// The index of each tenant, kept beside the store.
+#[derive(Default)]
+struct AgentIndexes(Mutex<BTreeMap<String, Arc<AgentIndex>>>);
+
+impl AgentIndex {
+    /// The index of `agents`.
+    pub fn new(agents: Arc<Vec<OfferedAgent>>) -> Self {
+        let said: Vec<Vec<String>> = agents.iter().map(|a| content_words(&a.text)).collect();
+        Self {
+            words: WordIndex::new(said.iter().map(|words| words.join(" "))),
+            said: said.into_iter().map(BTreeSet::from_iter).collect(),
+            agents,
+        }
+    }
+
+    /// The index of the agents that `store` offers to the tenant now.
+    pub fn of(store: &AgentLibraryStore, tenant_id: &str) -> Result<Arc<Self>, String> {
+        let agents = store.offered_agents(tenant_id)?;
+        let slot = store.derived_slot::<AgentIndexes>("decide.agent_index");
+        if let Some(index) = slot.0.lock().get(tenant_id) {
+            if Arc::ptr_eq(&index.agents, &agents) {
+                return Ok(Arc::clone(index));
+            }
+        }
+        let index = Arc::new(Self::new(agents));
+        let mut kept = slot.0.lock();
+        kept.insert(tenant_id.to_string(), Arc::clone(&index));
+        Ok(index)
+    }
+}
 
 /// The parts as steps with their agents, and why each has the agent it has.
 pub struct AgentPlan {
@@ -42,21 +85,24 @@ fn named(parts: &[String]) -> String {
     told
 }
 
-/// Plan `query` over `agents`: the most relevant agent for each part. A part that no agent
+/// Plan `query` over the agents of `offered`: the most relevant agent for each part. A part that no agent
 /// reaches the floor for, and one that two agents suit equally well, are named and give no plan.
 pub fn plan_over_agents(
     query: &AgentPlanQuery,
-    agents: &[OfferedAgent],
+    offered: &AgentIndex,
     knobs: &AgentPlanKnobs,
     limits: &PlanLimits,
 ) -> Result<AgentPlan, String> {
+    let AgentIndex {
+        agents,
+        said,
+        words: index,
+    } = offered;
     if agents.is_empty() && query.parts.iter().any(|part| part.agent.is_none()) {
         return Err(format!(
             "{EMPTY_AGENT_INDEX}: no published agent takes new work"
         ));
     }
-    let said: Vec<Vec<String>> = agents.iter().map(|a| content_words(&a.text)).collect();
-    let index = WordIndex::new(said.iter().map(|words| words.join(" ")));
     let seen = vec![true; agents.len()];
     let saturation = knobs.bm25_saturation_micros as f64 / 1_000_000.0;
     let (mut choices, mut without, mut ties) = (Vec::new(), Vec::new(), Vec::new());
@@ -92,10 +138,9 @@ pub fn plan_over_agents(
                         Some(agent.clone())
                     }
                     Some((relevance_q32, agent, at)) => {
-                        let speaks: BTreeSet<&String> = said[at].iter().collect();
                         let words: BTreeSet<String> = asked
                             .into_iter()
-                            .filter(|word| speaks.contains(word))
+                            .filter(|word| said[at].contains(word))
                             .collect();
                         choices.push(AgentChoice {
                             task_id: part.id.clone(),
@@ -204,7 +249,8 @@ mod tests {
 
     fn plan(query: &AgentPlanQuery, agents: &[OfferedAgent]) -> Result<AgentPlan, String> {
         let knobs = AgentPlanKnobs::from_policy(&DecisionPolicy::engine_default());
-        plan_over_agents(query, agents, &knobs, &PlanLimits::default())
+        let offered = AgentIndex::new(Arc::new(agents.to_vec()));
+        plan_over_agents(query, &offered, &knobs, &PlanLimits::default())
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R134.111.30

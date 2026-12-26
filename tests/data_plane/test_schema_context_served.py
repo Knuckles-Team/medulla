@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import msgpack
 import pytest
@@ -24,6 +25,15 @@ _TABLES = [
     "CREATE OR REPLACE VIEW public.sc_big_orders AS "
     "SELECT o.id, o.amount * 2 AS doubled FROM public.sc_orders o WHERE o.amount > 100",
 ]
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    """The engine reads the live source only when the operator admits its address."""
+    named = urlsplit(os.environ.get("MEDULLA_TEST_PG_DSN", ""))
+    if not named.port:
+        return {}
+    return {"MEDULLA_FEDERATION_ALLOW": f"{named.hostname}:{named.port}"}
 
 
 def _client() -> Any:

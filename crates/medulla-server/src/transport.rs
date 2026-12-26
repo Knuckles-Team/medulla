@@ -499,6 +499,15 @@ async fn reserve_request(
     }
 }
 
+/// What a request takes from its connection.
+struct OfConnection {
+    limits: ConnectionLimits,
+    peer_gone: RequestCancel,
+    waiting_places: Arc<Semaphore>,
+    running: medulla_observe::lifecycle::LiveLoop,
+    requests: medulla_observe::lifecycle::Lifecycle,
+}
+
 /// Every permit rides this task through dispatch, bounded response encoding, and
 /// response queuing. Keep the erased heap future: the full dispatch future needs
 /// both stack protection and a single Send proof at this production boundary.
@@ -508,12 +517,15 @@ async fn dispatch_reserved_request(
     tx: tokio::sync::mpsc::Sender<Vec<u8>>,
     global_pool: Arc<Semaphore>,
     reservation: DispatchReservation,
-    limits: ConnectionLimits,
-    peer_gone: RequestCancel,
-    waiting_places: Arc<Semaphore>,
-    running: medulla_observe::lifecycle::LiveLoop,
-    requests: medulla_observe::lifecycle::Lifecycle,
+    connection: OfConnection,
 ) {
+    let OfConnection {
+        limits,
+        peer_gone,
+        waiting_places,
+        running,
+        requests,
+    } = connection;
     let dispatch_start = std::time::Instant::now();
     let qos_class = reservation.qos.permit.as_ref().map(|permit| permit.class());
     let req_id = req.id;
@@ -645,11 +657,13 @@ async fn serve_connection<S>(
             tx.clone(),
             pools.global.clone(),
             reservation,
-            limits,
-            peer_gone.clone(),
-            waiting_places.clone(),
-            running,
-            requests.clone(),
+            OfConnection {
+                limits,
+                peer_gone: peer_gone.clone(),
+                waiting_places: waiting_places.clone(),
+                running,
+                requests: requests.clone(),
+            },
         ));
         if is_shutdown {
             break;

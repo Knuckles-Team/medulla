@@ -1122,7 +1122,7 @@ mod tests {
         let refused = Err(absent("private"));
         for change in [put("private"), remove, embed.clone()] {
             for kept in [EngineRows::Nothing, EngineRows::Records] {
-                let judged = bob.refuse_changed_rows(&core, &[change.clone()], kept);
+                let judged = bob.refuse_changed_rows(&core, std::slice::from_ref(&change), kept);
                 assert_eq!(judged, refused, "{change:?}");
             }
         }

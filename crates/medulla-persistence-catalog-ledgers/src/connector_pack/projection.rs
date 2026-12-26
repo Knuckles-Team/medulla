@@ -519,9 +519,8 @@ struct RetryWatch {
 
 impl RetryWatch {
     fn seen(&self) -> std::sync::MutexGuard<'_, Option<(String, u64, u64)>> {
-        self.seen
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        use medulla_kernel::lock_recovery::LockRecovery as _;
+        self.seen.lock_recovering("the last look at the pack heads")
     }
 
     fn is_quiet(&self, tenant: &str, commits: u64, now_ms: u64) -> bool {
@@ -1219,7 +1218,7 @@ pub(super) mod tests {
         assert_eq!(retry().unwrap().next_attempt_ms, 15);
         let due = |now| store.due_connector_pack_retries("tenant-a", now).unwrap();
         assert!(due(14).is_empty());
-        assert_eq!(due(15), [connector.clone()]);
+        assert_eq!(due(15), std::slice::from_ref(&connector));
         // The second failure is the last one, and the head may still be projected.
         end(&store, "two", 3, failed("STORE_BUSY", 20)).unwrap();
         assert!(retry().unwrap().is_terminal());
@@ -1245,7 +1244,7 @@ pub(super) mod tests {
             assert!(due(now).is_empty());
         }
         assert_eq!(retry_scans(&store), 2);
-        assert_eq!(due(205), [connector.clone()]);
+        assert_eq!(due(205), std::slice::from_ref(&connector));
         assert_eq!(due(206), [connector]);
         // Another tenant has an answer of its own.
         assert!(store

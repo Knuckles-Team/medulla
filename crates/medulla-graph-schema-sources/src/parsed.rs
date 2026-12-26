@@ -108,16 +108,14 @@ struct Kept {
     order: VecDeque<Digest256>,
 }
 
-fn kept() -> &'static std::sync::Mutex<Kept> {
-    static KEPT: OnceLock<std::sync::Mutex<Kept>> = OnceLock::new();
+fn kept() -> &'static parking_lot::Mutex<Kept> {
+    static KEPT: OnceLock<parking_lot::Mutex<Kept>> = OnceLock::new();
     KEPT.get_or_init(Default::default)
 }
 
-fn locked() -> std::sync::MutexGuard<'static, Kept> {
+fn locked() -> parking_lot::MutexGuard<'static, Kept> {
     // Every change of the map leaves it usable, so a panic elsewhere does not spoil it.
-    kept()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    kept().lock()
 }
 
 /// The parsed form of `document` with the digest of its text. An error is the parser's.

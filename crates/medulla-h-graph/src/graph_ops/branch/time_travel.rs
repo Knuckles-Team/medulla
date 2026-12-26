@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{blob_relation_type, GraphCore};
+use medulla_graph_core::row_markings::{relation_only, withheld_by_markings};
 use medulla_mutation_types::branch::{BranchCommit, BranchRef, MergeChange, MergePublication};
 use medulla_mutation_types::versioning::{
     page_of, BranchSnapshot, DiffEntity, DiffOperation, KgDiff, KgDiffEntry, KgTransaction,
@@ -31,7 +32,7 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_api_knob_config::row_sight::{relation_only, withheld_by_markings, RowSight};
+use medulla_server_api_knob_config::row_sight::RowSight;
 use medulla_source_types::source_changeset::{Changeset, PathOp};
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
