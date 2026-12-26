@@ -1565,15 +1565,14 @@ def _check_m1_digest_contract(contract: str) -> None:
 
 
 def _check_m1_row_delta_versions(contract: str, row_delta_producer: str) -> None:
-    """The current producer, explicit legacy migration reader and retired identities."""
+    """The one format the producer writes and reads, and the retired identities."""
     require(
         'const ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-schema-sources";'
         in row_delta_producer
-        and 'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";'
-        in row_delta_producer
-        and "const ROW_DELTA_VERSION: u16 = 3;" in row_delta_producer,
-        "row-delta producer constant/version must identify current "
-        "schema-source and legacy readers",
+        and "LEGACY_ROW_DELTA_ALGORITHM" not in row_delta_producer
+        and "const ROW_DELTA_VERSION: u16 = 4;" in row_delta_producer,
+        "row-delta producer constant/version must identify the current "
+        "schema-source format and no reader of an earlier one",
     )
     _check_retired_row_delta_versions(contract, row_delta_producer)
 

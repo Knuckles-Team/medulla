@@ -830,10 +830,8 @@ def test_row_delta_authority_matches_producer_migration_and_validator() -> None:
         'const ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-schema-sources";'
         in row_delta
     )
-    assert (
-        'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";' in row_delta
-    )
-    assert "const ROW_DELTA_VERSION: u16 = 3;" in row_delta
+    assert "LEGACY_ROW_DELTA_ALGORITHM" not in row_delta
+    assert "const ROW_DELTA_VERSION: u16 = 4;" in row_delta
 
 
 @pytest.mark.parametrize(
@@ -847,8 +845,15 @@ def test_row_delta_authority_matches_producer_migration_and_validator() -> None:
         ),
         (
             "producer",
-            "const ROW_DELTA_VERSION: u16 = 3;",
             "const ROW_DELTA_VERSION: u16 = 4;",
+            "const ROW_DELTA_VERSION: u16 = 3;",
+            "producer constant/version",
+        ),
+        (
+            "producer",
+            "const ROW_DELTA_VERSION: u16 = 4;",
+            "const ROW_DELTA_VERSION: u16 = 4;\n"
+            'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";',
             "producer constant/version",
         ),
         (

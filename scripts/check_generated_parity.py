@@ -644,6 +644,15 @@ def rust_fields_flat(d, depth=0):
     return fl
 
 
+def py_fields(pyc):
+    """The fields of a generated model, with those of the generated models it extends."""
+    fields: dict[str, Any] = {}
+    for base in pyc["bases"]:
+        if base in PY_CLASSES and PY_CLASSES[base]["kind"] == "model":
+            fields |= py_fields(PY_CLASSES[base])
+    return fields | pyc["fields"]
+
+
 def cmp_struct(d, pyc):
     problems = []
     fl = rust_fields_flat(d)
@@ -651,7 +660,7 @@ def cmp_struct(d, pyc):
         return ["flatten-unresolved"]
     rf = {f["wire"]: f for f in fl if not f["skip"]}
     # fields that are never serialized/deserialized
-    pf = pyc["fields"]
+    pf = py_fields(pyc)
     for w, f in rf.items():
         if f["skip_ser"] and f["skip_de"]:
             continue

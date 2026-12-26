@@ -387,7 +387,7 @@ mod tests {
     fn an_address_is_shown_without_its_secrets() {
         for (address, shown) in [
             ("data://demo/orders", "data://demo/orders"),
-            ("https://user:pw@host.org/a", "https://host.org/a"),
+            ("https://user:secret@host.org/a", "https://host.org/a"),
             ("https://a@b:pw@host.org", "https://host.org"),
             (
                 "https://h/a?token=x&page={page}",
@@ -410,8 +410,8 @@ mod tests {
         for secret in ["a", "b", "p w", "%2541"] {
             for (address, shown) in [
                 (
-                    format!("https://ann:{secret}@host/a"),
-                    "https://ann:x@host/a",
+                    format!("https://ann:{secret}@host.example/a"),
+                    "https://ann:x@host.example/a",
                 ),
                 (format!("https://host/a?t={secret}"), "https://host/a?t=x"),
                 (
@@ -428,7 +428,10 @@ mod tests {
             }
         }
         assert_eq!(asset_name("data://demo/a", "orders"), "data://demo/a");
-        assert_ne!(asset_name("/home/a", "a"), asset_name("/home/b", "a"));
+        assert_ne!(
+            asset_name("/home/user/a", "a"),
+            asset_name("/home/user/b", "a")
+        );
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.8
