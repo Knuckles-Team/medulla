@@ -67,6 +67,8 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("admin:decision-fit", Admin, "engine"),
     entry("admin:decision-log", Admin, "engine"),
     entry("admin:fleet-catalog", Admin, "engine"),
+    // MEDULLA-IDENTITY-R760.34: a line of the log holds the content of a row.
+    entry("admin:ledger", Admin, "engine"),
     entry("admin:outbox", Admin, "engine"),
     entry("admin:policy-evolution-store", Admin, "engine"),
     entry("admin:sqlite-file", Admin, "engine"),
@@ -215,7 +217,6 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("lease:read", ServiceOnly, "engine"),
     entry("lease:write", ServiceOnly, "engine"),
     entry("ledger:admin", Admin, "engine"),
-    entry("ledger:read", User, "engine"),
     entry("ledger:write", User, "engine"),
     // MEDULLA-SDLC-R002.3, R002.8: release and deployment records and their reads.
     entry("lifecycle:read", User, "engine"),

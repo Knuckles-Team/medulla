@@ -166,7 +166,7 @@ pub struct MerkleInclusionReport {
 /// `GraphReadAuthority::project_core` / `build_projection`, which constructs its
 /// detached copy via `add_node_no_ledger`/`add_edge_no_ledger` and therefore never
 /// carries a ledger — see that function's own doc), even though `GetLedger` is
-/// authorized by its own dedicated `ledger:read` RBAC action (`medulla_capabilities`)
+/// authorized by its own dedicated `admin:ledger` RBAC action (`medulla_capabilities`)
 /// enforced upstream in `dispatch.rs` before any handler runs at all — the row
 /// projection was a redundant SECOND gate that, instead of narrowing visibility,
 /// destroyed the data outright. Because `security` (and therefore

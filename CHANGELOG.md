@@ -81,6 +81,9 @@ removed package or symbol held up the enrichment of every later index of that gr
 The image of a graph that `ToMsgpack` answers and `FromMsgpack` takes carries the rows and no longer the log of
 changes, and taking an image leaves the log of the graph as it is (MEDULLA-DURABLE-KERNEL-R064.8).
 
+`GetLedger` needs the scope `admin:ledger` and the administrator capability; the scope `ledger:read` is gone
+(MEDULLA-IDENTITY-R760.34).
+
 A transaction over several graphs stores the persons an interaction names (MEDULLA-IDENTITY-R023.18).
 
 ## Performance (3.3.6): an idle engine and a loading one do less

@@ -261,7 +261,7 @@ pub(super) async fn try_handle_lifecycle_context(
         // The mutation ledger is process-observability, not row-visible data
         // (same reasoning `raw_ledger_len` above already established for
         // `Metrics.total_mutations`), and it is authorized by its own
-        // dedicated `ledger:read` RBAC action (`medulla_capabilities::policy`),
+        // dedicated `admin:ledger` RBAC action (`medulla_capabilities::policy`),
         // enforced upstream in `dispatch.rs` (`verified_context.allows_method`)
         // BEFORE any handler runs — so routing it through row-level RLS here
         // was a redundant SECOND gate that, instead of narrowing visibility,

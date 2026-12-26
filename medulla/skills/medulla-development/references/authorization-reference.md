@@ -38,7 +38,7 @@ Action-string prefixes, by method count:
 `resource:read` (2) · `scene:read` (2) · `sparql:read` (2) · `stream:read` (2) ·
 `txn:read` (2) · `validation:read` (2) · `asr:transcribe` (1) · `cep:read` (1) ·
 `cluster:placement-read` (1) · `cluster:topology-read` (1) · `compute:vision` (1) ·
-`distcompute:read` (1) · `ledger:read` (1) · `policy:export` (1) ·
+`distcompute:read` (1) · `admin:ledger` (1) · `policy:export` (1) ·
 `quantum:run` (1) · `query:nl` (1) · `rdf:read` (1) · `reasoning:read` (1) ·
 `query:stream` (1) · `tts:synthesize` (1) · `udf:exec` (1) · `viz:render` (1) ·
 `work:claim-capability` (1)
