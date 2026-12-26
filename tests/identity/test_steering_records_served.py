@@ -154,6 +154,11 @@ def _branch_of(scene: Scene) -> tuple[dict[str, str], Any]:
     named = {"tenant": request_context()["tenant"], "graph": scene.graph}
     name = f"feature/{uuid.uuid4().hex[:8]}"
     send(scene.agent, "CreateBranch", {**named, "name": name})
+    # The branch is a graph of its own, with grants of its own.
+    key = "/".join(f"{len(part)}:{part}" for part in (*named.values(), name))
+    own = f"{scene.graph}~branch~{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+    for action in ("Read", "Write"):
+        scene.system.rbac.add_grant(f"graph-access:{scene.graph}", {"Graph": own}, action)
 
     def write(method: str, **params: Any) -> None:
         mutation = {"method": method, "params": params}
@@ -167,7 +172,7 @@ def test_a_merge_names_the_decisions_an_administrator_has_to_merge(
 ) -> None:
     """On a branch the rows of its graph are absent, so the merge is what is refused."""
     node, held, seen, unseen = (
-        f"urn:{name}:{uuid.uuid4().hex}" for name in ("note", "held", "gate", "gate")
+        f"urn:{name}:{uuid.uuid4().hex}" for name in ("note", "held", "gate", "unseen")
     )
     shared = {"_shared_scope": "org"}
     gate = {**labelled("GateDecision"), "gateOutcome": "reject"}
@@ -180,14 +185,18 @@ def test_a_merge_names_the_decisions_an_administrator_has_to_merge(
     write("AddNode", node_id=node, properties_msgpack=row)
     write("RemoveNode", node_id=held)
     write("AddNode", node_id=seen, properties_msgpack=row)
-    write("AddNode", node_id=unseen, properties_msgpack=row)
 
     refusal = _refusal(lambda: send(scene.agent, "BranchMerge", merge))
     assert "ACCESS_DENIED" in refusal
     assert "An administrator merges this branch" in refusal, refusal
     named = refusal.split("An administrator merges")[1]
     assert held in named and seen in named
-    assert node not in named and unseen not in named
+    assert node not in named
+    # A row that is not shown to the caller is told as one that is absent.
+    write("AddNode", node_id=unseen, properties_msgpack=row)
+    refusal = _refusal(lambda: send(scene.agent, "BranchMerge", merge))
+    assert f"node '{unseen}' does not exist" in refusal
+    assert held not in refusal and seen not in refusal
     # Nothing of the branch is in the graph.
     assert not scene.system.nodes.has(node)
     after = [scene.system.nodes.properties(name) for name in (held, seen, unseen)]

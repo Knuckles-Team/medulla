@@ -445,6 +445,7 @@ def test_a_plain_write_makes_no_decision(served) -> None:
             node_id = support.stewardship(steward, graph, op)["id"]
             before = stored(node_id)
             forged = {**before, **change}
+            forged.pop("tx_from", None)
             for target in (node_id, f"forged-{uuid.uuid4().hex}"):
                 with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
                     put(target, forged)
@@ -485,8 +486,9 @@ def test_a_plain_write_makes_no_connection_to_a_source(served) -> None:
             ((node_id, _),) = client.nodes.list_by_label(label)
             before = _decode(client.nodes.properties(node_id))
             for target in (node_id, f"forged-{uuid.uuid4().hex}"):
-                row = msgpack.packb({**before, **change})
-                body = {"node_id": target, "properties_msgpack": row}
+                row = {**before, **change}
+                row.pop("tx_from", None)
+                body = {"node_id": target, "properties_msgpack": msgpack.packb(row)}
                 with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
                     writer._send("AddNode", body, graph)
             assert _decode(client.nodes.properties(node_id)) == before
