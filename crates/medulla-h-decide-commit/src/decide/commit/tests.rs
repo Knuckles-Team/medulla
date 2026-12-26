@@ -234,6 +234,7 @@ async fn topology_commit_refuses_uncoordinated_owners() {
         approval: None,
     };
     let status = CapacityStatusRequest {
+        cells_cursor: None,
         schema_version: NativeControlSchemaVersion::V1,
         tenant_ref: TENANT.into(),
         cell_id: Some("cell-llm".into()),

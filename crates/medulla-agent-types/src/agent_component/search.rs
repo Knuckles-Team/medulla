@@ -222,13 +222,8 @@ fn validate_task(task: &str) -> Result<(), String> {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentComponentSearchPage {
     pub entries: Vec<AgentComponentEntry>,
-    /// `Some` when more of the tenant remains to be scanned. Hand it back
-    /// unmodified to continue; `None` means the corpus is exhausted.
-    ///
-    /// A page may be EMPTY and still carry a cursor: the engine bounds how much
-    /// it scans per page, so a sparse match over a large tenant makes progress
-    /// across several pages instead of doing unbounded work in one. A caller
-    /// therefore loops until `next_cursor` is `None`, not until a page is empty.
+    /// `Some` exactly when more matches follow. Hand it back unmodified to
+    /// continue.
     pub next_cursor: Option<String>,
 }
 

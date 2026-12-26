@@ -93,5 +93,8 @@ pub use sealed_record::apply_retire_sealed_record_row;
 pub use submit::*;
 
 #[cfg(test)]
+#[path = "work_item/tests/listings.rs"]
+mod listing_tests;
+#[cfg(test)]
 #[path = "work_item/tests/open_items.rs"]
 mod open_items_tests;

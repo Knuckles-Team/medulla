@@ -17,7 +17,8 @@ pytestmark = pytest.mark.no_engine
 
 def _payload() -> dict[str, Any]:
     return {
-        "schema_version": 1,
+        "schema_version": 2,
+        "judgement": "applies",
         "ontology_digest": "sha256:" + "a" * 64,
         "task_iri": "eg:task/research",
         "rules": [

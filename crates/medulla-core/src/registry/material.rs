@@ -27,6 +27,22 @@ pub(super) fn snapshot_changed(
         && prior != page.source_snapshot_version
 }
 
+/// Take the version of the first page that has one: the pages before it carry no rows, only the
+/// progress of the list entries. Answers whether the image can go on.
+pub(super) fn adopt_first_version(
+    manifest_ref: &Arc<RwLock<MaterializationManifest>>,
+    core: &Arc<GraphCore>,
+    page: &MaterialPage,
+) -> bool {
+    let known = manifest_ref
+        .read()
+        .is_ok_and(|manifest| manifest.source_snapshot_version.is_some());
+    match page.source_snapshot_version {
+        Some(version) if !known && version > 0 => core.adopt_materialized_version(version).is_ok(),
+        _ => true,
+    }
+}
+
 /// Whether `page` repeats the position the manifest already recorded without
 /// carrying a single row: the source returned nothing new yet still claims more
 /// remains, and its resume token is the one it was given. Applying it would

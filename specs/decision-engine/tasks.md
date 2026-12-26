@@ -2543,11 +2543,17 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: Each step must have the most relevant agent, or the decision must abstain.
   - Refusal triggers: NO_AGENT_FOR_STEP, AGENT_TIE, EMPTY_AGENT_INDEX, PLAN_PARAMETER_CONFLICT.
   - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them -q`.
+- [ ] T1178 [US1] MEDULLA-DECISION-ENGINE-R065.1 More matches than a record holds: the best are decided over, and the record says so.
+  - Files: new: `crates/medulla-persistence-catalog-ledgers/src/decision_record/ranking.rs`, `crates/medulla-h-decide-runlog/src/decide/assemble.rs`, `crates/medulla-h-decide-base/src/decide/stat_executor.rs`.
+  - Outcome: The decision is made over the best 64 and the record says how many matched.
+  - Refusal triggers: CANDIDATE_SCOPE_TOO_LARGE.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-persistence-catalog-ledgers ranking`.
 - [ ] T1177 [US1] MEDULLA-DECISION-ENGINE-R134.111.32 A running plan takes new steps and names the plan before.
   - Files: `crates/medulla-work-store/src/redb_store/work_item/current_plan.rs`, new: `tests/orchestration/test_plan_extension_served.py`.
   - Outcome: The bound plan holds every old step unchanged and each new step.
   - Refusal triggers: PLAN_NOT_BOUND, PLAN_DIGEST_CHANGED, PLAN_STEP_CHANGED, PLAN_CYCLE, PLAN_BOUNDS.
-  - Release: 3.3.6.
+  - Release: 3.3.7.
   - Accept: `pytest tests/orchestration/test_plan_extension_served.py -q`.
 - [ ] T1176 [US1] MEDULLA-DECISION-ENGINE-R134.111.31 A question finds the registered workflow that answers it.
   - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-h-decide-families/src/decide/features/likeness.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`.

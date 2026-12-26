@@ -834,9 +834,17 @@ class CoverageDerivation(BaseModel):
     required: str
 
 
+class CandidateCut(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    last_rank: Annotated[int, Field(ge=0)]
+    matched: Annotated[int, Field(ge=0)]
+
+
 class DecisionInputs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    candidate_cut: CandidateCut | None = None
     candidates: BoundedVec_CandidateFacts_64
     catalog_digest: str
     ontology_digest: str
@@ -2247,6 +2255,7 @@ class ProfileConstraint(BaseModel):
     blocked_capabilities: BoundedVec_string_64
     profile_id: str
     removed: BoundedVec_string_64
+    removed_total: Annotated[int, Field(ge=0)] | None = None
     revision: Annotated[int, Field(ge=0)]
 
 

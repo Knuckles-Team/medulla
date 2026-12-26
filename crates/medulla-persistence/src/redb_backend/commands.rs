@@ -239,6 +239,14 @@ pub enum Cmd {
             Result<Option<medulla_store_apply::redb_store::dump::GraphDumpPage>, String>,
         >,
     },
+    /// Write one piece of the list entries of a graph that opens
+    /// (MEDULLA-DURABLE-KERNEL-R028.2.3), read before by
+    /// [`medulla_store_apply::redb_store::list_entries::survey`].
+    WriteEntryPiece {
+        graph: String,
+        piece: Box<medulla_store_apply::redb_store::list_entries::EntryPiece>,
+        reply: std::sync::mpsc::SyncSender<Result<(), String>>,
+    },
     /// Export ONE graph's rows VERBATIM for an online shard move (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Runs
     /// on the SOURCE shard's writer: flush pending first (so the snapshot is complete),
     /// then scan the raw value blobs (encryption + audit chain untouched).

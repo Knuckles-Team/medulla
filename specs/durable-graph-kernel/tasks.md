@@ -539,7 +539,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-server-api/src/txn.rs`, `crates/medulla-server-api/src/state.rs`, `crates/medulla-h-txn/src/txn/staging.rs`, `crates/medulla-h-txn/src/txn/consensus.rs`, `crates/medulla-h-txn/src/txn/consensus/authority.rs`, `crates/medulla-raft/src/raft/store/state_machine.rs`.
   - Types: `ConsensusGraphFences` with `restore`, `acquire`, `release`, `is_prepared`, `tenant_is_prepared`, `control_conflicts`; `TxnIdGen::of_entry`.
   - Wire: no method or field changes. Wire change: no.
-  - Refusal triggers: none new.
+  - Refusal triggers: none.
   - Machine: n/a: the phases prepare, decision, commit and finalize are the existing ones.
   - Storage: no new table: the prepare, decision and parent records are the existing ones. Migration: none.
   - Flags: cargo feature `raft`; no knob.
@@ -1423,7 +1423,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-server-mutation/src/mutation/commit_encode.rs`, new: `tests/test_multi_graph_change_feed_served.py`.
   - Outcome: A reader of the stream sees each committed change once and in the order of the commits.
   - Refusal triggers: none.
-  - Release: 3.3.6.
+  - Release: 3.3.7.
   - Accept: `pytest tests/test_multi_graph_change_feed_served.py -q`.
 - [ ] T3546 [US1] MEDULLA-DURABLE-KERNEL-R028.8 A claim refuses the step of a run whose ancestor is paused or stopped.
   - Files: `crates/medulla-work-store/src/redb_store/work_item/claim.rs`, new: `tests/orchestration/test_run_pause_served.py`.
@@ -1434,9 +1434,26 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3547 [US1] MEDULLA-DURABLE-KERNEL-R028.9 A result that a run states names the call it came from.
   - Files: `crates/medulla-row-guards/src/authority_guard.rs`, new: `tests/orchestration/test_result_names_its_call_served.py`.
   - Outcome: A result without an answered call of its run is not written.
-  - Refusal triggers: RESULT_NAMES_NO_CALL, RESULT_CALL_UNKNOWN, RESULT_CALL_UNANSWERED.
-  - Release: 3.3.6.
+  - Refusal triggers: RESULT_NAMES_NO_CALL, RESULT_CALL_UNKNOWN, RESULT_CALL_UNANSWERED, RESULT_CALL_DIFFERS.
+  - Release: 3.3.7.
   - Accept: `pytest tests/orchestration/test_result_names_its_call_served.py -q`.
+- [ ] T3563 [US1] MEDULLA-DURABLE-KERNEL-R028.2.3 An admission and a claim read the open WorkItems, never the graph.
+  - Files: `crates/medulla-store/src/redb_store/open_items.rs`, `crates/medulla-work-store/src/redb_store/work_item/claim.rs`, `crates/medulla-work-store/src/redb_store/work_item/submit.rs`.
+  - Outcome: The call reads open items only.
+  - Refusal triggers: WORK_QUEUE_FULL, STORED_ROW_UNREADABLE, PARTIAL_MATERIALIZATION.
+  - Accept: `cargo nextest run -p medulla-work-store open_items`.
+- [ ] T3549 [US1] MEDULLA-DURABLE-KERNEL-R028.10 A list of leases, work items or gaps reads its index, and a page is full or the last.
+  - Files: `crates/medulla-store/src/redb_store/open_items.rs`, `crates/medulla-types/src/keyset_page.rs`, `crates/medulla-work-store/src/redb_store/work_item/read.rs`, new: `crates/medulla-work-store/src/redb_store/work_item/tests/listings.rs`, `tests/orchestration/test_lists_among_many_records_served.py`.
+  - Outcome: A list reads no row of another type, tenant, kind or state.
+  - Refusal triggers: PARTIAL_MATERIALIZATION.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-work-store listings`.
+- [ ] T3562 [US1] MEDULLA-DURABLE-KERNEL-R028.11 Every other paged list fills its page too.
+  - Files: `crates/medulla-persistence-records/src/agent_library/list.rs`, `crates/medulla-persistence-records/src/agent_component.rs`, `crates/medulla-transaction/src/outbox/dead_letters.rs`, `crates/medulla-h-query/src/query/stored_query.rs`, `crates/medulla-lane-store/src/redb_store/development_lane/status.rs`, `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
+  - Outcome: A page that is not full is the last one.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo nextest run -p medulla-transaction-tests dead_letter`.
 - [ ] T3539 [US1] MEDULLA-DURABLE-KERNEL-R956.1 Compare a planned write when its entry is applied
   - Files: `crates/medulla-server-mutation/src/mutation/planned_on.rs`, `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs`.
   - Outcome: every replica refuses an entry whose rows another entry changed after the plan

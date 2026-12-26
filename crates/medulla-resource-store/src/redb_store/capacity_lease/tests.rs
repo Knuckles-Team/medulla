@@ -177,6 +177,7 @@ impl Harness {
 
     fn status(&self, lease_id: &str) -> CapacityStatusResult {
         let request = CapacityStatusRequest {
+            cells_cursor: None,
             schema_version: V1,
             tenant_ref: "tenant-a".to_string(),
             cell_id: None,
@@ -660,7 +661,85 @@ fn the_bound_on_open_leases_names_its_numbers_and_leaves_release_and_sweep_open(
     assert!(!harness.sweep(100_000).reclaimed_lease_ids.is_empty());
 }
 
-/// Damage the stored row of a lease, and with `earlier` leave the graph as an earlier release did.
+// spec: MEDULLA-DURABLE-KERNEL-R028.11
+#[test]
+fn more_cells_than_a_page_are_read_page_by_page() {
+    let mut harness = Harness::open("cells");
+    let ids: Vec<String> = (0..300).map(|number| format!("cell-{number:03}")).collect();
+    for id in &ids {
+        let cell = CapacityCell {
+            cell_id: id.clone(),
+            parent_id: None,
+            resource_class: CapacityResourceClass::BuildSlot,
+            capacity: 1,
+            reserved_floor: 0,
+            epoch: 1,
+            policy_digest: "d".repeat(64),
+            updated_at_ms: 0,
+            throttle: None,
+        };
+        let request = CapacityCellUpdateRequest {
+            schema_version: V1,
+            cell,
+            expected_epoch: None,
+            now_ms: 1,
+        };
+        harness
+            .commit(&Method::UpdateCapacityCell { request })
+            .unwrap();
+    }
+    let page = |cell_id: Option<&str>, cells_cursor: Option<String>| {
+        let request = CapacityStatusRequest {
+            cells_cursor,
+            schema_version: V1,
+            tenant_ref: "tenant-a".to_string(),
+            cell_id: cell_id.map(str::to_string),
+            lease_id: None,
+            max_count: 10,
+            cursor: None,
+        };
+        super::read(&harness.shard, GRAPH, &request, DurableCrypto::none()).unwrap()
+    };
+    let (mut seen, mut cursor, mut sizes) = (Vec::new(), None, Vec::new());
+    loop {
+        let answer = page(None, cursor);
+        sizes.push(answer.cells.len());
+        seen.extend(answer.cells.into_iter().map(|cell| cell.cell_id));
+        cursor = answer.next_cells_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!((seen, sizes), (ids, vec![128, 128, 44]));
+    let one = page(Some("cell-299"), None);
+    assert_eq!(one.cells[0].cell_id, "cell-299");
+    assert_eq!((one.cells.len(), one.next_cells_cursor), (1, None));
+}
+
+/// Write the entries the leases of the graph lack, piece by piece, as its opening does.
+fn write_entries(harness: &Harness, most: usize) -> usize {
+    let none = DurableCrypto::none();
+    let mut pieces = 0;
+    loop {
+        let handle = harness.shard.graph(GRAPH).unwrap();
+        let read = harness.shard.read(&handle).unwrap();
+        let Some(piece) = super::open_leases::survey(&read, GRAPH, most, none).unwrap() else {
+            return pieces;
+        };
+        let members = harness.shard.graph_members(&[GRAPH]).unwrap();
+        let attempt = format!("entries-{pieces}");
+        let admitted = harness.shard.admit_maintenance(&members, &attempt);
+        let (group, batches) = admitted.unwrap();
+        let write = super::ShardWrite::open(&harness.shard, &group, &members, &batches).unwrap();
+        super::open_leases::apply_piece(&write, GRAPH, &piece, none).unwrap();
+        write.finish().unwrap();
+        harness.shard.commit_drain(group, &batches, 40).unwrap();
+        pieces += 1;
+    }
+}
+
+/// Damage the stored row of a lease; with `earlier` the graph lost its entries before and got them
+/// again while it opened.
 fn damage(harness: &Harness, lease_id: &str, earlier: bool) {
     let members = harness.shard.graph_members(&[GRAPH]).unwrap();
     let attempt = format!("damage-{lease_id}");
@@ -679,6 +758,9 @@ fn damage(harness: &Harness, lease_id: &str, earlier: bool) {
     }
     write.finish().unwrap();
     harness.shard.commit_drain(group, &batches, 40).unwrap();
+    if earlier {
+        assert!(write_entries(harness, 1) > 2);
+    }
 }
 
 // spec: MEDULLA-PLACEMENT-R786.13
@@ -706,6 +788,7 @@ fn a_damaged_lease_is_named_and_stops_no_release_and_no_sweep() {
         // The status reports the rest and names the damaged one, to its own tenant only.
         let page = |tenant: &str, max_count, cursor: Option<&str>| {
             let request = CapacityStatusRequest {
+                cells_cursor: None,
                 schema_version: V1,
                 tenant_ref: tenant.to_string(),
                 cell_id: Some(CELL.to_string()),

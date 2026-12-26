@@ -73,9 +73,34 @@ pub fn with_node_rows<R>(
         let member = admitted.graph(GRAPH).unwrap();
         let mut nodes = member.open_scoped_table(NODES).unwrap();
         let mut transitions = member.open_scoped_table(WORK_ITEM_TRANSITIONS).unwrap();
+        open_items::begin(&mut transitions, GRAPH, &nodes)?;
         write(&mut nodes, &mut transitions)
     })
     .unwrap()
+}
+
+/// Take the state of the list entries away: the graph then stands as a store without them has it.
+pub fn without_entries(shard: &Shard, tag: &str) {
+    with_node_rows(shard, tag, |_, ledger| ledger.remove((GRAPH, "\0kept", 0)));
+}
+
+/// Write the entries a graph lacks piece by piece, as its opening does. Answers how many pieces.
+pub fn write_entries(shard: &Shard, tag: &str, most: usize) -> usize {
+    let mut pieces = 0;
+    loop {
+        let handle = shard.graph(GRAPH).unwrap();
+        let read = shard.read(&handle).unwrap();
+        let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS).unwrap();
+        let nodes = read.scoped_owner_table(NODES).unwrap();
+        let piece = open_items::survey(&ledger, &nodes, GRAPH, most, DurableCrypto::none());
+        let Some(piece) = piece.unwrap() else {
+            return pieces;
+        };
+        with_node_rows(shard, &format!("{tag}/{pieces}"), |nodes, ledger| {
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece, DurableCrypto::none())
+        });
+        pieces += 1;
+    }
 }
 
 pub fn check_guard(shard: &Shard, tag: &str, method: Method) -> Result<(), String> {

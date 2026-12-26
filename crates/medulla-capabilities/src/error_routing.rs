@@ -990,10 +990,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "WITHDRAWN_NOT_ALLOWED",
         ],
     ),
-    (
-        "GuardrailEntailment",
-        &["GUARDRAIL_SCOPE_TOO_LARGE", "MALFORMED_GUARDRAIL_RULE"],
-    ),
+    ("GuardrailEntailment", &["MALFORMED_GUARDRAIL_RULE"]),
     // MEDULLA-DURABLE-KERNEL-R074.2.
     (
         "WorkerRegister",

@@ -42,7 +42,6 @@ use {
     medulla_decision_policy_types::decision::approval::RecommendationApproval,
     medulla_decision_statistical_types::decision::tool_set::{AskedTools, ToolSet},
     medulla_decision_statistical_types::decision::DecisionErrorCode,
-    medulla_decision_statistical_types::decision::MAX_ASSEMBLY_CANDIDATES,
     medulla_decision_types::decision::digest,
     medulla_decision_types::decision::record::CandidateFacts,
     medulla_decision_types::decision::record::DecisionRecord,
@@ -66,7 +65,7 @@ pub const DECISION_BODY_REF_PREFIX: &str = "eg-decision:";
 /// (MEDULLA-DECISION-ENGINE-R019.100.2): the canonical JSON of the receipt.
 pub const APPROVAL_ATTRIBUTE: &str = "approval";
 
-type HeadRange<'a> = redb::Range<'a, (&'static str, &'static str), u64>;
+type KindRange<'a> = redb::Range<'a, (&'static str, &'static str, &'static str), u64>;
 
 fn refuse(code: DecisionErrorCode, detail: impl std::fmt::Display) -> String {
     format!("{}: {detail}", code.as_str())
@@ -117,38 +116,40 @@ fn in_scope(entry: &AgentComponentEntry, scope: &LibraryCandidateScope) -> bool 
 }
 
 /// Every current head of `tenant_id` inside `scope` that `set` lets the asker see, sorted by id.
-/// The part of a connector outside the set is left by its id, before its row is read.
-fn scan_scope(
-    heads: HeadRange<'_>,
+/// `heads` answers the heads of one kind, so nothing outside the kinds of the scope is read. The
+/// part of a connector outside the set is left by its id, before its row is read.
+fn scan_scope<'a>(
+    heads: impl Fn(AgentComponentKind) -> Result<KindRange<'a>, String>,
     tenant_id: &str,
     scope: &LibraryCandidateScope,
     set: &ToolSet,
     revision: impl Fn(&str, u64) -> Result<AgentComponentEntry, String>,
 ) -> Result<Vec<AgentComponentEntry>, String> {
     let mut found = Vec::new();
-    for row in heads {
-        let (key, head) = row.map_err(|error| error.to_string())?;
-        let (row_tenant, component_id) = key.value();
-        if row_tenant != tenant_id {
-            break;
-        }
-        if pack_connector(component_id).is_some_and(|connector| !set.holds(component_id, connector))
-        {
-            continue;
-        }
-        let entry = revision(component_id, head.value())?;
-        if in_scope(&entry, scope) && within(set, &entry.component_id, entry.kind) {
-            found.push(entry);
+    let kinds: std::collections::BTreeSet<&str> =
+        scope.kinds.iter().map(|kind| kind.as_str()).collect();
+    for kind in scope.kinds.iter().copied() {
+        for row in heads(kind)? {
+            let (key, head) = row.map_err(|error| error.to_string())?;
+            let (row_tenant, row_kind, component_id) = key.value();
+            if row_tenant != tenant_id || row_kind != kind.as_str() {
+                break;
+            }
+            if pack_connector(component_id)
+                .is_some_and(|connector| !set.holds(component_id, connector))
+            {
+                continue;
+            }
+            let entry = revision(component_id, head.value())?;
+            if in_scope(&entry, scope) && within(set, &entry.component_id, entry.kind) {
+                found.push(entry);
+            }
         }
     }
-    if found.len() > MAX_ASSEMBLY_CANDIDATES {
-        return Err(refuse(
-            DecisionErrorCode::CandidateScopeTooLarge,
-            format!(
-                "{} components are in scope; one record holds at most {MAX_ASSEMBLY_CANDIDATES}",
-                found.len()
-            ),
-        ));
+    found.sort_by(|a, b| a.component_id.cmp(&b.component_id));
+    if kinds.len() < scope.kinds.len() {
+        // A kind the scope names twice is one kind.
+        found.dedup_by(|a, b| a.component_id == b.component_id);
     }
     Ok(found)
 }
@@ -264,12 +265,14 @@ impl DecisionRecordExt for AgentLibraryStore {
         set: &ToolSet,
     ) -> Result<Vec<AgentComponentEntry>, String> {
         let read = self.read()?;
-        let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
+        let kinds = read.open_owner_table(medulla_storage::AGENT_COMPONENT_KINDS)?;
         let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
-        let range = heads
-            .range((tenant_id, "")..)
-            .map_err(|error| error.to_string())?;
-        scan_scope(range, tenant_id, scope, set, |component_id, revision| {
+        let heads = |kind: AgentComponentKind| {
+            kinds
+                .range((tenant_id, kind.as_str(), "")..)
+                .map_err(|error| error.to_string())
+        };
+        scan_scope(heads, tenant_id, scope, set, |component_id, revision| {
             let row = revisions
                 .get((tenant_id, component_id, revision))
                 .map_err(|error| error.to_string())?
@@ -449,7 +452,7 @@ fn snapshot_check(
     record: &DecisionRecord,
 ) -> Result<(), String> {
     let tenant_id = record.tenant_id.as_str();
-    let heads = txn.open_read_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
+    let kinds = txn.open_read_table(medulla_storage::AGENT_COMPONENT_KINDS)?;
     let revisions = txn.open_read_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let revision = |component_id: &str, revision: u64| {
         let row = revisions
@@ -488,12 +491,13 @@ fn snapshot_check(
     let asked = record.inputs.request.tool_set.as_ref();
     let set = asked.map(AskedTools::tool_set).unwrap_or_default();
     let current = scan_scope(
-        heads.range_from((tenant_id, ""))?,
+        |kind: AgentComponentKind| kinds.range_from((tenant_id, kind.as_str(), "")),
         tenant_id,
         &scope,
         &set,
         revision,
     )?;
+    let (current, _) = ranking::best_candidates(current, &record.inputs.request)?;
     let current_digest = digest::candidates_catalog_digest(&candidate_facts(&current)?);
     if current_digest != record.inputs.catalog_digest {
         return Err(refuse(
@@ -506,6 +510,7 @@ fn snapshot_check(
 
 #[cfg(all(test, feature = "decide"))]
 mod admission_tests;
+pub mod ranking;
 pub mod retry_allowance;
 pub mod shared_commit;
 pub mod sources;

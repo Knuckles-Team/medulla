@@ -105,6 +105,7 @@ async fn status(
     lease: &CapacityLease,
 ) -> (CapacityLease, Vec<CapacityLeaseEvent>) {
     let request = CapacityStatusRequest {
+        cells_cursor: None,
         schema_version: V1,
         tenant_ref: TENANT.to_string(),
         cell_id: None,

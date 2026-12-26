@@ -93,9 +93,8 @@ pub fn write_work_item_props(
         .map_err(|e| e.to_string())?;
     if prior_status.is_none() || transitioned {
         append_work_item_transition(transitions, graph, node_id, props, lifecycle, crypto)?;
-        open_items::note(transitions, graph, node_id, props, crypto)?;
     }
-    Ok(())
+    open_items::note(transitions, graph, node_id, props)
 }
 
 /// Append the transition ledger entry of a WorkItem row's new or changed status. A row of

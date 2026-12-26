@@ -257,7 +257,10 @@ pub struct RawCapacityLeaseRows {
 /// see this module's doc comment — so the raw image is owner rows only, and an image
 /// still carrying a `mutation` field is refused by `deny_unknown_fields` rather than
 /// silently half-applied.
-pub(crate) const RAW_GRAPH_ROWS_SCHEMA_VERSION: u16 = 3;
+pub(crate) const RAW_GRAPH_ROWS_SCHEMA_VERSION: u16 = 4;
+
+/// One row of `WORK_ITEM_TRANSITIONS` without its graph.
+pub type TransitionRow = (String, u64, Vec<u8>);
 
 /// ONE graph's durable owner rows, captured VERBATIM (raw value blobs, so encryption
 /// and the audit hash chain stay byte-identical) for an online move or a Raft snapshot.
@@ -275,6 +278,9 @@ pub struct RawGraphRows {
     pub nodes: Vec<(String, Vec<u8>)>,
     /// `(src_id, tgt_id, ordinal, raw_value_blob)`.
     pub edges: Vec<(String, String, u32, Vec<u8>)>,
+    /// `(key, sequence, raw_value_blob)`: the transition history of the WorkItems and the list
+    /// entries of the graph, which belong to its rows.
+    pub work_item_transitions: Vec<TransitionRow>,
     /// `(seq, ledger_line)` — the graph's own append-only event ledger, an owner
     /// table, not the mutation kernel's ledger.
     /// The semantic-store blob, if any.
@@ -315,6 +321,7 @@ impl Default for RawGraphRows {
             meta: None,
             nodes: Vec::new(),
             edges: Vec::new(),
+            work_item_transitions: Vec::new(),
             semantic: None,
             #[cfg(feature = "security")]
             audit: Vec::new(),
@@ -539,6 +546,8 @@ pub struct RawGraphDelta {
     pub upsert_edges: Vec<(String, String, u32, Vec<u8>)>,
     /// Edge keys deleted since the bulk pass.
     pub remove_edges: Vec<(String, String, u32)>,
+    /// Replacement transition history and list entries, if any changed.
+    pub replace_work_item_transitions: Option<Vec<TransitionRow>>,
     /// Semantic-store change, if it changed.
     pub semantic: Option<RowChange<Vec<u8>>>,
     /// Audit-chain rows appended since the bulk pass.
@@ -625,6 +634,9 @@ fn compute_capability_and_resource_delta(
     latest: &RawGraphRows,
     delta: &mut RawGraphDelta,
 ) {
+    if bulk.work_item_transitions != latest.work_item_transitions {
+        delta.replace_work_item_transitions = Some(latest.work_item_transitions.clone());
+    }
     if bulk.resource != latest.resource {
         delta.replace_resource = Some(Box::new(latest.resource.clone()));
     }
@@ -1395,6 +1407,11 @@ pub fn export_graph_raw(shard: &Shard, graph: &str) -> Result<RawGraphRows, Stri
                 value.to_vec(),
             )
         })?,
+        work_item_transitions: export_rows(
+            &read,
+            WORK_ITEM_TRANSITIONS,
+            |(_, key, sequence), value| (key.to_string(), sequence, value.to_vec()),
+        )?,
         semantic: read
             .scoped_owner_table(SEMANTIC)?
             .get(graph)?
@@ -1460,6 +1477,20 @@ fn clear_graph_scope(write: &impl OwnerPayloadWrite, graph: &str) -> Result<(), 
     Ok(())
 }
 
+/// Replace the transition history and the list entries of the graph by those of the image.
+fn import_work_item_transitions(
+    write: &impl OwnerPayloadWrite,
+    graph: &str,
+    rows: &[TransitionRow],
+) -> Result<(), String> {
+    clear_text_sequence(write, graph, WORK_ITEM_TRANSITIONS)?;
+    let mut table = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+    for (key, sequence, value) in rows {
+        table.insert((graph, key.as_str(), *sequence), value.as_slice())?;
+    }
+    Ok(())
+}
+
 /// Land one graph's whole owner-row image inside an already-open member write.
 fn insert_graph_scope(
     write: &impl OwnerPayloadWrite,
@@ -1468,6 +1499,7 @@ fn insert_graph_scope(
 ) -> Result<(), String> {
     insert_two_part_bytes(write, graph, NODES, &rows.nodes)?;
     insert_edge_rows(write, graph, &rows.edges)?;
+    import_work_item_transitions(write, graph, &rows.work_item_transitions)?;
     if let Some(blob) = &rows.semantic {
         write
             .open_scoped_table(SEMANTIC)?
@@ -1539,6 +1571,9 @@ fn apply_capability_and_resource_delta(
     graph: &str,
     delta: &RawGraphDelta,
 ) -> Result<(), String> {
+    if let Some(rows) = &delta.replace_work_item_transitions {
+        import_work_item_transitions(write, graph, rows)?;
+    }
     if let Some(rows) = &delta.replace_resource {
         import_resource_rows(write, graph, rows)?;
     }
@@ -1577,9 +1612,6 @@ fn apply_graph_delta(
     // must not leave an old capability valid against copied WorkItem rows.
     medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
     {
-        // The copied rows do not name their open WorkItems; the next admission reads them once.
-        let mut transitions = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-        medulla_store::redb_store::open_items::invalidate(&mut transitions, graph)?;
         let mut nodes = write.open_scoped_table(NODES)?;
         for (id, blob) in &delta.upsert_nodes {
             nodes.insert((graph, id.as_str()), blob.as_slice())?;

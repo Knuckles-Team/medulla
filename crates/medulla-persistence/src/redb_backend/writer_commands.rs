@@ -153,6 +153,18 @@ macro_rules! writer_command_arms {
             ));
             false
         }
+        Cmd::WriteEntryPiece {
+            graph,
+            piece,
+            reply,
+        } => {
+            flush(pending);
+            let result = in_graph_write(shard, &graph, "write_entry_piece", |write| {
+                medulla_store_apply::redb_store::list_entries::apply(write, &graph, &piece, crypto)
+            });
+            let _ = reply.send(result);
+            false
+        }
         Cmd::ExportGraphRaw { graph, reply } => {
             // CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — flush pending so every committed mutation is captured, then
             // scan this graph's rows VERBATIM (raw blobs — encryption + audit chain kept).

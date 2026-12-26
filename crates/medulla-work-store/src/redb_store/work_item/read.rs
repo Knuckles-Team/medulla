@@ -2,7 +2,7 @@
 //! keyset page. MVCC snapshot reads over the graph shard's own node table --
 //! never the writer thread, never a MutationBatch.
 //!
-//! The projection, the tenant filter and the three-bound page rule live in
+//! The projection, the tenant filter and the page rule live in
 //! [`medulla_work_types_orchestration::work_item_read`]; this module only walks the stored rows.
 
 use medulla_types::keyset_page::{KeysetListing, KeysetPage, KeysetScan};
@@ -15,6 +15,7 @@ use medulla_work_types_orchestration::{
 };
 
 use super::*;
+use medulla_store::redb_store::open_items;
 
 type NodeTable = medulla_storage::ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>;
 type NodeRow = serde_json::Map<String, serde_json::Value>;
@@ -238,9 +239,10 @@ pub fn list_work_items(
     scan_keyset_page(shard, graph, request, resume_after.as_deref(), crypto).map(Into::into)
 }
 
-/// Walk `graph`'s node rows in key order from `resume_after` (exclusive),
-/// feeding them to `listing`'s three-bound page. Shared by every tenant-bound
-/// native listing.
+/// One page of a tenant-bound native listing over one snapshot (MEDULLA-DURABLE-KERNEL-R028.10).
+///
+/// The rows come from the list entries, so the page costs what it shows and not what the graph
+/// holds. A row that an entry names and that can not be read is refused by its name.
 pub fn scan_keyset_page<L: KeysetListing>(
     shard: &Shard,
     graph: &str,
@@ -251,20 +253,21 @@ pub fn scan_keyset_page<L: KeysetListing>(
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let nodes = read.scoped_owner_table(NODES)?;
+    let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS)?;
     let mut page = KeysetScan::new(listing);
-    for row in nodes.scope_rows_from((graph, resume_after.unwrap_or("")))? {
-        let (key, value) = row?;
-        let (_, row_id) = key.value();
-        // The seek start is inclusive; the cursor is exclusive.
-        if resume_after == Some(row_id) || super::is_media_row(row_id) {
+    let scope = listing.scope();
+    let mut ids = open_items::ListedIds::new(&ledger, &nodes, crypto, graph, &scope, resume_after)?;
+    while let Some(id) = ids.next_id()? {
+        let Some(row) = nodes.get((graph, id.as_str()))? else {
             continue;
-        }
-        if !page.admits_another_row() {
+        };
+        let stored = open_items::read_row(&ledger, graph, &id, row.value(), crypto)?;
+        let open_items::StoredRow::Readable(props) = stored else {
+            continue;
+        };
+        if !page.offer(&id, row.value().len(), &props)? {
             break;
         }
-        let sealed = value.value();
-        let props: NodeRow = decode_durable(&crypto.unseal(sealed)?)?;
-        page.consume(row_id, sealed.len(), &props)?;
     }
     Ok(page.finish())
 }

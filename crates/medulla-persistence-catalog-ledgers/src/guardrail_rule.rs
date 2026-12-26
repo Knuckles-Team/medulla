@@ -17,10 +17,6 @@ use medulla_persistence_records::agent_component::ComponentLayer;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::agent_revision::decode_revision;
 
-/// Head rows one rule-set read may examine. A tenant larger than this is
-/// refused by name rather than answered over a silently partial rule set.
-const MAX_GUARDRAIL_SCAN: usize = 4_096;
-
 /// The published guardrail rules and rule invariants of a tenant, over the Agent Library store.
 pub trait GuardrailRuleExt {
     /// Every current, published `GuardrailRule` of `tenant_id`, sorted by
@@ -55,6 +51,8 @@ impl GuardrailRuleExt for AgentLibraryStore {
     }
 }
 
+/// The published components of one kind, read from the index of the heads by kind: what else the
+/// tenant holds is neither read nor counted.
 fn published_of_kind<T>(
     store: &AgentLibraryStore,
     tenant_id: &str,
@@ -62,23 +60,17 @@ fn published_of_kind<T>(
     decode: impl Fn(&medulla_agent_types::agent_component::AgentComponentEntry) -> Result<T, String>,
 ) -> Result<Vec<T>, String> {
     let read = store.read()?;
-    let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
+    let kinds = read.open_owner_table(medulla_storage::AGENT_COMPONENT_KINDS)?;
     let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
-    let range = heads
-        .range((tenant_id, "")..)
+    let range = kinds
+        .range((tenant_id, kind.as_str(), "")..)
         .map_err(|error| error.to_string())?;
     let mut found = Vec::new();
-    for (scanned, row) in range.enumerate() {
+    for row in range {
         let (key, head) = row.map_err(|error| error.to_string())?;
-        let (row_tenant, component_id) = key.value();
-        if row_tenant != tenant_id {
+        let (row_tenant, row_kind, component_id) = key.value();
+        if row_tenant != tenant_id || row_kind != kind.as_str() {
             break;
-        }
-        if scanned >= MAX_GUARDRAIL_SCAN {
-            return Err(format!(
-                "GUARDRAIL_SCOPE_TOO_LARGE: the tenant holds more than \
-                 {MAX_GUARDRAIL_SCAN} components"
-            ));
         }
         let stored = revisions
             .get((tenant_id, component_id, head.value()))

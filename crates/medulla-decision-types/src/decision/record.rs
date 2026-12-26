@@ -355,6 +355,22 @@ pub struct DecisionInputs {
     /// prompt premises; absent when no connector system prompt was in scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_selection: Option<PromptSelection>,
+    /// How many components matched when more did than one record holds
+    /// (MEDULLA-DECISION-ENGINE-R065.1); absent when every match is a candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_cut: Option<CandidateCut>,
+}
+
+/// A candidate set that is the best part of what matched: every match was ranked, the best were
+/// decided over, and this says what was left out (MEDULLA-DECISION-ENGINE-R065.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct CandidateCut {
+    /// How many matched the scope of the question.
+    pub matched: u64,
+    /// The rank of the last one that was decided over, counted from 1.
+    pub last_rank: u64,
 }
 
 /// What the one system-prompt slot was narrowed to, and which prompts a failed connector

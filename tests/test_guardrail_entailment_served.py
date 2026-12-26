@@ -65,7 +65,8 @@ async def test_generated_guardrail_entailment_queries_published_rules() -> None:
                 {"request": {"tenant_id": TEST_TENANT, "task_iri": "eg:task/research"}},
             )
         )
-        assert result.schema_version == 1
+        assert result.schema_version == 2
+        assert result.judgement == "applies"
         assert result.task_iri == "eg:task/research"
         assert result.ontology_digest.startswith("sha256:")
         assert len(result.ontology_digest) == len("sha256:") + 64
@@ -87,6 +88,8 @@ async def test_generated_guardrail_entailment_queries_published_rules() -> None:
         assert unrelated.task_iri == unrelated_task
         assert unrelated.ontology_digest == result.ontology_digest
         assert unrelated.rules == []
+        # A task the ontology does not know could not be judged; that is not "no rule applies".
+        assert unrelated.judgement == "not_judged"
 
         with pytest.raises(RuntimeError, match="ACCESS_DENIED"):
             await storage.send_guardrail_entailment(

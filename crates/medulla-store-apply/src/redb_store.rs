@@ -13,6 +13,7 @@ pub mod crossmodal;
 pub mod dump;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod graph_scope_rows;
+pub mod list_entries;
 
 pub mod method_rows;
 #[cfg(any(test, feature = "test-support"))]

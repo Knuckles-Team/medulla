@@ -330,6 +330,11 @@ pub const AGENT_COMPONENT_REVISIONS: TableDefinition<'static, (&str, &str, u64),
 /// Current head revision for each `(tenant, component)` pair.
 pub const AGENT_COMPONENT_HEADS: TableDefinition<'static, (&str, &str), u64> =
     TableDefinition::new("agent_component_heads");
+/// Every component head by what it is: `(tenant, kind, component)` to the head revision
+/// (MEDULLA-DECISION-ENGINE-R127.2.1). Written with the head in one transaction, so a read of one
+/// kind passes over nothing else however many components the tenant holds.
+pub const AGENT_COMPONENT_KINDS: TableDefinition<'static, (&str, &str, &str), u64> =
+    TableDefinition::new("agent_component_kinds");
 /// Append-only agent TEMPLATE revisions (RF-ADR-008 item C): a published agent
 /// plus its declared axes of variation. Same owner as the components, agents
 /// and graphs its base is assembled from -- a template is a generator of
@@ -524,6 +529,7 @@ macro_rules! visit_owner_tables {
                 $visit!(AGENT_GRAPH_HEADS);
                 $visit!(AGENT_COMPONENT_REVISIONS);
                 $visit!(AGENT_COMPONENT_HEADS);
+                $visit!(AGENT_COMPONENT_KINDS);
                 $visit!(AGENT_TEMPLATE_REVISIONS);
                 $visit!(AGENT_TEMPLATE_HEADS);
                 $visit!(CONNECTOR_PACK_HEADS);
@@ -985,6 +991,7 @@ pub fn owner_table_names(layout: OwnerLayout) -> &'static [&'static str] {
             "agent_graph_heads",
             "agent_component",
             "agent_component_heads",
+            "agent_component_kinds",
             "agent_template",
             "agent_template_heads",
             "connector_pack_heads",

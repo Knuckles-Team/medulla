@@ -103,6 +103,7 @@ declared_owner_tables!(
     AgentGraphHeadRows: AgentLibraryOwner => ((String, String), u64, "agent_graph_heads"),
     AgentComponentRevisionRows: AgentLibraryOwner => ((String, String, u64), Vec<u8>, "agent_component"),
     AgentComponentHeadRows: AgentLibraryOwner => ((String, String), u64, "agent_component_heads"),
+    AgentComponentKindRows: AgentLibraryOwner => ((String, String, String), u64, "agent_component_kinds"),
     AgentTemplateRevisionRows: AgentLibraryOwner => ((String, String, u64), Vec<u8>, "agent_template"),
     AgentTemplateHeadRows: AgentLibraryOwner => ((String, String), u64, "agent_template_heads"),
     ConnectorPackHeadRows: AgentLibraryOwner => ((String, String), Vec<u8>, "connector_pack_heads"),
@@ -204,6 +205,7 @@ pub(crate) fn owner_table_access(table: &str) -> OwnerTableAccess {
         | "agent_graph_heads"
         | "agent_component"
         | "agent_component_heads"
+        | "agent_component_kinds"
         | "agent_template"
         | "agent_template_heads"
         | "connector_pack_heads"

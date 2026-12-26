@@ -100,3 +100,24 @@ fn a_malformed_guardrail_rule_is_refused_at_publish() {
 
     assert!(store.published_guardrail_rules(TENANT).unwrap().is_empty());
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R127.2.1
+/// The rules are read by their kind: the other components of the tenant neither hide a rule nor
+/// stand in its place, and a retired rule is gone.
+#[test]
+fn the_rules_are_found_among_the_other_components() {
+    let (_dir, store) = open_agent_store();
+    for nonce in 0..120 {
+        let other = test_component_draft(TENANT, &format!("tool-{nonce:03}"));
+        publish(&store, TENANT, nonce, other).expect("publishes");
+    }
+    let (early, late) = (rule("aa:early", "eg:task"), rule("zz:late", "eg:task"));
+    publish(&store, TENANT, 121, rule_draft(TENANT, &early)).expect("publishes");
+    publish(&store, TENANT, 122, rule_draft(TENANT, &late)).expect("publishes");
+    let retire = medulla_agent_types::agent_component::AgentComponentRetireRequest {
+        context: mutation_context(&store, TENANT, "retire", 123, 1, "agent-component:retire"),
+        component_id: early.rule_id,
+    };
+    store.retire_component(retire).expect("retires");
+    assert_eq!(store.published_guardrail_rules(TENANT).unwrap(), [late]);
+}

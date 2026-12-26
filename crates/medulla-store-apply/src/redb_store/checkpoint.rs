@@ -207,6 +207,7 @@ fn apply_checkpoint_dump(
             .nodes
             .insert((graph, id.as_str()), blob.as_ref())
             .map_err(|e| e.to_string())?;
+        open_items::note_encoded(&mut tables.work_item_transitions, graph, id, props)?;
     }
     for (src, tgt, props) in &dump.edges {
         let ordinal = next_edge_ordinal(&tables.edges, graph, src, tgt)?;

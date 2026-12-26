@@ -209,17 +209,17 @@ pub fn scan_claim_work_item_candidates(
     request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
     now_s: f64,
     nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
-    transitions: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
+    transitions: &ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<ClaimWorkItemScan, String> {
-    let open = open_items::open_items(transitions, graph, nodes, crypto)?;
+    let open = open_items::open_items(transitions, graph, nodes, None, crypto)?;
     let mut scan = ClaimWorkItemScan {
         inflight: 0,
         candidates: Vec::new(),
         exhausted: Vec::new(),
         changed_work_item_ids: Vec::new(),
     };
-    for (node_id, _) in open {
+    for node_id in open {
         let node_id = node_id.as_str();
         let Some(value) = nodes.get((graph, node_id))? else {
             continue;

@@ -36,6 +36,7 @@ use crate::work_item_read::WORK_ITEM_ROW_REVISION;
 use medulla_types::tenant_cursor::CursorFamily;
 use medulla_types::{
     keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
+    keyset_page::ListScope,
 };
 use medulla_types::{lease_vocab::MAX_CONTROL_LEASE_SPAN_MS, lease_vocab::RBAC_ELEVATION_KIND};
 
@@ -569,7 +570,7 @@ impl ControlLeaseView {
 
 /// `ListControlLeases`: one bounded page of `tenant`'s control leases, e.g. the
 /// pending `action.approval` leases (graph-os MEDULLA-5). Pages by the same
-/// three-bound keyset rule as `ListWorkItems`; the cursor is tenant-bound.
+/// keyset rule as `ListWorkItems`; the cursor is tenant-bound.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -595,8 +596,7 @@ pub struct ListControlLeasesRequest {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct ControlLeasePage {
     pub leases: Vec<ControlLeaseView>,
-    /// `Some` when more remains to be scanned; a page may be empty and still
-    /// carry one.
+    /// `Some` exactly when more leases of this listing follow.
     pub next_cursor: Option<String>,
 }
 
@@ -637,6 +637,17 @@ impl KeysetListing for ListControlLeasesRequest {
     const CURSOR: CursorFamily = CONTROL_LEASE_LIST_CURSOR;
 
     medulla_types::keyset_tenant_limit_methods!(self);
+
+    fn scope(&self) -> ListScope<'_> {
+        use medulla_types_contract::transition_refused::MachineState;
+        ListScope {
+            node_type: CONTROL_LEASE_NODE_TYPE,
+            tenant: &self.tenant,
+            kind: self.kind.as_deref(),
+            state: self.status.map(|status| status.stored().to_string()),
+            owner: None,
+        }
+    }
 
     fn select(
         &self,

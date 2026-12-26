@@ -11,7 +11,8 @@ use medulla_agent_types::agent_component::{
     AgentComponentKind, AgentComponentPublishRequest, AgentComponentRetireRequest,
 };
 use medulla_agent_types::agent_guardrail::{
-    EntailmentStep, GuardrailEntailmentRequest, GuardrailEntailmentResult, GuardrailRule,
+    EntailmentStep, GuardrailEntailmentRequest, GuardrailEntailmentResult, GuardrailJudgement,
+    GuardrailRule,
 };
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
@@ -111,7 +112,8 @@ async fn guardrail_dispatch_proves_subclass_visibility_and_restart_stability() {
         })
         .unwrap();
     let (before, result) = decode(ask(&server, TENANT, "eg:task/research").await);
-    assert_eq!(result.schema_version, 1);
+    assert_eq!(result.schema_version, 2);
+    assert_eq!(result.judgement, GuardrailJudgement::Applies);
     assert_eq!(
         result.ontology_digest,
         medulla_agent_types::agent_ontology::ontology_digest()
@@ -148,10 +150,12 @@ async fn guardrail_dispatch_proves_subclass_visibility_and_restart_stability() {
         before,
         decode(ask(&reopened, TENANT, "eg:task/research").await).0
     );
-    assert!(decode(ask(&reopened, TENANT, "eg:capability").await)
-        .1
-        .rules
-        .is_empty());
+    let none = decode(ask(&reopened, TENANT, "eg:capability").await).1;
+    assert!(none.rules.is_empty());
+    assert_eq!(none.judgement, GuardrailJudgement::NoneApplies);
+    let unknown = decode(ask(&reopened, TENANT, "urn:other:task").await).1;
+    assert!(unknown.rules.is_empty());
+    assert_eq!(unknown.judgement, GuardrailJudgement::NotJudged);
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R127.2.2
@@ -192,10 +196,8 @@ fn guardrail_policy_is_read_only_and_declares_store_refusals() {
         policy.txn_participation,
         medulla_capabilities::TxnParticipation::Snapshot
     );
-    for code in ["MALFORMED_GUARDRAIL_RULE", "GUARDRAIL_SCOPE_TOO_LARGE"] {
-        assert!(medulla_capabilities::error_routing::method_allows_error(
-            "GuardrailEntailment",
-            code
-        ));
-    }
+    assert!(medulla_capabilities::error_routing::method_allows_error(
+        "GuardrailEntailment",
+        "MALFORMED_GUARDRAIL_RULE"
+    ));
 }

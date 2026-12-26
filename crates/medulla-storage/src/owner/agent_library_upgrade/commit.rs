@@ -6,11 +6,12 @@ use super::{
     GraphShardSource, JobsSource, UpgradeTarget, ValidatedOwnerLayoutUpgrade,
 };
 use crate::owner::registry::{
-    predecessor_evidence, CAPABILITY_REWARD, CONCEPT_IDS, CONCEPT_LINEAGE_EDGES,
-    CONNECTOR_PACK_RELEASES, DECISION_RETRY_ALLOWANCES, GRAPH_SHARD_LEDGER, KV_COLD,
-    MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT, RBAC_PROFILE_USE_GRANT,
-    SEMANTIC_EMBEDDING_VERSION_TAGS, SEMANTIC_MODALITY_CHECKS, SEMANTIC_PROMOTION_VERDICTS,
-    SEMANTIC_STAGE_RECEIPTS, TASK_DEAD_LETTERS, TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS,
+    predecessor_evidence, AGENT_COMPONENT_HEADS, AGENT_COMPONENT_KINDS, AGENT_COMPONENT_REVISIONS,
+    CAPABILITY_REWARD, CONCEPT_IDS, CONCEPT_LINEAGE_EDGES, CONNECTOR_PACK_RELEASES,
+    DECISION_RETRY_ALLOWANCES, GRAPH_SHARD_LEDGER, KV_COLD, MCP_CATALOG_CONFIGS,
+    MCP_CATALOG_SCOPES, RBAC_DATA_PRODUCT, RBAC_PROFILE_USE_GRANT, SEMANTIC_EMBEDDING_VERSION_TAGS,
+    SEMANTIC_MODALITY_CHECKS, SEMANTIC_PROMOTION_VERDICTS, SEMANTIC_STAGE_RECEIPTS,
+    TASK_DEAD_LETTERS, TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS,
 };
 use crate::owner::sql_checkpoint_upgrade::{
     begin_immediate_upgrade_write, read_upgrade_write_manifest, stage_upgrade_manifest,
@@ -187,8 +188,15 @@ fn open_agent_library_tables(
         .map_err(|error| error.to_string())?;
     write
         .open_table(DECISION_RETRY_ALLOWANCES)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    // The index of the heads by kind is part of the library: it is filled here, from the heads
+    // the file holds, and never served empty beside them.
+    medulla_storage_recovery::row_upgrade::component_kinds::fill(
+        write,
+        AGENT_COMPONENT_HEADS,
+        AGENT_COMPONENT_REVISIONS,
+        AGENT_COMPONENT_KINDS,
+    )
 }
 
 /// Create, empty, every table the current graph shard has that `source`

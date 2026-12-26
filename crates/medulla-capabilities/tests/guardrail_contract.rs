@@ -76,12 +76,10 @@ fn native_guardrail_query_proves_exact_and_subclass_rules_only() {
         .unwrap()
         .is_empty());
     assert!(guardrail_entailment_query("", &rules).is_err());
-    for code in ["GUARDRAIL_SCOPE_TOO_LARGE", "MALFORMED_GUARDRAIL_RULE"] {
-        assert!(medulla_capabilities::error_routing::method_allows_error(
-            "GuardrailEntailment",
-            code
-        ));
-    }
+    assert!(medulla_capabilities::error_routing::method_allows_error(
+        "GuardrailEntailment",
+        "MALFORMED_GUARDRAIL_RULE"
+    ));
 }
 
 #[test]

@@ -163,6 +163,7 @@ pub fn inputs(
         receipt_age_limit_s: None,
         steps: Default::default(),
         prompt_selection: None,
+        candidate_cut: None,
     })
 }
 

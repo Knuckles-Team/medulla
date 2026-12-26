@@ -477,6 +477,7 @@ async fn submit_creates_a_job_and_holds_a_lease() {
         .read_capacity_status(
             &medulla_kernel::persist::sanitize(ACTIVE),
             &CapacityStatusRequest {
+                cells_cursor: None,
                 schema_version: NativeControlSchemaVersion::V1,
                 tenant_ref: served_scope(),
                 cell_id: Some(CELL.into()),

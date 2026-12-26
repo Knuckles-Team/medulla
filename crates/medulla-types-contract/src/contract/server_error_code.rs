@@ -457,7 +457,6 @@ closed_error_codes! {
         EmbeddingUnavailable => "EMBEDDING_UNAVAILABLE",
         EnrichmentUnavailable => "ENRICHMENT_UNAVAILABLE",
         EvictionUnconfirmed => "EVICTION_UNCONFIRMED",
-        GuardrailScopeTooLarge => "GUARDRAIL_SCOPE_TOO_LARGE",
         MalformedA2aAgentCard => "MALFORMED_A2A_AGENT_CARD",
         MalformedGuardrailRule => "MALFORMED_GUARDRAIL_RULE",
         /// Another connector of the tenant has this name in other letter case (MEDULLA-TYPED-PACKS-R106.27).

@@ -1,5 +1,5 @@
-//! `GapList`: one bounded, tenant-bound page of Gaps, by the same three-bound
-//! keyset rule as `ListWorkItems`. Pages come back in row-key order: this is a
+//! `GapList`: one bounded, tenant-bound page of Gaps, by the same keyset
+//! rule as `ListWorkItems`. Pages come back in row-key order: this is a
 //! listing, never a ranking -- ranking offers is the `Decide` layer's.
 
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use super::gap::GapView;
 use super::{bounded, is_tenant_gap, GapStatus};
-use medulla_types::keyset_page::KeysetListing;
+use medulla_types::keyset_page::{KeysetListing, ListScope};
 use medulla_types::tenant_cursor::CursorFamily;
 
 /// Most Gaps one page may return.
@@ -41,8 +41,7 @@ pub struct GapListRequest {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct GapPage {
     pub gaps: Vec<GapView>,
-    /// `Some` when more remains to be scanned; a page may be empty and still
-    /// carry one.
+    /// `Some` exactly when more Gaps of this listing follow.
     pub next_cursor: Option<String>,
 }
 
@@ -80,6 +79,17 @@ impl KeysetListing for GapListRequest {
     const CURSOR: CursorFamily = GAP_LIST_CURSOR;
 
     medulla_types::keyset_tenant_limit_methods!(self);
+
+    fn scope(&self) -> ListScope<'_> {
+        use medulla_types_contract::transition_refused::MachineState;
+        ListScope {
+            node_type: super::GAP_NODE_TYPE,
+            tenant: &self.tenant,
+            kind: self.source.as_deref(),
+            state: self.status.map(|status| status.stored().to_string()),
+            owner: None,
+        }
+    }
 
     fn select(&self, _row_id: &str, row: &Map<String, Value>) -> Result<Option<GapView>, String> {
         if !is_tenant_gap(row, &self.tenant) {

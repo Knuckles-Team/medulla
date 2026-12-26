@@ -136,7 +136,10 @@ pub async fn assemble_for(
     let profile = read_profile(state, graph, verified, &request).await?;
     let (entries, profile_constraint) = match &profile {
         Some(profile) => {
-            let (kept, constraint) = restrict_to_allowlist(entries, profile)?;
+            let required = medulla_persistence_catalog_ledgers::decision_record::ranking::required(
+                &request.requirements,
+            );
+            let (kept, constraint) = restrict_to_allowlist(entries, profile, &required)?;
             (kept, Some(constraint))
         }
         None => (entries, None),
@@ -187,28 +190,35 @@ pub async fn assemble_for(
     })?;
     // Slot agent kinds narrow the candidates before selection (MEDULLA-ORCH-VOCAB-R007.4); the
     // slot source is the topology facts of the request's templates.
-    let (entries, candidates) = telemetry::stage(Stage::Constraints, FAMILY, tenant, || {
-        let slots: Vec<_> = templates
-            .iter()
-            .filter_map(|template| template.topology.as_ref())
-            .flat_map(|topology| topology.slots.as_slice().iter().cloned())
-            .collect();
-        let views: Vec<_> = entries
+    let (entries, candidates, candidate_cut) =
+        telemetry::stage(Stage::Constraints, FAMILY, tenant, || {
+            let slots: Vec<_> = templates
+                .iter()
+                .filter_map(|template| template.topology.as_ref())
+                .flat_map(|topology| topology.slots.as_slice().iter().cloned())
+                .collect();
+            let views: Vec<_> = entries
             .iter()
             .map(medulla_decision_stats_records::decision::candidate::CandidateView::from_component)
             .collect();
-        let kept = medulla_h_decide_families::decide::candidates::filter_by_slot_kind(
-            &slots, &entries, &views,
-        )
-        .map_err(|refusal| refusal.to_string())?;
-        let entries: Vec<_> = entries
-            .into_iter()
-            .filter(|entry| kept.iter().any(|view| view.id == entry.component_id))
-            .collect();
-        let candidates =
-            medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&entries)?;
-        Ok::<_, String>((entries, candidates))
-    })?;
+            let kept = medulla_h_decide_families::decide::candidates::filter_by_slot_kind(
+                &slots, &entries, &views,
+            )
+            .map_err(|refusal| refusal.to_string())?;
+            let entries: Vec<_> = entries
+                .into_iter()
+                .filter(|entry| kept.iter().any(|view| view.id == entry.component_id))
+                .collect();
+            // Every match is ranked, after everything that narrows the scope; the best are decided
+            // over and the record says how many matched (MEDULLA-DECISION-ENGINE-R065.1).
+            let (entries, cut) =
+                medulla_persistence_catalog_ledgers::decision_record::ranking::best_candidates(
+                    entries, &request,
+                )?;
+            let candidates =
+                medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&entries)?;
+            Ok::<_, String>((entries, candidates, cut))
+        })?;
     let required_media = request.requirements.required_input_media.clone();
     let coding_agent = request.coding_agent.clone();
     let receipt_age_limit_s = coding_agent
@@ -267,6 +277,7 @@ pub async fn assemble_for(
     inputs.steps = steps;
     inputs.profile = profile_constraint;
     inputs.prompt_selection = prompt_selection;
+    inputs.candidate_cut = candidate_cut;
     inputs.receipt_age_limit_s = receipt_age_limit_s;
     let identity = RecordIdentity {
         tenant_id: verified.tenant().to_string(),
@@ -394,6 +405,7 @@ async fn read_profile(
 pub(crate) fn restrict_to_allowlist(
     entries: Vec<medulla_agent_types::agent_component::AgentComponentEntry>,
     profile: &medulla_identity_types::assistant_profile::AssistantProfile,
+    required: &std::collections::BTreeSet<String>,
 ) -> Result<
     (
         Vec<medulla_agent_types::agent_component::AgentComponentEntry>,
@@ -418,6 +430,17 @@ pub(crate) fn restrict_to_allowlist(
             false
         })
         .collect();
+    let removed_total = (removed.len() > 64).then_some(removed.len() as u64);
+    removed.truncate(64);
+    // What bears on a requirement comes first: it is all the outcome reads.
+    let (mut blocked, others): (Vec<String>, Vec<String>) =
+        blocked.into_iter().partition(|blocked: &String| {
+            required
+                .iter()
+                .any(|wanted| medulla_agent_types::agent_ontology::satisfies(blocked, wanted))
+        });
+    blocked.extend(others);
+    blocked.truncate(64);
     let bounded = |values: Vec<String>, what: &str| {
         medulla_types_contract::contract::BoundedVec::new(values)
             .map_err(|error| format!("ASSEMBLY_INPUTS_INVALID: profile {what}: {error}"))
@@ -428,7 +451,8 @@ pub(crate) fn restrict_to_allowlist(
             profile_id: profile.profile_id.clone(),
             revision: profile.revision,
             removed: bounded(removed, "removed tools")?,
-            blocked_capabilities: bounded(blocked.into_iter().collect(), "blocked capabilities")?,
+            removed_total,
+            blocked_capabilities: bounded(blocked, "blocked capabilities")?,
         },
     ))
 }
