@@ -830,6 +830,14 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
             core.add_node(node_id.clone(), properties_msgpack.clone());
             Ok(())
         }
+        // A node that is stored stays as it is.
+        Method::CreateNodeIfAbsent {
+            node_id,
+            properties_msgpack,
+        } => {
+            core.create_node_if_absent(node_id.clone(), properties_msgpack.clone());
+            Ok(())
+        }
         Method::RemoveNode { node_id } => {
             core.remove_node(node_id.clone());
             Ok(())
