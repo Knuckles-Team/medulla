@@ -1546,7 +1546,10 @@ mod tests {
         use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
         const AGENT: &str = "service:bolt-test";
         let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-        for turns in 0..200 {
+        // Nobody takes the role away: the write is stored.
+        let mut kept = true;
+        let mut turns = 0;
+        while turns < 200 {
             let state = test_state(false);
             let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("bolt-rights");
             let store = medulla_isolation::test_scope_grant::open_rbac_store(&dir).unwrap();
@@ -1571,7 +1574,7 @@ mod tests {
                 let answer = commit_writes(&mut session, vec![write], None).await;
                 answer.map(|_| ()).map_err(|failure| failure.message)
             });
-            for _ in 0..turns {
+            for _ in 0..if kept { 0 } else { turns } {
                 held = medulla_kernel::test_rendezvous::one_turn(&state, held).await;
             }
             let without_role = AgentIdentity {
@@ -1580,7 +1583,9 @@ mod tests {
                 teams: Vec::new(),
                 roles: Vec::new(),
             };
-            held.isolation.try_register_agent(without_role).unwrap();
+            if !kept {
+                held.isolation.try_register_agent(without_role).unwrap();
+            }
             let core = held.registry.get("__commons__").unwrap().core.clone();
             let waited = medulla_observe::locks()
                 .snapshot()
@@ -1592,12 +1597,22 @@ mod tests {
                 .await
                 .expect("the commit ends once the graph is free")
                 .unwrap();
-            assert!(answer.is_err(), "after {turns} turns");
-            assert!(!core.has_node("early"), "after {turns} turns");
+            if std::mem::take(&mut kept) {
+                assert_eq!(answer, Ok(()));
+                assert!(core.has_node("early"), "the write is stored with the role");
+                continue;
+            }
+            assert!(!core.has_node("early"), "after {turns} turns: {answer:?}");
+            let refusal = answer.expect_err("a write that is not stored is refused");
+            assert!(
+                refusal.contains("lost the role") || refusal.contains("cannot access the graph"),
+                "after {turns} turns: {refusal}"
+            );
             if waited {
                 assert!(turns > 0, "the state was looked at before the write waited");
                 return;
             }
+            turns += 1;
         }
         panic!("the write never waited for the graph");
     }
