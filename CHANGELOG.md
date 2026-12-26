@@ -521,12 +521,12 @@ times (MEDULLA-TYPED-PACKS-R001.5).
 
 - The lists of leases, work items and gaps read an index and no longer the whole graph. In every paged list a page is
   full or the last one, and a cursor is there exactly when more follows. `CapacityStatus` pages its cells
-  (`cells_cursor`, `next_cells_cursor`) (MEDULLA-DURABLE-KERNEL-R028.10, R028.11).
+  (`cells_cursor`, `next_cells_cursor`) (MEDULLA-DURABLE-KERNEL-R028.10, MEDULLA-DURABLE-KERNEL-R028.11).
 - A graph that lacks entries of its index gets them while it opens and answers `PARTIAL_MATERIALIZATION` until then
   (MEDULLA-DURABLE-KERNEL-R028.2.3).
 - The guardrails of a tenant are read whatever number of components it holds; `GUARDRAIL_SCOPE_TOO_LARGE` is gone.
   `GuardrailEntailment` has schema version 2 and says in `judgement` whether rules apply, none applies, or the task
-  could not be judged (MEDULLA-DECISION-ENGINE-R127.2.1, R127.2.2).
+  could not be judged (MEDULLA-DECISION-ENGINE-R127.2.1, MEDULLA-DECISION-ENGINE-R127.2.2).
 - When more than 64 components match an assembly, a rank catalog or a choice of a connector tool by its head, the best
   64 are decided over, and the record says in `candidate_cut` how many matched. Every other question with more than 64
   options is refused with `CANDIDATE_SET_TOO_LARGE`, as before. An assembly that a profile or the system prompt
