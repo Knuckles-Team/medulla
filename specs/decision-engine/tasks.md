@@ -2562,7 +2562,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3591 [US1] MEDULLA-DECISION-ENGINE-R039.5 Rank by record and results.
 - [ ] T3592 [US1] MEDULLA-DECISION-ENGINE-R039.6 Limit the trials.
 - [ ] T3593 [US1] MEDULLA-DECISION-ENGINE-R154.7 Store the usage counter in the commit of each removal
-- [ ] T3594 MEDULLA-DECISION-ENGINE-R651.13 An owner reads its own memory scopes.
+- [ ] T3594 MEDULLA-DECISION-ENGINE-R651.16 An owner reads its own memory scopes.
 - [ ] T3595 MEDULLA-DECISION-ENGINE-R653.11 A person sees and controls the own loops.
 - [ ] T3596 [US1] MEDULLA-DECISION-ENGINE-R700.10 Name what would refute it.
 - [ ] T3597 [US1] MEDULLA-DECISION-ENGINE-R801.11 Keep a limit of model time in a role and serve the time used

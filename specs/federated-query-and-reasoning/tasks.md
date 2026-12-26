@@ -1430,14 +1430,14 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T3627 [US1] MEDULLA-FEDERATED-QUERY-R058.10 Use the common choice.
 - [ ] T3628 [US1] MEDULLA-FEDERATED-QUERY-R058.11 Read only the own settings.
 - [ ] T3629 [US1] MEDULLA-FEDERATED-QUERY-R758.4 keep the declared cells of a registered database in a UQL scan and join. Bound test: `crates/medulla-server-served-tests/src/tests.rs::a_join_of_two_registered_databases_answers_with_the_cells_of_both`. Size: M, 1 PR, 5 hours.
-- [ ] T3630 [US1] MEDULLA-FEDERATED-QUERY-R770 Counts can be released that say nothing about a single person (rollup).
-- [ ] T3631 [US1] MEDULLA-FEDERATED-QUERY-R770.1 A private count bounds the contribution, adds noise and shows only what is above a threshold.
-- [ ] T3632 [US1] MEDULLA-FEDERATED-QUERY-R770.2 The protected unit is a person, and a record without a person is not counted.
-- [ ] T3633 [US1] MEDULLA-FEDERATED-QUERY-R770.3 One account holds what may still be told about a data set and about its people.
-- [ ] T3634 [US1] MEDULLA-FEDERATED-QUERY-R770.4 Noise comes from the random source of the system, and a release is made once.
-- [ ] T3635 [US1] MEDULLA-FEDERATED-QUERY-R770.5 The engine serves private counts by one method.
-- [ ] T3636 [US1] MEDULLA-FEDERATED-QUERY-R770.6 A right of its own allows private counts, and it opens no row.
-- [ ] T3637 [US1] MEDULLA-FEDERATED-QUERY-R770.7 Hot-path proof: private counts keep their promise in the served engine.
+- [ ] T3630 [US1] MEDULLA-FEDERATED-QUERY-R788 Counts can be released that say nothing about a single person (rollup).
+- [ ] T3631 [US1] MEDULLA-FEDERATED-QUERY-R788.1 A private count bounds the contribution, adds noise and shows only what is above a threshold.
+- [ ] T3632 [US1] MEDULLA-FEDERATED-QUERY-R788.2 The protected unit is a person, and a record without a person is not counted.
+- [ ] T3633 [US1] MEDULLA-FEDERATED-QUERY-R788.3 One account holds what may still be told about a data set and about its people.
+- [ ] T3634 [US1] MEDULLA-FEDERATED-QUERY-R788.4 Noise comes from the random source of the system, and a release is made once.
+- [ ] T3635 [US1] MEDULLA-FEDERATED-QUERY-R788.5 The engine serves private counts by one method.
+- [ ] T3636 [US1] MEDULLA-FEDERATED-QUERY-R788.6 A right of its own allows private counts, and it opens no row.
+- [ ] T3637 [US1] MEDULLA-FEDERATED-QUERY-R788.7 Hot-path proof: private counts keep their promise in the served engine.
 - [ ] T3638 [US1] MEDULLA-FEDERATED-QUERY-R780 Evaluate a dataset of any number of graphs in parts.
   - Files: `crates/medulla-plan/src/clickhouse_connection.rs`, `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, `crates/medulla-server-ops/src/api/query_txn/inline_source.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `src/main.rs`, new: `crates/medulla-catalog-source-types/src/source_credentials.rs`, `tests/test_source_credentials.py`.
   - Outcome: The test must use a named credential, one named for another address, one named for another tenant and one that nobody named, at the registration and in a plan; the stand-in server receives only the first.
