@@ -541,6 +541,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T657 MEDULLA-FEDERATED-QUERY-R747.7 Served proof: an import beside other writers keeps every write.
 - [ ] T3587 MEDULLA-FEDERATED-QUERY-R747.8 Say after a restart whether a sealed stage was written.
 - [ ] T3620 MEDULLA-FEDERATED-QUERY-R747.9 Judge a staged commit by its integrity policy part by part.
+- [ ] T3621 MEDULLA-FEDERATED-QUERY-R747.10 Tell a writer at once that an import is running.
 - [ ] T530 MEDULLA-FEDERATED-QUERY-R748 Verify: materialized entailments of every rule kind answer served SPARQL.
 - [ ] T531 MEDULLA-FEDERATED-QUERY-R749 A guarded update commits only on the snapshot it was planned on (rollup).
 - [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.
@@ -1390,6 +1391,10 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T3495 [US1] MEDULLA-FEDERATED-QUERY-R768.1 The joined view of a reader is kept
 - [ ] T3496 [US1] MEDULLA-FEDERATED-QUERY-R768.2 A triple pattern reads the statements of its predicate only
 - [ ] T3514 [US1] MEDULLA-FEDERATED-QUERY-R768.3 Opening a graph reads the time series store once
+- [ ] T3622 [US1] MEDULLA-FEDERATED-QUERY-R768.4 The solutions of a query flow one by one
+- [ ] T3623 [US1] MEDULLA-FEDERATED-QUERY-R768.5 A query over a large graph reads the stored rows and copies nothing
+- [ ] T3624 [US1] MEDULLA-FEDERATED-QUERY-R768.6 The memory a view needs decides where a query reads
+- [ ] T3625 [US1] MEDULLA-FEDERATED-QUERY-R768.7 The store finds the statements of a predicate and of an object
 - [x] T635 [US1] MEDULLA-FEDERATED-QUERY-R043.2 Dial the judged address.
   - Files: `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-federation-engine/src/sql_target.rs`, `Cargo.lock`.
   - Outcome: The test must use a name service that is asked once, a variable that names another address, a connection, a pool, several addresses and an answer with one refused address.
