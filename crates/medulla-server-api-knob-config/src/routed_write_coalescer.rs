@@ -62,9 +62,11 @@ use std::future::Future;
 use std::sync::Arc;
 
 use std::sync::OnceLock;
+use std::time::Instant;
 use tokio::sync::{mpsc, oneshot, Mutex, OwnedMutexGuard};
 use tracing::Instrument;
 
+use medulla_kernel::commit_clock::{note, Stage};
 use medulla_kernel::write_coalescer::{
     receive_batch, record_flush, BatchStats, CoalescerConfig, CoalescerRegistryState,
     CoalescerState,
@@ -366,10 +368,13 @@ pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGua
                 .acquire_at(own, site)
                 .await;
         }
-        medulla_observe::locks()
+        let began = Instant::now();
+        let lane = medulla_observe::locks()
             .site(format!("lock_graph:{graph}"))
             .acquire_at(striped_lock(&LOCKS, graph), site)
-            .await
+            .await;
+        note(Stage::Lane, began.elapsed());
+        lane
     }
 }
 
@@ -432,7 +437,12 @@ pub async fn ready_for_the_lane() -> Result<(), String> {
         ready.take()
     });
     match ready {
-        Ok(Some(ready)) => ready.await,
+        Ok(Some(ready)) => {
+            let began = Instant::now();
+            let answer = ready.await;
+            note(Stage::Ready, began.elapsed());
+            answer
+        }
         _ => Ok(()),
     }
 }

@@ -25,6 +25,7 @@ use medulla_catalog_types::connector_pack::describe::StatedEffect;
 use medulla_catalog_types::connector_pack::namespace::ClassClaims;
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
+use medulla_kernel::commit_clock::{self, CommitClock};
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
@@ -72,6 +73,14 @@ use crate::connector_pack_projection::failure_words::{
 };
 
 mod parts;
+mod spent;
+
+use spent::{Carried, SPENT};
+
+/// Report where the seconds of the shared commits went since the last report.
+pub(super) fn report_commits() {
+    SPENT.report();
+}
 
 /// How often one connector is written again after another writer changed the graph first.
 const ATTEMPTS: usize = 5;
@@ -827,10 +836,12 @@ fn turns() -> &'static tokio::sync::Semaphore {
 async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Result<(), String> {
     let closed = |_| "UNAVAILABLE: the turns of the catalogs are closed".to_string();
     let (answer, mut answered) = oneshot::channel();
+    let began = Instant::now();
     waiting()
         .lock_or_panic("waiting connector catalogs")
         .push((Arc::new(change), answer));
     let mut turn = turns().acquire().await.map_err(closed)?;
+    SPENT.waited(began);
     if let Ok(answer) = answered.try_recv() {
         return answer;
     }
@@ -1043,6 +1054,7 @@ async fn commit(
     let Some(first) = changes.first() else {
         return Ok(());
     };
+    let began = Instant::now();
     let context = writer(state, &first.tenant, &first.stated_by).await?;
     // Each attempt is an envelope of its own: a refused one must not answer for the next.
     let attempt = context
@@ -1086,6 +1098,12 @@ async fn commit(
         return Ok(());
     }
     let batch = drafts.len() > 1;
+    let mut carried = Carried {
+        connectors: changes.len(),
+        envelopes: drafts.len(),
+        triples: changes.iter().map(|change| change.size()).sum(),
+        refused: false,
+    };
     let method = match drafts.pop() {
         Some(draft) if drafts.is_empty() => Method::ApplyChangeEnvelopeDraft {
             draft: Box::new(draft),
@@ -1106,6 +1124,8 @@ async fn commit(
     let answer =
         medulla_server_api::api::reentry::dispatch_verified_request(state, request, context);
     let answer = with_marked_row_work(MarkedRowWork::ConnectorCatalog, answer);
+    let clock = Arc::<CommitClock>::default();
+    let answer = commit_clock::under(Arc::clone(&clock), answer);
     let response = if changes.iter().any(|change| change.overtaken >= RACES) {
         with_graph_lane(&first.graph, answer).await
     } else if let Some(ready) = ready {
@@ -1113,6 +1133,8 @@ async fn commit(
     } else {
         before_the_lane(answer).await
     };
+    carried.refused = response.refusal_text().is_some();
+    SPENT.commit(&clock, began, &carried);
     if let Some(refusal) = response.refusal_text() {
         return Err(refusal.to_string().into());
     }

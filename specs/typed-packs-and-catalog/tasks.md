@@ -270,6 +270,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3518 [US4] MEDULLA-TYPED-PACKS-R106.32 Latency: a pack that waits for the shared commit gives its place away
 - [ ] T3519 [US4] MEDULLA-TYPED-PACKS-R106.33 Latency: the stages of one connector overlap
 - [ ] T3520 [US4] MEDULLA-TYPED-PACKS-R106.34 Latency: the first question after a restart reads the graph of the tenant in parallel
+- [ ] T3521 [US4] MEDULLA-TYPED-PACKS-R106.35 The seconds of a shared catalog commit are named
+- [ ] T3522 [US4] MEDULLA-TYPED-PACKS-R106.36 Latency: a group of catalogs is published once
 - [ ] T205 [US4] MEDULLA-TYPED-PACKS-R107.1 Model
 - [ ] T206 [US4] MEDULLA-TYPED-PACKS-R107.2 Behavior
 - [x] T207 [US4] MEDULLA-TYPED-PACKS-R107.3 Wiring

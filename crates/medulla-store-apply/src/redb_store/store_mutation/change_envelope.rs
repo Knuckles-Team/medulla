@@ -580,7 +580,10 @@ fn finish_change_envelope_group<'a>(
     } = session;
     let final_batches = [final_control_batch, final_graph_batch];
     let commit_refs: Vec<&MutationBatch> = final_batches.iter().collect();
-    if let Err(error) = shard.mutations().commit_group(group, &commit_refs) {
+    let began = std::time::Instant::now();
+    let ended = shard.mutations().commit_group(group, &commit_refs);
+    medulla_kernel::commit_clock::note(medulla_kernel::commit_clock::Stage::Sync, began.elapsed());
+    if let Err(error) = ended {
         return Err(change_envelope_error(first_fresh, error));
     }
     #[cfg(feature = "security")]

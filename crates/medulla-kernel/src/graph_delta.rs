@@ -231,6 +231,7 @@ impl GraphRowDelta {
         mut noting: Option<(&mut ChangeSet, u64)>,
     ) -> Result<(), String> {
         let mut transaction = core.txn();
+        let held = std::time::Instant::now();
         ensure_final_edge_endpoints(&self.operations, &transaction)?;
         let mut semantic = core.semantic_store.write();
         let content = core.wants_change_content();
@@ -244,14 +245,17 @@ impl GraphRowDelta {
         // A row removed and written again is a removal to an index that comes after the write:
         // such a delta leaves the indexes behind, and the caller's version retires them.
         if let Some((change, version)) = noting.filter(|(change, _)| !rewrites_a_row(change)) {
+            let began = std::time::Instant::now();
             core.maintain_indexes_at(
                 change,
                 version,
                 transaction.node_count(),
                 transaction.edge_count(),
             );
+            crate::commit_clock::note(crate::commit_clock::Stage::Indexes, began.elapsed());
         }
         drop(transaction);
+        crate::commit_clock::note(crate::commit_clock::Stage::Hold, held.elapsed());
         if self.clears_ledger {
             core.clear_ledger();
         }
