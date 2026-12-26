@@ -87,13 +87,7 @@ pub fn apply_method_rows_ref(
             nodes
                 .insert((graph, node_id.as_str()), blob.as_ref())
                 .map_err(|e| e.to_string())?;
-            open_items::note_encoded(
-                work_item_transitions,
-                graph,
-                node_id,
-                properties_msgpack,
-                crypto,
-            )?;
+            open_items::note_encoded(work_item_transitions, graph, node_id, properties_msgpack)?;
         }
         Method::CreateNodeIfAbsent {
             node_id,
@@ -110,7 +104,6 @@ pub fn apply_method_rows_ref(
                     graph,
                     node_id,
                     properties_msgpack,
-                    crypto,
                 )?;
             }
         }

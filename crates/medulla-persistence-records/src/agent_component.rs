@@ -48,21 +48,7 @@ pub const AGENT_COMPONENT_OUTBOX_TOPIC: &str = "medulla.agent-component.revision
 const AGENT_COMPONENT_RESULT_SCHEMA_ID: &str = "agent-component-result.v1";
 const MAX_AGENT_COMPONENT_REVISIONS: usize = 16_384;
 const MAX_AGENT_COMPONENT_HISTORY_BYTES: usize = 256 * 1024 * 1024;
-/// Head rows one search PAGE may examine.
-///
-/// Correctly named for what it bounds, unlike the revision bound this once
-/// borrowed: `MAX_AGENT_COMPONENT_REVISIONS` means "revisions of ONE component"
-/// and says nothing about how many components a tenant may hold. Reusing it
-/// made a tenant past 16,384 components permanently unsearchable -- a refusal
-/// with no cursor to page past it. This bounds one page's work instead; a tenant
-/// larger than it pages, it is never refused.
-const MAX_AGENT_COMPONENT_SEARCH_SCAN: usize = 4_096;
-/// Encoded row bytes one search PAGE may accumulate.
-///
-/// The count bound alone does not bound the response: every other read op in
-/// this family pairs a count with a byte bound, and search was the one that did
-/// not. Exceeded by at most one row, because a page that returned nothing would
-/// not make progress.
+/// Most stored bytes of the components of one search page. The first component always fits.
 const MAX_AGENT_COMPONENT_SEARCH_BYTES: usize = 8 * 1024 * 1024;
 /// Most DISTINCT component pins one publish may resolve.
 ///
@@ -193,20 +179,12 @@ impl AgentLibraryStore {
     /// withdrawn component is not an answer -- while both remain readable by
     /// id, because an existing agent that pinned one still needs to resolve it.
     ///
-    /// # Three bounds, one page
+    /// # A page is full or the last
     ///
-    /// A page stops at whichever comes first: the caller's `limit`, the scan
-    /// bound, or the byte bound. Each caps a different resource -- how much the
-    /// caller asked for, how much of the corpus this call walks, and how large
-    /// the response may get -- and none of them REFUSES. Whenever a page stops
-    /// early it returns a cursor, so every one of the three is resumable and a
-    /// large tenant is paged rather than cut off. That is the difference from
-    /// the unpaginated form this replaces, where the single scan bound was a
-    /// permanent cliff and the response size was bounded only by the corpus.
-    ///
-    /// A page can legitimately be EMPTY and still carry a cursor: the scan bound
-    /// applies to rows examined, not rows matched. Callers loop until
-    /// `next_cursor` is `None`.
+    /// A page is filled up to the caller's `limit` or the byte bound of what it returns, or it is
+    /// the last one. It carries a cursor exactly when more matches follow
+    /// (MEDULLA-DURABLE-KERNEL-R028.11). Neither bound refuses, so a large tenant is paged rather
+    /// than cut off.
     pub fn search_components(
         &self,
         request: &medulla_agent_types::agent_component::AgentComponentSearchRequest,
@@ -268,12 +246,9 @@ fn scan_component_search_page(
         })
     };
     let mut matched = Vec::new();
-    let mut scanned = 0usize;
     let mut bytes = 0usize;
-    // The last row this page CONSUMED, so the cursor always resumes strictly
-    // after a row the caller has already been shown. Every bound is therefore
-    // checked BEFORE a row is consumed, never after.
-    let mut last_consumed: Option<String> = None;
+    // The last match this page shows, so the cursor resumes strictly after it.
+    let mut last_shown: Option<String> = None;
     let mut truncated = false;
     // A cursor only supplies the component half of the key; the tenant half is
     // always the request's, so paging cannot walk out of the tenant prefix no
@@ -288,17 +263,8 @@ fn scan_component_search_page(
             if resume_after == Some(component_id) {
                 return Ok(ControlFlow::Continue(()));
             }
-            if matched.len() >= limit
-                || scanned >= MAX_AGENT_COMPONENT_SEARCH_SCAN
-                || (scanned > 0 && bytes >= MAX_AGENT_COMPONENT_SEARCH_BYTES)
-            {
-                truncated = true;
-                return Ok(ControlFlow::Break(()));
-            }
-            scanned += 1;
             let value =
                 head_revision_row(&revisions, &request.tenant_id, component_id, head_revision)?;
-            bytes = bytes.saturating_add(value.value().len());
             let entry = decode_revision::<ComponentLayer>(value.value())?;
             // A pack component is searchable only while its connector's head
             // is visible (PB1 readiness gate).
@@ -307,14 +273,22 @@ fn scan_component_search_page(
             let on_server = request.server_name.as_deref().is_none_or(|wanted| {
                 super::connector_pack_rows::visibility::pack_connector(component_id) == Some(wanted)
             });
-            if on_server && request.matches(&entry) && visible(component_id)? {
-                matched.push(entry);
+            if !on_server || !request.matches(&entry) || !visible(component_id)? {
+                return Ok(ControlFlow::Continue(()));
             }
-            last_consumed = Some(component_id.to_string());
+            if matched.len() >= limit
+                || (!matched.is_empty() && bytes >= MAX_AGENT_COMPONENT_SEARCH_BYTES)
+            {
+                truncated = true;
+                return Ok(ControlFlow::Break(()));
+            }
+            bytes = bytes.saturating_add(value.value().len());
+            matched.push(entry);
+            last_shown = Some(component_id.to_string());
             Ok(ControlFlow::Continue(()))
         },
     )?;
-    let next_cursor = match (truncated, last_consumed) {
+    let next_cursor = match (truncated, last_shown) {
         (true, Some(component_id)) => {
             Some(medulla_agent_types::agent_component::encode_search_cursor(
                 &request.tenant_id,
@@ -455,6 +429,24 @@ impl RevisionLayer for ComponentLayer {
     ) -> Result<Vec<u8>, String> {
         let revision = AgentComponentRevisionRef::of(kind, component)?;
         events::encode(vec![revision], context)
+    }
+
+    fn index_head(
+        owner: &medulla_transaction::AdmittedOwnerWrite<'_, medulla_storage::AgentLibraryOwner>,
+        previous: Option<&AgentComponentEntry>,
+        entry: &AgentComponentEntry,
+    ) -> Result<(), String> {
+        let mut kinds = owner.open_table(medulla_storage::AGENT_COMPONENT_KINDS)?;
+        let (tenant, id) = (entry.tenant_id.as_str(), entry.component_id.as_str());
+        if let Some(previous) = previous.filter(|previous| previous.kind != entry.kind) {
+            kinds
+                .remove((tenant, previous.kind.as_str(), id))
+                .map_err(|error| error.to_string())?;
+        }
+        kinds
+            .insert((tenant, entry.kind.as_str(), id), entry.entry_revision)
+            .map_err(|error| error.to_string())?;
+        Ok(())
     }
 
     fn retired_revision(

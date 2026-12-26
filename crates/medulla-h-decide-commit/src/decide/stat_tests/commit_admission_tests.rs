@@ -533,6 +533,7 @@ impl TopologyWorld {
             .read_capacity_status(
                 LEDGER,
                 &CapacityStatusRequest {
+                    cells_cursor: None,
                     schema_version: NativeControlSchemaVersion::V1,
                     tenant_ref: TENANT.into(),
                     cell_id: Some("cell-llm".into()),
@@ -801,6 +802,7 @@ async fn topology_commit_publishes_capacity_and_evidence() {
         .read_capacity_status(
             LEDGER,
             &medulla_work_types_orchestration::native_control::CapacityStatusRequest {
+                cells_cursor: None,
                 schema_version: medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
                 tenant_ref: "foreign".into(),
                 cell_id: Some("cell-llm".into()),

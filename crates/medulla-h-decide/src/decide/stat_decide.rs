@@ -844,13 +844,12 @@ pub fn decide_blocking(
         policy.statistical.tenant_public_features,
         &mut candidates.views,
     )?;
-    // A rank catalog larger than one record holds is ranked whole and sealed
-    // as its best 64; the Advisory reports how many were ranked
-    // (MEDULLA-DECISION-ENGINE-R829.1).
+    // More options than one record holds are ranked whole and sealed as the best 64, whatever
+    // source they come from; the record and the Advisory say how many were ranked
+    // (MEDULLA-DECISION-ENGINE-R829.1, R065.1).
     let ranked_total = candidates.views.len();
-    let truncated_catalog = matches!(request.candidates, CandidateSource::RankCatalog { .. })
-        && ranked_total > MAX_DECLARED_OPTIONS;
-    if truncated_catalog {
+    let truncated = ranked_total > MAX_DECLARED_OPTIONS;
+    if truncated {
         let best = medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
             ctx,
             request,
@@ -859,7 +858,18 @@ pub fn decide_blocking(
             MAX_DECLARED_OPTIONS,
         )?;
         candidates.views.retain(|v| best.contains(&v.id));
+        candidates
+            .entries
+            .retain(|entry| best.contains(&entry.component_id));
+        candidates
+            .graph_rows
+            .retain(|row| best.contains(&row.node_id));
     }
+    let candidate_cut =
+        truncated.then_some(medulla_decision_types::decision::record::CandidateCut {
+            matched: ranked_total as u64,
+            last_rank: candidates.views.len() as u64,
+        });
     if request.question.kind == QuestionKind::Route {
         fill_observed_costs(ctx.store, ctx.tenant_id, &mut candidates.views)?;
     }
@@ -902,11 +912,11 @@ pub fn decide_blocking(
             executed,
         )
     })?;
-    // Only a truncated catalog restores its count. Every other family keeps
+    // Only a truncated set restores its count. Every other family keeps
     // the ranked_total its own answer set: the task plan's evaluate-only
     // evidence is 0 over no scores, and a ladder advisory's count is its
     // scores' length (MEDULLA-DECISION-ENGINE-R829.1, R134.111).
-    if truncated_catalog {
+    if truncated {
         if let StatisticalOutcome::Advisory {
             ranked_total: total,
             ..
@@ -966,6 +976,7 @@ pub fn decide_blocking(
                 slices: &slices,
                 registry,
                 context_digest,
+                candidate_cut,
                 pool,
                 binding: provider_binding,
                 refused_entries: entries.refused,
@@ -1002,6 +1013,8 @@ struct Sealing<'a> {
     slices: &'a Slices,
     registry: &'a dyn medulla_h_decide_base::decide::family::DecisionFamily,
     context_digest: String,
+    /// How many options matched when more did than the record holds.
+    candidate_cut: Option<medulla_decision_types::decision::record::CandidateCut>,
     /// The context-matched candidate pool; `Some` exactly when exploration is
     /// permitted for this question (MEDULLA-DECISION-ENGINE-R020.1.2).
     pool: Option<CandidatePool>,
@@ -1561,6 +1574,7 @@ fn seal(
             _ => None,
         },
         context_digest: Some(sealing.context_digest.clone()),
+        candidate_cut: sealing.candidate_cut,
         harness_contrast: executed.harness_contrast.clone(),
         feature_schema: sealing.request.feature_schema.clone(),
         head: sealing.request.head.clone(),

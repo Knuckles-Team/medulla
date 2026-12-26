@@ -1,22 +1,33 @@
-//! The three-bound keyset page every tenant-bound native listing shares
-//! (`ListWorkItems`, `ListControlLeases`).
+//! The keyset page every tenant-bound native listing shares (`ListWorkItems`,
+//! `ListControlLeases`, `GapList`; MEDULLA-DURABLE-KERNEL-R028.10).
 //!
-//! A page stops at whichever comes first of the caller's limit, the
-//! rows-examined bound and the bytes-examined bound, and any early stop mints
-//! an opaque tenant-bound cursor (see [`crate::tenant_cursor`]). Every bound is
-//! checked BEFORE a row is consumed, never after, so the cursor always resumes
-//! strictly after a row the caller has already been shown (or skipped as not
-//! theirs). A listing only says how one stored row projects to its item.
+//! A page is filled with items that match, or it is the last one. It closes when it holds the
+//! caller's limit or the byte bound and one more item follows; only then it carries a cursor
+//! (see [`crate::tenant_cursor`]), bound to the tenant and to the last item the page shows. So
+//! a row the reader may not see is neither counted nor hinted at. A listing says which rows it
+//! asks for ([`ListScope`]) and how one stored row projects to its item.
 
 use serde_json::{Map, Value};
 
 use crate::tenant_cursor::CursorFamily;
 
-/// Most node rows one page may examine. Rows of other node types count: they
-/// are what makes an empty-but-resumable page possible.
-pub const MAX_KEYSET_PAGE_SCAN: usize = 1_024;
-/// Most stored row bytes one page may examine (the response-size bound).
+/// Most stored bytes of the items of one page. The first item always fits.
 pub const MAX_KEYSET_PAGE_BYTES: usize = 4 * 1024 * 1024;
+
+/// The rows a listing asks for, in the terms the store keeps its index by. A `None` is no
+/// filter. The listing's own `select` still judges every row the index names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListScope<'a> {
+    /// The `node_type` of the rows.
+    pub node_type: &'static str,
+    pub tenant: &'a str,
+    /// The kind of a work item or a lease, the source of a gap.
+    pub kind: Option<&'a str>,
+    /// The stored state.
+    pub state: Option<String>,
+    /// The principal that submitted the row.
+    pub owner: Option<&'a str>,
+}
 
 /// One tenant-bound native listing.
 pub trait KeysetListing {
@@ -27,6 +38,8 @@ pub trait KeysetListing {
     fn tenant(&self) -> &str;
     /// Most items one page may return.
     fn limit(&self) -> usize;
+    /// The rows the listing asks for.
+    fn scope(&self) -> ListScope<'_>;
     /// The item one stored row contributes, `None` when it is not the
     /// tenant's or does not pass the listing's filters.
     fn select(&self, row_id: &str, row: &Map<String, Value>) -> Result<Option<Self::Item>, String>;
@@ -47,21 +60,23 @@ macro_rules! keyset_tenant_limit_methods {
     };
 }
 
-/// One page: at most `limit` items and the cursor that resumes the scan.
+/// One page: at most `limit` items, and the cursor when more follow.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeysetPage<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<String>,
+    /// How many stored rows the page read.
+    pub rows_read: usize,
 }
 
 /// One page under construction, fed rows in key order.
 pub struct KeysetScan<'r, L: KeysetListing> {
     listing: &'r L,
     items: Vec<L::Item>,
-    scanned: usize,
+    rows_read: usize,
     bytes: usize,
-    last_consumed: Option<String>,
-    truncated: bool,
+    last_shown: Option<String>,
+    more_follow: bool,
 }
 
 impl<'r, L: KeysetListing> KeysetScan<'r, L> {
@@ -69,48 +84,47 @@ impl<'r, L: KeysetListing> KeysetScan<'r, L> {
         Self {
             listing,
             items: Vec::new(),
-            scanned: 0,
+            rows_read: 0,
             bytes: 0,
-            last_consumed: None,
-            truncated: false,
+            last_shown: None,
+            more_follow: false,
         }
     }
 
-    /// Whether the page may examine one more row. `false` closes the page:
-    /// the caller stops scanning and the page will carry a cursor.
-    pub fn admits_another_row(&mut self) -> bool {
-        let full = self.items.len() >= self.listing.limit()
-            || self.scanned >= MAX_KEYSET_PAGE_SCAN
-            || (self.scanned > 0 && self.bytes >= MAX_KEYSET_PAGE_BYTES);
-        self.truncated |= full;
-        !full
-    }
-
-    /// Consume one examined row of `row_bytes` stored bytes.
-    pub fn consume(
+    /// Take one row of `row_bytes` stored bytes. `false` closes the page: it is full, and this
+    /// row is an item that follows it.
+    pub fn offer(
         &mut self,
         row_id: &str,
         row_bytes: usize,
         row: &Map<String, Value>,
-    ) -> Result<(), String> {
-        self.scanned += 1;
-        self.bytes = self.bytes.saturating_add(row_bytes);
-        if let Some(item) = self.listing.select(row_id, row)? {
-            self.items.push(item);
+    ) -> Result<bool, String> {
+        self.rows_read += 1;
+        let Some(item) = self.listing.select(row_id, row)? else {
+            return Ok(true);
+        };
+        let full = self.items.len() >= self.listing.limit()
+            || (!self.items.is_empty() && self.bytes >= MAX_KEYSET_PAGE_BYTES);
+        if full {
+            self.more_follow = true;
+            return Ok(false);
         }
-        self.last_consumed = Some(row_id.to_string());
-        Ok(())
+        self.bytes = self.bytes.saturating_add(row_bytes);
+        self.items.push(item);
+        self.last_shown = Some(row_id.to_string());
+        Ok(true)
     }
 
-    /// Close the page, minting a cursor when a bound stopped it early.
+    /// Close the page. It carries a cursor exactly when an item follows it.
     pub fn finish(self) -> KeysetPage<L::Item> {
         let next_cursor = self
-            .last_consumed
-            .filter(|_| self.truncated)
+            .last_shown
+            .filter(|_| self.more_follow)
             .map(|row_id| L::CURSOR.encode(self.listing.tenant(), &row_id));
         KeysetPage {
             items: self.items,
             next_cursor,
+            rows_read: self.rows_read,
         }
     }
 }

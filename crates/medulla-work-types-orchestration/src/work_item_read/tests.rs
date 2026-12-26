@@ -44,8 +44,7 @@ fn list(limit: u32, cursor: Option<String>, kind: Option<&str>) -> WorkItemListR
     }
 }
 
-/// Drive one page the way the store does: skip the cursor row, check the
-/// bounds before each row, consume, close.
+/// Drive one page the way the store does: skip the cursor row, offer each row, close.
 fn page(rows: &[(String, Map<String, Value>)], request: &WorkItemListRequest) -> WorkItemPage {
     let resume_after = request.resume_after().expect("cursor decodes");
     let mut scan = medulla_types::keyset_page::KeysetScan::new(request);
@@ -53,10 +52,9 @@ fn page(rows: &[(String, Map<String, Value>)], request: &WorkItemListRequest) ->
         if resume_after.as_deref() >= Some(id.as_str()) {
             continue;
         }
-        if !scan.admits_another_row() {
+        if !scan.offer(id, 100, props).expect("row projects") {
             break;
         }
-        scan.consume(id, 100, props).expect("row projects");
     }
     scan.finish().into()
 }
@@ -175,18 +173,51 @@ fn a_cursor_is_bound_to_the_tenant_it_was_minted_for() {
     assert_eq!(error, "WorkItem list cursor was not minted for this tenant");
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R028.10
 #[test]
-fn the_scan_bound_closes_an_empty_page_with_a_cursor() {
-    let rows: Vec<(String, Map<String, Value>)> = (0
-        ..medulla_types::keyset_page::MAX_KEYSET_PAGE_SCAN + 1)
+fn a_page_is_full_or_the_last_and_says_whether_more_follow() {
+    let mut rows: Vec<(String, Map<String, Value>)> = (0..5_000)
         .map(|index| (format!("n-{index:05}"), row("tenant-b", "au.task", "ready")))
         .collect();
-    let first = page(&rows, &list(100, None, None));
-    assert!(first.items.is_empty());
-    let cursor = first.next_cursor.expect("an exhausted scan bound resumes");
-    let second = page(&rows, &list(100, Some(cursor), None));
-    assert!(second.items.is_empty());
-    assert_eq!(second.next_cursor, None);
+    rows.push(("wi-1".into(), row("tenant-a", "au.task", "ready")));
+    rows.push(("wi-2".into(), row("tenant-a", "au.task", "ready")));
+    let first = page(&rows, &list(1, None, None));
+    assert_eq!(first.items[0].work_item_id, "wi-1");
+    let second = page(&rows, &list(1, first.next_cursor, None));
+    assert_eq!(second.items[0].work_item_id, "wi-2");
+    assert_eq!(second.next_cursor, None, "a full page that is the last one");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.10
+/// An item that records no submitter is not shown to a person: the page gives no sign of it.
+#[test]
+fn an_item_the_reader_may_not_see_is_not_hinted_at() {
+    let mut own = row("tenant-a", "au.task", "ready");
+    own.insert(
+        "submitter".into(),
+        json!({"principal": "principal:ann", "tenant": "tenant-a"}),
+    );
+    let mut request = list(1, None, None);
+    request.reader = reader(false);
+    let rows = [
+        ("wi-1".to_string(), own),
+        ("wi-2".to_string(), row("tenant-a", "au.task", "ready")),
+    ];
+    let seen = page(&rows, &request);
+    assert_eq!((seen.items.len(), seen.next_cursor), (1, None));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.10
+/// A person who filters by content asks only for the own items, whoever the filter names.
+#[test]
+fn a_filter_on_content_asks_for_the_own_items() {
+    let mut request = list(1, None, None);
+    request.reader = reader(false);
+    assert_eq!(request.scope().owner, None);
+    request.submitter = Some("principal:bob".into());
+    assert_eq!(request.scope().owner, Some("principal:ann"));
+    request.reader = reader(true);
+    assert_eq!(request.scope().owner, Some("principal:bob"));
 }
 
 #[test]

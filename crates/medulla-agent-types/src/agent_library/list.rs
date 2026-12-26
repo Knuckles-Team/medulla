@@ -126,9 +126,8 @@ pub fn unsupported_kind_refusal(kind: AgentLibraryKind) -> String {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentLibraryPage {
     pub entries: Vec<AgentLibraryListEntry>,
-    /// `Some` when more of the tenant remains. Hand it back unmodified to continue; `None`
-    /// means the library is exhausted. A page may be empty and still carry a cursor, because
-    /// the engine bounds how many heads one page examines, so loop until `None`.
+    /// `Some` exactly when more agents of the listing follow. Hand it back unmodified to
+    /// continue.
     #[serde(default)]
     pub next_cursor: Option<String>,
 }

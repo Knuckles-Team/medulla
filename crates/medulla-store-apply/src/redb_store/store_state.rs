@@ -620,6 +620,7 @@ fn apply_snapshot_graph_rows(
             properties.as_ref(),
             crypto,
         )?;
+        open_items::note_encoded(&mut transitions, graph_fname, node_id, properties.as_ref())?;
     }
     for (source, target, properties) in &snapshot.edges {
         insert_snapshot_edge(

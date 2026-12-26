@@ -207,6 +207,9 @@ pub struct CapacityStatusRequest {
     pub lease_id: Option<String>,
     pub max_count: u32,
     pub cursor: Option<String>,
+    /// The page of the cells to read: `next_cells_cursor` of the answer before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells_cursor: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,6 +276,9 @@ pub struct CapacityStatusResult {
     pub cells: Vec<CapacityCell>,
     pub leases: Vec<CapacityLease>,
     pub next_cursor: Option<String>,
+    /// The last cell of the page when the graph has more cells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cells_cursor: Option<String>,
     /// Per lease of `leases`, its newest transitions in order (MEDULLA-PLACEMENT-R786.6).
     /// The lease rows themselves are returned without their history.
     #[serde(default)]

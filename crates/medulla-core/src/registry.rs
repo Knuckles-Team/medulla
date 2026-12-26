@@ -360,6 +360,9 @@ pub struct MaterializeCursor {
     /// Last durable `(source, target, ordinal)` edge key returned by a
     /// keyset-capable materializer. The ordinal is required for parallel edges.
     pub edge_after: Option<(String, String, u32)>,
+    /// How many pieces of the graph's list entries were written so far. They come before the first
+    /// page of rows, so a graph is whole only with its entries. 0 on a cursor of the rows.
+    pub entry_pieces: u64,
 }
 
 impl std::fmt::Debug for MaterializeCursor {
@@ -370,6 +373,7 @@ impl std::fmt::Debug for MaterializeCursor {
             .field("edge_offset", &self.edge_offset)
             .field("has_node_keyset", &self.node_after.is_some())
             .field("has_edge_keyset", &self.edge_after.is_some())
+            .field("entry_pieces", &self.entry_pieces)
             .finish()
     }
 }
@@ -1407,6 +1411,12 @@ impl GraphRegistry {
             );
             return None;
         }
+        if !adopt_first_version(manifest_ref, &handle.core, &page) {
+            if let Ok(mut manifest) = manifest_ref.write() {
+                manifest.fail(true);
+            }
+            return None;
+        }
         readiness_events::materializing(ticket.name());
         // The boot report records one `graph_materialization` step per graph, on the
         // final page that completes it (MEDULLA-OBSERVE-R008.1).
@@ -1674,8 +1684,8 @@ mod material;
 pub use material::load_vectors;
 mod reserved;
 use material::{
-    advance_partial_manifest, apply_material_page, finish_materialization, load_material,
-    made_no_progress, snapshot_changed,
+    adopt_first_version, advance_partial_manifest, apply_material_page, finish_materialization,
+    load_material, made_no_progress, snapshot_changed,
 };
 pub use reserved::{
     admit_new_graph_name, validate_graph_name, FOREIGN_SOURCE_RESOURCE_PREFIX,
@@ -2237,6 +2247,7 @@ mod tests {
                     edge_offset: 0,
                     node_after: Some("n4".to_string()),
                     edge_after: None,
+                    entry_pieces: 0,
                 }),
                 source_snapshot_version: Some(3),
                 ..MaterialPage::default()
@@ -2681,6 +2692,7 @@ mod tests {
                 "sensitive-target".to_string(),
                 7,
             )),
+            entry_pieces: 0,
         };
         let rendered = format!("{cursor:?}");
         assert!(rendered.contains("has_node_keyset: true"));

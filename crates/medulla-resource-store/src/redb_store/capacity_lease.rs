@@ -51,7 +51,7 @@ use medulla_store::{
 };
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
-mod open_leases;
+pub mod open_leases;
 #[cfg(test)]
 mod tests;
 mod throttle;
@@ -73,7 +73,6 @@ mod damaged;
 pub mod headroom;
 pub use headroom::headroom;
 
-const MAX_SCAN: usize = 4096;
 /// How many leases of one graph may hold or wait for capacity at once. Finished ones do not count.
 const MAX_OPEN: usize = 4096;
 const DEFAULT_TTL_MS: u64 = 60_000;
@@ -371,7 +370,7 @@ pub fn read(
     let read = shard.read(&handle)?;
     let cells = read.scoped_owner_table(CELLS)?;
     let leases = read.scoped_owner_table(LEASES)?;
-    let (cell_rows, unreadable_cells) = scan_status_cells(&cells, request, crypto)?;
+    let cells = scan_status_cells(&cells, graph, request, crypto)?;
     let answers = read.scoped_owner_table(IDEMPOTENCY)?;
     let page = scan_status_leases(&leases, &answers, graph, request, crypto)?;
     // The history travels beside the lease rows, newest 50 per lease, oldest first.
@@ -385,49 +384,67 @@ pub fn read(
         .collect();
     Ok(CapacityStatusResult {
         schema_version: NativeControlSchemaVersion::V1,
-        cells: cell_rows,
+        cells: cells.cells,
         leases: lease_rows,
-        next_cursor: page.last,
+        next_cursor: page.next,
+        next_cells_cursor: cells.next,
         transitions,
-        unreadable_cells,
+        unreadable_cells: cells.unreadable,
         unreadable_leases: page.unreadable,
     })
 }
 
+/// One page of the cells of a graph.
+#[derive(Default)]
+struct StatusCells {
+    cells: Vec<CapacityCell>,
+    /// The cells whose stored row can not be read.
+    unreadable: Vec<String>,
+    /// The last cell of the page, when more follow.
+    next: Option<String>,
+}
+
+/// One cell by its id, or a page from the cells cursor on: full, or the last one.
 fn scan_status_cells(
     cells: &ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
+    graph: &str,
     request: &CapacityStatusRequest,
     crypto: DurableCrypto<'_>,
-) -> Result<(Vec<CapacityCell>, Vec<String>), String> {
-    let mut cell_rows = Vec::new();
-    let mut unreadable = Vec::new();
-    let mut scanned_cells = 0usize;
-    // `scope_rows` is already bounded to this read's own graph, so the scan
-    // needs no starting key and no "did we leave the graph" break.
-    for row in cells.scope_rows()? {
+) -> Result<StatusCells, String> {
+    let mut page = StatusCells::default();
+    let mut last: Option<String> = None;
+    let from = request
+        .cell_id
+        .as_deref()
+        .or(request.cells_cursor.as_deref());
+    for row in cells.scope_rows_from((graph, from.unwrap_or("")))? {
         let (key, value) = row?;
         let (_, cell_id) = key.value();
-        scanned_cells += 1;
-        if scanned_cells > MAX_SCAN {
-            return Err("capacity status cell scan exceeds native bound".to_string());
+        if request
+            .cell_id
+            .as_deref()
+            .is_some_and(|wanted| wanted != cell_id)
+        {
+            break;
         }
-        let wanted = request.cell_id.as_deref();
-        if wanted.is_some_and(|wanted| wanted != cell_id) {
+        if request.cell_id.is_none() && request.cells_cursor.as_deref() == Some(cell_id) {
             continue;
         }
+        if page.cells.len() + page.unreadable.len() == MAX_CAPACITY_STATUS_ROWS {
+            page.next = last;
+            break;
+        }
+        last = Some(cell_id.to_string());
         let bytes = crypto.unseal(value.value());
         match bytes.and_then(|bytes| decode_durable::<CapacityCell>(&bytes)) {
             Ok(cell) => {
                 validate_cell_bounds(&cell)?;
-                cell_rows.push(cell);
+                page.cells.push(cell);
             }
-            Err(_) => unreadable.push(cell_id.to_string()),
-        }
-        if cell_rows.len() + unreadable.len() > MAX_CAPACITY_STATUS_ROWS {
-            return Err("capacity status cell page exceeds native bound".to_string());
+            Err(_) => page.unreadable.push(cell_id.to_string()),
         }
     }
-    Ok((cell_rows, unreadable))
+    Ok(page)
 }
 
 /// One page of the leases of a tenant.
@@ -436,8 +453,8 @@ struct StatusLeases {
     leases: Vec<CapacityLease>,
     /// The leases of the tenant whose stored row can not be read.
     unreadable: Vec<String>,
-    /// The last lease of the page, of either kind.
-    last: Option<String>,
+    /// The last lease of the page, of either kind, when more follow.
+    next: Option<String>,
 }
 
 fn scan_status_leases(
@@ -448,7 +465,9 @@ fn scan_status_leases(
     crypto: DurableCrypto<'_>,
 ) -> Result<StatusLeases, String> {
     let mut page = StatusLeases::default();
-    // One lease is read by its id, a page from its cursor on. `max_count` bounds the page.
+    // One lease is read by its id, a page from its cursor on. `max_count` bounds the page, and
+    // the next lease of the tenant after it, when there is one, says that more follow.
+    let mut last: Option<String> = None;
     let from = request.lease_id.as_deref().or(request.cursor.as_deref());
     for row in leases.scope_rows_from((graph, from.unwrap_or("")))? {
         let (key, value) = row?;
@@ -467,10 +486,15 @@ fn scan_status_leases(
         {
             continue;
         }
+        let full = page.leases.len() + page.unreadable.len() >= request.max_count as usize;
         let bytes = crypto.unseal(value.value());
         match bytes.and_then(|bytes| decode_durable::<CapacityLease>(&bytes)) {
-            Ok(lease) if lease_matches_status_request(&lease, request) => page.leases.push(lease),
-            Ok(_) => continue,
+            Ok(lease) if !lease_matches_status_request(&lease, request) => continue,
+            Ok(lease) => {
+                if !full {
+                    page.leases.push(lease);
+                }
+            }
             // The row does not say whose it is. The answer that issued the lease does, and a
             // lease no answer of the tenant names is not shown to it.
             Err(_) => {
@@ -479,13 +503,16 @@ fn scan_status_leases(
                 if !issued.is_some_and(|lease| lease_matches_status_request(&lease, request)) {
                     continue;
                 }
-                page.unreadable.push(lease_id.to_string());
+                if !full {
+                    page.unreadable.push(lease_id.to_string());
+                }
             }
         }
-        page.last = Some(lease_id.to_string());
-        if page.leases.len() + page.unreadable.len() >= request.max_count as usize {
+        if full {
+            page.next = last;
             break;
         }
+        last = Some(lease_id.to_string());
     }
     Ok(page)
 }
@@ -1767,10 +1794,10 @@ fn validate_status_request(request: &CapacityStatusRequest) -> Result<(), String
             .lease_id
             .as_deref()
             .is_some_and(|id| id.len() > MAX_CAPACITY_ID_BYTES)
-        || request
-            .cursor
-            .as_deref()
-            .is_some_and(|id| id.len() > MAX_CAPACITY_ID_BYTES)
+        || [&request.cursor, &request.cells_cursor]
+            .into_iter()
+            .flatten()
+            .any(|id| id.len() > MAX_CAPACITY_ID_BYTES)
     {
         return Err("capacity status selector exceeds native bounds".to_string());
     }

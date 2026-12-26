@@ -355,6 +355,10 @@ pub struct StatisticalInputs {
     /// older record bytes are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_digest: Option<String>,
+    /// How many options matched when more did than one record holds
+    /// (MEDULLA-DECISION-ENGINE-R065.1); absent when every match is a candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_cut: Option<super::record::CandidateCut>,
     pub feature_schema: ComponentDependency,
     #[serde(default)]
     pub head: Option<ComponentDependency>,

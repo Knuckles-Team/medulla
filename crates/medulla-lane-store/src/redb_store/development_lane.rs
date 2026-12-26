@@ -18,7 +18,6 @@ const MAX_TTL_MS: u64 = 7 * 24 * 60 * 60 * 1_000;
 pub const MAX_DISK_BYTES: u64 = 1 << 50;
 const MAX_COUNT: u64 = 1 << 32;
 const MAX_STATUS_LIMIT: u64 = 100;
-const MAX_STATUS_SCAN: usize = 512;
 pub const MAX_INVOCATIONS_PER_TENANT: usize = 256;
 const MAX_INVOCATION_REPAIR_SCAN: usize = 4_096;
 pub const GLOBAL_POLICY_KEY: &str = "*";

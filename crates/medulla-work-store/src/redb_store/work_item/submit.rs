@@ -256,12 +256,11 @@ pub fn count_submit_work_item_tenant_inflight(
     graph: &str,
     context_tenant: &str,
     nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
-    transitions: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
+    transitions: &ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<u64, String> {
-    let open = open_items::open_items(transitions, graph, nodes, crypto)?;
-    let own = open.iter().filter(|(_, tenant)| tenant == context_tenant);
-    Ok(own.count() as u64)
+    let own = open_items::open_items(transitions, graph, nodes, Some(context_tenant), crypto)?;
+    Ok(own.len() as u64)
 }
 
 pub fn resolve_submit_work_item_id(

@@ -514,8 +514,12 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
         AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
         medulla_storage::test_access::layout_digest(OwnerLayout::AgentLibrary)
     );
-    // The predecessor lacks exactly the two tables of this layout and has every other one.
-    let added = ["connector_pack_releases", "decision_retry_allowance"];
+    // The predecessor lacks exactly the three tables of this layout and has every other one.
+    let added = [
+        "agent_component_kinds",
+        "connector_pack_releases",
+        "decision_retry_allowance",
+    ];
     let current = owner_table_names(OwnerLayout::AgentLibrary);
     for table in added {
         assert!(current.contains(&table));

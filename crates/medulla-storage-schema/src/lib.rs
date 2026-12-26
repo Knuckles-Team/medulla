@@ -165,9 +165,10 @@ fn connector_owner_key_type(name: &str) -> Option<&'static str> {
         | "write_back_receipt_heads"
         | "graph_source_bindings"
         | "capability_reward" => Some("(&str,&str)"),
-        "connector_pack_members" | "mcp_catalog_scopes" | "concept_lineage_edges" => {
-            Some("(&str,&str,&str)")
-        }
+        "connector_pack_members"
+        | "mcp_catalog_scopes"
+        | "concept_lineage_edges"
+        | "agent_component_kinds" => Some("(&str,&str,&str)"),
         "connector_pack_imports" | "write_back_receipts" => Some("(&str,&str,u64)"),
         "connector_pack_body_holders" => Some("(&str,&str,&str,u64)"),
         _ => None,
@@ -231,6 +232,7 @@ pub fn value_type_id(name: &str) -> &'static str {
         "agent_library_heads"
         | "agent_graph_heads"
         | "agent_component_heads"
+        | "agent_component_kinds"
         | "agent_template_heads"
         | "write_back_receipt_heads" => "u64",
         "analytics_job_active_totals_by_tenant" | "analytics_job_task_queue_totals" => "(u64,u64)",
@@ -443,6 +445,7 @@ fn ledger_and_job_codec(name: &str) -> Option<&'static str> {
         | "agent_library_heads"
         | "agent_graph_heads"
         | "agent_component_heads"
+        | "agent_component_kinds"
         | "agent_template_heads"
         | "write_back_receipt_heads" => "redb-scalar-v1",
         _ => return None,
@@ -673,7 +676,9 @@ fn connector_capabilities(name: &str) -> Option<u16> {
         | "decision_retry_allowance"
         | "graph_source_bindings"
         | "decision_artifacts" => CAP_READ | CAP_INSERT | CAP_UPDATE,
-        "connector_pack_bindings" => CAP_READ | CAP_INSERT | CAP_UPDATE | CAP_DELETE,
+        "connector_pack_bindings" | "agent_component_kinds" => {
+            CAP_READ | CAP_INSERT | CAP_UPDATE | CAP_DELETE
+        }
         _ => return None,
     })
 }

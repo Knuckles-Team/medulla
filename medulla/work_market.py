@@ -230,8 +230,8 @@ class GapClient:
         limit: int = 100,
     ) -> dict[str, Any]:
         """One bounded page ``{"gaps": [...], "next_cursor": ...}`` in row-key
-        order -- a listing, never a ranking. A page may be empty and still carry
-        ``next_cursor``: loop until it is ``None``."""
+        order -- a listing, never a ranking. A page is full or the last one;
+        ``next_cursor`` is set exactly when more Gaps follow."""
         request = {
             "tenant": _text("GapList.tenant", tenant),
             "status": status,

@@ -2199,6 +2199,36 @@ fn dead_letters_are_listed_across_bounded_pages() {
     assert!(!second_page.truncated);
 }
 
+/// A dead letter behind many delivered rows is on the first page, which names the way on by its
+/// last row: an empty page that says more follow could not be continued.
+// spec: MEDULLA-DURABLE-KERNEL-R028.11
+#[test]
+fn a_dead_letter_far_behind_is_on_the_first_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let identity = native_identity("tenant-a", "incarnation:px10a:dead-letters-far");
+    let (fixture, owner) = ledger_fixture(&path, identity);
+    emit(&fixture, &owner, 300);
+    let claimed = subscribe_and_drain(&fixture, &owner, "projection");
+    assert_eq!(claimed.len(), 300);
+    let (last, delivered) = claimed.split_last().unwrap();
+    for lease in delivered {
+        fixture.mutations.outbox_ack(&owner, lease, 20).unwrap();
+    }
+    fixture
+        .mutations
+        .outbox_reject(&owner, last, OutboxRejectReason::Operator, 21)
+        .unwrap();
+    let read = fixture.kernel.read_scope(&owner).unwrap();
+    let page = fixture
+        .mutations
+        .outbox_dead_letters(&read, "projection", None, 10)
+        .unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows[0].position.batch_id, last.record.batch_id);
+    assert!(!page.truncated);
+}
+
 /// X10-T7: rewinding to a mid-stream position re-delivers everything from
 /// there on, in order, and a pre-rewind lease on a row past the target is
 /// refused both during and after.

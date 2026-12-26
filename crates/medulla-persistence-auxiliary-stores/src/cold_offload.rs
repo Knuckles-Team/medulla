@@ -621,10 +621,14 @@ impl Drop for LoadEnded {
     }
 }
 
-/// The task-registry cursor of a paging position: the last node key and the last edge key.
+/// The task-registry cursor of a paging position: the pieces of the list entries that are written,
+/// and after them the last node key and the last edge key.
 fn keyset_progress(
     cursor: &medulla_core::registry::MaterializeCursor,
 ) -> medulla_observe::registry::tasks::ProgressCursor {
+    if cursor.entry_pieces > 0 {
+        return medulla_observe::registry::tasks::ProgressCursor::Counter(cursor.entry_pieces);
+    }
     medulla_observe::registry::tasks::ProgressCursor::Keyset {
         node: cursor.node_after.clone(),
         edge: cursor.edge_after.clone(),

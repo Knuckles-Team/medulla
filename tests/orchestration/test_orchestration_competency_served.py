@@ -558,11 +558,9 @@ def isolated_library(tmp_path):
     """A client of an engine of its own.
 
     The tenant Agent Library is tenant-wide and no ``graph.clear()`` reaches it:
-    on the worker's shared engine the components earlier tests published (one
-    proof here publishes 65 tools) accumulate into every assembly's candidate
-    scan, and past ``MAX_ASSEMBLY_CANDIDATES`` (64) the scan refuses
-    ``CANDIDATE_SCOPE_TOO_LARGE`` (MEDULLA-DECISION-ENGINE-R065). On its own
-    engine the library holds only the components this proof publishes."""
+    on the worker's shared engine the components earlier tests published are
+    candidates of every assembly too. On its own engine the library holds only
+    the components this proof publishes."""
     with restartable_engine(tmp_path, "composed", bootstrap=True) as engine:
         client = SyncMedullaClient.connect(
             socket_path=engine.socket,
@@ -656,14 +654,12 @@ def test_composed_answer_cross_tenant_abstains(clean_graph, tmp_path) -> None:
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R008.3")
-def test_missing_source_abstains_one_part(clean_graph) -> None:
-    from composed_support import load_seed_into_request_graph, publish_tool_components
+def test_missing_source_abstains_one_part(isolated_library) -> None:
+    """A tenant without any component has no authority to read its guardrails from."""
+    from composed_support import load_seed_into_request_graph
 
-    # One tool above MAX_ASSEMBLY_CANDIDATES (64): the library scan refuses
-    # CANDIDATE_SCOPE_TOO_LARGE for the assembly and for the coverage read.
-    load_seed_into_request_graph(clean_graph)
-    publish_tool_components(clean_graph, 65, prefix=f"tool-{uuid.uuid4().hex[:8]}")
-    answer = clean_graph._send(
+    load_seed_into_request_graph(isolated_library)
+    answer = isolated_library._send(
         "AgentExecutionAnswer", _answer_params(TEST_TENANT, ["tool"])
     )
     parts = answer["parts"]
@@ -673,12 +669,12 @@ def test_missing_source_abstains_one_part(clean_graph) -> None:
         assert part["status"] == "abstain", part
         return part["reason"]["code"]
 
-    assert code(parts["coverage"]) == "ORCH_PART_NO_SOURCE"
-    assert "CANDIDATE_SCOPE_TOO_LARGE" in parts["coverage"]["reason"]["detail"]
-    assert "orch:part=coverage/ORCH_PART_NO_SOURCE" in json.dumps(parts["coverage"])
+    assert code(parts["guardrails"]) == "ORCH_PART_NO_SOURCE"
+    assert "no Agent Library component" in parts["guardrails"]["reason"]["detail"]
+    assert "orch:part=guardrails/ORCH_PART_NO_SOURCE" in json.dumps(parts["guardrails"])
     for name in ("staffing", "bindings", "dag"):
         assert code(parts[name]) == "ORCH_PART_ASSEMBLY_ABSTAINED", name
-    for name in ("steps", "workflow", "guardrails"):
+    for name in ("steps", "workflow"):
         assert parts[name]["status"] == "answer", (name, parts[name])
 
 

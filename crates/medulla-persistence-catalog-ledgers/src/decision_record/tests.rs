@@ -139,7 +139,7 @@ pub fn seed_library(store: &AgentLibraryStore, tenant: &str) {
     }
 }
 
-fn request(tenant: &str) -> AssemblyRequest {
+pub(super) fn request(tenant: &str) -> AssemblyRequest {
     AssemblyRequest {
         tenant_id: tenant.to_string(),
         requirements: AssemblyRequirements {
@@ -189,8 +189,11 @@ pub fn decided_under(
     let entries = store
         .assembly_candidates(tenant, &request(tenant).candidates, &ToolSet::default())
         .expect("reads");
+    let (entries, candidate_cut) =
+        ranking::best_candidates(entries, &request(tenant)).expect("ranks");
     let candidates = candidate_facts(&entries).expect("facts");
-    let inputs = inputs(request(tenant), candidates, Vec::new(), policy).expect("inputs");
+    let mut inputs = inputs(request(tenant), candidates, Vec::new(), policy).expect("inputs");
+    inputs.candidate_cut = candidate_cut;
     let identity = RecordIdentity {
         tenant_id: tenant.to_string(),
         caller_principal: "caller-a".to_string(),

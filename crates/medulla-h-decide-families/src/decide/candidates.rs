@@ -42,7 +42,6 @@ use {
 
 use super::features::capability_text::{capability_features, Embed, RankWeights};
 use {
-    medulla_decision_statistical_types::decision::MAX_ASSEMBLY_CANDIDATES,
     medulla_decision_types::decision::record::CandidateSourceRecord,
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
@@ -58,8 +57,6 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 pub const DECLARED_OPTIONS_DOMAIN: &str = "eg/decide-declared-options/v1";
 /// Page size of the library read.
 const PAGE: u32 = 256;
-/// Most pages one read walks before it refuses as unbounded.
-const MAX_PAGES: usize = 64;
 
 /// The options of one decision, sorted by id.
 pub struct ReadCandidates {
@@ -77,13 +74,6 @@ pub struct ReadCandidates {
     /// The provenance of each graph row read, in id order; empty for library
     /// and declared candidates (MEDULLA-DECISION-ENGINE-R121.2).
     pub graph_rows: Vec<GraphRowProvenance>,
-}
-
-fn too_many() -> String {
-    refusal(
-        StatisticalErrorCode::CandidateSetTooLarge,
-        format!("the scope names more than {MAX_ASSEMBLY_CANDIDATES} options; narrow it"),
-    )
 }
 
 fn search_request(
@@ -139,13 +129,13 @@ fn read_library(
         ..DerivedClasses::default()
     };
     let mut cursor = None;
-    for _ in 0..MAX_PAGES {
+    loop {
         let page = store
             .search_components(&search_request(tenant_id, scope, cursor))
             .map_err(|detail| refusal(StatisticalErrorCode::ParameterInvalid, detail))?;
         let classes = derive(&page.entries);
         for entry in page.entries {
-            // Before the bound on candidates, so a component outside the set takes no place.
+            // Before the ranking, so a component outside the set takes no place.
             if within(set, &entry.component_id, entry.kind)
                 && under_root(&entry, &classes, scope.classification_under.as_deref())
             {
@@ -158,18 +148,11 @@ fn read_library(
                 entries.push(entry);
             }
         }
-        if entries.len() > MAX_ASSEMBLY_CANDIDATES {
-            return Err(too_many());
-        }
         match page.next_cursor {
             Some(next) => cursor = Some(next),
             None => return Ok((entries, derived)),
         }
     }
-    Err(refusal(
-        StatisticalErrorCode::CandidateSetTooLarge,
-        "the candidate scan did not finish",
-    ))
 }
 
 fn view_of(entry: &AgentComponentEntry, derived: &DerivedClasses) -> CandidateView {
@@ -441,9 +424,6 @@ pub(super) fn graph_candidates(
     let mut ids = rows.ids();
     ids.sort_unstable();
     ids.dedup();
-    if ids.len() > MAX_ASSEMBLY_CANDIDATES {
-        return Err(too_many());
-    }
     let mut views = Vec::with_capacity(ids.len());
     let mut graph_rows = Vec::with_capacity(ids.len());
     for id in ids {

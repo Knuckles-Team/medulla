@@ -245,6 +245,34 @@ impl RedbBackend {
         await_writer_reply(&rx, "read_graph_table_rows")?
     }
 
+    /// Write the next piece of the list entries that a graph lacks. Answers whether it lacked one.
+    pub(crate) fn write_entry_piece_blocking(&self, graph_fname: &str) -> Result<bool, String> {
+        let writer = self.shard_for(graph_fname);
+        let shard = writer
+            .shard
+            .upgrade()
+            .ok_or_else(|| "redb writer thread is gone".to_string())?;
+        let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
+        let next =
+            medulla_store_apply::redb_store::list_entries::survey(&shard, graph_fname, crypto)?;
+        // The writer thread owns the store file, so nothing else may keep it open.
+        drop(shard);
+        let Some(piece) = next else {
+            return Ok(false);
+        };
+        let (reply, rx) = std::sync::mpsc::sync_channel(1);
+        writer
+            .tx
+            .send(Cmd::WriteEntryPiece {
+                graph: graph_fname.to_string(),
+                piece: Box::new(piece),
+                reply,
+            })
+            .map_err(|_| "redb writer thread is gone".to_string())?;
+        await_writer_reply(&rx, "write_entry_piece")??;
+        Ok(true)
+    }
+
     /// Read ONE bounded page of one graph's durable rows (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, L38 "paged
     /// adjacency") — the memory-bounded sibling of [`Self::read_graph_dump_blocking`]
     /// backing [`PersistenceBackend::read_graph_material_page_blocking`] below.

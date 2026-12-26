@@ -98,6 +98,7 @@ from ._shared import (
     BoundProofRootBody,
     BoundProofTree,
     BoundProofTreeBody,
+    CandidateCut,
     CandidateFacts,
     CandidateSourceRecord,
     CandidateSourceRecordAgentLibrary,
@@ -2740,6 +2741,7 @@ class CapacityStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     cell_id: str | None = None
+    cells_cursor: str | None = None
     cursor: str | None = None
     lease_id: str | None = None
     max_count: Annotated[int, Field(ge=0)]
@@ -2752,6 +2754,7 @@ class CapacityStatusResult(BaseModel):
 
     cells: list[CapacityCell]
     leases: list[CapacityLease]
+    next_cells_cursor: str | None = None
     next_cursor: str | None = None
     schema_version: NativeControlSchemaVersion
     transitions: list[CapacityLeaseTransitions] = Field(default_factory=list)
@@ -9452,6 +9455,7 @@ class GuardrailEntailmentRequest(BaseModel):
 class GuardrailEntailmentResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    judgement: Literal["applies", "none_applies", "not_judged"]
     ontology_digest: str
     rules: list[EntailedGuardrail]
     schema_version: Annotated[int, Field(ge=0, le=65535)]
@@ -32438,6 +32442,7 @@ class StatisticalInputs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     belief_slices: BoundedVec_BeliefSliceInputs_8 | None = None
+    candidate_cut: CandidateCut | None = None
     classification_rules: str | None = None
     context_digest: str | None = None
     exploration: ExplorationRecord | None = None

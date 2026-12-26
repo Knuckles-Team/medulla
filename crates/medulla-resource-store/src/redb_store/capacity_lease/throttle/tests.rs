@@ -59,6 +59,7 @@ impl Harness {
 
     fn cell(&self, cell_id: &str) -> CapacityCell {
         let request = CapacityStatusRequest {
+            cells_cursor: None,
             schema_version: NativeControlSchemaVersion::V1,
             tenant_ref: "tenant-a".to_string(),
             cell_id: Some(cell_id.to_string()),

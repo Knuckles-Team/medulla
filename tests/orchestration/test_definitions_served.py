@@ -47,11 +47,8 @@ def isolated_client(tmp_path):
 
     The tenant Agent Library is tenant-wide and no ``graph.clear()`` reaches
     it: on the worker's shared engine the components earlier tests published
-    accumulate into every assembly's candidate scan, and once the tenant
-    library holds more than ``MAX_ASSEMBLY_CANDIDATES`` (64) components the
-    scan refuses ``CANDIDATE_SCOPE_TOO_LARGE`` (MEDULLA-DECISION-ENGINE-R065)
-    for every assembly that follows. These proofs drive their own engine, so
-    the library holds only this test's components."""
+    are candidates of every assembly too. These proofs drive their own engine,
+    so the library holds only this test's components."""
     with restartable_engine(tmp_path, "definitions", bootstrap=True) as engine:
         client = SyncMedullaClient.connect(
             socket_path=engine.socket,

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent_ontology::broader_chain;
 
 /// The wire result version for the advisory guardrail-entailment read.
-pub const GUARDRAIL_ENTAILMENT_RESULT_SCHEMA_VERSION: u16 = 1;
+pub const GUARDRAIL_ENTAILMENT_RESULT_SCHEMA_VERSION: u16 = 2;
 
 /// A read over the verified tenant's published rule heads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +42,20 @@ impl GuardrailEntailmentRequest {
     }
 }
 
+/// What the rules of the tenant say about one task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum GuardrailJudgement {
+    /// At least one rule applies; `rules` holds every one.
+    Applies,
+    /// The task was judged against every published rule and none applies.
+    NoneApplies,
+    /// The ontology does not know the task, so no rule of a class can be held against it. This is
+    /// not the answer that none applies: a caller that enforces rules treats it as a refusal.
+    NotJudged,
+}
+
 /// Advisory rules and the native ontology under which their paths were derived.
 /// Enforcement stays with the owning policy gate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +65,22 @@ pub struct GuardrailEntailmentResult {
     pub schema_version: u16,
     pub ontology_digest: String,
     pub task_iri: String,
+    /// Whether `rules` is the whole answer; an empty list alone never says so.
+    pub judgement: GuardrailJudgement,
     pub rules: Vec<EntailedGuardrail>,
+}
+
+impl GuardrailJudgement {
+    /// The judgement of `task_iri` when `rules` are the ones that apply to it.
+    pub fn of(task_iri: &str, rules: &[EntailedGuardrail]) -> Self {
+        if !rules.is_empty() {
+            Self::Applies
+        } else if crate::agent_ontology::is_native(task_iri) {
+            Self::NoneApplies
+        } else {
+            Self::NotJudged
+        }
+    }
 }
 
 /// One governance rule, standard or SHACL shape pack, and the task class it

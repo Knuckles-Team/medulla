@@ -7,7 +7,7 @@ use super::results::public_hold;
 use super::rows::LaneRows;
 use super::types::Scope;
 use super::validation::{decision_name, validate_method_bounds};
-use super::{COUNTERS, HOLDS, MAX_STATUS_LIMIT, MAX_STATUS_SCAN, POLICIES, TENANT_INDEX};
+use super::{COUNTERS, HOLDS, MAX_STATUS_LIMIT, POLICIES, TENANT_INDEX};
 use medulla_protocol_types::protocol::Method;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::DevelopmentLaneHoldHostTargetKind;
@@ -26,18 +26,6 @@ pub struct StatusPage {
     pub last: Option<String>,
 }
 
-/// Advance the bounded scan counter, failing closed on overflow or on
-/// exceeding the native scan bound.
-pub fn next_status_scan(scanned: usize) -> Result<usize, String> {
-    let scanned = scanned
-        .checked_add(1)
-        .ok_or_else(|| "development lane status scan overflow".to_string())?;
-    if scanned > MAX_STATUS_SCAN {
-        return Err("development lane status scan exceeds native bound".to_string());
-    }
-    Ok(scanned)
-}
-
 /// Does this hold fail any of the caller's optional exact filters?
 pub fn status_filters_reject(
     request: &DevelopmentLaneStatusRequest,
@@ -50,9 +38,9 @@ pub fn status_filters_reject(
     ])
 }
 
-/// Walk the tenant keyset from `cursor` and project one bounded page of
-/// redacted holds.  The scan is bounded by `MAX_STATUS_SCAN` regardless of how
-/// many rows the filters reject.
+/// Walk the tenant keyset from `cursor` and project one page of redacted holds.
+/// The page is full or the last one: the walk goes on past every hold the
+/// filters reject, however many there are.
 pub fn scan_status_page<H, I>(
     graph: &str,
     request: &DevelopmentLaneStatusRequest,
@@ -70,14 +58,12 @@ where
         has_more: false,
         last: None,
     };
-    let mut scanned = 0usize;
     tenant_index.visit_scope_rows(&mut |key: (&str, &str, &str), value: &str| {
         let (_, tenant, hold_id) = key;
         // The walk starts at this graph's first keyset row rather than at the
         // caller's cursor: a scope-bounded table has no cursor-positioned range
         // for a key whose non-leading components are `&str`.  Rows at or below
-        // the cursor are skipped WITHOUT counting, so `MAX_STATUS_SCAN` still
-        // bounds exactly the work one page does past its own cursor.
+        // the cursor are skipped.
         if tenant < request.tenant_ref.as_str() {
             return Ok(true);
         }
@@ -87,7 +73,6 @@ where
         if hold_id <= cursor {
             return Ok(true);
         }
-        scanned = next_status_scan(scanned)?;
         if value != hold_id {
             return Ok(true);
         }

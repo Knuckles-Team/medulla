@@ -5599,8 +5599,8 @@ class ControlLeaseClient:
         """Return one bounded page ``{"leases": [...], "next_cursor": ...}`` of
         ``tenant``'s control leases, optionally of one ``kind``/``status`` and
         whose grant holds every ``grant_match`` pair exactly (1..=8 keys) --
-        e.g. the pending ``action.approval`` queue. A page may be empty and
-        still carry ``next_cursor``: loop until it is ``None``."""
+        e.g. the pending ``action.approval`` queue. A page is full or the last
+        one; ``next_cursor`` is set exactly when more leases follow."""
         request: dict[str, Any] = {
             "tenant": _string("ListControlLeases.tenant", tenant),
             "kind": kind,
@@ -5922,15 +5922,18 @@ class CapacityLeaseClient:
         allowed = {"schema_version", "tenant_ref", "cell_id", "max_count", "cursor"}
         if not reclaim:
             allowed.add("lease_id")
-        value = _exact_mapping(f"{method} request", request, frozenset(allowed))
+        paged = frozenset() if reclaim else frozenset({"cells_cursor"})
+        value = _closed_mapping(f"{method} request", request, frozenset(allowed), paged)
         if value["schema_version"] != "1":
             raise ValueError(f"{method} schema_version must be 1")
         _string(f"{method}.tenant_ref", value["tenant_ref"])
         optional = (
-            ("cell_id", "cursor") if reclaim else ("cell_id", "lease_id", "cursor")
+            ("cell_id", "cursor")
+            if reclaim
+            else ("cell_id", "lease_id", "cursor", "cells_cursor")
         )
         for field in optional:
-            if value[field] is not None:
+            if value.get(field) is not None:
                 _string(f"{method}.{field}", value[field])
         _integer(f"{method}.max_count", value["max_count"], minimum=1)
         if value["max_count"] > 128:
@@ -5966,7 +5969,14 @@ class CapacityLeaseClient:
             f"{method} result",
             result,
             frozenset({"schema_version", "cells", "leases", "next_cursor"}),
-            frozenset({"transitions", "unreadable_cells", "unreadable_leases"}),
+            frozenset(
+                {
+                    "transitions",
+                    "unreadable_cells",
+                    "unreadable_leases",
+                    "next_cells_cursor",
+                }
+            ),
         )
         if (
             answer["schema_version"] != "1"

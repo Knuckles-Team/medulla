@@ -97,6 +97,19 @@ macro_rules! persistence_graph_reads {
         cursor: Option<medulla_core::registry::MaterializeCursor>,
         page_size: usize,
     ) -> Result<Option<medulla_core::registry::MaterialPage>, String> {
+        // Before its first row the graph gets the list entries it lacks, one piece for each page.
+        // A page of a piece has no rows and no version, because writing the piece moves it.
+        let pieces = cursor.as_ref().map_or(0, |cursor| cursor.entry_pieces);
+        let at_the_start = cursor.is_none() || pieces > 0;
+        if at_the_start && self.write_entry_piece_blocking(graph_fname)? {
+            return Ok(Some(medulla_core::registry::MaterialPage {
+                next_cursor: Some(medulla_core::registry::MaterializeCursor {
+                    entry_pieces: pieces + 1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }));
+        }
         let (node_offset, edge_offset, node_after, edge_after) =
             cursor.map_or((0, 0, None, None), |cursor| {
                 (
@@ -128,6 +141,7 @@ macro_rules! persistence_graph_reads {
                         },
                         node_after: page.node_after,
                         edge_after: page.edge_after,
+                        entry_pieces: 0,
                     })
                 };
                 medulla_core::registry::MaterialPage {

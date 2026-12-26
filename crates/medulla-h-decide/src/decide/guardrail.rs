@@ -51,6 +51,10 @@ pub(super) async fn entailment_for(
         schema_version: GUARDRAIL_ENTAILMENT_RESULT_SCHEMA_VERSION,
         ontology_digest: medulla_agent_types::agent_ontology::ontology_digest(),
         task_iri: request.task_iri.clone(),
+        judgement: medulla_agent_types::agent_guardrail::GuardrailJudgement::of(
+            &request.task_iri,
+            &rules,
+        ),
         rules,
     })
 }

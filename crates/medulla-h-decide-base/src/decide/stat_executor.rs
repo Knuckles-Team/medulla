@@ -39,6 +39,7 @@ use {
     medulla_decision_types::decision::statistical::StatisticalOutcome,
     medulla_decision_types::decision::statistical::StatisticalQuestion,
     medulla_decision_types::decision::statistical::TypedParam,
+    medulla_decision_types::decision::statistical::TypedValue,
 };
 
 use super::stat_support::{pinned_body, refusal, ResolvedPolicy};
@@ -464,7 +465,25 @@ pub fn best_candidate_ids(
     views: &[CandidateView],
     limit: usize,
 ) -> Result<Vec<String>, String> {
-    let leading = || views.iter().take(limit).map(|v| v.id.clone()).collect();
+    // An option the question names by its id is never among what is left out.
+    let named = named_options(request, views);
+    let limit = limit.saturating_sub(named.len());
+    let fill = |ranked: &mut dyn Iterator<Item = &String>| {
+        let mut kept: Vec<String> = ranked
+            .filter(|id| !named.contains(id.as_str()))
+            .take(limit)
+            .chain(
+                views
+                    .iter()
+                    .map(|v| &v.id)
+                    .filter(|id| named.contains(id.as_str())),
+            )
+            .cloned()
+            .collect();
+        kept.sort_unstable();
+        kept
+    };
+    let leading = || fill(&mut views.iter().map(|v| &v.id));
     let features = FeatureInputs {
         params: request.params.as_slice(),
         now_ms: ctx.now_ms,
@@ -482,12 +501,29 @@ pub fn best_candidate_ids(
             .total_cmp(&evaluated.logits[a])
             .then(a.cmp(&b))
     });
-    order.truncate(limit);
-    order.sort_unstable();
-    Ok(order
-        .into_iter()
-        .map(|i| matrix.candidate_ids[i].clone())
-        .collect())
+    Ok(fill(&mut order.iter().map(|&i| &matrix.candidate_ids[i])))
+}
+
+/// The options `request` names in a parameter: an id that is the text of one, or in a list.
+fn named_options<'v>(
+    request: &DecideRequest,
+    views: &'v [CandidateView],
+) -> std::collections::BTreeSet<&'v str> {
+    let mut texts: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for param in request.params.iter() {
+        match &param.value {
+            TypedValue::Text(text) | TypedValue::Iri(text) => {
+                texts.insert(text);
+            }
+            TypedValue::IriList(list) => texts.extend(list.iter().map(String::as_str)),
+            _ => {}
+        }
+    }
+    views
+        .iter()
+        .map(|view| view.id.as_str())
+        .filter(|id| texts.contains(id))
+        .collect()
 }
 
 /// The recorded explanation of the explained option, for a linear head

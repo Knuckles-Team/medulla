@@ -198,6 +198,15 @@ pub trait RevisionLayer {
     ) -> Result<Vec<u8>, String>;
     /// Headers a layer adds to the shared definition headers.
     fn extend_outbox_headers(_entry: &Self::Entry, _headers: &mut BTreeMap<String, String>) {}
+    /// Write what the layer keeps beside the head, in the transaction that moves the head from
+    /// `previous` to `entry`.
+    fn index_head(
+        _owner: &AdmittedOwnerWrite<'_, Owner>,
+        _previous: Option<&Self::Entry>,
+        _entry: &Self::Entry,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     fn retired_revision(
         entry: &Self::Entry,
         entry_revision: u64,
@@ -235,6 +244,7 @@ pub fn apply_revision_rows<L: RevisionLayer>(
         ));
     }
     let mut revisions = owner_write.open_table(tables.revisions)?;
+    let mut previous = None;
     if actual_revision > 0 {
         let current = revisions
             .get((key.0, key.1, actual_revision))
@@ -244,6 +254,7 @@ pub fn apply_revision_rows<L: RevisionLayer>(
         if L::revision_definition(&current).lifecycle == AgentLibraryLifecycle::Retired {
             return Err(L::resurrect_refusal());
         }
+        previous = Some(current);
     }
     if revisions
         .get((key.0, key.1, definition.entry_revision))
@@ -258,7 +269,7 @@ pub fn apply_revision_rows<L: RevisionLayer>(
     heads
         .insert(key, definition.entry_revision)
         .map_err(|error| error.to_string())?;
-    Ok(())
+    L::index_head(owner_write, previous.as_ref(), entry)
 }
 
 /// The single lifecycle operation one agent-hierarchy mutation carries.

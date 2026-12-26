@@ -2,7 +2,8 @@
 //! a claim selects from.
 
 use crate::redb_store::work_item::test_shard::{
-    apply, check_guard, open, run_request, submit_run_rows, with_node_rows, with_write, GRAPH,
+    apply, check_guard, open, run_request, submit_run_rows, with_node_rows, with_write,
+    without_entries, write_entries, GRAPH,
 };
 use crate::redb_store::work_item::*;
 use medulla_protocol_types::protocol::Method;
@@ -65,8 +66,7 @@ fn claim(shard: &Shard, tag: &str, id: Option<&str>, now_ms: u64) {
 /// The ids the entries name.
 fn listed(shard: &Shard, tag: &str) -> Vec<String> {
     with_node_rows(shard, tag, |nodes, ledger| {
-        let items = open_items::open_items(ledger, GRAPH, nodes, plain())?;
-        Ok(items.into_iter().map(|(id, _)| id).collect())
+        open_items::open_items(ledger, GRAPH, nodes, None, plain())
     })
 }
 
@@ -151,7 +151,7 @@ fn a_value_written_over_an_item_is_named_too() {
     let store = |tag: &str, node_id: &str| {
         with_node_rows(&temp.shard, tag, |nodes, ledger| {
             nodes.insert((GRAPH, node_id), &[0][..])?;
-            open_items::note_encoded(ledger, GRAPH, node_id, &[0], plain())
+            open_items::note_encoded(ledger, GRAPH, node_id, &[0])
         });
     };
     store("foreign", "foreign");
@@ -215,20 +215,47 @@ fn the_entries_equal_a_reading_of_every_row() {
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3
-/// A graph of an earlier release has no entries: the first admission reads its rows once.
+/// A graph that has rows and not their entries answers nothing from them. It gets them in pieces,
+/// and a change between two pieces is in the entries like every other one.
 #[test]
-fn a_graph_without_entries_is_read_once() {
-    let temp = open("open-items-earlier");
-    let first = submit(&temp.shard, "first", 4_096).unwrap();
-    let second = submit(&temp.shard, "second", 4_096).unwrap();
-    cancel(&temp.shard, &second);
-    with_node_rows(&temp.shard, "earlier", |_, ledger| {
-        open_items::forget(ledger, GRAPH, &first)?;
-        open_items::invalidate(ledger, GRAPH)
+fn a_graph_without_entries_gets_them_in_pieces() {
+    let temp = open("open-items-pieces");
+    let ids: Vec<String> = (0..7)
+        .map(|number| submit(&temp.shard, &format!("item-{number}"), 4_096).unwrap())
+        .collect();
+    cancel(&temp.shard, &ids[3]);
+    without_entries(&temp.shard, "without");
+    let refused = submit(&temp.shard, "early", 4_096).unwrap_err();
+    assert!(refused.starts_with("PARTIAL_MATERIALIZATION"), "{refused}");
+
+    // The first piece begins the entries and two more read two rows each; then one item goes.
+    let step = |number: usize| {
+        let handle = temp.shard.graph(GRAPH).unwrap();
+        let read = temp.shard.read(&handle).unwrap();
+        let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS).unwrap();
+        let nodes = read.scoped_owner_table(NODES).unwrap();
+        let piece = open_items::survey(&ledger, &nodes, GRAPH, 2, plain()).unwrap();
+        let piece = piece.expect("the graph lacks entries");
+        with_node_rows(&temp.shard, &format!("step/{number}"), |nodes, ledger| {
+            // The same piece twice changes nothing the second time.
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece, plain())?;
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece, plain())
+        });
+    };
+    (0..3).for_each(step);
+    let refused = submit(&temp.shard, "between", 4_096).unwrap_err();
+    assert!(refused.starts_with("PARTIAL_MATERIALIZATION"), "{refused}");
+    let gone = ids.iter().min().unwrap();
+    with_node_rows(&temp.shard, "gone", |nodes, ledger| {
+        nodes.remove((GRAPH, gone.as_str()))?;
+        medulla_store::redb_store::remove_work_item_transitions(GRAPH, gone, ledger)
     });
-    let refused = submit(&temp.shard, "third", 1).unwrap_err();
+    assert!(write_entries(&temp.shard, "rest", 2) >= 2);
+
+    assert_eq!(listed(&temp.shard, "listed"), scanned(&temp.shard, "rows"));
+    let refused = submit(&temp.shard, "over", 1).unwrap_err();
     assert!(refused.starts_with("WORK_QUEUE_FULL"), "{refused}");
-    assert_eq!(listed(&temp.shard, "listed"), [first]);
+    assert_eq!(write_entries(&temp.shard, "again", 2), 0);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3
@@ -252,12 +279,13 @@ fn two_submits_at_once_cannot_pass_the_bound() {
     assert_eq!(listed(&temp.shard, "listed").len(), 1);
 }
 
-/// Store `bytes` as the row of `id`, in a graph as an earlier release left it.
+/// Store `bytes` as the row of `id` in a graph that lacks its entries, and let it open.
 fn store_raw(shard: &Shard, id: &str, bytes: &[u8]) {
     with_node_rows(shard, &format!("raw/{id}"), |nodes, ledger| {
         nodes.insert((GRAPH, id), bytes)?;
-        open_items::invalidate(ledger, GRAPH)
+        ledger.remove((GRAPH, "\0kept", 0))
     });
+    write_entries(shard, &format!("entries/{id}"), 4_096);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3

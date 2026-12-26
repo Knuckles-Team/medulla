@@ -39,7 +39,7 @@ pub fn apply_cas_node_fields_row(
         nodes
             .insert((graph, node_id), blob.as_ref())
             .map_err(|e| e.to_string())?;
-        open_items::note(transitions, graph, node_id, &props, crypto)?;
+        open_items::note(transitions, graph, node_id, &props)?;
     }
     Ok(())
 }
@@ -325,7 +325,7 @@ pub fn apply_batch_add_node_row(
     nodes
         .insert((graph, id), sealed.as_ref())
         .map_err(|error| error.to_string())?;
-    open_items::note_encoded(transitions, graph, id, &properties_msgpack, crypto)
+    open_items::note_encoded(transitions, graph, id, &properties_msgpack)
 }
 
 /// `BatchOperation::AddEdge`.  Both endpoints must exist at this point in the

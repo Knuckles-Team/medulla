@@ -69,9 +69,13 @@ pub struct CodingAgentPlan {
 pub struct ProfileConstraint {
     pub profile_id: String,
     pub revision: u64,
-    /// The tool candidates the allowlist removed before the solve.
+    /// The tool candidates the allowlist removed before the solve; the first 64 when there are
+    /// more, and then `removed_total` says how many.
     pub removed: BoundedVec<String, 64>,
-    /// The capabilities the removed tools declared, so an uncovered required
-    /// capability that only they could cover is reported as the profile's.
+    /// How many tools the allowlist removed, when `removed` does not name them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_total: Option<u64>,
+    /// The capabilities the removed tools declared, those that bear on a requirement first, so an
+    /// uncovered required capability that only they could cover is reported as the profile's.
     pub blocked_capabilities: BoundedVec<String, 64>,
 }

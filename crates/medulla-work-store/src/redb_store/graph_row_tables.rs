@@ -59,9 +59,13 @@ impl<'g> GraphRowTables<'g> {
     pub fn open<'txn>(
         member: &'g AdmittedOwnerWrite<'txn, GraphShardOwner>,
     ) -> Result<Self, String> {
+        let nodes = member.open_scoped_table(NODES)?;
+        let mut work_item_transitions = member.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+        // Before the first row of the graph, its list entries are complete.
+        open_items::begin(&mut work_item_transitions, nodes.scope_key(), &nodes)?;
         Ok(Self {
-            nodes: member.open_scoped_table(NODES)?,
-            work_item_transitions: member.open_scoped_table(WORK_ITEM_TRANSITIONS)?,
+            nodes,
+            work_item_transitions,
             effect_receipts: member.open_scoped_table(super::work_item::effect::EFFECT_RECEIPTS)?,
             admitted_requests: member
                 .open_scoped_table(super::work_item::effect::ADMITTED_REQUESTS)?,

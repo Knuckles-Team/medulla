@@ -9,7 +9,7 @@ pub fn clear_graph_rows(
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
 ) -> Result<(), String> {
-    open_items::invalidate(transitions, graph)?;
+    open_items::emptied(transitions, graph)?;
     let node_keys: Vec<String> = nodes
         .scope_rows()
         .map_err(|e| e.to_string())?

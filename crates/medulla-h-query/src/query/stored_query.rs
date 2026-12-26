@@ -539,9 +539,8 @@ fn hidden(name: &str) -> StoredQueryRefusal {
     refuse(STORED_QUERY_NOT_FOUND, format!("no stored query `{name}`"))
 }
 
-/// Most head nodes one `StoredQueryList` page examines, whatever the filters match: the bound
-/// applies to rows examined, not rows matched, so a page that stops early returns a cursor.
-const MAX_LIST_SCAN: usize = 1_024;
+/// How many head nodes one step of a list reads.
+const LIST_READ: usize = 1_024;
 
 /// The core a read runs over: the caller's row-security view.
 fn visible_core(ctx: &QueryHandlerCtx<'_>) -> std::sync::Arc<GraphCore> {
@@ -631,52 +630,32 @@ pub(crate) fn handle_stored_list(
         .transpose()?;
     let core = visible_core(ctx);
     // Head node ids sort exactly as names do (one shared prefix), so the label's keyset page
-    // resumes strictly after the cursor's name. One extra head tells whether more remain.
-    let after = resume_after.as_deref().map(head_node);
-    let heads = core.get_nodes_by_label_page(HEAD_LABEL, after.as_deref(), MAX_LIST_SCAN + 1);
+    // resumes strictly after the cursor's name. The read goes on until it holds one entry more
+    // than the page: a page is full or the last one, however many heads are not the reader's.
+    let mut after = resume_after.as_deref().map(head_node);
     let wanted = limit as usize;
     let mut queries: Vec<StoredQueryListEntry> = Vec::new();
-    // The last head this page consumed, so the cursor resumes strictly after a head the caller
-    // has been shown or that was not theirs. Every bound is checked BEFORE a head is consumed.
-    let mut last_consumed: Option<String> = None;
-    let mut truncated = false;
-    for (scanned, (id, _)) in heads.into_iter().enumerate() {
-        if queries.len() >= wanted || scanned >= MAX_LIST_SCAN {
-            truncated = true;
+    'heads: loop {
+        let heads = core.get_nodes_by_label_page(HEAD_LABEL, after.as_deref(), LIST_READ);
+        let last = heads.len() < LIST_READ;
+        for (id, _) in heads {
+            if let Some(entry) = listed(ctx, &core, &id, author, include_retired) {
+                queries.push(entry);
+                if queries.len() > wanted {
+                    break 'heads;
+                }
+            }
+            after = Some(id);
+        }
+        if last {
             break;
         }
-        let Some(name) = id.strip_prefix(HEAD_NODE_PREFIX).map(str::to_string) else {
-            continue;
-        };
-        last_consumed = Some(name.clone());
-        let Some(head) = load_head(&core, &name) else {
-            continue;
-        };
-        if (head.retired.is_some() && !include_retired)
-            || author.is_some_and(|author| head.author != author)
-        {
-            continue;
-        }
-        let Some(stored) = load_query(&core, &name, head.latest) else {
-            continue;
-        };
-        if !callable_by_reader(ctx, &stored) {
-            continue;
-        }
-        queries.push(StoredQueryListEntry {
-            name,
-            latest_version: head.latest,
-            author: head.author,
-            retired: head.retired,
-        });
     }
     // The built-in catalog queries the graph holds no head of join the page in name order, up
-    // to the last head this page consumed (all of them once the heads are exhausted).
-    let bound = if truncated {
-        last_consumed.clone()
-    } else {
-        None
-    };
+    // to the last head that was read (all of them once the heads are exhausted).
+    let bound = (queries.len() > wanted)
+        .then(|| queries.last().map(|entry| entry.name.clone()))
+        .flatten();
     if author.is_none_or(|wanted| wanted == BUILTIN_AUTHOR) {
         for query in medulla_source_types::catalog_queries::catalog_queries() {
             let after_cursor = resume_after
@@ -696,18 +675,39 @@ pub(crate) fn handle_stored_list(
         }
         queries.sort_by(|left, right| left.name.cmp(&right.name));
     }
-    if queries.len() > wanted {
-        queries.truncate(wanted);
-        truncated = true;
-        last_consumed = queries.last().map(|entry| entry.name.clone());
-    }
-    let next_cursor = match (truncated, last_consumed) {
-        (true, Some(name)) => Some(encode_list_cursor(&tenant, &name)),
-        _ => None,
-    };
+    let more = queries.len() > wanted;
+    queries.truncate(wanted);
+    let next_cursor = queries
+        .last()
+        .filter(|_| more)
+        .map(|entry| encode_list_cursor(&tenant, &entry.name));
     Ok(StoredQueryPage {
         queries,
         next_cursor,
+    })
+}
+
+/// The list entry of one head, or nothing when it is not one the reader asked for or may call.
+fn listed(
+    ctx: &QueryHandlerCtx<'_>,
+    core: &GraphCore,
+    id: &str,
+    author: Option<&str>,
+    include_retired: bool,
+) -> Option<StoredQueryListEntry> {
+    let name = id.strip_prefix(HEAD_NODE_PREFIX)?.to_string();
+    let head = load_head(core, &name)?;
+    if (head.retired.is_some() && !include_retired)
+        || author.is_some_and(|author| head.author != author)
+    {
+        return None;
+    }
+    let stored = load_query(core, &name, head.latest)?;
+    callable_by_reader(ctx, &stored).then_some(StoredQueryListEntry {
+        name,
+        latest_version: head.latest,
+        author: head.author,
+        retired: head.retired,
     })
 }
 

@@ -13,13 +13,10 @@
 //!
 //! # Paging
 //!
-//! `ListWorkItems` pages with the three-bound rule `AgentComponent.Search`
-//! established: a page stops at whichever comes first of the caller's limit,
-//! the rows-examined bound and the bytes-examined bound, and any early stop
-//! returns an opaque tenant-bound cursor. WorkItems share their graph's node
-//! table with every other node, so the scan bound applies to rows EXAMINED and
-//! a page may be empty yet still carry a cursor. Callers loop until
-//! `next_cursor` is `None`, not until a page is empty.
+//! A page of `ListWorkItems` is filled with items that match, or it is the last
+//! one: it closes at the caller's limit or at a bound on its bytes, and carries
+//! an opaque tenant-bound cursor exactly when more items of the listing follow
+//! (MEDULLA-DURABLE-KERNEL-R028.10).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -29,7 +26,7 @@ use medulla_result_types::epistemic_operations::WorkItemSubmitter;
 use medulla_types::tenant_cursor::CursorFamily;
 use medulla_types::{
     keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
-    keyset_page::KeysetPage,
+    keyset_page::KeysetPage, keyset_page::ListScope,
 };
 
 /// Most WorkItems one `ListWorkItems` page may return.
@@ -598,8 +595,8 @@ fn seconds_to_ms(seconds: Option<f64>) -> u64 {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct WorkItemPage {
     pub items: Vec<WorkItemView>,
-    /// `Some` when more of the graph remains to be scanned; hand it back
-    /// unmodified to continue. A page may be empty and still carry one.
+    /// `Some` exactly when more items of this listing follow; hand it back
+    /// unmodified to continue.
     pub next_cursor: Option<String>,
 }
 
@@ -826,6 +823,21 @@ impl KeysetListing for WorkItemListRequest {
     const CURSOR: CursorFamily = WORK_ITEM_LIST_CURSOR;
 
     medulla_types::keyset_tenant_limit_methods!(self);
+
+    /// A filter on a field that only the content of an item shows can match only the items whose
+    /// content the reader sees, so a person's own items are the scope of it.
+    fn scope(&self) -> ListScope<'_> {
+        let by_content = self.submitter.is_some() || self.metadata_match.is_some();
+        let own = (by_content && !self.reader.all_items)
+            .then_some(self.reader.submitter.principal.as_str());
+        ListScope {
+            node_type: "WorkItem",
+            tenant: &self.tenant,
+            kind: self.kind.as_deref(),
+            state: None,
+            owner: own.or(self.submitter.as_deref()),
+        }
+    }
 
     fn select(
         &self,
