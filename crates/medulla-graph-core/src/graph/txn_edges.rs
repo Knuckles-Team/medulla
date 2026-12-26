@@ -449,30 +449,36 @@ impl<'a> GraphTxn<'a> {
     /// [`GraphTxn::remove_node`] of it cascades.
     pub fn incident_edge_rels(&self, node_id: &str) -> crate::index::EdgeRels {
         let mut rels = crate::index::EdgeRels::default();
-        let Some(&idx) = self.topo.node_map.get(node_id) else {
-            return rels;
-        };
-        let pairs: std::collections::BTreeSet<(String, String)> = self
-            .topo
-            .graph
-            .edges_directed(idx, petgraph::Direction::Incoming)
-            .chain(
-                self.topo
-                    .graph
-                    .edges_directed(idx, petgraph::Direction::Outgoing),
-            )
-            .map(|edge| {
-                (
-                    self.topo.graph[edge.source()].clone(),
-                    self.topo.graph[edge.target()].clone(),
-                )
-            })
-            .collect();
-        for (source, target) in &pairs {
-            rels.merge(self.edge_rels(source, target));
+        for (source, target) in incident_pairs(&self.topo, node_id) {
+            rels.merge(self.edge_rels(&source, &target));
         }
         rels
     }
+}
+
+/// Every pair of nodes that an edge of `node_id` connects.
+pub(super) fn incident_pairs(
+    topo: &Topology,
+    node_id: &str,
+) -> std::collections::BTreeSet<(String, String)> {
+    let Some(&idx) = topo.node_map.get(node_id) else {
+        return Default::default();
+    };
+    let incoming = topo
+        .graph
+        .edges_directed(idx, petgraph::Direction::Incoming);
+    let outgoing = topo
+        .graph
+        .edges_directed(idx, petgraph::Direction::Outgoing);
+    incoming
+        .chain(outgoing)
+        .map(|edge| {
+            (
+                topo.graph[edge.source()].clone(),
+                topo.graph[edge.target()].clone(),
+            )
+        })
+        .collect()
 }
 
 /// The relationship types stored on the pair `source → target` of an edge-property map — shared

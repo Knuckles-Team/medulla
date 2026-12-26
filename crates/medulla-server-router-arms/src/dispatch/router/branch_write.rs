@@ -153,6 +153,15 @@ pub async fn handle_branch_write(
     if let Err(refused) = ensure_target_graph(state, req, verified, &target.target_graph).await {
         return *refused;
     }
+    // Read before the write, so an edge that `main` gets meanwhile counts as changed.
+    let main_held = match target.cut().await {
+        Ok(cut) => ops::basis::record_of_main(state, &graph, cut, &mutation).await,
+        Err(error) => Err(error),
+    };
+    let main_held = match main_held {
+        Ok(rows) => rows,
+        Err(error) => return Response::err(req.id, error),
+    };
     let applied = dispatch_boxed(dispatch_graph_op(
         state,
         &target.target_graph,
@@ -184,7 +193,10 @@ pub async fn handle_branch_write(
         // reads and diffs (MEDULLA-BRANCH-MERGE-R006).
         payload: Some(payload),
     };
-    match target.append(verified.tenant(), input).await {
+    match target
+        .append_with_record(verified.tenant(), input, main_held)
+        .await
+    {
         Ok(appended) => ops::receipt_response(req.id, target.receipt(appended)),
         Err(error) => ops::append_error_response(req.id, error),
     }

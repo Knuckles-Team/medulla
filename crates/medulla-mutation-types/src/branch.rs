@@ -381,10 +381,11 @@ pub enum MergeChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         part_msgpack: Option<Vec<u8>>,
     },
-    /// An edge, by its endpoints.
+    /// An edge, by its endpoints and its relation.
     Edge {
         source: String,
         target: String,
+        relation_type: String,
         properties_msgpack: Option<Vec<u8>>,
     },
 }

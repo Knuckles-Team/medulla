@@ -14,6 +14,7 @@ pub mod line_merge;
 // MEDULLA-BRANCH-MERGE-R006 — branch diff and time-travel reads.
 pub mod time_travel;
 // MEDULLA-BRANCH-MERGE-R007 — atomic merge publication.
+pub mod basis;
 pub mod landing_policy;
 pub mod publish;
 
@@ -570,20 +571,46 @@ impl BranchTarget {
         .map_err(|error| error.to_string())?
     }
 
-    /// Append the commit and advance the head in one registry transaction.
-    pub async fn append(
+    /// Append the commit of a write and advance the head in one registry transaction, with
+    /// what `main` held at each place the branch now changes edges for the first time
+    /// (MEDULLA-BRANCH-MERGE-R012).
+    pub async fn append_with_record(
         &self,
         tenant: &str,
         input: BranchCommitInput,
+        main_held: Vec<(String, Vec<u8>)>,
     ) -> Result<AppendedCommit, BranchCreateError> {
-        let registry = Arc::clone(&self.registry);
-        let reference = self.reference.clone();
-        let tenant = tenant.to_string();
-        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-            registry.append_commit(&reference, &tenant, &input)
+        let batch_id = input.batch_id.clone();
+        let appended = self.append_with(tenant, &batch_id, move |_, _, held| {
+            let mut history_rows = Vec::new();
+            for (key, row) in main_held {
+                if held(&key)?.is_none() {
+                    history_rows.push((key, row));
+                }
+            }
+            Ok(CommitPlan {
+                engine_version: input.engine_version,
+                manifest_digest: input.manifest_digest,
+                actor: input.actor,
+                created_at_ms: input.created_at_ms,
+                payload: input.payload,
+                checkpoint: None,
+                history_rows,
+            })
+        });
+        appended.await.map_err(|error| match error {
+            AppendError::Branch(error) => error,
+            AppendError::Rejected(text) => BranchCreateError::Store(text),
         })
-        .await
-        .map_err(|error| BranchCreateError::Store(error.to_string()))?
+    }
+
+    /// The version of the base graph the branch was cut at, and when it was made.
+    pub async fn cut(&self) -> Result<(u64, u64), String> {
+        let row = self
+            .read_blocking(|registry, reference| registry.get(reference))
+            .await??;
+        row.map(|row| (row.base_version, row.created_at))
+            .ok_or_else(|| "the branch row is missing".to_string())
     }
 
     /// Every commit of the branch, oldest first (R006).

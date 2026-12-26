@@ -29,11 +29,14 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
+use super::basis::{self, Place};
 use super::conflict::merge_conflicts;
 use super::merge::{
     merge_entities, EntityIdentity, EntitySnapshot, EntityVersion, MergePlan, ValidationGates,
 };
-use super::time_travel::{fold_chain, fold_to_commit, load_chain, ChainEntry, VersionState};
+use super::time_travel::{
+    fold_chain, fold_to_commit, load_chain, properties_text, ChainEntry, VersionState,
+};
 use super::{
     payload_digest, resolve_target, trunk_target, MergeClassification, MergeClassifyError,
 };
@@ -111,8 +114,13 @@ fn recorded_gate(
 fn raw_properties(state: &VersionState, identity: &EntityIdentity) -> Option<Vec<u8>> {
     match identity {
         EntityIdentity::Node { key, .. } => state.node_properties(key).map(<[u8]>::to_vec),
-        EntityIdentity::Edge { source, target, .. } => {
-            state.edge_properties(source, target).map(<[u8]>::to_vec)
+        EntityIdentity::Edge {
+            source,
+            target,
+            relation_type,
+        } => {
+            let found = state.edge_properties(source, target, relation_type);
+            found.map(<[u8]>::to_vec)
         }
     }
 }
@@ -125,9 +133,14 @@ fn change_of(identity: &EntityIdentity, source: &VersionState) -> MergeChange {
             part_msgpack: source.part_of(key).map(<[u8]>::to_vec),
             properties_msgpack,
         },
-        EntityIdentity::Edge { source, target, .. } => MergeChange::Edge {
+        EntityIdentity::Edge {
+            source,
+            target,
+            relation_type,
+        } => MergeChange::Edge {
             source: source.clone(),
             target: target.clone(),
+            relation_type: relation_type.clone(),
             properties_msgpack,
         },
     }
@@ -145,6 +158,17 @@ pub fn outcome_of_records(conflicts: &[ConflictRecord]) -> MergeOutcome {
     }
 }
 
+/// Whether the decision of a conflict is for the source branch.
+fn source_wins(record: &ConflictRecord) -> bool {
+    matches!(
+        record.outcome,
+        ConflictOutcome::Resolved {
+            winner: ConflictSide::B,
+            ..
+        }
+    )
+}
+
 /// The explicit changes that turn the target state into the merged one: every
 /// source adoption, and the source version of a conflict the decision resolved
 /// for the source. A conflict that stays open, or resolves for the target,
@@ -160,13 +184,7 @@ pub fn changes_of(
         .map(|identity| change_of(identity, source))
         .collect();
     for (identity, record) in plan.conflicts.iter().zip(conflicts) {
-        if matches!(
-            record.outcome,
-            ConflictOutcome::Resolved {
-                winner: ConflictSide::B,
-                ..
-            }
-        ) {
+        if source_wins(record) {
             changes.push(change_of(identity, source));
         }
     }
@@ -298,6 +316,9 @@ pub struct MergeApplyPlan {
     /// A merge into `main`: `operations` land in the base graph, which already exists, and the
     /// registry half (when the merge carries changesets) advances `main`'s changeset chain.
     trunk: bool,
+    /// The edges of `main` that a merge into it was planned on (MEDULLA-BRANCH-MERGE-R012);
+    /// empty for every other merge.
+    edges_planned_on: BTreeMap<Place, String>,
     /// The commits both sides of a merge into `main` hold, for the row check of the router arm;
     /// `None` unless `main` moved on its own.
     divergence: Option<TrunkDivergence>,
@@ -376,11 +397,13 @@ pub enum MergeCommitError {
 #[allow(async_fn_in_trait)]
 pub trait MergeEffects {
     /// Apply `operations` to `graph` as one batch, creating the graph first when `create_graph`.
-    /// The operations are full replacements and removals, so a repeat is harmless.
+    /// The operations are full replacements and removals, so a repeat is harmless. Nothing is
+    /// stored when the edges at a place of `planned_on` no longer have its digest.
     async fn apply_graph(
         &self,
         graph: &str,
         operations: &[serde_json::Value],
+        planned_on: &BTreeMap<Place, String>,
         create_graph: bool,
     ) -> Result<(), String>;
 
@@ -429,6 +452,7 @@ impl MergeApplyPlan {
                 .apply_graph(
                     &self.target_graph,
                     &self.operations,
+                    &self.edges_planned_on,
                     self.registry.is_some() && !self.trunk,
                 )
                 .await
@@ -544,6 +568,7 @@ async fn plan_fast_forward(
         publication: None,
         trunk_conflicts: Vec::new(),
         trunk: false,
+        edges_planned_on: BTreeMap::new(),
         divergence: None,
     })
 }
@@ -671,6 +696,8 @@ pub async fn publish_merge(
     let operations = target_state
         .operations_to(&next)
         .map_err(PublishError::Failed)?;
+    // What `main` held where the source wrote goes with its writes (MEDULLA-BRANCH-MERGE-R012).
+    let record_of_main = rows_of(&source_branch, basis::BASIS_ROWS).await?;
     let payload = rmp_serde::to_vec_named(&publication)
         .map_err(|error| PublishError::Failed(error.to_string()))?;
     let engine_version = [&source_chain, &target_chain]
@@ -697,15 +724,35 @@ pub async fn publish_merge(
             expected_target_head: classified.target_head.clone(),
             write: MergeWrite {
                 head_move: MergeHeadMove::Merge { replay_key, input },
-                history_rows: Vec::new(),
+                history_rows: record_of_main,
             },
         }),
         classified: classified.clone(),
         publication: Some(publication),
         trunk_conflicts: Vec::new(),
         trunk: false,
+        edges_planned_on: BTreeMap::new(),
         divergence: None,
     })))
+}
+
+/// The history rows of `branch` whose key starts with `prefix`.
+async fn rows_of(
+    branch: &super::BranchTarget,
+    prefix: &'static str,
+) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
+    branch
+        .read_blocking(move |registry, reference| {
+            registry.history_scan_rev(
+                reference,
+                prefix,
+                &format!("{prefix}\u{10FFFF}"),
+                usize::MAX,
+            )
+        })
+        .await
+        .and_then(|rows| rows)
+        .map_err(PublishError::Failed)
 }
 
 /// The version a branch was cut at, read from its base pointer `<graph>@<version>`.
@@ -751,8 +798,8 @@ async fn trunk_node_rows(
 /// The three-way classification of a branch's node writes against `main`: the base is the base
 /// graph's state at the version the branch was cut at, the target is the base graph now, the
 /// source is the branch's net write. A node changed on both sides is a conflict; a node changed
-/// on one side is adopted or held. Only nodes the branch wrote or removed take part: the base
-/// graph keeps no version-indexed edge images, so an edge the branch wrote is adopted.
+/// on one side is adopted or held. Only nodes the branch wrote or removed take part; its edges
+/// are compared by [`basis::compare`].
 fn trunk_three_way(
     tenant: &str,
     source_state: &VersionState,
@@ -787,6 +834,122 @@ fn trunk_three_way(
     Ok((plan, source, target))
 }
 
+/// `main` as a merge into it finds it: the graph, and what the branch knows of it.
+struct TrunkEdges {
+    main: Arc<medulla_graph_core::graph::GraphCore>,
+    plan: basis::EdgePlan,
+}
+
+/// Compare the edges of `main`, the graph `graph`, with what the branch recorded of them.
+async fn trunk_edges(
+    state: &Arc<RwLock<ServerState>>,
+    graph: &str,
+    source_branch: &super::BranchTarget,
+    source_chain: &[ChainEntry],
+    source_state: &VersionState,
+    trunk_chain: &[ChainEntry],
+) -> Result<TrunkEdges, PublishError> {
+    let _open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
+        .await
+        .map_err(PublishError::Failed)?;
+    let main = {
+        let s = state.read().await;
+        let entry = s.registry.get(graph);
+        entry.map(|entry| Arc::clone(&entry.core))
+    }
+    .ok_or_else(|| PublishError::Failed(format!("graph {graph} is not loaded")))?;
+    let record = rows_of(source_branch, basis::BASIS_ROWS).await?;
+    let on_main = |id: &str| trunk_chain.iter().any(|(held, _)| held.id == id);
+    let landed = source_chain
+        .iter()
+        .rev()
+        .find(|(commit, _)| on_main(&commit.id))
+        .and_then(|(commit, _)| fold_to_commit(source_chain, &commit.id));
+    let record = record.into_iter().collect();
+    let plan = basis::compare(&main, source_state, landed.as_ref(), &record);
+    Ok(TrunkEdges { main, plan })
+}
+
+impl TrunkEdges {
+    /// The entities in conflict at `place`: each edge the branch wrote there or, where it wrote
+    /// none, each that `main` holds; for a node the branch removes, the node. Their versions on
+    /// both sides are put into `source` and `target`.
+    fn entities_at(
+        &self,
+        place: &Place,
+        written: &EntitySnapshot,
+        source: &mut EntitySnapshot,
+        target: &mut EntitySnapshot,
+    ) -> Result<Vec<EntityIdentity>, PublishError> {
+        let (from, to) = match place {
+            Place::Pair(from, to) => (from, to),
+            Place::Node(id) => {
+                let is_it = |identity: &&EntityIdentity| matches!(identity, EntityIdentity::Node { key, .. } if key == id);
+                return Ok(target.keys().filter(is_it).cloned().collect());
+            }
+        };
+        let is_between = |identity: &EntityIdentity| {
+            matches!(identity, EntityIdentity::Edge { source, target, .. }
+                if source == from && target == to)
+        };
+        let own: Vec<_> = written
+            .iter()
+            .filter(|(identity, _)| is_between(identity))
+            .map(|(identity, version)| (identity.clone(), version.clone()))
+            .collect();
+        source.extend(own);
+        for image in self.main.get_edge_properties(from, to) {
+            let identity = EntityIdentity::Edge {
+                source: from.clone(),
+                target: to.clone(),
+                relation_type: medulla_graph_core::graph::blob_relation_type(&image),
+            };
+            let properties = properties_text(&image).map_err(PublishError::Failed)?;
+            target.insert(identity, EntityVersion { properties });
+        }
+        let of = |side: &EntitySnapshot| -> Vec<EntityIdentity> {
+            side.keys()
+                .filter(|identity| is_between(identity))
+                .cloned()
+                .collect()
+        };
+        let mut named = of(source);
+        if named.is_empty() {
+            named = of(target);
+        }
+        if named.is_empty() {
+            named.push(EntityIdentity::Edge {
+                source: from.clone(),
+                target: to.clone(),
+                relation_type: String::new(),
+            });
+        }
+        Ok(named)
+    }
+}
+
+/// The operations of the merge, less those at the places `kept`, where `main`'s edges stay.
+fn without_places(
+    operations: Vec<serde_json::Value>,
+    kept: &std::collections::BTreeSet<Place>,
+) -> Vec<serde_json::Value> {
+    let text =
+        |operation: &serde_json::Value, key: &str| operation[key].as_str().map(str::to_string);
+    operations
+        .into_iter()
+        .filter(|operation| {
+            let place = match (text(operation, "source"), text(operation, "target")) {
+                (Some(source), Some(target)) => Place::Pair(source, target),
+                _ if operation["op"] == "remove_node" => {
+                    Place::Node(text(operation, "id").unwrap_or_default())
+                }
+                _ => return true,
+            };
+            !kept.contains(&place)
+        })
+        .collect()
+}
+
 /// The branch's net operations for the base graph, less the node writes the merge did not
 /// adopt: a node `main` changed (held, or a conflict that stayed open or resolved for `main`)
 /// keeps its `main` version.
@@ -806,13 +969,7 @@ fn trunk_batch(
         .filter_map(node_key)
         .collect();
     for (identity, record) in plan.conflicts.iter().zip(conflicts) {
-        if matches!(
-            record.outcome,
-            ConflictOutcome::Resolved {
-                winner: ConflictSide::B,
-                ..
-            }
-        ) {
+        if source_wins(record) {
             allowed.extend(node_key(identity));
         }
     }
@@ -892,12 +1049,8 @@ pub async fn plan_trunk_merge(
             super::BranchTargetError::Refused(refusal) => PublishError::Refused(refusal.code()),
             super::BranchTargetError::Store(detail) => PublishError::Failed(detail),
         })?;
-    let landed = load_chain(&trunk)
-        .await
-        .map_err(PublishError::Failed)?
-        .iter()
-        .any(|(held, _)| held.id == head);
-    if landed {
+    let trunk_chain = load_chain(&trunk).await.map_err(PublishError::Failed)?;
+    if trunk_chain.iter().any(|(held, _)| held.id == head) {
         return Ok(MergeStep::Done(Box::new(BranchMergeReceipt {
             outcome: MergeOutcome::UpToDate,
             merge_base: classified.merge_base,
@@ -922,10 +1075,33 @@ pub async fn plan_trunk_merge(
     let mut operations = source_state
         .trunk_operations()
         .map_err(PublishError::Failed)?;
+    let edges = trunk_edges(
+        state,
+        graph,
+        &source_branch,
+        &source_chain,
+        &source_state,
+        &trunk_chain,
+    )
+    .await?;
     let mut conflicts = Vec::new();
-    if !touched.is_empty() {
-        let (plan, source_entities, target_entities) =
+    if !operations.is_empty() {
+        let (mut plan, mut source_entities, mut target_entities) =
             trunk_three_way(&tenant, &source_state, base_rows, target_rows)?;
+        let written = source_state
+            .entities(&tenant)
+            .map_err(PublishError::Failed)?;
+        let mut disputed = Vec::new();
+        for place in &edges.plan.conflicts {
+            let named =
+                edges.entities_at(place, &written, &mut source_entities, &mut target_entities)?;
+            for identity in &named {
+                if !plan.conflicts.contains(identity) {
+                    plan.conflicts.push(identity.clone());
+                }
+            }
+            disputed.push((place, named));
+        }
         if !plan.conflicts.is_empty() {
             let schema = conflict_feature_schema(state, verified)
                 .await
@@ -943,6 +1119,19 @@ pub async fn plan_trunk_merge(
             .map_err(PublishError::Failed)?;
         }
         operations = trunk_batch(operations, &touched, &plan, &conflicts);
+        let is_the_branch = |identity: &EntityIdentity| {
+            let mut records = plan.conflicts.iter().zip(&conflicts);
+            records.any(|(entity, record)| entity == identity && source_wins(record))
+        };
+        // A decision for the branch at one edge of a pair is one for the pair only when it wins
+        // at every edge named there.
+        let mut kept = edges.plan.settled;
+        for (place, named) in disputed {
+            if !named.iter().all(is_the_branch) {
+                kept.insert(place.clone());
+            }
+        }
+        operations = without_places(operations, &kept);
     }
     plan_trunk_landing(
         trunk,
@@ -957,6 +1146,8 @@ pub async fn plan_trunk_merge(
             classified,
             operations,
             conflicts,
+            edges_planned_on: edges.plan.planned_on,
+            trunk_chain,
         },
     )
     .await
@@ -974,6 +1165,9 @@ struct TrunkLanding<'a> {
     classified: MergeClassification,
     operations: Vec<serde_json::Value>,
     conflicts: Vec<ConflictRecord>,
+    edges_planned_on: BTreeMap<Place, String>,
+    /// The chain of `main` as the plan read it.
+    trunk_chain: Vec<ChainEntry>,
 }
 
 /// Decide what a merge into `main` writes (MEDULLA-BRANCH-MERGE-R007). The source's net graph
@@ -995,8 +1189,9 @@ async fn plan_trunk_landing(
         classified,
         operations,
         conflicts,
+        edges_planned_on,
+        trunk_chain,
     } = landing;
-    let trunk_chain = load_chain(&trunk).await.map_err(PublishError::Failed)?;
     let missing = source_chain
         .iter()
         .filter(|(commit, _)| !trunk_chain.iter().any(|(held, _)| held.id == commit.id))
@@ -1029,6 +1224,7 @@ async fn plan_trunk_landing(
             publication: None,
             trunk_conflicts: conflicts,
             trunk: true,
+            edges_planned_on,
             divergence: None,
         })));
     }
@@ -1049,7 +1245,10 @@ async fn plan_trunk_landing(
         })
         .await
         .and_then(|rows| rows)
-        .map_err(PublishError::Failed)?;
+        .map_err(PublishError::Failed)?
+        .into_iter()
+        .filter(|(key, _)| !key.starts_with(basis::BASIS_ROWS))
+        .collect();
     // `main` moved on its own when it holds a commit the source does not: the pair is merged
     // with a two-parent commit; otherwise `main` moves to the source head.
     let main_is_behind = trunk_chain.is_empty()
@@ -1074,6 +1273,7 @@ async fn plan_trunk_landing(
             publication: None,
             trunk_conflicts: conflicts,
             trunk: true,
+            edges_planned_on,
             divergence: None,
         })));
     }
@@ -1216,6 +1416,7 @@ mod tests {
             &self,
             _graph: &str,
             operations: &[serde_json::Value],
+            _planned_on: &BTreeMap<Place, String>,
             _create_graph: bool,
         ) -> Result<(), String> {
             self.applies.fetch_add(1, Ordering::SeqCst);

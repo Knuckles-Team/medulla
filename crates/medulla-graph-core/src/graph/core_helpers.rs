@@ -48,7 +48,7 @@ pub(super) const DEFAULT_RELATION_TYPE: &str = "related_to";
 /// decode — the same three-field precedence `labels_of` uses for node
 /// labels, so an edge's type is read the same deterministic way every time
 /// rather than by caller-specific heuristics.
-pub(super) fn blob_relation_type(blob: &[u8]) -> String {
+pub fn blob_relation_type(blob: &[u8]) -> String {
     let Ok(val) = decode_property_value(blob) else {
         return DEFAULT_RELATION_TYPE.to_string();
     };

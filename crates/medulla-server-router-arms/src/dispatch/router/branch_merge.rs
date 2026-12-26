@@ -275,6 +275,10 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
         &self,
         graph: &str,
         operations: &[serde_json::Value],
+        edges: &std::collections::BTreeMap<
+            medulla_h_graph::graph_ops::branch::basis::Place,
+            String,
+        >,
         create_graph: bool,
     ) -> Result<(), String> {
         if create_graph {
@@ -299,13 +303,19 @@ impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEf
             self.verified,
             write,
         ));
-        use medulla_server_mutation::mutation::planned_on::{planned_on, ROWS_CHANGED};
+        use medulla_server_mutation::mutation::planned_on::{planned_on_all, ROWS_CHANGED};
         let rows = operations
             .iter()
             .filter(|operation| operation.get("source").is_none())
             .filter_map(|operation| operation.get("id")?.as_str().map(str::to_string))
             .collect();
-        let Some(applied) = planned_on(graph, self.planned_at, rows, write).await else {
+        let edges = edges.clone();
+        let edges_stand = move |core: &medulla_graph_core::graph::GraphCore| {
+            let mut places = edges.iter();
+            places.all(|(place, digest)| place.digest(core) == *digest)
+        };
+        let applied = planned_on_all(graph, self.planned_at, rows, edges_stand, write);
+        let Some(applied) = applied.await else {
             self.rows_changed
                 .store(true, std::sync::atomic::Ordering::Release);
             return Err(ROWS_CHANGED.to_string());

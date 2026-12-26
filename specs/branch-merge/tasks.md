@@ -19,6 +19,7 @@ One task per leaf row of `requirements.md`, producer first: the branch model (US
 - [ ] T0083 [US3] MEDULLA-BRANCH-MERGE-R007 Retry-safe two-commit apply, property removals, main target, `BRANCH_PAYLOAD_UNREPLAYABLE`
 - [ ] T009 [US3] MEDULLA-BRANCH-MERGE-R009 Landing policy check at merge publish
 - [ ] T010 [US3] MEDULLA-BRANCH-MERGE-R010 Line-granularity file merge for source changesets
+- [x] T3542 [US1] MEDULLA-BRANCH-MERGE-R012 Keep the edges that main changed when a branch is merged
 - [ ] T084 [US1] MEDULLA-BRANCH-MERGE-R011.1 model the subsystem in the planned model file, prove `bm/merge_laws` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_merge_laws.py::test_merge_laws_hold` (planned).
   - Files: new: `tests/formal`, new: `tests/formal/test_merge_laws.py`, `crates/medulla-mutation-types/src/branch.rs`, `crates/medulla-h-graph/src/graph_ops/branch/merge.rs`, `crates/medulla-plan/benches/thresholds.json`; the model file is `formal/models/branch-merge.lean` (new, in the formal tree of MEDULLA-FORMAL-VERIFICATION-R001.1).
   - Types: Lean notation: `def merge (a b : Changeset) : Changeset` over the changeset algebra of `merge_entities`; `theorem merge_laws (a b c : Changeset) : merge a (merge b c) = merge (merge a b) c ∧ merge a b = merge b a ∧ merge a a = a`; formal id `bm/merge_laws`.
