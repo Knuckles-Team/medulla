@@ -37,6 +37,18 @@ A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZ
 graphs had more than one page of rows. The read now waits for them as it waits for its own graph
 (MEDULLA-DURABLE-KERNEL-R086.18).
 
+## Fixed (3.3.6): a full disk says so, and a removed file holds up nothing
+
+A write to a store that an I/O error closed answers `STORAGE_FAULT_LATCHED` also when it stops at a read of a
+stored row; it answered `DURABLE_READ_UNAVAILABLE` or `BUSY`, which ask a client to try again
+(MEDULLA-DURABLE-KERNEL-R884.1).
+
+The enrichment of a repository index leaves out what was removed since the index was written. Before, one
+removed package or symbol held up the enrichment of every later index of that graph
+(MEDULLA-REPO-INGEST-R600.3).
+
+A transaction over several graphs stores the persons an interaction names (MEDULLA-IDENTITY-R023.18).
+
 ## Performance (3.3.6): an idle engine and a loading one do less
 
 The digest of a batch is computed once for its content (MEDULLA-DURABLE-KERNEL-R086.20).
