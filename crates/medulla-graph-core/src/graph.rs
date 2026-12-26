@@ -60,6 +60,7 @@ mod txn_scene;
 mod txn_trajectory;
 mod version_commits;
 mod view;
+mod write_watch;
 
 use analysis_support::apply_decay;
 pub use analysis_support::{
@@ -78,6 +79,7 @@ pub use version_commits::VersionCommitLog;
 pub use view::GraphView;
 #[cfg(feature = "result-cache")]
 pub use view::ProjectionScope;
+pub use write_watch::{WriteWatch, WrittenRows};
 
 /// The graph TOPOLOGY — the petgraph structure + the id→index map. Mutated only
 /// under `GraphCore::topo` write lock, read under its read lock. Kept separate
@@ -667,6 +669,8 @@ pub struct GraphCore {
     node_history: NodeHistory,
     /// The wall-clock instant each version became visible (MEDULLA-FEDERATED-QUERY-R078.7).
     version_commits: VersionCommitLog,
+    /// The rows written per version, held while a [`WriteWatch`] asks for them.
+    write_log: write_watch::WriteLog,
     /// BUG A1 follow-up (2026-08-12): count of ledger entries permanently
     /// dropped from the FRONT of [`Self::ledger`] over this `GraphCore`
     /// instance's lifetime, by [`Self::push_ledger`]'s drop-oldest-half cap.

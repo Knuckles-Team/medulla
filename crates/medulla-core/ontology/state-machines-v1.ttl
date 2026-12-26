@@ -12869,3 +12869,126 @@
     :fromState :ObjectRootMachine_Retired ;
     :toState :ObjectRootMachine_Retired ;
     :firedBy :ObjectRootMachine_Event_Retire .
+
+# spec: MEDULLA-TYPED-PACKS-R106.30
+:CatalogRowsState a owl:Class ;
+    rdfs:label "CatalogRows State"@en ;
+    rdfs:comment "A state of the catalog rows machine."@en ;
+    rdfs:subClassOf :State .
+
+:CatalogRowsTerminalState a owl:Class ;
+    rdfs:label "CatalogRows Terminal State"@en ;
+    rdfs:comment "A terminal state of the catalog rows machine."@en ;
+    rdfs:subClassOf :TerminalState, :CatalogRowsState .
+
+:CatalogRowsTransition a owl:Class ;
+    rdfs:label "CatalogRows Transition"@en ;
+    rdfs:comment "A transition of the catalog rows machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:CatalogRowsEvent a owl:Class ;
+    rdfs:label "CatalogRows Event"@en ;
+    rdfs:comment "An event of the catalog rows machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:CatalogRowsGuard a owl:Class ;
+    rdfs:label "CatalogRows Guard"@en ;
+    rdfs:comment "A guard of the catalog rows machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:CatalogRowsMachine a :StateMachine ;
+    rdfs:label "Catalog rows machine"@en ;
+    rdfs:comment "How the rows found for a change envelope move until a commit writes them. It is kept in memory only."@en ;
+    :initialState :CatalogRowsMachine_EvaluatedEarly ;
+    :hasState :CatalogRowsMachine_EvaluatedEarly, :CatalogRowsMachine_Current, :CatalogRowsMachine_Outdated, :CatalogRowsMachine_EvaluatedAgain, :CatalogRowsMachine_Written .
+
+:CatalogRowsMachine_EvaluatedEarly a :CatalogRowsState ;
+    rdfs:label "Catalog rows EvaluatedEarly"@en ;
+    :storedForm "evaluated_early" .
+
+:CatalogRowsMachine_Current a :CatalogRowsState ;
+    rdfs:label "Catalog rows Current"@en ;
+    :storedForm "current" .
+
+:CatalogRowsMachine_Outdated a :CatalogRowsState ;
+    rdfs:label "Catalog rows Outdated"@en ;
+    :storedForm "outdated" .
+
+:CatalogRowsMachine_EvaluatedAgain a :CatalogRowsState ;
+    rdfs:label "Catalog rows EvaluatedAgain"@en ;
+    :storedForm "evaluated_again" .
+
+:CatalogRowsMachine_Written a :CatalogRowsTerminalState ;
+    rdfs:label "Catalog rows Written"@en ;
+    :storedForm "written" .
+
+:CatalogRowsMachine_Event_Compare a :CatalogRowsEvent ;
+    rdfs:label "Catalog rows event Compare"@en .
+
+:CatalogRowsMachine_Event_Evaluate a :CatalogRowsEvent ;
+    rdfs:label "Catalog rows event Evaluate"@en .
+
+:CatalogRowsMachine_Event_Write a :CatalogRowsEvent ;
+    rdfs:label "Catalog rows event Write"@en .
+
+:CatalogRowsMachine_Guard_ReadUnchanged a :CatalogRowsGuard ;
+    rdfs:label "Catalog rows guard ReadUnchanged"@en .
+
+:CatalogRowsMachine_E01 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E01"@en ;
+    :edgeId "E01" ;
+    :fromState :CatalogRowsMachine_EvaluatedEarly ;
+    :toState :CatalogRowsMachine_Current ;
+    :guardedBy :CatalogRowsMachine_Guard_ReadUnchanged ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E02 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E02"@en ;
+    :edgeId "E02" ;
+    :fromState :CatalogRowsMachine_EvaluatedEarly ;
+    :toState :CatalogRowsMachine_Outdated ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E03 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E03"@en ;
+    :edgeId "E03" ;
+    :fromState :CatalogRowsMachine_Current ;
+    :toState :CatalogRowsMachine_Current ;
+    :guardedBy :CatalogRowsMachine_Guard_ReadUnchanged ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E04 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E04"@en ;
+    :edgeId "E04" ;
+    :fromState :CatalogRowsMachine_Current ;
+    :toState :CatalogRowsMachine_Outdated ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E05 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E05"@en ;
+    :edgeId "E05" ;
+    :fromState :CatalogRowsMachine_Outdated ;
+    :toState :CatalogRowsMachine_EvaluatedAgain ;
+    :firedBy :CatalogRowsMachine_Event_Evaluate .
+
+:CatalogRowsMachine_E06 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E06"@en ;
+    :edgeId "E06" ;
+    :fromState :CatalogRowsMachine_EvaluatedAgain ;
+    :toState :CatalogRowsMachine_Current ;
+    :guardedBy :CatalogRowsMachine_Guard_ReadUnchanged ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E07 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E07"@en ;
+    :edgeId "E07" ;
+    :fromState :CatalogRowsMachine_EvaluatedAgain ;
+    :toState :CatalogRowsMachine_Outdated ;
+    :firedBy :CatalogRowsMachine_Event_Compare .
+
+:CatalogRowsMachine_E08 a :CatalogRowsTransition ;
+    rdfs:label "Catalog rows E08"@en ;
+    :edgeId "E08" ;
+    :fromState :CatalogRowsMachine_Current ;
+    :toState :CatalogRowsMachine_Written ;
+    :firedBy :CatalogRowsMachine_Event_Write .

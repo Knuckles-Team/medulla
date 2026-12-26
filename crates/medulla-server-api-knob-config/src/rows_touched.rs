@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use medulla_graph_core::graph::WrittenRows;
 use medulla_protocol_types::protocol::Method;
 
 /// The content of a node, or that it is absent.
@@ -111,6 +112,13 @@ impl RowsWritten {
                 _ => self.everything = true,
             }
         }
+    }
+
+    /// Add the rows another writer committed.
+    pub fn add_committed(&mut self, rows: &WrittenRows) {
+        self.nodes.extend(rows.nodes.iter().cloned());
+        self.edges.extend(rows.edges.iter().cloned());
+        self.everything |= rows.cascades;
     }
 
     /// Whether it counts as a write of every row.

@@ -484,3 +484,242 @@ async fn a_right_that_is_taken_away_while_a_write_waits_does_not_count() {
     assert_eq!(refusals(&written), [""; 0]);
     assert_ne!(left().await, kept);
 }
+
+/// Make worker 1 the `System` identity that writes the catalogs.
+async fn catalogs() -> Arc<RwLock<ServerState>> {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let state = multi_tenant_state().await;
+    state.write().await.isolation.register_agent(AgentIdentity {
+        agent_id: "worker1".to_string(),
+        role: AgentRole::System,
+        teams: Vec::new(),
+        roles: vec!["commons-user".to_string()],
+    });
+    state
+}
+
+/// The answer of one group of catalogs, evaluated `early` or under the lane.
+async fn catalog(
+    state: Arc<RwLock<ServerState>>,
+    id: u64,
+    writes: Vec<Method>,
+    early: bool,
+) -> Vec<String> {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    use medulla_server_api_knob_config::routed_write_coalescer::before_the_lane;
+    let work = with_marked_row_work(MarkedRowWork::ConnectorCatalog, async {
+        send(&state, id, &writes).await
+    });
+    let results = if early {
+        before_the_lane(work).await
+    } else {
+        work.await
+    };
+    refusals(&results).into_iter().map(str::to_string).collect()
+}
+
+/// What `groups` leave and answer when all are evaluated before one of them is written.
+async fn overlapping(groups: &[Vec<Method>]) -> (Rows, Vec<Vec<String>>) {
+    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    let state = catalogs().await;
+    let lane = lock_graph("__commons__").await;
+    let mut waiting = Vec::new();
+    for (id, group) in (900..).zip(groups) {
+        waiting.push(tokio::spawn(catalog(
+            Arc::clone(&state),
+            id,
+            group.clone(),
+            true,
+        )));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    drop(lane);
+    let mut answers = Vec::new();
+    for one in waiting {
+        answers.push(one.await.unwrap());
+    }
+    (rows(&state).await, answers)
+}
+
+/// What `groups` leave and answer when each is evaluated after the one before it in `order` was
+/// written.
+async fn in_order(groups: &[Vec<Method>], order: &[usize]) -> (Rows, Vec<Vec<String>>) {
+    let state = catalogs().await;
+    let mut answers = vec![Vec::new(); groups.len()];
+    for place in order {
+        let id = 900 + *place as u64;
+        answers[*place] = catalog(Arc::clone(&state), id, groups[*place].clone(), false).await;
+    }
+    (rows(&state).await, answers)
+}
+
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+/// Three groups that were evaluated over the same state of the graph leave the rows, the version
+/// and the refusals of an evaluation one after the other: the later ones find what the earlier
+/// ones wrote.
+async fn assert_as_in_order(groups: [Vec<Method>; 3], what: &str) {
+    let early = overlapping(&groups).await;
+    for order in ORDERS {
+        if in_order(&groups, &order).await == early {
+            return;
+        }
+    }
+    let (rows, answers) = in_order(&groups, &ORDERS[0]).await;
+    assert_eq!(early.1, answers, "{what}");
+    assert_eq!(early.0, rows, "{what}");
+}
+
+// spec: MEDULLA-TYPED-PACKS-R106.30
+#[tokio::test(flavor = "multi_thread")]
+async fn catalogs_evaluated_early_leave_what_they_leave_one_after_the_other() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    for seed in 1..=8 {
+        let mut writes = random(seed);
+        let last = writes.split_off(2 * writes.len() / 3);
+        let middle = writes.split_off(writes.len() / 2);
+        assert_as_in_order([writes, middle, last], &format!("seed {seed}")).await;
+    }
+}
+
+/// Two catalogs name one node, one takes away what another has just added, and one names a term
+/// that only comes while it waits.
+// spec: MEDULLA-TYPED-PACKS-R106.30
+#[tokio::test(flavor = "multi_thread")]
+async fn a_catalog_finds_what_another_wrote_while_it_waited() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let one = "<urn:x> <urn:p:label> \"one\" .\n<urn:x> <urn:p:of> <urn:y> .";
+    let two = "<urn:x> <urn:p:label> \"two\" .\n<urn:y> <urn:p:of> <urn:x> .";
+    for (what, groups) in [
+        ("one name", [vec![add(one)], vec![add(two)], vec![add(one)]]),
+        (
+            "a withdrawal between",
+            [vec![add(one)], vec![remove(one)], vec![add(two)]],
+        ),
+        (
+            "a term that comes between",
+            [
+                vec![term("revenue")],
+                vec![metric("half", "revenue")],
+                vec![add(two)],
+            ],
+        ),
+        (
+            "a refusal that stays",
+            [
+                vec![metric("lost", "nowhere")],
+                vec![add(one)],
+                vec![metric("half", "revenue"), term("revenue")],
+            ],
+        ),
+    ] {
+        assert_as_in_order(groups, what).await;
+    }
+    // The term is there when its turn comes, although it was not when it was evaluated.
+    let groups = [vec![term("revenue")], vec![metric("half", "revenue")]];
+    let (_, answers) = overlapping(&groups).await;
+    assert_eq!(answers, [[""; 0], [""; 0]]);
+}
+
+/// A right that is given to somebody else while catalogs wait has each of them evaluated again, and
+/// they leave the same.
+// spec: MEDULLA-TYPED-PACKS-R106.30
+#[tokio::test(flavor = "multi_thread")]
+async fn a_policy_that_changes_while_catalogs_wait_leaves_the_same_rows() {
+    use medulla_identity_core_types::acl::{Grant, GrantEffect, RbacAction, ResourceSelector};
+    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let groups = [
+        vec![term("revenue"), add("<urn:x> <urn:p:label> \"one\" .")],
+        vec![metric("half", "revenue")],
+    ];
+    let state = catalogs().await;
+    let lane = lock_graph("__commons__").await;
+    let mut waiting = Vec::new();
+    for (id, group) in (900..).zip(&groups) {
+        waiting.push(tokio::spawn(catalog(
+            Arc::clone(&state),
+            id,
+            group.clone(),
+            true,
+        )));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    state.write().await.isolation.add_grant(Grant {
+        role: "somebody-else".to_string(),
+        resource: ResourceSelector::Graph("elsewhere".to_string()),
+        action: RbacAction::Read,
+        effect: GrantEffect::Allow,
+    });
+    drop(lane);
+    for one in waiting {
+        assert_eq!(one.await.unwrap(), [""; 0]);
+    }
+    assert_eq!(rows(&state).await, in_order(&groups, &[0, 1]).await.0);
+}
+
+/// An end between two groups leaves the first one whole and nothing of the others, whose
+/// evaluation was only in memory. Asked again they leave what they leave without the end.
+// spec: MEDULLA-TYPED-PACKS-R106.30
+#[tokio::test(flavor = "multi_thread")]
+async fn an_end_between_two_groups_leaves_the_first_one_only() {
+    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let groups = [
+        vec![term("revenue"), add("<urn:x> <urn:p:label> \"one\" .")],
+        vec![metric("half", "revenue")],
+        vec![add("<urn:x> <urn:p:label> \"two\" .")],
+    ];
+    let state = catalogs().await;
+    let first = catalog(Arc::clone(&state), 900, groups[0].clone(), false).await;
+    assert_eq!(first, [""; 0]);
+    let after_the_first = rows(&state).await;
+    let lane = lock_graph("__commons__").await;
+    for (id, group) in (901..).zip(&groups[1..]) {
+        let cut = tokio::spawn(catalog(Arc::clone(&state), id, group.clone(), true));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!cut.is_finished());
+        cut.abort();
+        assert!(cut.await.unwrap_err().is_cancelled());
+    }
+    drop(lane);
+    assert_eq!(rows(&state).await, after_the_first);
+    for (id, group) in (901..).zip(&groups[1..]) {
+        let again = catalog(Arc::clone(&state), id, group.clone(), true).await;
+        assert_eq!(again, [""; 0]);
+    }
+    assert_eq!(rows(&state).await, in_order(&groups, &[0, 1, 2]).await.0);
+}
+
+/// The right to write a catalog is that of the moment it is written.
+// spec: MEDULLA-TYPED-PACKS-R106.30
+#[tokio::test(flavor = "multi_thread")]
+async fn a_right_withdrawn_from_a_catalog_that_waits_counts() {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = catalogs().await;
+    let asset = "<urn:arbora:asset:files:tool:read> <urn:p:label> \"read\" .";
+    let before = rows(&state).await;
+    let lane = lock_graph("__commons__").await;
+    let waiting = tokio::spawn(catalog(Arc::clone(&state), 950, vec![add(asset)], true));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!waiting.is_finished());
+    state.write().await.isolation.register_agent(AgentIdentity {
+        agent_id: "worker1".to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec!["commons-user".to_string()],
+    });
+    drop(lane);
+    let refused = waiting.await.unwrap();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(rows(&state).await, before);
+}

@@ -187,6 +187,7 @@ impl GraphCore {
         // The node images the writes since the last bump replaced become the history
         // of this version (MEDULLA-DECISION-ENGINE-R121.2).
         self.node_history.stamp(new_version);
+        self.write_log.published(new_version);
         self.version_commits
             .record(new_version, super::version_commits::now_epoch_ms());
         // Retire the lazy secondary indexes made stale by this write — but only the ones a

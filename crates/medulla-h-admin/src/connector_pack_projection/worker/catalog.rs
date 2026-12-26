@@ -634,20 +634,37 @@ fn waiting() -> &'static std::sync::Mutex<Vec<Waiting>> {
     WAITING.get_or_init(Default::default)
 }
 
+/// How many groups of catalogs are on their way at once: while one is written, the ones after it
+/// are evaluated (MEDULLA-TYPED-PACKS-R106.30).
+const TURNS: u32 = 3;
+
+/// The turns of the groups. One that takes a statement about a class out has all of them: it asks
+/// the graph which connector still serves the class, and nobody may be about to change that.
+fn turns() -> &'static tokio::sync::Semaphore {
+    static ALL: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    ALL.get_or_init(|| tokio::sync::Semaphore::new(TURNS as usize))
+}
+
 /// Write a change in one commit with those that wait beside it.
 async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Result<(), String> {
-    static ONE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    let closed = |_| "UNAVAILABLE: the turns of the catalogs are closed".to_string();
     let (answer, mut answered) = oneshot::channel();
     waiting()
         .lock_or_panic("waiting connector catalogs")
         .push((Arc::new(change), answer));
-    let _turn = ONE.get_or_init(Default::default).lock().await;
+    let mut turn = turns().acquire().await.map_err(closed)?;
     if let Ok(answer) = answered.try_recv() {
         return answer;
     }
     let mine = std::mem::take(&mut *waiting().lock_or_panic("waiting connector catalogs"));
+    if mine.iter().any(|(change, _)| !change.classes.is_empty()) {
+        // Given back first: two that wait for all while each holds one would wait for ever.
+        drop(turn);
+        turn = turns().acquire_many(TURNS).await.map_err(closed)?;
+    }
     let commit = |changes: Vec<Arc<Change>>| async move { commit(state, &changes).await };
     write_all(mine, triples_of_a_turn(), commit).await;
+    drop(turn);
     answered
         .await
         .map_err(|_| "PACK_PROJECTION_STORE_BUSY: the shared catalog commit was given up".into())
@@ -705,7 +722,7 @@ where
         match commit(joined).await {
             Ok(()) => {
                 let written = group.iter().map(|(change, _)| change.size()).sum();
-                PACE.note(written, began.elapsed());
+                PACE.note(written, began);
                 wrote = true;
                 for (_, answer) in group.drain(..) {
                     let _ = answer.send(Ok(()));
@@ -750,9 +767,13 @@ impl From<String> for Refused {
 }
 
 /// How long the commits of catalogs took lately, in nanoseconds for each triple.
-struct Pace(AtomicU64);
+struct Pace {
+    per_triple: AtomicU64,
+    /// When the last one ended.
+    ended: std::sync::Mutex<Option<Instant>>,
+}
 
-static PACE: Pace = Pace(AtomicU64::new(170_000));
+static PACE: Pace = Pace::new(170_000);
 
 /// How long one commit may keep the other writers of its graph waiting, as planned.
 const TURN: Duration = Duration::from_secs(1);
@@ -761,21 +782,38 @@ const TURN: Duration = Duration::from_secs(1);
 const MAX_TOGETHER: usize = 16;
 
 impl Pace {
-    /// Take a commit of `triples` into account. A small one says little about a large one, because
-    /// a part of its time does not depend on its size.
-    fn note(&self, triples: usize, took: Duration) {
+    const fn new(per_triple: u64) -> Self {
+        Self {
+            per_triple: AtomicU64::new(per_triple),
+            ended: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Take a commit of `triples` that began at `began` and ended now into account. What it waited
+    /// for the one before it is not its own time. A small one says little about a large one,
+    /// because a part of its time does not depend on its size.
+    fn note(&self, triples: usize, began: Instant) {
+        let now = Instant::now();
+        let last = self
+            .ended
+            .lock_or_panic("the pace of the catalogs")
+            .replace(now);
+        self.took(triples, now - last.map_or(began, |last| last.max(began)));
+    }
+
+    fn took(&self, triples: usize, took: Duration) {
         if triples < 500 {
             return;
         }
         let now = took.as_nanos() / triples as u128;
         let now = u64::try_from(now).unwrap_or(u64::MAX).max(1);
-        let held = self.0.load(Ordering::Relaxed);
-        self.0.store(held / 2 + now / 2, Ordering::Relaxed);
+        let held = self.per_triple.load(Ordering::Relaxed);
+        self.per_triple.store(held / 2 + now / 2, Ordering::Relaxed);
     }
 
     /// The triples a commit of the length `time` can write.
     fn triples_in(&self, time: Duration) -> usize {
-        let pace = u128::from(self.0.load(Ordering::Relaxed).max(1));
+        let pace = u128::from(self.per_triple.load(Ordering::Relaxed).max(1));
         usize::try_from(time.as_nanos() / pace).unwrap_or(usize::MAX)
     }
 }
@@ -1220,10 +1258,10 @@ mod tests {
         assert_eq!(sizes(apart.into(), 100), [1, 1]);
 
         // 1,000 triples in 100 ms are 10,000 in a second; the pace moves half of the way there.
-        let pace = Pace(AtomicU64::new(300_000));
-        pace.note(1_000, Duration::from_millis(100));
+        let pace = Pace::new(300_000);
+        pace.took(1_000, Duration::from_millis(100));
         assert_eq!(pace.triples_in(TURN), 5_000);
-        pace.note(10, Duration::from_secs(9));
+        pace.took(10, Duration::from_secs(9));
         assert_eq!(pace.triples_in(TURN), 5_000);
     }
 
