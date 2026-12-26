@@ -727,3 +727,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3545 MEDULLA-TYPED-PACKS-R106.21 The arguments of a prompt are the parameters of its template
 - [x] T3546 MEDULLA-TYPED-PACKS-R802.9 Only a scope that holds the target names its reviewers
 - [x] T3547 MEDULLA-TYPED-PACKS-R107.7 A held release is decided by the one change request it waits for
+- [ ] T3548 [US1] MEDULLA-TYPED-PACKS-R023.5 Measure the packs and set the bounds.
+- [ ] T3549 [US3] MEDULLA-TYPED-PACKS-R096.5 A sweep decodes a pack head once for each time it was written
+- [ ] T3550 [US1] MEDULLA-TYPED-PACKS-R805.8 Let a new version wait for its review.
+- [ ] T3551 [US1] MEDULLA-TYPED-PACKS-R828 Make the cost independent of the graph.
+- [ ] T3552 [US1] MEDULLA-TYPED-PACKS-R829 Take the commit lock before the pack lock and check again.
+- [ ] T3553 [US1] MEDULLA-TYPED-PACKS-R830 Keep the classified core and add the pack.
+- [ ] T3554 [US1] MEDULLA-TYPED-PACKS-R831 Register a list of servers in one commit with a verdict for each

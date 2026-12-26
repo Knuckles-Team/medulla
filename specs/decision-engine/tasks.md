@@ -2558,6 +2558,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Release: 3.3.7.
   - Accept: `pytest tests/orchestration/test_plan_extension_served.py -q`.
 - [ ] T1176 [US1] MEDULLA-DECISION-ENGINE-R134.111.31 A question finds the registered workflow that answers it.
+- [ ] T3590 [US1] MEDULLA-DECISION-ENGINE-R016.1 Export the examples.
+- [ ] T3591 [US1] MEDULLA-DECISION-ENGINE-R039.5 Rank by record and results.
+- [ ] T3592 [US1] MEDULLA-DECISION-ENGINE-R039.6 Limit the trials.
+- [ ] T3593 [US1] MEDULLA-DECISION-ENGINE-R154.7 Store the usage counter in the commit of each removal
+- [ ] T3594 MEDULLA-DECISION-ENGINE-R651.13 An owner reads its own memory scopes.
+- [ ] T3595 MEDULLA-DECISION-ENGINE-R653.11 A person sees and controls the own loops.
+- [ ] T3596 [US1] MEDULLA-DECISION-ENGINE-R700.10 Name what would refute it.
+- [ ] T3597 [US1] MEDULLA-DECISION-ENGINE-R801.11 Keep a limit of model time in a role and serve the time used
+- [ ] T3598 [US1] MEDULLA-DECISION-ENGINE-R811.9 Give policy records of an earlier form a code of their own
+- [ ] T3599 [US1] MEDULLA-DECISION-ENGINE-R914 Run the model forward.
   - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-h-decide-families/src/decide/features/likeness.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`.
   - Outcome: A question that no workflow speaks of must abstain.
   - Refusal triggers: NO_WORKFLOW_FOR_QUESTION, WORKFLOW_TIE, PLAN_PARAMETER_CONFLICT.

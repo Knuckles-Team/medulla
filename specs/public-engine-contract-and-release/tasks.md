@@ -1400,3 +1400,9 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: `import medulla` must not load a service module or the models.
   - Accept: `pytest tests/test_lazy_client.py -q`.
 - [x] T3549 MEDULLA-CONTRACT-R053.8.1 The engine module is built for size
+- [ ] T3593 [US1] MEDULLA-CONTRACT-R077.4 Record time and memory of each crate in the release build
+- [ ] T3594 [US1] MEDULLA-CONTRACT-R087.1 Import every published pack into both engines and compare
+- [ ] T3595 [US1] MEDULLA-CONTRACT-R109 Make the architecture check pass without judging vendored code.
+- [ ] T3596 [US1] MEDULLA-CONTRACT-R110 Add the list of refusal codes to the extension.
+- [ ] T3597 MEDULLA-CONTRACT-R115 The read and write code of a method is generated once, and the size of the server has a limit.
+- [ ] T3598 MEDULLA-CONTRACT-R119 A page of work items stops at its scan bound also over media rows.

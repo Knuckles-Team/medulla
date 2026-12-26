@@ -468,3 +468,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Docs: `specs/orchestration-vocabulary/contracts/governed-actions.md`.
 - [ ] T235 [US4] MEDULLA-ORCH-VOCAB-R822 A terminal commit stores each output of the run.
 - [ ] T221 [US4] MEDULLA-ORCH-VOCAB-R823 RunOutputsRead pages the outputs of one run.
+- [ ] T236 [US1] MEDULLA-ORCH-VOCAB-R821.20 Judge the factor in one place.
+- [ ] T237 [US1] MEDULLA-ORCH-VOCAB-R821.22 Register the kind for an object edit.
+- [ ] T238 [US1] MEDULLA-ORCH-VOCAB-R821.23 Use the one self approval rule at four places.

@@ -152,6 +152,7 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
   - Release: 3.3.7.
   - Accept: `pytest tests/test_health_names_failed_service.py::test_a_monitoring_store_that_does_not_open_is_named -q`.
 - [ ] T266 [US1] MEDULLA-OBSERVE-R014 Log the time of each start phase.
+- [ ] T267 [US1] MEDULLA-OBSERVE-R017 Publish the due time of the oldest waiting schedule.
   - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_start_phase_times.py`.
   - Outcome: The test must compare the sum with a measured time.
   - Refusal triggers: n/a: the row states no refusal.
