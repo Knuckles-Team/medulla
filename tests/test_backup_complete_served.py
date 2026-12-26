@@ -504,7 +504,15 @@ def test_a_killed_export_leaves_no_bundle_and_a_killed_restore_no_engine(tmp_pat
     async def backs_up_again() -> None:
         client = await _connect(source.socket)
         try:
-            again = await client.admin.backup("killed")
+            # After a hard kill the engine names the first second it takes a request of.
+            while True:
+                try:
+                    again = await client.admin.backup("killed")
+                    break
+                except EngineResponseError as refusal:
+                    assert refusal.code == "AUTH_REPLAY_WINDOW_UNSEALED", refusal
+                    first = int(str(refusal.detail).rsplit(" ", 1)[-1])
+                    await asyncio.sleep(max(0.0, first - time.time()))
             assert again["stores"]["blob.redb"]["state"] == "contained", again
         finally:
             await client.close()
