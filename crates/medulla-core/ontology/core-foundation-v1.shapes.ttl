@@ -40,3 +40,75 @@
                         sh:minCount 1 ;
                         sh:path :represents ] ] ) ;
     sh:targetClass :Participant .
+
+# MEDULLA-DECISION-ENGINE-R651.13 and R651.14: whose a memory is, who wrote it and what it is
+# linked to. The write of a memory checks the same rules; these shapes state them. They hold
+# for the memories of callers: one that the engine stores itself has no owner and no author.
+:MemoryShape a sh:NodeShape ;
+    sh:description "A memory that a caller stored has one owner, tenant, time and kind of author; it speaks of memories of its owner only." ;
+    sh:name "Memory Shape" ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:maxCount 1 ;
+            sh:message "A memory must carry exactly one memoryOwner." ;
+            sh:minCount 1 ;
+            sh:path :memoryOwner ] ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:maxCount 1 ;
+            sh:message "A memory must carry exactly one memoryTenant." ;
+            sh:minCount 1 ;
+            sh:path :memoryTenant ] ;
+    sh:property [ sh:datatype xsd:integer ;
+            sh:maxCount 1 ;
+            sh:message "A memory must carry exactly one memoryTime." ;
+            sh:minCount 1 ;
+            sh:path :memoryTime ] ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:in ( "person" "agent" ) ;
+            sh:maxCount 1 ;
+            sh:message "A memory must carry exactly one memoryAuthorKind of person or agent." ;
+            sh:minCount 1 ;
+            sh:path :memoryAuthorKind ] ;
+    sh:property [ sh:maxCount 1 ;
+            sh:message "A memory is kept for one agent at most." ;
+            sh:path :memoryFor ] ;
+    sh:property [ sh:maxCount 1 ;
+            sh:message "A memory names one message in which its owner asked for it." ;
+            sh:path :memoryAskedBy ] ;
+    sh:property [ sh:class :Memory ;
+            sh:message "A memory replaces a memory." ;
+            sh:path :memoryReplaces ] ;
+    sh:property [ sh:class :Memory ;
+            sh:message "A memory supports a memory." ;
+            sh:path :memorySupports ] ;
+    sh:property [ sh:class :Memory ;
+            sh:message "A memory contradicts a memory." ;
+            sh:path :memoryContradicts ] ;
+    sh:or ( [ sh:property [ sh:hasValue "person" ;
+                        sh:path :memoryAuthorKind ] ;
+                sh:property [ sh:maxCount 0 ;
+                        sh:path :memoryAuthor ] ;
+                sh:property [ sh:maxCount 0 ;
+                        sh:path :memoryAuthorAgent ] ;
+                sh:property [ sh:maxCount 0 ;
+                        sh:path :memoryAuthorRun ] ;
+                sh:property [ sh:maxCount 0 ;
+                        sh:path :memoryAskedBy ] ]
+            [ sh:property [ sh:hasValue "agent" ;
+                        sh:path :memoryAuthorKind ] ;
+                sh:property [ sh:minCount 1 ;
+                        sh:maxCount 1 ;
+                        sh:path :memoryAuthorAgent ] ;
+                sh:property [ sh:maxCount 1 ;
+                        sh:path :memoryAuthor ] ;
+                sh:property [ sh:maxCount 1 ;
+                        sh:path :memoryAuthorRun ] ] ) ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "A memory replaces, supports or contradicts only a memory of its owner." ;
+            sh:select """
+                PREFIX : <https://knuckles-team.github.io/ontology/core#>
+                SELECT $this ?value WHERE {
+                    $this :memoryReplaces|:memorySupports|:memoryContradicts ?value .
+                    $this :memoryOwner ?owner .
+                    FILTER NOT EXISTS { ?value :memoryOwner ?owner }
+                }""" ] ;
+    sh:targetClass :EpisodicMemory, :ProceduralMemory, :SemanticMemory, :WorkingMemory .
