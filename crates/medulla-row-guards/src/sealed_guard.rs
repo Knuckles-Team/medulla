@@ -21,6 +21,7 @@
 //!   steps. The owning op, `RetireSealedRecord`, is a native method this guard never
 //!   sees as a generic write.
 
+use medulla_types_contract::storage_faults::unread_row_refusal;
 use std::borrow::Cow;
 
 use medulla_mutation_types::{sealed_record::sealed_class, sealed_record::SealedClass};
@@ -84,13 +85,13 @@ impl StoredNodeRows for RowsOfWrites<'_> {
 impl StoredNodeRows for GraphCore {
     fn stored_all(&self, node_ids: &[&str]) -> Result<Vec<Option<Vec<u8>>>, String> {
         self.get_nodes_properties_checked(node_ids)
-            .map_err(|_| "DURABLE_READ_UNAVAILABLE".to_string())
+            .map_err(|error| unread_row_refusal(&error.reason))
     }
 
     fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
         // A row that can not be read is not an absent one (MEDULLA-DURABLE-KERNEL-R086.1).
         self.get_node_properties_checked(node_id)
-            .map_err(|_| "DURABLE_READ_UNAVAILABLE".to_string())
+            .map_err(|error| unread_row_refusal(&error.reason))
     }
 }
 

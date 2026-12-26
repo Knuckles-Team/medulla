@@ -223,7 +223,10 @@ def test_a_full_disk_turns_the_engine_not_ready(
     write: Callable[[_Engine, pytest.MonkeyPatch], str],
 ) -> None:
     with _engine(tmp_path) as engine:
-        engine.client.nodes.add("before", {"text": "on the disk"})
+        # Every write the engine acknowledged up to the fault is there after the new start.
+        acknowledged = ["before", *(f"before-{number}" for number in range(20))]
+        for node_id in acknowledged:
+            engine.client.nodes.add(node_id, {"text": "on the disk"})
         refused_with = write(engine, monkeypatch)
         # The first failed write already turns the engine not ready.
         failed = time.monotonic()
@@ -252,6 +255,10 @@ def test_a_full_disk_turns_the_engine_not_ready(
         assert engine.readyz()[0] == 503
 
     with _engine(tmp_path) as engine:
-        assert engine.client.nodes.has("before")
+        for node_id in acknowledged:
+            stored = engine.client.nodes.properties(node_id)
+            assert stored is not None and stored["text"] == "on the disk", node_id
+        if write is _grows_the_file:
+            assert not engine.client.nodes.has("lost"), "a refused write left something"
         engine.client.nodes.add("after", {"text": "x"})
         assert engine.client.nodes.has("after")

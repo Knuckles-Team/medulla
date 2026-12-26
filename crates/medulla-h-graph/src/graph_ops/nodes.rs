@@ -179,7 +179,7 @@ fn durable_read_unavailable(
     );
     Response::err(
         req_id,
-        medulla_types_contract::contract::ServerErrorCode::DurableReadUnavailable.as_str(),
+        medulla_types_contract::storage_faults::unread_row_refusal(&error.reason),
     )
 }
 
