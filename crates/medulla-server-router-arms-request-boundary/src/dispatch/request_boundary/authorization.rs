@@ -1,5 +1,11 @@
 use super::*;
+use medulla_server_graph::dispatch::graph_pipeline::GraphOpContext;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+use medulla_types_contract::plan_step::{PlanStepStart, StepAgent, PLAN_NOT_BOUND, PLAN_STEP_KEY};
+use medulla_work_types_orchestration::orchestration::workflows::{
+    WorkflowLifecycle, WorkflowRegistryOp,
+};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub struct DispatchAuthority {
@@ -515,14 +521,69 @@ pub fn check_submit_work_item_context(
     Ok(())
 }
 
+/// What a work item says about its own start: the delegation it runs under and the step of a plan
+/// it is.
+struct StartClaims {
+    tenant: String,
+    delegation_id: Option<String>,
+    plan_step: Option<serde_json::Value>,
+}
+
+impl StartClaims {
+    fn of<'a>(tenant: &str, stated: impl Fn(&str) -> Option<&'a serde_json::Value>) -> Self {
+        Self {
+            tenant: tenant.to_string(),
+            delegation_id: stated("delegation_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
+            plan_step: stated(PLAN_STEP_KEY).cloned(),
+        }
+    }
+
+    fn submitted(
+        request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
+    ) -> Self {
+        Self::of(&request.context.tenant_id, |key| request.metadata.get(key))
+    }
+
+    /// The claims of a stored item. The engine reads it with its content whoever submitted it, so
+    /// a caller that sees less of the item still meets these checks. An item the caller cannot
+    /// reach claims nothing here; the claim itself then applies its own rules.
+    async fn stored(
+        state: &Arc<RwLock<ServerState>>,
+        ctx: GraphOpContext<'_>,
+        tenant: &str,
+        work_item_id: &str,
+    ) -> Option<Self> {
+        let view = medulla_server_graph::dispatch::graph_pipeline::work_item_for_engine(
+            state,
+            ctx,
+            tenant,
+            work_item_id,
+        )
+        .await?;
+        Some(Self::of(tenant, |key| view.metadata.get(key)))
+    }
+}
+
+/// Refuse the start of a work item before anything of it is written.
+///
 /// MEDULLA-IDENTITY-R742: a WorkItem that names an agent-run delegation in its `delegation_id`
 /// metadata runs only while that delegation is active. A submit naming a revoked, expired or
 /// no-longer-held delegation, and a reclaim (a `ClaimWorkItem` naming the item) of an item whose
-/// delegation has since lapsed, refuse `DELEGATION_INVALID` before anything is written. The record
-/// is read tenant-keyed: a record of another tenant and an id with no record both leave the item
-/// ungated, so the refusal is no existence oracle. A `delegation_id` with no agent-run record is
-/// another delegation family's identifier and is not this gate's concern.
-pub async fn check_agent_run_delegation(
+/// delegation has since lapsed, refuse `DELEGATION_INVALID`. The record is read tenant-keyed: a
+/// record of another tenant and an id with no record both leave the item ungated, so the refusal
+/// is no existence oracle. A `delegation_id` with no agent-run record is another delegation
+/// family's identifier and is not this gate's concern.
+///
+/// MEDULLA-DECISION-ENGINE-R134.111.28: a WorkItem that names a step of a plan in its `plan_step`
+/// metadata starts only while the run holds this plan, the plan has the step with the same agent,
+/// and that agent still has the definition the step pins. A claim that names the item, and the
+/// binding of a plan, look at the agents again. The agents and the work items are in two stores,
+/// so this check runs right before the write and not inside it: what was started is always the
+/// pinned definition, which the item records. A registered workflow names its agents, so they are
+/// looked at when it is registered too.
+pub async fn check_work_item_start(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
     verified_context: &VerifiedRequestContext,
@@ -531,73 +592,99 @@ pub async fn check_agent_run_delegation(
     if authority.state_machine_authorized || authority.identity_bootstrap {
         return Ok(());
     }
-    let mut named: Vec<(String, String)> = Vec::new();
-    match &req.method {
-        Method::SubmitWorkItem { request } => {
-            named.extend(submitted_delegation(request));
-        }
-        Method::SubmitWorkItems { request } => {
-            named.extend(request.requests.iter().filter_map(submitted_delegation));
-        }
+    let refused = |error: String| Box::new(Response::err(req.id, error));
+    let reading = || GraphOpContext {
+        graph_name: &req.graph,
+        req_id: req.id,
+        caller: req.agent_id.as_deref(),
+        verified_context,
+    };
+    let mut agents: BTreeSet<StepAgent> = BTreeSet::new();
+    let (claims, submits) = match &req.method {
+        Method::SubmitWorkItem { request } => (vec![StartClaims::submitted(request)], true),
+        Method::SubmitWorkItems { request } => (
+            request
+                .requests
+                .iter()
+                .map(StartClaims::submitted)
+                .collect(),
+            true,
+        ),
         Method::ClaimWorkItem { request } => {
-            if let Some(work_item_id) = request.work_item_id.as_ref() {
-                named.extend(
-                    item_delegation(
-                        state,
-                        req,
-                        verified_context,
-                        &request.tenant_ref,
-                        work_item_id,
-                    )
-                    .await,
-                );
+            let stored = match request.work_item_id.as_ref() {
+                Some(id) => StartClaims::stored(state, reading(), &request.tenant_ref, id).await,
+                None => None,
+            };
+            (stored.into_iter().collect(), false)
+        }
+        Method::PublishCurrentPlan { request } => {
+            let bound = request.snapshot.task_plan.iter();
+            agents.extend(bound.flat_map(|plan| plan.tasks.iter().filter_map(|t| t.agent.clone())));
+            (Vec::new(), false)
+        }
+        // A withdrawal stays possible when an agent has gone.
+        Method::WorkflowRegistry { op } => {
+            if let WorkflowRegistryOp::Register { registration } = op.as_ref() {
+                if registration.lifecycle == WorkflowLifecycle::Active {
+                    let steps = registration.steps.iter();
+                    agents.extend(steps.filter_map(|step| step.agent.clone()));
+                }
+            }
+            (Vec::new(), false)
+        }
+        _ => return Ok(()),
+    };
+    // The children of one round name the same plan: it is read once.
+    let mut plans = std::collections::BTreeMap::new();
+    for claim in claims {
+        if let Some(delegation_id) = &claim.delegation_id {
+            if agent_run_lapsed(state, &claim.tenant, delegation_id).await {
+                return Err(refused(
+                    "DELEGATION_INVALID: the agent-run delegation is not active".to_string(),
+                ));
             }
         }
-        _ => {}
-    }
-    for (tenant, delegation_id) in named {
-        if agent_run_lapsed(state, &tenant, &delegation_id).await {
-            return Err(Box::new(Response::err(
-                req.id,
-                "DELEGATION_INVALID: the agent-run delegation is not active",
-            )));
+        let Some(stated) = claim.plan_step else {
+            continue;
+        };
+        let start: PlanStepStart = serde_json::from_value(stated).map_err(|error| {
+            refused(format!(
+                "INVALID_ARGUMENT: metadata {PLAN_STEP_KEY}: {error}"
+            ))
+        })?;
+        if submits {
+            if !plans.contains_key(&start.run_id) {
+                let held = medulla_server_graph::dispatch::graph_pipeline::current_plan_for_engine(
+                    state,
+                    reading(),
+                    &claim.tenant,
+                    &start.run_id,
+                )
+                .await
+                .and_then(|snapshot| snapshot.task_plan);
+                plans.insert(start.run_id.clone(), held);
+            }
+            let plan = plans[&start.run_id].as_ref().ok_or_else(|| {
+                refused(format!(
+                    "{PLAN_NOT_BOUND}: run {} holds no live plan of this caller",
+                    start.run_id
+                ))
+            })?;
+            let steps = plan
+                .tasks
+                .iter()
+                .map(|task| (task.task_id.as_str(), task.agent.as_ref()));
+            start.check(&plan.plan_digest, steps).map_err(refused)?;
         }
+        agents.extend(start.agent);
     }
-    Ok(())
-}
-
-/// `(tenant, delegation_id)` a submitted item names in its metadata.
-fn submitted_delegation(
-    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-) -> Option<(String, String)> {
-    let delegation_id = request.metadata.get("delegation_id")?.as_str()?;
-    Some((request.context.tenant_id.clone(), delegation_id.to_string()))
-}
-
-/// `(tenant, delegation_id)` of a stored item. The engine reads it with its content whoever
-/// submitted it, so a caller that sees less of the item still meets this check. An item the
-/// caller cannot reach names no delegation here; the claim itself then applies its own rules.
-async fn item_delegation(
-    state: &Arc<RwLock<ServerState>>,
-    req: &Request,
-    verified_context: &VerifiedRequestContext,
-    tenant: &str,
-    work_item_id: &str,
-) -> Option<(String, String)> {
-    let view = medulla_server_graph::dispatch::graph_pipeline::work_item_for_engine(
+    medulla_persistence_records::agent_library::check_step_agents(
         state,
-        medulla_server_graph::dispatch::graph_pipeline::GraphOpContext {
-            graph_name: &req.graph,
-            req_id: req.id,
-            caller: req.agent_id.as_deref(),
-            verified_context,
-        },
-        tenant,
-        work_item_id,
+        verified_context.tenant(),
+        agents,
     )
-    .await?;
-    let delegation_id = view.metadata.get("delegation_id")?.as_str()?.to_string();
-    Some((tenant.to_string(), delegation_id))
+    .await
+    .map_err(refused)
 }
 
 /// Whether `delegation_id` is an agent-run record of `tenant` that is no longer active: revoked,

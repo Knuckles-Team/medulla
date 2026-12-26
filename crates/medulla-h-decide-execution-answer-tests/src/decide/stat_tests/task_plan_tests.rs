@@ -37,6 +37,8 @@ pub fn task_request(pin: &ComponentDependency) -> DecideRequest {
         duration_ms: None,
         priority_weight: None,
         reasoning: None,
+        agent: None,
+        changes: None,
         foreach: None,
     })
     .collect();

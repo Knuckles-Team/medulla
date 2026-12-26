@@ -131,6 +131,8 @@ pub enum TypedValue {
     TaskDecomposition(Box<medulla_decision_program_types::decision::task_plan::DecomposeFacts>),
     /// Atomic subtasks to cover with library skills (MEDULLA-DECISION-ENGINE-R134.4).
     SkillPlanQuery(Box<medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanQuery>),
+    /// A registered workflow to plan by its identity (MEDULLA-DECISION-ENGINE-R134.111.29).
+    Workflow(Box<medulla_decision_program_types::decision::task_plan::workflow::WorkflowStart>),
     /// A context-package request (MEDULLA-DECISION-ENGINE-R137.7).
     ContextPackages(Box<super::context_package::ContextPackageRequest>),
     /// A standalone topology question (MEDULLA-DECISION-ENGINE-R111.1).
@@ -568,6 +570,8 @@ mod tests {
             duration_ms: None,
             priority_weight: None,
             reasoning: None,
+            agent: None,
+            changes: None,
             foreach: None,
         }
     }

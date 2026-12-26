@@ -6,9 +6,10 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::start_order::MAX_PLAN_STEPS;
 
 use crate::decision::knob_families::task_plan::{
-    SKILL_BM25_SATURATION, SKILL_RELEVANCE_FLOOR, SKILL_SPLIT_PROMPT_BYTES,
+    MAX_CONCURRENCY, SKILL_BM25_SATURATION, SKILL_RELEVANCE_FLOOR, SKILL_SPLIT_PROMPT_BYTES,
 };
 use crate::decision::knobs::KnobValue;
 use crate::decision::policy::DecisionPolicy;
@@ -26,7 +27,7 @@ pub struct SkillSubtask {
     pub id: String,
     pub text: String,
     #[serde(default)]
-    pub depends_on: BoundedVec<String, 64>,
+    pub depends_on: BoundedVec<String, MAX_PLAN_STEPS>,
 }
 
 /// The subtasks to cover with skills. The output task is one of them.
@@ -35,7 +36,7 @@ pub struct SkillSubtask {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SkillPlanQuery {
     pub output_task_id: String,
-    pub subtasks: BoundedVec<SkillSubtask, 64>,
+    pub subtasks: BoundedVec<SkillSubtask, MAX_PLAN_STEPS>,
     /// Outcome evidence the caller saw (MEDULLA-DECISION-ENGINE-R134.9). When
     /// present, exactly these outcomes feed the ranked tree and each must equal
     /// the stored outcome; when empty the engine reads the matching log.
@@ -52,6 +53,8 @@ pub struct SkillPlanKnobs {
     pub relevance_floor_micros: i64,
     /// `skill_plan.split_prompt_bytes`.
     pub split_prompt_bytes: usize,
+    /// `task_plan.max_concurrency`.
+    pub max_concurrency: u16,
 }
 
 impl SkillPlanKnobs {
@@ -68,6 +71,10 @@ impl SkillPlanKnobs {
             bm25_saturation_micros: micros(&SKILL_BM25_SATURATION, 2_000_000),
             relevance_floor_micros: micros(&SKILL_RELEVANCE_FLOOR, 200_000),
             split_prompt_bytes: bytes,
+            max_concurrency: match policy.knob(&MAX_CONCURRENCY) {
+                KnobValue::Integer(value) => u16::try_from(value).unwrap_or(u16::MAX),
+                _ => 1,
+            },
         }
     }
 }

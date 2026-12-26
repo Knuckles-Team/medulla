@@ -31,7 +31,7 @@ use {
     medulla_decision_program_types::decision::task_plan::attach_horizons,
     medulla_decision_program_types::decision::task_plan::attach_run_settings,
     medulla_decision_program_types::decision::task_plan::decompose_task,
-    medulla_decision_program_types::decision::task_plan::without_derived,
+    medulla_decision_program_types::decision::task_plan::under_default_limits,
     medulla_decision_program_types::decision::task_plan::CriticalPathKnobs,
     medulla_decision_program_types::decision::task_plan::DecomposeKnobs,
     medulla_decision_program_types::decision::task_plan::HorizonKnobs,
@@ -40,10 +40,14 @@ use {
 };
 use {
     medulla_decision_program_types::decision::task_plan::control_fact,
-    medulla_decision_program_types::decision::task_plan::plan_explicit_tasks,
+    medulla_decision_program_types::decision::task_plan::plan_tasks_within,
     medulla_decision_program_types::decision::task_plan::task_bindings,
+    medulla_decision_program_types::decision::task_plan::workflow::proposal_of_workflow,
+    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_PARAM,
+    medulla_decision_program_types::decision::task_plan::PlanLimits,
     medulla_decision_program_types::decision::task_plan::TaskPlan,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,
+    medulla_decision_program_types::decision::task_plan::PLAN_CANDIDATE,
 };
 use {
     medulla_decision_program_types::decision::task_plan::NO_SPECIALIST_FOR_SUBTASK,
@@ -180,6 +184,19 @@ fn proposal_of(
     policy: &DecisionPolicy,
 ) -> Result<Proposal, String> {
     match (param.name.as_str(), &param.value) {
+        (WORKFLOW_PARAM, TypedValue::Workflow(start)) => {
+            let entry = start.registration.as_ref().ok_or_else(|| {
+                invalid_parameter("a workflow is read from the graph the graph param names")
+            })?;
+            let scale = CriticalPathKnobs::from_policy(policy).weight_scale;
+            let limits = PlanLimits::from_policy(policy);
+            proposal_of_workflow(entry, start.max_concurrency, scale, &limits)
+                .map(|proposal| Proposal::Plan(Box::new(proposal), PlanNotes::default()))
+                .map_err(invalid_parameter)
+        }
+        (_, TypedValue::Workflow(_)) => Err(invalid_parameter(
+            "workflow parameter must be named workflow",
+        )),
         ("task_plan", TypedValue::TaskPlan(proposal)) => {
             Ok(Proposal::Plan(proposal.clone(), PlanNotes::default()))
         }
@@ -229,7 +246,7 @@ fn proposal_of(
             "skill_query parameter must be named skill_query",
         )),
         _ => Err(invalid_parameter(
-            "task_plan requires a typed task_plan proposal, decomposition or skill_query",
+            "task_plan requires a typed task_plan proposal, decomposition, skill_query or workflow",
         )),
     }
 }
@@ -439,7 +456,10 @@ pub fn with_skill_trees(
 pub fn is_plan_param(value: &TypedValue) -> bool {
     matches!(
         value,
-        TypedValue::TaskPlan(_) | TypedValue::TaskDecomposition(_) | TypedValue::SkillPlanQuery(_)
+        TypedValue::TaskPlan(_)
+            | TypedValue::TaskDecomposition(_)
+            | TypedValue::SkillPlanQuery(_)
+            | TypedValue::Workflow(_)
     )
 }
 
@@ -511,7 +531,8 @@ pub fn check_skill_binding(
     // the comparison reads the derived-stripped plan: the same reading
     // current_plan.rs uses for served versus derived (specs/repository-index-
     // and-ingestion/plan.md, 2026-12-14).
-    let plan_digest = Digest256::sha256(without_derived(plan).plan_digest.as_bytes());
+    // The document was compiled with the bounds of the engine, whatever the policy allows.
+    let plan_digest = Digest256::sha256(under_default_limits(plan).plan_digest.as_bytes());
     if stored
         .get("plan_digest")
         .and_then(serde_json::Value::as_str)
@@ -563,7 +584,7 @@ pub fn task_plan(
     if proposers != 1 {
         return Err(invalid_parameter(format!(
             "{PLAN_PARAMETER_CONFLICT}: a task_plan question carries exactly one of task_plan, \
-             decomposition or skill_query, got {proposers}"
+             decomposition, skill_query or workflow, got {proposers}"
         )));
     }
     // At most one trajectory query rides on the plan (MEDULLA-DECISION-ENGINE-R140.104).
@@ -602,7 +623,12 @@ pub fn task_plan(
             && named(DIGEST_PARAM) == 1
             && named(BODY_PARAM) == 1,
     );
-    let graph_param = usize::from(admission == 1 || !bindings.is_empty() || context == 1);
+    let workflow = request
+        .params
+        .iter()
+        .any(|p| matches!(p.value, TypedValue::Workflow(_)));
+    let graph_param =
+        usize::from(admission == 1 || !bindings.is_empty() || context == 1 || workflow);
     let set = named_tools(request.params.as_slice())?;
     if request.params.len()
         != 1 + usize::from(set.is_some())
@@ -627,7 +653,12 @@ pub fn task_plan(
     };
     let (proposal, notes) = proposal;
     let proposal = &proposal;
-    let mut plan = plan_explicit_tasks(proposal).map_err(invalid_parameter)?;
+    let mut plan =
+        plan_tasks_within(proposal, &PlanLimits::from_policy(policy)).map_err(invalid_parameter)?;
+    let agents = plan.tasks.iter().filter_map(|task| task.agent.clone());
+    ctx.store
+        .check_step_agents(ctx.tenant_id, &agents.collect())
+        .map_err(invalid_parameter)?;
     let reasoning = step_settings(ctx, &plan, policy)?;
     attach_run_settings(&mut plan, reasoning).map_err(invalid_parameter)?;
     attach_critical_chain(&mut plan, &CriticalPathKnobs::from_policy(policy))
@@ -642,17 +673,14 @@ pub fn task_plan(
         .map(|task| task.task_id.as_str())
         .collect();
     task_ids.sort();
-    if options
-        .iter()
-        .map(|o| o.option_id.as_str())
-        .collect::<Vec<_>>()
-        != task_ids
+    let declared: Vec<&str> = options.iter().map(|o| o.option_id.as_str()).collect();
+    if (declared != task_ids && declared != [PLAN_CANDIDATE])
         || options
             .iter()
             .any(|o| !o.classification.is_empty() || !o.numbers.is_empty() || !o.texts.is_empty())
     {
         return Err(invalid_parameter(
-            "declared candidates must be exactly the sorted task ids without facts",
+            "declared candidates must be exactly the sorted task ids, or task_plan alone, without facts",
         ));
     }
     Ok(Some(Planned::Plan(Box::new(plan), notes)))
@@ -788,15 +816,58 @@ fn call_premises(task: &TaskPlanTask) -> Vec<PremiseRef> {
     out
 }
 
+/// Most premises one record holds.
+const MAX_PREMISES: usize = 1_024;
+
+/// The premises of a plan. A record holds [`MAX_PREMISES`] of them; the premises of a larger plan
+/// are named by their number and one digest over all in order, and the last ones, which say what
+/// the engine derived, stay. The plan in the answer has every fact itself.
 pub fn premises(plan: &TaskPlan, notes: &PlanNotes) -> Vec<PremiseRef> {
+    let mut all = every_premise(plan, notes);
+    // Room for what other parts of the decision add.
+    const KEPT: usize = MAX_PREMISES / 2;
+    if all.len() <= KEPT {
+        return all;
+    }
+    let facts: Vec<(&str, &str)> = all
+        .iter()
+        .map(|premise| (premise.subject.as_str(), premise.fact.as_str()))
+        .collect();
+    let whole = PremiseRef {
+        subject: plan.output_task_id.clone(),
+        fact: format!(
+            "task_plan_premises:count={};digest={}",
+            facts.len(),
+            digest_text("eg/task-plan-premises/v1", &facts)
+        ),
+        class: PremiseClass::Claim,
+        provenance: PremiseProvenance::Request {
+            field: "params.task_plan.tasks".to_string(),
+        },
+        trust_tier: None,
+    };
+    let mut kept = vec![whole];
+    kept.extend(all.split_off(all.len() - KEPT));
+    kept
+}
+
+fn every_premise(plan: &TaskPlan, notes: &PlanNotes) -> Vec<PremiseRef> {
     let mut out: Vec<PremiseRef> = plan
         .tasks
         .iter()
         .map(|task| PremiseRef {
             subject: task.task_id.clone(),
             fact: format!(
-                "task_plan_claim:dependencies={};prompt_digest={}",
+                "task_plan_claim:dependencies={};agent={};changes={};prompt_digest={}",
                 task.depends_on.as_slice().join(","),
+                task.agent
+                    .as_ref()
+                    .map_or_else(String::new, |agent| format!(
+                        "{}@{}#{}",
+                        agent.agent_id, agent.version, agent.definition_digest
+                    )),
+                task.changes
+                    .map_or("", |changes| if changes { "true" } else { "false" }),
                 medulla_query_types::solve_scalar::digest_text(
                     "eg/task-plan-prompt/v1",
                     &task.prompt

@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-h-decide-base = { path = "../medulla-h-decide-base" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }

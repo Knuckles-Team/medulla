@@ -483,12 +483,55 @@ def task_plan_request(
     return decide_request(
         tenant_id,
         (question_id, "task_plan", "ordinary"),
-        declared(DeclaredOption(task["task_id"]) for task in body["tasks"]),
+        _plan_options([task["task_id"] for task in body["tasks"]]),
         feature_schema,
         policy=policy,
         params=[param("task_plan", "task_plan", body)],
         max_records=1,
     )
+
+
+def _plan_options(task_ids: Sequence[str]) -> Any:
+    """The tasks as candidates, or the plan alone when they are too many."""
+    named = task_ids if len(task_ids) <= 64 else ["task_plan"]
+    return declared(DeclaredOption(name) for name in named)
+
+
+def workflow_plan_request(
+    tenant_id: str,
+    question_id: str,
+    graph: str,
+    identity: Mapping[str, str],
+    feature_schema: Mapping[str, Any],
+    *,
+    max_concurrency: int | None = None,
+    policy: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Ask for the plan of a registered workflow by its identity.
+
+    ``identity`` is ``workflow_id``, ``version`` and ``content_digest`` of a
+    registration in ``graph``. The engine reads its stored steps, with their agents,
+    and answers the plan.
+    """
+    asked: dict[str, Any] = {
+        key: identity[key] for key in ("workflow_id", "version", "content_digest")
+    }
+    if max_concurrency is not None:
+        asked["max_concurrency"] = max_concurrency
+    return decide_request(
+        tenant_id,
+        (question_id, "task_plan", "ordinary"),
+        _plan_options(["task_plan"]),
+        feature_schema,
+        policy=policy,
+        params=[param("workflow", "workflow", asked), param("graph", "text", graph)],
+        max_records=1,
+    )
+
+
+def plan_proposal(plan: Mapping[str, Any]) -> dict[str, Any]:
+    """The proposal of an answered plan, to bind it with ``PublishCurrentPlan``."""
+    return _task_plan_body(plan)
 
 
 def skill_plan_request(
@@ -734,6 +777,13 @@ def _task_plan_task(task: Mapping[str, Any]) -> dict[str, Any]:
             body["aggregation"]["reducer_id"] = aggregation["reducer_id"]
     if task.get("assignee") is not None:
         body["assignee"] = task["assignee"]
+    agent = task.get("agent")
+    if agent is not None:
+        body["agent"] = {
+            key: agent[key] for key in ("agent_id", "version", "definition_digest")
+        }
+    if task.get("changes") is not None:
+        body["changes"] = task["changes"]
     foreach = task.get("foreach")
     if foreach is not None:
         # Rust declaration order: ``source`` then ``max_items``.
@@ -923,6 +973,44 @@ def _require_task_plan(condition: bool, detail: str) -> None:
         raise ValueError("task_plan receipt mismatch: " + detail)
 
 
+def _asked_workflow(asked: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The registered workflow a question starts, if it starts one."""
+    for item in asked["params"]:
+        if item["name"] == "workflow" and item["value"]["type"] == "workflow":
+            return item["value"]["value"]
+    return None
+
+
+def _verify_workflow_plan(
+    plan: Mapping[str, Any], asked: Mapping[str, Any], received: Mapping[str, Any]
+) -> None:
+    """The plan has the steps, prompts and agents of the recorded registration."""
+    read = _asked_workflow(received["inputs"])
+    entry = read.get("registration") if read is not None else None
+    if entry is None:
+        raise ValueError("task_plan receipt mismatch: registration")
+    _require_task_plan(
+        all(entry["identity"][key] == asked[key] for key in entry["identity"]),
+        "workflow identity",
+    )
+
+    def told(step: Mapping[str, Any], name: str) -> tuple[Any, ...]:
+        return (
+            step[name],
+            step["prompt"],
+            sorted(step.get("depends_on") or []),
+            step.get("agent"),
+        )
+
+    _require_task_plan(
+        sorted((told(step, "step_id") for step in entry["steps"]), key=lambda s: s[0])
+        == sorted(
+            (told(task, "task_id") for task in plan["tasks"]), key=lambda s: s[0]
+        ),
+        "workflow steps",
+    )
+
+
 def _verify_task_plan_question(
     asked: Mapping[str, Any], expected_principal: str
 ) -> None:
@@ -934,7 +1022,8 @@ def _verify_task_plan_question(
         "question",
     )
     _require_task_plan(
-        len(asked["params"]) == 1
+        _asked_workflow(asked) is not None
+        or len(asked["params"]) == 1
         and asked["params"][0]["name"] == "task_plan"
         and asked["params"][0]["value"]["type"] == "task_plan",
         "proposal parameter",
@@ -980,8 +1069,24 @@ def _verify_task_plan_identity(
         },
         "evaluate-only evidence",
     )
-    for key in ("params", "feature_schema", "head", "policy"):
+    for key in ("feature_schema", "head", "policy"):
         _require_task_plan(received["inputs"][key] == asked[key], key)
+    params = received["inputs"]["params"]
+    if _asked_workflow(asked) is not None:
+        # The record holds the registration beside the identity that was asked for.
+        params = [
+            {
+                **item,
+                "value": {
+                    "type": "workflow",
+                    "value": {**item["value"]["value"], "registration": None},
+                },
+            }
+            if item["name"] == "workflow"
+            else item
+            for item in params
+        ]
+    _require_task_plan(params == asked["params"], "params")
 
 
 def _verify_task_plan_claims(
@@ -989,8 +1094,13 @@ def _verify_task_plan_claims(
 ) -> dict[str, Any]:
     from medulla.decision._digest import digest_text
 
-    proposal = _task_plan_body(asked["params"][0]["value"]["value"])
     body = _task_plan_body(plan)
+    # A plan of a workflow has its own canonical tasks as its input.
+    proposal = (
+        body
+        if _asked_workflow(asked) is not None
+        else _task_plan_body(asked["params"][0]["value"]["value"])
+    )
     for key in ("output_task_id", "max_concurrency", "max_steps"):
         _require_task_plan(body[key] == proposal[key], key)
     expected_tasks = [
@@ -1063,6 +1173,9 @@ def verify_task_plan_receipt(
     # ``TaskPlan::reasoning`` is skipped on the wire when no step states a wish.
     if not plan.get("reasoning"):
         plan.pop("reasoning", None)
+    workflow = _asked_workflow(asked)
+    if workflow is not None:
+        _verify_workflow_plan(plan, workflow, received)
     return _verify_task_plan_claims(plan, asked)
 
 

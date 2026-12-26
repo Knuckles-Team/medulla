@@ -9,9 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{error, valid_id, TaskPlanTask};
+use super::{error, valid_id, PlanLimits, TaskPlanTask};
 
-pub const MAX_TOOL_STEPS: usize = 64;
 pub const MAX_BINDINGS_PER_CALL: usize = 32;
 pub const MAX_CALL_ARGUMENT_BYTES: usize = 16 * 1024;
 pub const MAX_BINDING_PATH_SEGMENTS: usize = 16;
@@ -20,11 +19,6 @@ pub const BINDING_KEY: &str = "$ref";
 
 /// A tool step maps over at most this many items (MEDULLA-DECISION-ENGINE-R134.111.19).
 pub const MAX_FOREACH_ITEMS: u32 = 256;
-/// A plan holds at most this many foreach steps.
-pub const MAX_FOREACH_STEPS: usize = 8;
-/// A plan expands to at most this many calls: each foreach step counts its `max_items` and
-/// every other tool step counts one.
-pub const MAX_PLAN_EXPANDED_CALLS: usize = 1024;
 /// The reference that names the zero-based index of the current item.
 pub const ITEM_INDEX_REFERENCE: &str = "item_index";
 /// The prefix of a reference that names a path of the current item.
@@ -307,17 +301,17 @@ pub(super) fn canonical_foreach(task: &TaskPlanTask) -> Result<Option<TaskPlanFo
 /// Check every foreach step against the acyclic task graph: the source follows the binding
 /// rules of R134.111.9 (a direct dependency, never the task itself), reads no other foreach
 /// step's expanded output, and the plan counts stay within their bounds.
-pub(super) fn check_foreach(tasks: &BTreeMap<String, TaskPlanTask>) -> Result<(), String> {
-    let mut steps = 0usize;
+pub(super) fn check_foreach(
+    tasks: &BTreeMap<String, TaskPlanTask>,
+    limits: &PlanLimits,
+) -> Result<(), String> {
     let mut expanded = 0usize;
     for task in tasks.values() {
         let id = task.task_id.as_str();
-        let over = |steps: usize, expanded: usize| {
-            steps > MAX_FOREACH_STEPS || expanded > MAX_PLAN_EXPANDED_CALLS
-        };
+        let over = |expanded: usize| expanded > limits.max_expanded_calls as usize;
         let Some(foreach) = &task.foreach else {
             expanded += usize::from(task.call.is_some());
-            if over(steps, expanded) {
+            if over(expanded) {
                 return Err(refuse(FOREACH_BOUNDS, id, "/call"));
             }
             continue;
@@ -335,9 +329,8 @@ pub(super) fn check_foreach(tasks: &BTreeMap<String, TaskPlanTask>) -> Result<()
         if tasks[&source].foreach.is_some() {
             return Err(refuse(FOREACH_NESTED, id, pointer));
         }
-        steps += 1;
         expanded += foreach.max_items as usize;
-        if over(steps, expanded) {
+        if over(expanded) {
             return Err(refuse(FOREACH_BOUNDS, id, "/foreach"));
         }
     }
@@ -360,22 +353,20 @@ pub(super) fn ancestors(tasks: &BTreeMap<String, TaskPlanTask>, id: &str) -> BTr
 /// Check every binding against the acyclic task graph. A binding adds no
 /// edge; it may only read a direct dependency's output.
 pub(super) fn check_bindings(tasks: &BTreeMap<String, TaskPlanTask>) -> Result<(), String> {
-    let tool_steps = tasks.values().filter(|t| t.call.is_some()).count();
-    if tool_steps > MAX_TOOL_STEPS {
-        return Err(error("CALL_BOUNDS", "too many tool steps"));
-    }
     for task in tasks.values() {
         for binding in task_bindings(task) {
             let (id, pointer) = (task.task_id.as_str(), binding.pointer.as_str());
             if !tasks.contains_key(&binding.source_task) {
                 return Err(refuse("BINDING_UNKNOWN_TASK", id, pointer));
             }
+            // The graph has no cycle here, so a direct dependency never waits for this task.
+            if task.depends_on.iter().any(|d| *d == binding.source_task) {
+                continue;
+            }
             if binding.source_task == id || ancestors(tasks, &binding.source_task).contains(id) {
                 return Err(refuse("BINDING_CYCLE", id, pointer));
             }
-            if !task.depends_on.iter().any(|d| *d == binding.source_task) {
-                return Err(refuse("BINDING_NOT_DEPENDENCY", id, pointer));
-            }
+            return Err(refuse("BINDING_NOT_DEPENDENCY", id, pointer));
         }
     }
     Ok(())

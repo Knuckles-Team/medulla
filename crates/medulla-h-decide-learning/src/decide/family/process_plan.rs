@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use medulla_compute_assemble::process_plan::rank::ranked_bindings;
 use medulla_decision_program_types::decision::task_plan::attach_run_settings;
-use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
+use medulla_decision_program_types::decision::task_plan::{plan_tasks_within, PlanLimits};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::tool_relevance::{
@@ -383,17 +383,19 @@ pub(in crate::decide) fn plan(
         let (bindings, _) = binder.bind(&node, &workflow);
         Some(Callee { workflow, bindings })
     };
+    let limits = PlanLimits::from_policy(policy);
     let planned = plan_from_workflow(
         &workflow,
         &bindings,
         &callee,
         knobs.max_call_depth,
         knobs.approval_timeout_s,
+        &limits,
     )
     .and_then(|drafted| {
         // The answer carries the start order like every served plan
         // (MEDULLA-DECISION-ENGINE-R134.111.23).
-        plan_explicit_tasks(&drafted.proposal)
+        plan_tasks_within(&drafted.proposal, &limits)
             .and_then(|mut plan| attach_run_settings(&mut plan, Vec::new()).map(|()| plan))
             .map(|plan| (plan, drafted.questions))
             .map_err(|message| engine_refusal(&message))

@@ -2294,6 +2294,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "WorkflowRegistry",
         &[
+            // MEDULLA-DECISION-ENGINE-R166.9: a registration that names agents can be started.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_AGENT_INVALID",
+            "PLAN_BOUNDS",
+            "PLAN_TEXT_BOUNDS",
+            "WORKFLOW_NOT_STARTABLE",
             "WORKFLOW_ID_MISSING",
             "WORKFLOW_VERSION_MISSING",
             "WORKFLOW_DIGEST_INVALID",
@@ -2353,6 +2361,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "SubmitWorkItem",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_DIGEST_CHANGED",
+            "PLAN_NOT_BOUND",
+            "PLAN_STEP_UNKNOWN",
             "CARRIER_SIGNATURE_INVALID",
             "CHILD_TARGET_TERMINAL",
             // MEDULLA-DURABLE-KERNEL-R750.752: a moved conversation head.
@@ -2378,6 +2393,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "SubmitWorkItems",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
+            "PLAN_DIGEST_CHANGED",
+            "PLAN_NOT_BOUND",
+            "PLAN_STEP_UNKNOWN",
             "DELEGATION_INVALID",
             "WORK_ITEM_KIND_UNKNOWN",
             "WORKFLOW_IDENTITY_UNKNOWN",
@@ -2390,12 +2412,25 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "ClaimWorkItem",
         &[
+            // MEDULLA-DECISION-ENGINE-R134.111.26, R134.111.28: the plan and the agent of a started step.
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
             "DELEGATION_INVALID",
             "REPLAY_NONCE_CONSUMED",
             // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
             "WORK_ITEM_STATUS_UNKNOWN",
             // MEDULLA-IDENTITY-R763.3: `expected_submitter` did not submit the item.
             "WORK_ITEM_SUBMITTER_MISMATCH",
+        ],
+    ),
+    // MEDULLA-DECISION-ENGINE-R134.111.26: the agents of a plan are looked at when it is bound.
+    (
+        "PublishCurrentPlan",
+        &[
+            "AGENT_DIGEST_CHANGED",
+            "AGENT_TAKES_NO_NEW_WORK",
+            "AGENT_UNKNOWN",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.

@@ -22,6 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `WorkflowRegistry` keeps the steps of a workflow with their dependencies, durations and wishes, and
   answers how they run with a number of places (MEDULLA-DECISION-ENGINE-R166.8,
   MEDULLA-DECISION-ENGINE-R134.111.24).
+- A step of a plan and of a registered workflow names its agent by id, version and definition digest,
+  and whether it changes something. A plan whose agent is absent, changed or stopped is neither answered
+  nor bound (MEDULLA-DECISION-ENGINE-R134.111.26, MEDULLA-DECISION-ENGINE-R166.9).
+- `Decide` with `task_plan` makes the plan of a registered workflow from its identity
+  (MEDULLA-DECISION-ENGINE-R134.111.29). A work item that names a step of a plan in `plan_step` starts only
+  as a step of the bound plan with its agent (MEDULLA-DECISION-ENGINE-R134.111.28).
+- The bounds of a plan are policy values: 1,000 steps, 256 at once and 4 MiB of prompts by default. The
+  answer names them in `limits`; the policy revision is `bounded-explicit-dag-v3`
+  (MEDULLA-DECISION-ENGINE-R134.111.27).
 
 ## Security (3.3.6): whose class and whose name
 

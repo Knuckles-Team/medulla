@@ -27,3 +27,4 @@ pub mod task_context;
 pub mod template_choice;
 pub mod thought_search;
 pub mod tool_subset;
+pub mod workflow_plan;

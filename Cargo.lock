@@ -7040,6 +7040,7 @@ dependencies = [
  "medulla-text",
  "medulla-types",
  "medulla-types-contract",
+ "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "serde_json",
  "tokio",

@@ -227,7 +227,11 @@ def test_the_timetable_of_a_workflow_and_of_stated_steps(clean_graph):
     assert equal["timetable"]["basis"] == "equal_lengths"
     assert equal["timetable"]["rounds"][0]["step_ids"] == ["a", "b"]
 
-    for of, places in ((stated, 0), (stated, 257), ({"kind": "steps", "steps": []}, 2)):
+    for of, places in (
+        (stated, 0),
+        (stated, 10_001),
+        ({"kind": "steps", "steps": []}, 2),
+    ):
         with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
             timetable(of, places)
     unknown = {"kind": "workflow", "identity": dict(identity, version="9.9.9")}

@@ -3,8 +3,11 @@
 //! This is the serializable type-level registry state. Engine initialization and
 //! served invocation are owned by the runtime layer.
 
+use medulla_types_contract::plan_step::StepAgent;
 use medulla_types_contract::reasoning::StepReasoning;
-use medulla_types_contract::start_order::{start_order, timetable, OrderedStep, StepTimetable};
+use medulla_types_contract::start_order::{
+    start_order, timetable, OrderedStep, StepTimetable, MAX_PLAN_STEPS,
+};
 use serde::{Deserialize, Serialize};
 
 /// Identity of one immutable workflow definition.
@@ -88,7 +91,11 @@ impl WorkflowLifecycle {
 }
 
 /// Most steps one registration may declare.
-pub const MAX_WORKFLOW_STEPS: usize = 256;
+pub const MAX_WORKFLOW_STEPS: usize = MAX_PLAN_STEPS;
+/// Most example questions one registration may state, and the most bytes of one of them and of
+/// the summary.
+pub const MAX_WORKFLOW_QUESTIONS: usize = 256;
+pub const MAX_WORKFLOW_TEXT_BYTES: usize = 16 * 1024;
 /// Most assets one step may name.
 pub const MAX_STEP_ASSETS: usize = 64;
 
@@ -114,6 +121,16 @@ pub struct WorkflowStep {
     /// The wish for the reasoning of the model that runs the step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<StepReasoning>,
+    /// What the agent of the step is asked to do (MEDULLA-DECISION-ENGINE-R166.9). A step with an
+    /// agent has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    /// The agent that runs the step, pinned to one definition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<StepAgent>,
+    /// Whether the step changes something outside its run; absent is not stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<bool>,
 }
 
 impl WorkflowStep {
@@ -157,6 +174,12 @@ pub struct WorkflowRegistrationEntry {
     /// verified scope and refuses any other value.
     pub owner_scope: String,
     pub lifecycle: WorkflowLifecycle,
+    /// What the workflow is for, in the words people ask with (MEDULLA-DECISION-ENGINE-R166.9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// Questions the workflow answers, as people ask them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<String>,
     /// The steps of the definition: the catalog emitter reads them when the registration
     /// commits (R108.6), and the registration node keeps them, so `Read` answers them and the
     /// timetable is computed from them (R166.8).
@@ -174,6 +197,29 @@ pub struct WorkflowRegistrationEntry {
 }
 
 impl WorkflowRegistrationEntry {
+    /// The summary and the example questions are bounded and not blank.
+    pub fn validate_texts(&self) -> Result<(), String> {
+        if self.questions.len() > MAX_WORKFLOW_QUESTIONS {
+            return Err(format!(
+                "INVALID_ARGUMENT: workflow questions: at most {MAX_WORKFLOW_QUESTIONS}"
+            ));
+        }
+        let blank_or_long =
+            |text: &String| text.trim().is_empty() || text.len() > MAX_WORKFLOW_TEXT_BYTES;
+        if self
+            .questions
+            .iter()
+            .chain(&self.summary)
+            .any(blank_or_long)
+        {
+            return Err(format!(
+                "INVALID_ARGUMENT: a workflow summary or question holds 1 to \
+                 {MAX_WORKFLOW_TEXT_BYTES} bytes"
+            ));
+        }
+        Ok(())
+    }
+
     /// The declared skills are bounded, of kind `skill`, named and unique.
     pub fn validate_skills(&self) -> Result<(), String> {
         let invalid = |detail: String| format!("INVALID_ARGUMENT: workflow skills: {detail}");
@@ -290,6 +336,8 @@ impl WorkflowRegistrationEntry {
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_id,
             "skills": self.skills,
             "steps": self.steps,
+            "summary": self.summary,
+            "questions": self.questions,
         })
     }
 
@@ -311,6 +359,11 @@ impl WorkflowRegistrationEntry {
             owner_scope: text("owner_scope")?,
             lifecycle: super::workflow_machine::WORKFLOW_MACHINE
                 .state_from_stored(&text("lifecycle")?)?,
+            summary: text("summary"),
+            questions: match properties.get("questions") {
+                Some(value) => serde_json::from_value(value.clone()).ok()?,
+                None => Vec::new(),
+            },
             steps: match properties.get("steps") {
                 Some(value) => serde_json::from_value(value.clone()).ok()?,
                 None => Vec::new(),
