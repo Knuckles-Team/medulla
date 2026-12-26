@@ -98,7 +98,7 @@ fn a_component_the_question_names_is_never_left_out_and_a_denied_one_never_kept(
     asked.requirements.pins = BoundedVec::new(pins.collect()).unwrap();
     let denied = best[0].component_id.clone();
     asked.requirements.denies = BoundedVec::new(vec![denied.clone()]).unwrap();
-    let (kept, _) = best_candidates(found, &asked).unwrap();
+    let (kept, _) = best_candidates(found.clone(), &asked).unwrap();
     for entry in left_out {
         assert!(kept.contains(entry), "{}", entry.component_id);
     }

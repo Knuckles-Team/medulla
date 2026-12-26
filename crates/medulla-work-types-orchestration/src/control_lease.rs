@@ -644,7 +644,7 @@ impl KeysetListing for ListControlLeasesRequest {
             node_type: CONTROL_LEASE_NODE_TYPE,
             tenant: &self.tenant,
             kind: self.kind.as_deref(),
-            state: self.status.map(|status| status.stored().to_string()),
+            state_word: self.status.map(|status| status.stored().to_string()),
             owner: None,
         }
     }

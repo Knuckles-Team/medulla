@@ -86,7 +86,7 @@ impl KeysetListing for GapListRequest {
             node_type: super::GAP_NODE_TYPE,
             tenant: &self.tenant,
             kind: self.source.as_deref(),
-            state: self.status.map(|status| status.stored().to_string()),
+            state_word: self.status.map(|status| status.stored().to_string()),
             owner: None,
         }
     }

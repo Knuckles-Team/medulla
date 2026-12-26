@@ -713,7 +713,7 @@ impl<'l, L: KeptEntries> ListedIds<'l, L> {
             parts = 1;
         }
         let mut groups = groups(ledger, graph, &start, parts)?;
-        if let Some(state) = &scope.state {
+        if let Some(state) = &scope.state_word {
             groups.retain(|group| state_of_group(group) == state);
         }
         let mut ids = Self {

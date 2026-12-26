@@ -92,6 +92,7 @@ pub fn recover_assignments(
         .collect();
     let mut opened: Vec<DeliveryAssignment> = Vec::new();
     for assignment in &mut next.assignments {
+        let assignment: &mut DeliveryAssignment = assignment;
         if assignment.state != AssignmentState::Running
             || !expired.contains(&assignment.id)
             || replaced.contains(&assignment.id)
