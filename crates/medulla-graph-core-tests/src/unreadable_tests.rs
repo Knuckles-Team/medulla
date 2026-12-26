@@ -53,9 +53,13 @@ mod tests {
             Ok(Err(ROW_DAMAGED.to_string()))
         );
         // A store that an I/O error closed does not answer later either.
-        use medulla_types_contract::storage_faults::{note_storage_fault, LATER_FAULT};
+        use medulla_types_contract::storage_faults::{
+            closed_store_refusal, note_storage_fault, LATER_FAULT,
+        };
         note_storage_fault(std::path::Path::new("/data/persist/closed.redb"));
         assert_eq!(after(LATER_FAULT), Ok(Err(ROW_FAULTED.to_string())));
+        let closed = format!("graph 'g': {}", closed_store_refusal("closed.redb"));
+        assert_eq!(after(&closed), Ok(Err(ROW_FAULTED.to_string())));
         let told = stored("row", LATER_FAULT).unwrap_err();
         assert!(told.starts_with("STORAGE_FAULT_LATCHED: "), "{told}");
         assert_eq!(after("writer gone"), Ok(Err(ROW_UNAVAILABLE.to_string())));

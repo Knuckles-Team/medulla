@@ -40,7 +40,8 @@ graphs had more than one page of rows. The read now waits for them as it waits f
 ## Fixed (3.3.6): a full disk says so, and a removed file holds up nothing
 
 A write to a store that an I/O error closed answers `STORAGE_FAULT_LATCHED` also when it stops at a read of a
-stored row; it answered `DURABLE_READ_UNAVAILABLE` or `BUSY`, which ask a client to try again
+stored row; it answered `DURABLE_READ_UNAVAILABLE` or `BUSY`, which ask a client to try
+again. A signed read on a full disk answers the same code; it answered `AUTHENTICATION_REQUIRED`
 (MEDULLA-DURABLE-KERNEL-R884.1).
 
 The enrichment of a repository index leaves out what was removed since the index was written. Before, one
