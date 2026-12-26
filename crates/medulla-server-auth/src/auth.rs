@@ -1251,7 +1251,7 @@ pub fn authentication_refusal(error: &str) -> String {
     }
     // The nonce of a read must be stored first. A store that can not take it is no fault of the
     // caller, whose signature was verified before (MEDULLA-DURABLE-KERNEL-R884.1).
-    medulla_types_contract::storage_faults::storage_fault_in(error)
+    medulla_types_contract::storage_faults::unrecorded_request_refusal(error)
         .unwrap_or_else(|| AUTHENTICATION_FAILED.to_string())
 }
 
