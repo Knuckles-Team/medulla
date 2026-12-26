@@ -86,6 +86,7 @@ mod tests {
 
     /// MEDULLA-DURABLE-KERNEL-R004.5: rows that land after the worker began to look, before or
     /// during its pause, end the pause. A commit without rows does not.
+    // spec: MEDULLA-DURABLE-KERNEL-R004.5
     #[tokio::test]
     async fn a_commit_with_outbox_rows_ends_the_pause_of_an_idle_worker() {
         let directory = tempfile::tempdir().unwrap();
@@ -111,6 +112,7 @@ mod tests {
 
     /// The limit ends a pause without rows, also while no library is open, and a pausing worker
     /// does not keep a library open that a shutdown closes.
+    // spec: MEDULLA-DURABLE-KERNEL-R004.5
     #[tokio::test]
     async fn a_pause_ends_at_its_limit_and_holds_no_library() {
         let directory = tempfile::tempdir().unwrap();

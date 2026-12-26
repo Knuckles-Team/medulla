@@ -290,6 +290,7 @@ def _restored(root: Path, binary: str, bundle: Path, state: Path) -> tuple[_Stor
     "MEDULLA-DURABLE-KERNEL-R862.23",
     "MEDULLA-DURABLE-KERNEL-R862.24",
 )
+# spec: MEDULLA-DURABLE-KERNEL-R862.24
 def test_everything_comes_back_and_nothing_starts_before_the_release(tmp_path):
     had = _Had()
     binary, source, bundle = _source(tmp_path, had)

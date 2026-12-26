@@ -268,6 +268,7 @@ mod tests {
 
     /// MEDULLA-DURABLE-KERNEL-R064.5: a row that differs is named, and another encoding of the
     /// same row is no difference.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.5
     #[cfg(debug_assertions)]
     #[test]
     fn a_row_that_differs_between_memory_and_store_is_named() {

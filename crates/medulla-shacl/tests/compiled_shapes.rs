@@ -122,6 +122,7 @@ impl Random {
 /// MEDULLA-DURABLE-KERNEL-R064.2: checking only the shapes that read a triple of the write gives
 /// what checking every shape gives, violation for violation and in the same order, over random
 /// writes that add and remove. Every write is applied, so the base holds violations too.
+// spec: MEDULLA-DURABLE-KERNEL-R064.2
 #[test]
 fn a_scoped_check_introduces_what_the_full_check_introduces() {
     let shapes = graph_from_turtle(EVERY_READ).unwrap();
