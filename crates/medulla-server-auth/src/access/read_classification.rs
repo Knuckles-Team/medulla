@@ -364,7 +364,7 @@ pub(super) const REASON_AUDIT_CHAIN_ADMIN_GATED: &str =
 // for `Metrics.total_mutations` -- the ledger is process-observability (an
 // audit/debug trail of every committed mutation string), never row-visible node/edge
 // data, so RLS's per-row `_owner`/`_visibility`/`_grants` model does not apply to it
-// at all. It is instead authorized by its own dedicated `ledger:read` RBAC action
+// at all. It is instead authorized by its own dedicated `admin:ledger` RBAC action
 // (`medulla_capabilities::policy`), enforced in `dispatch.rs` (`verified_context.
 // allows_method`) BEFORE any handler runs -- routing it through row-level
 // `project_core` as well was a redundant SECOND gate that, instead of narrowing
@@ -374,7 +374,7 @@ pub(super) const REASON_AUDIT_CHAIN_ADMIN_GATED: &str =
 // request in the default (`security`-compiled) build regardless of how many
 // mutations had committed.
 pub(super) const REASON_LEDGER_ADMIN_OBSERVABILITY: &str =
-    "src/server/handlers/graph_ops.rs's GetLedger arm reads raw_core.get_ledger() (captured before project_core shadows core, same pattern as raw_ledger_len for Metrics.total_mutations) -- the mutation ledger is process-observability, not row-visible data, and is gated by its own ledger:read RBAC authz_action (medulla_capabilities::policy) enforced in dispatch.rs before any handler runs, not by per-row RLS";
+    "src/server/handlers/graph_ops.rs's GetLedger arm reads raw_core.get_ledger() (captured before project_core shadows core, same pattern as raw_ledger_len for Metrics.total_mutations) -- the mutation ledger is process-observability, not row-visible data, and is gated by its own admin:ledger RBAC authz_action (medulla_capabilities::policy) enforced in dispatch.rs before any handler runs, not by per-row RLS";
 pub(super) const REASON_RESIDENCY_CACHE_CONTROL: &str =
     "EvictLRU (medulla_server_graph graph_dispatch.rs evict_graph, MEDULLA-DURABLE-KERNEL-R086.2) takes a graph the durable tier confirms out of memory whole and answers only the evicted count -- it returns no row, so there is nothing for RLS to filter; it is gated by its own node:admin authz_action enforced before any handler runs";
 pub(super) const REASON_VERIFIED_TENANT_CLAIM: &str =

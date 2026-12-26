@@ -62,7 +62,7 @@ async def send_get_ledger(
     Method:
         GetLedger
     Authorization:
-        ledger:read
+        admin:ledger
     Durability:
         None
     Replay:
