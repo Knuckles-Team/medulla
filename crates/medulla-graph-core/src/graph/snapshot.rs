@@ -402,21 +402,29 @@ impl GraphCore {
         Ok(())
     }
 
-    /// Serialize the whole graph using the sole current typed MessagePack schema.
+    /// Serialize the rows of the whole graph using the sole current typed MessagePack schema. The
+    /// log of changes is no part of an image: it names rows that are gone, and changes that were
+    /// taken back (MEDULLA-DURABLE-KERNEL-R064.8).
     pub fn to_msgpack(&self) -> Result<Vec<u8>, String> {
-        self.snapshot().to_msgpack()
+        let mut image = self.snapshot();
+        image.ledger.clear();
+        image.to_msgpack()
     }
 
+    /// Replace the rows of the graph by those of an image. The log of changes stays: the commit that
+    /// installs the image writes a line for each row that differs, so a reader of the log misses
+    /// none and sees none vanish.
     pub fn from_msgpack(&self, msgpack: &[u8]) -> Result<(), String> {
         let limits = medulla_types::msgpack::MsgpackLimits::new(
             MAX_GRAPH_SNAPSHOT_BYTES,
             MAX_GRAPH_SNAPSHOT_ITEMS,
             medulla_types::msgpack::DEFAULT_MAX_DEPTH,
         );
-        let snapshot: GraphSnapshot = medulla_types::msgpack::decode_bounded(msgpack, limits)
+        let mut snapshot: GraphSnapshot = medulla_types::msgpack::decode_bounded(msgpack, limits)
             .map_err(|_| {
-                "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits".to_string()
-            })?;
+            "INVALID_ARGUMENT: graph snapshot is invalid or exceeds resource limits".to_string()
+        })?;
+        snapshot.ledger = self.get_ledger();
 
         // `replace_snapshot` constructs and validates all topology/property state
         // before touching the live image, so a malformed edge or duplicate id is
