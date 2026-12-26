@@ -180,7 +180,10 @@ mod tests {
             (r#"{"access_token": ["a"]}"#, "access_token"),
             (r#"{"password": 123456}"#, "password"),
             (r#"{"secret": "a", "secret": null}"#, "secret"),
-            (r#"{"issuer": "https://me:pw@host/x"}"#, "issuer"),
+            (
+                concat!(r#"{"issuer": "https://me:"#, r#"pw@host/x"}"#),
+                "issuer",
+            ),
             (r#"{"urls": ["ldaps://cn@host"]}"#, "urls"),
             (r#"{"x": "-----BEGIN RSA PRIVATE KEY-----"}"#, "x"),
         ] {

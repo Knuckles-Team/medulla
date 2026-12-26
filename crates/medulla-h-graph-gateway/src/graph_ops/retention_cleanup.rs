@@ -50,25 +50,39 @@ pub fn policy_from_spec(spec: &str) -> Result<RetentionPolicy, String> {
     })
 }
 
+static POLICY_SPEC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Set the policy of this process. It counts only before the policy is first asked for; a server
+/// that sets none takes [`POLICY_ENV`].
+pub fn install_policy_spec(spec: String) -> Result<(), String> {
+    POLICY_SPEC
+        .set(spec)
+        .map_err(|_| "the retention cleanup policy of this process is already set".to_string())
+}
+
+fn policy_spec() -> &'static str {
+    POLICY_SPEC.get_or_init(|| std::env::var(POLICY_ENV).unwrap_or_default())
+}
+
 /// The configured policy, or the coded refusal the served method answers: unset is
 /// `INVALID_ARGUMENT`, an invalid policy names its code.
 pub fn configured_policy_checked() -> Result<RetentionPolicy, String> {
-    let spec = std::env::var(POLICY_ENV).unwrap_or_default();
+    let spec = policy_spec();
     if spec.trim().is_empty() {
         return Err(format!(
             "INVALID_ARGUMENT: retention cleanup is not configured ({POLICY_ENV} is unset)"
         ));
     }
-    policy_from_spec(&spec)
+    policy_from_spec(spec)
 }
 
 /// The configured policy; unset or invalid means no cleanup (an invalid one is logged).
 pub fn configured_policy() -> Option<RetentionPolicy> {
-    let spec = std::env::var(POLICY_ENV).ok()?;
+    let spec = policy_spec();
     if spec.trim().is_empty() {
         return None;
     }
-    match policy_from_spec(&spec) {
+    match policy_from_spec(spec) {
         Ok(policy) => Some(policy),
         Err(error) => {
             tracing::error!(%error, "retention cleanup policy ignored");
