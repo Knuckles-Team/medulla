@@ -269,3 +269,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Refusal triggers: SCHEDULE_NOT_FOUND.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs a_schedule_names_the_state_of_its_delegation`.
+- [x] T133 MEDULLA-PLACEMENT-R786.13 Finished leases never stop a new one
+- [ ] T134 MEDULLA-PLACEMENT-R786.14 One tenant does not use up the open leases of a shared graph
