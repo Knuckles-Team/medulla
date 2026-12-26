@@ -32895,9 +32895,23 @@ class PlanLimits(BaseModel):
     max_total_prompt_bytes: Annotated[int, Field(ge=0)]
 
 
+class AgentChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    next_agent_id: str | None = None
+    next_relevance_q32: int | None = None
+    relevance_q32: int
+    task_id: str
+    words: list[str]
+
+
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent_choices: Annotated[list[AgentChoice], Field(max_length=10000)] = Field(
+        default_factory=list
+    )
     context: TaskContext | None = None
     critical_chain: CriticalChain | None = None
     final_artifact: FinalArtifactDecl | None = None
@@ -34323,14 +34337,14 @@ class DecomposeFacts(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     output_task_id: str
-    subtasks: BoundedVec_DecomposeSubtask_64
+    subtasks: BoundedVec_DecomposeSubtask_10000
 
 
 class DecomposeSubtask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     answer_schema: str | None = None
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     id: str
     specialists: BoundedVec_SpecialistScore_64 = Field(default_factory=list)
     text: str
@@ -34710,13 +34724,13 @@ class SkillPlanQuery(BaseModel):
 
     outcome_pins: BoundedVec_OutcomeRef_64 | None = None
     output_task_id: str
-    subtasks: BoundedVec_SkillSubtask_64
+    subtasks: BoundedVec_SkillSubtask_10000
 
 
 class SkillSubtask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     id: str
     text: str
 
@@ -35007,6 +35021,63 @@ class TypedValueWorkflow(BaseModel):
     value: WorkflowStart
 
 
+class AgentPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent: StepAgent | None = None
+    changes: bool | None = None
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
+    id: str
+    reasoning: StepReasoning | None = None
+    text: str
+
+
+class AgentPlanQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    output_task_id: str
+    parts: Annotated[list[AgentPart], Field(max_length=10000)]
+
+
+class WorkflowMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    identity: WorkflowIdentity
+    score_q32: int
+    text: str
+
+
+class WorkflowRanking(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    best: WorkflowRegistrationEntry | None = None
+    considered: Annotated[int, Field(ge=0)]
+    matches: list[WorkflowMatch]
+
+
+class WorkflowQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    ranking: WorkflowRanking | None = None
+    text: str
+
+
+class TypedValueWorkflowQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["workflow_query"]
+    value: WorkflowQuery
+
+
+class TypedValueAgentPlanQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["agent_plan_query"]
+    value: AgentPlanQuery
+
+
 class EntryTrust(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -35108,7 +35179,9 @@ BoundedVec_ContextPackageCandidate_64 = Annotated[
 BoundedVec_ContractField_256 = Annotated[list[ContractField], Field(max_length=256)]
 
 
-BoundedVec_DecomposeSubtask_64 = Annotated[list[DecomposeSubtask], Field(max_length=64)]
+BoundedVec_DecomposeSubtask_10000 = Annotated[
+    list[DecomposeSubtask], Field(max_length=10000)
+]
 
 
 BoundedVec_DraftStep_40 = Annotated[list[DraftStep], Field(max_length=40)]
@@ -35139,7 +35212,7 @@ BoundedVec_PlanFeature_64 = Annotated[list[PlanFeature], Field(max_length=64)]
 BoundedVec_QueryVerdict_256 = Annotated[list[QueryVerdict], Field(max_length=256)]
 
 
-BoundedVec_SkillSubtask_64 = Annotated[list[SkillSubtask], Field(max_length=64)]
+BoundedVec_SkillSubtask_10000 = Annotated[list[SkillSubtask], Field(max_length=10000)]
 
 
 BoundedVec_SpecialistScore_64 = Annotated[list[SpecialistScore], Field(max_length=64)]
@@ -35280,6 +35353,8 @@ TypedValue = Annotated[
     | TypedValueToolAssignment
     | TypedValueToolSet
     | TypedValueWorkflow
+    | TypedValueWorkflowQuery
+    | TypedValueAgentPlanQuery
     | TypedValueTopology
     | TypedValueRewardDecomposition
     | TypedValueCurriculumPromotion
@@ -55480,7 +55555,7 @@ __all__ = [
     "BoundedVec_ComparativeStageBudget_3",
     "BoundedVec_ContextPackageCandidate_64",
     "BoundedVec_ContractField_256",
-    "BoundedVec_DecomposeSubtask_64",
+    "BoundedVec_DecomposeSubtask_10000",
     "BoundedVec_DesignDifference_64",
     "BoundedVec_DraftStep_40",
     "BoundedVec_EntityPredicate_64",
@@ -55502,7 +55577,7 @@ __all__ = [
     "BoundedVec_RoundAnswer_16",
     "BoundedVec_RoundCalibration_256",
     "BoundedVec_SkillNode_32",
-    "BoundedVec_SkillSubtask_64",
+    "BoundedVec_SkillSubtask_10000",
     "BoundedVec_SkillTransformation_32",
     "BoundedVec_SpecialistScore_64",
     "BoundedVec_StepEdge_16",
@@ -56498,6 +56573,14 @@ __all__ = [
     "TypedValueRetrievedEntries",
     "TypedValueSkillBinding",
     "TypedValueWorkflow",
+    "TypedValueWorkflowQuery",
+    "TypedValueAgentPlanQuery",
+    "AgentChoice",
+    "AgentPart",
+    "AgentPlanQuery",
+    "WorkflowMatch",
+    "WorkflowRanking",
+    "WorkflowQuery",
     "WorkflowStart",
     "PlanLimits",
     "BoundedVec_string_10000",

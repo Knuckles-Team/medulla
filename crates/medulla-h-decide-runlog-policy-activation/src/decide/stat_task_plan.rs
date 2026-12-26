@@ -5,6 +5,9 @@ use medulla_agent_types::agent_library::lifecycle::AgentLibraryLifecycle;
 use medulla_decision_policy_types::decision::knob_families::route::reasoning_values_allowed;
 use medulla_decision_policy_types::decision::task_plan::skill_binding::SKILL_BINDING_PARAM;
 use medulla_decision_program_types::decision::task_plan::trajectory::TRAJECTORY_PARAM;
+use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
+    AgentChoice, AgentPlanKnobs, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
+};
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_stats::decision::skill_plan::{
     plan_over_skills, relevance_reaches, skill_relevances, SkillDocument,
@@ -16,6 +19,7 @@ use medulla_h_decide_base::decide::model_profile::{controls_of, model_profile};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_families::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::family::agent_plan::plan_over_agents;
 use medulla_h_decide_families::decide::family::task_context::{
     BODY_PARAM, DIGEST_PARAM, REPO_PARAM, ROW_PARAM,
 };
@@ -43,7 +47,11 @@ use {
     medulla_decision_program_types::decision::task_plan::plan_tasks_within,
     medulla_decision_program_types::decision::task_plan::task_bindings,
     medulla_decision_program_types::decision::task_plan::workflow::proposal_of_workflow,
+    medulla_decision_program_types::decision::task_plan::workflow::WorkflowRanking,
+    medulla_decision_program_types::decision::task_plan::workflow::NO_WORKFLOW_FOR_QUESTION,
     medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_PARAM,
+    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_QUERY_PARAM,
+    medulla_decision_program_types::decision::task_plan::workflow::WORKFLOW_TIE,
     medulla_decision_program_types::decision::task_plan::PlanLimits,
     medulla_decision_program_types::decision::task_plan::TaskPlan,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,
@@ -117,6 +125,8 @@ pub struct PlanNotes {
     pub process_premises: Vec<PremiseRef>,
     /// Whether any step of a process plan was bound by the ranker.
     pub process_ranked: bool,
+    /// Why each ranked step has its agent (MEDULLA-DECISION-ENGINE-R134.111.30).
+    pub agent_choices: Vec<AgentChoice>,
 }
 
 /// A proposer's result before canonicalization.
@@ -133,6 +143,11 @@ fn abstention(message: &str, param: &str) -> Option<Planned> {
         NO_SKILL_FOR_SUBTASK,
         NO_SPECIALIST_FOR_SUBTASK,
         EMPTY_SKILL_INDEX,
+        NO_AGENT_FOR_STEP,
+        AGENT_TIE,
+        EMPTY_AGENT_INDEX,
+        NO_WORKFLOW_FOR_QUESTION,
+        WORKFLOW_TIE,
     ]
     .contains(&code)
     {
@@ -194,8 +209,54 @@ fn proposal_of(
                 .map(|proposal| Proposal::Plan(Box::new(proposal), PlanNotes::default()))
                 .map_err(invalid_parameter)
         }
-        (_, TypedValue::Workflow(_)) => Err(invalid_parameter(
-            "workflow parameter must be named workflow",
+        (WORKFLOW_QUERY_PARAM, TypedValue::WorkflowQuery(query)) => {
+            let ranking = query.ranking.as_ref().ok_or_else(|| {
+                invalid_parameter("workflows are read from the graph the graph param names")
+            })?;
+            let entry = match ranking.chosen(policy) {
+                Ok(entry) => entry,
+                Err((code, detail)) => {
+                    return proposed(Err(format!("{code}: {detail}")), WORKFLOW_QUERY_PARAM)
+                }
+            };
+            let scale = CriticalPathKnobs::from_policy(policy).weight_scale;
+            let limits = PlanLimits::from_policy(policy);
+            let proposal = proposal_of_workflow(entry, query.max_concurrency, scale, &limits)
+                .map_err(invalid_parameter)?;
+            let notes = PlanNotes {
+                process_premises: workflow_premises(&proposal.output_task_id, ranking),
+                ..PlanNotes::default()
+            };
+            Ok(Proposal::Plan(Box::new(proposal), notes))
+        }
+        (AGENT_QUERY_PARAM, TypedValue::AgentPlanQuery(query)) => {
+            // The library is read only when a part has no agent yet.
+            let agents = if query.parts.iter().any(|part| part.agent.is_none()) {
+                ctx.store.offered_agents(ctx.tenant_id)?
+            } else {
+                Vec::new()
+            };
+            let limits = PlanLimits::from_policy(policy);
+            let knobs = AgentPlanKnobs::from_policy(policy);
+            let (proposal, choices) = match plan_over_agents(query, &agents, &knobs, &limits) {
+                Ok(planned) => (Ok(planned.proposal), planned.choices),
+                Err(message) => (Err(message), Vec::new()),
+            };
+            proposed(proposal, AGENT_QUERY_PARAM).map(|proposal| match proposal {
+                Proposal::Plan(plan, notes) => Proposal::Plan(
+                    plan,
+                    PlanNotes {
+                        agent_choices: choices,
+                        ..notes
+                    },
+                ),
+                other => other,
+            })
+        }
+        (_, TypedValue::Workflow(_))
+        | (_, TypedValue::WorkflowQuery(_))
+        | (_, TypedValue::AgentPlanQuery(_)) => Err(invalid_parameter(
+            "the parameter of a workflow, a workflow_query and an agent_query has that name",
         )),
         ("task_plan", TypedValue::TaskPlan(proposal)) => {
             Ok(Proposal::Plan(proposal.clone(), PlanNotes::default()))
@@ -212,6 +273,7 @@ fn proposal_of(
                     engine_chose_aggregation: true,
                     process_premises: Vec::new(),
                     process_ranked: false,
+                    agent_choices: Vec::new(),
                 },
             ),
             other => other,
@@ -231,6 +293,7 @@ fn proposal_of(
                         engine_chose_aggregation: false,
                         process_premises: Vec::new(),
                         process_ranked: false,
+                        agent_choices: Vec::new(),
                     },
                 ),
                 other => other,
@@ -246,9 +309,37 @@ fn proposal_of(
             "skill_query parameter must be named skill_query",
         )),
         _ => Err(invalid_parameter(
-            "task_plan requires a typed task_plan proposal, decomposition, skill_query or workflow",
+            "task_plan requires a typed task_plan proposal, decomposition, skill_query, agent_query, \
+             workflow or workflow_query",
         )),
     }
+}
+
+/// The parameter that gives the parts of a task to agents.
+const AGENT_QUERY_PARAM: &str = "agent_query";
+
+/// The workflows as they were ranked for the words of the question.
+fn workflow_premises(output: &str, ranking: &WorkflowRanking) -> Vec<PremiseRef> {
+    ranking
+        .matches
+        .iter()
+        .map(|found| PremiseRef {
+            subject: output.to_string(),
+            fact: format!(
+                "task_plan_workflow:workflow={}@{};score_q32={};text={};considered={}",
+                found.identity.workflow_id,
+                found.identity.version,
+                found.score_q32,
+                found.text,
+                ranking.considered
+            ),
+            class: PremiseClass::Claim,
+            provenance: PremiseProvenance::Request {
+                field: "params.workflow_query.text".to_string(),
+            },
+            trust_tier: None,
+        })
+        .collect()
 }
 
 /// The published skills the tenant sees, as the text relevance scores against:
@@ -460,6 +551,8 @@ pub fn is_plan_param(value: &TypedValue) -> bool {
             | TypedValue::TaskDecomposition(_)
             | TypedValue::SkillPlanQuery(_)
             | TypedValue::Workflow(_)
+            | TypedValue::WorkflowQuery(_)
+            | TypedValue::AgentPlanQuery(_)
     )
 }
 
@@ -584,7 +677,7 @@ pub fn task_plan(
     if proposers != 1 {
         return Err(invalid_parameter(format!(
             "{PLAN_PARAMETER_CONFLICT}: a task_plan question carries exactly one of task_plan, \
-             decomposition, skill_query or workflow, got {proposers}"
+             decomposition, skill_query, agent_query, workflow or workflow_query, got {proposers}"
         )));
     }
     // At most one trajectory query rides on the plan (MEDULLA-DECISION-ENGINE-R140.104).
@@ -623,10 +716,12 @@ pub fn task_plan(
             && named(DIGEST_PARAM) == 1
             && named(BODY_PARAM) == 1,
     );
-    let workflow = request
-        .params
-        .iter()
-        .any(|p| matches!(p.value, TypedValue::Workflow(_)));
+    let workflow = request.params.iter().any(|p| {
+        matches!(
+            p.value,
+            TypedValue::Workflow(_) | TypedValue::WorkflowQuery(_)
+        )
+    });
     let graph_param =
         usize::from(admission == 1 || !bindings.is_empty() || context == 1 || workflow);
     let set = named_tools(request.params.as_slice())?;
@@ -651,7 +746,7 @@ pub fn task_plan(
         Proposal::Plan(proposal, notes) => (proposal, notes),
         Proposal::Abstain(planned) => return Ok(Some(planned)),
     };
-    let (proposal, notes) = proposal;
+    let (proposal, mut notes) = proposal;
     let proposal = &proposal;
     let mut plan =
         plan_tasks_within(proposal, &PlanLimits::from_policy(policy)).map_err(invalid_parameter)?;
@@ -659,6 +754,8 @@ pub fn task_plan(
     ctx.store
         .check_step_agents(ctx.tenant_id, &agents.collect())
         .map_err(invalid_parameter)?;
+    plan.agent_choices =
+        BoundedVec::new(std::mem::take(&mut notes.agent_choices)).map_err(invalid_parameter)?;
     let reasoning = step_settings(ctx, &plan, policy)?;
     attach_run_settings(&mut plan, reasoning).map_err(invalid_parameter)?;
     attach_critical_chain(&mut plan, &CriticalPathKnobs::from_policy(policy))

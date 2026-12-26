@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `Decide` with `task_plan` makes the plan of a registered workflow from its identity
   (MEDULLA-DECISION-ENGINE-R134.111.29). A work item that names a step of a plan in `plan_step` starts only
   as a step of the bound plan with its agent (MEDULLA-DECISION-ENGINE-R134.111.28).
+- `Decide` with `task_plan` gives the parts of a task to the agents of the tenant (`agent_query`) and finds
+  the registered workflow that answers a question in words (`workflow_query`). Both rank without a trained
+  model, say why, and abstain when nothing is near enough or two are equal
+  (MEDULLA-DECISION-ENGINE-R134.111.30, MEDULLA-DECISION-ENGINE-R134.111.31).
 - The bounds of a plan are policy values: 1,000 steps, 256 at once and 4 MiB of prompts by default. The
   answer names them in `limits`; the policy revision is `bounded-explicit-dag-v3`
   (MEDULLA-DECISION-ENGINE-R134.111.27).

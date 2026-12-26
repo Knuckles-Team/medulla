@@ -410,6 +410,7 @@ pub(in crate::decide) fn plan(
                 process_premises: premises(
                     graph, &asked, &workflow, &bindings, &dropped, &questions,
                 ),
+                agent_choices: Vec::new(),
                 process_ranked: bindings
                     .iter()
                     .any(|b| matches!(b.source, BindingSource::Ranked { .. })),

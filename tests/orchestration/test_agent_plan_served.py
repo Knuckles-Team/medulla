@@ -33,10 +33,12 @@ from test_task_plan_served import TEST_AUTH_FIXTURE_VALUE, _persist_and_read
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.decision_client import (
+    agent_plan_request,
     plan_proposal,
     task_plan_request,
     verify_task_plan_receipt,
     workflow_plan_request,
+    workflow_question_request,
 )
 
 pytestmark = pytest.mark.no_engine  # Each test owns its engine and restarts it.
@@ -351,3 +353,112 @@ def test_a_plan_of_a_thousand_steps_is_answered_and_bound(tmp_path):
         larger = task_plan_request(TEST_TENANT, "larger", proposal(1_001), pin)
         told = _refused("PLAN_BOUNDS", client._send, "Decide", {"request": larger})
         assert "1001 tasks" in told and "task_plan.max_tasks" in told
+
+
+# spec: MEDULLA-DECISION-ENGINE-R134.111.30
+def test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(library, "_PIN_DIGESTS", {})
+    with _engine(tmp_path, first=True) as client:
+        pin = publish(client, "agent-plan-schema", "feature_schema", schema_body())
+        query = {
+            "output_task_id": "write",
+            "parts": [
+                {
+                    "id": "sum",
+                    "text": "Sum the ledger of this quarter",
+                    "depends_on": [],
+                },
+                {"id": "tax", "text": "Find the tax in the ledger", "depends_on": []},
+                {
+                    "id": "write",
+                    "text": "Be the writer of the letter",
+                    "depends_on": ["sum", "tax"],
+                },
+            ],
+        }
+
+        def ask(parts: dict) -> tuple[dict, dict]:
+            asked = agent_plan_request(TEST_TENANT, "parts", parts, pin)
+            return asked, client._send("Decide", {"request": asked})["records"][0]
+
+        def abstained(parts: dict) -> str:
+            record = ask(parts)[1]
+            assert record["answer"] is None
+            assert record["outcome"]["outcome"] == "abstained"
+            return str(record["outcome"]["reasons"])
+
+        assert "EMPTY_AGENT_INDEX" in abstained(query)
+        agents = {
+            name: _agent(client, name) for name in ("ledger", "writer", "painter")
+        }
+        asked, record = ask(query)
+        plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
+        given = {task["task_id"]: task["agent"] for task in plan["tasks"]}
+        # Two parts of one agent stay two steps.
+        assert given == {
+            "sum": agents["ledger"],
+            "tax": agents["ledger"],
+            "write": agents["writer"],
+        }
+        why = {choice["task_id"]: choice for choice in plan["agent_choices"]}
+        assert why["sum"]["words"] == ["ledger"] and why["sum"]["relevance_q32"] > 0
+        _persist_and_read(client, plan_proposal(plan), plan)
+
+        nobody = {**query, "parts": [{"id": "write", "text": "Translate the manual"}]}
+        assert "NO_AGENT_FOR_STEP" in (told := abstained(nobody)) and "write" in told
+        both = {**query, "parts": [{"id": "write", "text": "ledger or painter"}]}
+        told = abstained(both)
+        assert "AGENT_TIE" in told
+        assert "agent:ledger" in told and "agent:painter" in told
+        both["parts"][0]["agent"] = agents["painter"]
+        asked, record = ask(both)
+        plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
+        assert plan["tasks"][0]["agent"] == agents["painter"]
+
+
+# spec: MEDULLA-DECISION-ENGINE-R134.111.31
+def test_a_question_finds_the_registered_workflow_that_answers_it(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(library, "_PIN_DIGESTS", {})
+    with _engine(tmp_path, first=True) as client:
+        pin = publish(client, "agent-plan-schema", "feature_schema", schema_body())
+        agent = _agent(client, "lead")
+
+        def ask(text: str) -> tuple[dict, dict]:
+            asked = workflow_question_request(TEST_TENANT, "ask", GRAPH, text, pin)
+            return asked, client._send("Decide", {"request": asked})["records"][0]
+
+        assert "NO_WORKFLOW_FOR_QUESTION" in str(ask("Why did it fail?")[1]["outcome"])
+        step = {"step_id": "a", "prompt": "Do it.", "agent": agent}
+        for name, questions in {
+            "outage": [
+                "Which deployment caused the outage?",
+                "Why did a service fail?",
+            ],
+            "revenue": ["How did revenue develop this quarter against the plan?"],
+        }.items():
+            identity = dict(IDENTITY, workflow_id=name)
+            _register(client, [step], identity=identity, questions=questions)
+        asked, record = ask("What deployment has caused this outage?")
+        plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
+        assert plan["tasks"][0]["agent"] == agent
+        found = next(
+            item["value"]["value"]["ranking"]
+            for item in record["inputs"]["params"]
+            if item["name"] == "workflow_query"
+        )
+        assert found["considered"] == 2
+        assert found["best"]["identity"]["workflow_id"] == "outage"
+        assert found["matches"][0]["text"] == "Which deployment caused the outage?"
+        none = ask("Which restaurant is open this quarter?")[1]
+        assert none["answer"] is None
+        assert "NO_WORKFLOW_FOR_QUESTION" in str(none["outcome"])
+        twin = dict(IDENTITY, workflow_id="outage-two")
+        _register(
+            client,
+            [step],
+            identity=twin,
+            questions=["Which deployment caused the outage?"],
+        )
+        assert "WORKFLOW_TIE" in str(ask("Which deployment caused the outage?")[1])

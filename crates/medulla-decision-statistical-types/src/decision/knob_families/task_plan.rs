@@ -95,6 +95,48 @@ pub const SKILL_SPLIT_PROMPT_BYTES: KnobSpec = KnobSpec {
     safety: KnobSafety::Tunable,
 };
 
+/// The BM25 score at which the relevance of an agent reaches one half
+/// (MEDULLA-DECISION-ENGINE-R134.111.30).
+pub const AGENT_BM25_SATURATION: KnobSpec = KnobSpec {
+    name: "agent_plan.bm25_saturation",
+    unit: "bm25",
+    default: KnobValue::DecimalMicros(2_000_000),
+    min: KnobValue::DecimalMicros(100_000),
+    max: KnobValue::DecimalMicros(20_000_000),
+    safety: KnobSafety::Tunable,
+};
+
+/// The lowest relevance at which an agent takes a part of a task.
+pub const AGENT_RELEVANCE_FLOOR: KnobSpec = KnobSpec {
+    name: "agent_plan.relevance_floor",
+    unit: "fraction",
+    default: KnobValue::DecimalMicros(200_000),
+    min: KnobValue::DecimalMicros(0),
+    max: KnobValue::DecimalMicros(1_000_000),
+    safety: KnobSafety::Tunable,
+};
+
+/// The lowest likeness of a question to a registered workflow at which the workflow answers it
+/// (MEDULLA-DECISION-ENGINE-R134.111.31).
+pub const WORKFLOW_MATCH_FLOOR: KnobSpec = KnobSpec {
+    name: "workflow_match.floor",
+    unit: "fraction",
+    default: KnobValue::DecimalMicros(500_000),
+    min: KnobValue::DecimalMicros(0),
+    max: KnobValue::DecimalMicros(1_000_000),
+    safety: KnobSafety::Tunable,
+};
+
+/// How far the best workflow must lead the next one.
+pub const WORKFLOW_MATCH_LEAD: KnobSpec = KnobSpec {
+    name: "workflow_match.min_lead",
+    unit: "fraction",
+    default: KnobValue::DecimalMicros(50_000),
+    min: KnobValue::DecimalMicros(0),
+    max: KnobValue::DecimalMicros(1_000_000),
+    safety: KnobSafety::Tunable,
+};
+
 /// The fewest matching prior outcomes at which a skill's outcome rate moves its score.
 pub const SKILL_TREE_MIN_OUTCOMES: KnobSpec = KnobSpec {
     name: "skill_tree.min_outcomes",
@@ -175,6 +217,10 @@ pub const KNOBS: &[KnobSpec] = &[
     HORIZON_MAX_STEPS,
     HORIZON_CREDIT_CEILING,
     WEIGHT_SCALE,
+    AGENT_BM25_SATURATION,
+    AGENT_RELEVANCE_FLOOR,
+    WORKFLOW_MATCH_FLOOR,
+    WORKFLOW_MATCH_LEAD,
     SPECIALIST_MIN_SCORE,
     SKILL_BM25_SATURATION,
     SKILL_RELEVANCE_FLOOR,
