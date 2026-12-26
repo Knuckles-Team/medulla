@@ -60,7 +60,7 @@ predecessor contains the original eight owner tables:
 
 - `agent_library`, `agent_library_heads`
 - `agent_graph`, `agent_graph_heads`
-- `agent_component`, `agent_component_heads`
+- `agent_component`, `agent_component_heads`, `agent_component_kinds`
 - `agent_template`, `agent_template_heads`
 
 The combined successor contains those eight, the five connector-pack tables

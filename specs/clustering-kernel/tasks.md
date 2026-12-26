@@ -142,3 +142,9 @@ The spec itself lands first as PR 1.
   - Refusal triggers: POLICY_DENIED.
   - Release: 3.3.7, before a replicated configuration is accepted.
   - Accept: `cargo test -p medulla-server-cluster-tests no_durable_method_is_proposed_without_a_row_verdict`.
+- [ ] T3564 [US1] MEDULLA-CLUSTER-R013.6 Keep the rows of a prepared slice until the decision.
+  - Files: `crates/medulla-raft-xshard/src/cross_shard_txn/mod.rs`, `crates/medulla-server-cluster-tests/src/split_tests/write_verdicts.rs`.
+  - Outcome: No write between prepare and commit must be lost.
+  - Refusal triggers: GRAPH_REVISION_STALE.
+  - Release: 3.3.7, before a replicated configuration is accepted.
+  - Accept: `cargo test -p medulla-server-cluster-tests a_prepared_slice_keeps_its_rows_until_the_decision`.

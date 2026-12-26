@@ -1355,6 +1355,7 @@ async fn plan_trunk_landing(
         publication: Some(publication),
         trunk_conflicts: Vec::new(),
         trunk: true,
+        edges_planned_on,
         divergence: Some(divergence),
     })))
 }
@@ -1545,6 +1546,7 @@ mod tests {
             publication: Some(publication),
             trunk_conflicts: Vec::new(),
             trunk: false,
+            edges_planned_on: BTreeMap::new(),
             divergence: None,
         };
         let effects = FlakyEffects {
@@ -1657,6 +1659,8 @@ mod tests {
                 },
                 operations: Vec::new(),
                 conflicts: Vec::new(),
+                edges_planned_on: BTreeMap::new(),
+                trunk_chain: load_chain(trunk).await.unwrap(),
             },
         )
         .await

@@ -468,8 +468,9 @@ pub fn best_candidate_ids(
     // An option the question names by its id is never among what is left out.
     let named = named_options(request, views);
     let limit = limit.saturating_sub(named.len());
-    let fill = |ranked: &mut dyn Iterator<Item = &String>| {
+    let fill = |ranked: Vec<&String>| {
         let mut kept: Vec<String> = ranked
+            .into_iter()
             .filter(|id| !named.contains(id.as_str()))
             .take(limit)
             .chain(
@@ -483,7 +484,7 @@ pub fn best_candidate_ids(
         kept.sort_unstable();
         kept
     };
-    let leading = || fill(&mut views.iter().map(|v| &v.id));
+    let leading = || fill(views.iter().map(|v| &v.id).collect());
     let features = FeatureInputs {
         params: request.params.as_slice(),
         now_ms: ctx.now_ms,
@@ -501,7 +502,9 @@ pub fn best_candidate_ids(
             .total_cmp(&evaluated.logits[a])
             .then(a.cmp(&b))
     });
-    Ok(fill(&mut order.iter().map(|&i| &matrix.candidate_ids[i])))
+    Ok(fill(
+        order.iter().map(|&i| &matrix.candidate_ids[i]).collect(),
+    ))
 }
 
 /// The options `request` names in a parameter: an id that is the text of one, or in a list.
