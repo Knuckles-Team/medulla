@@ -1436,6 +1436,10 @@ def _work_item_capability_bytes(result: dict[str, Any]) -> bytes | None:
     capability = result["capability"]
     if capability is None:
         return None
+    if isinstance(capability, list) and all(type(part) is int for part in capability):
+        # The engine answers with the numbers of the bytes.
+        if len(capability) <= 128 and all(0 <= part < 256 for part in capability):
+            capability = bytearray(capability)
     if isinstance(capability, bytearray):
         capability = bytes(capability)
         result["capability"] = capability
