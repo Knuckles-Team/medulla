@@ -19,6 +19,12 @@ The types below are the durable entities that rows of this spec define or extend
 - **SemanticDelta** (`crates/medulla-store-apply/src/redb_store/crossmodal.rs`): one committed vector row keyed `(graph, node_id, binding)` (`MEDULLA-DURABLE-KERNEL-R891`).
 - **StreamAppendOutcome** (`crates/medulla-protocol-types-result-contract/src/result_contract/messaging.rs`): the verdict of a conditional batch append: `appended`, `first_offset`, `next_offset` (`MEDULLA-DURABLE-KERNEL-R899`).
 - **ShardMapRecord** (`crates/medulla-raft/src/raft/multi.rs`): the property shard map of a logical graph (`MEDULLA-DURABLE-KERNEL-R892`).
+- **Change** (`MEDULLA-DURABLE-KERNEL-R958.1`): the final rows of one write to one graph. Fields: head (graph, door, purpose, principal, run, batch id, counts by kind), leaves in key order, reads (dropped after the commit).
+- **Leaf** (`MEDULLA-DURABLE-KERNEL-R958.7`): one row of a change. Fields: salt of 16 random bytes, key, class, kind of change, encoded new row, digest of the old row. An erased leaf keeps its digest only.
+- **Body** (`MEDULLA-DURABLE-KERNEL-R958.7`): the stored change, compressed, with a filter over keyed hashes of its keys. The filter is outside the root. Root: `H(0x00, salt, content)` for a leaf, `H(0x01, left, right)` for a node.
+- **Audit line** (`MEDULLA-DURABLE-KERNEL-R958.7`, `MEDULLA-DURABLE-KERNEL-R958.8`): principal as an opaque id, run, door, purpose, graph, version before and after, counts by kind, root. A refused change: principal, door, reason code, and the graph if the caller may know it.
+- **Reads** (`MEDULLA-DURABLE-KERNEL-R958.4`): row, edges, class, value, range, everything; each also for what was absent.
+- **Erasure** (`MEDULLA-DURABLE-KERNEL-R958.9`): the rows named, its state, and the list of body and leaf number that a restore applies.
 
 ## Relationships
 
@@ -44,3 +50,25 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 - `CapacityDenial::CeilingExceeded` carries capacity, consumed, leased and requested.
 - Owner: `crates/medulla-mutation-types/src/capacity_lease.rs`; stored by `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
 - A spend lease names its run through the idempotency key `spend:<run id>`, and the work item names its lease in the metadata key `spend_lease_id`.
+
+### ChangeMachine
+
+- Row: `MEDULLA-DURABLE-KERNEL-R958`. Only `Durable` is known from the store, through the audit line. The other states live in memory.
+
+| From | Event | To |
+|---|---|---|
+| none | resolved | Resolved |
+| none | cannot be resolved | Refused |
+| Resolved | rights and reads stand | Confirmed |
+| Resolved | reads changed | Resolved |
+| Resolved | right missing, held, or fourth conflict | Refused |
+| Confirmed | check passed and committed | Durable |
+| Confirmed | version of the rights moved, or a change before it was refused | Resolved |
+| Confirmed | check refused | Refused |
+| Confirmed | transaction failed | Failed |
+| Durable | shown | Visible |
+| Visible | feed moved | Announced |
+
+### ErasureMachine
+
+- Row: `MEDULLA-DURABLE-KERNEL-R958.9`. States: `Requested`, `Removed`, `Cleared`, `Copies`, `Done`, in this order, and `Refused` from `Requested`. Persisted state: one field.

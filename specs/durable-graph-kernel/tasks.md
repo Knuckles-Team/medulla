@@ -1423,6 +1423,18 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-server-router planned`.
 - [ ] T3449 [US1] MEDULLA-DURABLE-KERNEL-R957 One setting for the number of cores
+- [ ] T3550 [US1] MEDULLA-DURABLE-KERNEL-R958.1 The change as the one form of a write
+- [ ] T3551 [US1] MEDULLA-DURABLE-KERNEL-R958.2 One check of a change against stored rows and its own rows
+- [ ] T3552 [US1] MEDULLA-DURABLE-KERNEL-R958.3 Rights compared inside the transaction
+- [ ] T3553 [US1] MEDULLA-DURABLE-KERNEL-R958.4 Reads of a change with ranges and absences
+- [ ] T3554 [US1] MEDULLA-DURABLE-KERNEL-R958.5 Group of changes with a refused member
+- [ ] T3555 [US1] MEDULLA-DURABLE-KERNEL-R958.6 Bound of the second resolve
+- [ ] T3556 [US1] MEDULLA-DURABLE-KERNEL-R958.7 Body, root and audit line of a change
+- [ ] T3557 [US1] MEDULLA-DURABLE-KERNEL-R958.8 Audit line of a refused change
+- [ ] T3558 [US1] MEDULLA-DURABLE-KERNEL-R958.9 Erasure from the stored bodies
+- [ ] T3559 [US1] MEDULLA-DURABLE-KERNEL-R958.10 Publication from the stored change
+- [ ] T3560 [US1] MEDULLA-DURABLE-KERNEL-R958.11 Change feed from the bodies
+- [ ] T3561 [US1] MEDULLA-DURABLE-KERNEL-R958.12 Whole commit over several graphs
   - Files: `crates/medulla-server-router/src/dispatch/router.rs`, `crates/medulla-types-contract/src/engine_hold_machine.rs`.
   - Outcome: The test must restore a bundle with an account whose right was withdrawn and see its request refused.
   - Refusal triggers: a request of any other account refuses with `ENGINE_HELD`.
