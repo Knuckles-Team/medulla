@@ -439,6 +439,8 @@ committed after that. Before, a changed setting applied to the next index. The s
   write of the graph (MEDULLA-FEDERATED-QUERY-R747).
 - An idle graph leaves memory again: a worker of the engine held every graph nearly all the time
   (MEDULLA-DURABLE-KERNEL-R086.2).
+- The delegation of an agent run names up to 512 operations, before 64
+  (MEDULLA-IDENTITY-R742).
 
 ---
 

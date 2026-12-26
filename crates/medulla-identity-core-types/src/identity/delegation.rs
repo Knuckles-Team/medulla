@@ -8,8 +8,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// Most operations one agent-run delegation may name.
-pub const MAX_DELEGATION_OPERATIONS: usize = 64;
+/// Most operations one agent-run delegation may name: every operation that a run can hold, with
+/// room for later ones.
+pub const MAX_DELEGATION_OPERATIONS: usize = 512;
 
 /// What a delegation record authorizes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
