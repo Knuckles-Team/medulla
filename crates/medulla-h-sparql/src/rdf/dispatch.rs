@@ -332,6 +332,23 @@ async fn try_handle_sparql(
                     .collect(),
                 None => default_graph_uris.clone(),
             };
+            let views = |cores| async move {
+                let views = super::sparql::views_of_reader(
+                    req_id,
+                    cores,
+                    #[cfg(feature = "security")]
+                    caller,
+                    #[cfg(feature = "security")]
+                    rls,
+                    #[cfg(feature = "security")]
+                    read_authority,
+                );
+                let views = views.await.map_err(|refused| {
+                    let text = refused.refusal_text();
+                    text.unwrap_or_else(|| "the graphs of the dataset were not read".to_string())
+                })?;
+                Ok(views.into_iter().map(|(view, _)| view).collect())
+            };
             let dataset = match super::dataset::resolve_dataset(
                 state,
                 dataset_caller,
@@ -343,6 +360,7 @@ async fn try_handle_sparql(
                     named: named_graph_uris,
                 },
                 query,
+                views,
             )
             .await
             {

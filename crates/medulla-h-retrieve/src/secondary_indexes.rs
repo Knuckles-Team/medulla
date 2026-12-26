@@ -420,8 +420,23 @@ impl SecondaryIndex for GraphTemporalIndex {
     /// graph re-open. Replacing unconditionally cost one commit per node -- ~30 ms a
     /// document, so a 3,000-document graph stayed unreadable for 90 s after a
     /// restart. A series that already matches (almost always: the write path keeps
-    /// it current) is only read.
+    /// it current) is only read. The names of the stored series are read once, so a node with
+    /// neither a measurement nor a series costs no read of the store: a catalog of 40,000 nodes
+    /// without one took four seconds of the first question after a restart
+    /// (MEDULLA-FEDERATED-QUERY-R768.3).
     fn full_rebuild(&self, core: &GraphCore) -> Result<(), IndexError> {
+        let of_this_graph = temporal_series_id(&self.graph, "");
+        let stored: Option<std::collections::HashSet<String>> = match self.store.list_series() {
+            Ok(all) => Some(
+                all.into_iter()
+                    .filter(|series| series.starts_with(&of_this_graph))
+                    .collect(),
+            ),
+            Err(error) => {
+                tracing::warn!("GraphTemporalIndex list_series failed: {error}");
+                None
+            }
+        };
         for id in core.node_ids() {
             let pts = core
                 .get_node_properties(&id)
@@ -429,6 +444,12 @@ impl SecondaryIndex for GraphTemporalIndex {
                 .and_then(decode_props)
                 .and_then(|m| extract_measurements(&m))
                 .unwrap_or_default();
+            let absent = |held: &std::collections::HashSet<String>| {
+                !held.contains(&temporal_series_id(&self.graph, &id))
+            };
+            if pts.is_empty() && stored.as_ref().is_some_and(absent) {
+                continue;
+            }
             if self.stored_differs(&id, &pts) {
                 self.replace(&id, &pts);
             }
@@ -954,6 +975,50 @@ impl SecondaryIndexFactory for ServerIndexFactory {
         #[cfg(feature = "geo")]
         out.push(Box::new(GraphSpatialIndex::new()));
         out
+    }
+}
+
+#[cfg(all(test, feature = "tsdb"))]
+mod temporal_rebuild_tests {
+    use super::*;
+
+    /// A node without a measurement is passed by, but not when a series of it is still stored.
+    // spec: MEDULLA-FEDERATED-QUERY-R768.3
+    #[test]
+    fn a_rebuild_repairs_every_series_and_leaves_other_graphs_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let authority = medulla_kernel::store_authority::process_authority();
+        let store = medulla_tsdb::store::SeriesStore::open_in_dir(
+            dir.path(),
+            medulla_kernel::store_authority::process_verifier(),
+            authority.principal(),
+            &authority.proof(),
+        );
+        let store = std::sync::Arc::new(store.unwrap());
+        let point =
+            |ts: i64, value: f64| serde_json::json!({"measurements": [{"ts": ts, "value": value}]});
+        let core = GraphCore::new();
+        for (id, row) in [
+            ("measured", point(1, 1.0)),
+            ("unmeasured", serde_json::json!({"type": "Note"})),
+            ("never", serde_json::json!({"type": "Note"})),
+        ] {
+            core.add_node(id.to_string(), rmp_serde::to_vec_named(&row).unwrap());
+        }
+        let old = extract_measurements(point(9, 9.0).as_object().unwrap()).unwrap();
+        let other = GraphTemporalIndex::new(store.clone(), "another");
+        other.replace("unmeasured", &old);
+        let index = GraphTemporalIndex::new(store.clone(), "graph");
+        index.replace("measured", &old);
+        index.replace("unmeasured", &old);
+
+        index.full_rebuild(&core).unwrap();
+
+        let held = |graph: &str, node: &str| store.scan_all(&temporal_series_id(graph, node));
+        let expected = extract_measurements(point(1, 1.0).as_object().unwrap()).unwrap();
+        assert_eq!(held("graph", "measured").unwrap(), expected);
+        assert!(held("graph", "unmeasured").unwrap().is_empty());
+        assert_eq!(held("another", "unmeasured").unwrap(), old);
     }
 }
 
