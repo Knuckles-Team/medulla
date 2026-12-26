@@ -424,7 +424,7 @@ async fn dispatch_request_method_inner(
     // cross-modal commits all read the scope where they commit.
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
     // Creating a graph or changing a policy writes no row of the target graph, and is a write.
-    let changes_state = medulla_capabilities::policy(&method).mutates;
+    let takes_a_turn = medulla_capabilities::takes_a_turn(&method);
     let writes_the_graph = counts_as_write
         && matches!(
             medulla_server_api_knob_config::batch_compile::canonical::domain_for(
@@ -510,7 +510,7 @@ async fn dispatch_request_method_inner(
     use medulla_server_router_arms_request_boundary::dispatch::request_boundary::in_scope;
     let admitted = if authority.state_machine_authorized() {
         in_scope::Admission::Replicated
-    } else if counts_as_write || changes_state {
+    } else if counts_as_write || takes_a_turn {
         in_scope::Admission::ToWrite
     } else {
         in_scope::Admission::ToRead

@@ -232,9 +232,9 @@ async fn dispatch_inner(
 
     // MEDULLA-IDENTITY-R760.29: what the caller loses after this is noticed at each commit, so
     // it is read before the first right is judged. A replicated apply was judged by its leader.
-    let changes_state = medulla_server_auth::access::requires_write(&req.method)
-        || medulla_capabilities::policy(&req.method).mutates;
-    let rights = if changes_state && !state_machine_authorized {
+    let takes_a_turn = medulla_server_auth::access::requires_write(&req.method)
+        || medulla_capabilities::takes_a_turn(&req.method);
+    let rights = if takes_a_turn && !state_machine_authorized {
         let agent = verified_context.agent_id();
         medulla_server_api::request_scope::admitted_rights(state, agent, Some(&verified_context))
             .await
@@ -259,7 +259,7 @@ async fn dispatch_inner(
             dispatch_authorized(state, req, &verified_context, state_machine_authorized)
         }),
     );
-    if !changes_state || state_machine_authorized {
+    if !takes_a_turn || state_machine_authorized {
         return answer.await;
     }
     let agent = verified_context.agent_id().to_string();
