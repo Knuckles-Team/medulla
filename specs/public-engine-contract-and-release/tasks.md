@@ -1410,3 +1410,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3600 [US1] MEDULLA-CONTRACT-R112 The reviewed list of similar functions matches the code.
 - [ ] T3601 [US1] MEDULLA-CONTRACT-R113 Changed functions are within the complexity caps.
 - [ ] T3602 [US1] MEDULLA-CONTRACT-R114 The size and shape check of changed Rust files finishes and passes.
+- [ ] T3603 [US1] MEDULLA-CONTRACT-R106 Divide the wire models by domain.
+- [ ] T3604 [US1] MEDULLA-CONTRACT-R107 Recover any release.

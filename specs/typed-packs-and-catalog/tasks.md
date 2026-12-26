@@ -734,3 +734,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3552 [US1] MEDULLA-TYPED-PACKS-R829 Take the commit lock before the pack lock and check again.
 - [ ] T3553 [US1] MEDULLA-TYPED-PACKS-R830 Keep the classified core and add the pack.
 - [ ] T3554 [US1] MEDULLA-TYPED-PACKS-R831 Register a list of servers in one commit with a verdict for each
+- [ ] T3555 [US1] MEDULLA-TYPED-PACKS-R824.2 Name the unusable parts of an agent entry.
+- [ ] T3556 [US1] MEDULLA-TYPED-PACKS-R827 Label every core term.

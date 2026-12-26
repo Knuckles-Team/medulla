@@ -563,3 +563,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [x] T3547 MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person
 - [x] T3548 MEDULLA-IDENTITY-R943 A changed right acts on the next read
 - [x] T3549 MEDULLA-IDENTITY-R944 Every way to read or write a row asks one rule
+- [ ] T3550 [US1] MEDULLA-IDENTITY-R610.7 Set the parent.
+- [ ] T3551 [US1] MEDULLA-IDENTITY-R741.3 Name the linked providers of a person.
+- [ ] T3552 [US1] MEDULLA-IDENTITY-R808 Publish the kinds of the answers.
+- [ ] T3553 [US1] MEDULLA-IDENTITY-R786 Add the source form of the share operation with a preview.
+- [ ] T3554 [US1] MEDULLA-IDENTITY-R792 List the unregistered markings of a graph.
+- [ ] T3555 [US1] MEDULLA-IDENTITY-R793 Open the rows made from a document to its readers.
+- [ ] T3556 [US1] MEDULLA-IDENTITY-R795 Keep a count of rows for each marking.
+- [ ] T3557 [US1] MEDULLA-IDENTITY-R945 Answer what holds for one call in one read
+- [ ] T3558 [US1] MEDULLA-IDENTITY-R946 Commit the audit entries that wait together in one commit
