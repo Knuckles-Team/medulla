@@ -61,16 +61,13 @@ async fn a_read_in_the_turn_of_the_writer_is_answered_and_a_write_of_it_is_refus
                 });
                 let request = serde_json::from_value(request).expect("a request");
                 let minted = backend.mint_work_item_claim_capability(GRAPH, request, authority());
-                drop(minted.await);
+                minted.await.map(drop)
             };
-            Watched::new(write).on_reading_in_turn(rights).await;
+            Watched::new(write).on_reading_in_turn(rights).await.0
         }
     };
     for rights in [None, Some(Arc::new(Lost) as Arc<dyn CommitRights>)] {
-        // A test ends where the shipped engine refuses.
-        let ended = tokio::spawn(refused(rights)).await;
-        let reason = ended.expect_err("the write is refused").into_panic();
-        let reason = reason.downcast::<String>().expect("a reason");
-        assert!(reason.starts_with(WORK_UNNAMED), "{reason}");
+        let reason = refused(rights).await.expect_err("the write is refused");
+        assert!(reason.contains(WORK_UNNAMED), "{reason}");
     }
 }

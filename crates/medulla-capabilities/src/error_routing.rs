@@ -846,6 +846,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &["CANDIDATE_PLAN_REFUSED", "PARAMETER_INVALID"],
     ),
     ("GetRunWorkItem", &["RUN_ADMISSION_UNAVAILABLE"]),
+    // MEDULLA-IDENTITY-R760.29: answered in the turn of the writer, on the rights held then.
+    ("VerifyWorkItemClaimCapability", &["WRITE_CONFLICT"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R040.4: a blocked embedding-model promotion.
     // MEDULLA-FEDERATED-QUERY-R039.2.2/R039.2.4: the chunk-encoding recipe the
     // worker runs refuses an unsupported position mode, an invalid overlap and
@@ -4534,6 +4536,10 @@ mod tests {
                 "stops the start, no request",
             ),
             ("MEDULLA_CONNECTOR_PACK_IMPORTERS", "the name of a setting"),
+            (
+                "CONNECTOR_PACK_WRITE_WAITS",
+                "a log line, the write goes on once it has its turn",
+            ),
             (
                 "PACK_RELEASE_NOT_HELD",
                 "the approval that meets it goes on",

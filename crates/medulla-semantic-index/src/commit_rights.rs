@@ -229,9 +229,9 @@ impl RightsAtCommit {
 fn unnamed() -> Result<(), String> {
     let place = std::panic::Location::caller();
     tracing::error!(%place, "{WORK_UNNAMED}");
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     panic!("{WORK_UNNAMED} (asked at {place})");
-    #[cfg(not(any(test, feature = "test-support")))]
+    #[cfg(not(test))]
     Err(WORK_UNNAMED.to_string())
 }
 
