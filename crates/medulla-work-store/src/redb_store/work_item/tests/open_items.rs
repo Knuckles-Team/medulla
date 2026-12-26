@@ -161,9 +161,10 @@ fn a_value_written_over_an_item_is_named_too() {
         let refused = submit(&temp.shard, &format!("refused-{number}"), 4_096).unwrap_err();
         assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
         assert!(
-            refused.contains(&format!("work item '{damaged}'")),
+            refused.contains("the log of the server names it"),
             "{refused}"
         );
+        assert!(!refused.contains(damaged), "{refused}");
         with_node_rows(&temp.shard, &format!("remove-{number}"), |nodes, ledger| {
             nodes.remove((GRAPH, damaged))?;
             medulla_store::redb_store::remove_work_item_transitions(GRAPH, damaged, ledger)
@@ -330,8 +331,9 @@ fn an_unreadable_work_item_is_named_and_never_counted_as_finished() {
         store_raw(&temp.shard, id, row);
         let refused = submit(&temp.shard, &format!("beside/{id}"), 4_096).unwrap_err();
         assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
-        assert!(refused.contains(&format!("work item '{id}'")), "{refused}");
-        assert!(refused.contains("RemoveNode with this id"), "{refused}");
+        // The asker may be of another tenant, so the answer does not say which row it is.
+        assert!(!refused.contains(id), "{refused}");
+        assert!(refused.contains("RemoveNode with its id"), "{refused}");
 
         let removal = Method::RemoveNode { node_id: id.into() };
         check_guard(&temp.shard, &format!("guard/{id}"), removal).unwrap();
@@ -356,5 +358,5 @@ fn a_claim_names_an_open_item_it_can_not_read() {
     let method = claim_method(None, 1_000);
     let refused = apply(&temp.shard, "claim", method, 1_000).unwrap_err();
     assert!(refused.starts_with("STORED_ROW_UNREADABLE: "), "{refused}");
-    assert!(refused.contains(&damaged), "{refused}");
+    assert!(!refused.contains(&damaged), "{refused}");
 }

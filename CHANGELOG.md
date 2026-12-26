@@ -151,7 +151,9 @@ The relations `connectors`, `connector_tools`, `connector_prompts`, `connector_r
 `connector_skills`, `agent_templates` and `agent_template_tools` are read from the records of the packs
 as they are when the statement starts. A caller needs `agent:component-read` and sees the rows of its
 own tenant. The names are reserved: a table of a user cannot take one of them
-(MEDULLA-TYPED-PACKS-R106.17).
+(MEDULLA-TYPED-PACKS-R106.17). What a tool costs, does to the outside and needs stands in `cost`, `side_effects`,
+`destructive`, `required_scopes` and `requires_capabilities` of `connector_tools`; an empty cell means that its pack
+does not say it (MEDULLA-TYPED-PACKS-R106.24).
 
 ## Connectors of any size (3.3.6): the catalog is written in parts
 
@@ -525,8 +527,10 @@ times (MEDULLA-TYPED-PACKS-R001.5).
 - The guardrails of a tenant are read whatever number of components it holds; `GUARDRAIL_SCOPE_TOO_LARGE` is gone.
   `GuardrailEntailment` has schema version 2 and says in `judgement` whether rules apply, none applies, or the task
   could not be judged (MEDULLA-DECISION-ENGINE-R127.2.1, R127.2.2).
-- When more than 64 components match a question, the best 64 are decided over, and the record says in `candidate_cut`
-  how many matched (MEDULLA-DECISION-ENGINE-R065.1).
+- When more than 64 components match an assembly, a rank catalog or a choice of a connector tool by its head, the best
+  64 are decided over, and the record says in `candidate_cut` how many matched. Every other question with more than 64
+  options is refused with `CANDIDATE_SET_TOO_LARGE`, as before. An assembly that a profile or the system prompt
+  narrowed can be committed; its record says in `narrowed_from` what matched (MEDULLA-DECISION-ENGINE-R065.1).
 
 ## Fixed (3.3.6): finished work costs nothing and never stops new work
 
@@ -538,8 +542,8 @@ times (MEDULLA-TYPED-PACKS-R001.5).
   which is worth repeating; a release and a sweep always work (MEDULLA-PLACEMENT-R786.13).
 - One node whose stored value is no property map made every later submit of a WorkItem in its graph fail
   as `INTERNAL`. Such a node no longer matters. A damaged WorkItem or capacity lease is refused as
-  `STORED_ROW_UNREADABLE`, with its id and the operation that ends it (MEDULLA-DURABLE-KERNEL-R028.2.3,
-  MEDULLA-PLACEMENT-R786.13).
+  `STORED_ROW_UNREADABLE`, with the operation that ends it. The id of a damaged WorkItem is in the log of
+  the server, that of a lease in the answer (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
 - An administrator ends a damaged capacity lease with `RevokeCapacity` and its id. Its place is free once
   the last damaged lease of the graph has ended. `CapacityStatus` shows the other leases and names the
   damaged ones. A damaged row of a resource reservation, a disk policy, a development lane or a claim
@@ -2006,6 +2010,9 @@ anything is published (MEDULLA-CONTRACT-R070.10). 3.3.5 has no Windows wheel on 
   settings before the upgrade.
   A known limit of several Raft groups stays for 3.3.7: a transaction over several groups does not
   hold its rows between prepare and commit (MEDULLA-CLUSTER-R013.6). One server is not affected.
+  A known limit of branches stays for 3.3.7: when `main` removes an edge after a branch was cut and the branch
+  then writes between the same nodes for the first time, the merge writes the edge of the branch and names no
+  conflict (MEDULLA-BRANCH-MERGE-R012.1).
 - **Filters on declared source columns go to the source.** When a foreign source is registered
   with declared columns, a `WHERE` directly after the scan on a declared column is now
   evaluated by the source, also when the column has the same name as a node property (`name`,

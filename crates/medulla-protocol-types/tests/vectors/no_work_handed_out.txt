@@ -1050,6 +1050,7 @@ WorkerHeartbeat
 WorkerRegister
 WorkflowRegistry/read
 WorkflowRegistry/register
+WorkflowRegistry/timetable
 WorldTransform
 WriteBack/create
 WriteBack/get

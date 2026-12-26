@@ -841,12 +841,20 @@ class CandidateCut(BaseModel):
     matched: Annotated[int, Field(ge=0)]
 
 
+class NarrowedScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    catalog_digest: str
+    matched: Annotated[int, Field(ge=0)]
+
+
 class DecisionInputs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     candidate_cut: CandidateCut | None = None
     candidates: BoundedVec_CandidateFacts_64
     catalog_digest: str
+    narrowed_from: NarrowedScope | None = None
     ontology_digest: str
     policy: DecisionPolicy
     policy_digest: str

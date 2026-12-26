@@ -2072,7 +2072,7 @@ mod tests {
             ),
             (
                 "a skill less",
-                &|d| d.base.skills.clear(),
+                &|d| d.base.skills[0].component_id = "mcp:a/skill/other".into(),
                 Some("gives the skill"),
             ),
             (
@@ -2080,6 +2080,8 @@ mod tests {
                 &|d| {
                     d.base.skills.clear();
                     d.missing_skills = vec!["how".into()];
+                    // It names no skill the pack still holds, so nothing starts from it.
+                    d.blocked = Some(TemplateBlock::NoSkill);
                 },
                 None,
             ),

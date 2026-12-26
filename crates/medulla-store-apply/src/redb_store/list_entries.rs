@@ -5,7 +5,6 @@
 //! row is served, one piece at a time. A piece is read in a snapshot and written by the owner
 //! thread, so no write waits for a reading of the whole graph.
 
-use super::*;
 use medulla_resource_store::redb_store::capacity_lease::open_leases;
 use medulla_store::redb_store::open_items::{self, Piece, PIECE_ROWS};
 use medulla_store::redb_store::shard::{Shard, ShardWrite};

@@ -123,6 +123,7 @@ pub async fn assemble_for(
     let entries = telemetry::stage(Stage::Candidates, FAMILY, tenant, || {
         store.assembly_candidates(&request.tenant_id, &request.candidates, &set)
     })?;
+    let read = medulla_persistence_catalog_ledgers::decision_record::whole_scope(&entries);
     telemetry::stage_async(
         Stage::Visibility,
         FAMILY,
@@ -190,7 +191,7 @@ pub async fn assemble_for(
     })?;
     // Slot agent kinds narrow the candidates before selection (MEDULLA-ORCH-VOCAB-R007.4); the
     // slot source is the topology facts of the request's templates.
-    let (entries, candidates, candidate_cut) =
+    let (entries, candidates, candidate_cut, narrowed_from) =
         telemetry::stage(Stage::Constraints, FAMILY, tenant, || {
             let slots: Vec<_> = templates
                 .iter()
@@ -209,6 +210,7 @@ pub async fn assemble_for(
                 .into_iter()
                 .filter(|entry| kept.iter().any(|view| view.id == entry.component_id))
                 .collect();
+            let narrowed_from = (entries.len() as u64 != read.matched).then_some(read);
             // Every match is ranked, after everything that narrows the scope; the best are decided
             // over and the record says how many matched (MEDULLA-DECISION-ENGINE-R065.1).
             let (entries, cut) =
@@ -217,7 +219,7 @@ pub async fn assemble_for(
                 )?;
             let candidates =
                 medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&entries)?;
-            Ok::<_, String>((entries, candidates, cut))
+            Ok::<_, String>((entries, candidates, cut, narrowed_from))
         })?;
     let required_media = request.requirements.required_input_media.clone();
     let coding_agent = request.coding_agent.clone();
@@ -278,6 +280,7 @@ pub async fn assemble_for(
     inputs.profile = profile_constraint;
     inputs.prompt_selection = prompt_selection;
     inputs.candidate_cut = candidate_cut;
+    inputs.narrowed_from = narrowed_from;
     inputs.receipt_age_limit_s = receipt_age_limit_s;
     let identity = RecordIdentity {
         tenant_id: verified.tenant().to_string(),

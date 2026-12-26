@@ -19,6 +19,7 @@ use {
     medulla_decision_statistical_types::decision::MAX_TEMPLATE_SLOTS,
     medulla_decision_types::decision::record::CandidateFacts,
     medulla_decision_types::decision::record::DecisionInputs,
+    medulla_decision_types::decision::record::TemplateFacts,
 };
 
 use super::seal::RecordIdentity;
@@ -104,6 +105,23 @@ fn check_digests(inputs: &DecisionInputs) -> Result<(), AssembleError> {
     if inputs.catalog_digest != digest::candidates_catalog_digest(inputs.candidates.as_slice()) {
         return Err(invalid(
             "catalog_digest is not the digest of the stored candidates",
+        ));
+    }
+    let slot_kind = |template: &TemplateFacts| {
+        let slots = template
+            .topology
+            .iter()
+            .flat_map(|facts| facts.slots.iter());
+        slots
+            .into_iter()
+            .any(|slot| slot.required_agent_kind.is_some())
+    };
+    let narrows = inputs.profile.is_some()
+        || inputs.prompt_selection.is_some()
+        || inputs.templates.iter().any(slot_kind);
+    if inputs.narrowed_from.is_some() && !narrows {
+        return Err(invalid(
+            "the record says its scope was narrowed and names nothing that narrows it",
         ));
     }
     Ok(())

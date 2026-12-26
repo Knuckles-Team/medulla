@@ -215,15 +215,15 @@ async fn process_plan_refusals_name_the_step() {
             vec![flow("s1", "s2"), flow("s2", "s3")],
         )
     };
-    // More steps than a task plan holds.
+    // More steps than a task plan holds: 1,001 between the start and the end.
     let mut steps = vec![step("s1", StepKind::Start, None, None)];
     let mut flows = Vec::new();
-    for n in 2..=67 {
+    for n in 2..=1_002 {
         steps.push(step(&format!("s{n}"), StepKind::Human, Some("clerk"), None));
         flows.push(flow(&format!("s{}", n - 1), &format!("s{n}")));
     }
-    steps.push(step("s68", StepKind::End, None, None));
-    flows.push(flow("s67", "s68"));
+    steps.push(step("s1003", StepKind::End, None, None));
+    flows.push(flow("s1002", "s1003"));
     seed_workflows(
         &h,
         &[

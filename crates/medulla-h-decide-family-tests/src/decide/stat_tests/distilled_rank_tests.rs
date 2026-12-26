@@ -320,3 +320,40 @@ async fn distilled_evidence_binds_scorer() {
     // Another tenant's rows carry no scorer.
     assert!(rows(&h, "other-tenant").is_empty());
 }
+
+/// The stored scores decide this rank and no head does, so no option can be left out before it:
+/// of 65 rows the best stands last, and the question is refused instead of answered without it.
+// spec: MEDULLA-DECISION-ENGINE-R065.1
+#[tokio::test]
+async fn a_rank_by_stored_scores_leaves_no_row_out() {
+    let (h, pin) = fixture().await;
+    let core = h
+        .state
+        .read()
+        .await
+        .registry
+        .get(GRAPH)
+        .unwrap()
+        .core
+        .clone();
+    let add = |id: String| {
+        let props = serde_json::json!({"type": "Tool", "score": 0.5});
+        core.add_node(id, rmp_serde::to_vec_named(&props).unwrap());
+    };
+    let more: Vec<String> = (0..59).map(|at| format!("n-f{at:02}")).collect();
+    let mut scores: Vec<_> = ["n-a", "n-b", "n-c", "n-d", "n-e"]
+        .into_iter()
+        .chain(more.iter().map(String::as_str))
+        .map(|id| judgment(id, 100, 40_000))
+        .collect();
+    scores.push(judgment("n-z", 900, 40_000));
+    more.into_iter().for_each(add);
+    send(&h, upload(1, scores)).await.unwrap();
+    let whole = decide(&h, rank_request(&pin, Some((1, 5)))).await;
+    whole.expect("64 options fit one record");
+    add("n-z".to_string());
+    for scorer in [Some((1, 5)), None] {
+        let refused = decide(&h, rank_request(&pin, scorer)).await.unwrap_err();
+        assert!(refused.starts_with("CANDIDATE_SET_TOO_LARGE"), "{refused}");
+    }
+}

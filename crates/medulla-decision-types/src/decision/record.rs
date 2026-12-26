@@ -359,6 +359,20 @@ pub struct DecisionInputs {
     /// (MEDULLA-DECISION-ENGINE-R065.1); absent when every match is a candidate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate_cut: Option<CandidateCut>,
+    /// What matched the scope before a profile, the system prompt or the agent kind of a slot
+    /// narrowed it; absent when nothing was narrowed away. The commit holds it against the
+    /// library, because it can not narrow again (MEDULLA-DECISION-ENGINE-R065.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narrowed_from: Option<NarrowedScope>,
+}
+
+/// Every component that matched the scope of a question, by number and by catalog digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct NarrowedScope {
+    pub matched: u64,
+    pub catalog_digest: String,
 }
 
 /// A candidate set that is the best part of what matched: every match was ranked, the best were

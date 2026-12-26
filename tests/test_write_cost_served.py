@@ -154,8 +154,8 @@ def test_a_node_that_is_no_property_map_stops_no_work_item(tmp_path: Path) -> No
         if item in stored:
             refused = _submit_without_sign_in(sock)
             assert refused["error"] == "STORED_ROW_UNREADABLE", refused
-            assert f"work item '{item}'" in refused["error_detail"], refused
-            assert "RemoveNode with this id" in refused["error_detail"], refused
+            assert item not in refused["error_detail"], refused
+            assert "RemoveNode with its id" in refused["error_detail"], refused
             ok(_without_sign_in(sock, "RemoveNode", {"node_id": item}))
         ok(_submit_without_sign_in(sock))
     print("stored:", stored)

@@ -2209,7 +2209,12 @@ fn a_dead_letter_far_behind_is_on_the_first_page() {
     let identity = native_identity("tenant-a", "incarnation:px10a:dead-letters-far");
     let (fixture, owner) = ledger_fixture(&path, identity);
     emit(&fixture, &owner, 300);
-    let claimed = subscribe_and_drain(&fixture, &owner, "projection");
+    fixture
+        .mutations
+        .outbox_subscribe(&owner, "projection", TOPIC)
+        .unwrap();
+    let mut sweep = OutboxClaimBudget::one_tenant(300, 5_000, 10).unwrap();
+    let claimed = drain_claims(&fixture, &owner, "projection", &mut sweep);
     assert_eq!(claimed.len(), 300);
     let (last, delivered) = claimed.split_last().unwrap();
     for lease in delivered {

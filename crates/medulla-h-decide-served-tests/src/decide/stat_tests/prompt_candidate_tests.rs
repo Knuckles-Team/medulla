@@ -9,7 +9,7 @@ use medulla_compute_assemble::assemble::prompt::select_system_prompt;
 use medulla_decision_outcome_types::decision::prompt_candidate::{PromptCandidate, PromptRole};
 use medulla_decision_policy_types::decision::knob_families::prompt_candidate::KNOBS;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_decision_types::decision::record::outcome::AbstainReason;
+use medulla_decision_types::decision::record::{outcome::AbstainReason, DecisionRecord};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -140,11 +140,26 @@ async fn assembled(
     h: &Harness,
     capability: &str,
 ) -> Result<medulla_decision_types::decision::request::AssemblyResult, String> {
+    assembled_within(h, capability, ALLOWED).await
+}
+
+async fn assembled_within(
+    h: &Harness,
+    capability: &str,
+    allowed: &[&str],
+) -> Result<medulla_decision_types::decision::request::AssemblyResult, String> {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(ASKER, TENANT);
     let mut asked = request(Vec::new());
     asked.requirements.capabilities =
         BoundedVec::new(vec![capability.to_string()]).expect("one capability");
-    assemble_with_policy(h, &verified, Some(ALLOWED), asked).await
+    // The prompts of a connector are seen by an asker who may use the connector.
+    let connectors = ["prompt-pack-a", "prompt-pack-b", "prompt-pack-c"].map(str::to_string);
+    let set = asked
+        .tool_set
+        .as_mut()
+        .expect("the request names its tools");
+    set.servers = Some(BoundedVec::new(connectors.to_vec()).expect("three connectors"));
+    assemble_with_policy(h, &verified, Some(allowed), asked).await
 }
 
 fn facts_of(result: &medulla_decision_types::decision::request::AssemblyResult) -> Vec<String> {
@@ -297,4 +312,50 @@ async fn prompt_candidate_journey() {
         );
         assert!(facts_of(&result).contains(&format!("connector={connector}")));
     }
+}
+
+/// The commit holds the scope the assembly read against the library, not what the prompt left of
+/// it: a narrowed scope of more than 64 commits, and one that changed since does not.
+// spec: MEDULLA-DECISION-ENGINE-R065.1
+#[tokio::test]
+async fn a_narrowed_scope_of_more_than_one_record_holds_commits() {
+    use medulla_persistence_catalog_ledgers::decision_record::{
+        tests::commit_context, DecisionRecordExt,
+    };
+    let h = harness().await;
+    publish_prompt_scope(&h);
+    let ids: Vec<String> = (0..70).map(|at| format!("skill-more-{at:02}")).collect();
+    let publish = |nonce: u8, id: &str| {
+        let skill = (id, AgentComponentKind::Skill);
+        publish_with(&h.store, nonce, skill, None, |_| {});
+    };
+    for (nonce, id) in (100u8..).zip(&ids) {
+        publish(nonce, id);
+    }
+    let mut allowed = ALLOWED.to_vec();
+    allowed.extend(ids.iter().map(String::as_str));
+    allowed.push("skill-late");
+    let decided = assembled_within(&h, WEB, &allowed)
+        .await
+        .expect("assembles");
+    let inputs = &decided.record.inputs;
+    let read = inputs
+        .narrowed_from
+        .as_ref()
+        .expect("the prompt narrowed the scope");
+    assert!(read.matched > 70, "{read:?}");
+    assert!(inputs.candidate_cut.is_some(), "more than one record holds");
+    let again = assembled_within(&h, CODE, &allowed)
+        .await
+        .expect("assembles");
+    let commit = |key: &str, nonce: u8, record: &DecisionRecord| {
+        let context = commit_context(&h.store, TENANT, key, nonce);
+        let digest = &record.inputs.catalog_digest;
+        h.store
+            .commit_decision_record(context, record, digest, None)
+    };
+    commit("narrowed", 200, &decided.record).expect("commits");
+    publish(201, "skill-late");
+    let stale = commit("late", 202, &again.record).unwrap_err();
+    assert!(stale.starts_with("STALE_CATALOG: "), "{stale}");
 }
