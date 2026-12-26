@@ -1030,6 +1030,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T954 [US7] MEDULLA-DECISION-ENGINE-R135.17.1 Replay record model and commit
 - [ ] T955 [US7] MEDULLA-DECISION-ENGINE-R135.17.2 Demotion at lookup, its refusal and its evidence
 - [ ] T956 [US7] MEDULLA-DECISION-ENGINE-R135.17.3 Hot-path proof: reported fallbacks demote a program
+- [ ] T9802 [US7] MEDULLA-DECISION-ENGINE-R135.18 A stored program is a text with an owner and the revisions of its tools. Next release.
 - [ ] T957 [US7] MEDULLA-DECISION-ENGINE-R173.7 The engine moves core:editStatus: HarnessEdit serves the edit lifecycle through EditMachine
 - [ ] T958 [US7] MEDULLA-DECISION-ENGINE-R173.8 The mutation compiler refuses every caller write of editStatus; HarnessEdit gains Create
 - [ ] T969 [US7] MEDULLA-DECISION-ENGINE-R869 Action and decision provenance is queryable (rollup)
