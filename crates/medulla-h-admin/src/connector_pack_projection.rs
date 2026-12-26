@@ -330,6 +330,7 @@ pub mod worker {
                 elapsed_ms = u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX),
                 "connector pack projection: projected rows of the import outbox"
             );
+            catalog::report_commits();
         }
     }
 

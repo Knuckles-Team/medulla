@@ -84,6 +84,8 @@ pub struct ChangeEnvelopePayload {
     pub(crate) write_count: Option<medulla_store::redb_store::write_ledger::WriteCount>,
     pub(crate) source_budget:
         Option<medulla_store::redb_store::enrichment_budget::SourceBudgetAuthority>,
+    /// The clock of the request and the moment it was sent (MEDULLA-TYPED-PACKS-R106.35).
+    pub(crate) sent: SentUnder,
 }
 
 /// Payload of a [`Cmd::ChangeEnvelopesCommit`] — a batch of governed envelopes that
@@ -94,6 +96,35 @@ pub struct ChangeEnvelopesPayload {
     pub(crate) committed_at_ms: u64,
     /// The counted write of the request; each envelope committed is one write.
     pub(crate) write_count: Option<medulla_store::redb_store::write_ledger::WriteCount>,
+    /// The clock of the request and the moment it was sent (MEDULLA-TYPED-PACKS-R106.35).
+    pub(crate) sent: SentUnder,
+}
+
+/// The clock a command was sent under, and when.
+pub struct SentUnder {
+    clock: Option<Arc<medulla_kernel::commit_clock::CommitClock>>,
+    at: std::time::Instant,
+}
+
+impl SentUnder {
+    pub(crate) fn now() -> Self {
+        Self {
+            clock: medulla_kernel::commit_clock::current(),
+            at: std::time::Instant::now(),
+        }
+    }
+
+    /// Run the `work` of the writer thread and note how long it waited and took.
+    pub(crate) fn write<T>(self, work: impl FnOnce() -> T) -> T {
+        use medulla_kernel::commit_clock::{note, on_this_thread, Stage};
+        on_this_thread(self.clock, || {
+            note(Stage::Queue, self.at.elapsed());
+            let began = std::time::Instant::now();
+            let done = work();
+            note(Stage::Write, began.elapsed());
+            done
+        })
+    }
 }
 
 /// How often a stop that waits for a shard writer says so in the log.

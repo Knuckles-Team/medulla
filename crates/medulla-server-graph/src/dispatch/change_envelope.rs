@@ -1354,7 +1354,13 @@ async fn evaluate_rdf_envelopes(
     // The rights are read before any row.
     let authority = present_authority(ctx).await.ok()?;
     let write = rdf_write(ctx, authority.as_ref())?;
-    medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes).await
+    let began = std::time::Instant::now();
+    let found = medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes).await;
+    medulla_kernel::commit_clock::note(
+        medulla_kernel::commit_clock::Stage::Evaluate,
+        began.elapsed(),
+    );
+    found
 }
 
 /// The authority of the caller by the policy as it stands now. It may have changed since the

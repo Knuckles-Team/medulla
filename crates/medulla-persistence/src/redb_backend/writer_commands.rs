@@ -535,12 +535,13 @@ macro_rules! writer_command_arms {
                 committed_at_ms,
                 write_count,
                 source_budget,
+                sent,
             } = *payload;
             // Ordering and atomicity mirror MutationBatch: pending grouped writes
             // commit first, then this envelope owns one indivisible fsync point.
             flush(pending);
-            let res = medulla_store_apply::redb_store::store_mutation::change_envelope::commit_change_envelope_with_budget(shard, medulla_store_apply::redb_store::store_mutation::change_envelope::EnvelopeCommitInput { graph_fname: &graph, envelope: &envelope, source_budget: source_budget.as_ref(), committed_at_ms, write_count: write_count.as_ref() }, crypto, #[cfg(feature = "security")]
-                &mut pending.audit_tail);
+            let res = sent.write(|| {medulla_store_apply::redb_store::store_mutation::change_envelope::commit_change_envelope_with_budget(shard, medulla_store_apply::redb_store::store_mutation::change_envelope::EnvelopeCommitInput { graph_fname: &graph, envelope: &envelope, source_budget: source_budget.as_ref(), committed_at_ms, write_count: write_count.as_ref() }, crypto, #[cfg(feature = "security")]
+                &mut pending.audit_tail)});
             let _ = done.send(res);
             false
         }
@@ -550,11 +551,12 @@ macro_rules! writer_command_arms {
                 envelopes,
                 committed_at_ms,
                 write_count,
+                sent,
             } = *payload;
             // Same ordering/atomicity as the single envelope: flush any pending
             // grouped writes first, then this whole page owns one indivisible fsync.
             flush(pending);
-            let res = commit_change_envelopes(
+            let res = sent.write(|| {commit_change_envelopes(
                 shard,
                 &graph,
                 &envelopes,
@@ -563,7 +565,7 @@ macro_rules! writer_command_arms {
                 crypto,
                 #[cfg(feature = "security")]
                 &mut pending.audit_tail,
-            )
+            )})
             .map_err(|e| (e.index, e.error));
             let _ = done.send(res);
             false

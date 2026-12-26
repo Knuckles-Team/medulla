@@ -44,6 +44,8 @@ use medulla_graph_core::index::IndexKind;
 use medulla_graph_core::index::IndexManifest;
 use medulla_graph_core::index::SecondaryIndex;
 use medulla_graph_core::index::SecondaryIndexFactory;
+#[cfg(feature = "text")]
+use medulla_kernel::commit_clock::{note, Stage};
 use medulla_kernel::lock_recovery::LockRecovery;
 
 /// Decode a captured `NodeChange.properties_msgpack` blob into a JSON value map. The
@@ -176,6 +178,7 @@ impl SecondaryIndex for GraphTextIndex {
     /// swallowed (the index self-heals on the next commit / `full_rebuild`), so the
     /// in-lock `commit_batch` never falls back to the core-reading `full_rebuild`.
     fn apply_delta(&self, _core: &GraphCore, change: &ChangeSet) -> Result<(), IndexError> {
+        let began = std::time::Instant::now();
         let mut ix = self.index.lock_recovering("text index");
         for id in &change.removed_nodes {
             ix.delete(id);
@@ -205,6 +208,7 @@ impl SecondaryIndex for GraphTextIndex {
         if let Err(e) = ix.commit() {
             tracing::warn!("GraphTextIndex commit failed (will self-heal): {e}");
         }
+        note(Stage::Text, began.elapsed());
         Ok(())
     }
 

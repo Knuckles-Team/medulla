@@ -82,6 +82,7 @@ pub fn publish_change_envelope_projection(
     let installed = started.elapsed();
     let published = publish_vectors(core, vectors, envelope, shard);
     let total = started.elapsed();
+    medulla_kernel::commit_clock::note(medulla_kernel::commit_clock::Stage::Publish, total);
     if total >= SLOW_PROJECTION {
         tracing::warn!(
             target: "medulla::projection",

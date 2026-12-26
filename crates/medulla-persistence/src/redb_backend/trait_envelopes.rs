@@ -31,6 +31,7 @@ pub(super) async fn commit_one_envelope(
             committed_at_ms,
             write_count: super::backend_write_ledger::current_write_count(graph_fname)?,
             source_budget,
+            sent: super::commands::SentUnder::now(),
         }),
         done,
     };
@@ -115,6 +116,7 @@ macro_rules! persistence_envelopes {
                     committed_at_ms,
                     write_count: super::backend_write_ledger::current_write_count(graph_fname)
                         .map_err(|refusal| (0, refusal))?,
+                    sent: super::commands::SentUnder::now(),
                 }),
                 done,
             }

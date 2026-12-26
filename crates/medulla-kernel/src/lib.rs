@@ -41,6 +41,9 @@ pub mod graph_delta;
 #[cfg(feature = "redb")]
 pub mod bounded_join;
 
+/// The seconds of one commit, by stage.
+pub mod commit_clock;
+
 /// Taking a lock whose previous holder panicked, without turning one bug into a
 /// permanent outage. A bare `.unwrap()` on a poisoned lock is the absence of a
 /// decision; these make the decision explicit and visible.
