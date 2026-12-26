@@ -321,8 +321,51 @@ impl GraphCore {
             node_bloom,
         } = prepare_graph_snapshot(snapshot)?;
 
-        // No fallible validation remains beyond this point. Publish under the
-        // topology writer barrier, then invalidate derivatives of the old image.
+        // No fallible validation remains beyond this point.
+        self.publish_image(
+            (topology, node_bloom),
+            node_properties,
+            edge_properties,
+            (Some(ledger), semantic_store, schema_sources),
+        );
+        Ok(())
+    }
+
+    /// Take over the rows of `filled`, a core of the same graph that a caller loaded page by page
+    /// beside this one (MEDULLA-FEDERATED-QUERY-R747.6). Readers see the old rows until the one
+    /// moment of the exchange, and no second copy of a row is made. The log of changes stays.
+    pub fn install_loaded_core(&self, filled: GraphCore, committed_version: u64) {
+        let nodes = filled.node_properties;
+        let node_bloom = medulla_graph_durable_tier::bloom::NodeBloomFilter::new(nodes.len(), 0.01);
+        for node in &nodes {
+            node_bloom.insert(node.key());
+        }
+        self.publish_image(
+            (filled.topo.into_inner(), node_bloom),
+            nodes,
+            filled.edge_properties,
+            (
+                None,
+                filled.semantic_store.into_inner(),
+                filled.schema_sources.into_inner(),
+            ),
+        );
+        self.show_committed(committed_version);
+    }
+
+    /// Publish a validated image under the topology writer barrier, then invalidate what was
+    /// derived from the old one.
+    fn publish_image(
+        &self,
+        (topology, node_bloom): (Topology, medulla_graph_durable_tier::bloom::NodeBloomFilter),
+        node_properties: impl IntoIterator<Item = (String, Arc<Vec<u8>>)>,
+        edge_properties: impl IntoIterator<Item = ((String, String), Vec<Arc<Vec<u8>>>)>,
+        (ledger, semantic_store, schema_sources): (
+            Option<Vec<String>>,
+            medulla_semantic_index::semantic::SemanticStore,
+            Arc<medulla_graph_schema_sources::GraphSchemaSources>,
+        ),
+    ) {
         let mut topo = self.topo.write();
         *topo = topology;
         // The old image's history describes a different image.
@@ -342,7 +385,9 @@ impl GraphCore {
         for (endpoints, properties) in edge_properties {
             self.edge_properties.insert(endpoints, properties);
         }
-        *self.ledger.lock() = ledger;
+        if let Some(ledger) = ledger {
+            *self.ledger.lock() = ledger;
+        }
         *self.semantic_store.write() = semantic_store;
         *self.schema_sources.write() = schema_sources;
         drop(topo);
@@ -367,7 +412,6 @@ impl GraphCore {
         // is subject to the exact same same-version whole-image race.
         #[cfg(feature = "security")]
         self.invalidate_filtered_view_cache();
-        Ok(())
     }
 
     /// Install a staged image at its pre-commit version. The server immediately
@@ -395,11 +439,16 @@ impl GraphCore {
         committed_version: u64,
     ) -> Result<(), String> {
         self.replace_snapshot(snapshot)?;
+        self.show_committed(committed_version);
+        Ok(())
+    }
+
+    /// Name the version of an image that was just installed and wake the subscribers once.
+    fn show_committed(&self, committed_version: u64) {
         self.version
             .store(committed_version, std::sync::atomic::Ordering::Release);
         self.dirty.store(true, std::sync::atomic::Ordering::Release);
         self.changes.emit(committed_version);
-        Ok(())
     }
 
     /// Serialize the rows of the whole graph using the sole current typed MessagePack schema. The

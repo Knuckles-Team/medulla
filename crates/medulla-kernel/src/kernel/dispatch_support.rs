@@ -159,10 +159,7 @@ pub async fn with_engine_clock_frozen_at<F: std::future::Future>(
 /// thread where no task-local is visible: the work reads the same [`authoritative_now_ms`] the
 /// serving task reads, so a replicated apply and a test clock offset hold on the compute thread
 /// too.
-pub fn carry_engine_clock<T>(work: impl FnOnce() -> T + Send + 'static) -> impl FnOnce() -> T + Send
-where
-    T: Send + 'static,
-{
+pub fn carry_engine_clock<T: Send>(work: impl FnOnce() -> T + Send) -> impl FnOnce() -> T + Send {
     // The note of a read of unreadable vectors (MEDULLA-DURABLE-KERNEL-R895.1) goes with it.
     let work = medulla_semantic_index::unreadable::carry(work);
     #[cfg(feature = "raft")]

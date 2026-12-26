@@ -1320,10 +1320,39 @@ pub async fn commit_staged_graph_delta(
     Ok(committed)
 }
 
+/// The stored rows of a graph in a new core, read page by page, with their version. The caller
+/// holds the lane of the graph; a version that moves between two pages refuses all the same.
+fn load_beside(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    graph_fname: &str,
+) -> Result<(GraphCore, u64), String> {
+    let filled = GraphCore::new();
+    let (mut cursor, mut version) = (None, None);
+    loop {
+        let page = persistence
+            .read_graph_material_page_blocking(graph_fname, cursor, STAGED_BASE_PAGE_ROWS)?
+            .ok_or_else(|| "the image of a staged commit is missing".to_string())?;
+        if let Some(read) = page.source_snapshot_version {
+            if *version.get_or_insert(read) != read {
+                return Err("the stored graph changed while it was loaded".to_string());
+            }
+        }
+        medulla_core::registry::apply_material_page(graph, &filled, &page);
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    let version = version.ok_or_else(|| "the stored graph names no version".to_string())?;
+    Ok((filled, version))
+}
+
 /// Bring the memory of a graph to what a staged commit wrote. The commit wrote rows the resident
 /// core does not hold, so the graph leaves memory and the next read materializes the committed
-/// rows page by page. The commons takes them in one step, and leaves memory like the others when
-/// that fails: the commit has landed, so a failure here is no refusal.
+/// rows page by page. The commons stays: its new rows are loaded page by page beside the old ones
+/// and take their place at once. It leaves memory like the others when that fails: the commit has
+/// landed, so a failure here is no refusal.
 async fn show_staged_commit(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -1336,15 +1365,19 @@ async fn show_staged_commit(
         state.registry.handle(graph).filter(|_| !left)
     };
     let Some(kept) = kept else { return };
-    let shown = async {
-        let (mut snapshot, version) = persistence
-            .read_authoritative_graph_snapshot(graph_fname)
-            .await?
-            .ok_or_else(|| "the image of a staged commit is missing".to_string())?;
-        snapshot.ledger = kept.core.get_ledger();
-        kept.core.install_committed_snapshot(snapshot, version)
+    let shown = {
+        let (backend, core) = (Arc::clone(persistence), Arc::clone(&kept.core));
+        let (graph, name) = (graph.to_string(), graph_fname.to_string());
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
+            let (filled, version) = load_beside(&backend, &graph, &name)?;
+            core.install_loaded_core(filled, version);
+            Ok::<_, String>(())
+        })
+        .await
+        .map_err(|error| error.to_string())
+        .and_then(|shown| shown)
     };
-    if let Err(error) = shown.await {
+    if let Err(error) = shown {
         use medulla_kernel::lock_recovery::WriteRecovery as _;
         tracing::error!(error = %error, "a staged commit landed and its graph is loaded again");
         let mut state = state.write().await;
@@ -1720,7 +1753,7 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R747.8
     #[tokio::test]
     async fn a_commons_that_can_not_be_shown_after_its_commit_is_loaded_again() {
-        // The probe refuses the whole image, which the commons takes after a commit.
+        // The pages of the probe name no version, so the commons can not take them after the commit.
         let backend = StagedProbe::new(vec![vec!["old".to_string()]]);
         let state = serving_state();
         let staged = set(vec![staged_segment(0)]);

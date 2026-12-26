@@ -4,11 +4,12 @@
 //! commit therefore first sorts the staged batches into parts by the subject, each a file, and
 //! then builds the rows of one part at a time: only one part is in memory. A resource a triple
 //! only names is a node too, so its id is noted in the part it belongs to.
+//!
+//! Each part is a range of ids, so the parts one after another are in the order of the store and
+//! the transaction writes its rows from one end of the tables to the other.
 
-use std::collections::hash_map::RandomState;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::hash::BuildHasher;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -23,11 +24,14 @@ use super::read_batch;
 const PART_BYTES: u64 = 16 * 1024 * 1024;
 /// Parts at most: each has a file open while the stage is split.
 const MAX_PARTS: u64 = 256;
+/// Lines of the stage that are read to find where the parts begin.
+const SAMPLED_LINES: u64 = 8_192;
 
 /// The parts of one stage. Their files are removed when this is dropped.
 pub struct StageParts {
     files: Vec<PathBuf>,
-    hasher: RandomState,
+    /// The first id of each part but the first, in order.
+    starts: Vec<String>,
     /// Whether an id names a node, for the few ids the rules ask about.
     named: Mutex<HashMap<String, bool>>,
 }
@@ -56,7 +60,7 @@ impl StageParts {
             files: (0..count)
                 .map(|index| directory.join(format!("part-{index:04}")))
                 .collect(),
-            hasher: RandomState::new(),
+            starts: starts_of(batches, count)?,
             named: Mutex::new(HashMap::new()),
         };
         let mut writers = Vec::with_capacity(count);
@@ -100,7 +104,7 @@ impl StageParts {
 
     /// The part the row `id` belongs to.
     pub fn part_of(&self, id: &str) -> usize {
-        (self.hasher.hash_one(id) % self.files.len() as u64) as usize
+        self.starts.partition_point(|start| start.as_str() <= id)
     }
 
     /// How many parts there are.
@@ -155,6 +159,39 @@ impl Drop for StageParts {
             let _ = std::fs::remove_file(file);
         }
     }
+}
+
+/// Where `count` parts of about the same size begin, from lines spread evenly over `batches`. Too
+/// few different ids give fewer parts, and the files of the others stay empty.
+fn starts_of(batches: &[PathBuf], count: usize) -> Result<Vec<String>, String> {
+    let sizes: Vec<u64> = batches
+        .iter()
+        .map(|batch| batch.metadata().map(|held| held.len()).map_err(text))
+        .collect::<Result<_, _>>()?;
+    let step = (sizes.iter().sum::<u64>() / SAMPLED_LINES).max(1) as usize;
+    let mut ids = Vec::new();
+    for (batch, size) in batches.iter().zip(sizes) {
+        let mut file = BufReader::new(std::fs::File::open(batch).map_err(text)?);
+        for at in (0..size).step_by(step) {
+            file.seek(SeekFrom::Start(at)).map_err(text)?;
+            let mut line = String::new();
+            if at > 0 {
+                // The place is inside a line, perhaps inside a character.
+                file.skip_until(b'\n').map_err(text)?;
+            }
+            file.read_line(&mut line).map_err(text)?;
+            for triple in medulla_rdf::mapping::parse_ntriples(&line)? {
+                ids.extend(term_node_id(&triple.object));
+                ids.push(subject_id(&triple.subject));
+            }
+        }
+    }
+    ids.sort_unstable();
+    let mut starts: Vec<String> = (1..count)
+        .filter_map(|part| ids.get(ids.len() * part / count).cloned())
+        .collect();
+    starts.dedup();
+    Ok(starts)
 }
 
 fn text(error: impl std::fmt::Display) -> String {

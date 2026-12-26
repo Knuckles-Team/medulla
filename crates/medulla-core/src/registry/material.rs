@@ -216,7 +216,7 @@ pub(super) fn recount_memory_usage(core: &GraphCore) {
 /// (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, DIST-P2-5) — shared by
 /// [`GraphRegistry::open_lazy_paged`] and [`GraphRegistry::page_in`] so a paged
 /// open is byte-identical, one page at a time, to the eager/full-material one.
-pub(super) fn apply_material_page(graph: &str, core: &Arc<GraphCore>, page: &MaterialPage) {
+pub fn apply_material_page(graph: &str, core: &GraphCore, page: &MaterialPage) {
     if let Some(sources) = &page.schema_sources {
         core.install_schema_sources(Arc::clone(sources));
     }

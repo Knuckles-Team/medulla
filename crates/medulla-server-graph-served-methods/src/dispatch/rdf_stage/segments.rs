@@ -99,7 +99,11 @@ impl StagedGraphSegments {
 
     /// Add the rows of `after` that differ from those the graph held (`before`).
     pub fn push(&mut self, rows: PartRows) -> Result<(), String> {
-        let PartRows { before, after } = rows;
+        let PartRows { before, mut after } = rows;
+        // The store keeps its rows by id, and writes them fastest in that order.
+        after
+            .nodes
+            .sort_unstable_by(|left, right| left.0.cmp(&right.0));
         let mut held: HashMap<String, Properties> = before.nodes.into_iter().collect();
         for (id, properties) in after.nodes {
             let stored = held.remove(&id);

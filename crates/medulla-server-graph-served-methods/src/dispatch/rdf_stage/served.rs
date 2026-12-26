@@ -764,12 +764,52 @@ fn build_rows(
         tenant: &stamps.tenant,
         owner: stamps.owner,
     };
-    for index in 0..stage.len() {
-        segments.push(part_rows(&rows, &image, stage, (graph, index), &writer)?)?;
-        limits.admit(segments.bytes(), stage.bytes())?;
-    }
+    let build = |index| part_rows(&rows, &image, stage, (graph, index), &writer);
+    in_order(stage.len(), PART_WORKERS, &build, |part| {
+        segments.push(part)?;
+        limits.admit(segments.bytes(), stage.bytes())
+    })?;
     segments.finish()?;
     Ok((segments, judged.is_some()))
+}
+
+/// Parts whose rows are built at the same time; each holds one part in memory.
+const PART_WORKERS: usize = 4;
+
+/// Run `build` for `0..count` on up to `workers` threads and hand the results to `take` in order.
+/// Each thread holds one result at most. The first error in order ends the work.
+fn in_order<T: Send>(
+    count: usize,
+    workers: usize,
+    build: &(dyn Fn(usize) -> Result<T, String> + Sync),
+    mut take: impl FnMut(T) -> Result<(), String>,
+) -> Result<(), String> {
+    let workers = workers.min(count).max(1);
+    std::thread::scope(|scope| {
+        let results: Vec<_> = (0..workers)
+            .map(|first| {
+                let (give, result) = std::sync::mpsc::sync_channel(0);
+                scope.spawn(
+                    medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
+                        for index in (first..count).step_by(workers) {
+                            // A closed channel means that an earlier part ended the work.
+                            if give.send(build(index)).is_err() {
+                                break;
+                            }
+                        }
+                    }),
+                );
+                result
+            })
+            .collect();
+        for index in 0..count {
+            let built = results[index % workers]
+                .recv()
+                .map_err(|_| "the build of a part of the stage ended early".to_string())?;
+            take(built?)?;
+        }
+        Ok(())
+    })
 }
 
 /// The rows the part `index` of the stage leaves in `graph`.
@@ -1121,6 +1161,30 @@ mod tests {
     }
 
     /// Each limit of a commit is refused by its name.
+    // spec: MEDULLA-FEDERATED-QUERY-R747.6
+    #[test]
+    fn parts_built_at_the_same_time_are_taken_in_order_up_to_the_first_error() {
+        for (count, workers) in [(0, 4), (1, 4), (9, 1), (9, 4)] {
+            let mut taken = Vec::new();
+            in_order(count, workers, &Ok, |index| {
+                taken.push(index);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(taken, (0..count).collect::<Vec<_>>());
+        }
+        let build = |index: usize| match index {
+            3 | 5 => Err(format!("part {index}")),
+            _ => Ok(index),
+        };
+        let mut taken = Vec::new();
+        let refused = in_order(20, 4, &build, |index| {
+            taken.push(index);
+            Ok(())
+        });
+        assert_eq!((refused, taken), (Err("part 3".to_string()), vec![0, 1, 2]));
+    }
+
     // spec: MEDULLA-FEDERATED-QUERY-R747.6
     #[test]
     fn a_commit_beyond_its_disk_or_its_files_is_refused_by_name() {

@@ -1681,11 +1681,11 @@ impl GraphRegistry {
 }
 
 mod material;
-pub use material::load_vectors;
+pub use material::{apply_material_page, load_vectors};
 mod reserved;
 use material::{
-    adopt_first_version, advance_partial_manifest, apply_material_page, finish_materialization,
-    load_material, made_no_progress, snapshot_changed,
+    adopt_first_version, advance_partial_manifest, finish_materialization, load_material,
+    made_no_progress, snapshot_changed,
 };
 pub use reserved::{
     admit_new_graph_name, validate_graph_name, FOREIGN_SOURCE_RESOURCE_PREFIX,
