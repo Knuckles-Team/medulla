@@ -61,6 +61,9 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 pub mod pack_admin;
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
+pub(crate) mod failure_words;
+
+#[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 pub mod worker {
     use std::collections::{BTreeSet, VecDeque};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -647,10 +650,10 @@ pub mod worker {
                 head.visible_record_id.as_deref() == Some(head.record_id.as_str())
             });
             if visible {
-                return catalog::fail(state, store, tenant, connector, at.failed(&error)).await;
+                return catalog::fail(state, store, tenant, connector, at, &error).await;
             }
             let plan = store.prepare_connector_pack_projection(tenant, connector)?;
-            record_failure(state, store, tenant, &plan, at.failed(&error)).await
+            record_failure(state, store, tenant, &plan, at, &error).await
         });
         let noted = noted
             .await
@@ -724,7 +727,7 @@ pub mod worker {
         let ready = projected.is_ok();
         let followed = catalog::follow(state, store, tenant, connector, ready).await;
         if let Err(error) = &followed {
-            let recorded = catalog::fail(state, store, tenant, connector, at.failed(error)).await;
+            let recorded = catalog::fail(state, store, tenant, connector, at, error).await;
             report_unrecorded(connector, recorded);
         }
         Ok(projected? | followed?)
@@ -751,7 +754,7 @@ pub mod worker {
         let Err(error) = attempt(state, store, tenant, &plan).await else {
             return Ok(true);
         };
-        let recorded = record_failure(state, store, tenant, &plan, at.failed(&error)).await;
+        let recorded = record_failure(state, store, tenant, &plan, at, &error).await;
         report_unrecorded(connector, recorded);
         Err(error)
     }
@@ -785,8 +788,11 @@ pub mod worker {
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
         plan: &medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan,
-        failed: FailedAttempt,
+        at: RetryAt,
+        error: &str,
     ) -> Result<(), String> {
+        let terms = crate::admin::connector_pack::reproject::pack_terms(state, plan, error).await;
+        let failed = at.failed(&plan.connector, error, &terms);
         let prior = store.connector_pack_projection_retry(tenant, &plan.connector)?;
         let made = prior.map_or(0, |retry| retry.attempt);
         let step = format!("failed-{made}");
@@ -888,11 +894,17 @@ pub mod worker {
         }
 
         /// The attempt that ended now with `error`.
-        pub(crate) fn failed(self, error: &str) -> FailedAttempt {
+        pub(crate) fn failed(
+            self,
+            connector: &ResourceId,
+            error: &str,
+            terms: &super::failure_words::PackTerms,
+        ) -> FailedAttempt {
             use crate::admin::connector_pack::reproject as codes;
+            let code = codes::projection_error_code(error);
             FailedAttempt {
-                code: codes::projection_error_code(error),
-                detail: Some(codes::projection_failure_detail(error)),
+                detail: Some(super::failure_words::told(connector, &code, error, terms)),
+                code,
                 retryable: codes::is_retryable_projection_error(error),
                 now_ms: self.now_ms,
                 knobs: self.knobs,

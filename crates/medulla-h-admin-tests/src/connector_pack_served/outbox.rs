@@ -1129,7 +1129,7 @@ async fn a_schema_over_its_bound_leaves_the_tools_of_the_pack_visible() {
     let detail = detail.unwrap();
     let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     assert!(
-        detail.contains(&format!("maximum is {bound}")) && detail.contains("bytes"),
+        detail.contains(&format!(" bytes, at most {bound}; at ontology://{schema}/")),
         "{detail}"
     );
     let tool_b = format!("mcp:{schema}/tool/b");
@@ -1206,8 +1206,7 @@ async fn a_schema_over_its_bound_when_composed_leaves_the_tools_of_the_pack_usab
     assert_eq!(code, "ATTACH_PACK_SCHEMA_TOO_LARGE", "{detail}");
     let bound = medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES;
     assert!(
-        detail.contains("composed ONTOLOGY projection has")
-            && detail.contains(&format!("maximum is {bound}")),
+        detail.contains(&format!(" bytes, at most {bound} (log mark ")),
         "{detail}"
     );
 

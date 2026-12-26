@@ -4541,6 +4541,10 @@ mod tests {
                 "PACK_RETIRED_AGENTS_UNLISTED",
                 "a log line, the retirement stands",
             ),
+            (
+                "CONNECTOR_PACK_WRITE_WAITS",
+                "a log line, the write goes on",
+            ),
             ("DUPLICATE_VERSION", "the detail of a violation"),
             ("UNKNOWN_VERSION", "the detail of a violation"),
             ("NUTRIENT_ID_UNMAPPED", "the detail of a violation"),

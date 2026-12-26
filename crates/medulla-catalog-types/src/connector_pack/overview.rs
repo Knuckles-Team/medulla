@@ -111,7 +111,8 @@ pub struct HeldPack {
     /// The code of the last failed attempt that nothing has made good since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_attempt: Option<String>,
-    /// What went wrong then, in words that name the place.
+    /// What the code means, with the terms of the pack at fault and the mark of the line in the
+    /// log of the server that has the full error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_detail: Option<String>,
     /// When the next attempt is due, in milliseconds since the Unix epoch. Absent when nothing
