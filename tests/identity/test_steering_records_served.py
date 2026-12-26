@@ -17,13 +17,18 @@ import pytest
 from conftest import TEST_AGENT_ID, request_context
 from sdlc._landing_fixture import content_digest
 
+from medulla.client import EngineResponseError
+
 from ._write_paths import (
     CHANGES,
     CREATES,
     CREATES_ONLY,
     MERGES,
+    RDF_TYPE,
     REMOVALS,
+    UPDATE,
     Target,
+    _transaction,
     envelope,
     labelled,
     send,
@@ -158,11 +163,15 @@ def _branch_of(scene: Scene) -> tuple[dict[str, str], Any]:
     key = "/".join(f"{len(part)}:{part}" for part in (*named.values(), name))
     own = f"{scene.graph}~branch~{hashlib.sha256(key.encode()).hexdigest()[:16]}"
     for action in ("Read", "Write"):
-        scene.system.rbac.add_grant(f"graph-access:{scene.graph}", {"Graph": own}, action)
+        scene.system.rbac.add_grant(
+            f"graph-access:{scene.graph}", {"Graph": own}, action
+        )
 
     def write(method: str, **params: Any) -> None:
         mutation = {"method": method, "params": params}
-        send(scene.agent, "BranchWrite", {**named, "branch": name, "mutation": mutation})
+        send(
+            scene.agent, "BranchWrite", {**named, "branch": name, "mutation": mutation}
+        )
 
     return {**named, "source": name, "target": "main"}, write
 
@@ -437,3 +446,53 @@ def test_the_id_of_a_policy_is_no_iri_of_a_statement(scene: Scene, write: str) -
     refusal = _refusal(lambda: run(scene.agent, target))
     assert "INVALID_ARGUMENT" in refusal or "RDF_PARSE_FAILED" in refusal, refusal
     assert scene.rows() == before
+
+
+#: Whose names a statement can use: those of the engine, of anybody, and none.
+NAMES = (
+    "https://knuckles-team.github.io/ontology/core#",
+    "http://example.org/",
+    "urn:",
+)
+#: What a statement never makes: a label, and the key without which no row is that one.
+RECORDS = {
+    **{kind: (ALL | DECIDED)[kind][1:] for kind in NOT_IN_RDF - {"policy-id"}},
+    "change-request": ("CatalogChangeRequest", "request_id"),
+    "term": ("CatalogGlossaryTerm", "record"),
+    "policy-source": ("PolicySourceBinding", "policy_iri"),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(RECORDS))
+@pytest.mark.parametrize("write", ["rdf-add", "sparql-insert", "transaction-axiom"])
+def test_a_statement_makes_no_record_that_somebody_acts_on(
+    scene: Scene, kind: str, write: str
+) -> None:
+    """It names a property by its IRI, so the key that makes the record stays absent."""
+    label, field = RECORDS[kind]
+    target = Target(scene.graph, "", "said", label, field)
+    for name in NAMES:
+        node = f"<urn:said:{uuid.uuid4().hex}>"
+        said = (
+            f'{node} <{name}{field}> "said" .\n{node} <{RDF_TYPE}> <{name}{label}> .\n'
+        )
+        try:
+            if write == "rdf-add":
+                scene.agent.rdf.add_triples(ntriples=said)
+            elif write == "sparql-insert":
+                scene.agent.apply_mutation(UPDATE, f"INSERT DATA {{ {said} }}")
+            else:
+                _transaction(
+                    scene.agent,
+                    target,
+                    lambda txn, tid, text=said: txn.axiom(tid, text, graph=scene.graph),
+                )
+        except EngineResponseError as refused:
+            # A connector is known by its label alone, and some labels have a shape.
+            known = "ACCESS_DENIED" if kind == "Connector" else "SHACL_VIOLATION"
+            assert known in str(refused), (name, refused)
+            assert not scene.system.nodes.has(node)
+            continue
+        stored = scene.system.nodes.properties(node)
+        assert "said" in str(stored) and field not in stored, (name, stored)
+        scene.agent.nodes.remove(node)
