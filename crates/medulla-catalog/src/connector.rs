@@ -320,6 +320,8 @@ impl Catalog<'_> {
         let node = asset_node(self.surface.connector, kind, &asset_name(name, title));
         let connector = self.node.clone();
         self.iri(&node, RDF_TYPE, &format!("{CAT}{class}"));
+        // The write path types each asset so. Said here too, or a later pass would take it out.
+        self.iri(&node, RDF_TYPE, &format!("{CAT}Asset"));
         let label = shown_address(if names_a_node(name) { name } else { title });
         self.text(&node, RDFS_LABEL, &label);
         self.text(&node, SKOS_PREF_LABEL, &label);
@@ -885,7 +887,7 @@ mod tests {
         let of = |node: &str, local: &str| values(&triples, node, &format!("{CAT}{local}"));
         assert_eq!(
             values(&triples, &node, RDF_TYPE),
-            [format!("{CAT}AgentTemplateAsset")]
+            [format!("{CAT}AgentTemplateAsset"), format!("{CAT}Asset")]
         );
         assert_eq!(of(&node, "usesAsset"), [prompt.clone()]);
         assert_eq!(of(&prompt, "usesAsset"), [tool]);
