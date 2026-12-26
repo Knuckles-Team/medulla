@@ -32,17 +32,21 @@ use medulla_transaction::MutationKernel;
 use redb::TableDefinition;
 use sha2::{Digest, Sha256};
 
+use self::delegation_rows::NO_DELEGATIONS;
 use self::kept_image::{AuthorityImage, KeptImage};
 use crate::rbac::RbacPolicy;
 use medulla_identity_core_types::acl::AgentIdentity;
+use medulla_identity_core_types::identity::delegation::DelegationRecord;
+use medulla_identity_core_types_store::store::delegation::DelegationChange;
 use {
     medulla_catalog_source_types::data_product::AccessRequest,
     medulla_catalog_source_types::data_product::DataContract,
     medulla_catalog_source_types::data_product::DataProduct,
 };
 
-/// `key → serde_json bytes`. One table, three well-known keys (`policy`,
-/// `identities`, `bootstrap`) written in a single durable transaction
+/// `key → serde_json bytes`. One table: three well-known keys (`policy`,
+/// `identities`, `bootstrap`) written in a single durable transaction, and one row for
+/// each delegation (`delegation_rows`)
 /// (CONCEPT:MEDULLA-KG.compute.durable-rbac-identity-persistence).
 const RBAC_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("rbac");
 const POLICY_KEY: &str = "policy";
@@ -126,6 +130,9 @@ pub enum RbacPersistError {
     Machine(medulla_types_contract::transition_refused::TransitionRefused),
     /// `RBAC_LAYOUT_OUTDATED`: the file is a predecessor layout; an operator upgrade is required.
     LayoutOutdated(String),
+    /// `RBAC_DELEGATIONS_IN_IMAGE`: the authorization image holds delegations, as an earlier build
+    /// wrote it. The store is left as it is (MEDULLA-IDENTITY-R742.4).
+    DelegationsInImage,
     /// `RBAC_UPGRADE_SOURCE_CHANGED`: the file changed after its inspection.
     UpgradeSourceChanged(String),
     /// `RBAC_GRANT_UNKNOWN`: a revoke named a grant that does not exist.
@@ -166,6 +173,10 @@ impl fmt::Display for RbacPersistError {
             RbacPersistError::LayoutOutdated(detail) => {
                 write!(f, "RBAC_LAYOUT_OUTDATED: {detail}")
             }
+            RbacPersistError::DelegationsInImage => f.write_str(
+                "RBAC_DELEGATIONS_IN_IMAGE: an earlier build wrote this identity store, with the \
+                 delegations inside the authorization image; it is not opened and not changed",
+            ),
             RbacPersistError::UpgradeSourceChanged(detail) => {
                 write!(f, "RBAC_UPGRADE_SOURCE_CHANGED: {detail}")
             }
@@ -353,6 +364,29 @@ pub trait RbacPolicyStore: Send + Sync {
         ))
     }
 
+    /// [`Self::compare_and_save`] with the one delegation the same op changed, in the same commit
+    /// (MEDULLA-IDENTITY-R742.4).
+    fn compare_and_save_delegation(
+        &self,
+        _expected_revision: u64,
+        _policy: &RbacPolicy,
+        _identities: &BTreeMap<String, AgentIdentity>,
+        _bootstrap: IdentityBootstrapState,
+        _change: &DelegationChange,
+    ) -> Result<u64, RbacPersistError> {
+        Err(NO_DELEGATIONS)
+    }
+
+    /// The delegation kept under `id`. Its row is no part of the image.
+    fn delegation(&self, _id: &str) -> Result<Option<DelegationRecord>, RbacPersistError> {
+        Err(NO_DELEGATIONS)
+    }
+
+    /// How many delegations are kept that did not end.
+    fn live_delegations(&self) -> Result<usize, RbacPersistError> {
+        Err(NO_DELEGATIONS)
+    }
+
     /// Capture revision, policy, identities, and their canonical digests from
     /// one store snapshot. This is the only valid input to a policy decision
     /// lease; separate reads are intentionally insufficient.
@@ -462,6 +496,7 @@ pub trait RbacPolicyStore: Send + Sync {
 }
 
 mod data_product;
+mod delegation_rows;
 mod durable_write;
 mod kept_image;
 pub mod kept_rights;
@@ -485,6 +520,19 @@ pub(crate) mod test_support {
     use super::*;
     use crate::test_scope_grant::{TestScopeVerifier, TEST_PRINCIPAL, TEST_PROOF};
     use medulla_storage::OwnerLayout;
+
+    /// Keep `changes` as they are, in one commit.
+    pub(crate) fn keep_delegations(store: &RbacStore, changes: &[DelegationChange]) {
+        durable_write::save_delegations(store, changes).unwrap();
+    }
+
+    /// The bytes of the stored authorization image.
+    pub(crate) fn image_bytes(store: &RbacStore) -> usize {
+        let read = store.scoped_read().unwrap();
+        let table = read.open_owner_table(RBAC_TABLE).unwrap();
+        let row = table.get(POLICY_KEY).unwrap().unwrap();
+        row.value().len()
+    }
 
     /// Open the durable RBAC store the way the composition root would.
     pub(crate) fn open_test_store(dir: impl AsRef<Path>) -> Result<RbacStore, RbacPersistError> {
@@ -712,7 +760,8 @@ impl RbacStore {
         identities: &BTreeMap<String, AgentIdentity>,
         bootstrap: IdentityBootstrapState,
     ) -> Result<u64, RbacPersistError> {
-        durable_write::save_authority_state(self, expected_revision, policy, identities, bootstrap)
+        let state = (policy, identities, bootstrap);
+        durable_write::save_authority_state(self, expected_revision, state, None)
     }
 
     /// Remove one mandatory durable record through the mutation kernel, so a
@@ -758,6 +807,26 @@ impl RbacPolicyStore for RbacStore {
         bootstrap: IdentityBootstrapState,
     ) -> Result<u64, RbacPersistError> {
         RbacStore::compare_and_save(self, expected_revision, policy, identities, bootstrap)
+    }
+
+    fn compare_and_save_delegation(
+        &self,
+        expected_revision: u64,
+        policy: &RbacPolicy,
+        identities: &BTreeMap<String, AgentIdentity>,
+        bootstrap: IdentityBootstrapState,
+        change: &DelegationChange,
+    ) -> Result<u64, RbacPersistError> {
+        let state = (policy, identities, bootstrap);
+        durable_write::save_authority_state(self, expected_revision, state, Some(change))
+    }
+
+    fn delegation(&self, id: &str) -> Result<Option<DelegationRecord>, RbacPersistError> {
+        delegation_rows::read(self, id)
+    }
+
+    fn live_delegations(&self) -> Result<usize, RbacPersistError> {
+        delegation_rows::live(self)
     }
 
     fn authority_snapshot(&self) -> Result<RbacAuthoritySnapshot, RbacPersistError> {
@@ -1175,6 +1244,55 @@ mod tests {
             .map(|(key, value)| (key.as_str(), value.as_slice()))
             .collect();
         medulla_storage::write_fixture_rows(&path, super::RBAC_TABLE, &seeded).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R742.4
+    #[test]
+    fn a_store_with_delegations_in_its_image_is_refused_and_left_as_it_is() {
+        let dir = tmp_dir("delegations-in-image");
+        drop(open_test_store(&dir).unwrap());
+        let record = DelegationRecord {
+            tenant: "tenant-a".to_string(),
+            principal: "usr:alice".to_string(),
+            expires_at: 2,
+            ..DelegationRecord::default()
+        };
+        let mut policy: serde_json::Value =
+            serde_json::from_slice(&rbac_rows(&dir)["policy"]).unwrap();
+        policy["identity"] = serde_json::to_value(
+            medulla_identity_core_types_store::store::IdentityStore::default(),
+        )
+        .unwrap();
+        policy["identity"]["delegations"] = serde_json::json!({ "d:1": record });
+        let image = serde_json::to_vec(&policy).unwrap();
+        medulla_storage::write_fixture_rows(
+            &dir.join("rbac.redb"),
+            super::RBAC_TABLE,
+            &[("policy", image.as_slice())],
+        )
+        .unwrap();
+        let before = rbac_rows(&dir);
+        for _ in 0..2 {
+            let opened = open_test_store(&dir).and_then(|store| store.authority_snapshot());
+            let refused = opened.expect_err("the store is refused").to_string();
+            assert!(
+                refused.starts_with("RBAC_DELEGATIONS_IN_IMAGE"),
+                "{refused}"
+            );
+            assert_eq!(rbac_rows(&dir), before);
+        }
+
+        // Another image that does not decode is not taken for one of an earlier build.
+        policy["identity"] = serde_json::json!({ "something": 1 });
+        let image = serde_json::to_vec(&policy).unwrap();
+        medulla_storage::write_fixture_rows(
+            &dir.join("rbac.redb"),
+            super::RBAC_TABLE,
+            &[("policy", image.as_slice())],
+        )
+        .unwrap();
+        let opened = open_test_store(&dir).and_then(|store| store.authority_snapshot());
+        assert!(matches!(opened, Err(super::RbacPersistError::Serde(_))));
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R036.106

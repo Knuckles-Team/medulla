@@ -522,17 +522,26 @@ pub fn check_submit_work_item_context(
 /// it is.
 struct StartClaims {
     tenant: String,
-    delegation_id: Option<String>,
+    delegation: Option<NamedDelegation>,
     plan_step: Option<serde_json::Value>,
+}
+
+/// The delegation a work item names.
+struct NamedDelegation {
+    id: String,
+    /// Whether `KgDelegate` made the item, whose id needs no record.
+    of_kg_delegate: bool,
 }
 
 impl StartClaims {
     fn of<'a>(tenant: &str, stated: impl Fn(&str) -> Option<&'a serde_json::Value>) -> Self {
         Self {
             tenant: tenant.to_string(),
-            delegation_id: stated("delegation_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string),
+            delegation: stated("delegation_id").map(|id| NamedDelegation {
+                // Another value than a text is no id of a record.
+                id: id.as_str().unwrap_or_default().to_string(),
+                of_kg_delegate: false,
+            }),
             plan_step: stated(PLAN_STEP_KEY).cloned(),
         }
     }
@@ -559,19 +568,24 @@ impl StartClaims {
             work_item_id,
         )
         .await?;
-        Some(Self::of(tenant, |key| view.metadata.get(key)))
+        let mut claims = Self::of(tenant, |key| view.metadata.get(key));
+        if let Some(named) = &mut claims.delegation {
+            named.of_kg_delegate = view.metadata.contains_key("target_kind");
+        }
+        Some(claims)
     }
 }
 
 /// Refuse the start of a work item before anything of it is written.
 ///
-/// MEDULLA-IDENTITY-R742: a WorkItem that names an agent-run delegation in its `delegation_id`
-/// metadata runs only while that delegation is active. A submit naming a revoked, expired or
-/// no-longer-held delegation, and a reclaim (a `ClaimWorkItem` naming the item) of an item whose
-/// delegation has since lapsed, refuse `DELEGATION_INVALID`. The record is read tenant-keyed: a
-/// record of another tenant and an id with no record both leave the item ungated, so the refusal
-/// is no existence oracle. A `delegation_id` with no agent-run record is another delegation
-/// family's identifier and is not this gate's concern.
+/// MEDULLA-IDENTITY-R742: a WorkItem that names a delegation in its `delegation_id` metadata runs
+/// only while that delegation is active. A submit naming a revoked, expired, no-longer-held or
+/// unknown delegation, and a reclaim (a `ClaimWorkItem` naming the item) of an item whose
+/// delegation has since lapsed, refuse `DELEGATION_INVALID`. The record is read tenant-keyed, and
+/// one of another tenant refuses like an id with no record, so the refusal is no existence
+/// oracle. `KgDelegate` admits an agent under an id of its own, for which no record is kept. No
+/// submit can name an id without a record, so a stored item that does and names its target came
+/// from there.
 ///
 /// MEDULLA-DECISION-ENGINE-R134.111.28: a WorkItem that names a step of a plan in its `plan_step`
 /// metadata starts only while the run holds this plan, the plan has the step with the same agent,
@@ -631,13 +645,25 @@ pub async fn check_work_item_start(
             }
             (Vec::new(), false)
         }
+        // An id of a record that lapsed is not free for a delegation of another kind.
+        Method::KgDelegate { request } => (
+            vec![StartClaims {
+                tenant: request.context.tenant_id.clone(),
+                delegation: Some(NamedDelegation {
+                    id: request.delegation_id.clone(),
+                    of_kg_delegate: true,
+                }),
+                plan_step: None,
+            }],
+            false,
+        ),
         _ => return Ok(()),
     };
     // The children of one round name the same plan: it is read once.
     let mut plans = std::collections::BTreeMap::new();
     for claim in claims {
-        if let Some(delegation_id) = &claim.delegation_id {
-            if agent_run_lapsed(state, &claim.tenant, delegation_id).await {
+        if let Some(delegation) = &claim.delegation {
+            if !delegation_stands(state, &claim.tenant, delegation).await {
                 return Err(refused(
                     "DELEGATION_INVALID: the agent-run delegation is not active".to_string(),
                 ));
@@ -686,44 +712,39 @@ pub async fn check_work_item_start(
     .map_err(refused)
 }
 
-/// Whether `delegation_id` is an agent-run record of `tenant` that is no longer active: revoked,
-/// expired on the engine clock, its principal inactive, or an operation the principal no longer
-/// holds.
+/// Whether work may start under `delegation`: its record is not revoked, not expired on the
+/// engine clock, its principal is active and still holds every operation it names.
 #[cfg(feature = "security")]
-async fn agent_run_lapsed(
+async fn delegation_stands(
     state: &Arc<RwLock<ServerState>>,
     tenant: &str,
-    delegation_id: &str,
+    delegation: &NamedDelegation,
 ) -> bool {
-    use {
-        medulla_identity_core_types::identity::DelegationKind,
-        medulla_identity_core_types::identity::DelegationStanding,
-    };
+    use medulla_identity_core_types::identity::DelegationStanding;
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let found = timed_read(state)
-        .await
-        .isolation
-        .rbac()
-        .identity_store()
-        .delegation_state(
-            delegation_id,
-            tenant,
-            now_ms,
-            &medulla_capabilities::scopes::ScopeRegistry,
-        );
-    found.is_some_and(|delegation| {
-        delegation.record.kind == DelegationKind::AgentRun
-            && !(delegation.standing == DelegationStanding::Active
-                && delegation.principal_active
-                && delegation.holds_tool_scope)
-    })
+    let found = timed_read(state).await.isolation.delegation_state(
+        &delegation.id,
+        tenant,
+        now_ms,
+        &medulla_capabilities::scopes::ScopeRegistry,
+    );
+    match found {
+        Ok(Some(found)) => {
+            found.standing == DelegationStanding::Active
+                && found.principal_active
+                && found.holds_tool_scope
+        }
+        Ok(None) => delegation.of_kg_delegate,
+        // A record that can not be read is not known to be active.
+        Err(_) => false,
+    }
 }
 
 #[cfg(not(feature = "security"))]
-async fn agent_run_lapsed(
+async fn delegation_stands(
     _state: &Arc<RwLock<ServerState>>,
     _tenant: &str,
-    _delegation_id: &str,
+    _delegation: &NamedDelegation,
 ) -> bool {
-    false
+    true
 }

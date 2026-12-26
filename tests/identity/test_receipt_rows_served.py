@@ -3,7 +3,6 @@ identity reads its row (MEDULLA-IDENTITY-R763.2)."""
 
 from __future__ import annotations
 
-import os
 import time
 import uuid
 from typing import Any
@@ -12,10 +11,11 @@ import msgpack
 import pytest
 from conftest import (
     TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
     TEST_TENANT,
-    register_commons_agents,
     request_context,
 )
+from decide.test_run_work_item_served import authenticated_plan_session
 from decide.test_runtime_quota_served import _claim, _extension, _submit
 
 from medulla.client import SyncMedullaClient, WorkItemClient
@@ -23,12 +23,28 @@ from medulla.client import SyncMedullaClient, WorkItemClient
 from ._write_paths import send
 
 
-def _connect(context: dict[str, object]) -> SyncMedullaClient:
-    return SyncMedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        graph_name="__commons__",
-        verified_context=context,
+pytestmark = [pytest.mark.no_engine]
+
+
+@pytest.fixture
+def system(tmp_path):
+    yield from authenticated_plan_session(tmp_path)
+
+
+def _reader(system: SyncMedullaClient, person: str) -> SyncMedullaClient:
+    """A person who reads and writes the commons."""
+    system.rbac.add_role("commons-access")
+    for action in ("Read", "Write"):
+        system.rbac.add_grant("commons-access", {"Graph": "__commons__"}, action)
+    system.consensus.register_identity(
+        person,
+        "Agent",
+        [],
+        ["commons-access"],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
     )
+    return system.connect_as(verified_context=request_context(agent_id=person))
 
 
 def _with_tool_call(extension: dict[str, Any], node_id: str) -> dict[str, Any]:
@@ -63,14 +79,10 @@ def _labelled(client: SyncMedullaClient, label: str) -> set[str]:
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R763.2")
-def test_a_receipt_without_an_owner_is_closed_to_a_second_person() -> None:
+def test_a_receipt_without_an_owner_is_closed_to_a_second_person(system) -> None:
     stem = uuid.uuid4().hex
     person = f"usr:receipts-{stem}"
-    register_commons_agents(person)
-    system, second = (
-        _connect(request_context()),
-        _connect(request_context(agent_id=person)),
-    )
+    second = _reader(system, person)
     try:
         run, item, call = f"run-{stem}", f"workitem:receipts:{stem}", f"toolcall:{stem}"
         now_ms = int(time.time() * 1000)
@@ -105,4 +117,3 @@ def test_a_receipt_without_an_owner_is_closed_to_a_second_person() -> None:
             assert node not in _labelled(second, label), label
     finally:
         second.close()
-        system.close()

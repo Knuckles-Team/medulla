@@ -20,6 +20,9 @@ use {
 use {
     medulla_identity_core_types::identity::AuditRecord,
     medulla_identity_core_types::identity::ConfigOp,
+    medulla_identity_core_types::identity::DelegationOp,
+    medulla_identity_core_types::identity::DelegationRecord,
+    medulla_identity_core_types::identity::DelegationState,
     medulla_identity_core_types::identity::IdentityEvent,
     medulla_identity_core_types::identity::IdentityOp,
     medulla_identity_core_types::identity::IdentityRefusal,
@@ -29,6 +32,8 @@ use {
     medulla_identity_core_types::identity::RBAC_ROLE_PREFIX,
     medulla_identity_core_types_relations::denials::DenialSample,
     medulla_identity_core_types_store::store::authority::AdmittedBy,
+    medulla_identity_core_types_store::store::delegation::DelegatedActor,
+    medulla_identity_core_types_store::store::delegation::DelegationChange,
     medulla_identity_core_types_store::store::ApplyContext,
     medulla_identity_core_types_store::store::IdentityStore,
 };
@@ -46,6 +51,17 @@ fn system_repair_target(op: &IdentityOp) -> Option<&str> {
         None
     }
 }
+
+/// The id of the one delegation `op` writes, if it writes one.
+fn named_delegation(op: &IdentityOp) -> Option<&str> {
+    match op {
+        IdentityOp::Delegation(DelegationOp::Record { request }) => Some(&request.work_item_id),
+        IdentityOp::Delegation(DelegationOp::Revoke { request }) => Some(&request.id),
+        _ => None,
+    }
+}
+
+const NO_POLICY_STORE: &str = "identity/RBAC policy store is not bound";
 
 /// A refused identity op, or a persistence failure after an accepted one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,9 +181,28 @@ impl IsolationLayer {
             classifier,
             engine,
         };
+        let delegation = named_delegation(op);
+        if let Some(id) = delegation {
+            let kept = self.kept_delegation(id).and_then(|record| {
+                let store = self.policy_store().ok_or(NO_POLICY_STORE)?;
+                let live = store
+                    .live_delegations()
+                    .map_err(|error| error.to_string())?;
+                Ok((record, live))
+            });
+            let (record, live) = kept.map_err(IdentityStoreError::Persist)?;
+            next.lend_delegation(id, record, live);
+        }
         let reply = next
             .apply(op, stamp, &ctx)
             .map_err(IdentityStoreError::Refused)?;
+        let change = delegation.and_then(|id| {
+            Some(DelegationChange {
+                id: id.to_string(),
+                record: next.take_delegation(id)?,
+                now_ms,
+            })
+        });
         self.bootstrap_order(op, &next)?;
         self.refuse_takeover(&next)?;
         if &next == self.rbac.identity_store() {
@@ -194,11 +229,45 @@ impl IsolationLayer {
             tenant: stamp.session_tenant.clone(),
             before_digest,
         });
-        if let Err(error) = self.persist_state() {
+        if let Err(error) = self.persist_state_with(change.as_ref()) {
             (self.rbac, self.agents) = previous;
             return Err(IdentityStoreError::Persist(error));
         }
         Ok(reply)
+    }
+
+    /// The row of the delegation `id`.
+    fn kept_delegation(&self, id: &str) -> Result<Option<DelegationRecord>, String> {
+        let store = self.policy_store().ok_or(NO_POLICY_STORE)?;
+        store.delegation(id).map_err(|error| error.to_string())
+    }
+
+    /// The state of the delegation `id` as `tenant` sees it (MEDULLA-IDENTITY-R742). `Err` when
+    /// the policy store can not be read: nobody goes on with that.
+    pub fn delegation_state(
+        &self,
+        id: &str,
+        tenant: &str,
+        now_ms: u64,
+        classifier: &dyn ScopeClassifier,
+    ) -> Result<Option<DelegationState>, String> {
+        let record = self.kept_delegation(id)?;
+        let store = self.rbac.identity_store();
+        Ok(store.delegation_state(record, tenant, now_ms, classifier))
+    }
+
+    /// Whom the delegation `id` lets a host act as right now, or `None` for every reason it can
+    /// not be used (MEDULLA-IDENTITY-R744).
+    pub fn delegated_actor(
+        &self,
+        id: &str,
+        tenant: &str,
+        now_ms: u64,
+        classifier: &dyn ScopeClassifier,
+    ) -> Option<DelegatedActor> {
+        let record = self.kept_delegation(id).ok()?;
+        let store = self.rbac.identity_store();
+        store.delegated_actor(record, tenant, now_ms, classifier)
     }
 
     /// The standing `principal` has in the engine itself for the operations of the identity store

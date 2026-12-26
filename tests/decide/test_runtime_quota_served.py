@@ -84,7 +84,7 @@ def _submit(client: Any, work_item_id: str, run_id: str, now_ms: int) -> dict[st
             "max_attempts": 1,
             "deadline_unix": None,
             "metadata": {
-                "delegation_id": "delegation:" + run_id,
+                "delegation_id": client.record_run_delegation(run_id),
                 "run_id": run_id,
                 "agent_id": SELECTED,
                 "capability_digest": DIGESTS["capability"],

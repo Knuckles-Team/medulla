@@ -88,14 +88,13 @@ impl AdmittedRights {
             .authority_snapshot()
             .map_err(|_| POLICY_UNREADABLE)?;
         if let Some(delegation) = &self.delegation {
+            let record = self
+                .store
+                .delegation(&delegation.id)
+                .map_err(|_| POLICY_UNREADABLE)?;
             now.policy()
                 .identity_store()
-                .delegated_actor(
-                    &delegation.id,
-                    &delegation.tenant,
-                    now_ms,
-                    delegation.scopes,
-                )
+                .delegated_actor(record, &delegation.tenant, now_ms, delegation.scopes)
                 .ok_or(DELEGATION_UNUSABLE)?;
         }
         match lost(held, &now, &self.agent, self.admitted_ms, now_ms) {

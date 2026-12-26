@@ -529,7 +529,7 @@ async fn dispatch_get_delegation_record(
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let found = {
         let guard = timed_read(state).await;
-        guard.isolation.rbac().identity_store().delegation_state(
+        guard.isolation.delegation_state(
             work_item_id,
             &tenant,
             now_ms,
@@ -543,14 +543,18 @@ async fn dispatch_get_delegation_record(
                 false,
             )
     };
-    match found.filter(readable) {
-        Some(delegation) => Response::ok(
+    match found.map(|found| found.filter(readable)) {
+        Err(_) => Response::err(
+            req_id,
+            "ENGINE_UNAVAILABLE: the delegation records can not be read",
+        ),
+        Ok(Some(delegation)) => Response::ok(
             req_id,
             ResultPayload::of::<
                 medulla_protocol_types_result_contract::result_contract::security::GetDelegationRecord,
             >(delegation),
         ),
-        None => Response::err(
+        Ok(None) => Response::err(
             req_id,
             "DELEGATION_UNKNOWN: no delegation record for this work item",
         ),

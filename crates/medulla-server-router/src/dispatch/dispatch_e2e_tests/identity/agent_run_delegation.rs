@@ -1,6 +1,6 @@
 //! MEDULLA-IDENTITY-R742: a WorkItem that names an agent-run delegation runs only while the
 //! delegation is active. The request boundary refuses `DELEGATION_INVALID` for a revoked one,
-//! and leaves an id with no agent-run record of the caller's tenant ungated (no oracle).
+//! for one of another tenant and for an id with no record, all alike (no oracle).
 
 use super::*;
 use medulla_protocol_types::protocol::Request;
@@ -94,7 +94,7 @@ async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(),
 
 // spec: MEDULLA-IDENTITY-R742
 #[tokio::test]
-async fn a_revoked_agent_run_delegation_refuses_the_work_item_and_other_ids_stay_ungated() {
+async fn a_work_item_under_a_revoked_a_foreign_or_an_unknown_delegation_is_refused() {
     let state = state();
     for (context, op) in [
         (broker(), initialize(PASSWORD)),
@@ -145,24 +145,36 @@ async fn a_revoked_agent_run_delegation_refuses_the_work_item_and_other_ids_stay
     )
     .await;
     assert!(revoked.error.is_none(), "{:?}", revoked.error);
-    let refused = gate(&state, &submit(&tenant, DELEGATION))
-        .await
-        .expect_err("a revoked delegation refuses the item");
-    assert!(
-        refused
-            .error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("DELEGATION_INVALID")),
-        "{refused:?}"
-    );
+    // The one that was revoked, one of another tenant, an id with no record and an empty one: the
+    // same refusal, so it tells nothing of what is recorded.
+    for (tenant, id) in [
+        (tenant.as_str(), DELEGATION),
+        ("tenant-foreign", DELEGATION),
+        (tenant.as_str(), "delegation:no-such"),
+        (tenant.as_str(), ""),
+    ] {
+        let refused = gate(&state, &submit(tenant, id)).await;
+        let refused = refused.expect_err("the item is refused");
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("DELEGATION_INVALID: the agent-run delegation is not active"),
+            "{tenant} {id}: {refused:?}"
+        );
+    }
 
-    // Another tenant's id and an id with no record are ungated, exactly like each other.
-    assert!(gate(&state, &submit("tenant-foreign", DELEGATION))
-        .await
-        .is_ok());
-    assert!(gate(&state, &submit(&tenant, "delegation:no-such"))
-        .await
-        .is_ok());
+    // A value that is no text names no record either, and an item that names nothing goes on.
+    let mut request = submit(&tenant, DELEGATION);
+    let Method::SubmitWorkItem { request: item } = &mut request.method else {
+        unreachable!("a submit");
+    };
+    item.metadata
+        .insert("delegation_id".to_string(), serde_json::json!(7));
+    assert!(gate(&state, &request).await.is_err());
+    let Method::SubmitWorkItem { request: item } = &mut request.method else {
+        unreachable!("a submit");
+    };
+    item.metadata.clear();
+    assert!(gate(&state, &request).await.is_ok());
 }
 
 /// A signed host request that names `delegation_id`, with the claims of `base` otherwise.

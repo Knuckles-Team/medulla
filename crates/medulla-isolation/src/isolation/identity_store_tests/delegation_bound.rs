@@ -3,11 +3,11 @@
 use super::*;
 use crate::rbac_persist::test_support::open_test_store;
 
-const TENANT: &str = "tenant-a";
-const ALICE: &str = "usr:alice";
+pub(super) const TENANT: &str = "tenant-a";
+pub(super) const ALICE: &str = "usr:alice";
 
 /// [`Registry`] with as many more operations of an ordinary person as a test asks for.
-struct Wide;
+pub(super) struct Wide;
 
 impl ScopeClassifier for Wide {
     fn class_of(&self, scope: &str) -> Option<ScopeClass> {
@@ -22,12 +22,42 @@ impl ScopeClassifier for Wide {
     }
 }
 
-fn operations(count: usize) -> BTreeSet<String> {
+pub(super) fn operations(count: usize) -> BTreeSet<String> {
     (0..count).map(|n| format!("test:operation-{n}")).collect()
 }
 
+/// A durable store in `dir` where `alice` holds one operation more than a delegation may name.
+pub(super) fn with_a_person(dir: &std::path::Path) -> IsolationLayer {
+    let source = seeded().policy_store().unwrap().authority_snapshot();
+    let source = source.unwrap();
+    let disk = open_test_store(dir).unwrap();
+    disk.compare_and_save(
+        disk.authority_snapshot().unwrap().revision(),
+        source.policy(),
+        source.identities(),
+        source.bootstrap(),
+    )
+    .unwrap();
+    let mut layer = IsolationLayer::with_policy_store(Arc::new(disk)).unwrap();
+    let mut scopes = operations(MAX_DELEGATION_OPERATIONS + 1);
+    scopes.insert("identity:self".to_string());
+    let role = IdentityOp::Access(AccessOp::UpsertRole {
+        request: RoleUpsert {
+            role_id: "reports".to_string(),
+            name: "reports".to_string(),
+            description: None,
+            scopes,
+            graph_grants: Vec::new(),
+        },
+    });
+    layer
+        .try_apply_identity(&role, &stamp(IDENTITY_ADMIN_SCOPE), NOW, &Wide)
+        .unwrap();
+    layer
+}
+
 /// Record a delegation of `operations` as `alice` does it for herself.
-fn delegate(
+pub(super) fn delegate(
     layer: &mut IsolationLayer,
     id: &str,
     operations: BTreeSet<String>,
@@ -62,10 +92,9 @@ fn a_delegation_names_up_to_512_operations_and_a_restart_reads_them_back() {
     let dir = durable_fixture_dir("delegation-bound");
     let refused = |refusal| Err(IdentityStoreError::Refused(refusal));
     let named = |layer: &IsolationLayer, id: &str| {
-        let store = layer.rbac().identity_store();
-        let state = store.delegation_state(id, TENANT, NOW, &Wide)?;
+        let state = layer.delegation_state(id, TENANT, NOW, &Wide).unwrap()?;
         assert!(state.holds_tool_scope);
-        let actor = store.delegated_actor(id, TENANT, NOW, &Wide)?;
+        let actor = layer.delegated_actor(id, TENANT, NOW, &Wide)?;
         assert_eq!(
             BTreeSet::from_iter(actor.operations),
             state.record.operations
@@ -73,31 +102,7 @@ fn a_delegation_names_up_to_512_operations_and_a_restart_reads_them_back() {
         Some(state.record.operations)
     };
     let revision = {
-        let source = seeded().policy_store().unwrap().authority_snapshot();
-        let source = source.unwrap();
-        let disk = open_test_store(&dir).unwrap();
-        disk.compare_and_save(
-            disk.authority_snapshot().unwrap().revision(),
-            source.policy(),
-            source.identities(),
-            source.bootstrap(),
-        )
-        .unwrap();
-        let mut layer = IsolationLayer::with_policy_store(Arc::new(disk)).unwrap();
-        let mut scopes = operations(MAX_DELEGATION_OPERATIONS + 1);
-        scopes.insert("identity:self".to_string());
-        let role = IdentityOp::Access(AccessOp::UpsertRole {
-            request: RoleUpsert {
-                role_id: "reports".to_string(),
-                name: "reports".to_string(),
-                description: None,
-                scopes,
-                graph_grants: Vec::new(),
-            },
-        });
-        layer
-            .try_apply_identity(&role, &stamp(IDENTITY_ADMIN_SCOPE), NOW, &Wide)
-            .unwrap();
+        let mut layer = with_a_person(&dir);
 
         // She holds every one of the 513, so only their number is refused.
         assert_eq!(

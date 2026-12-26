@@ -19,6 +19,11 @@ fn agent_run(principal: &str) -> DelegationRecord {
     }
 }
 
+/// The row of `id`: these tests keep every delegation lent.
+fn row(store: &IdentityStore, id: &str) -> Option<DelegationRecord> {
+    store.delegations.get(id).cloned()
+}
+
 fn record(id: &str, record: DelegationRecord) -> IdentityOp {
     IdentityOp::Delegation(DelegationOp::Record {
         request: DelegationRecordWrite {
@@ -83,7 +88,7 @@ fn an_agent_run_delegation_expires_and_is_revoked_on_the_engine_clock_and_is_ten
     .unwrap();
     let standing = |store: &IdentityStore, tenant: &str, now: u64| {
         store
-            .delegation_state(DELEGATION, tenant, now, &TestRegistry)
+            .delegation_state(row(store, DELEGATION), tenant, now, &TestRegistry)
             .map(|state| (state.record.kind, state.standing))
     };
     assert_eq!(
@@ -150,8 +155,9 @@ fn a_usable_agent_run_delegation_names_the_actor_and_every_other_state_names_non
     };
     apply_kept(&mut store, &record("work:task", tool_task), &admin(), NOW).unwrap();
 
-    let actor =
-        |id: &str, tenant: &str, now: u64| store.delegated_actor(id, tenant, now, &TestRegistry);
+    let actor = |id: &str, tenant: &str, now: u64| {
+        store.delegated_actor(row(&store, id), tenant, now, &TestRegistry)
+    };
     let found = actor(DELEGATION, TENANT, NOW).expect("an active, held delegation names its actor");
     assert_eq!(found.principal, alice);
     assert_eq!(found.operations, ["kg:read"]);
@@ -179,7 +185,7 @@ fn a_usable_agent_run_delegation_names_the_actor_and_every_other_state_names_non
     });
     apply_kept(&mut store, &revoke, &admin(), NOW + 1).unwrap();
     assert_eq!(
-        store.delegated_actor(DELEGATION, TENANT, NOW + 1, &TestRegistry),
+        store.delegated_actor(row(&store, DELEGATION), TENANT, NOW + 1, &TestRegistry),
         None
     );
 }
@@ -298,7 +304,7 @@ fn a_person_records_an_agent_run_delegation_of_their_own_rights_and_nothing_wide
         "a caller without identity:self or identity:admin is refused"
     );
     assert!(store
-        .delegation_state("d:long", TENANT, NOW, &TestRegistry)
+        .delegation_state(row(&store, "d:long"), TENANT, NOW, &TestRegistry)
         .is_none());
 
     // The bounded record at the limit is accepted, and an administrator is unchanged.
@@ -311,7 +317,7 @@ fn a_person_records_an_agent_run_delegation_of_their_own_rights_and_nothing_wide
     .unwrap();
     assert_eq!(
         store
-            .delegated_actor("d:ok", TENANT, NOW, &TestRegistry)
+            .delegated_actor(row(&store, "d:ok"), TENANT, NOW, &TestRegistry)
             .map(|actor| actor.principal),
         Some(alice.clone())
     );

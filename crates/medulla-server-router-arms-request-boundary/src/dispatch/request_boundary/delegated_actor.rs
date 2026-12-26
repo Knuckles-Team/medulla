@@ -100,17 +100,12 @@ async fn lookup(
     delegation_id: &str,
 ) -> Option<medulla_identity_core_types_store::store::delegation::DelegatedActor> {
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    timed_read(state)
-        .await
-        .isolation
-        .rbac()
-        .identity_store()
-        .delegated_actor(
-            delegation_id,
-            tenant,
-            now_ms,
-            &medulla_capabilities::scopes::ScopeRegistry,
-        )
+    timed_read(state).await.isolation.delegated_actor(
+        delegation_id,
+        tenant,
+        now_ms,
+        &medulla_capabilities::scopes::ScopeRegistry,
+    )
 }
 
 /// A build without the identity store holds no delegation record, so no claim resolves.

@@ -81,8 +81,14 @@ impl KeptImage {
         if let Some(kept) = kept.filter(|kept| kept.stored == stored) {
             return Ok(Arc::clone(&kept.image));
         }
+        let policy = serde_json::from_slice(stored[0]).map_err(|error| {
+            match super::delegation_rows::in_image(stored[0]) {
+                true => RbacPersistError::DelegationsInImage,
+                false => error.into(),
+            }
+        })?;
         let image = Arc::new(AuthorityImage::new(
-            serde_json::from_slice(stored[0])?,
+            policy,
             serde_json::from_slice(stored[1])?,
             serde_json::from_slice(stored[2])?,
         )?);

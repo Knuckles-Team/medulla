@@ -779,6 +779,7 @@ fn identity_write_records_tenant_and_the_authorization_digest_change() {
 mod admission;
 mod approval_keys;
 mod delegation_bound;
+mod delegation_rows;
 #[path = "identity_store_tests/session_evidence.rs"]
 mod session_evidence;
 

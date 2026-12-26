@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use crate::rbac::RbacPolicy;
 use medulla_identity_core_types::acl::AgentIdentity;
+use medulla_identity_core_types_store::store::delegation::DelegationChange;
 
 use super::{
     IdentityBootstrapState, RbacPersistError, RbacStore, BOOTSTRAP_KEY, IDENTITIES_KEY, POLICY_KEY,
@@ -23,12 +24,25 @@ struct EncodedAuthorityState {
 pub(super) fn save_authority_state(
     store: &RbacStore,
     expected_revision: u64,
-    policy: &RbacPolicy,
-    identities: &BTreeMap<String, AgentIdentity>,
-    bootstrap: IdentityBootstrapState,
+    (policy, identities, bootstrap): (
+        &RbacPolicy,
+        &BTreeMap<String, AgentIdentity>,
+        IdentityBootstrapState,
+    ),
+    delegation: Option<&DelegationChange>,
 ) -> Result<u64, RbacPersistError> {
-    let encoded = encode_authority_state(policy, identities, bootstrap)?;
-    persist_authority_state(store, expected_revision, &encoded, false)
+    let mut encoded = encode_authority_state(policy, identities, bootstrap)?;
+    if let Some(change) = delegation {
+        // The receipt of the commit covers the row it wrote beside the image.
+        let mut digest = Sha256::new();
+        digest.update(&encoded.digest);
+        digest.update([0]);
+        digest.update(&change.id);
+        digest.update([0]);
+        digest.update(serde_json::to_vec(&change.record)?);
+        encoded.digest = hex::encode(digest.finalize());
+    }
+    persist_authority_state(store, expected_revision, &encoded, false, delegation)
 }
 
 pub(super) fn initialize_authority_state(store: &RbacStore) -> Result<(), RbacPersistError> {
@@ -38,7 +52,7 @@ pub(super) fn initialize_authority_state(store: &RbacStore) -> Result<(), RbacPe
         &BTreeMap::new(),
         IdentityBootstrapState::Pending,
     )?;
-    persist_authority_state(store, expected_revision, &encoded, true).map(|_| ())
+    persist_authority_state(store, expected_revision, &encoded, true, None).map(|_| ())
 }
 
 fn encode_authority_state(
@@ -123,6 +137,7 @@ fn persist_authority_state(
     expected_revision: u64,
     encoded: &EncodedAuthorityState,
     initialize: bool,
+    delegation: Option<&DelegationChange>,
 ) -> Result<u64, RbacPersistError> {
     let outcome = rmp_serde::to_vec_named(&true)
         .map_err(|error| RbacPersistError::Redb(error.to_string()))?;
@@ -160,6 +175,9 @@ fn persist_authority_state(
             table
                 .insert(BOOTSTRAP_KEY, encoded.bootstrap.as_slice())
                 .map_err(|error| RbacPersistError::Redb(error.to_string()))?;
+            if let Some(change) = delegation {
+                super::delegation_rows::write(&mut table, change)?;
+            }
             Ok(())
         },
     )
@@ -249,4 +267,27 @@ where
         .commit(write, &batch)
         .map_err(RbacPersistError::Redb)?;
     Ok(expected_revision + 1) // checked for overflow while building the batch
+}
+
+/// Write `changes` in one commit and leave the image as it is, for tests with many delegations.
+#[cfg(test)]
+pub(super) fn save_delegations(
+    store: &RbacStore,
+    changes: &[DelegationChange],
+) -> Result<u64, RbacPersistError> {
+    let digest = format!("{:064x}", changes.len());
+    commit_authority_mutation(
+        store,
+        store.current_version()?,
+        &digest,
+        None,
+        |owner_write| {
+            let mut table = owner_write
+                .open_table(RBAC_TABLE)
+                .map_err(RbacPersistError::Redb)?;
+            changes
+                .iter()
+                .try_for_each(|change| super::delegation_rows::write(&mut table, change))
+        },
+    )
 }

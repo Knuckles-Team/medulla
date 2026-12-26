@@ -14,8 +14,37 @@ use medulla_identity_core_types::identity::views::IdentityReply;
 use medulla_identity_core_types::identity::MAX_SELF_DELEGATION_LIFETIME_MS;
 use medulla_identity_core_types::identity::{IdentityEvent, IdentityRefusal};
 
-/// Most delegation records retained; a write past it is refused.
+/// Most delegations kept that did not end; a write past it is refused.
 pub const MAX_DELEGATIONS: usize = 100_000;
+
+/// How long after its recorded end a delegation keeps the list of its operations.
+pub const DELEGATION_KEPT_WHOLE_MS: u64 = 86_400_000;
+
+/// Most ended delegations one delegation write takes out of the live ones.
+pub const ENDED_PER_WRITE: usize = 32;
+
+/// The one row a delegation op changed, at the clock of the op.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DelegationChange {
+    /// The id of the WorkItem or of the delegation.
+    pub id: String,
+    pub record: DelegationRecord,
+    pub now_ms: u64,
+}
+
+/// When `record` ends: at its expiry, or at its withdrawal if that came first.
+pub fn delegation_end(record: &DelegationRecord) -> u64 {
+    record
+        .revoked_at
+        .map_or(record.expires_at, |at| at.min(record.expires_at))
+}
+
+/// What stays of an ended delegation: who it was for, the run and its times, without the list of
+/// its operations. The row stays, so that its id refuses for good and no later delegation takes it.
+pub fn ended_delegation(mut record: DelegationRecord) -> DelegationRecord {
+    record.operations.clear();
+    record
+}
 
 /// An agent-run record names its run and a bounded, non-empty operation set, no tool scope, and
 /// expires in the future of the engine clock.
@@ -57,6 +86,22 @@ pub struct DelegatedActor {
 }
 
 impl IdentityStore {
+    /// Lend the store the row under `id`, if there is one, for the op that names it, and the
+    /// number of delegations that did not end.
+    pub fn lend_delegation(&mut self, id: &str, record: Option<DelegationRecord>, live: usize) {
+        self.delegations = record
+            .map(|record| (id.to_string(), record))
+            .into_iter()
+            .collect();
+        self.live_delegations = live;
+    }
+
+    /// Take back what [`Self::lend_delegation`] lent, as the op left it.
+    pub fn take_delegation(&mut self, id: &str) -> Option<DelegationRecord> {
+        self.live_delegations = 0;
+        std::mem::take(&mut self.delegations).remove(id)
+    }
+
     pub(super) fn apply_delegation(
         &mut self,
         op: &DelegationOp,
@@ -108,7 +153,7 @@ impl IdentityStore {
         if self.delegations.contains_key(&request.work_item_id) {
             return Err(IdentityRefusal::Collision);
         }
-        if self.delegations.len() >= MAX_DELEGATIONS {
+        if self.live_delegations >= MAX_DELEGATIONS {
             return Err(IdentityRefusal::Full);
         }
         self.delegations
@@ -175,19 +220,16 @@ impl IdentityStore {
         Ok(IdentityReply::Done { changed })
     }
 
-    /// The current state of one WorkItem's delegation as seen by `tenant`. A
+    /// The current state of the stored delegation `record` as seen by `tenant`. A
     /// record of another tenant is indistinguishable from an absent one.
     pub fn delegation_state(
         &self,
-        work_item_id: &str,
+        record: Option<DelegationRecord>,
         tenant: &str,
         now_ms: u64,
         classifier: &dyn ScopeClassifier,
     ) -> Option<DelegationState> {
-        let record: &DelegationRecord = self
-            .delegations
-            .get(work_item_id)
-            .filter(|record| record.tenant == tenant)?;
+        let record = record.filter(|record| record.tenant == tenant)?;
         let standing = if record.revoked_at.is_some() {
             DelegationStanding::Revoked
         } else if record.expires_at <= now_ms {
@@ -207,7 +249,7 @@ impl IdentityStore {
                         .all(|operation| resolved.scopes.contains(operation)),
                 });
         Some(DelegationState {
-            record: record.clone(),
+            record,
             standing,
             principal_active,
             holds_tool_scope,
@@ -221,12 +263,12 @@ impl IdentityStore {
     /// refusal keeps the read from being an existence oracle (MEDULLA-IDENTITY-R744).
     pub fn delegated_actor(
         &self,
-        delegation_id: &str,
+        record: Option<DelegationRecord>,
         tenant: &str,
         now_ms: u64,
         classifier: &dyn ScopeClassifier,
     ) -> Option<DelegatedActor> {
-        let state = self.delegation_state(delegation_id, tenant, now_ms, classifier)?;
+        let state = self.delegation_state(record, tenant, now_ms, classifier)?;
         let usable = state.record.kind == DelegationKind::AgentRun
             && state.standing == DelegationStanding::Active
             && state.principal_active

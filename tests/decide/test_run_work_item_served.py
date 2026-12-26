@@ -1,10 +1,12 @@
 """Immutable run admission recovery over the authenticated native TCP wire."""
 
 import copy
+import functools
 import time
 import uuid
 
 import pytest
+from _run_delegation import record_run_delegation
 from conftest import (
     TEST_AGENT_ID,
     TEST_AUDIENCE,
@@ -52,11 +54,19 @@ def authenticated_plan_session(tmp_path):
             )
         finally:
             bootstrap.close()
-        yield SyncMedullaClient.connect(
+        client = SyncMedullaClient.connect(
             tcp_addr=tcp,
             auth_secret=test_auth_secret,
             verified_context=request_context(),
         )
+        # An item that names a delegation is admitted only when the delegation is recorded.
+        client.record_run_delegation = functools.partial(
+            record_run_delegation, tcp, test_auth_secret
+        )
+        client.connect_as = functools.partial(
+            SyncMedullaClient.connect, tcp_addr=tcp, auth_secret=test_auth_secret
+        )
+        yield client
 
 
 @pytest.fixture

@@ -90,10 +90,14 @@ pub struct IdentityStore {
         BTreeMap<String, medulla_identity_core_types::identity::approval_key::ApprovalKeyRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) config: Option<IdentityConfig>,
-    /// WorkItem id → delegation record (MEDULLA-IDENTITY-R701).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// The delegations the applied op concerns, lent by the store that keeps them one row each
+    /// (MEDULLA-IDENTITY-R742.4). They are no part of the image.
+    #[serde(skip)]
     pub(super) delegations:
         BTreeMap<String, medulla_identity_core_types::identity::delegation::DelegationRecord>,
+    /// How many delegations are kept that did not end, as lent with the row.
+    #[serde(skip)]
+    pub(super) live_delegations: usize,
     /// Scope key (`tenant` or `graph:<graph>`) → the applied policy rule bundle
     /// (MEDULLA-IDENTITY-R702).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

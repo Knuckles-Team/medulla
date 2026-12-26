@@ -133,6 +133,15 @@ impl IsolationLayer {
     /// Write through the complete RBAC and identity state.
     #[cfg(feature = "security")]
     pub(super) fn persist_state(&mut self) -> Result<(), String> {
+        self.persist_state_with(None)
+    }
+
+    /// [`Self::persist_state`] with the one delegation the same op changed.
+    #[cfg(feature = "security")]
+    pub(super) fn persist_state_with(
+        &mut self,
+        delegation: Option<&medulla_identity_core_types_store::store::delegation::DelegationChange>,
+    ) -> Result<(), String> {
         let identities: std::collections::BTreeMap<String, AgentIdentity> = self
             .agents
             .iter()
@@ -165,21 +174,25 @@ impl IsolationLayer {
             .persist
             .as_ref()
             .ok_or_else(|| "identity/RBAC policy store is not bound".to_string())?;
-        let committed_revision = store
-            .compare_and_save(
-                self.persist_revision,
+        let (expected, bootstrap) = (self.persist_revision, self.identity_bootstrap);
+        let saved = match delegation {
+            None => store.compare_and_save(expected, &self.rbac, &identities, bootstrap),
+            Some(change) => store.compare_and_save_delegation(
+                expected,
                 &self.rbac,
                 &identities,
-                self.identity_bootstrap,
-            )
-            .map_err(|error| match error {
-                // A stale preimage is a typed refusal: its code leads the message so the
-                // served boundary classifies it (RBAC_STALE_REVISION) instead of INTERNAL.
-                stale @ crate::rbac_persist::RbacPersistError::StaleRevision { .. } => {
-                    stale.to_string()
-                }
-                other => format!("identity/RBAC policy save failed: {other}"),
-            })?;
+                bootstrap,
+                change,
+            ),
+        };
+        let committed_revision = saved.map_err(|error| match error {
+            // A stale preimage is a typed refusal: its code leads the message so the
+            // served boundary classifies it (RBAC_STALE_REVISION) instead of INTERNAL.
+            stale @ crate::rbac_persist::RbacPersistError::StaleRevision { .. } => {
+                stale.to_string()
+            }
+            other => format!("identity/RBAC policy save failed: {other}"),
+        })?;
         self.persist_revision = committed_revision;
         Ok(())
     }

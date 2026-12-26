@@ -2,6 +2,10 @@ use super::{
     AgentIdentity, BTreeMap, IdentityBootstrapState, RbacAuthoritySnapshot, RbacPersistError,
     RbacPolicy, RbacPolicyStore,
 };
+use medulla_identity_core_types::identity::delegation::DelegationRecord;
+use medulla_identity_core_types_store::store::delegation::{
+    delegation_end, ended_delegation, DelegationChange, DELEGATION_KEPT_WHOLE_MS, ENDED_PER_WRITE,
+};
 
 /// Current in-process policy store used by embedded/test isolation layers that do not
 /// have a filesystem persistence directory. It preserves the same atomic full-image
@@ -23,11 +27,70 @@ pub struct MemoryRbacStore {
         IdentityBootstrapState,
         u64,
     )>,
+    /// The delegations and the ends of the live ones, changed under the lock of `state`.
+    delegations: parking_lot::RwLock<Delegations>,
+}
+
+#[derive(Debug, Default)]
+struct Delegations {
+    rows: BTreeMap<String, DelegationRecord>,
+    ends: std::collections::BTreeSet<(u64, String)>,
+}
+
+impl Delegations {
+    fn write(&mut self, change: &DelegationChange) {
+        let id = &change.id;
+        let before = self.rows.insert(id.clone(), change.record.clone());
+        let counts = before.is_none_or(|row| self.ends.remove(&(delegation_end(&row), id.clone())));
+        if counts {
+            let end = delegation_end(&change.record);
+            self.ends.insert((end, id.clone()));
+        }
+        let until = change.now_ms.saturating_sub(DELEGATION_KEPT_WHOLE_MS);
+        for _ in 0..ENDED_PER_WRITE {
+            if self.ends.first().is_none_or(|(end, _)| *end >= until) {
+                break;
+            }
+            let Some((_, id)) = self.ends.pop_first() else {
+                break;
+            };
+            if let Some(row) = self.rows.remove(&id) {
+                self.rows.insert(id, ended_delegation(row));
+            }
+        }
+    }
 }
 
 impl MemoryRbacStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn save_with(
+        &self,
+        expected_revision: u64,
+        (policy, identities, bootstrap): (
+            &RbacPolicy,
+            &BTreeMap<String, AgentIdentity>,
+            IdentityBootstrapState,
+        ),
+        delegation: Option<&DelegationChange>,
+    ) -> Result<u64, RbacPersistError> {
+        let mut state = self.state.write();
+        if state.3 != expected_revision {
+            return Err(RbacPersistError::StaleRevision {
+                expected: expected_revision,
+                actual: state.3,
+            });
+        }
+        let revision = state.3.checked_add(1).ok_or_else(|| {
+            RbacPersistError::Redb("identity/RBAC state version overflow".to_string())
+        })?;
+        *state = (policy.clone(), identities.clone(), bootstrap, revision);
+        if let Some(change) = delegation {
+            self.delegations.write().write(change);
+        }
+        Ok(revision)
     }
 }
 
@@ -53,18 +116,27 @@ impl RbacPolicyStore for MemoryRbacStore {
         identities: &BTreeMap<String, AgentIdentity>,
         bootstrap: IdentityBootstrapState,
     ) -> Result<u64, RbacPersistError> {
-        let mut state = self.state.write();
-        if state.3 != expected_revision {
-            return Err(RbacPersistError::StaleRevision {
-                expected: expected_revision,
-                actual: state.3,
-            });
-        }
-        let revision = state.3.checked_add(1).ok_or_else(|| {
-            RbacPersistError::Redb("identity/RBAC state version overflow".to_string())
-        })?;
-        *state = (policy.clone(), identities.clone(), bootstrap, revision);
-        Ok(revision)
+        self.save_with(expected_revision, (policy, identities, bootstrap), None)
+    }
+
+    fn compare_and_save_delegation(
+        &self,
+        expected_revision: u64,
+        policy: &RbacPolicy,
+        identities: &BTreeMap<String, AgentIdentity>,
+        bootstrap: IdentityBootstrapState,
+        change: &DelegationChange,
+    ) -> Result<u64, RbacPersistError> {
+        let state = (policy, identities, bootstrap);
+        self.save_with(expected_revision, state, Some(change))
+    }
+
+    fn delegation(&self, id: &str) -> Result<Option<DelegationRecord>, RbacPersistError> {
+        Ok(self.delegations.read().rows.get(id).cloned())
+    }
+
+    fn live_delegations(&self) -> Result<usize, RbacPersistError> {
+        Ok(self.delegations.read().ends.len())
     }
 
     fn authority_snapshot(&self) -> Result<RbacAuthoritySnapshot, RbacPersistError> {

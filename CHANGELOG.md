@@ -533,6 +533,11 @@ committed after that. Before, a changed setting applied to the next index. The s
   (MEDULLA-DURABLE-KERNEL-R086.2).
 - The delegation of an agent run names up to 512 operations, before 64
   (MEDULLA-IDENTITY-R742).
+- An identity write costs the same however many delegations are kept: each stands in a row of
+  its own. One that ended a day ago does not count against the limit any more, and its id is
+  never used again (MEDULLA-IDENTITY-R742.4).
+- A work item that names a delegation without a record is refused with `DELEGATION_INVALID`
+  (MEDULLA-IDENTITY-R742).
 
 ---
 

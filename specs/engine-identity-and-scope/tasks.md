@@ -470,6 +470,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: IDENTITY_DELEGATION_NOT_SELF, IDENTITY_DELEGATION_TENANT_MISMATCH, IDENTITY_DELEGATION_TOO_LONG, IDENTITY_DELEGATION_EXCEEDS_GRANTS, IDENTITY_INVALID.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-identity-core-types-store a_person_delegates_to_one_schedule_for_at_most_ninety_days`.
+- [ ] T3543 [US6] MEDULLA-IDENTITY-R742.4 Keep each delegation in its own row and take ended ones out of the live ones
+  - Files: `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-isolation/src/rbac_persist/delegation_rows.rs`, `crates/medulla-isolation/src/isolation/identity_store_admin.rs`.
+  - Outcome: The image must be as long with 10,000 delegations as with ten, before and after a restart.
+  - Refusal triggers: IDENTITY_COLLISION, IDENTITY_FULL, DELEGATION_INVALID.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-isolation delegation_rows`.
 - [ ] T181 [US1] MEDULLA-IDENTITY-R744.1 Judge scheduled runs at each request.
   - Files: `crates/medulla-identity-core-types-store/src/store/delegation.rs`, new: `tests/identity/test_scheduled_run_delegation_served.py`.
   - Outcome: The test must cover a withdrawal, a lost right, the end and another schedule.
