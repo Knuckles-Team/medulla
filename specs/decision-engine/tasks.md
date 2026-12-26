@@ -2538,3 +2538,19 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: An active registration that names agents must have a plan.
   - Refusal triggers: WORKFLOW_NOT_STARTABLE, AGENT_UNKNOWN, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, PLAN_AGENT_INVALID, INVALID_ARGUMENT.
   - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_registration_that_names_agents_can_be_started_or_is_refused -q`.
+- [ ] T1175 [US1] MEDULLA-DECISION-ENGINE-R134.111.30 The parts of a task are given to agents.
+  - Files: `crates/medulla-h-decide-families/src/decide/family/agent_plan.rs`, `crates/medulla-persistence-records/src/agent_library/offered.rs`, `crates/medulla-decision-statistical-types/src/decision/task_plan/agent_plan.rs`.
+  - Outcome: Each step must have the most relevant agent, or the decision must abstain.
+  - Refusal triggers: NO_AGENT_FOR_STEP, AGENT_TIE, EMPTY_AGENT_INDEX, PLAN_PARAMETER_CONFLICT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them -q`.
+- [ ] T1177 [US1] MEDULLA-DECISION-ENGINE-R134.111.32 A running plan takes new steps and names the plan before.
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/current_plan.rs`, new: `tests/orchestration/test_plan_extension_served.py`.
+  - Outcome: The bound plan holds every old step unchanged and each new step.
+  - Refusal triggers: PLAN_NOT_BOUND, PLAN_DIGEST_CHANGED, PLAN_STEP_CHANGED, PLAN_CYCLE, PLAN_BOUNDS.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/orchestration/test_plan_extension_served.py -q`.
+- [ ] T1176 [US1] MEDULLA-DECISION-ENGINE-R134.111.31 A question finds the registered workflow that answers it.
+  - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-h-decide-families/src/decide/features/likeness.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`.
+  - Outcome: A question that no workflow speaks of must abstain.
+  - Refusal triggers: NO_WORKFLOW_FOR_QUESTION, WORKFLOW_TIE, PLAN_PARAMETER_CONFLICT.
+  - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_question_finds_the_registered_workflow_that_answers_it -q`.

@@ -1419,6 +1419,24 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3486 [US1] MEDULLA-DURABLE-KERNEL-R956 Commit a planned write on the rows it was planned on
   - Files: `crates/medulla-server-ops/src/api/planned.rs`, `crates/medulla-server-mutation/src/mutation/planned_on.rs`, `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/planned.rs`.
   - Outcome: a write that was planned from stored rows keeps what another write stored in between
+- [ ] T3545 [US1] MEDULLA-DURABLE-KERNEL-R068.8 Every committed change gives its events, whatever the door.
+  - Files: `crates/medulla-server-mutation/src/mutation/commit_encode.rs`, new: `tests/test_multi_graph_change_feed_served.py`.
+  - Outcome: A reader of the stream sees each committed change once and in the order of the commits.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_multi_graph_change_feed_served.py -q`.
+- [ ] T3546 [US1] MEDULLA-DURABLE-KERNEL-R028.8 A claim refuses the step of a run whose ancestor is paused or stopped.
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/claim.rs`, new: `tests/orchestration/test_run_pause_served.py`.
+  - Outcome: A claim starts nothing below a paused or stopped run.
+  - Refusal triggers: RUN_PAUSED, RUN_STOPPED.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/orchestration/test_run_pause_served.py -q`.
+- [ ] T3547 [US1] MEDULLA-DURABLE-KERNEL-R028.9 A result that a run states names the call it came from.
+  - Files: `crates/medulla-row-guards/src/authority_guard.rs`, new: `tests/orchestration/test_result_names_its_call_served.py`.
+  - Outcome: A result without an answered call of its run is not written.
+  - Refusal triggers: RESULT_NAMES_NO_CALL, RESULT_CALL_UNKNOWN, RESULT_CALL_UNANSWERED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/orchestration/test_result_names_its_call_served.py -q`.
 - [ ] T3539 [US1] MEDULLA-DURABLE-KERNEL-R956.1 Compare a planned write when its entry is applied
   - Files: `crates/medulla-server-mutation/src/mutation/planned_on.rs`, `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs`.
   - Outcome: every replica refuses an entry whose rows another entry changed after the plan

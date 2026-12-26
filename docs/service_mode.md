@@ -232,6 +232,16 @@ an intentional trade-off (no distributed two-phase commit across the two engines
 A transaction confined to a single store (only node ops, or only table ops) has no
 cross-store window and is fully atomic.
 
+A `COMMIT` over several graphs is sequenced too. Every graph is checked before the first
+one is written, and then they are written one after another, so a reader can see the
+change of one graph before the others hold it. If a storage fault stops the commit in
+between, the answer is `TRANSACTION_PARTIALLY_COMMITTED`: it names the graphs that are
+written and the one that refused, and the same `COMMIT` sent again writes the missing ones.
+
+A SPARQL update over several graphs is sequenced in the same way, but it is taken back
+when it is refused: each written graph returns to its content before the update. A
+graph that another writer has changed since is left as it is, and the answer names it.
+
 ## Authentication Protocol
 
 `eg2.` is the only request envelope accepted by `crates/medulla-server-auth/src/auth.rs`. It binds
