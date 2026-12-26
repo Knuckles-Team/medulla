@@ -131,3 +131,5 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
   - Out of scope: the prover toolchain pin (MEDULLA-FORMAL-VERIFICATION-R001.1), the touched-proof gate (R001.2), the content-hash registry (R001.3) and the engine code itself.
   - Accept: `pytest tests/formal/test_incremental_equals_recompute.py -k test_incremental_equals_full_recompute`.
   - Docs: n/a: the model and the test carry their own header comments.
+- [x] T3485 MEDULLA-INCREMENTAL-VIEWS-R018.1 Rows that replace a graph wake the projection
+- [x] T3486 MEDULLA-INCREMENTAL-VIEWS-R018.2 Each creation of a graph has an incarnation of its own
