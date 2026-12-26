@@ -34,6 +34,7 @@ use medulla_persistence_catalog_ledgers::connector_pack::describe::{
 use medulla_persistence_catalog_ledgers::connector_pack::importer::require_importer;
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 use medulla_persistence_catalog_ledgers::connector_pack::withdrawn::{entry_name, member_name};
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
     CatalogWork, StatedCatalog, WrittenCatalog,
@@ -57,7 +58,9 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_rdf::oxrdf::Triple;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::routed_write_coalescer::{before_the_lane, with_graph_lane};
+use medulla_server_api_knob_config::routed_write_coalescer::{
+    before_the_lane, before_the_lane_until, with_graph_lane, BeforeTheLane,
+};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
@@ -102,14 +105,17 @@ impl Change {
 ///
 /// A head nobody described has no catalog. One that was replaced since its statement keeps the
 /// catalog it has: the host describes the new pack, and one commit exchanges the two. So does
-/// one whose own graph is not projected (`ready`); a withdrawn pack leaves in every case.
+/// one whose own graph is not projected (`graph`); a withdrawn pack leaves in every case.
+///
+/// The catalog is made ready while the graph is written, and nothing of it is committed before
+/// the graph is visible.
 pub(super) async fn follow(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
     connector: &ResourceId,
-    ready: bool,
-    seat: &Seat,
+    graph: OwnGraph,
+    seat: &Arc<Seat>,
 ) -> Result<bool, String> {
     let (library, scope, name) = (Arc::clone(store), tenant.to_string(), connector.clone());
     let head = blocking(move || library.described_connector_pack(&scope, &name)).await?;
@@ -133,7 +139,7 @@ pub(super) async fn follow(
         PackCatalogProgress::Withdrawn
     };
     let stays = if approved {
-        !ready || stated.statement.pack_digest != head.head.pack_digest
+        stated.statement.pack_digest != head.head.pack_digest
     } else {
         described.state() == end
     };
@@ -144,8 +150,28 @@ pub(super) async fn follow(
         }
         return Ok(false);
     }
+    let gate = approved.then(|| Gate {
+        state: Arc::clone(state),
+        store: Arc::clone(store),
+        tenant: tenant.to_string(),
+        connector: connector.clone(),
+        record: head.head.record_id.clone(),
+        graph,
+    });
+    let kept = async {
+        if retried {
+            record(state, store, tenant, connector, by, CatalogWork::Kept).await?;
+        }
+        Ok(false)
+    };
     let (desired, redacted, claims) = if approved {
-        desired(state, store, tenant, &head, stated).await?
+        let desired = desired(state, store, tenant, &head, stated).await;
+        match (&gate, desired) {
+            (_, Ok(desired)) => desired,
+            // Without its graph the catalog stays as it is, whatever is wrong with the new one.
+            (Some(gate), Err(_)) if !gate.visible().await? => return kept.await,
+            (_, Err(error)) => return Err(error),
+        }
     } else {
         Default::default()
     };
@@ -158,14 +184,23 @@ pub(super) async fn follow(
         open_namespaces: claims.open.clone(),
     };
     let holds = described.written() == Some(&wanted);
-    if holds && described.state() == end {
-        if retried {
-            record(state, store, tenant, connector, by, CatalogWork::Kept).await?;
+    if holds {
+        if let Some(gate) = &gate {
+            if !gate.visible().await? {
+                return kept.await;
+            }
         }
-        return Ok(false);
+    }
+    if holds && described.state() == end {
+        return kept.await;
     }
     if !holds {
-        only_the_host(state, by).await?;
+        if let Err(error) = only_the_host(state, by).await {
+            return match &gate {
+                Some(gate) if !gate.visible().await? => kept.await,
+                _ => Err(error),
+            };
+        }
     }
     let mut attempt = 0;
     while !holds {
@@ -174,6 +209,22 @@ pub(super) async fn follow(
         let mut change =
             difference(state, tenant, connector.as_str(), stated, &desired, refused).await?;
         change.overtaken = attempt - 1;
+        if attempt == 1 && parts::is_large(change.size()) && change.classes.is_empty() {
+            // It has a commit of its own, so it is evaluated while its graph is written. What
+            // refuses it here may be gone when it is its turn, so it comes again as any other.
+            if let Some(gate) = &gate {
+                match write_ahead(state, change, gate, seat).await? {
+                    Some(again) => change = again,
+                    None => break,
+                }
+                seat.resume();
+            }
+        }
+        if let Some(gate) = &gate {
+            if !gate.visible().await? {
+                return kept.await;
+            }
+        }
         if change.size() == 0 && change.classes.is_empty() {
             break;
         }
@@ -648,6 +699,97 @@ fn connector_part(triple: &Triple) -> bool {
         || predicate == format!("{CAT}lineageTo")
 }
 
+/// What the projection of the graph of a pack came to, once it ended.
+pub(super) type OwnGraph = tokio::sync::watch::Receiver<Option<bool>>;
+
+/// What the catalog of a head waits for before it is committed.
+#[derive(Clone)]
+struct Gate {
+    state: Arc<RwLock<ServerState>>,
+    store: Arc<AgentLibraryStore>,
+    tenant: String,
+    connector: ResourceId,
+    /// The head the catalog is made from.
+    record: String,
+    graph: OwnGraph,
+}
+
+impl Gate {
+    /// Wait for the projection of the graph, and tell whether it is the graph of this head that
+    /// readers see. A head that was replaced meanwhile has an event of its own.
+    async fn visible(&self) -> Result<bool, String> {
+        let mut graph = self.graph.clone();
+        let projected = match graph.wait_for(Option::is_some).await {
+            Ok(done) => *done == Some(true),
+            Err(_) => false,
+        };
+        if !projected {
+            return Ok(false);
+        }
+        let (store, tenant) = (Arc::clone(&self.store), self.tenant.clone());
+        let connector = self.connector.clone();
+        let status = blocking(move || store.connector_pack_status(&tenant, &connector)).await?;
+        Ok(status.head.is_some_and(|head| {
+            head.record_id == self.record
+                && head.visible_record_id.as_deref() == Some(self.record.as_str())
+        }))
+    }
+}
+
+/// Write a large change in a commit of its own, evaluated while the graph of its pack is written.
+/// Answers the change when it is not written.
+///
+/// Its place among the changes that wait is taken first, so what is evaluated ahead stays within
+/// the bound of [`TRIPLES_AT_REST`].
+///
+/// The commit waits until that graph is visible and it is the turn of the change. A policy that
+/// changed since the writer was admitted ends the attempt, so the writer is admitted anew.
+async fn write_ahead(
+    state: &Arc<RwLock<ServerState>>,
+    change: Change,
+    gate: &Gate,
+    seat: &Arc<Seat>,
+) -> Result<Option<Change>, String> {
+    type Held = (Instant, tokio::sync::SemaphorePermit<'static>);
+
+    let _rest = at_rest(change.size()).await?;
+    let policy = state.read().await.isolation.policy_revision();
+    // Held until the commit has answered.
+    let held: Arc<std::sync::Mutex<Option<Held>>> = Arc::default();
+    let ready = {
+        let (gate, seat, held) = (gate.clone(), Arc::clone(seat), Arc::clone(&held));
+        async move {
+            if !gate.visible().await? {
+                return Err("UNAVAILABLE: the graph of the pack is not visible".to_string());
+            }
+            seat.rest();
+            let closed = |_| "UNAVAILABLE: the turns of the catalogs are closed".to_string();
+            let turn = turns().acquire().await.map_err(closed)?;
+            if gate.state.read().await.isolation.policy_revision() != policy {
+                return Err("WRITE_CONFLICT: the policy changed before the commit".to_string());
+            }
+            *held.lock_or_panic("the turn of a catalog") = Some((Instant::now(), turn));
+            Ok(())
+        }
+    };
+    let changes = [Arc::new(change)];
+    let written = commit(state, &changes, Some(Box::pin(ready))).await;
+    let held = held.lock_or_panic("the turn of a catalog").take();
+    let [change] = changes;
+    let Err(refused) = written else {
+        if let Some((began, _)) = held {
+            PACE.note(change.size(), began);
+        }
+        return Ok(None);
+    };
+    tracing::debug!(
+        connector = %change.connector,
+        error = %refused.error,
+        "a catalog that was evaluated ahead is written in its turn"
+    );
+    Ok(Some(Arc::unwrap_or_clone(change)))
+}
+
 /// How many triples the changes that wait for a commit may hold together, so that packs which
 /// gave their place away do not fill the memory. A larger change waits until it is alone.
 const TRIPLES_AT_REST: u32 = 1_000_000;
@@ -698,7 +840,7 @@ async fn write_together(state: &Arc<RwLock<ServerState>>, change: Change) -> Res
         drop(turn);
         turn = turns().acquire_many(TURNS).await.map_err(closed)?;
     }
-    let commit = |changes: Vec<Arc<Change>>| async move { commit(state, &changes).await };
+    let commit = |changes: Vec<Arc<Change>>| async move { commit(state, &changes, None).await };
     write_all(mine, triples_of_a_turn(), commit).await;
     drop(turn);
     answered
@@ -892,7 +1034,12 @@ fn groups(waiting: Vec<Waiting>, bound: usize) -> Vec<Vec<Waiting>> {
 /// (MEDULLA-TYPED-PACKS-R106.19): its outdated triples leave and its new ones arrive. The
 /// envelopes are evaluated side by side (MEDULLA-TYPED-PACKS-R106.13), and nothing is written
 /// when one is refused.
-async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Result<(), Refused> {
+/// With `ready`, the envelopes are evaluated first and committed when it answers.
+async fn commit(
+    state: &Arc<RwLock<ServerState>>,
+    changes: &[Arc<Change>],
+    ready: Option<BeforeTheLane>,
+) -> Result<(), Refused> {
     let Some(first) = changes.first() else {
         return Ok(());
     };
@@ -961,6 +1108,8 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
     let answer = with_marked_row_work(MarkedRowWork::ConnectorCatalog, answer);
     let response = if changes.iter().any(|change| change.overtaken >= RACES) {
         with_graph_lane(&first.graph, answer).await
+    } else if let Some(ready) = ready {
+        before_the_lane_until(ready, answer).await
     } else {
         before_the_lane(answer).await
     };

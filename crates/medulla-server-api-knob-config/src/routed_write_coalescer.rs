@@ -390,8 +390,12 @@ pub async fn with_graph_lane<F: Future>(graph: &str, work: F) -> F::Output {
     KEPT.scope(lock_stripe(graph), work).await
 }
 
+/// What an evaluated write waits for before it takes the lane of its graph. A refusal ends the
+/// write with nothing committed.
+pub type BeforeTheLane = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
 tokio::task_local! {
-    static BEFORE_THE_LANE: ();
+    static BEFORE_THE_LANE: std::sync::Mutex<Option<BeforeTheLane>>;
 }
 
 /// Run `work`, whose envelopes are evaluated before the lane of their graph is taken, so that the
@@ -399,12 +403,38 @@ tokio::task_local! {
 /// it lost the race against another one: every other write is evaluated under the lane
 /// (MEDULLA-TYPED-PACKS-R106.19).
 pub async fn before_the_lane<F: Future>(work: F) -> F::Output {
-    BEFORE_THE_LANE.scope((), work).await
+    BEFORE_THE_LANE
+        .scope(std::sync::Mutex::new(None), work)
+        .await
+}
+
+/// As [`before_the_lane`], and what `work` writes waits for `ready` once it is evaluated. Nothing
+/// of it is committed before that, and it is judged under the lane by what holds then
+/// (MEDULLA-TYPED-PACKS-R106.33).
+pub async fn before_the_lane_until<F: Future>(ready: BeforeTheLane, work: F) -> F::Output {
+    BEFORE_THE_LANE
+        .scope(std::sync::Mutex::new(Some(ready)), work)
+        .await
 }
 
 /// Whether this task runs inside [`before_the_lane`].
 pub fn is_before_the_lane() -> bool {
-    BEFORE_THE_LANE.try_with(|()| ()).is_ok()
+    BEFORE_THE_LANE.try_with(|_| ()).is_ok()
+}
+
+/// Wait for what the writer of this task named in [`before_the_lane_until`], once. Called between
+/// the evaluation and the lane.
+pub async fn ready_for_the_lane() -> Result<(), String> {
+    let ready = BEFORE_THE_LANE.try_with(|ready| {
+        let mut ready = ready
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        ready.take()
+    });
+    match ready {
+        Ok(Some(ready)) => ready.await,
+        _ => Ok(()),
+    }
 }
 
 /// The lanes of every graph in `graphs`, held together. They are taken in the order of their

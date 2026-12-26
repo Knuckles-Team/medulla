@@ -219,6 +219,129 @@ async fn the_catalog_follows_from_the_pack_and_a_new_pack_takes_its_place_at_onc
         .any(|t| t.contains(&digest) || t.contains("tool:remove")));
 }
 
+/// A pack of `count` tools. From about 700 on its catalog is cut into parts. Its graph is written
+/// for the ontology it brings.
+fn many(connector: &str, count: usize) -> Vec<Content> {
+    (0..count)
+        .map(|at| tool(connector, &format!("t{at}"), "Lists boards."))
+        .chain([super::outbox::ontology_entry(connector)])
+        .collect()
+}
+
+/// Large enough for a catalog that is evaluated while the graph of its pack is written.
+const AHEAD: usize = 900;
+
+/// Project `connector` as the worker does, in a task of its own.
+async fn projecting(
+    served: &Served,
+    connector: &str,
+) -> tokio::task::JoinHandle<Result<bool, String>> {
+    use medulla_h_admin::connector_pack_projection::worker::{test_access, CONSUMER};
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let (state, connector) = (served.state.clone(), ResourceId::new(connector).unwrap());
+    tokio::spawn(medulla_server_api::request_scope::engine_work(
+        CONSUMER,
+        async move { test_access::project(&state, &store, TENANT, &connector).await },
+    ))
+}
+
+/// While the graph of a pack is not written, nothing of its catalog can be read, whether it is
+/// large and evaluated meanwhile or small. A server that stops there leaves nothing, and the
+/// catalog is whole when the pack comes again, also under a policy that changed while it waited.
+// spec: MEDULLA-TYPED-PACKS-R106.33
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nothing_of_a_catalog_shows_before_its_own_graph() {
+    use medulla_catalog_types::connector_pack::ids::pack_projection_graph_name;
+    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    let (served, _guard) = served().await;
+    for (name, count) in [("pack-large", AHEAD), ("pack-small", 3)] {
+        bind(&served, name, ADMIN).await;
+        let pack = build_pack(name, &many(name, count));
+        imported(&served, &pack, None).await;
+        describe(&served, name, vec![statement(&pack.0)]).await;
+        let connector = ResourceId::new(name).unwrap();
+        let graph = pack_projection_graph_name(TENANT, &connector).unwrap();
+        let before = stored(&served).await;
+
+        let lane = lock_graph(&graph).await;
+        let stopped = projecting(&served, name).await;
+        for _ in 0..40 {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            assert!(!stopped.is_finished(), "{name}");
+            assert_eq!(stored(&served).await, before, "{name}");
+        }
+        stopped.abort();
+        assert!(stopped.await.unwrap_err().is_cancelled());
+        let waiting = projecting(&served, name).await;
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        served.state.write().await.isolation.register_agent(
+            medulla_identity_core_types::acl::AgentIdentity {
+                agent_id: format!("someone-{name}"),
+                role: medulla_identity_core_types::acl::AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            },
+        );
+        assert_eq!(stored(&served).await, before, "{name}");
+        drop(lane);
+        assert_eq!(waiting.await.unwrap(), Ok(true), "{name}");
+
+        let held = stored(&served).await;
+        for at in 0..count {
+            let asset = format!("<urn:arbora:asset:{name}:tool:t{at}> ");
+            assert!(held.iter().any(|t| t.starts_with(&asset)), "{asset}");
+        }
+        let store = served.state.write().await.ensure_agent_library().unwrap();
+        let head = store.described_connector_pack(TENANT, &connector).unwrap();
+        let catalog = head.unwrap().catalog.unwrap();
+        assert_eq!(catalog.state(), PackCatalogProgress::Written, "{name}");
+        // Again it has nothing to write.
+        assert_eq!(projecting(&served, name).await.await.unwrap(), Ok(false));
+        assert_eq!(stored(&served).await, held, "{name}");
+    }
+}
+
+/// A pack whose own graph fails keeps the catalog of the pack before it, and the failure is that
+/// of the graph alone. When the graph is written the new catalog takes the place of the old one.
+// spec: MEDULLA-TYPED-PACKS-R106.33
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_graph_leaves_the_catalog_of_before() {
+    use medulla_h_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
+    use medulla_kernel::lock_recovery::LockRecovery;
+    let (served, _guard) = served().await;
+    let name = "pack-failed-graph";
+    bind(&served, name, ADMIN).await;
+    let first = build_pack(name, &tools(name));
+    let receipt = imported(&served, &first, None).await;
+    describe(&served, "describe:before", vec![statement(&first.0)]).await;
+    work(&served).await;
+    let old = stored(&served).await;
+    assert!(mentions(&old, name) > 0);
+
+    let (mut index, archive) = build_pack(name, &many(name, AHEAD));
+    index.archive.blob_digest = served.upload(&archive).await;
+    let said = statement(&index);
+    let landed = super::import_uploaded_with(&served, index, Some(head_of(&receipt)), true).await;
+    let _: serde_json::Value = ok("the second import", landed);
+    describe(&served, "describe:after", vec![said]).await;
+    let injected = || LockRecovery::lock_or_panic(&INJECT_BLOB_UNAVAILABLE, "injected failure");
+    injected().insert(name.to_string(), u32::MAX);
+    let failed = projecting(&served, name).await.await.unwrap();
+    injected().remove(name);
+    assert!(failed.is_err(), "{failed:?}");
+    assert_eq!(stored(&served).await, old);
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let connector = ResourceId::new(name).unwrap();
+    let head = store.described_connector_pack(TENANT, &connector).unwrap();
+    let catalog = head.unwrap().catalog.unwrap();
+    assert!(catalog.retry().is_none(), "{catalog:?}");
+
+    assert_eq!(projecting(&served, name).await.await.unwrap(), Ok(true));
+    let new = stored(&served).await;
+    assert!(new.iter().any(|t| t.contains("tool:t899>")));
+    assert!(!new.iter().any(|t| t.contains("tool:remove")));
+}
+
 /// Every resource of a pack is an asset under its URI and
 /// leaves with the pack that no longer has it.
 // spec: MEDULLA-TYPED-PACKS-R106.8

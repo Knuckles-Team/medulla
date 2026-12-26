@@ -435,6 +435,7 @@ pub mod worker {
             held: HELD,
         };
         let swept = window::sweep(&mut stream, limits, |record, seat| {
+            let seat = Arc::new(seat);
             let (state, store, tenant) = (Arc::clone(state), Arc::clone(&store), tenant.clone());
             let retried = Arc::clone(&retried);
             async move {
@@ -600,7 +601,7 @@ pub mod worker {
         tenant: &str,
         connector: Option<&ResourceId>,
         retry_at: RetryAt,
-        seat: &window::Seat,
+        seat: &Arc<window::Seat>,
     ) -> Outcome {
         match connector {
             None => (Some(OutboxRejectReason::InvalidEvent), false),
@@ -732,12 +733,18 @@ pub mod worker {
         tenant: &str,
         connector: &ResourceId,
         at: RetryAt,
-        seat: &window::Seat,
+        seat: &Arc<window::Seat>,
     ) -> Result<bool, String> {
-        let projected = project_graph(state, store, tenant, connector, at).await;
-        // A withdrawn pack leaves the catalog also when its own graph cannot be projected.
-        let ready = projected.is_ok();
-        let followed = catalog::follow(state, store, tenant, connector, ready, seat).await;
+        // The catalog is prepared while the graph is written, and committed after it
+        // (MEDULLA-TYPED-PACKS-R106.33).
+        let (tell, graph) = tokio::sync::watch::channel(None);
+        let projecting = async {
+            let projected = project_graph(state, store, tenant, connector, at).await;
+            tell.send_replace(Some(projected.is_ok()));
+            projected
+        };
+        let following = catalog::follow(state, store, tenant, connector, graph, seat);
+        let (projected, followed) = tokio::join!(projecting, following);
         drop(medulla_server_api::api::dispatch_support::give_back_freed_memory());
         if let Err(error) = &followed {
             let recorded = catalog::fail(state, store, tenant, connector, at, error).await;
@@ -1056,7 +1063,10 @@ pub mod worker {
             tenant: &str,
             connector: &medulla_types_contract::contract::ResourceId,
         ) -> Result<bool, String> {
-            let (at, seat) = (super::RetryAt::now(), super::window::Seat::alone());
+            let (at, seat) = (
+                super::RetryAt::now(),
+                Arc::new(super::window::Seat::alone()),
+            );
             super::project(state, store, tenant, connector, at, &seat).await
         }
 
