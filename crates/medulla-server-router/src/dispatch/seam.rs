@@ -496,6 +496,11 @@ pub async fn ensure_internal_global_graph(
     .await
 }
 
+/// What a caller reads of a failed creation beside its code. The reason can name a path or a graph,
+/// so it stands in the log only.
+const INTERNAL_GRAPH_NOT_CREATED: &str =
+    "a graph of the engine could not be created; the log of the server has the reason";
+
 /// Create one engine-owned graph of `graph_type`. A tenant graph records the verified
 /// caller's tenant as its owner, exactly as the public `CreateGraph` does.
 async fn ensure_internal_graph(
@@ -549,7 +554,13 @@ async fn ensure_internal_graph(
         if state.read().await.registry.exists(graph_name) {
             return Ok(());
         }
-        return Err(error);
+        tracing::warn!(
+            code = %error,
+            graph = graph_name,
+            reason = response.error_detail.as_deref().unwrap_or_default(),
+            "a graph of the engine could not be created"
+        );
+        return Err(format!("{error}: {INTERNAL_GRAPH_NOT_CREATED}"));
     }
     if state.read().await.registry.exists(graph_name) {
         Ok(())
