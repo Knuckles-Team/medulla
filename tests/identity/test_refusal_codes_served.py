@@ -170,6 +170,20 @@ def test_a_refusal_names_a_declared_code(rows: RowSightSetup, case: str) -> None
     assert _refusal(rows.system, method, params).code == code
 
 
+def test_statements_that_can_not_be_read_are_a_malformed_argument(
+    rows: RowSightSetup,
+) -> None:
+    """Also when they are staged in a transaction (MEDULLA-IDENTITY-R779)."""
+    txn = rows.system.txn.begin(graph=GRAPH)
+    try:
+        for stage in (rows.system.txn.axiom, rows.system.txn.construct):
+            with pytest.raises(EngineResponseError) as refused:
+                stage(txn, "<no statement", graph=GRAPH)
+            assert refused.value.code == "INVALID_ARGUMENT"
+    finally:
+        rows.system.txn.rollback(txn)
+
+
 #: The reads that name a graph in a parameter.
 NAMED_GRAPH: dict[str, Any] = {
     "BundleExport": lambda g: {
