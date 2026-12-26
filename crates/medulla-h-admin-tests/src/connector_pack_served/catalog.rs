@@ -564,7 +564,10 @@ async fn without_sign_in_a_catalog_is_written_on_the_rights_of_who_described_the
     let (written, held) = described("by-a-program", PROGRAM).await;
     assert_eq!(written, 0);
     assert_eq!(held.catalog, PackCatalogProgress::Waiting);
-    assert_eq!(held.failed_attempt.as_deref(), Some("ACCESS_DENIED"));
+    assert_eq!(
+        held.failed_attempt.as_deref(),
+        Some("PACK_DESCRIPTION_NOT_OF_HOST")
+    );
     let says = held.failed_detail.unwrap();
     assert!(
         says.contains("the host itself has to describe this pack"),

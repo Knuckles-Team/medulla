@@ -2,74 +2,47 @@
 //! vocabulary a served response may carry, read across all domains. It sits in
 //! the protocol hub because it names every domain's codes.
 
-/// Whether a response prefix is one of the engine's published refusal codes.
-/// The enums remain the single source of truth for the generated catalog.
-pub fn declared_error_code(code: &str) -> bool {
-    [
-        medulla_types_contract::contract::EngineErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_types_contract::contract::ServerErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_types_contract::contract::UqlCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_statistical_types::decision::DecisionErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_types::decision::usage::REFUSALS
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_catalog_types::connector_pack::result::PackWriteErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_policy_types::solve::SolveErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_result_types::evidence_forest::ForestErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_result_types::retrieval_verdict::RetrievalErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_decision_types::decision::context_package::ContextPackageErrorCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_result_types::source_query::SourceQueryError::ALL
-            .iter()
-            .any(|item| item.code() == code),
-        medulla_agent_types::agent_component::facts::PROMPT_REFUSALS.contains(&code),
-        medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS.contains(&code),
-        medulla_agent_types::agent_component::AGENT_PROMPT_RETIRED == code,
-        medulla_agent_types::agent_component::AGENT_LIMITS_TIGHTENED == code,
-        medulla_types::numeric_kernel::KernelCode::ALL
-            .iter()
-            .any(|item| item.as_str() == code),
-        medulla_ingestion_types::ingest_rules::IngestRefusal::CODES.contains(&code),
-        medulla_types::process_import::REFUSALS.contains(&code),
-        medulla_types::process_import::COMPILE_REFUSALS.contains(&code),
-        medulla_types::process_import::EXPORT_REFUSALS.contains(&code),
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+/// Every refusal code the engine publishes, some more than once. The tables remain the single
+/// source of truth for the generated catalog.
+pub fn declared_error_codes() -> impl Iterator<Item = &'static str> {
+    std::iter::empty()
+        .chain(medulla_types_contract::contract::EngineErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_types_contract::contract::ServerErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_types_contract::contract::UqlCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_statistical_types::decision::DecisionErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_types::decision::usage::REFUSALS.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_catalog_types::graph_schema::GraphSchemaErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_catalog_types::connector_pack::result::PackWriteErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_policy_types::solve::SolveErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_result_types::evidence_forest::ForestErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_result_types::retrieval_verdict::RetrievalErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_decision_types::decision::context_package::ContextPackageErrorCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_result_types::source_query::SourceQueryError::ALL.iter().map(|item| item.code()))
+        .chain(medulla_types::numeric_kernel::KernelCode::ALL.iter().map(|item| item.as_str()))
+        .chain(medulla_agent_types::agent_component::facts::PROMPT_REFUSALS.iter().copied())
+        .chain(medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS.iter().copied())
+        .chain(medulla_ingestion_types::ingest_rules::IngestRefusal::CODES.iter().copied())
+        .chain(medulla_types::process_import::REFUSALS.iter().copied())
+        .chain(medulla_types::process_import::COMPILE_REFUSALS.iter().copied())
+        .chain(medulla_types::process_import::EXPORT_REFUSALS.iter().copied())
+        .chain([medulla_agent_types::agent_component::AGENT_PROMPT_RETIRED])
+        .chain([medulla_agent_types::agent_component::AGENT_LIMITS_TIGHTENED])
         // The decision plane's family and module refusal tables.
-        medulla_decision_types::decision::code_registry::resolve(code).is_some(),
-    ]
-    .into_iter()
-    .any(|known| known)
+        .chain(medulla_decision_types::decision::code_registry::registered().map(|code| code.as_str()))
+}
+
+/// Whether a response prefix is one of the engine's published refusal codes.
+pub fn declared_error_code(code: &str) -> bool {
+    static DECLARED: LazyLock<HashSet<&'static str>> =
+        LazyLock::new(|| declared_error_codes().collect());
+    DECLARED.contains(code)
 }
 
 /// Classify a refusal for `Response::err` without hiding a code it already

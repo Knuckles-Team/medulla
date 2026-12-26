@@ -233,9 +233,10 @@ pub enum PackProjectionState {
     },
     Failed {
         code: String,
-        /// Why, in the failing component's own words, bounded to
-        /// [`MAX_PROJECTION_FAILURE_DETAIL_BYTES`]: the code alone cannot tell
-        /// an operator which grant, body or schema is at fault.
+        /// What the code means, bounded to [`MAX_PROJECTION_FAILURE_DETAIL_BYTES`]. A refusal of
+        /// what the pack holds names the terms of the pack at fault; every other one has a
+        /// sentence that is always the same. The log mark finds the full error in the log of the
+        /// server.
         #[serde(default)]
         detail: Option<String>,
     },

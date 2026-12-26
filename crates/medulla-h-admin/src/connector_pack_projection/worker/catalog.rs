@@ -38,7 +38,6 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::catalog_state::{
     CatalogWork, StatedCatalog, WrittenCatalog,
 };
-use medulla_persistence_records::connector_pack_rows::projection_retry::FailedAttempt;
 use medulla_persistence_records::connector_pack_rows::{
     ConnectorPackHeadRow, ConnectorPackMemberRow,
 };
@@ -61,6 +60,12 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::routed_write_coalescer::{before_the_lane, with_graph_lane};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{Digest256, ResourceId};
+
+use super::RetryAt;
+use crate::admin::connector_pack::reproject::projection_error_code;
+use crate::connector_pack_projection::failure_words::{
+    names_places, PackTerms, NOT_DESCRIBED_BY_THE_HOST,
+};
 
 mod parts;
 
@@ -215,8 +220,7 @@ async fn only_the_host(state: &Arc<RwLock<ServerState>>, stated_by: &str) -> Res
         return Ok(());
     }
     Err(format!(
-        "ACCESS_DENIED: the host itself has to describe this pack. '{stated_by}' described it and \
-         is no System identity, so its catalog is not written, and waiting does not help"
+        "{NOT_DESCRIBED_BY_THE_HOST}: '{stated_by}' described the pack and is no System identity"
     ))
 }
 
@@ -226,13 +230,24 @@ pub(super) async fn fail(
     store: &Arc<AgentLibraryStore>,
     tenant: &str,
     connector: &ResourceId,
-    failed: FailedAttempt,
+    at: RetryAt,
+    error: &str,
 ) -> Result<(), String> {
     let (library, scope, name) = (Arc::clone(store), tenant.to_string(), connector.clone());
     let head = blocking(move || library.described_connector_pack(&scope, &name)).await?;
-    let Some(described) = head.and_then(|head| head.catalog) else {
+    let Some((head, described)) = head.and_then(|mut head| {
+        let described = head.catalog.take()?;
+        Some((head, described))
+    }) else {
         return Ok(());
     };
+    let mut terms = PackTerms::default();
+    if names_places(&projection_error_code(error)) {
+        if let Ok((said, ..)) = desired(state, store, tenant, &head, &described.stated).await {
+            terms.add_triples(&said);
+        }
+    }
+    let failed = at.failed(connector, error, &terms);
     let by = described.stated.stated_by.as_str();
     let work = CatalogWork::Failed(failed);
     record(state, store, tenant, connector, by, work).await

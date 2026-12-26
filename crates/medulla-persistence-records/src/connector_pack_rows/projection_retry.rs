@@ -208,7 +208,7 @@ pub struct PackProjectionRetry {
     pub next_attempt_ms: u64,
     /// The last refusal code.
     pub code: String,
-    /// What went wrong, in words that name the place.
+    /// What the code means, with the terms of the pack at fault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     /// Where the retry stands: `retrying` while attempts remain, `failed` once

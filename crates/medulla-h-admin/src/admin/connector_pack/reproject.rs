@@ -49,6 +49,8 @@ pub static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<std::collections::BTreeMap<
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
+use crate::connector_pack_projection::failure_words::{names_places, PackTerms};
+#[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::graph_schema::PackProjectionDocuments;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
@@ -94,7 +96,7 @@ async fn serve_with_substrates(
         ),
         Err(error) => Response::err(
             req_id,
-            record_projection_failure(&store, context, &plan, error),
+            record_projection_failure(state, &store, context, &plan, error).await,
         ),
     }
 }
@@ -295,13 +297,18 @@ fn finish_projection(
 }
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-fn record_projection_failure(
+async fn record_projection_failure(
+    state: &Arc<RwLock<ServerState>>,
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     plan: &ConnectorPackProjectionPlan,
     error: String,
 ) -> String {
-    let failed = crate::connector_pack_projection::worker::RetryAt::now().failed(&error);
+    let failed = crate::connector_pack_projection::worker::RetryAt::now().failed(
+        &plan.connector,
+        &error,
+        &pack_terms(state, plan, &error).await,
+    );
     match store.fail_connector_pack_projection(context, plan, failed) {
         Ok(_) => error,
         Err(persistence) => format!(
@@ -444,24 +451,32 @@ fn push_schema_document(
 }
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-/// The failure's own message, bounded and free of control characters, so the
-/// head says why it is dark rather than only which class of failure it was.
-pub(crate) fn projection_failure_detail(error: &str) -> String {
-    let mut detail = String::new();
-    for character in error.chars() {
-        let character = if character.is_control() {
-            ' '
-        } else {
-            character
-        };
-        if detail.len() + character.len_utf8()
-            > medulla_catalog_types::connector_pack::MAX_PROJECTION_FAILURE_DETAIL_BYTES
-        {
-            break;
-        }
-        detail.push(character);
+/// The terms `plan`'s pack brought, read when the words for `error` name places in it.
+pub(crate) async fn pack_terms(
+    state: &Arc<RwLock<ServerState>>,
+    plan: &ConnectorPackProjectionPlan,
+    error: &str,
+) -> PackTerms {
+    let mut terms = PackTerms::default();
+    if !names_places(&projection_error_code(error)) {
+        return terms;
     }
-    detail
+    plan.bodies
+        .iter()
+        .for_each(|body| terms.add(body.uri.as_str()));
+    plan.surface
+        .iter()
+        .for_each(|member| terms.add(member.component_id.as_str()));
+    if let Ok(documents) = materialize_current_projection(state, plan).await {
+        let turtle = [&documents.ontologies, &documents.shapes, &documents.seed];
+        for document in turtle.into_iter().flatten() {
+            if let Ok(triples) = medulla_rdf::mapping::parse_turtle_for_composition(&document.body)
+            {
+                terms.add_triples(&triples);
+            }
+        }
+    }
+    terms
 }
 
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]

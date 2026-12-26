@@ -123,26 +123,37 @@ async fn the_pages_of_an_overview_name_each_connector_once_and_only_of_the_calle
     assert!(refused("a page of nothing", empty).starts_with("INVALID_ARGUMENT"));
 }
 
-/// Why the graph of a pack could not be made is a code and a sentence that is always the same, for
-/// the operator as well. Another tenant learns nothing of it.
+/// A failure below the pack is a code, a sentence that is always the same and the mark of the line
+/// in the log, for the operator as well. Another tenant learns nothing of it.
 // spec: MEDULLA-TYPED-PACKS-R106.11
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_graph_that_cannot_be_made_is_told_without_its_reason() {
+async fn a_failure_below_the_pack_is_told_without_its_reason() {
+    use medulla_h_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
+    use medulla_kernel::lock_recovery::LockRecovery;
     const FOREIGN: &str = "another-tenant";
-    // Without a store for graphs each creation fails.
-    let served = Served::new();
+    let (served, _guard) = served().await;
     let name = "pack-a";
     bind(&served, name, ADMIN).await;
-    imported(&served, &build_pack(name, &tools(name)), None).await;
-    work(&served).await;
+    let mut entries = tools(name);
+    entries.push(ontology(
+        name,
+        &format!("<urn:{name}:Thing> a owl:Class ; rdfs:subClassOf kg:Agreement .\n"),
+    ));
+    imported(&served, &build_pack(name, &entries), None).await;
+    LockRecovery::lock_or_panic(&INJECT_BLOB_UNAVAILABLE, "injected blob failure")
+        .insert(name.to_string(), 1);
+    let subscribed = std::sync::atomic::AtomicBool::new(false);
+    medulla_h_admin::connector_pack_projection::worker::sweep(&served.state, &subscribed)
+        .await
+        .unwrap();
     let (_, held) = all(&served).await.swap_remove(0);
-    assert_eq!(held.failed_attempt.as_deref(), Some("ENGINE_UNAVAILABLE"));
-    assert_eq!(
-        held.failed_detail.as_deref(),
-        Some(
-            "ENGINE_UNAVAILABLE: a graph of the engine could not be created; \
-             the log of the server has the reason"
-        )
+    let code = "PACK_PROJECTION_BLOB_UNAVAILABLE";
+    assert_eq!(held.failed_attempt.as_deref(), Some(code));
+    let says = held.failed_detail.unwrap();
+    let always = "the engine could not finish this step; the log of the server has the reason";
+    assert!(
+        says.starts_with(&format!("{code}: {always} (log mark ")),
+        "{says}"
     );
     for (key, tenant) in [("foreign:theirs", TENANT), ("foreign:own", FOREIGN)] {
         let op = Box::new(ask(tenant, None, None));
@@ -156,7 +167,8 @@ async fn a_graph_that_cannot_be_made_is_told_without_its_reason() {
             "{said}"
         );
         if answer.error.is_some() {
-            assert!(said.contains("ACCESS_DENIED"), "{said}");
+            let codes = ["ACCESS_DENIED", "AUTH_TENANT_MISMATCH"];
+            assert!(codes.iter().any(|code| said.contains(code)), "{said}");
             continue;
         }
         assert_eq!(tenant, FOREIGN);

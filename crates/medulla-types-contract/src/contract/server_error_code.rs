@@ -825,6 +825,8 @@ closed_error_codes! {
         /// The destination shard of an online move already holds rows of the graph that the move did not write (MEDULLA-DURABLE-KERNEL-R862.6).
         GraphCopyOnDestination => "GRAPH_COPY_ON_DESTINATION",
         PackProjectionStoreBusy => "PACK_PROJECTION_STORE_BUSY",
+        /// Somebody described the pack who is no System identity, so its catalog is not written (MEDULLA-TYPED-PACKS-R106.11).
+        PackDescriptionNotOfHost => "PACK_DESCRIPTION_NOT_OF_HOST",
         PackRevisionNotVisible => "PACK_REVISION_NOT_VISIBLE",
         PackTooLarge => "PACK_TOO_LARGE",
         PartitionColumnUnknown => "PARTITION_COLUMN_UNKNOWN",
