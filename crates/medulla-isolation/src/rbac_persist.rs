@@ -198,6 +198,7 @@ impl From<serde_json::Error> for RbacPersistError {
 /// The revision and both canonical digests are captured from the same store
 /// snapshot as the policy and identity map. Consumers must never reconstruct
 /// this object from separate `load` and `current_version` calls.
+#[derive(Clone)]
 pub struct RbacAuthoritySnapshot {
     revision: u64,
     image: Arc<AuthorityImage>,

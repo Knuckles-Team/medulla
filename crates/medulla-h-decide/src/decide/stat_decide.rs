@@ -19,6 +19,7 @@ use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_decision_types::{
     decision::statistical::nl::NlBinding, decision::statistical::nl::NlChoiceSource,
 };
+use medulla_isolation::isolation::PackSight;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
@@ -642,6 +643,7 @@ pub(super) async fn serve(
         Ok::<_, String>((graph_view, graph_version, assistant_profile, observation_windows, recommend_catalog, defect_triage))
     })
     .await?;
+    let packs = state.read().await.isolation.pack_sight(verified.agent_id());
     let principal = verified.principal_persistence_id();
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let started = Instant::now();
@@ -657,6 +659,7 @@ pub(super) async fn serve(
                     principal: principal.clone(),
                     roles: Vec::new(),
                     retention: medulla_h_decide_base::decide::stat_retention::Retention::none(),
+                    packs,
                 };
                 let ctx = ExecutionContext {
                     store: store.as_ref(),
@@ -770,6 +773,9 @@ pub fn decide_blocking(
         principal: principal.clone(),
         roles: Vec::new(),
         retention: medulla_h_decide_base::decide::stat_retention::Retention::none(),
+        packs: ctx
+            .reader
+            .map_or_else(PackSight::of_the_engine, |reader| reader.packs.clone()),
     };
     // A trajectory query rides on the plan: its facts are the policy knobs, the
     // clock and the outcome records this reader may see (R140.104).

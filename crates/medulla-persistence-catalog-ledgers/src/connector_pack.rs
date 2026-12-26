@@ -163,13 +163,14 @@ pub trait ConnectorPackCatalogExt {
 
     /// The first connector id in `required` whose pack the tenant has not imported
     /// visibly (MEDULLA-CQ-CONN-R084.7), or `None` when every required pack is
-    /// visible. A connector id that cannot name a pack is as absent as one with no
+    /// visible. A pack whose graph the reader may not read counts as one that is not there. A connector id that cannot name a pack is as absent as one with no
     /// head; a head still projecting keeps its last visible graph and counts as
     /// imported. The order of `required` decides which absence is named.
     fn first_missing_visible_pack(
         &self,
         tenant_id: &str,
         required: &[String],
+        may_read: &dyn Fn(&str) -> bool,
     ) -> Result<Option<String>, String>;
 
     /// Current durable membership rows for one connector, in URI order.
@@ -387,10 +388,10 @@ impl ConnectorPackCatalogExt for AgentLibraryStore {
         &self,
         tenant_id: &str,
         required: &[String],
+        may_read: &dyn Fn(&str) -> bool,
     ) -> Result<Option<String>, String> {
-        // Whether the tenant has a pack is no question of a reader: no graph is opened.
         let visible = self.visible_connector_pack_graphs(tenant_id)?;
-        let visible = visible.judged(|_| true);
+        let visible = visible.judged(may_read);
         for id in required {
             if !visible.iter().any(|(connector, _)| connector == id) {
                 return Ok(Some(id.clone()));
@@ -726,19 +727,21 @@ mod tests {
         let required = vec!["finance-pack".to_string(), "doc-pack".to_string()];
         assert_eq!(
             store
-                .first_missing_visible_pack("tenant-a", &required)
+                .first_missing_visible_pack("tenant-a", &required, &|_| true)
                 .unwrap(),
             Some("finance-pack".to_string()),
             "the first required id with no visible head is named"
         );
         assert_eq!(
-            store.first_missing_visible_pack("tenant-a", &[]).unwrap(),
+            store
+                .first_missing_visible_pack("tenant-a", &[], &|_| true)
+                .unwrap(),
             None,
             "a question requiring no pack never abstains"
         );
         assert_eq!(
             store
-                .first_missing_visible_pack("tenant-a", &["not a pack id!".to_string()])
+                .first_missing_visible_pack("tenant-a", &["not a pack id!".to_string()], &|_| true)
                 .unwrap(),
             Some("not a pack id!".to_string()),
             "an id that cannot name a pack is absent"

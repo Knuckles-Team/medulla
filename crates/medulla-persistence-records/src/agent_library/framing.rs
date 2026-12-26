@@ -394,11 +394,13 @@ impl AgentLibraryStore {
     /// the step names, or takes no new work (MEDULLA-DECISION-ENGINE-R134.111.26). A template is
     /// an agent under its own id, and an id that both take steps under names none of them
     /// (R134.111.33). The refusal names the version the tenant has now, which every reader of it
-    /// may see.
+    /// may see. The agent of a connector pack is not there for who may not read the graph of the
+    /// pack, which `may_read` answers.
     pub fn check_step_agents(
         &self,
         tenant_id: &str,
         agents: &BTreeSet<StepAgent>,
+        may_read: &dyn Fn(&str) -> bool,
     ) -> Result<(), String> {
         if agents.is_empty() {
             return Ok(());
@@ -406,7 +408,8 @@ impl AgentLibraryStore {
         let work = NewWork::new(self, tenant_id, false)?;
         for asked in agents {
             let id = &asked.agent_id;
-            let named = work.named(id)?;
+            let mut named = work.named(id)?;
+            named.retain(|named| named.pack_graph.as_deref().is_none_or(may_read));
             if named.iter().filter(|named| named.stop.is_none()).count() > 1 {
                 return Err(format!(
                     "{AGENT_AMBIGUOUS}: '{id}' is a published agent and a published template"

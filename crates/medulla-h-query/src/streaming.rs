@@ -504,6 +504,20 @@ impl<'a> StreamingRequest<'a> {
         }
         let store =
             medulla_persistence_records::agent_library::shared_agent_library(self.state).await?;
+        let unknown =
+            || format!("INVALID_ARGUMENT: no pack of this tenant projects into '{graph}'");
+        // A pack that a rule denies the caller is answered as one that is not there, also when the
+        // rule was made while the call waited.
+        let agent = self.carrier.agent_id();
+        if !self
+            .state
+            .read()
+            .await
+            .isolation
+            .reads_pack_graph(agent, graph)
+        {
+            return Err(unknown());
+        }
         let tenant = self.carrier.log_owner().0.to_string();
         let named = graph.to_string();
         medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
@@ -511,7 +525,7 @@ impl<'a> StreamingRequest<'a> {
         })
         .await
         .map_err(|error| format!("INTERNAL: projection watermark task failed: {error}"))??
-        .ok_or_else(|| format!("INVALID_ARGUMENT: no pack of this tenant projects into '{graph}'"))
+        .ok_or_else(unknown)
     }
 
     async fn register_trigger(

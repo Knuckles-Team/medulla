@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pytest
 from _decision_resident_fixture import publish, schema_body
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
 from fleet_support import (
     PACKS,
     SECRET,
@@ -30,13 +31,14 @@ from fleet_support import (
     _prompt,
     _tool,
     loaded,
+    pack_graph,
     small_fleet,
     the_fleet,
 )
 from test_agent_plan_served import _refused, _submit
 from test_task_plan_served import _persist_and_read
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.decision_client import (
     agent_plan_request,
     plan_proposal,
@@ -60,6 +62,9 @@ QUESTIONS = [
 class Library:
     client: Any
     schema: dict[str, Any]
+    socket_path: str
+    asker: str = TEST_AGENT_ID
+    role: str = ""
 
     def template(self, template_id: str) -> dict[str, Any]:
         op = {"op": "current", "tenant_id": TEST_TENANT, "template_id": template_id}
@@ -102,9 +107,11 @@ def _fleet() -> tuple[list[Pack], list[dict[str, str]]]:
     return [*small_fleet().packs, shut], QUESTIONS
 
 
-def _agent_of(asked: dict[str, Any], record: dict[str, Any]) -> dict[str, str]:
+def _agent_of(
+    asked: dict[str, Any], record: dict[str, Any], asker: str = TEST_AGENT_ID
+) -> dict[str, str]:
     """The agent that the plan of one step names."""
-    plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
+    plan = verify_task_plan_receipt(record, asked, expected_principal=asker)
     return plan["tasks"][0]["agent"]
 
 
@@ -126,7 +133,7 @@ def library(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Library]:
             schema = publish(
                 client, "agent-plan-schema", "feature_schema", schema_body()
             )
-            yield Library(client, schema)
+            yield Library(client, schema, found.socket_path)
         finally:
             client.close()
 
@@ -190,3 +197,103 @@ def test_a_blocked_agent_of_a_connector_is_never_offered(library: Library) -> No
     assert porter in told and "no_tool" in told
     gone = {**library.pin(porter), "agent_id": f"{SHUT}/nobody"}
     assert f"{SHUT}/nobody" in _refused("AGENT_UNKNOWN", library.register, gone)
+
+
+@pytest.fixture
+def person(library: Library) -> Iterator[Library]:
+    """Somebody who may use the fleet, with a role of their own."""
+    name = uuid.uuid4().hex[:8]
+    person, role = f"service:{name}", f"suite:{name}"
+    rbac = library.client.rbac
+    rbac.add_role(role)
+    for action in ("Read", "Write"):
+        rbac.add_grant(role, {"Graph": GRAPH}, action, "Allow")
+    library.client.consensus.register_identity(
+        person,
+        "Agent",
+        [],
+        [role],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
+    client = SyncMedullaClient.connect(
+        socket_path=library.socket_path,
+        auth_secret=SECRET,
+        graph_name=GRAPH,
+        verified_context=request_context(agent_id=person),
+    )
+    try:
+        yield Library(client, library.schema, library.socket_path, person, role)
+    finally:
+        client.close()
+
+
+def _deny(library: Library, person: Library, connector: str) -> None:
+    """From now on ``person`` may not read the pack of ``connector``."""
+    graph = {"Graph": pack_graph(connector)}
+    library.client.rbac.add_grant(person.role, graph, "Read", "Deny")
+
+
+def _planned(library: Library, text: str) -> dict[str, Any]:
+    """The start of the one step of a live plan that ``text`` asks for."""
+    asked, record = library.ask(text)
+    plan = verify_task_plan_receipt(record, asked, expected_principal=library.asker)
+    run_id, _ = _persist_and_read(
+        library.client, plan_proposal(plan), plan, agent=library.asker
+    )
+    step = {"task_id": "a", "agent": plan["tasks"][0]["agent"]}
+    return {"run_id": run_id, "plan_digest": plan["plan_digest"], **step}
+
+
+# spec: MEDULLA-DECISION-ENGINE-R134.111.33
+def test_who_may_not_read_a_pack_has_none_of_its_agents(
+    library: Library, person: Library, questions: list[dict[str, str]]
+) -> None:
+    text, shut = questions[0]["text"], questions[0]["connector"]
+    pin = _agent_of(*library.ask(text))
+    assert pin["agent_id"].startswith(f"{shut}/")
+    # The person has the agent, and plans with it, until the rule is made.
+    started, waiting = _planned(person, text), _planned(person, text)
+    assert started["agent"] == waiting["agent"] == pin
+    assert _submit(person.client, "before", started, person.asker)["work_item_id"]
+    _deny(library, person, shut)
+
+    asked, record = person.ask(text)
+    assert pin["agent_id"] not in json.dumps(record), record
+    if record.get("answer") is not None:
+        other = _agent_of(asked, record, person.asker)
+        assert not other["agent_id"].startswith(f"{shut}/")
+    _refused("AGENT_UNKNOWN", _submit, person.client, "after", waiting, person.asker)
+    # Naming it is answered as for an agent that nobody published.
+    told = _refused("AGENT_UNKNOWN", person.register, pin)
+    nobody = {**pin, "agent_id": f"{shut}/nobody"}
+    unknown = _refused("AGENT_UNKNOWN", person.register, nobody)
+    assert told.replace(pin["agent_id"], nobody["agent_id"]) == unknown
+    # Nobody else loses it.
+    assert _agent_of(*library.ask(text)) == pin
+
+
+# spec: MEDULLA-FEDERATED-QUERY-R768
+def test_a_denied_pack_is_answered_as_one_that_is_not_there(
+    library: Library, person: Library, questions: list[dict[str, str]]
+) -> None:
+    shut = questions[0]["connector"]
+    _deny(library, person, shut)
+
+    def revision(client: Any, connector: str) -> Any:
+        resource = f"projection:{pack_graph(connector)}"
+        return client.await_watermark(resource, 0, deadline_ms=0)
+
+    def needs(client: Any, connector: str) -> Any:
+        ask = "ASK { ?s ?p ?o }"
+        return client.rdf.sparql(ask, requires_packs=[connector])
+
+    for door in (revision, needs):
+        assert door(library.client, shut) is not None
+        told = []
+        for connector in (shut, "nobody"):
+            with pytest.raises(EngineResponseError) as refused:
+                door(person.client, connector)
+            name = str(refused.value).replace(pack_graph(connector), "GRAPH")
+            told.append(name.replace(connector, "CONNECTOR"))
+        assert told[0] == told[1], told

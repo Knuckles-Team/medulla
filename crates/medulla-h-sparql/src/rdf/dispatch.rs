@@ -515,7 +515,10 @@ async fn missing_required_pack(
             &state.agent_library_open,
             persist_dir,
         )
-        .and_then(|store| store.first_missing_visible_pack(tenant, required))
+        .and_then(|store| {
+            let sight = state.isolation.pack_sight(carrier.agent_id());
+            store.first_missing_visible_pack(tenant, required, &|graph| sight.reads(graph))
+        })
     }
     #[cfg(not(feature = "redb"))]
     {

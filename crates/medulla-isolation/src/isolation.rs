@@ -196,7 +196,7 @@ pub struct IsolationLayer {
 mod access_policy;
 #[cfg(feature = "security")]
 pub(crate) use access_policy::store_role_id;
-pub use access_policy::{access_clock_ms, AccessBasis, AccessQuery};
+pub use access_policy::{access_clock_ms, AccessBasis, AccessQuery, PackSight};
 mod elevation_admin;
 #[cfg(feature = "security")]
 pub use elevation_admin::ElevationError;

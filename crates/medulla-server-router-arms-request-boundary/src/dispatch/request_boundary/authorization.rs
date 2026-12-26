@@ -682,7 +682,7 @@ pub async fn check_work_item_start(
     }
     medulla_persistence_records::agent_library::check_step_agents(
         state,
-        verified_context.tenant(),
+        (verified_context.agent_id(), verified_context.tenant()),
         agents,
     )
     .await

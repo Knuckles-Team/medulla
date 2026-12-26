@@ -149,6 +149,57 @@ pub(crate) fn store_role_id(role: &str) -> &str {
         .unwrap_or(role)
 }
 
+/// What a reader may have read of the connector packs of its tenant: the graph of a pack into a
+/// question over all connectors, and what the pack brings, as its agents
+/// (MEDULLA-FEDERATED-QUERY-R768). A pack belongs to its whole tenant, so a grant is not needed; an
+/// explicit `Deny` on its graph counts here as everywhere. Who the policy does not know reads none.
+#[derive(Clone)]
+pub struct PackSight(Sight);
+
+#[derive(Clone)]
+enum Sight {
+    Everything,
+    Nothing,
+    #[cfg(feature = "security")]
+    Ruled(String, crate::rbac_persist::RbacAuthoritySnapshot),
+}
+
+impl PackSight {
+    /// The work of the engine itself, which asks for nobody.
+    pub fn of_the_engine() -> Self {
+        Self(Sight::Everything)
+    }
+
+    /// A reader that is never asked for a pack.
+    pub fn nothing() -> Self {
+        Self(Sight::Nothing)
+    }
+
+    /// Whether the graph `graph_name` of a pack, and what the pack brings, is shown to the reader.
+    pub fn reads(&self, graph_name: &str) -> bool {
+        match &self.0 {
+            Sight::Everything => true,
+            Sight::Nothing => false,
+            #[cfg(feature = "security")]
+            Sight::Ruled(agent_id, authority) => {
+                use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceContext};
+                authority
+                    .identities()
+                    .get(agent_id)
+                    .is_some_and(|identity| {
+                        let graph = ResourceContext::graph(graph_name);
+                        let ruled = || {
+                            authority
+                                .policy()
+                                .evaluate(&identity.roles, &graph, RbacAction::Read)
+                        };
+                        identity.role == AgentRole::System || ruled() != Some(GrantEffect::Deny)
+                    })
+            }
+        }
+    }
+}
+
 impl IsolationLayer {
     pub fn check_access(
         &self,
@@ -201,38 +252,35 @@ impl IsolationLayer {
         }
     }
 
-    /// Whether `agent_id` may have the graph `graph_name` of a connector pack read into a question
-    /// over all connectors (MEDULLA-FEDERATED-QUERY-R768). A pack belongs to its whole tenant, so
-    /// a grant is not needed; an explicit `Deny` counts here as everywhere. Who the policy does
-    /// not know reads none.
-    #[cfg(feature = "security")]
-    pub fn reads_pack_graph(&self, agent_id: &str, graph_name: &str) -> bool {
-        use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceContext};
-        let Some(Ok(authority)) = self
-            .persist
-            .as_ref()
-            .map(|store| store.authority_snapshot())
-        else {
-            return false;
-        };
-        authority
-            .identities()
-            .get(agent_id)
-            .is_some_and(|identity| {
-                let graph = ResourceContext::graph(graph_name);
-                let ruled = || {
-                    authority
-                        .policy()
-                        .evaluate(&identity.roles, &graph, RbacAction::Read)
-                };
-                identity.role == AgentRole::System || ruled() != Some(GrantEffect::Deny)
-            })
+    /// What `agent_id` may read of the connector packs of its tenant, by the rules of now.
+    pub fn pack_sight(&self, agent_id: &str) -> PackSight {
+        #[cfg(feature = "security")]
+        {
+            let snapshot = self
+                .persist
+                .as_ref()
+                .map(|store| store.authority_snapshot());
+            match snapshot {
+                Some(Ok(authority)) if authority.identities().contains_key(agent_id) => {
+                    PackSight(Sight::Ruled(agent_id.to_string(), authority))
+                }
+                _ => PackSight::nothing(),
+            }
+        }
+        // A build without rules denies nobody it knows.
+        #[cfg(not(feature = "security"))]
+        {
+            if self.agents.contains_key(agent_id) {
+                PackSight::of_the_engine()
+            } else {
+                PackSight::nothing()
+            }
+        }
     }
 
-    /// Whether `agent_id` may have a pack graph read; a build without rules denies none.
-    #[cfg(not(feature = "security"))]
-    pub fn reads_pack_graph(&self, agent_id: &str, _graph_name: &str) -> bool {
-        self.agents.contains_key(agent_id)
+    /// [`Self::pack_sight`] for one graph.
+    pub fn reads_pack_graph(&self, agent_id: &str, graph_name: &str) -> bool {
+        self.pack_sight(agent_id).reads(graph_name)
     }
 
     /// Whether `agent_id` is a provisioned identity holding a tenant role

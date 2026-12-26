@@ -14,6 +14,8 @@ use std::sync::Arc;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::agent_template::{AgentTemplateEntry, TemplateOrigin};
+use medulla_catalog_types::connector_pack::ids::pack_projection_graph_name;
+use medulla_types_contract::contract::ResourceId;
 use medulla_types_contract::plan_step::StepAgent;
 use sha2::{Digest, Sha256};
 
@@ -32,6 +34,16 @@ pub struct OfferedAgent {
     /// Its id and role, what its system prompt and its skills say of themselves, and the ids of
     /// its tools.
     pub text: String,
+    /// The graph of the connector pack that brings it. Who may not read that graph is not offered
+    /// the agent.
+    pub pack_graph: Option<String>,
+}
+
+impl OfferedAgent {
+    /// Whether a reader that `may_read` the graphs of packs is offered this agent.
+    pub fn shown_to(&self, may_read: impl Fn(&str) -> bool) -> bool {
+        self.pack_graph.as_deref().is_none_or(may_read)
+    }
 }
 
 /// A published agent or template that a step can name.
@@ -39,6 +51,8 @@ pub(super) struct Named {
     pub(super) agent: StepAgent,
     /// Why it takes no step, if so.
     pub(super) stop: Option<String>,
+    /// The graph of the pack that brings it.
+    pub(super) pack_graph: Option<String>,
     role: String,
     /// The system prompt, then the skills.
     parts: Vec<ComponentDependency>,
@@ -87,6 +101,7 @@ impl NewWork<'_> {
         let stop = self.stop_of(&entry)?.map(|stop| stop.refusal());
         Ok(Some(Named {
             stop,
+            pack_graph: None,
             agent: StepAgent {
                 agent_id: entry.agent_id,
                 version: entry.version,
@@ -108,14 +123,19 @@ impl NewWork<'_> {
         else {
             return Ok(None);
         };
+        let mut pack_graph = None;
         if let TemplateOrigin::PackPrompt { connector, .. } = &entry.origin {
             if !self.pack_shown(connector)? {
                 return Ok(None);
             }
+            let connector =
+                ResourceId::new(connector.as_str()).map_err(|error| error.to_string())?;
+            pack_graph = Some(pack_projection_graph_name(self.tenant_id(), &connector)?);
         }
         let stop = stop_of_template(self, &entry)?;
         Ok(Some(Named {
             stop,
+            pack_graph,
             agent: StepAgent {
                 agent_id: entry.template_id,
                 version: entry.version,
@@ -201,6 +221,7 @@ impl NewWork<'_> {
                 offered.push(OfferedAgent {
                     agent: named.agent,
                     text: words.join(" "),
+                    pack_graph: named.pack_graph,
                 });
             }
         }
@@ -211,6 +232,9 @@ impl NewWork<'_> {
 impl AgentLibraryStore {
     /// Every published agent and template of the tenant that takes a step, by id. A name that both
     /// have is there twice, and [`Self::check_step_agents`] refuses it.
+    ///
+    /// What a connector pack brings is there for everybody: a reader is offered those that
+    /// [`OfferedAgent::shown_to`] says.
     ///
     /// The same answer is handed out until a head it is made of changes: a question reads one
     /// counter, and after another commit the heads.

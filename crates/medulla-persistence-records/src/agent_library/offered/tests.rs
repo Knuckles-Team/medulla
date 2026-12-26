@@ -21,7 +21,7 @@ fn code(told: Result<(), String>) -> String {
 }
 
 fn checked(store: &AgentLibraryStore, tenant: &str, agent: &StepAgent) -> Result<(), String> {
-    store.check_step_agents(tenant, &BTreeSet::from([agent.clone()]))
+    store.check_step_agents(tenant, &BTreeSet::from([agent.clone()]), &|_| true)
 }
 
 fn names(store: &AgentLibraryStore, tenant: &str) -> Vec<String> {

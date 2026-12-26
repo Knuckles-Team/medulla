@@ -97,6 +97,7 @@ fn counted_outcomes(
         principal: String::new(),
         roles: Vec::new(),
         retention: Retention::none(),
+        packs: medulla_isolation::isolation::PackSight::nothing(),
     };
     let window = RecordWindow {
         from_ms: body.window_start_ms,

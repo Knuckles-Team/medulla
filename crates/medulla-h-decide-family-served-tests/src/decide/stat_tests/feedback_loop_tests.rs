@@ -103,6 +103,7 @@ fn reader(tenant: &str, principal: &str) -> LogReader {
         principal: principal.into(),
         roles: Vec::new(),
         retention: medulla_h_decide_base::decide::stat_retention::Retention::none(),
+        packs: medulla_isolation::isolation::PackSight::nothing(),
     }
 }
 

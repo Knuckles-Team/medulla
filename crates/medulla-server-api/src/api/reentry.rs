@@ -527,7 +527,8 @@ pub async fn open_pack_graphs(
 ) -> Result<Vec<OpenPack>, String> {
     let judged = {
         let current = state.read().await;
-        packs.judged(|graph| current.isolation.reads_pack_graph(agent, graph))
+        let sight = current.isolation.pack_sight(agent);
+        packs.judged(|graph| sight.reads(graph))
     };
     let names = judged.iter().map(|(_, graph)| graph.clone()).collect();
     let open = open_graphs_to_read(state, tenant, names).await?;

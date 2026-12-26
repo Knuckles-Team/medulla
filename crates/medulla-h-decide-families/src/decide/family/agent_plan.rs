@@ -85,11 +85,13 @@ fn named(parts: &[String]) -> String {
     told
 }
 
-/// Plan `query` over the agents of `offered`: the most relevant agent for each part. A part that no agent
+/// Plan `query` over the agents of `offered` that are shown to who `may_read` the graphs of
+/// connector packs: the most relevant agent for each part. A part that no agent
 /// reaches the floor for, and one that two agents suit equally well, are named and give no plan.
 pub fn plan_over_agents(
     query: &AgentPlanQuery,
     offered: &AgentIndex,
+    may_read: &dyn Fn(&str) -> bool,
     knobs: &AgentPlanKnobs,
     limits: &PlanLimits,
 ) -> Result<AgentPlan, String> {
@@ -98,12 +100,15 @@ pub fn plan_over_agents(
         said,
         words: index,
     } = offered;
-    if agents.is_empty() && query.parts.iter().any(|part| part.agent.is_none()) {
+    let seen: Vec<bool> = agents
+        .iter()
+        .map(|agent| agent.shown_to(may_read))
+        .collect();
+    if !seen.contains(&true) && query.parts.iter().any(|part| part.agent.is_none()) {
         return Err(format!(
             "{EMPTY_AGENT_INDEX}: no published agent takes new work"
         ));
     }
-    let seen = vec![true; agents.len()];
     let saturation = knobs.bm25_saturation_micros as f64 / 1_000_000.0;
     let (mut choices, mut without, mut ties) = (Vec::new(), Vec::new(), Vec::new());
     let mut tasks = Vec::with_capacity(query.parts.len());
@@ -213,6 +218,7 @@ mod tests {
                 definition_digest: format!("digest-{id}"),
             },
             text: format!("{id} {text}"),
+            pack_graph: None,
         }
     }
 
@@ -250,7 +256,13 @@ mod tests {
     fn plan(query: &AgentPlanQuery, agents: &[OfferedAgent]) -> Result<AgentPlan, String> {
         let knobs = AgentPlanKnobs::from_policy(&DecisionPolicy::engine_default());
         let offered = AgentIndex::new(Arc::new(agents.to_vec()));
-        plan_over_agents(query, &offered, &knobs, &PlanLimits::default())
+        plan_over_agents(
+            query,
+            &offered,
+            &|graph| graph != "pack__shut",
+            &knobs,
+            &PlanLimits::default(),
+        )
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R134.111.30
@@ -278,6 +290,22 @@ mod tests {
         let mut turned = agents();
         turned.reverse();
         assert_eq!(plan(&asked, &turned).unwrap().choices, found.choices);
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R134.111.33
+    #[test]
+    fn the_agent_of_a_pack_is_not_there_for_who_may_not_read_the_pack() {
+        let asked = query(vec![part("a", "Sum the revenue of this quarter", &[])]);
+        let mut all = agents();
+        all[0].pack_graph = Some("pack__open".into());
+        let first = plan(&asked, &all).unwrap().proposal;
+        let given = first.tasks.as_slice()[0].agent.as_ref().unwrap();
+        assert_eq!(given.agent_id, "ledger");
+        all[0].pack_graph = Some("pack__shut".into());
+        let told = plan(&asked, &all).err().unwrap();
+        assert_eq!(told, "NO_AGENT_FOR_STEP: a");
+        let told = plan(&asked, &all[..1]).err().unwrap();
+        assert!(told.starts_with(EMPTY_AGENT_INDEX), "{told}");
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R134.111.30

@@ -185,6 +185,7 @@ impl DecisionViews {
                 principal: principal.to_string(),
                 roles: Vec::new(),
                 retention: Retention::none(),
+                packs: medulla_isolation::isolation::PackSight::nothing(),
             },
             served_tenant: authority.tenant_scope().to_string(),
         }

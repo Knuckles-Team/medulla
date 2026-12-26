@@ -782,20 +782,21 @@ impl AgentLibraryStateExt for medulla_server_api::state::ServerState {
     }
 }
 
-/// [`AgentLibraryStore::check_step_agents`] on the shared store. Steps without an agent open no
+/// [`AgentLibraryStore::check_step_agents`] on the shared store for the caller `agent_id`. Steps without an agent open no
 /// store.
 pub async fn check_step_agents(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    tenant_id: &str,
+    (agent_id, tenant_id): (&str, &str),
     agents: impl IntoIterator<Item = medulla_types_contract::plan_step::StepAgent>,
 ) -> Result<(), String> {
     let agents: std::collections::BTreeSet<_> = agents.into_iter().collect();
     if agents.is_empty() {
         return Ok(());
     }
+    let sight = state.read().await.isolation.pack_sight(agent_id);
     shared_agent_library(state)
         .await?
-        .check_step_agents(tenant_id, &agents)
+        .check_step_agents(tenant_id, &agents, &|graph| sight.reads(graph))
 }
 
 /// The Agent Library handle for an async request or worker path, WITHOUT queueing

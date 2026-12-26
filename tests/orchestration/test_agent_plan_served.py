@@ -130,16 +130,16 @@ def _register(client, steps, **fields):
     return client._send("WorkflowRegistry", {"op": op}, GRAPH)
 
 
-def _submit(client, key: str, plan_step: object) -> dict:
+def _submit(client, key: str, plan_step: object, agent_id: str = TEST_AGENT_ID) -> dict:
     """Start one step of a plan as a work item of its own."""
     now_ms = int(time.time() * 1000)
     context = {
         "schema_version": "2",
         "request_id": key,
         "trace_id": key,
-        "subject_id": TEST_AGENT_ID,
+        "subject_id": agent_id,
         "tenant_id": TEST_TENANT,
-        "agent_id": TEST_AGENT_ID,
+        "agent_id": agent_id,
         "scopes": ["*"],
         "audience": TEST_AUDIENCE,
         "authentication_method": "local_process",

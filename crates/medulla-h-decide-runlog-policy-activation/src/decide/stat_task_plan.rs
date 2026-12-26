@@ -187,6 +187,12 @@ fn proposed(result: Result<TaskPlanProposal, String>, param: &str) -> Result<Pro
     }
 }
 
+/// Whether the asker may read the graph of a connector pack; the engine's own work reads each.
+fn reads_pack<'a>(ctx: &ExecutionContext<'a>) -> impl Fn(&str) -> bool + 'a {
+    let reader = ctx.reader;
+    move |graph| reader.is_none_or(|reader| reader.packs.reads(graph))
+}
+
 /// The proposal a `task_plan` question's one typed parameter names: the
 /// caller's explicit tasks (`task_plan`), the harness's subtasks and specialist
 /// scores (`decomposition`, MEDULLA-DECISION-ENGINE-R134.3) or its atomic
@@ -238,7 +244,7 @@ fn proposal_of(
             };
             let limits = PlanLimits::from_policy(policy);
             let knobs = AgentPlanKnobs::from_policy(policy);
-            let (proposal, choices) = match plan_over_agents(query, &agents, &knobs, &limits) {
+            let (proposal, choices) = match plan_over_agents(query, &agents, &reads_pack(ctx), &knobs, &limits) {
                 Ok(planned) => (Ok(planned.proposal), planned.choices),
                 Err(message) => (Err(message), Vec::new()),
             };
@@ -502,6 +508,7 @@ pub fn with_skill_trees(
         principal: principal.to_string(),
         roles: Vec::new(),
         retention: medulla_h_decide_base::decide::stat_retention::Retention::none(),
+        packs: medulla_isolation::isolation::PackSight::nothing(),
     };
     let evidence = outcome_evidence(ctx, &reader, &context, query.outcome_pins.as_slice())?;
     let knobs = SkillTreeKnobs::from_policy(policy);
@@ -752,7 +759,7 @@ pub fn task_plan(
         plan_tasks_within(proposal, &PlanLimits::from_policy(policy)).map_err(invalid_parameter)?;
     let agents = plan.tasks.iter().filter_map(|task| task.agent.clone());
     ctx.store
-        .check_step_agents(ctx.tenant_id, &agents.collect())
+        .check_step_agents(ctx.tenant_id, &agents.collect(), &reads_pack(ctx))
         .map_err(invalid_parameter)?;
     plan.agent_choices =
         BoundedVec::new(std::mem::take(&mut notes.agent_choices)).map_err(invalid_parameter)?;
