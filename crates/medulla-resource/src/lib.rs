@@ -23,6 +23,7 @@
 pub mod admission;
 mod cgroup;
 pub mod circuit_breaker_machine;
+pub mod side_by_side;
 use cgroup::{
     finite_cpu_limit, read_cgroup_file, read_cgroup_metadata, read_cpu_v1_pair,
     resolve_cgroup_mount_paths,

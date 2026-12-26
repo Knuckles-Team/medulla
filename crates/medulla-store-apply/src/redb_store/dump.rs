@@ -405,13 +405,26 @@ pub struct PageCursorRef<'a> {
 /// One `(graph, id) -> value` NODES row as the scope-bounded scan yields it.
 pub(crate) type GraphDumpNodeRow = ScopeRow<'static, (&'static str, &'static str), &'static [u8]>;
 
-pub(crate) fn graph_dump_page_node_row_step(
-    row: GraphDumpNodeRow,
-    crypto: DurableCrypto<'_>,
-) -> Result<(String, Vec<u8>), String> {
-    let (k, v) = row?;
-    let (graph, id) = k.value();
-    Ok((id.to_string(), crypto.unseal_node(graph, id, v.value())?))
+/// How many rows of a page one thread opens at a time.
+const OPENED_TOGETHER: usize = 256;
+
+/// The payloads of `rows` in their order, each opened by `open`. A store with a data key holds
+/// every payload sealed for itself, and opening them is most of the time a page takes, so the
+/// rows are read first and opened side by side (MEDULLA-TYPED-PACKS-R106.34). Of several rows
+/// that can not be opened the first one in the order of the page is named.
+fn open_payloads<R: Sync>(
+    rows: &[R],
+    open: impl Fn(&R) -> Result<Vec<u8>, String> + Sync,
+) -> Result<Vec<Vec<u8>>, String> {
+    let parts: Vec<&[R]> = rows.chunks(OPENED_TOGETHER).collect();
+    let opened = medulla_resource::side_by_side::side_by_side(&parts, |part| {
+        part.iter().map(&open).collect::<Result<Vec<_>, _>>()
+    });
+    let mut payloads = Vec::with_capacity(rows.len());
+    for part in opened {
+        payloads.extend(part?);
+    }
+    Ok(payloads)
 }
 
 // Paging resumes by seek (MEDULLA-DURABLE-KERNEL-R873.2): the scan starts at the cursor
@@ -428,7 +441,7 @@ pub(crate) fn read_graph_dump_page_nodes(
 ) -> Result<NodePageScan, String> {
     let table = read.scoped_owner_table(NODES)?;
     let scope = table.scope_key().to_string();
-    let mut nodes = Vec::with_capacity(page_size.min(1024));
+    let mut sealed: Vec<(String, Vec<u8>)> = Vec::with_capacity(page_size.min(1024));
     let mut nodes_exhausted = true;
     let mut next_node_after = node_after.map(str::to_string);
     let mut rows = table
@@ -440,36 +453,25 @@ pub(crate) fn read_graph_dump_page_nodes(
             rows.next();
         }
     }
-    while nodes.len() < page_size {
+    while sealed.len() < page_size {
         let Some(row) = rows.next() else { break };
-        let (id, bytes) = graph_dump_page_node_row_step(row, crypto)?;
-        next_node_after = Some(id.clone());
-        nodes.push((id, bytes));
+        let (k, v) = row?;
+        sealed.push((k.value().1.to_string(), v.value().to_vec()));
         nodes_exhausted = false; // provisional; corrected by the peek below
     }
     if !nodes_exhausted {
         nodes_exhausted = scan_exhausted(&mut rows)?;
     }
+    if let Some((id, _)) = sealed.last() {
+        next_node_after = Some(id.clone());
+    }
+    let payloads = open_payloads(&sealed, |(id, payload)| {
+        let opened = crypto.unseal_node(&scope, id, payload);
+        opened.map_err(String::from)
+    })?;
+    let ids = sealed.into_iter().map(|(id, _)| id);
+    let nodes = ids.zip(payloads).collect();
     Ok((nodes, nodes_exhausted, next_node_after))
-}
-
-/// One `(graph, source, target, ordinal) -> value` EDGES row as the
-/// scope-bounded scan yields it.
-pub(crate) type GraphDumpEdgeRow =
-    ScopeRow<'static, (&'static str, &'static str, &'static str, u32), &'static [u8]>;
-
-pub(crate) fn graph_dump_page_edge_row_step(
-    row: GraphDumpEdgeRow,
-    crypto: DurableCrypto<'_>,
-) -> Result<(String, String, u32, Vec<u8>), String> {
-    let (k, v) = row?;
-    let (_, source, target, ordinal) = k.value();
-    Ok((
-        source.to_string(),
-        target.to_string(),
-        ordinal,
-        crypto.unseal(v.value())?,
-    ))
 }
 
 // Edges: only once every node has been paged in (mirrors `apply_material_page`'s
@@ -489,12 +491,11 @@ pub(crate) fn read_graph_dump_page_edges(
     should_scan: bool,
     crypto: DurableCrypto<'_>,
 ) -> Result<EdgePageScan, String> {
-    let mut edges = Vec::new();
     let mut edges_done_this_call = false;
     let mut next_edge_after = edge_after
         .map(|(source, target, ordinal)| (source.to_string(), target.to_string(), ordinal));
     if !should_scan {
-        return Ok((edges, edges_done_this_call, next_edge_after));
+        return Ok((Vec::new(), edges_done_this_call, next_edge_after));
     }
     let table = read.scoped_owner_table(EDGES)?;
     let scope = table.scope_key().to_string();
@@ -515,16 +516,29 @@ pub(crate) fn read_graph_dump_page_edges(
         }
     }
     edges_done_this_call = true;
-    while edges.len() < edge_budget {
+    let mut sealed: Vec<(String, String, u32, Vec<u8>)> = Vec::new();
+    while sealed.len() < edge_budget {
         let Some(row) = rows.next() else { break };
-        let (source, target, ordinal, bytes) = graph_dump_page_edge_row_step(row, crypto)?;
-        next_edge_after = Some((source.clone(), target.clone(), ordinal));
-        edges.push((source, target, bytes));
+        let (k, v) = row?;
+        let (_, source, target, ordinal) = k.value();
+        let payload = v.value().to_vec();
+        sealed.push((source.to_string(), target.to_string(), ordinal, payload));
         edges_done_this_call = false;
     }
     if !edges_done_this_call {
         edges_done_this_call = scan_exhausted(&mut rows)?;
     }
+    if let Some((source, target, ordinal, _)) = sealed.last() {
+        next_edge_after = Some((source.clone(), target.clone(), *ordinal));
+    }
+    let payloads = open_payloads(&sealed, |(.., payload)| crypto.unseal(payload))?;
+    let ends = sealed
+        .into_iter()
+        .map(|(source, target, ..)| (source, target));
+    let edges = ends
+        .zip(payloads)
+        .map(|((source, target), payload)| (source, target, payload))
+        .collect();
     Ok((edges, edges_done_this_call, next_edge_after))
 }
 

@@ -42,6 +42,7 @@ medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-plan-uql = { path = "../medulla-plan-uql" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-resource = { path = "../medulla-resource" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }

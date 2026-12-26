@@ -26,6 +26,7 @@ medulla-transaction = { path = "../medulla-transaction" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
+medulla-resource = { path = "../medulla-resource" }
 redb = { workspace = true }
 rand = "0.8"
 rmp-serde = "1.3"

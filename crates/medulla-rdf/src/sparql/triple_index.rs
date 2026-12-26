@@ -8,9 +8,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
+use medulla_resource::side_by_side::side_by_side;
 use medulla_types::msgpack::{decode_edge_relationship, decode_property_value};
 
 use super::{literal_cells, stated_links, stated_types};
+
+/// How many rows one thread decodes at a time.
+const DECODED_TOGETHER: usize = 1_024;
 
 /// A relation between two nodes; `copies` is how often the view holds it.
 pub(super) struct Edge {
@@ -39,61 +43,122 @@ impl TripleIndex {
             .unwrap_or_else(|_| Arc::new(Self::build(view)))
     }
 
+    /// The rows are decoded side by side in parts, and the parts are put together in their order
+    /// (MEDULLA-TYPED-PACKS-R106.34).
     fn build(view: &GraphView) -> Self {
         let mut index = Self::default();
-        let mut numbers: HashMap<&str, u32> = HashMap::with_capacity(view.node_properties.len());
-        let mut keys: Vec<String> = Vec::new();
-        for (id, blob) in &view.node_properties {
-            let Ok(serde_json::Value::Object(node)) = decode_property_value(blob) else {
-                continue;
-            };
-            let number = index.number(&mut numbers, id);
-            keys.clear();
-            for (key, _) in literal_cells(&node) {
-                if !keys.iter().any(|held| held == key) {
-                    keys.push(key.to_string());
-                    entry(&mut index.literals, key).push(number);
-                }
+        let nodes: Vec<_> = view.node_properties.iter().collect();
+        let parts: Vec<_> = nodes.chunks(DECODED_TOGETHER).collect();
+        for part in side_by_side(&parts, |part| {
+            let mut own = Self::default();
+            for (id, blob) in *part {
+                own.add_node(id, blob);
             }
-            for class in stated_types(&node) {
-                entry(&mut index.types, class).push(number);
-            }
-            for (predicate, object) in stated_links(&node) {
-                entry(&mut index.links, predicate).push((number, object.to_string()));
-            }
+            own
+        }) {
+            index.append(part);
         }
-        for ((subject, object), blobs) in &view.edge_properties {
-            let mut held: Vec<(String, u32)> = Vec::new();
-            for relation in blobs
-                .iter()
-                .filter_map(|blob| decode_edge_relationship(blob))
-            {
-                match held.iter_mut().find(|(name, _)| *name == relation) {
-                    Some((_, copies)) => *copies += 1,
-                    None => held.push((relation, 1)),
+        let mut numbers: HashMap<String, u32> = index.ids.iter().cloned().zip(0..).collect();
+
+        let edges: Vec<_> = view.edge_properties.iter().collect();
+        let parts: Vec<_> = edges.chunks(DECODED_TOGETHER).collect();
+        let decoded = side_by_side(&parts, |part| {
+            let ends = |((subject, object), _): &(&(String, String), _)| {
+                (numbers.get(subject).copied(), numbers.get(object).copied())
+            };
+            let mut own = Self::default();
+            let mut open = Vec::new();
+            for edge in *part {
+                match ends(edge) {
+                    (Some(subject), Some(object)) => own.add_edge(subject, object, edge.1),
+                    _ => open.push(*edge),
                 }
             }
-            if held.is_empty() {
-                continue;
-            }
-            let subject = index.number(&mut numbers, subject);
-            let object = index.number(&mut numbers, object);
-            for (relation, copies) in held {
-                index.edges.entry(relation).or_default().push(Edge {
-                    subject,
-                    object,
-                    copies,
-                });
+            (own, open)
+        });
+        // An end without a readable row of its own has a number all the same.
+        for (part, open) in decoded {
+            index.append(part);
+            for ((subject, object), blobs) in open {
+                let subject = index.number(&mut numbers, subject);
+                let object = index.number(&mut numbers, object);
+                index.add_edge(subject, object, blobs);
             }
         }
         index
     }
 
-    fn number<'v>(&mut self, numbers: &mut HashMap<&'v str, u32>, id: &'v str) -> u32 {
-        *numbers.entry(id).or_insert_with(|| {
-            self.ids.push(id.to_string());
-            (self.ids.len() - 1) as u32
-        })
+    fn add_node(&mut self, id: &str, blob: &[u8]) {
+        let Ok(serde_json::Value::Object(node)) = decode_property_value(blob) else {
+            return;
+        };
+        let number = self.ids.len() as u32;
+        self.ids.push(id.to_string());
+        let mut keys: Vec<String> = Vec::new();
+        for (key, _) in literal_cells(&node) {
+            if !keys.iter().any(|held| held == key) {
+                keys.push(key.to_string());
+                entry(&mut self.literals, key).push(number);
+            }
+        }
+        for class in stated_types(&node) {
+            entry(&mut self.types, class).push(number);
+        }
+        for (predicate, object) in stated_links(&node) {
+            entry(&mut self.links, predicate).push((number, object.to_string()));
+        }
+    }
+
+    fn add_edge<B: AsRef<Vec<u8>>>(&mut self, subject: u32, object: u32, blobs: &[B]) {
+        let mut held: Vec<(String, u32)> = Vec::new();
+        for relation in blobs
+            .iter()
+            .filter_map(|blob| decode_edge_relationship(blob.as_ref()))
+        {
+            match held.iter_mut().find(|(name, _)| *name == relation) {
+                Some((_, copies)) => *copies += 1,
+                None => held.push((relation, 1)),
+            }
+        }
+        for (relation, copies) in held {
+            self.edges.entry(relation).or_default().push(Edge {
+                subject,
+                object,
+                copies,
+            });
+        }
+    }
+
+    /// Add what `part` holds. The nodes it numbered itself get the next numbers here; its edges
+    /// have the numbers of the whole already.
+    fn append(&mut self, part: Self) {
+        let first = self.ids.len() as u32;
+        self.ids.extend(part.ids);
+        for (key, nodes) in part.literals {
+            let own = self.literals.entry(key).or_default();
+            own.extend(nodes.into_iter().map(|node| first + node));
+        }
+        for (class, nodes) in part.types {
+            let own = self.types.entry(class).or_default();
+            own.extend(nodes.into_iter().map(|node| first + node));
+        }
+        for (predicate, links) in part.links {
+            let own = self.links.entry(predicate).or_default();
+            own.extend(links.into_iter().map(|(node, to)| (first + node, to)));
+        }
+        for (relation, edges) in part.edges {
+            self.edges.entry(relation).or_default().extend(edges);
+        }
+    }
+
+    fn number(&mut self, numbers: &mut HashMap<String, u32>, id: &str) -> u32 {
+        if let Some(number) = numbers.get(id) {
+            return *number;
+        }
+        let number = self.ids.len() as u32;
+        self.ids.push(id.to_string());
+        numbers.insert(id.to_string(), number);
+        number
     }
 
     pub(super) fn id(&self, number: u32) -> &str {
