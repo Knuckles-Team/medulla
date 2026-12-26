@@ -39,7 +39,7 @@ fn foreign(claimed: &str) -> String {
 #[cfg(feature = "oidc")]
 pub(crate) fn writer_from_header(
     authorization: &str,
-    validator: Option<&medulla_server_api_knob_config::oidc::JwtValidator>,
+    validator: Option<&medulla_server_request_context::oidc::JwtValidator>,
 ) -> Option<TelemetryWriter> {
     let token = authorization.strip_prefix("Bearer ")?.trim();
     let claims = validator?.validate_claims(token)?;
@@ -52,13 +52,13 @@ pub(crate) fn writer_from_header(
 
 /// The listener's writer validator, built once from the environment.
 #[cfg(feature = "oidc")]
-fn obs_validator() -> Option<&'static medulla_server_api_knob_config::oidc::JwtValidator> {
+fn obs_validator() -> Option<&'static medulla_server_request_context::oidc::JwtValidator> {
     static VALIDATOR: std::sync::OnceLock<
-        Option<medulla_server_api_knob_config::oidc::JwtValidator>,
+        Option<medulla_server_request_context::oidc::JwtValidator>,
     > = std::sync::OnceLock::new();
     VALIDATOR
         .get_or_init(|| {
-            medulla_server_api_knob_config::oidc::JwtValidator::from_env_obs().unwrap_or_else(
+            medulla_server_request_context::oidc::JwtValidator::from_env_obs().unwrap_or_else(
                 |error| {
                     tracing::warn!(%error, "observability writer JWT configuration is invalid");
                     None

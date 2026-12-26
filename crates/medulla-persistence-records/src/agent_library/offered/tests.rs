@@ -3,7 +3,7 @@ use crate::agent_fixtures::{mutation_context, open_agent_store};
 use crate::agent_library::seed_agent_for_test;
 use crate::agent_template::tests::{publish, template};
 use medulla_agent_types::agent_template::{AgentTemplateRetireRequest, TemplateBlock};
-use medulla_types_contract::plan_step::{
+use medulla_method_contract::plan_step::{
     AGENT_AMBIGUOUS, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, AGENT_UNKNOWN,
 };
 

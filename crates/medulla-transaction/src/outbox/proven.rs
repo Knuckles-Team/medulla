@@ -14,7 +14,7 @@ use crate::outbox::rows::OutboxPosition;
 use crate::tables::OUTBOX;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_storage::{OwnerDomain, ScopedRead};
-use medulla_storage_recovery::codec::decode_outbox_record;
+use medulla_storage_layout::codec::decode_outbox_record;
 
 /// Prepared records by batch id and ordinal: the bytes they were decoded from, and the record.
 #[derive(Default)]

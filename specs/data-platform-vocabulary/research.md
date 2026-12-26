@@ -17,14 +17,14 @@
 - Write-path enforcement: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) checks a write against the composed shapes.
 - Untyped rejection: `crates/medulla-server-api/src/icv_guard.rs:564` gives stable codes to three catalog shapes only, so a data-platform violation carries no code.
 - Mirror: `crates/medulla-plan/src/virtual_graph_mapping.rs:72` (`REFUSED_VALUE_OPERATIONS`) and `:99` (`validate_via_operation`).
-- Attach path: `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`), with codes at `crates/medulla-catalog-types/src/graph_schema.rs:573`.
+- Attach path: `crates/medulla-handler-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`), with codes at `crates/medulla-catalog-types/src/graph_schema.rs:573`.
 - Read path: `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`) reads through the operation of `MEDULLA-FEDERATED-QUERY-R073`.
 - Tests: `crates/medulla-core/tests/data_platform_vocab.rs:242` (`load_data_platform`), `:692` (`store_mapping_fixture`), `:841` (`validate_fixture`), `:1411` (`assert_alignment_resolves`).
-- Machines: `crates/medulla-types-contract/src/transition_refused.rs` defines `TRANSITION_REFUSED`, and `crates/medulla-types/src/access_request_machine.rs:18` is the first machine of MEDULLA-DATAPLAT-VOCAB-R009.
-- Durable-unit write: `crates/medulla-h-graph-ops/src/harness_admission.rs` (`validate_durable_unit`) admits a client-written unit node (MEDULLA-DATAPLAT-VOCAB-R009.3).
+- Machines: `crates/medulla-method-contract/src/transition_refused.rs` defines `TRANSITION_REFUSED`, and `crates/medulla-types/src/access_request_machine.rs:18` is the first machine of MEDULLA-DATAPLAT-VOCAB-R009.
+- Durable-unit write: `crates/medulla-handler-graph-operations/src/harness_admission.rs` (`validate_durable_unit`) admits a client-written unit node (MEDULLA-DATAPLAT-VOCAB-R009.3).
 - Served moves: `crates/medulla-server-router/src/dispatch/router/data_product.rs:455` (`decide`) and `crates/medulla-server-graph-served-methods/src/dispatch/stewardship.rs` (`move_request`).
 - Glossary move: `crates/medulla-server-graph-served-methods/src/dispatch/glossary.rs` (`transition`) commits the subject and its move record.
-- Quality-rule chain: `crates/medulla-server-router-arms/src/dispatch/router/quality.rs:8` to `crates/medulla-h-jobs-executor-quality/src/quality_rule.rs` (MEDULLA-DATAPLAT-VOCAB-R009.6).
+- Quality-rule chain: `crates/medulla-server-router-arms/src/dispatch/router/quality.rs:8` to `crates/medulla-handler-jobs-workers/src/quality_rule.rs` (MEDULLA-DATAPLAT-VOCAB-R009.6).
 - Same-repo rows: MEDULLA-UNIFIED-DATA-PLANE-R037, MEDULLA-UNIFIED-DATA-PLANE-R038.2, MEDULLA-TYPED-PACKS-R105.10.3, MEDULLA-ORCH-VOCAB-R811.4.
 - Cross-repo rows: CONN-OBJECTSTORE-MCP-DATA-PLATFORM-OPERATIONS-R001, CONN-VECTOR-MCP-DATA-PLATFORM-OPERATIONS-R001, CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.
 - Cross-repo rows: CONN-CLARITY-API-DATA-PLATFORM-OPERATIONS-R001 and CONN-DATA-SCIENCE-MCP-DATA-PLATFORM-OPERATIONS-R001, each with a seam contract in `contracts/`.

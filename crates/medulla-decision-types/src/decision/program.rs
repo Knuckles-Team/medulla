@@ -1,7 +1,7 @@
 //! The refusal codes of the served program optimization job
 //! (MEDULLA-DECISION-ENGINE-R810.4, R804.4, R813.4, R800.4).
 //!
-//! `submit_job_program_optimize` (`crates/medulla-h-jobs/src/jobs/submit.rs`)
+//! `submit_job_program_optimize` (`crates/medulla-handler-jobs/src/jobs/submit.rs`)
 //! rejects an invalid request with one of these codes before a job is stored,
 //! so a refusal stores no job and no revision. A refusal renders as
 //! `<CODE>: <detail>`.
@@ -11,7 +11,7 @@
 //! the promotion table; this module re-exports it so the program job names it
 //! beside its own codes, and does not list it a second time in [`REFUSALS`].
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The corpus has no test-split example, so there is nothing held out to
 /// evaluate a program revision against.

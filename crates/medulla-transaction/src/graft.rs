@@ -71,10 +71,8 @@ use medulla_storage::{
     OwnerPayloadRetirement, PhysicalWriteCapability, ScopedOwnerTableMut, ScopedRead,
     StorageKernel,
 };
-use medulla_storage_recovery::codec::{decode_batch_record, decode_ledger_record, encode_bounded};
-use medulla_storage_recovery::tables::{
-    LedgerRowScope, MutationClass, MutationClassRow, ScopeFence,
-};
+use medulla_storage_layout::codec::{decode_batch_record, decode_ledger_record, encode_bounded};
+use medulla_storage_layout::tables::{LedgerRowScope, MutationClass, MutationClassRow, ScopeFence};
 use redb::TableDefinition;
 
 /// The owner-row write granted while a destination reservation is in force.

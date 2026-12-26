@@ -44,7 +44,7 @@ impl fmt::Display for UnknownDeploymentProfile {
         write!(
             f,
             "{}: deployment.profile {:?} is not one of embedded, served",
-            medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str(),
+            medulla_method_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str(),
             self.0
         )
     }

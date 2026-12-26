@@ -17,7 +17,7 @@ The types below are the durable entities that rows of this spec define or extend
 - **RunCheckpointRevisionInfo, RunCheckpointList, ForkRunCheckpointRequest, RunCheckpointForked** (`crates/medulla-work-types/src/run_checkpoint.rs`): the revision list entry and the fork request and answer (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
 - **StepEffectRecord** (`crates/medulla-work-types/src/work_item_read.rs`): one journaled step effect keyed `(work_item_id, step_key)` (`MEDULLA-DURABLE-KERNEL-R820.7`).
 - **SemanticDelta** (`crates/medulla-store-apply/src/redb_store/crossmodal.rs`): one committed vector row keyed `(graph, node_id, binding)` (`MEDULLA-DURABLE-KERNEL-R891`).
-- **StreamAppendOutcome** (`crates/medulla-protocol-types-result-contract/src/result_contract/messaging.rs`): the verdict of a conditional batch append: `appended`, `first_offset`, `next_offset` (`MEDULLA-DURABLE-KERNEL-R899`).
+- **StreamAppendOutcome** (`crates/medulla-protocol-contracts/src/result_contract/messaging.rs`): the verdict of a conditional batch append: `appended`, `first_offset`, `next_offset` (`MEDULLA-DURABLE-KERNEL-R899`).
 - **ShardMapRecord** (`crates/medulla-raft/src/raft/multi.rs`): the property shard map of a logical graph (`MEDULLA-DURABLE-KERNEL-R892`).
 - **Change** (`MEDULLA-DURABLE-KERNEL-R958.1`): the final rows of one write to one graph, in key order, with what was read. Its stored form is the body. Fields: section "Stored form of a change".
 - **Erasure** (`MEDULLA-DURABLE-KERNEL-R958.9`): the rows named, its state, and the list of change id and leaf number, kept in the control store.
@@ -33,7 +33,7 @@ A MutationBatch commits graph, table, KV and time-series members together or non
 
 ### State machine fields
 
-- `SemanticIndexUpgradeMachine`. States: `Inspect`, `Installing`, `Installed`. Persisted state: `phase` (enum `UpgradePhase`, replacing `destination_installed: bool` at `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs:132`).
+- `SemanticIndexUpgradeMachine`. States: `Inspect`, `Installing`, `Installed`. Persisted state: `phase` (enum `UpgradePhase`, replacing `destination_installed: bool` at `crates/medulla-handler-retrieve/src/semantic_index_runtime/upgrade.rs:132`).
 
 ### StorageFaultLatch
 

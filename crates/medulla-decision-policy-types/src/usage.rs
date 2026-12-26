@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types_contract::reasoning::{is_reasoning_value, ReasoningWish};
+use medulla_method_contract::reasoning::{is_reasoning_value, ReasoningWish};
 use serde::{Deserialize, Serialize};
 
 /// Format identity of the usage and price records.

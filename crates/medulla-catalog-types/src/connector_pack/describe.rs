@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 
 /// The most connectors one request describes.
 pub const MAX_DESCRIBED_CONNECTORS: usize = 1_024;

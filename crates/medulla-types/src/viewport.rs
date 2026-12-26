@@ -4,7 +4,7 @@
 //! The request, result, selection token and typed refusals of the served
 //! `ViewportQuery` and `ResolveViewportSelection` reads live here, below the protocol
 //! crate, because `Method` carries them. The binning kernel is
-//! `medulla_decision_stats::viewport`; the handler is `medulla-h-query`.
+//! `medulla_decision_stats::viewport`; the handler is `medulla-handler-query`.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};

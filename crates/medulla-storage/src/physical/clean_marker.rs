@@ -36,8 +36,8 @@
 //! identity, the file length and its modification time, so a copied, restored,
 //! upgraded or otherwise rewritten file never matches.
 
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::physical::incarnation::StoreIncarnation;
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -190,7 +190,7 @@ impl CleanMarker {
     fn closed_content_is_valid(&self) -> bool {
         #[cfg(any(test, feature = "test-support"))]
         at_closing_scan(&self.database);
-        let Ok(store) = medulla_storage_recovery::physical::read_only::open_read_only(
+        let Ok(store) = medulla_storage_layout::physical::read_only::open_read_only(
             &self.database,
             self.private_integrity.clone(),
         ) else {

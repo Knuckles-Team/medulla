@@ -16,7 +16,7 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 
-/// Admin handler behaviour reachable from crates below `medulla-h-admin`.
+/// Admin handler behaviour reachable from crates below `medulla-handler-admin`.
 #[async_trait::async_trait]
 pub trait AdminApi: Send + Sync {
     /// Apply one `GraphSchema` operation inside the mutation gateway.
@@ -29,16 +29,16 @@ pub trait AdminApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-    ) -> medulla_protocol_types_result_contract::support_04::Response {
+    ) -> medulla_protocol_contracts::support_04::Response {
         let _ = (state, tenant_id, plan, method, op);
-        medulla_protocol_types_result_contract::support_04::Response::err(
+        medulla_protocol_contracts::support_04::Response::err(
             ctx.req_id,
             "UNAVAILABLE: GraphSchema is not compiled into the installed admin implementation",
         )
     }
 }
 
-/// Decide handler behaviour reachable from crates below `medulla-h-decide`.
+/// Decide handler behaviour reachable from crates below `medulla-handler-decide`.
 #[async_trait::async_trait]
 pub trait DecideApi: Send + Sync {
     /// The adapter active for `graph` under the verified carrier tenant `tenant`, or `None`
@@ -62,7 +62,7 @@ pub trait DecideApi: Send + Sync {
     async fn read_only_relations(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
         query: &str,
     ) -> Option<medulla_server_auth::sql_catalog_acl::SharedRelations> {
         let _ = (state, authority, query);
@@ -75,7 +75,7 @@ pub trait DecideApi: Send + Sync {
     async fn system_relations(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
     ) -> Option<medulla_server_auth::sql_catalog_acl::SharedSystemRelations> {
         let _ = (state, authority);
         None
@@ -86,7 +86,7 @@ pub trait DecideApi: Send + Sync {
     async fn decision_source(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
     ) -> Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
         let _ = (state, authority);
         None

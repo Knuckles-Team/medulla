@@ -5,8 +5,8 @@
 //! order, joined by one `\n`. The joiner is the one `normalize_record` uses, so a
 //! span also addresses the document text the atoms are cut from.
 
+use medulla_method_contract::contract::Digest256;
 use medulla_modality::artifact::ModalityKind;
-use medulla_types_contract::contract::Digest256;
 
 use crate::fragment::{BlockKind, Fragment, ReaderError};
 use crate::processing::ChunkSpan;

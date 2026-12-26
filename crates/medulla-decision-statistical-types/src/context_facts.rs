@@ -3,15 +3,15 @@
 //!
 //! A caller that ranked node ids with `Discover` passes them here and gets back
 //! cited facts of those nodes inside a token budget. Every fact names its source
-//! and its evidence class. The graph read lives in `medulla-h-graph`; this module
+//! and its evidence class. The graph read lives in `medulla-handler-graph`; this module
 //! holds the shapes, the refusals and the deterministic, budgeted selection.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types_contract::contract::ServerErrorCode;
-use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Schema version carried by every `ContextFacts` type.
 pub const CONTEXT_FACTS_SCHEMA_VERSION: u32 = 1;

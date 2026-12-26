@@ -50,7 +50,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -179,8 +179,7 @@ pub struct CapacityCell {
     /// (`ThrottleCapacityCell`) move only the ceiling, and only the operator
     /// (`UpdateCapacityCell`) declares the policy or the capacity itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub throttle:
-        Option<medulla_mutation_types_harness_metrics::capacity_throttle::CapacityThrottle>,
+    pub throttle: Option<medulla_harness_records::capacity_throttle::CapacityThrottle>,
 }
 
 impl CapacityCell {
@@ -1223,7 +1222,7 @@ mod tests {
     use super::{
         CapacityLeaseEvent, CapacityLeaseFacts, CapacityLeaseState, CAPACITY_LEASE_MACHINE,
     };
-    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_method_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn capacity_edge_case(
         id: &str,
@@ -1489,7 +1488,7 @@ mod tests {
     /// included, and never lifts the cell above its declared capacity.
     #[test]
     fn admission_is_measured_against_the_throttle_ceiling() {
-        use medulla_mutation_types_harness_metrics::capacity_throttle::{
+        use medulla_harness_records::capacity_throttle::{
             CapacityThrottle, CapacityThrottlePolicy,
         };
         let policy = CapacityThrottlePolicy {

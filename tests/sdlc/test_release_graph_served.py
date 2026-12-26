@@ -4,7 +4,7 @@ L3: each generated bundle plan under `releases/` (a JSON file) becomes one
 ReleaseBundle record with the closure, train order, scenario and open tasks,
 and each row of the plan gets an `inBundle` edge. A plan that names an unknown
 row refuses `BUNDLE_ROW_UNRESOLVED`. The projection is `project_bundles` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`; this test
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`; this test
 drives it through the scoped crate test.
 """
 
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -50,7 +50,7 @@ def test_bundle_plan_becomes_records_with_in_bundle_edges() -> None:
     assert "pub fn project_bundles" in source
     assert "BUNDLE_ROW_UNRESOLVED" in source
 
-    out = crate_unit_test("medulla-h-ingest", GRAPH_TEST)
+    out = crate_unit_test("medulla-handler-ingest", GRAPH_TEST)
     bundle = re.search(r"^BUNDLE\t(\S+)\t(\S+)\t(\S+)$", out, flags=re.MULTILINE)
     assert bundle is not None
     scenario, train_order, closure = bundle.groups()
@@ -70,7 +70,7 @@ def test_bundle_plan_becomes_records_with_in_bundle_edges() -> None:
 @pytest.mark.no_engine
 def test_bundle_plan_with_unknown_row_refuses() -> None:
     # spec: MEDULLA-SDLC-R018.1
-    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)
+    crate_unit_test("medulla-handler-ingest", REFUSAL_TEST)
 
 
 async def _open_tasks(graph_name: str):

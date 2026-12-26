@@ -9,7 +9,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use oxrdf::{Term, Triple};
 
 const APPROVED: &str = medulla_types::ontology_iri!("virtual-graph#approved");

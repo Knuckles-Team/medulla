@@ -17,11 +17,11 @@ use medulla_catalog_types::{
     connector_pack::McpCatalogReconciliationReceipt, connector_pack::McpCatalogSnapshotBinding,
     connector_pack::McpJoinedConfigurationRow,
 };
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -436,12 +436,9 @@ fn write_catalog_rows(
     let mut scoped =
         reconcile_catalog_authority(previous_scope.as_ref(), &configuration, candidate)?;
     scoped.issued_at_ms = issued_at_ms;
-    let config_bytes = medulla_storage_recovery::codec::encode_bounded(
-        &configuration,
-        "MCP joined configuration",
-    )?;
-    let scope_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&scoped, "MCP scoped catalog")?;
+    let config_bytes =
+        medulla_storage_layout::codec::encode_bounded(&configuration, "MCP joined configuration")?;
+    let scope_bytes = medulla_storage_layout::codec::encode_bounded(&scoped, "MCP scoped catalog")?;
     write
         .open_table(medulla_storage::MCP_CATALOG_CONFIGS)?
         .insert(config_key, config_bytes.as_slice())

@@ -12,7 +12,7 @@ name = "medulla_store"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -31,7 +31,7 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-storage-backend-spec = { path = "../medulla-storage-backend-spec", optional = true }
-medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -53,7 +53,7 @@ medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["security"] }
 
 [features]
 test-support = ["dep:tempfile", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-agent-types/test-support", "medulla-compute-assemble/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support"]
@@ -63,7 +63,7 @@ embedded = ["redb"]
 matview = ["medulla-protocol-types/matview", "medulla-types/matview", "query", "redb", "server"]
 metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-types/metrics"]
 raft = ["server", "redb", "medulla-kernel/raft"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-backend-spec", "dep:medulla-storage-recovery", "medulla-kernel/redb", "ast"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-backend-spec", "dep:medulla-storage-layout", "medulla-kernel/redb", "ast"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
 server = ["medulla-kernel/server"]
 statechart = ["dep:medulla-statechart", "server", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]

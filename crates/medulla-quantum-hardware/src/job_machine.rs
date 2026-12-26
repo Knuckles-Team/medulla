@@ -7,10 +7,10 @@
 //! transition function, and a refused pair is the typed `TRANSITION_REFUSED`. The ontology
 //! description is `HardwareJobMachine` in `state-machines-v1.ttl`.
 
-use medulla_quantum_core::backend::JobStatus;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
+use medulla_quantum_core::backend::JobStatus;
 
 /// The kind of a job status: the closed state set of `HardwareJobMachine`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -214,7 +214,7 @@ impl HardwareJobPhase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-CONTRACT-R062.2
     #[test]

@@ -10,7 +10,7 @@ struct TransactionSubmission<'a> {
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     command: medulla_raft_command::command::NativeMutationCommand,
 }
 
@@ -22,10 +22,10 @@ pub struct CarrierNativeCommand<'a> {
     pub multi: &'a Arc<medulla_raft::raft::multi::MultiRaft>,
     pub authority: &'a CarrierAuthority,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     pub batch_id: String,
     pub graph_name: String,
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
@@ -40,14 +40,14 @@ pub async fn commit_carrier_native_command(
 ) -> Result<medulla_raft::raft::RaftResponse, String> {
     let asks = asks_the_caller(&proposal.command);
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let mutation = medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let mutation = medulla_server_request_context::RaftMutationContext::from_verified_request(
         proposal.batch_id,
         proposal.request_id,
         proposal.attempt_nonce,
         proposal.authority.tenant_scope(),
         proposal.authority.actor_scope().to_string(),
         false,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: proposal.placement_epoch,
             fencing_token: proposal.fencing_token,
             created_at_ms: committed_at_ms,
@@ -188,7 +188,7 @@ struct TransactionPhaseSubmission<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     commit: bool,
 }
 
@@ -227,7 +227,7 @@ async fn submit_consensus_transaction_phase(
 async fn abort_consensus_transaction(
     coordination: &TransactionCoordination<'_>,
     coordinator_id: &str,
-    participants: &[medulla_h_txn::txn::ConsensusTransactionParticipant],
+    participants: &[medulla_handler_txn::txn::ConsensusTransactionParticipant],
 ) -> Result<bool, String> {
     let decided = submit_consensus_transaction_phase(TransactionPhaseSubmission {
         phase: TransactionConsensusPhase::Decision,
@@ -303,14 +303,14 @@ struct TransactionCoordination<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    control_graph_type: medulla_protocol_contracts::support_04::GraphType,
 }
 
 #[cfg(feature = "raft")]
 impl TransactionCoordination<'_> {
     async fn abort(
         &self,
-        fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
+        fanout: &medulla_handler_txn::txn::ConsensusTransactionFanout,
     ) -> Result<bool, String> {
         abort_consensus_transaction(self, &fanout.coordinator_id, &fanout.participants).await
     }
@@ -323,7 +323,7 @@ impl TransactionCoordination<'_> {
 #[cfg(feature = "raft")]
 async fn resolve_failed_consensus_prepare(
     coordination: &TransactionCoordination<'_>,
-    fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
+    fanout: &medulla_handler_txn::txn::ConsensusTransactionFanout,
     prepare_error: Option<String>,
 ) -> Response {
     let request_id = coordination.request_id;
@@ -347,7 +347,7 @@ async fn resolve_failed_consensus_prepare(
 #[cfg(feature = "raft")]
 async fn prepare_consensus_participants(
     coordination: &TransactionCoordination<'_>,
-    fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
+    fanout: &medulla_handler_txn::txn::ConsensusTransactionFanout,
 ) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
@@ -397,7 +397,7 @@ async fn prepare_consensus_participants(
 #[cfg(feature = "raft")]
 async fn decide_consensus_commit(
     coordination: &TransactionCoordination<'_>,
-    fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
+    fanout: &medulla_handler_txn::txn::ConsensusTransactionFanout,
 ) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     let decided = submit_consensus_transaction_phase(TransactionPhaseSubmission {
@@ -447,7 +447,7 @@ async fn decide_consensus_commit(
 #[cfg(feature = "raft")]
 async fn commit_consensus_participants(
     coordination: &TransactionCoordination<'_>,
-    fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
+    fanout: &medulla_handler_txn::txn::ConsensusTransactionFanout,
 ) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
@@ -503,7 +503,7 @@ pub struct TransactionExecution<'a> {
     pub server_secret: &'a str,
     pub multi: Arc<medulla_raft::raft::multi::MultiRaft>,
     pub control: medulla_raft::raft::multi::RoutedRaftHandle,
-    pub control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub control_graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub prepared_bytes: &'a [u8],
 }
 
@@ -519,7 +519,7 @@ pub async fn execute_consensus_transaction(execution: TransactionExecution<'_>) 
         control_graph_type,
         prepared_bytes,
     } = execution;
-    let fanout = match medulla_h_txn::txn::build_consensus_transaction_fanout(
+    let fanout = match medulla_handler_txn::txn::build_consensus_transaction_fanout(
         state,
         authority.agent_id(),
         prepared_bytes,

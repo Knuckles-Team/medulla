@@ -14,8 +14,8 @@ use crate::test_support;
 
 use std::sync::Arc;
 
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
 
 const SECRET: &str = "nl-query-grounding-secret";
 const GRAPH: &str = "__commons__";
@@ -39,7 +39,7 @@ impl medulla_nlq::nl::NlPlanner for EchoPlanner {
 
 fn state() -> test_support::SharedState {
     common::configure_authority();
-    medulla_h_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
+    medulla_handler_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
     #[cfg(feature = "tsdb")]
     {
         let (persist_dir, persistence) = common::tempdir_persistence();
@@ -188,8 +188,8 @@ async fn cep_identifiers() {
 #[cfg(feature = "wasm-udf")]
 #[tokio::test]
 async fn udf_identifiers() {
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_server_api_knob_config::carrier::CarrierAuthority;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::carrier::CarrierAuthority;
 
     const IDENTITY_WAT: &str = r#"(module
         (memory (export "memory") 1)
@@ -246,7 +246,7 @@ async fn udf_identifiers() {
 #[tokio::test]
 async fn rdf_identifiers() {
     let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
-    let vocabulary = medulla_h_sparql::rdf::composed_vocabulary(&sources)
+    let vocabulary = medulla_handler_sparql::rdf::composed_vocabulary(&sources)
         .expect("the core catalog composes a vocabulary");
     let known = vocabulary.terms.iter().next().expect("a core term").clone();
     let namespace = medulla_nlq::nl::ground_sources::namespace_of(&known).expect("namespace");

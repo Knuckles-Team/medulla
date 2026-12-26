@@ -785,7 +785,7 @@ fn hypertable_requires_a_timestamp_column() {
 /// prove nothing about the identity rule.
 fn remint_sql_envelope(batch: &mut MutationBatch, actor: &str) {
     let key = batch.idempotency_key().to_string();
-    let method = medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
+    let method = medulla_method_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
     batch.envelope = MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity: &batch.identity,
@@ -793,27 +793,27 @@ fn remint_sql_envelope(batch: &mut MutationBatch, actor: &str) {
             serving_principal: &format!("principal:sha256:{}", "a".repeat(64)),
             request_id: 7,
             idempotency_key: &key,
-            nonce: medulla_types_contract::contract::Nonce::minted(),
+            nonce: medulla_method_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            method_schema_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            canonical_payload_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
-            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            outbox_digest: medulla_method_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .unwrap();
     // Then bind it to the body it actually describes, through the one
     // function every producer mints with.
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .expect("a re-minted fixture envelope reseals");
@@ -821,7 +821,7 @@ fn remint_sql_envelope(batch: &mut MutationBatch, actor: &str) {
 
 fn sql_test_envelope(identity: &MutationScopeIdentity, batch_id: &str) -> MutationEnvelope {
     let actor = format!("principal:sha256:{}", "a".repeat(64));
-    let method = medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
+    let method = medulla_method_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity,
@@ -829,20 +829,20 @@ fn sql_test_envelope(identity: &MutationScopeIdentity, batch_id: &str) -> Mutati
             serving_principal: &actor,
             request_id: 7,
             idempotency_key: &format!("idem-{batch_id}"),
-            nonce: medulla_types_contract::contract::Nonce::minted(),
+            nonce: medulla_method_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            method_schema_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            canonical_payload_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ),
-            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
+            outbox_digest: medulla_method_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .unwrap()
@@ -893,7 +893,7 @@ pub(crate) fn sql_batch_at(batch_id: &str, version: u64) -> MutationBatch {
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .expect("a fixture SQL batch reseals its envelope");
@@ -926,7 +926,7 @@ fn a_batch_that_is_not_a_native_sql_catalog_mutation_is_refused_before_admission
     // envelope against it -- otherwise the envelope-coverage rule refuses
     // the batch before it can reach the native-scope check under test.
     graph_scoped
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .expect("a re-scoped fixture batch reseals its envelope");
@@ -945,7 +945,7 @@ fn a_batch_that_is_not_a_native_sql_catalog_mutation_is_refused_before_admission
     // be re-minted from them before the domain-mismatch check can be the
     // thing that refuses this batch.
     wrong_domain
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .expect("a re-domained fixture batch reseals its envelope");
@@ -1429,7 +1429,7 @@ fn mutation_batch_after_commit_replays_without_sql_reexecution() {
         idempotency_key: None,
     };
     conflict
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .unwrap();

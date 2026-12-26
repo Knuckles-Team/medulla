@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
+use medulla_method_contract::contract::Digest256;
 use medulla_modality::artifact::ModalityKind;
-use medulla_types_contract::contract::Digest256;
 use zip::ZipArchive;
 
 use super::extracted::{extracted_fragments, ExtractedUnit};
@@ -17,7 +17,7 @@ use super::package::{
 use super::{ReaderLimits, READER_ENCRYPTED};
 use crate::fragment::Fragment;
 use crate::fragment::{BlockKind, ReadDocument, Reader, ReaderError};
-use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind, VisualUnit};
+use medulla_ingest_job_types::source_document::{visual_unit_id, VisualKind, VisualUnit};
 
 const CONTAINER: &str = "META-INF/container.xml";
 const ENCRYPTION: &str = "META-INF/encryption.xml";

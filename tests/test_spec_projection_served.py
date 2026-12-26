@@ -4,7 +4,7 @@ L3: each spec document projects into a `SpecDocument` node and one
 `SpecSection` node per heading, with the source span and the digest of the
 section bytes. The nodes hold spans and digests only; there is no second copy of
 the text. The projection is `project` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`, called per
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`, called per
 changed file by the scoped repository index; this test drives it through the
 scoped crate test.
 """
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -39,7 +39,7 @@ PROJECT_TEST = (
 @pytest.mark.spec("MEDULLA-SDLC-R009")
 def test_spec_document_projects_sections_with_spans() -> None:
     assert "pub fn project(" in PROJECTION_RS.read_text(encoding="utf-8")
-    out = crate_unit_test("medulla-h-ingest", PROJECT_TEST)
+    out = crate_unit_test("medulla-handler-ingest", PROJECT_TEST)
     sections = re.findall(
         r"^SECTION\t(\S+)\t(\d)\t(\d+)\t(\d+)$", out, flags=re.MULTILINE
     )

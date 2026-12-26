@@ -8,11 +8,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_run_types::decision::statistical::log::StoredEvaluation;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_numeric_risk::{
     pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree,
 };
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::transfer::BackboneRate,
     medulla_decision_policy_types::decision::transfer::SkillCandidateRow,

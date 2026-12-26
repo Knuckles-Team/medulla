@@ -245,7 +245,7 @@ knowledge-batch = ["query", "dep:arrow", "medulla-retrieval/knowledge-batch", "m
 # (MEDULLA-CONTRACT-R076.3): the stay-side warehouse reader, retrieval round and
 # engine-peer tests name the moved modules through this edge.
 medulla-plan-uql = { path = "../medulla-plan-uql" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 regex = "1"
 medulla-durable = { path = "../medulla-durable" }
 medulla-sqlite-format = { path = "../medulla-sqlite-format" }
@@ -446,13 +446,13 @@ medulla-sql = { path = "../medulla-sql" }
 duckdb = { version = "=1.10506.1", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-federation-engine = { path = "../medulla-federation-engine" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [dev-dependencies]
 medulla-plan-uql = { path = "../medulla-plan-uql", features = ["query"] }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }

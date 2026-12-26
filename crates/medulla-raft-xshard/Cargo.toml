@@ -12,7 +12,7 @@ name = "medulla_raft_xshard"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -52,8 +52,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-raft-membership = { path = "../medulla-raft-membership" }
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["compute-dist"] }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["compute-dist"] }
 
 [features]
 calvin = ["nonblocking", "medulla-raft/calvin", "medulla-raft-command/calvin"]

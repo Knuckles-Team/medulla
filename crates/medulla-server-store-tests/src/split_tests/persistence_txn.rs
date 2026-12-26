@@ -1,5 +1,5 @@
 //! Cross-modal transaction tests that drive the persistence backend through the
-//! transaction handler (`h-txn`), which sits above the persistence crate.
+//! transaction handler (`handler-txn`), which sits above the persistence crate.
 
 use std::sync::Arc;
 
@@ -68,17 +68,17 @@ fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Reques
     medulla_server_auth::auth::build_shared_test_request(secret, id, graph, TEST_AGENT, method)
 }
 
-use medulla_h_txn::txn::try_handle as txn_try_handle;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_handler_txn::txn::try_handle as txn_try_handle;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 // MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
 // `protocol::*` glob no longer provides it, so import it explicitly.
-use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_protocol_contracts::support_04::GraphType;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 fn cm_dir(tag: &str) -> String {
     // The cross-modal handler-commit path seals its transaction recovery plan
-    // (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES an at-rest key.
+    // (`medulla_handler_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES an at-rest key.
     // Every backend these tests open is keyed through
     // `medulla_kernel::crypto::test_at_rest_config()`; the process environment is never touched.
     let d = std::env::temp_dir().join(format!("medulla-crossmodal-{tag}-{}", std::process::id()));
@@ -303,7 +303,7 @@ async fn crossmodal_txn_commits_all_modalities_atomically() {
 /// bearing twice over, and both halves were missing:
 ///
 /// * `as_redb` defaults to `None` on the trait (`persistence/mod.rs`), and
-///   `medulla_h_txn::txn::begin_txn_lifecycle_receipt` refuses every
+///   `medulla_handler_txn::txn::begin_txn_lifecycle_receipt` refuses every
 ///   txn-lifecycle method — `BeginTxn` included — without it ("transaction
 ///   lifecycle requires durable redb"). So this double failed the very FIRST
 ///   call of `stage_crossmodal`, and both tests using it died on
@@ -818,7 +818,7 @@ async fn five_modality_rolls_back_all_on_failure() {
 #[cfg(feature = "tsdb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_restart() {
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_tsdb::store::SeriesStore;
 
     const SECRET: &str = "ts-unify-secret";
@@ -1017,7 +1017,7 @@ async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_resta
 /// L16 startup reconciliation (CONCEPT:MEDULLA-KG.backend.ts-startup-reconcile) — the proof that closes the
 /// MEDULLA-P0-4 residual. Simulates a crash STRICTLY BETWEEN the two commits by landing a
 /// measurement batch in the authoritative shard via the low-level `commit_crossmodal` (the atomic
-/// barrier alone) WITHOUT going through `medulla_h_txn::txn::commit_cross_modal_txn` (which
+/// barrier alone) WITHOUT going through `medulla_handler_txn::txn::commit_cross_modal_txn` (which
 /// is what performs the served-store replay) — so the served `series.redb` never sees
 /// it, exactly the documented gap. Asserts:
 ///  1. Before reconciliation, the measurement is invisible via the PUBLIC `TsRange`.
@@ -1028,7 +1028,7 @@ async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_resta
 #[cfg(feature = "tsdb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn startup_reconciliation_closes_the_crash_window_gap() {
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_tsdb::store::SeriesStore;
 
     const SECRET: &str = "ts-reconcile-secret";

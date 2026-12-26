@@ -233,7 +233,7 @@ fn maximum_bounded_chain_is_valid() {
 #[test]
 fn deserialization_enforces_collection_bounds() {
     let mut value = serde_json::to_value(proposal()).unwrap();
-    value["tasks"] = serde_json::json!((0..=medulla_types_contract::start_order::MAX_PLAN_STEPS)
+    value["tasks"] = serde_json::json!((0..=medulla_method_contract::start_order::MAX_PLAN_STEPS)
         .map(|i| task(&format!("t{i}"), &[]))
         .collect::<Vec<_>>());
     assert!(serde_json::from_value::<TaskPlanProposal>(value).is_err());
@@ -1446,7 +1446,7 @@ fn the_start_order_is_the_longest_way_first_and_the_digest_covers_it() {
         .expect("a served plan has an order");
     assert_eq!(
         order.basis,
-        medulla_types_contract::start_order::StepLengthBasis::EqualLengths
+        medulla_method_contract::start_order::StepLengthBasis::EqualLengths
     );
     let ids: Vec<&str> = order.ranks.iter().map(|r| r.step_id.as_str()).collect();
     assert_eq!(ids, ["b", "a", "c", "join"]);
@@ -1470,7 +1470,7 @@ fn the_start_order_is_the_longest_way_first_and_the_digest_covers_it() {
 // spec: MEDULLA-DECISION-ENGINE-R134.111.25
 #[test]
 fn a_step_states_its_wish_and_the_digest_covers_the_level() {
-    use medulla_types_contract::reasoning::{ReasoningWish, SettingReason, StepReasoning};
+    use medulla_method_contract::reasoning::{ReasoningWish, SettingReason, StepReasoning};
     let wish = StepReasoning {
         wish: ReasoningWish::Most,
         model_profile: Some("large".into()),

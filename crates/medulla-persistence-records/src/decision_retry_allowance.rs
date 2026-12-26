@@ -16,7 +16,7 @@
 //! and take it through the same transition function.
 
 use medulla_agent_graph_types::agent_topology::capacity_commit::RetryAllowance;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use redb::ReadableTable;

@@ -8,8 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::refusal_code::RefusalCode;
 
 /// A planned branch has no recorded outcome, or its record has neither an
 /// outcome digest nor a failure gap.

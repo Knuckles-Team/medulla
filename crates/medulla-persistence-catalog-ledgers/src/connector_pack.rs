@@ -15,7 +15,7 @@ use medulla_catalog_types::{
     connector_pack::McpCatalogSnapshotBinding, connector_pack::PackEntryKind,
     connector_pack::PackMemberCounts, connector_pack::PackProjectionState,
 };
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
@@ -24,7 +24,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 /// `SourceIngest` all call this, never a graph route's opaque carrier
 /// `tenant_scope` digest (MEDULLA-TYPED-PACKS-R101.9).
 pub fn pack_tenant_key(
-    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
 ) -> &str {
     verified.tenant()
 }

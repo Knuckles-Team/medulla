@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_protocol_contracts::support_04::Response;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::reentry::DispatchApi;
 use medulla_server_api::api::reentry::SeamFuture;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 /// Routes lower-crate re-entry calls to the real method router and its consensus callbacks.
 pub struct DispatchSeam;
@@ -80,7 +80,7 @@ impl DispatchApi for DispatchSeam {
             verified,
             graph_name,
             idempotency_key,
-            medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+            medulla_protocol_contracts::support_04::GraphType::Tenant,
         ))
     }
 
@@ -94,12 +94,12 @@ impl DispatchApi for DispatchSeam {
         Result<
             (
                 u64,
-                medulla_types_contract::contract::Digest256,
-                medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,
+                medulla_method_contract::contract::Digest256,
+                medulla_protocol_contracts::result_contract::cluster::RegisteredServerView,
             ),
             String,
         >,
-    >{
+    > {
         Box::pin(
             medulla_server_consensus::dispatch::consensus::verified_served_registration(
                 state,
@@ -179,7 +179,7 @@ impl DispatchApi for DispatchSeam {
         graph: String,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         method: Method,
     ) -> SeamFuture<'a, Response> {
         Box::pin(
@@ -200,7 +200,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         phase: medulla_server_api::api::reentry::TransactionParticipantPhase,
         participant: medulla_server_api::api::reentry::ReplicatedParticipantRef<'a>,
@@ -224,7 +224,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         txn_id: &'a str,
         idempotency_key: Option<&'a str>,
         expected_tenant: Option<&'a str>,
@@ -247,7 +247,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -267,7 +267,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -288,7 +288,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         coordinator_id: &'a str,
         plan: &'a [u8],
@@ -312,13 +312,10 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
+        authority: &'a medulla_server_request_context::RaftMutationContext,
         coordinator_id: &'a str,
         receipt: &'a [u8],
-    ) -> SeamFuture<
-        'a,
-        Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
-    > {
+    ) -> SeamFuture<'a, Result<medulla_protocol_contracts::support_04::ResultPayload, String>> {
         Box::pin(medulla_server_consensus::dispatch::consensus::apply_replicated_job_publication_finalize(
             state,
             committed_at_ms,
@@ -491,7 +488,7 @@ pub async fn ensure_internal_global_graph(
         verified,
         graph_name,
         idempotency_key,
-        medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        medulla_protocol_contracts::support_04::GraphType::Global,
     )
     .await
 }
@@ -509,9 +506,9 @@ async fn ensure_internal_graph(
     verified: &VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
 ) -> Result<(), String> {
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::support_04::GraphType;
     if state.read().await.registry.exists(graph_name) {
         // MEDULLA-DURABLE-KERNEL-R861.3: a catalog record is not a resident
         // graph; open it through the routed lazy-open path or refuse typed.
@@ -520,7 +517,7 @@ async fn ensure_internal_graph(
         )
         .await;
     }
-    let create_identity = medulla_types_contract::contract::Digest256::framed(
+    let create_identity = medulla_method_contract::contract::Digest256::framed(
         b"eg/internal-graph-lifecycle/v1",
         &[idempotency_key.as_bytes(), graph_name.as_bytes()],
     )?;

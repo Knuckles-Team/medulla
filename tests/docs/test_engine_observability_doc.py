@@ -9,12 +9,12 @@ ROOT = Path(__file__).resolve().parents[2]
 OBSERVE_SRC = ROOT / "crates" / "medulla-observe" / "src"
 CONTRACT = ROOT / "specs" / "engine-observability" / "contracts" / "task-registry.md"
 GUIDE = ROOT / "docs" / "interfaces" / "engine-observability.md"
-KNOBS = ROOT / "crates" / "medulla-server-api-knob-config" / "src" / "knob_config.rs"
-INTROSPECT = ROOT / "crates" / "medulla-types-contract" / "src" / "introspect.rs"
+KNOBS = ROOT / "crates" / "medulla-server-request-context" / "src" / "knob_config.rs"
+INTROSPECT = ROOT / "crates" / "medulla-method-contract" / "src" / "introspect.rs"
 ERRORS = (
     ROOT
     / "crates"
-    / "medulla-types-contract"
+    / "medulla-method-contract"
     / "src"
     / "contract"
     / "server_error_code.rs"

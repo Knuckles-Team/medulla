@@ -23,7 +23,7 @@ cargo test -p medulla-ann --lib simd_and_scalar_orders_are_identical
 cargo bench -p medulla-ann --bench recall_qps -- quantized`.
 cargo test -p medulla-ann --features disk-index --lib crash_during_build_keeps_previous_generation
 cargo bench -p medulla-ann --features disk-index --bench disk_index`.
-cargo test -p medulla-h-retrieve --lib hibernated_graphs_hold_no_index_memory`.
+cargo test -p medulla-handler-retrieve --lib hibernated_graphs_hold_no_index_memory`.
 ```
 
 Each row passes when its bench receipt or test meets the numbers in its row.

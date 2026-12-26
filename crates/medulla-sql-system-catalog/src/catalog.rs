@@ -55,13 +55,13 @@ use datafusion::logical_expr::{
 };
 use datafusion::prelude::SessionContext;
 
+use medulla_method_contract::transition_refused::{
+    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
+};
 use medulla_table_catalog::PropertyGraphCatalogRecord;
 use medulla_table_catalog::SqlName;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};
-use medulla_types_contract::transition_refused::{
-    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
-};
 
 use super::catalog_constraints::{check_expr_sql, constraint_rows, ConstraintKind, ConstraintRow};
 

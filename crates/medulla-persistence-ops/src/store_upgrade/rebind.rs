@@ -36,14 +36,14 @@ use std::sync::Arc;
 use medulla_direct_state::hold::{
     arrive, copied_record, hold_copy, retire_store, retired_to, FoundRecord,
 };
+use medulla_method_contract::engine_hold_machine::EngineHoldState;
 use medulla_storage::{
     rebind_copied_store, rebind_verified_copy, recovery_store_data_fingerprint,
     store_closed_cleanly, store_root_is_current, validate_recovery_store_read_only,
     verify_copied_store,
 };
-use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
-use medulla_storage_recovery::physical::read_only::open_read_only;
-use medulla_types_contract::engine_hold_machine::EngineHoldState;
+use medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_layout::physical::read_only::open_read_only;
 
 use super::discover::{discover_complete, StoreFile};
 use super::engine_record::{evidence, now_ms, StoreEvidence};

@@ -156,7 +156,7 @@ def test_method_is_served_and_no_second_implementation(start_medulla_server) -> 
     # One selection kernel: the compile and its handler define none of their own.
     for path in (
         _ROOT / "crates/medulla-plan/src/context_bundle.rs",
-        _ROOT / "crates/medulla-h-query/src/query/context_compile.rs",
+        _ROOT / "crates/medulla-handler-query/src/query/context_compile.rs",
     ):
         source = path.read_text()
         assert not re.search(r"fn\s+\w*(knapsack|branch_and_bound)", source), path

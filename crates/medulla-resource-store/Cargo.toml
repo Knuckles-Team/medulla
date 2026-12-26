@@ -12,12 +12,12 @@ name = "medulla_resource_store"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
-medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
+medulla-harness-records = { path = "../medulla-harness-records" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 hex = "0.4"
@@ -37,7 +37,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 security = ["medulla-store/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]

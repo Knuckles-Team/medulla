@@ -158,8 +158,8 @@ pub fn decide_stop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_method_contract::contract::BoundedVec;
     use medulla_result_types::retrieval_stop::RoundCalibration;
-    use medulla_types_contract::contract::BoundedVec;
 
     fn table() -> CalibrationTable {
         CalibrationTable {

@@ -1,24 +1,24 @@
 use std::sync::{Arc, OnceLock};
 
-use medulla_server_api_knob_config::{
+use medulla_server_request_context::{
     routed_write_coalescer::lock_graph, routed_write_coalescer::lock_graphs,
     routed_write_coalescer::striped_lock,
 };
 
-use medulla_server_api_knob_config::mutation_batch::{
+use medulla_server_request_context::mutation_batch::{
     identity_metadata::MetadataCaller, person_rows,
 };
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use medulla_graph_core::graph::{ChangedRows, GraphCore};
+use medulla_method_contract::contract::Nonce;
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_mutation_types::mutation_scope::MutationSurface;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
-use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version,
@@ -190,10 +190,10 @@ pub async fn commit_internal_graph_methods_with_nonce(
 /// [`commit_internal_graph_methods_with_nonce`] for a caller that planned the write-set under
 /// `lane`, the graph's write lane it still holds.
 pub async fn commit_internal_graph_methods_under_lane(
-    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    lane: &medulla_server_request_context::routed_write_coalescer::GraphLockGuard,
     request: InternalGraphCommitRequest<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
-    medulla_server_api_knob_config::routed_write_coalescer::refuse_another_lane(
+    medulla_server_request_context::routed_write_coalescer::refuse_another_lane(
         lane,
         request.graph,
     )?;
@@ -451,7 +451,7 @@ fn stage_internal_graph(
     methods: Vec<Method>,
     strict_promotion: bool,
     governance_system: bool,
-    writer: Option<&medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>>,
+    writer: Option<&medulla_server_request_context::mutation_batch::node_stamp::NodeWriter<'_>>,
     record_writer: Option<&MetadataCaller<'_>>,
 ) -> Result<
     (
@@ -468,7 +468,7 @@ fn stage_internal_graph(
     let methods: Vec<Method> = methods
         .into_iter()
         .map(|method| {
-            medulla_server_api_knob_config::caller_rows::keep_markings(&staged, None, method)
+            medulla_server_request_context::caller_rows::keep_markings(&staged, None, method)
         })
         .collect();
     for method in &methods {
@@ -495,7 +495,7 @@ fn stage_internal_graph(
             .iter()
             .map(|(node_id, _)| node_id.clone())
             .collect();
-        medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+        medulla_server_request_context::mutation_batch::node_stamp::stamp_staged_nodes(
             &staged, &base_ids, writer,
         )?;
     }
@@ -585,7 +585,7 @@ async fn prepare_fresh_internal_graph(
             ));
         }
     }
-    use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    use medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp;
     let writer = match row_owner {
         RowOwner::Principal => Some((principal, OwnerStamp::Never)),
         RowOwner::Agent(agent) => Some((agent, OwnerStamp::Always)),
@@ -594,7 +594,7 @@ async fn prepare_fresh_internal_graph(
     let staged_writer = writer
         .filter(|_| tenant != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT)
         .map(|(writer, owner)| {
-            medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            medulla_server_request_context::mutation_batch::node_stamp::NodeWriter {
                 principal: Some(writer),
                 tenant,
                 owner,
@@ -962,7 +962,10 @@ pub struct StagedGraphCommitRequest<'a> {
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
 pub const STAGED_BASE_PAGE_ROWS: usize = 4096;
 
-fn staged_refusal(code: medulla_types_contract::contract::ServerErrorCode, detail: &str) -> String {
+fn staged_refusal(
+    code: medulla_method_contract::contract::ServerErrorCode,
+    detail: &str,
+) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -1101,7 +1104,7 @@ async fn spill_base_removals(
             digest.push(&segment)?;
             if digest.bytes() > max_total_bytes {
                 return Err(staged_refusal(
-                    medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
+                    medulla_method_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                     "the stored graph removal alone passes the staged commit limit",
                 ));
             }
@@ -1274,7 +1277,7 @@ pub async fn commit_staged_graph_delta(
         standing.judge_rows(request.graph, &delta)?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
-                medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
+                medulla_method_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                 &format!(
                     "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
                     request.max_total_bytes
@@ -1288,7 +1291,7 @@ pub async fn commit_staged_graph_delta(
         && digest.bytes() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES as u64
     {
         return Err(staged_refusal(
-            medulla_types_contract::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
+            medulla_method_contract::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
             "a clustered deployment does not replicate a staged commit over the single-write budget",
         )
 .into());
@@ -1362,7 +1365,7 @@ pub async fn commit_staged_graph_delta(
 #[cfg(test)]
 mod lane_tests {
     use super::lock_txn_coordinator;
-    use medulla_server_api_knob_config::{
+    use medulla_server_request_context::{
         routed_write_coalescer::lock_graph, routed_write_coalescer::lock_stripe,
     };
 
@@ -1543,7 +1546,7 @@ mod tests {
             .registry
             .create_graph(
                 "staged-graph",
-                medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                medulla_protocol_contracts::support_04::GraphType::Global,
                 None,
             )
             .unwrap();
@@ -1810,8 +1813,8 @@ mod tests {
     /// The writer of these commits, a System identity.
     fn writer(
         state: &medulla_server_api::state::ServerState,
-    ) -> Result<medulla_server_api_knob_config::caller_rows::StatementWriter, String> {
-        use medulla_server_api_knob_config::{authority_context, caller_rows, carrier};
+    ) -> Result<medulla_server_request_context::caller_rows::StatementWriter, String> {
+        use medulla_server_request_context::{authority_context, caller_rows, carrier};
         let agent = "agent:staged-test";
         let context = authority_context::VerifiedRequestContext::verified_for_test(agent);
         Ok(caller_rows::StatementWriter {

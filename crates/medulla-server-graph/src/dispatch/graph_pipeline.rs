@@ -197,8 +197,8 @@ pub async fn dispatch_served_modality(
     req_id: u64,
     caller: Option<&str>,
     verified_context: &VerifiedRequestContext,
-    op: medulla_types_contract::modality::ServedModalityOp,
-    authority: medulla_h_ingest_repository::modality::ModalityAuthority,
+    op: medulla_method_contract::modality::ServedModalityOp,
+    authority: medulla_handler_ingest_repository::modality::ModalityAuthority,
 ) -> Response {
     dispatch_graph_op_inner(
         state,
@@ -224,7 +224,7 @@ pub async fn dispatch_knowledge_stream(
     caller: Option<&str>,
     verified_context: &VerifiedRequestContext,
     request: medulla_ingestion_types::knowledge_stream::KnowledgeStreamRequest,
-    authority: medulla_h_query::knowledge_stream::KnowledgeStreamAuthority,
+    authority: medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority,
 ) -> Response {
     dispatch_graph_op_inner(
         state,
@@ -346,8 +346,9 @@ mod eg318_dispatch_tests {
                 .unwrap()
                 .as_nanos()
         ));
-        state.write().await.tsdb_store =
-            Some(medulla_h_txn::timeseries::open_test_series_store(&path));
+        state.write().await.tsdb_store = Some(
+            medulla_handler_txn::timeseries::open_test_series_store(&path),
+        );
         (state, path)
     }
 
@@ -397,7 +398,7 @@ mod eg318_dispatch_tests {
         for (graph, agent_id) in [("acme:private", "alice"), ("other:private", "bob")] {
             let _ = state.registry.create_graph(
                 graph,
-                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+                medulla_protocol_contracts::support_04::GraphType::Agent,
                 Some(agent_id.into()),
             );
         }
@@ -985,7 +986,7 @@ mod eg318_dispatch_tests {
             });
             let _ = s.registry.create_graph(
                 "acme:private",
-                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+                medulla_protocol_contracts::support_04::GraphType::Agent,
                 Some("owner".into()),
             );
         }

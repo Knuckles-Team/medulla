@@ -21,14 +21,14 @@ use medulla_decision_statistical_types::decision::digest::policy_part::policy_di
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::policy::DECISION_POLICY_ATTRIBUTE;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::indexless_cost::{CostReport, IndexlessBudget};
 use medulla_server_api::state::ServerState;
-use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::indexless_retrieval::IndexlessOp,
     medulla_decision_program_types::decision::indexless_retrieval::IndexlessRequest,

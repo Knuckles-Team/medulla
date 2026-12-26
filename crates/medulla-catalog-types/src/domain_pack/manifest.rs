@@ -5,7 +5,7 @@
 //! source positions (a column, a front-matter key, a table cell, a heading, a
 //! link, a JSON field) to a class property or relation, plus conformance
 //! cases. The loader checks `integrity_sha256` before any use. Pure data and
-//! bounds; evaluation lives in `medulla-core` and the handler in `medulla-h-graph`.
+//! bounds; evaluation lives in `medulla-core` and the handler in `medulla-handler-graph`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -199,7 +199,7 @@ impl DomainPackManifest {
     /// digest does not depend on whether the build of `serde_json` keeps the order a client
     /// wrote its keys in.
     pub fn compute_integrity(&self) -> String {
-        use medulla_types_contract::contract::sorted_value;
+        use medulla_method_contract::contract::sorted_value;
         let mut cases = self.cases.clone();
         for case in &mut cases {
             for row in &mut case.rows {

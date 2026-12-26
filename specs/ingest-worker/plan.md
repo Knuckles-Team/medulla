@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-The engine owns the ingest queue, its policy and every admission rule. The runner process belongs to the connector SDK, and arbora hosts it. Two served paths carry the work. The queue path (`IngestEnqueue`, `IngestQueueDepth`, `TaskQueueClaim`, `TaskQueueAck`) enters at `crates/medulla-server-router` and runs in `crates/medulla-h-ingest-repository/src/ingest_queue.rs`. The batch path (`SourceIngest`) enters at `crates/medulla-server-graph` and runs in `crates/medulla-h-ingest/src/source_ingestion.rs`. Each batch kind has one admission function in `crates/medulla-h-ingest/src/source_ingestion/`.
+The engine owns the ingest queue, its policy and every admission rule. The runner process belongs to the connector SDK, and arbora hosts it. Two served paths carry the work. The queue path (`IngestEnqueue`, `IngestQueueDepth`, `TaskQueueClaim`, `TaskQueueAck`) enters at `crates/medulla-server-router` and runs in `crates/medulla-handler-ingest-repository/src/ingest_queue.rs`. The batch path (`SourceIngest`) enters at `crates/medulla-server-graph` and runs in `crates/medulla-handler-ingest/src/source_ingestion.rs`. Each batch kind has one admission function in `crates/medulla-handler-ingest/src/source_ingestion/`.
 
 ```text
 runner (SDK) --> register_worker > admit_worker_task > TaskQueueClaim > TaskQueueRenew > TaskQueueAck
@@ -14,19 +14,19 @@ connector    --> SourceIngest > prepare > resolve_mappings > match batch.kind > 
 
 | Concern | Owning code | Rows |
 |---|---|---|
-| Job types, lanes, retry | `crates/medulla-source-types-machine/src/ingest_job.rs` | `MEDULLA-INGEST-WORKER-R001.1` to `MEDULLA-INGEST-WORKER-R001.8` |
-| Queue producer and depth report | `crates/medulla-h-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
-| Ingest ack and claim rules (pure) | `crates/medulla-source-types-machine/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
-| Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
-| Job types, lanes, retry | `crates/medulla-source-types-machine/src/ingest_job.rs` | `MEDULLA-INGEST-WORKER-R001.1` to `MEDULLA-INGEST-WORKER-R001.8` |
-| Queue producer and depth report | `crates/medulla-h-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
-| Ingest ack and claim rules (pure) | `crates/medulla-source-types-machine/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
-| Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
+| Job types, lanes, retry | `crates/medulla-ingest-job-types/src/ingest_job.rs` | `MEDULLA-INGEST-WORKER-R001.1` to `MEDULLA-INGEST-WORKER-R001.8` |
+| Queue producer and depth report | `crates/medulla-handler-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
+| Ingest ack and claim rules (pure) | `crates/medulla-ingest-job-types/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
+| Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-handler-jobs-workers/src/task_queue.rs`, `crates/medulla-handler-jobs-workers/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
+| Job types, lanes, retry | `crates/medulla-ingest-job-types/src/ingest_job.rs` | `MEDULLA-INGEST-WORKER-R001.1` to `MEDULLA-INGEST-WORKER-R001.8` |
+| Queue producer and depth report | `crates/medulla-handler-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
+| Ingest ack and claim rules (pure) | `crates/medulla-ingest-job-types/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
+| Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-handler-jobs-workers/src/task_queue.rs`, `crates/medulla-handler-jobs-workers/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
 | Metrics | `crates/medulla-kernel/src/metrics/ingest.rs` | `MEDULLA-INGEST-WORKER-R001.13`, `MEDULLA-INGEST-WORKER-R604.5` |
-| Drains | `crates/medulla-h-ingest-repository/src/ingest_drain.rs` | `MEDULLA-INGEST-WORKER-R605.2` |
-| Documents and transcripts | `crates/medulla-h-ingest/src/source_ingestion/documents.rs`, `transcript.rs` | `MEDULLA-INGEST-WORKER-R003.8`, `MEDULLA-INGEST-WORKER-R003.14` |
+| Drains | `crates/medulla-handler-ingest-repository/src/ingest_drain.rs` | `MEDULLA-INGEST-WORKER-R605.2` |
+| Documents and transcripts | `crates/medulla-handler-ingest/src/source_ingestion/documents.rs`, `transcript.rs` | `MEDULLA-INGEST-WORKER-R003.8`, `MEDULLA-INGEST-WORKER-R003.14` |
 | Readers and dedup | `crates/medulla-document/src/fragment.rs`, `crates/medulla-compute-assemble/src/sketch.rs` | `MEDULLA-INGEST-WORKER-R700.1`, `MEDULLA-INGEST-WORKER-R702.1` |
-| Governance, permissions, sweep, containers | `crates/medulla-h-ingest/src/source_ingestion/` | `MEDULLA-INGEST-WORKER-R900.2`, `MEDULLA-INGEST-WORKER-R902.2`, `MEDULLA-INGEST-WORKER-R903.2`, `MEDULLA-INGEST-WORKER-R904.3` |
+| Governance, permissions, sweep, containers | `crates/medulla-handler-ingest/src/source_ingestion/` | `MEDULLA-INGEST-WORKER-R900.2`, `MEDULLA-INGEST-WORKER-R902.2`, `MEDULLA-INGEST-WORKER-R903.2`, `MEDULLA-INGEST-WORKER-R904.3` |
 
 ## Technical Context
 
@@ -51,17 +51,17 @@ connector    --> SourceIngest > prepare > resolve_mappings > match batch.kind > 
 ## Project Structure
 
 ```text
-crates/medulla-source-types-machine/src/ingest_job.rs        existing: envelope, lanes, partition key, retry
-crates/medulla-source-types-machine/src/source_ingestion.rs  existing: batch, receipt, batch kind (extended)
-crates/medulla-source-types-machine/src/source_document.rs   existing: normalized document, quarantine
-crates/medulla-source-types-machine/src/source_transcript.rs existing: transcript thread and message
+crates/medulla-ingest-job-types/src/ingest_job.rs        existing: envelope, lanes, partition key, retry
+crates/medulla-ingest-job-types/src/source_ingestion.rs  existing: batch, receipt, batch kind (extended)
+crates/medulla-ingest-job-types/src/source_document.rs   existing: normalized document, quarantine
+crates/medulla-ingest-job-types/src/source_transcript.rs existing: transcript thread and message
 crates/medulla-types/src/                            existing: knowledge_atom, ontology_proposal, extracted_fact, ingest_rules, source_governance; new: ingest_lanes, ingest_drain, ingest_materialize, data_prep_declaration
-crates/medulla-h-ingest/src/                         existing: source_ingestion.rs; new: ingest_queue, ingest_drain, atom_context, data_prep_declaration, source_ingestion/*
+crates/medulla-handler-ingest/src/                         existing: source_ingestion.rs; new: ingest_queue, ingest_drain, atom_context, data_prep_declaration, source_ingestion/*
 crates/medulla-document/src/                         existing: processing, transcript, html; new: atoms, fragment, readers
 crates/medulla-compute-assemble/src/sketch.rs                 existing: MinHashSketch (LshIndex added)
 crates/medulla-core/src/                             new: source_hierarchy
 crates/medulla-kernel/src/metrics/                   existing: outbox; new: ingest
-crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs  existing: dispatch arms
+crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs  existing: dispatch arms
 crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs  existing: SourceIngest route
 crates/medulla-server-ops/src/api/ingest.rs          existing: IngestApi and JobsApi seams
 tests/ingest/                                        new: served Python tests
@@ -96,12 +96,12 @@ The rules below bind every row.
 2. **One admission path.** Every connector batch converges on `prepare` and `admit_records`. The batch kind selects the admission function. Authorization and the committed-replay shortcut come first; mappings resolve once; validators share that snapshot.
 3. **One envelope per batch.** A batch commits one accepted or quarantine envelope. A normalization failure returns a prepared quarantine outcome and never bypasses the commit. A quarantine stores restricted evidence only and never advances a checkpoint.
 4. **No second policy writer.** The ack handler is the only dead-letter writer. The claim handler evaluates admission itself. One routing function and one gauge set exist.
-5. **Cross-handler calls use seams; ingest rules are pure.** The queue producer in `medulla-h-ingest` reaches the task queue through `jobs_seam` (`JobsSeam`, installed in `crates/medulla-server/src/seams_install.rs`). The task-queue handler in `medulla-h-jobs` calls `on_ingest_ack` and `on_ingest_claim`, which are pure functions of `crates/medulla-source-types-machine/src/ingest_job.rs`, directly. No seam carries an ingest decision.
+5. **Cross-handler calls use seams; ingest rules are pure.** The queue producer in `medulla-handler-ingest` reaches the task queue through `jobs_seam` (`JobsSeam`, installed in `crates/medulla-server/src/seams_install.rs`). The task-queue handler in `medulla-handler-jobs` calls `on_ingest_ack` and `on_ingest_claim`, which are pure functions of `crates/medulla-ingest-job-types/src/ingest_job.rs`, directly. No seam carries an ingest decision.
 6. **Wire changes carry no shim.** A changed Rust wire type updates the generated Python models in `medulla/generated/` and gets a Rust round-trip vector in the same change.
 7. **Names and ids.** Ids are framed digests built with `Digest256::framed` under a domain tag per kind. No component name carries a version suffix.
 8. **Knobs.** Each tunable value is a named knob with a default, bounds and a unit; security-relevant values are `Fixed`.
 
-- **Owner.** Medulla's ingest handlers: `crates/medulla-h-ingest`, the jobs handler `crates/medulla-h-jobs` and the router arms that call them. The engine owns queue, lease, retry, dead-letter and metric state (rule 1).
+- **Owner.** Medulla's ingest handlers: `crates/medulla-handler-ingest`, the jobs handler `crates/medulla-handler-jobs` and the router arms that call them. The engine owns queue, lease, retry, dead-letter and metric state (rule 1).
 - **Cohesion.** Every connector batch converges on `prepare` and `admit_records` and commits one envelope (rules 2 and 3). A row extends that path or the one task-queue path; none adds a second.
 - **Dependency direction.** Handlers reach each other only through the seams in `crates/medulla-server-ops/src/api/ingest.rs`, installed in `seams_install.rs` (rule 5). Source and document types sit below the handlers.
 - **Interface depth.** A connector sends source batches and reads the receipt. A worker claims and acknowledges tasks. The served methods each row names are the whole surface.
@@ -121,9 +121,9 @@ Data entities are in [data-model.md](data-model.md). The shortest served proof i
 ### Kernel
 One line per answer.
 
-- **Owner.** Medulla: `crates/medulla-h-ingest/src/source_ingestion.rs` and its `source_ingestion/` modules for admission, `crates/medulla-types` for the pure ingest rules and machines. Every connector batch reaches one `prepare`.
+- **Owner.** Medulla: `crates/medulla-handler-ingest/src/source_ingestion.rs` and its `source_ingestion/` modules for admission, `crates/medulla-types` for the pure ingest rules and machines. Every connector batch reaches one `prepare`.
 - **Cohesion.** Record and permission admission share one receipt, one envelope builder and one refusal vocabulary, so they live in one module directory.
-- **Dependency direction.** The served ingest handlers in `medulla-server-ops` call down into `medulla-h-ingest`, which calls `medulla-source-types` and `medulla-types`; none of those points back up.
+- **Dependency direction.** The served ingest handlers in `medulla-server-ops` call down into `medulla-handler-ingest`, which calls `medulla-source-types` and `medulla-types`; none of those points back up.
 - **Interface depth.** One entry point (`prepare`), one receipt type, one refusal set per kind. The kind logic modules expose only their admission function.
 - **Special cases.** None per connector. A batch kind selects an admission function; a connector never adds a branch to `prepare`.
 - **State.** Explicit machines for the ingest stage, the throughput window and the enumeration run (R911, R912); no boolean or nullable flag sits beside a state field.
@@ -146,8 +146,8 @@ Reconcile (R903.2): `sweep.rs` holds the `enumeration_run` machine, `admit_enume
 
 ### Non-record kind dispatch
 `source_ingestion.rs::admit_extension` is the single place `prepare` dispatches a non-record kind; `source_ingestion/proposals.rs` (R002.3) and `source_ingestion/transcript.rs` (R003.14) hold the kind logic. Thresholds come from the `ingest.proposal_min_coverage` and `ingest.proposal_max_redundancy` knobs.
-- Ingest queue stack (`MEDULLA-INGEST-WORKER-R001.4.1`): the ingest queue is the `jobs.redb` task queue. `medulla-h-jobs` owns every store call (enqueue through `JobsSeam`, ack, claim, depth through `JobStore::task_queue_load`). The ingest-specific rules are pure functions in `ingest_job.rs` that `medulla-h-jobs` calls directly, so no handler calls a sibling handler and no seam round trip carries an ingest decision. The dead-letter row is written in the same `jobs.redb` commit as the failing transition (R001.9); there is no second dead-letter store.
-- Claim-time admission (`MEDULLA-INGEST-WORKER-R604.3`): `claim` in `crates/medulla-h-jobs-executor-quality/src/task_queue.rs` calls `admit_reserved_worker_task` over the inputs of `worker_admission::admission_inputs`, which the served `AdmitWorkerTask` of MEDULLA-DURABLE-KERNEL-R075 also uses.
+- Ingest queue stack (`MEDULLA-INGEST-WORKER-R001.4.1`): the ingest queue is the `jobs.redb` task queue. `medulla-handler-jobs` owns every store call (enqueue through `JobsSeam`, ack, claim, depth through `JobStore::task_queue_load`). The ingest-specific rules are pure functions in `ingest_job.rs` that `medulla-handler-jobs` calls directly, so no handler calls a sibling handler and no seam round trip carries an ingest decision. The dead-letter row is written in the same `jobs.redb` commit as the failing transition (R001.9); there is no second dead-letter store.
+- Claim-time admission (`MEDULLA-INGEST-WORKER-R604.3`): `claim` in `crates/medulla-handler-jobs-workers/src/task_queue.rs` calls `admit_reserved_worker_task` over the inputs of `worker_admission::admission_inputs`, which the served `AdmitWorkerTask` of MEDULLA-DURABLE-KERNEL-R075 also uses.
 
 ## Phase 2: Task approach
 
@@ -168,19 +168,19 @@ none
 
 ## Production caller chain
 
-- `Method::IngestEnqueue` arm (`crates/medulla-server-router/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-h-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-h-jobs-executor-quality/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
-- `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-h-jobs-executor-quality/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-source-types-machine/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
-- `Method::IngestEnqueue` arm (`crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-h-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-h-jobs/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
-- `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-h-jobs-executor-quality/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-source-types-machine/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
-- `Method::SourceIngest` (`crates/medulla-protocol-types/src/protocol/method/method_10.rs`) to `route_source_ingestion_or_resources` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs`) to `route_source_ingestion_dispatch` to `route_source_ingestion_request` to `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs`) to the admission function for the batch kind, then `apply_one_change_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs`) and `finish`.
-- `Method::AtomContext`, `Method::SourceDrainStatus` and `Method::IngestQueueDepth` arms of `source_ingest.rs` (new) to `atom_context`, `drain_status` and `queue_depth_report` (fed by `JobsApi::task_queue_load`) in `crates/medulla-h-ingest/src/`.
-- `Method::DataPrepDeclare` and `Method::DataPrepDeclarationRead` (`method_11.rs`) to `route_data_prep` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/data_prep.rs`, reached from `route_native_store_ops`) to `declare_data_prep` and `read_data_prep_declaration` (`crates/medulla-h-ingest-served/src/data_prep_declaration.rs`), then `apply_one_change_envelope` for the write.
-- Background: `src/main.rs` starts `spawn_reconcile_sweep` (`crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs`, new) and registers the metrics collector.
+- `Method::IngestEnqueue` arm (`crates/medulla-server-router/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-handler-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-handler-jobs-workers/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
+- `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-handler-jobs-workers/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-ingest-job-types/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
+- `Method::IngestEnqueue` arm (`crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-handler-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-handler-jobs/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
+- `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-handler-jobs-workers/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-ingest-job-types/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
+- `Method::SourceIngest` (`crates/medulla-protocol-types/src/protocol/method/method_10.rs`) to `route_source_ingestion_or_resources` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs`) to `route_source_ingestion_dispatch` to `route_source_ingestion_request` to `prepare` (`crates/medulla-handler-ingest/src/source_ingestion.rs`) to the admission function for the batch kind, then `apply_one_change_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs`) and `finish`.
+- `Method::AtomContext`, `Method::SourceDrainStatus` and `Method::IngestQueueDepth` arms of `source_ingest.rs` (new) to `atom_context`, `drain_status` and `queue_depth_report` (fed by `JobsApi::task_queue_load`) in `crates/medulla-handler-ingest/src/`.
+- `Method::DataPrepDeclare` and `Method::DataPrepDeclarationRead` (`method_11.rs`) to `route_data_prep` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/data_prep.rs`, reached from `route_native_store_ops`) to `declare_data_prep` and `read_data_prep_declaration` (`crates/medulla-handler-ingest-changeset/src/data_prep_declaration.rs`), then `apply_one_change_envelope` for the write.
+- Background: `src/main.rs` starts `spawn_reconcile_sweep` (`crates/medulla-handler-ingest-documents/src/source_ingestion/sweep.rs`, new) and registers the metrics collector.
 
 ### Subclass grounding, ontology slice and induction from instance data (R701.8 to R701.10, R913, R002.8 to R002.10)
 
 - R701.8 and R701.9: `admit_facts` builds `GroundingCache` once per batch. The builder reads the `rdfs:subClassOf` closure from the warm reasoner of MEDULLA-INCREMENTAL-VIEWS-R011. `ground` (`crates/medulla-ingestion-types/src/ingest_rules.rs:221`) tests the superclass set instead of equality.
-- R913: new `Method::OntologySlice` → router arm beside the ingest arms → new `crates/medulla-h-ingest-repository/src/ontology_slice.rs::slice_for_unit`. The SDK worker calls it once per unit before its model call.
+- R913: new `Method::OntologySlice` → router arm beside the ingest arms → new `crates/medulla-handler-ingest-repository/src/ontology_slice.rs::slice_for_unit`. The SDK worker calls it once per unit before its model call.
 - R002.8 to R002.10: the SDK worker sends `InstanceProfile` in a `proposals` batch. `SourceIngest` prepare routes it to `judge_proposal` (`ingest_rules.rs:331`). The draft rule of R002.2 is unchanged.
 
 Reuse inventory. The slice reuses the one text embedder of the Uql path and candidate-local BM25 (`medulla-decision-stats`). It adds no index. The profile reuses the proposal types of R002.1.
@@ -191,10 +191,10 @@ Decisions. The engine selects the slice, so the worker holds no ranking rule. A 
 
 The boundary: the SDK worker calls the language model; the engine validates, reasons, admits and explains. No model call enters the engine.
 
-- R920: `normalize_record` (`crates/medulla-h-ingest/src/source_ingestion/documents.rs:276`) calls `split_structured` (`crates/medulla-document/src/structured.rs`, new) instead of `chunk_text` (`processing.rs:265`); `decompose` (`atoms.rs:220`) takes `StructuredChunk`, so a table row or list item is one atom unit. Readers set `BlockKind` on each `Fragment` (`fragment.rs:65`).
+- R920: `normalize_record` (`crates/medulla-handler-ingest/src/source_ingestion/documents.rs:276`) calls `split_structured` (`crates/medulla-document/src/structured.rs`, new) instead of `chunk_text` (`processing.rs:265`); `decompose` (`atoms.rs:220`) takes `StructuredChunk`, so a table row or list item is one atom unit. Readers set `BlockKind` on each `Fragment` (`fragment.rs:65`).
 - R700.11 and R700.12: `readers/epub.rs` reads the spine through the HTML reader; `readers/text.rs` holds `TextReader` and `MarkdownReader`. Both register in `text_registry` (`readers/mod.rs:112`).
-- R921: `prepare_extension_batch` (`crates/medulla-h-ingest/src/source_ingestion.rs:534`) → `admit_facts` (`crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725`) → new `admit_against_ontology` when `admission` is `Ontology`. It maps candidates to triples, runs `check_write_with_inferences` (`crates/medulla-shacl/src/icv.rs:178`) and `is_consistent_within` per fact, and commits admitted triples, `FactProvenance` nodes and `RejectedCandidate` nodes in one envelope. Entailment is the incremental closure of MEDULLA-INCREMENTAL-VIEWS-R011.
-- R921.7: `Method::ExplainFact` → new `crates/medulla-h-ingest-repository/src/fact_explanation.rs` → the `RunRules` proof path (`explain: true`) for an entailed fact, the `FactProvenance` node for an asserted one, and the link evidence of MEDULLA-UNIFIED-DATA-PLANE-R030.7 for `owl:sameAs`.
+- R921: `prepare_extension_batch` (`crates/medulla-handler-ingest/src/source_ingestion.rs:534`) → `admit_facts` (`crates/medulla-handler-ingest-source/src/source_ingestion/facts.rs:725`) → new `admit_against_ontology` when `admission` is `Ontology`. It maps candidates to triples, runs `check_write_with_inferences` (`crates/medulla-shacl/src/icv.rs:178`) and `is_consistent_within` per fact, and commits admitted triples, `FactProvenance` nodes and `RejectedCandidate` nodes in one envelope. Entailment is the incremental closure of MEDULLA-INCREMENTAL-VIEWS-R011.
+- R921.7: `Method::ExplainFact` → new `crates/medulla-handler-ingest-repository/src/fact_explanation.rs` → the `RunRules` proof path (`explain: true`) for an entailed fact, the `FactProvenance` node for an asserted one, and the link evidence of MEDULLA-UNIFIED-DATA-PLANE-R030.7 for `owl:sameAs`.
 - R922: readers list `VisualUnit`s; the receipt carries them to the worker; `admit_derived_fragments` appends derived chunks and atoms and drives `DocumentTextMachine`.
 - R002.11 to R002.17: `OntologySample`, `ProposalRevise` and `CompetencyCheck` arms beside `OntologySlice`; staging facts land in graph `sample:<sample>:<proposal>` under ICV record mode and never in the tenant graph.
 - R002.18: `DecisionLog` `review` takes the target `OntologyProposal`; `review_proposal` beside `revision_review` calls the pure `OntologyProposal::review`.

@@ -8,11 +8,11 @@
 use std::collections::BTreeMap;
 
 use medulla_exec_incremental::rowset::RowSet;
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_query_types::wire::Op;
-use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 
-use medulla_federation_engine::federation_opt::budget::{
+use medulla_federation_foreign_sources::federation_opt::budget::{
     EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE,
 };
 
@@ -21,11 +21,11 @@ pub const REMOTE_CHANNEL: &str = "remote";
 
 use super::remote::Identity;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation_opt::capability::{
     PageRequest, RemoteRequest, SearchPush,
 };
-use medulla_federation_engine::federation_opt::session::FederationSession;
-use medulla_federation_engine::federation_opt::trace::{
+use medulla_federation_foreign_sources::federation_opt::session::FederationSession;
+use medulla_federation_foreign_sources::federation_opt::trace::{
     FetchStrategy, FragmentTrace, SearchReceipt,
 };
 use medulla_query_types::search_source::{ScoreKind, SearchIndexCapability};

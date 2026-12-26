@@ -11,7 +11,7 @@ license = "MIT"
 name = "medulla_epistemic"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 # Bottom of the DAG: the stored typed model + Distribution value.
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }

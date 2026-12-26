@@ -11,9 +11,9 @@ name = "medulla_transaction"
 
 [dependencies]
 parking_lot = "0.12"
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-storage = { path = "../medulla-storage" }
-medulla-storage-recovery = { path = "../medulla-storage-recovery" }
+medulla-storage-layout = { path = "../medulla-storage-layout" }
 medulla-types = { path = "../medulla-types" }
 hex = "0.4"
 redb = { workspace = true }
@@ -27,11 +27,11 @@ medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 # Exposes the `test_access` seams and the test-only forwarders on the write door

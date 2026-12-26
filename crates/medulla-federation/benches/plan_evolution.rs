@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 use medulla_federation::federation_opt::plan_evolution::{observe, ReplayInput};
-use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_foreign_sources::federation_opt::trace::{FetchStrategy, FragmentTrace};
 
 const RUNS: usize = 10_000;
 

@@ -27,7 +27,7 @@ medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 ndarray = { version = "0.17", optional = true }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-types = { path = "../medulla-types" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-core = { path = "../medulla-core" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
@@ -72,7 +72,7 @@ medulla-finance-market = { path = "../medulla-finance-market" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 finance = ["sql", "medulla-sql-udfs/finance", "medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-result-types/finance", "medulla-types/finance"]

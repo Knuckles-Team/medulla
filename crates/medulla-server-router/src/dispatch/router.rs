@@ -1,4 +1,5 @@
 use crate::dispatch::*;
+use medulla_method_contract::engine_hold_machine::EngineWork;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_server_api::handlers::{
     DispatchCtx, DispatchHeader, HandlerFuture, HandlerRegistry, MethodHandler,
@@ -25,20 +26,17 @@ use medulla_server_graph_served_methods::{
     dispatch::policy_evolution::PolicyEvolutionTarget,
 };
 use medulla_server_router_arms::dispatch::router::*;
-use medulla_server_router_arms_request_boundary::dispatch::request_boundary::{
+use medulla_server_router_boundary::dispatch::request_boundary::{
     dispatch_boxed, DispatchAuthority,
 };
 #[cfg(feature = "security")]
-use medulla_server_router_arms_request_boundary::dispatch::router::share;
+use medulla_server_router_boundary::dispatch::router::share;
 #[cfg(all(feature = "ann-redb", feature = "query"))]
-use medulla_server_router_arms_request_boundary::dispatch::router::{
-    bookmark_binding, graph_source,
-};
-use medulla_server_router_arms_request_boundary::dispatch::router::{
+use medulla_server_router_boundary::dispatch::router::{bookmark_binding, graph_source};
+use medulla_server_router_boundary::dispatch::router::{
     git_export_pack, import_git_history, memory_change, read_tree, revert_changeset,
     set_path_grant, submit_changeset,
 };
-use medulla_types_contract::engine_hold_machine::EngineWork;
 use std::sync::OnceLock;
 
 mod control_plane;
@@ -71,10 +69,10 @@ use medulla_server_router_arms::dispatch::router::channels::dispatch_channel_met
 use medulla_server_router_arms::dispatch::router::incident::dispatch_incident_methods;
 use medulla_server_router_arms::dispatch::router::quality::dispatch_quality_methods;
 use medulla_server_router_arms::dispatch::router::service_control::dispatch_service_control_methods;
-use medulla_server_router_arms_request_boundary::dispatch::router::resource_cost::dispatch_resource_cost_methods;
-use medulla_server_router_arms_request_boundary::dispatch::router::sdlc::dispatch_sdlc_methods;
-use medulla_server_router_arms_request_boundary::dispatch::router::source_ingest::dispatch_source_ingest_methods;
-use medulla_server_router_arms_request_boundary::dispatch::router::telemetry::dispatch_telemetry_methods;
+use medulla_server_router_boundary::dispatch::router::resource_cost::dispatch_resource_cost_methods;
+use medulla_server_router_boundary::dispatch::router::sdlc::dispatch_sdlc_methods;
+use medulla_server_router_boundary::dispatch::router::source_ingest::dispatch_source_ingest_methods;
+use medulla_server_router_boundary::dispatch::router::telemetry::dispatch_telemetry_methods;
 
 /// The one guarded arm: a SPARQL-over-HTTP UPDATE arrives as an
 /// `ApplyMutation` whose event type is the SPARQL-HTTP update marker. Any
@@ -428,7 +426,7 @@ async fn dispatch_request_method_inner(
     let reads_in_turn = medulla_capabilities::reads_in_turn(&method);
     let writes_the_graph = counts_as_write
         && matches!(
-            medulla_server_api_knob_config::batch_compile::canonical::domain_for(
+            medulla_server_request_context::batch_compile::canonical::domain_for(
                 &method,
                 medulla_mutation_types::mutation_scope::MutationSurface::Graph
             ),
@@ -508,7 +506,7 @@ async fn dispatch_request_method_inner(
         ))
         .await
     });
-    use medulla_server_router_arms_request_boundary::dispatch::request_boundary::in_scope;
+    use medulla_server_router_boundary::dispatch::request_boundary::in_scope;
     let admitted = if authority.state_machine_authorized() {
         in_scope::Admission::Replicated
     } else if counts_as_write || changes_state {

@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

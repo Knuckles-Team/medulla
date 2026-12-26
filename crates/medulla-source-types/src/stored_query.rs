@@ -5,7 +5,7 @@
 //! immutable version. A call binds typed arguments, runs the highest published version (or
 //! the one asked for) and, when the query materializes, keeps the result with the input
 //! generation it was computed from. Everything here is a pure function of its arguments;
-//! the served handler in `medulla-h-query` owns storage and execution.
+//! the served handler in `medulla-handler-query` owns storage and execution.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,10 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use {
-    medulla_identity_core_types_relations::segment::owner_or_matching_scope,
-    medulla_identity_core_types_relations::segment::KnowledgeUnit,
-    medulla_identity_core_types_relations::segment::ShareScope,
-    medulla_identity_core_types_relations::segment::UnitPrincipal,
+    medulla_identity_relations::segment::owner_or_matching_scope,
+    medulla_identity_relations::segment::KnowledgeUnit,
+    medulla_identity_relations::segment::ShareScope,
+    medulla_identity_relations::segment::UnitPrincipal,
 };
 
 pub const STORED_QUERY_INVALID: &str = "STORED_QUERY_INVALID";
@@ -320,8 +320,8 @@ fn literal(value: &Value, sparql: bool) -> Result<String, StoredQueryRefusal> {
 pub fn args_digest(bound: &BTreeMap<String, Value>) -> String {
     // Scalar values only (`bind` refuses anything else), keyed by name in a `BTreeMap`; the
     // canonical form keeps the one digest function for every `Value`-bearing map.
-    let canonical = medulla_types_contract::contract::canonical_value_of(bound)
-        .map(|value| medulla_types_contract::contract::canonical_json(&value))
+    let canonical = medulla_method_contract::contract::canonical_value_of(bound)
+        .map(|value| medulla_method_contract::contract::canonical_json(&value))
         .unwrap_or_default();
     hex::encode(Sha256::digest(canonical.as_bytes()))
 }

@@ -17,10 +17,11 @@ use super::share::{
 use super::*;
 use medulla_core::stewardship::{reviewers, TargetScopes};
 use medulla_identity_core_types::acl::ShareGrant;
-use medulla_identity_core_types_relations::segment::ShareScope;
+use medulla_identity_relations::segment::ShareScope;
 use medulla_isolation::isolation::share::{
     share_authority, share_transition, ShareActor, ShareDelegation, ShareOp, ShareState,
 };
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_protocol_types::result_contract::storage::{
     AccessRequestDecide, AccessRequestOpen, DataProductRegister,
 };
@@ -28,7 +29,6 @@ use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_types::access_request_machine::AccessRequestEvent;
 use medulla_types::access_request_machine::AccessRequestState;
-use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::data_product::parse_product_version,
     medulla_catalog_source_types::data_product::AccessRequest,
@@ -309,7 +309,7 @@ async fn open(
                 "an access request of '{}' for '{}' is already {}",
                 request.principal,
                 request.product,
-                medulla_types_contract::transition_refused::MachineState::stored(held.state)
+                medulla_method_contract::transition_refused::MachineState::stored(held.state)
             )));
         }
     }

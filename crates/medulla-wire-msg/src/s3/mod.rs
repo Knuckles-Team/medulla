@@ -61,12 +61,12 @@ mod route;
 
 use calendar::{iso8601, valid_amz_date};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::http1;
-use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_blob::blob::store::RedbChunkStore;
 use medulla_server_blob::blob::store::ENGINE_BLOB_OWNER_SCOPE;
 use medulla_server_blob::kv::KvStore;
+use medulla_server_request_context::http1;
+use medulla_server_request_context::http1::RequestLimits;
 
 /// Env var: when set (and built `--features s3-api`) the S3 REST listener binds
 /// this address (documented loopback default `127.0.0.1:9000`, the MinIO default).
@@ -975,7 +975,7 @@ fn split_bucket_key(path: &str) -> (String, String) {
 /// Route + execute one S3 request → an [`S3Response`]. Pure (sync) so it is fully
 /// unit-testable without a socket (CONCEPT:MEDULLA-KG.ontology.object-put-get-head).
 fn handle(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     store: &S3Store,
     auth: &S3Auth,
     req: &S3Request,
@@ -996,7 +996,7 @@ fn handle(
         S3_SERVICE_NAME,
         S3_SERVICE_SCOPES,
     );
-    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_request_context::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         return S3Response::error(ReplyStatus::Forbidden, "AccessDenied", "Access Denied");
     }
     handle_authorized(store, req)
@@ -1303,7 +1303,7 @@ async fn serve_with_store_inner(
     addr: &str,
     store: Arc<S3Store>,
     auth: S3Auth,
-    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+    server: Arc<medulla_server_request_context::server_context::ServerContext>,
 ) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)?;
@@ -1591,7 +1591,7 @@ mod tests {
         };
         // No Authorization header → 403.
         let r = handle(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[]),
@@ -1601,7 +1601,7 @@ mod tests {
         // authentication; the former incomplete signature path accepted this forgery.
         let good = "AWS4-HMAC-SHA256 Credential=AKIA_TEST/20130524/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=abc123";
         let r = handle(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[("authorization", good)]),
@@ -1611,7 +1611,7 @@ mod tests {
         let bad =
             "AWS4-HMAC-SHA256 Credential=WRONG/20130524/us-east-1/s3/aws4_request, Signature=abc";
         let r = handle(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[("authorization", bad)]),
@@ -1693,7 +1693,7 @@ mod tests {
 
         // Unauthenticated: no Authorization header at all → still denied.
         let denied = handle(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req("GET", "/", b"", &[]),
@@ -1705,7 +1705,7 @@ mod tests {
         // the AccessDenied error the stub always returned).
         let (authorization, host, payload_hash, amz_date) = sign_sigv4(&auth, "GET", "/", "", b"");
         let allowed = handle(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &store,
             &auth,
             &req(

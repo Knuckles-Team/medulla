@@ -20,7 +20,7 @@ pub fn graph_schema_ops() -> Vec<(&'static str, GraphSchemaOp)> {
                 source_id: "admin:contract-sample".to_string(),
                 shapes_ttl: Some("@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string()),
                 ontology_ttl: Some("@prefix owl: <http://www.w3.org/2002/07/owl#> .".to_string()),
-                if_composed_digest: Some(medulla_types_contract::test_support::wave::digest_text(
+                if_composed_digest: Some(medulla_method_contract::test_support::wave::digest_text(
                     0xd1,
                 )),
             },
@@ -36,7 +36,7 @@ pub fn graph_schema_ops() -> Vec<(&'static str, GraphSchemaOp)> {
             "GraphSchema.detach",
             GraphSchemaOp::Detach {
                 source_id: "admin:contract-sample".to_string(),
-                if_composed_digest: Some(medulla_types_contract::test_support::wave::digest_text(
+                if_composed_digest: Some(medulla_method_contract::test_support::wave::digest_text(
                     0xd2,
                 )),
             },
@@ -48,7 +48,7 @@ pub fn graph_schema_ops() -> Vec<(&'static str, GraphSchemaOp)> {
                 contract: repair_contract(),
                 approval_lease_id: "action_approval:contract-sample".to_string(),
                 expected_digest: None,
-                if_composed_digest: Some(medulla_types_contract::test_support::wave::digest_text(
+                if_composed_digest: Some(medulla_method_contract::test_support::wave::digest_text(
                     0xd3,
                 )),
             },

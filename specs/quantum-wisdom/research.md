@@ -84,7 +84,7 @@ These limits are part of the spec's honesty contract, not caveats:
 - Result contract: `crates/medulla-quantum-core/src/result.rs:66` (`QuantumResult`), `:185` (`is_exact`), `:192` (`into_hard_constraint`, `NotExactError`), `:204` (`into_proposal`).
 - Planner: `crates/medulla-quantum-core/src/planner.rs:55` (PlannerRule), `:116` (`select_backend`).
 - Simulation ceiling: `crates/medulla-quantum-sim/src/statevector.rs:366` (`STATEVECTOR_MAX_QUBITS: u32 = 24`); memory model: `crates/medulla-quantum-core/src/estimate.rs:204`.
-- Handler: `crates/medulla-h-compute/src/quantum.rs:119` (`handle`: rank, optimize-QAOA, expectation; proposal-only today).
+- Handler: `crates/medulla-handler-compute/src/quantum.rs:119` (`handle`: rank, optimize-QAOA, expectation; proposal-only today).
 - Workload path: `crates/medulla-quantum-workloads/src/propose.rs:226` (`plan_maxcut_proposal`), `:338` (`commit_maxcut_proposal`: `:QuantumJob`, `:Claim`, `:Evidence` writes); `subgraph.rs:61` (`pull_candidate_subgraph`); `run.rs:99` (`run_qaoa_maxcut`).
 - Job path: `crates/medulla-quantum-jobs/src/job.rs:94` (`QuantumJobPayload`), `:182` (`submit_quantum_job`), `:266` (`claim_and_run_quantum_job`); claim state: `crates/medulla-jobs/src/claim.rs:59` (`CLAIM_VALIDATION_STATE`).
 - Epistemic edges: `crates/medulla-epistemic/src/model.rs:25` (`classify_relationship`).

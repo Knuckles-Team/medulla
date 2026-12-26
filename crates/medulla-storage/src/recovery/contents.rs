@@ -7,11 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_storage_recovery::codec::decode_ledger_record;
-use medulla_storage_recovery::tables::{
+use medulla_storage_layout::codec::decode_ledger_record;
+use medulla_storage_layout::tables::{
     LedgerRowScope, ScopeFence, BATCHES, CLASSES, FENCES, MAINTENANCE, SCOPE_BINDINGS, VERSIONS,
 };
-use medulla_storage_recovery::visit_ledger_content_tables;
+use medulla_storage_layout::visit_ledger_content_tables;
 use redb::{ReadTransaction, ReadableTable, TableDefinition, TableHandle};
 use sha2::{Digest, Sha256};
 

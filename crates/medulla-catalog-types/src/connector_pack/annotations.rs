@@ -13,7 +13,7 @@ use medulla_agent_types::{
     agent_component::StoppingBehaviour, agent_component::ToolFactDeclarer,
     agent_component::ToolSideEffects,
 };
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 
 /// Declared per-invocation prices, in integer micros — the same shape an
 /// [`medulla_agent_types::agent_component::CostFacts`] carries once the engine has recorded
@@ -48,7 +48,7 @@ pub struct PackModelFacts {
     /// How the model takes its reasoning setting (MEDULLA-DECISION-ENGINE-R815.1).
     /// Absent is unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning_controls: Option<medulla_types_contract::reasoning::ReasoningControls>,
+    pub reasoning_controls: Option<medulla_method_contract::reasoning::ReasoningControls>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -298,8 +298,8 @@ mod tests {
                     max_aggregate_bytes: 1024,
                     max_parts: 4,
                 }),
-                reasoning_controls: Some(medulla_types_contract::reasoning::ReasoningControls {
-                    form: medulla_types_contract::reasoning::ReasoningForm::OnOff,
+                reasoning_controls: Some(medulla_method_contract::reasoning::ReasoningControls {
+                    form: medulla_method_contract::reasoning::ReasoningForm::OnOff,
                     values: vec!["on".to_string()],
                     can_switch_off: true,
                     default_value: Some("off".to_string()),

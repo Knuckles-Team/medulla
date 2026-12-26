@@ -6,10 +6,10 @@
 //! reads a source written out in full only under a registry that carries the caller's grant, so a
 //! way that asks nobody reads none.
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
-use medulla_federation_engine::inline_source::{refusal, InlineSourceGrant};
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::inline_source::{refusal, InlineSourceGrant};
 use medulla_query_types::wire::{has_inline_source, Op};
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// The grant of `caller`, or `None` for a caller who may not register a source and for a request
 /// that carries no verified tenant authority.
@@ -47,9 +47,10 @@ pub fn registry_for_plan(
 ) -> Result<Option<ForeignSourceRegistry>, String> {
     Ok(admit_plan(caller, ops)?.map(|grant| {
         // The addresses the operator allows count here as for every other plan.
-        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
-            medulla_server_api::state::federation_allow_from_env(),
-        );
+        let allow =
+            medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries(
+                medulla_server_api::state::federation_allow_from_env(),
+            );
         let allow = match caller {
             Some(caller) => allow.for_tenant(caller.tenant_scope()),
             None => allow,

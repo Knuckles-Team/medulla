@@ -2,7 +2,7 @@
 //! trees, commits and version-2 packfiles, in both object formats.
 //!
 //! Pure functions over bytes. Import and export live above this module
-//! (`medulla-h-ingest` `source_changeset::git`); the codec reads a pack a git
+//! (`medulla-handler-ingest` `source_changeset::git`); the codec reads a pack a git
 //! client sends (which may hold `OFS_DELTA` and `REF_DELTA` entries), writes
 //! undeltified packs, and recomputes every object id so a pack that does not
 //! match its ids is refused.

@@ -328,7 +328,7 @@ impl SemanticIndexService {
             now_ms,
             "engine:semantic-index",
             &key,
-            medulla_types_contract::contract::Nonce::minted(),
+            medulla_method_contract::contract::Nonce::minted(),
         )?;
         self.store
             .read_binding()?

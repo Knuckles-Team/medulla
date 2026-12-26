@@ -164,7 +164,7 @@ const CONNECTOR: &str = "competency-pack";
 const CP_NS: &str = "https://knuckles-team.github.io/ontology/connector-pack#";
 
 /// SourceIngest stamps these core properties on every ingested node
-/// (`insert_source_metadata` in `medulla-h-ingest`, MEDULLA-INGEST-WORKER-R003.19); they are engine metadata
+/// (`insert_source_metadata` in `medulla-handler-ingest`, MEDULLA-INGEST-WORKER-R003.19); they are engine metadata
 /// of the record, not ontology terms, so the registry check skips them.
 const ENGINE_STAMPED: [&str; 3] = [
     "sourceRecordId",

@@ -56,7 +56,7 @@ impl DraftAuthority<'_> {
             .mutation
             .ordered_operations()
             .map_err(|error| {
-                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                medulla_protocol_contracts::error_registry::classify_refusal(
                     "INVALID_ARGUMENT",
                     "",
                     &error,
@@ -103,7 +103,7 @@ impl DraftAuthority<'_> {
     /// (MEDULLA-IDENTITY-R760.6): the row rules compare the owner with the agent id, never with
     /// the hashed principal the batch is attributed to.
     fn owned_by_caller(&self, method: Method) -> Method {
-        use medulla_server_api_knob_config::mutation_batch::node_stamp;
+        use medulla_server_request_context::mutation_batch::node_stamp;
         let agent = self.verified.agent_id();
         node_stamp::stamp_one_create_aware(
             method,
@@ -154,7 +154,7 @@ async fn current_graph(
             .ok_or_else(|| "change envelopes require durable persistence".to_string())?;
         (core, persistence)
     };
-    if medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+    if medulla_server_request_context::routed_write_coalescer::is_before_the_lane() {
         // The envelopes take their version under the graph lock, when they are committed
         // (MEDULLA-TYPED-PACKS-R106.30).
         let version = core.version();
@@ -163,7 +163,7 @@ async fn current_graph(
     // Accounting a durable commit the projection missed writes the projection, so it runs
     // under the graph lock, never between a writer's durable commit and its publication.
     // The guard is released before the draft is dispatched.
-    let _held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let _held = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
     let version = medulla_server_api::batch_compile::authoritative_graph_version(
         &persistence,
         &medulla_kernel::persist::sanitize(graph),
@@ -273,11 +273,11 @@ pub mod tests {
     use super::*;
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
     use medulla_mutation_types::mutation_scope::MutationSurface;
+    use medulla_protocol_contracts::change_envelope::ContentVersion;
+    use medulla_protocol_contracts::change_envelope::ContentVersionPosition;
+    use medulla_protocol_contracts::change_envelope::PrivacyAttestation;
     use medulla_protocol_types::change_envelope::ChangeMutationDraft;
     use medulla_protocol_types::mutation_batch::MutationOperation;
-    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
-    use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
-    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     #[cfg(test)]
     fn draft() -> ChangeEnvelopeDraft {
@@ -321,9 +321,9 @@ pub mod tests {
             },
             cursor: None,
             lineage: Vec::new(),
-            policies: vec![medulla_protocol_types_result_contract::change_envelope::PolicyRecord {
+            policies: vec![medulla_protocol_contracts::change_envelope::PolicyRecord {
                 policy_id: "policy:doc:1".into(),
-                operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
+                operation: medulla_protocol_contracts::change_envelope::MaterialOperation::Upsert,
                 object_id: "doc:1".into(),
                 tenant: tenant.into(),
                 classification: "internal".into(),

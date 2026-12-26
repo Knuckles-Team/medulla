@@ -26,7 +26,7 @@
 //! seconds converts with `floor` -- which can shorten a lease by less than a
 //! millisecond and can never extend one.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -412,9 +412,10 @@ impl IssueControlLeaseRequest {
                     .to_string(),
             );
         }
-        if self.kind.starts_with(
-            medulla_mutation_types_harness_metrics::governed_change::GOVERNED_KIND_PREFIX,
-        ) {
+        if self
+            .kind
+            .starts_with(medulla_harness_records::governed_change::GOVERNED_KIND_PREFIX)
+        {
             // EH-560: a governed change is proposed, approved (two-person)
             // and consumed only through `GovernedChange`; a generic lease of
             // a governed kind would be an approval nobody proved.
@@ -639,7 +640,7 @@ impl KeysetListing for ListControlLeasesRequest {
     medulla_types::keyset_tenant_limit_methods!(self);
 
     fn scope(&self) -> ListScope<'_> {
-        use medulla_types_contract::transition_refused::MachineState;
+        use medulla_method_contract::transition_refused::MachineState;
         ListScope {
             node_type: CONTROL_LEASE_NODE_TYPE,
             tenant: &self.tenant,

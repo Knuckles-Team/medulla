@@ -450,16 +450,16 @@ def test_feature_matrix_builds_the_jobs_only_handler_crate(release_matrix):
     workflow, _ = release_matrix
     job = workflow["jobs"]["feature-matrix"]
     targets = job["strategy"]["matrix"]["target"]
-    matches = [t for t in targets if t["name"] == "crate-medulla-h-jobs-jobs"]
-    assert len(matches) == 1, "the jobs-only medulla-h-jobs leg must occur once"
+    matches = [t for t in targets if t["name"] == "crate-medulla-handler-jobs-jobs"]
+    assert len(matches) == 1, "the jobs-only medulla-handler-jobs leg must occur once"
     assert shlex.split(matches[0]["flags"]) == shlex.split(
-        "-p medulla-h-jobs --no-default-features --features jobs"
+        "-p medulla-handler-jobs --no-default-features --features jobs"
     )
     assert any(
         "cargo build ${{ matrix.target.flags }}" in str(step.get("run", ""))
         for step in job["steps"]
     )
-    jobs_crate = tomllib.loads((ROOT / "crates/medulla-h-jobs/Cargo.toml").read_text())
+    jobs_crate = tomllib.loads((ROOT / "crates/medulla-handler-jobs/Cargo.toml").read_text())
     assert (
         "medulla-work-types/program-optimization" in jobs_crate["features"]["jobs"]
     ), "the jobs feature must compile JobKind::ProgramOptimize in"
@@ -521,7 +521,7 @@ def test_the_published_answer_schema_covers_the_decision_jobs():
     # few crates alone turns on through these edges and nowhere else.
     for crate in (
         "medulla-protocol-types",
-        "medulla-protocol-types-result-contract",
+        "medulla-protocol-contracts",
         "medulla-decision-outcome-types",
     ):
         manifest = _manifest(crate)
@@ -544,7 +544,7 @@ def test_crate_isolation_feature_wiring():
     )
 
     # Benches that read feature-gated modules declare required-features.
-    assert _bench(_manifest("medulla-h-decide"), "task_context")[
+    assert _bench(_manifest("medulla-handler-decide"), "task_context")[
         "required-features"
     ] == ["decide"], "the task_context bench reads a decide-gated export"
     assert _bench(_manifest("medulla-plan"), "code_context")["required-features"] == [
@@ -560,11 +560,11 @@ def test_crate_isolation_feature_wiring():
     # A module that names a feature-gated symbol is gated by that feature,
     # and its callers and proofs follow the same gate.
     assert '#[cfg(feature = "query")]\npub mod memory_ingest;' in _source(
-        "medulla-h-graph", "src", "graph_ops.rs"
+        "medulla-handler-graph", "src", "graph_ops.rs"
     ), "memory_ingest embeds through the query-gated server-ops embedder"
     assert (
         '#[cfg(feature = "query")]\n'
-        "    medulla_h_graph::graph_ops::memory_ingest::remember_thread"
+        "    medulla_handler_graph::graph_ops::memory_ingest::remember_thread"
         in _source(
             "medulla-server-graph",
             "src",
@@ -576,12 +576,12 @@ def test_crate_isolation_feature_wiring():
     assert (
         '#[cfg(feature = "query")]\n#[test]\n'
         "fn source_ingest_transcript_becomes_episodic_memory"
-        in _source("medulla-h-graph", "src", "graph_ops", "memory_surface_tests.rs")
+        in _source("medulla-handler-graph", "src", "graph_ops", "memory_surface_tests.rs")
     ), "the sealing proof must follow the module's query gate"
 
     # Every write of the RLS owner key carries the security feature that
     # gates the key in medulla-graph-core.
-    lines = _source("medulla-h-ingest-served", "src", "ingest_readback.rs").splitlines()
+    lines = _source("medulla-handler-ingest-changeset", "src", "ingest_readback.rs").splitlines()
     sites = [i for i, line in enumerate(lines) if "RLS_OWNER_ID_KEY" in line]
     assert sites, "the readback module must still name the owner key"
     for index in sites:

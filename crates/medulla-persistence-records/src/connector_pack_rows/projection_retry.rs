@@ -19,7 +19,7 @@
 //! applied never becomes a failed one.
 
 use medulla_catalog_types::connector_pack::{PackImportRecord, PackProjectionState};
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

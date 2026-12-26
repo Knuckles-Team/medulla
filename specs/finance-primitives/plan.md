@@ -4,13 +4,13 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-Medulla is the one authority for typed finance facts, fixed-point portfolio accounting, strategy evaluation, sealed backtest evidence and informational advice. Every served operation enters at the dispatch boundary of `crates/medulla-server-router`, passes `crates/medulla-server-graph` and reaches one of two handler paths. Stateless numeric and market calculations run in `crates/medulla-h-compute`. Record, accounting, alert and proposal operations that need the graph core run in `crates/medulla-h-graph`. Shared kernels live once in `crates/medulla-numeric`; the finance crates are callers. The work extends existing owners first: `finance-v1` ontology and shapes, `crates/medulla-finance-market` for `BacktestRun` and `AnalysisSnapshot`, `crates/medulla-finance` for lot accounting and `crates/medulla-finance-quant` for factor, leverage and execution kernels.
+Medulla is the one authority for typed finance facts, fixed-point portfolio accounting, strategy evaluation, sealed backtest evidence and informational advice. Every served operation enters at the dispatch boundary of `crates/medulla-server-router`, passes `crates/medulla-server-graph` and reaches one of two handler paths. Stateless numeric and market calculations run in `crates/medulla-handler-compute`. Record, accounting, alert and proposal operations that need the graph core run in `crates/medulla-handler-graph`. Shared kernels live once in `crates/medulla-numeric`; the finance crates are callers. The work extends existing owners first: `finance-v1` ontology and shapes, `crates/medulla-finance-market` for `BacktestRun` and `AnalysisSnapshot`, `crates/medulla-finance` for lot accounting and `crates/medulla-finance-quant` for factor, leverage and execution kernels.
 
 ```text
 arbora (admission, auth, principal) --> medulla dispatch
   FinanceMarket / NumericEvaluate / FinanceRecordPut,Get / FinanceAlertRaise / FinanceOrderStage,Promote
-    stateless  --> medulla-h-compute  finance/routes.rs --> medulla-finance-market, -quant, medulla-numeric
-    graph core --> medulla-h-graph    gateway route FinanceRecords / terminal.rs read chain
+    stateless  --> medulla-handler-compute  finance/routes.rs --> medulla-finance-market, -quant, medulla-numeric
+    graph core --> medulla-handler-graph    gateway route FinanceRecords / terminal.rs read chain
                       --> medulla-finance, SHACL validation, MutationBatch, outbox
 ```
 
@@ -33,7 +33,7 @@ arbora (admission, auth, principal) --> medulla dispatch
 - **R-I. The engine is native Rust and the only fact store**: pass. Every row lands in a Rust crate and the engine store.
 - **R-II. Every wait has a deadline**: pass. Root searches, filters and simulations carry explicit iteration or step bounds.
 - **R-III. Every row sets budgets and names a benchmark**: pass. Hot-path rows hold the budgets.
-- **R-IV. Crates are small, layered and cut over hard**: pass. Rows name post-split crates; `medulla-h-graph` calls the kernel crate `medulla-decision-outcome-types`, not a sibling handler crate; retired `Finance<Kernel>` methods are deleted in the same release.
+- **R-IV. Crates are small, layered and cut over hard**: pass. Rows name post-split crates; `medulla-handler-graph` calls the kernel crate `medulla-decision-outcome-types`, not a sibling handler crate; retired `Finance<Kernel>` methods are deleted in the same release.
 - **Organization standards**: pass. Rows follow the spec standard and ecosystem boundaries.
 
 ## Project Structure
@@ -47,11 +47,11 @@ crates/medulla-numeric/src/evaluation/, series/, calibration/         existing a
 crates/medulla-finance/src/                                           existing: lot accounting, import, golden fixtures
 crates/medulla-finance-market/src/market/                             existing: BacktestRun, AnalysisSnapshot, digest
 crates/medulla-finance-quant/src/                                     existing: factor, leverage, execution kernels
-crates/medulla-h-compute/src/finance/, numeric.rs                     existing and new: stateless handlers
-crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs               new: record, factor and import handlers
-crates/medulla-h-graph-ops/src/graph_ops/finance_accounting.rs            new: projection handler
-crates/medulla-h-graph-ops/src/graph_ops/finance_alerts.rs                new: alert transaction handler
-crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs        new: stage and promote
+crates/medulla-handler-compute/src/finance/, numeric.rs                     existing and new: stateless handlers
+crates/medulla-handler-graph-gateway/src/graph_ops/finance_records.rs               new: record, factor and import handlers
+crates/medulla-handler-graph-operations/src/graph_ops/finance_accounting.rs            new: projection handler
+crates/medulla-handler-graph-operations/src/graph_ops/finance_alerts.rs                new: alert transaction handler
+crates/medulla-handler-graph-gateway/src/graph_ops/finance_order_proposal.rs        new: stage and promote
 crates/medulla-protocol-types/src/protocol/method/                    existing: Method variants
 crates/medulla-server-router/src/dispatch/router.rs                   existing: dispatch
 tests/                                                                existing and new: served tests
@@ -67,7 +67,7 @@ No unknowns; no research.md.
 
 Design answers:
 
-- **Owner.** Medulla. Typed finance facts and deterministic calculations live in `crates/medulla-h-compute` (`src/finance.rs`, `src/finance/routes.rs`); the evaluation registry in `crates/medulla-numeric`; served methods in `crates/medulla-server-router` and `crates/medulla-server-graph`; the `finance-v1` ontology in `crates/medulla-core`.
+- **Owner.** Medulla. Typed finance facts and deterministic calculations live in `crates/medulla-handler-compute` (`src/finance.rs`, `src/finance/routes.rs`); the evaluation registry in `crates/medulla-numeric`; served methods in `crates/medulla-server-router` and `crates/medulla-server-graph`; the `finance-v1` ontology in `crates/medulla-core`.
 - **Cohesion.** One `finance-v1` vocabulary and one calculation pass, so every displayed number resolves to its source and as-of time through the same sealed-record guard and graph authorization.
 - **Dependency direction.** The handler crates point down to `medulla-numeric`, `medulla-protocol-types` and `medulla-core`; bars stay in the time-series store and are never copied into graph nodes.
 - **Interface depth.** Extend the existing `FinanceMarket` operations (resolve revisions, compute indicators, seal backtests and snapshots) rather than adding methods; each new primitive is one case in the existing operations.
@@ -82,7 +82,7 @@ The rules below bind every row.
 2. **Append-only source facts.** An activity or reference revision carries an effective time and a `known_at` time. A correction supersedes a prior version; replay at an earlier `known_at` sees the prior one. The activity journal is authoritative for holdings and a `Position` is a discardable projection.
 3. **One kernel authority.** `crates/medulla-numeric` holds each generic kernel once. Callers reach it through `NumericEvaluate`, UQL `DERIVE`, `SKILL` and `EVALUATE`, or a derived series. A finance wrapper over a kernel is deleted.
 4. **Served proof.** A behaviour row is VERIFIED only by a test that enters through signed dispatch with a tenant and principal context. A unit test alone proves a shape, not a row.
-5. **Gateway route for records.** `FinanceRecordPut`, `FinanceRecordGet`, `FinanceFactorRecord`, the tracker import and the alert, receipt and proposal methods are gateway-routed through the `FinanceRecords` route into the handler modules of `crates/medulla-h-graph/src/graph_ops/`; the stateless `crates/medulla-h-compute/src/finance/routes.rs` has no graph core and takes none of them.
+5. **Gateway route for records.** `FinanceRecordPut`, `FinanceRecordGet`, `FinanceFactorRecord`, the tracker import and the alert, receipt and proposal methods are gateway-routed through the `FinanceRecords` route into the handler modules of `crates/medulla-handler-graph/src/graph_ops/`; the stateless `crates/medulla-handler-compute/src/finance/routes.rs` has no graph core and takes none of them.
 6. **Sealed evidence.** `BacktestRun`, `AnalysisSnapshot` and `OrderProposalSnapshot` are sealed classes; a generic node write cannot overwrite them.
 7. **Trust boundary.** A recommendation and a `ProposedAction` are data. The protocol has no generic execute conversion, no broker credential and no write-back to an external source. Live leveraged orders need a per-instrument policy and designated approvers.
 8. **Wire changes.** The Rust serde types are the only wire source. A wire change names the changed type and its served test. An unknown version fails closed.
@@ -109,13 +109,13 @@ none
 
 ## Production caller chain
 
-- `Method::FinanceMarket` (signed dispatch, `crates/medulla-server-router/src/dispatch/router.rs::dispatch_request_method_inner`) to `dispatch_graph_op` (`crates/medulla-server-graph/src/dispatch/graph_pipeline.rs`) to `crates/medulla-h-compute/src/finance.rs::try_handle` to `finance/routes.rs::try_handle` to `finance/market.rs::handle_market` to `crates/medulla-finance-market/src/market/backtest_run.rs::seal` and the indicator, strategy and snapshot code.
-- `Method::NumericEvaluate` to `crates/medulla-h-compute/src/numeric.rs` (new) to `crates/medulla-numeric/src/evaluation/registry.rs::evaluate` (new).
-- `Method::FinanceRecordPut`, `FinanceRecordGet` and `FinanceFactorRecord` to `crates/medulla-server-mutation/src/mutation/plan.rs::is_gateway_routed` to `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` to `gateway_graph_routes.rs` (`Route::FinanceRecords`, new) to `crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs` (new).
-- Position and regime reads to `crates/medulla-h-graph/src/graph_ops/terminal.rs` (`try_handle_finance` arm, new) to `finance_accounting.rs::handle_project` and `finance_regime.rs::handle_regime_forecast` (new) to `crates/medulla-finance/src/lot_accounting.rs::apply_activities` and `crates/medulla-numeric/src/series/hmm.rs`.
+- `Method::FinanceMarket` (signed dispatch, `crates/medulla-server-router/src/dispatch/router.rs::dispatch_request_method_inner`) to `dispatch_graph_op` (`crates/medulla-server-graph/src/dispatch/graph_pipeline.rs`) to `crates/medulla-handler-compute/src/finance.rs::try_handle` to `finance/routes.rs::try_handle` to `finance/market.rs::handle_market` to `crates/medulla-finance-market/src/market/backtest_run.rs::seal` and the indicator, strategy and snapshot code.
+- `Method::NumericEvaluate` to `crates/medulla-handler-compute/src/numeric.rs` (new) to `crates/medulla-numeric/src/evaluation/registry.rs::evaluate` (new).
+- `Method::FinanceRecordPut`, `FinanceRecordGet` and `FinanceFactorRecord` to `crates/medulla-server-mutation/src/mutation/plan.rs::is_gateway_routed` to `crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` to `gateway_graph_routes.rs` (`Route::FinanceRecords`, new) to `crates/medulla-handler-graph-gateway/src/graph_ops/finance_records.rs` (new).
+- Position and regime reads to `crates/medulla-handler-graph/src/graph_ops/terminal.rs` (`try_handle_finance` arm, new) to `finance_accounting.rs::handle_project` and `finance_regime.rs::handle_regime_forecast` (new) to `crates/medulla-finance/src/lot_accounting.rs::apply_activities` and `crates/medulla-numeric/src/series/hmm.rs`.
 - `FinanceAlertRaise` to the gateway route to `finance_alerts.rs::raise` (new) to the owner transaction and outbox.
 - `FinanceOrderStage` and `FinanceOrderPromote` to the gateway route to `finance_order_proposal.rs` (new) to the sealed-record guard in `crates/medulla-mutation-types/src/sealed_record.rs`.
-- `TsAppend` to `crates/medulla-h-txn/src/timeseries/derived.rs::maintain_one` to `crates/medulla-tsdb/src/derive/maintain.rs::DerivedState::advance` for the state-space models.
+- `TsAppend` to `crates/medulla-handler-txn/src/timeseries/derived.rs::maintain_one` to `crates/medulla-tsdb/src/derive/maintain.rs::DerivedState::advance` for the state-space models.
 - Obsolete paths to delete: the 14 `Finance<Kernel>` methods, their route arms, capability lines and the wrappers in `crates/medulla-finance-market`, once `NumericEvaluate` lands.
 
 ### Withdrawn verification evidence

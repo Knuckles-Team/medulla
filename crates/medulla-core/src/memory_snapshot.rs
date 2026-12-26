@@ -11,10 +11,10 @@
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::rls::HELD_KEYS;
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::memory_sync::{
     revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan, SnapshotRowWrite,
 };
-use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// The node label of a memory snapshot head row.

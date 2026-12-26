@@ -3,7 +3,7 @@
 
 use crate::project_mode_machine::PROJECT_MODE_MACHINE;
 use crate::proposal_machine::PROPOSAL_MACHINE;
-use medulla_types_contract::transition_refused::MachineState;
+use medulla_method_contract::transition_refused::MachineState;
 
 /// A kind of record whose state is one stored field.
 #[derive(Clone, Copy, Debug)]

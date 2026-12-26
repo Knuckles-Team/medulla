@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// The properties a node's body text is read from, in order: the first string wins.
 pub const BODY_PROPERTIES: [&str; 3] = ["body", "content", "text"];
@@ -68,7 +68,7 @@ pub fn observe(blob: &[u8]) -> (Digest256, u64) {
     let Ok(value) = crate::msgpack::decode_property_value(blob) else {
         return (Digest256::sha256(blob), 0);
     };
-    let canonical = medulla_types_contract::contract::canonical_json(&value);
+    let canonical = medulla_method_contract::contract::canonical_json(&value);
     let digest = Digest256::framed(b"eg/ingest-readback/node/v1", &[canonical.as_bytes()])
         .unwrap_or_else(|_| Digest256::sha256(canonical.as_bytes()));
     let revision = value.get("revision").and_then(|v| v.as_u64()).unwrap_or(0);

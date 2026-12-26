@@ -11,11 +11,11 @@ use std::sync::Arc;
 use medulla_identity_core_types::acl::{
     AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
 };
+use medulla_protocol_contracts::support_04::{GraphType, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_types::types::{ClassNodeCount, NodeCountBySourceResult, SourceNodeCount};
 use tokio::sync::RwLock;
 

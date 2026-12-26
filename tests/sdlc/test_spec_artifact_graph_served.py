@@ -3,7 +3,7 @@
 L3: the engine keeps one digest per spec artifact file and re-ingests only the
 files whose digest changed. A file that leaves the tree loses its records. The
 job is `reingest_changed_artifacts` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`; this test
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`; this test
 drives it through the scoped crate test, which also asserts the one-second
 budget for a one-file change.
 """
@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -54,7 +54,7 @@ def test_one_file_change_reingests_only_that_file_within_budget() -> None:
     assert "pub fn reingest_changed_artifacts" in PROJECTION_RS.read_text(
         encoding="utf-8"
     )
-    out = crate_unit_test("medulla-h-ingest", REINGEST_TEST)
+    out = crate_unit_test("medulla-handler-ingest", REINGEST_TEST)
 
     # spec: MEDULLA-SDLC-R014.2
     assert re.search(r"^REINGEST\tmore/requirements.md$", out, flags=re.MULTILINE)
@@ -72,7 +72,7 @@ CITE_TEST = (
 @pytest.mark.spec("MEDULLA-SDLC-R014.3")
 def test_trailers_become_citation_edges() -> None:
     assert "pub fn cite_requirements" in PROJECTION_RS.read_text(encoding="utf-8")
-    out = crate_unit_test("medulla-h-ingest", CITE_TEST)
+    out = crate_unit_test("medulla-handler-ingest", CITE_TEST)
 
     # spec: MEDULLA-SDLC-R014.3
     assert re.search(

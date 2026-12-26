@@ -8,8 +8,8 @@
 //! creation refuses a reserved prefix with a typed `RESERVED_GRAPH_NAME` error, at the
 //! registry chokepoint every creation path reaches.
 
-use medulla_identity_core_types_relations::tenancy::names_tenant;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_identity_relations::tenancy::names_tenant;
+use medulla_protocol_contracts::support_04::GraphType;
 
 /// The RBAC resource namespace of a shared foreign source (`foreign-source:<agent>/<name>`).
 pub const FOREIGN_SOURCE_RESOURCE_PREFIX: &str = "foreign-source:";
@@ -19,18 +19,18 @@ pub const RESERVED_RBAC_RESOURCE_PREFIXES: &[&str] = &[FOREIGN_SOURCE_RESOURCE_P
 
 /// Refuse a graph name that falls inside a reserved RBAC resource namespace,
 /// or that would name a tenant's read-audit chain
-/// ([`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`], MEDULLA-IDENTITY-R023.5).
+/// ([`medulla_method_contract::contract::READ_AUDIT_CHAIN_PREFIX`], MEDULLA-IDENTITY-R023.5).
 pub fn validate_graph_name(name: &str) -> Result<(), String> {
-    if name.starts_with(medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX) {
+    if name.starts_with(medulla_method_contract::contract::READ_AUDIT_CHAIN_PREFIX) {
         return Err(format!(
             "RESERVED_GRAPH_NAME: graph names starting with '{}' are reserved for read-audit chains",
-            medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
+            medulla_method_contract::contract::READ_AUDIT_CHAIN_PREFIX
         ));
     }
-    if name.starts_with(medulla_types_contract::contract::OBSERVER_LOG_PREFIX) {
+    if name.starts_with(medulla_method_contract::contract::OBSERVER_LOG_PREFIX) {
         return Err(format!(
             "RESERVED_GRAPH_NAME: graph names starting with '{}' are reserved for observer logs",
-            medulla_types_contract::contract::OBSERVER_LOG_PREFIX
+            medulla_method_contract::contract::OBSERVER_LOG_PREFIX
         ));
     }
     match RESERVED_RBAC_RESOURCE_PREFIXES

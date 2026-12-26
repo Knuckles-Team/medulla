@@ -12,7 +12,7 @@ name = "medulla_server_cdc"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 dashmap = "6.2"
 medulla-core = { path = "../medulla-core" }
@@ -50,9 +50,9 @@ medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
 medulla-row-guards = { path = "../medulla-row-guards" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["streaming"] }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["streaming"] }
 
 [features]
 jobs = ["dep:medulla-jobs", "medulla-server-api/jobs"]

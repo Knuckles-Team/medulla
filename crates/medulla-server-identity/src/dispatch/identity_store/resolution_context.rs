@@ -11,15 +11,15 @@ use {
     medulla_identity_core_types::identity::PrincipalResolution,
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
-    medulla_identity_core_types_store::store::IdentityStore,
+    medulla_identity_store::store::IdentityStore,
 };
 
 use super::ElevationStampAuthority;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::identity_view::identity_actor;
-use medulla_server_api_knob_config::server_context::ServerContext;
+use medulla_server_request_context::authority_context::RequestContextPolicy;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::identity_view::identity_actor;
+use medulla_server_request_context::server_context::ServerContext;
 
 // Use the existing closed error vocabulary: Response::err must preserve these
 // as classified refusals, not collapse a new undeclared prefix to INTERNAL.

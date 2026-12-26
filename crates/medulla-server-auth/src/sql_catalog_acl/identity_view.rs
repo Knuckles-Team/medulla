@@ -19,12 +19,12 @@ use std::path::Path;
 use medulla_identity_core_types::identity::SqlType;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// The reserved relation-name prefix (`__identity__users`, …).
 pub(crate) use medulla_tables::system_relation::IDENTITY_RELATION_PREFIX;
 
-use medulla_server_api_knob_config::identity_view::published;
+use medulla_server_request_context::identity_view::published;
 
 fn column_type(kind: SqlType) -> ColumnType {
     match kind {

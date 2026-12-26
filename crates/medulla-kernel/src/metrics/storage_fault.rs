@@ -10,7 +10,7 @@ use super::KernelMetrics;
 impl KernelMetrics {
     /// Bring the series up to the stores the storage layer noted.
     pub(super) fn sync_storage_faults(&self) {
-        for (store, _) in medulla_types_contract::storage_faults::storage_faults() {
+        for (store, _) in medulla_method_contract::storage_faults::storage_faults() {
             self.storage_fault_latched
                 .with_label_values(&[&store])
                 .set(1);
@@ -29,7 +29,7 @@ mod tests {
         let metrics = KernelMetrics::new();
         assert!(!metrics.render().contains(SERIES));
         let path = std::path::Path::new("/data/metrics-fault.redb");
-        medulla_types_contract::storage_faults::note_storage_fault(path);
+        medulla_method_contract::storage_faults::note_storage_fault(path);
         assert!(metrics.render().contains(SERIES));
     }
 }

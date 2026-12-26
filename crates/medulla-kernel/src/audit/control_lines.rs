@@ -21,8 +21,8 @@ pub(super) fn admin_audit_line(method: &Method) -> Option<String> {
         Method::Profile { kind, seconds } => Some(format!(
             "PROFILE|{}|{seconds}",
             match kind {
-                medulla_types_contract::introspect::ProfileKind::Stacks => "stacks",
-                medulla_types_contract::introspect::ProfileKind::TaskDump => "task_dump",
+                medulla_method_contract::introspect::ProfileKind::Stacks => "stacks",
+                medulla_method_contract::introspect::ProfileKind::TaskDump => "task_dump",
             }
         )),
         Method::FromMsgpack { msgpack } => Some(format!(
@@ -200,7 +200,7 @@ fn incident_audit_line(method: &Method) -> Option<String> {
         }
         // MEDULLA-IDENTITY-R753: the line names the client and the connector, never a secret.
         Method::CredentialReceipt { op } => {
-            let medulla_identity_core_types_relations::credential_receipt::CredentialReceiptOp::Record {
+            let medulla_identity_relations::credential_receipt::CredentialReceiptOp::Record {
                 receipt,
             } = op.as_ref();
             Some(format!(
@@ -236,7 +236,7 @@ fn incident_audit_line(method: &Method) -> Option<String> {
         }
         // MEDULLA-TYPED-PACKS-R109.3: the line names the op and the dashboard id, never the body.
         Method::DashboardAsset { op } => {
-            use medulla_types_contract::dashboard::DashboardAssetOp;
+            use medulla_method_contract::dashboard::DashboardAssetOp;
             Some(match op.as_ref() {
                 DashboardAssetOp::Save { id, .. } => format!("DASHBOARD|save|{id}"),
                 DashboardAssetOp::Share { id, .. } => format!("DASHBOARD|share|{id}"),
@@ -613,28 +613,28 @@ fn write_back_operation(op: &medulla_mutation_types::write_back::WriteBackOp) ->
 
 #[cfg(feature = "modality-serving")]
 fn modality_operation_name(
-    op: &medulla_types_contract::modality::ServedModalityOp,
+    op: &medulla_method_contract::modality::ServedModalityOp,
 ) -> Option<(
     &'static str,
-    medulla_types_contract::modality::ServedModalityKind,
+    medulla_method_contract::modality::ServedModalityKind,
 )> {
     match op {
-        medulla_types_contract::modality::ServedModalityOp::Ingest { modality, .. } => {
+        medulla_method_contract::modality::ServedModalityOp::Ingest { modality, .. } => {
             Some(("INGEST", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::IngestStream { modality, .. } => {
+        medulla_method_contract::modality::ServedModalityOp::IngestStream { modality, .. } => {
             Some(("INGEST_STREAM", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::Delete { modality, .. } => {
+        medulla_method_contract::modality::ServedModalityOp::Delete { modality, .. } => {
             Some(("DELETE", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::MoveToCold { modality, .. } => {
+        medulla_method_contract::modality::ServedModalityOp::MoveToCold { modality, .. } => {
             Some(("MOVE_TO_COLD", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::Restore { modality, .. } => {
+        medulla_method_contract::modality::ServedModalityOp::Restore { modality, .. } => {
             Some(("RESTORE", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::CollectTombstones {
+        medulla_method_contract::modality::ServedModalityOp::CollectTombstones {
             modality, ..
         } => Some(("COLLECT_TOMBSTONES", *modality)),
         _ => None,
@@ -643,13 +643,13 @@ fn modality_operation_name(
 
 #[cfg(feature = "modality-serving")]
 fn modality_kind_name(
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
 ) -> &'static str {
     match modality {
-        medulla_types_contract::modality::ServedModalityKind::Document => "DOCUMENT",
-        medulla_types_contract::modality::ServedModalityKind::Image => "IMAGE",
-        medulla_types_contract::modality::ServedModalityKind::Audio => "AUDIO",
-        medulla_types_contract::modality::ServedModalityKind::Video => "VIDEO",
+        medulla_method_contract::modality::ServedModalityKind::Document => "DOCUMENT",
+        medulla_method_contract::modality::ServedModalityKind::Image => "IMAGE",
+        medulla_method_contract::modality::ServedModalityKind::Audio => "AUDIO",
+        medulla_method_contract::modality::ServedModalityKind::Video => "VIDEO",
     }
 }
 

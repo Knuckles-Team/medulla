@@ -8,7 +8,7 @@
 //! MEDULLA-IDENTITY-R765.3 and by the read path's recorded tenant reach.
 //!
 //! One file may inspect the `tenant__` name prefix: the home of the name builder
-//! (`crates/medulla-identity-core-types-relations/src/tenancy.rs`), which refuses a
+//! (`crates/medulla-identity-relations/src/tenancy.rs`), which refuses a
 //! new graph under the name of another tenant (MEDULLA-IDENTITY-R765.13) and
 //! derives no owner.
 //!
@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 /// `tenant_graph`/`accessible_graphs` constructing storage keys from recorded
 /// ids, so the graph-name prefix constant stays defined there and nowhere
 /// else.
-const BUILDER_HOME: &str = "crates/medulla-identity-core-types-relations/src/tenancy.rs";
+const BUILDER_HOME: &str = "crates/medulla-identity-relations/src/tenancy.rs";
 
 /// Every `.rs` source under one engine tree of the repository.
 fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {

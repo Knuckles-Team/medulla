@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-/// [`medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity`] for the admin-mutations store, backed by the
+/// [`medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity`] for the admin-mutations store, backed by the
 /// SAME transaction-recovery-plan cipher (D-ORC-50) that sealed the bytes in the first
-/// place (`medulla_h_txn::txn::seal_txn_recovery_plan`/`open_txn_recovery_plan`). The storage
+/// place (`medulla_handler_txn::txn::seal_txn_recovery_plan`/`open_txn_recovery_plan`). The storage
 /// kernel enforces it on every private-payload read/write, so without a real authority
 /// here every 2PC recovery-plan write/read fails closed — not optional plumbing.
 #[cfg(feature = "security")]
@@ -40,7 +40,7 @@ pub fn authenticate_private_payload(
         })
 }
 #[cfg(feature = "security")]
-impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
+impl medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity
     for TxnRecoveryPrivateIntegrity
 {
     fn authenticate(&self, sealed: &[u8], expected_plaintext_digest: &str) -> Result<(), String> {
@@ -54,10 +54,10 @@ impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
 /// `security` feature or the key: the write/read path already fails closed itself there.
 #[cfg(feature = "security")]
 pub fn admin_mutations_private_integrity(
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
+) -> Option<Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>> {
     medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery().map(|cipher| {
         Arc::new(TxnRecoveryPrivateIntegrity(cipher))
-            as Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>
+            as Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>
     })
 }
 
@@ -66,10 +66,10 @@ pub fn admin_mutations_private_integrity(
 #[cfg(feature = "security")]
 pub fn admin_mutations_private_integrity_under(
     crypto: &medulla_kernel::crypto::AtRestConfig,
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
+) -> Option<Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>> {
     crypto.txn_recovery_cipher().map(|cipher| {
         Arc::new(TxnRecoveryPrivateIntegrity(cipher))
-            as Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>
+            as Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>
     })
 }
 
@@ -77,7 +77,7 @@ pub fn admin_mutations_private_integrity_under(
 /// admin-mutations private-payload integrity authority.
 #[cfg(not(feature = "security"))]
 pub fn admin_mutations_private_integrity(
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
+) -> Option<Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>> {
     None
 }
 
@@ -86,6 +86,6 @@ pub fn admin_mutations_private_integrity(
 #[cfg(not(feature = "security"))]
 pub fn admin_mutations_private_integrity_under(
     _crypto: &medulla_kernel::crypto::AtRestConfig,
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
+) -> Option<Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>> {
     None
 }

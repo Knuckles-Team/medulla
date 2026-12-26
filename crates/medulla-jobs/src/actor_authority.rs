@@ -4,7 +4,7 @@
 //! records the narrowed scope set its row names in the authority record captured
 //! at enqueue ([`crate::JobAuthority`]). The sets live here — beside the record
 //! they narrow — so the actor that captures a record and the bound test
-//! (`crates/medulla-h-jobs/src/jobs/graph_tests.rs::every_background_actor_runs_as_a_job_with_its_originator`)
+//! (`crates/medulla-handler-jobs/src/jobs/graph_tests.rs::every_background_actor_runs_as_a_job_with_its_originator`)
 //! read the one source, and no actor carries a private copy that can drift.
 //!
 //! The sets are exactly the table's "scopes the job needs" column, and nothing

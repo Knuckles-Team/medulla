@@ -11,7 +11,7 @@ use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
 use medulla_storage::owner::lineage::JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::owner::registry::ANALYTICS_JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::{create_predecessor_owner_file, StorageKernel, BLOB_BEFORE_HOLDERS};
-use medulla_storage_recovery::shard_tables::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
+use medulla_storage_layout::shard_tables::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 use medulla_store::redb_store::store_types::GRAPH_META;
 use serde_json::json;
@@ -276,7 +276,7 @@ fn an_unreadable_receipt_of_a_current_store_stops_the_upgrade_of_the_others() {
         )
         .unwrap(),
     );
-    let batches = medulla_storage_recovery::tables::BATCHES;
+    let batches = medulla_storage_layout::tables::BATCHES;
     put(&library, batches, ("scope", "batch-1"), UNREADABLE);
     old_graph_shard(dir.path());
     let expected = [AGENT_LIBRARY_FILE, "receipt batch-1 is unreadable"];

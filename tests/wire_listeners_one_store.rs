@@ -357,7 +357,7 @@ mod one_store {
             context: &medulla_identity_core_types::acl::RequestContextClaims,
             method: Method,
             signer: Option<&str>,
-        ) -> medulla_protocol_types_result_contract::support_04::Response {
+        ) -> medulla_protocol_contracts::support_04::Response {
             use hmac::Mac as _;
             use sha2::Digest as _;
             self.next_id += 1;
@@ -452,7 +452,7 @@ mod one_store {
             &mut self,
             context: &medulla_identity_core_types::acl::RequestContextClaims,
             method: Method,
-        ) -> Option<medulla_protocol_types_result_contract::support_04::ResultPayload> {
+        ) -> Option<medulla_protocol_contracts::support_04::ResultPayload> {
             let response = self.call(context, method, None).await;
             assert!(
                 response.error.is_none(),
@@ -588,7 +588,7 @@ mod one_store {
 
     /// Read each record back through the served native method of its modality.
     async fn read_native(socket: &std::path::Path, s3_digest: &str) {
-        use medulla_protocol_types_result_contract::support_04::ResultPayload;
+        use medulla_protocol_contracts::support_04::ResultPayload;
         let mut native = Native::connect(socket).await;
         let admin = Native::context(ADMIN, &["*"]);
 
@@ -622,7 +622,7 @@ mod one_store {
         };
         match native.ok(&resp_actor, kv_get(RESP_KEY)).await {
             Some(ResultPayload::Raw(bytes)) => {
-                let entry: Option<medulla_protocol_types_result_contract::storage_wire::KvEntry> =
+                let entry: Option<medulla_protocol_contracts::storage_wire::KvEntry> =
                     rmp_serde::from_slice(&bytes).expect("KvGet result");
                 assert_eq!(
                     entry.expect("the RESP key is stored").value,
@@ -634,9 +634,8 @@ mod one_store {
         for foreign in [PG_ID, BOLT_ID] {
             match native.ok(&resp_actor, kv_get(foreign)).await {
                 Some(ResultPayload::Raw(bytes)) => {
-                    let entry: Option<
-                        medulla_protocol_types_result_contract::storage_wire::KvEntry,
-                    > = rmp_serde::from_slice(&bytes).expect("KvGet result");
+                    let entry: Option<medulla_protocol_contracts::storage_wire::KvEntry> =
+                        rmp_serde::from_slice(&bytes).expect("KvGet result");
                     assert!(entry.is_none(), "{foreign} is not a key");
                 }
                 other => panic!("KvGet answered {other:?}"),

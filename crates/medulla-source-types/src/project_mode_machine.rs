@@ -4,7 +4,7 @@
 //! [`ProjectMode::apply`] is the only writer of the `mode` of a `ProjectMode` node. A project
 //! starts as `reference`. A person moves it, and a move to `evolving` needs an approval.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

@@ -90,7 +90,7 @@ fn emit_change_envelopes(
 fn emit_mutating_served_modality(
     hub: &CdcHub,
     graph: &str,
-    op: &medulla_types_contract::modality::ServedModalityOp,
+    op: &medulla_method_contract::modality::ServedModalityOp,
 ) {
     if let Some(modality) = mutating_served_modality(op) {
         emit_served_modality(hub, graph, modality);
@@ -216,9 +216,9 @@ fn emit_edge_change(hub: &CdcHub, graph: &str, method: &Method, before: Option<V
 /// arm so the outer tuple match stays under the complexity cap.
 #[cfg(feature = "modality-serving")]
 fn mutating_served_modality(
-    op: &medulla_types_contract::modality::ServedModalityOp,
-) -> Option<medulla_types_contract::modality::ServedModalityKind> {
-    use medulla_types_contract::modality::ServedModalityOp;
+    op: &medulla_method_contract::modality::ServedModalityOp,
+) -> Option<medulla_method_contract::modality::ServedModalityKind> {
+    use medulla_method_contract::modality::ServedModalityOp;
     match op {
         ServedModalityOp::Ingest { modality, .. }
         | ServedModalityOp::IngestStream { modality, .. }
@@ -416,7 +416,7 @@ mod tests {
         let attach_pack = Method::GraphSchema {
             op: Box::new(
                 medulla_catalog_types::graph_schema::GraphSchemaOp::AttachPack {
-                    connector: medulla_types_contract::contract::ResourceId::new("graph-os")
+                    connector: medulla_method_contract::contract::ResourceId::new("graph-os")
                         .unwrap(),
                     if_composed_digest: None,
                 },

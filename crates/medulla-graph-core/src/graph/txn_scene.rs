@@ -24,10 +24,10 @@ impl<'a> GraphTxn<'a> {
         // The canonical pose JSON (keys sorted) so the id depends on the pose, not on the order
         // its keys were built in; `short_id` is stable across Rust versions.
         let sequence_bytes = (sequence as u64).to_be_bytes();
-        let pose_json = medulla_types_contract::contract::canonical_json(&pose.to_json());
+        let pose_json = medulla_method_contract::contract::canonical_json(&pose.to_json());
         format!(
             "scene:{}",
-            medulla_types_contract::contract::Digest256::short_id(
+            medulla_method_contract::contract::Digest256::short_id(
                 b"eg/scene-id/v1",
                 &[
                     &sequence_bytes,

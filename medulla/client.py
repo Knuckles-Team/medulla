@@ -9526,7 +9526,7 @@ class ChannelsClient:
 
 
 #: The engine's closed `GraphType` wire enum
-#: (`crates/medulla-protocol-types-result-contract/src/support_04.rs`
+#: (`crates/medulla-protocol-contracts/src/support_04.rs`
 #: `pub enum GraphType { Agent, Team, Tenant, Global, Commons }`). Pinned
 #: against that exact set by `tests/test_create_graph_type_allowlist.py`.
 #:

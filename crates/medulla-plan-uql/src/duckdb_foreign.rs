@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use duckdb::types::Value as DuckValue;
 use duckdb::{AccessMode, Config, Connection};
 use medulla_catalog_source_types::allowed_files::AllowedFile;
-use medulla_federation_engine::federation_opt::{
+use medulla_federation_foreign_sources::federation_opt::{
     ColumnPredicate, Comparison, ForeignRow, ForeignRows,
 };
 

@@ -21,10 +21,10 @@ use sha2::{Digest as _, Sha256};
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003[.1]
 use crate::object_store_backend::ObjectStoreBackend;
 use medulla_direct_state::hold::EngineHold;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
-use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
-use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
+use medulla_storage_layout::object::commit::{CommitRefusal, GraphBootstrap};
+use medulla_storage_layout::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
 const TENANT: &str = "t";
 const GRAPH: &str = "g";
@@ -39,7 +39,7 @@ fn bootstrap() -> GraphBootstrap<'static> {
         graph_type: GraphType::Global,
         owner: None,
         incarnation_id: None,
-        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        event: medulla_method_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: None,
@@ -212,7 +212,7 @@ fn manifest_bytes(v: u64, parent: Option<u64>, batches: Vec<SegmentHeader>) -> V
         graph_type: GraphType::Global,
         owner: None,
         incarnation_id: None,
-        state: medulla_types_contract::object_root_machine::ObjectRootState::Live,
+        state: medulla_method_contract::object_root_machine::ObjectRootState::Live,
         graph_version: v,
         seal_key_id: None,
         snapshot: SegmentHeader {
@@ -468,7 +468,7 @@ async fn undeclared_durability_class_refuses_open() {
 // shared state; the store layer adds no second consensus.
 #[tokio::test]
 async fn two_nodes_read_identical_state() {
-    use medulla_storage_recovery::object::fetch::ObjectFetcher;
+    use medulla_storage_layout::object::fetch::ObjectFetcher;
 
     let store = Arc::new(InMemory::new());
     seed(&store).await;
@@ -624,7 +624,7 @@ async fn first_publish_bootstraps_and_the_cold_open_lists_the_graph() {
         .await
         .unwrap();
     assert_eq!(ack.version, 1);
-    let fetcher = medulla_storage_recovery::object::fetch::ObjectFetcher::new(store.clone(), ROOT);
+    let fetcher = medulla_storage_layout::object::fetch::ObjectFetcher::new(store.clone(), ROOT);
     assert_eq!(fetcher.graphs(TENANT).await.unwrap(), [GRAPH.to_string()]);
     let version = fetcher.materialize(TENANT, GRAPH, 1).await.unwrap();
     assert!(version.snapshot.bytes.is_empty());
@@ -647,7 +647,7 @@ async fn bootstrap_writes_the_snapshot_the_graph_type_and_the_graph_version() {
         graph_type: GraphType::Commons,
         owner: None,
         incarnation_id: None,
-        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        event: medulla_method_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 7,
         left_behind_at: None,
         seal_key_id: None,
@@ -658,7 +658,7 @@ async fn bootstrap_writes_the_snapshot_the_graph_type_and_the_graph_version() {
         .await
         .unwrap();
     assert_eq!(ack.version, 1);
-    let fetcher = medulla_storage_recovery::object::fetch::ObjectFetcher::new(store, ROOT);
+    let fetcher = medulla_storage_layout::object::fetch::ObjectFetcher::new(store, ROOT);
     let zero = fetcher.materialize(TENANT, GRAPH, 0).await.unwrap();
     assert_eq!(zero.snapshot.bytes, snapshot);
     assert_eq!(zero.graph_name, "named-graph");
@@ -682,7 +682,7 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
         graph_type: GraphType::Global,
         owner: None,
         incarnation_id: None,
-        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        event: medulla_method_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: Some("key-a".to_string()),
@@ -698,7 +698,7 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
         )
         .await
         .unwrap();
-    let fetcher = medulla_storage_recovery::object::fetch::ObjectFetcher::new(store, ROOT);
+    let fetcher = medulla_storage_layout::object::fetch::ObjectFetcher::new(store, ROOT);
     let head = fetcher
         .materialize(crate::object_store_backend::OBJECT_ROOT_TENANT, GRAPH, 1)
         .await
@@ -1018,7 +1018,7 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
         graph_type: GraphType::Commons,
         owner: None,
         incarnation_id: None,
-        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        event: medulla_method_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         left_behind_at: None,
         seal_key_id: None,
@@ -1031,7 +1031,7 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
         .unwrap();
     assert_eq!(ack.version, 1);
     assert_eq!(head(&store).await.version, 1);
-    let fetcher = medulla_storage_recovery::object::fetch::ObjectFetcher::new(store.clone(), ROOT);
+    let fetcher = medulla_storage_layout::object::fetch::ObjectFetcher::new(store.clone(), ROOT);
     let one = fetcher.materialize(TENANT, GRAPH, 1).await.unwrap();
     assert_eq!(one.snapshot.bytes, snapshot);
     assert_eq!(one.batches.len(), 1);
@@ -1148,7 +1148,7 @@ fn open_from_setting_refuses_an_unset_secret_and_an_unknown_variant_before_the_l
 // commit is not acked.
 #[tokio::test]
 async fn a_crash_between_manifest_and_head_leaves_head_and_the_next_commit_lands() {
-    use medulla_storage_recovery::object::fetch::ObjectFetcher;
+    use medulla_storage_layout::object::fetch::ObjectFetcher;
 
     let crashy = CrashyStore::new(false, true);
     let backend = backend(crashy.clone());
@@ -1445,7 +1445,7 @@ fn release(hold: &EngineHold) {
 #[cfg(feature = "redb")]
 #[tokio::test]
 async fn a_held_engine_leaves_the_root_alone_and_takes_it_over_after_its_release() {
-    use medulla_storage_recovery::object::fetch::ObjectFetcher;
+    use medulla_storage_layout::object::fetch::ObjectFetcher;
 
     let store = Arc::new(InMemory::new());
     let tenant = crate::object_store_backend::OBJECT_ROOT_TENANT;

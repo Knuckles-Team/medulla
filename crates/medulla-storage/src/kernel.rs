@@ -22,10 +22,10 @@ use crate::physical::root::{
 };
 use crate::recovery::validate::{validate_recovery_content, validate_recovery_identity};
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use medulla_storage_recovery::physical::write_authority::{TxnAuthority, WriteValidationCounts};
-use medulla_storage_recovery::tables::SCOPE_BINDINGS;
+use medulla_storage_layout::physical::incarnation::StoreIncarnation;
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::physical::write_authority::{TxnAuthority, WriteValidationCounts};
+use medulla_storage_layout::tables::SCOPE_BINDINGS;
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{Database, ReadableDatabase};
 use std::collections::BTreeSet;
@@ -152,7 +152,7 @@ impl StoreOpenOptions {
     fn database(&self, path: &Path, create: bool) -> Result<OpenedFile, String> {
         let fault = Arc::new(StorageFaultLatch::new(path.to_path_buf()));
         let file = LatchedFile::open(path, create, fault.clone())?;
-        let database = medulla_storage_recovery::physical::read_only::opened(|| {
+        let database = medulla_storage_layout::physical::read_only::opened(|| {
             self.builder().create_with_backend(file)
         })?
         .map_err(|error| error.to_string())?;

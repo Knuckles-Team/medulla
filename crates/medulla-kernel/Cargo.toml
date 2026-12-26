@@ -11,11 +11,11 @@ name = "medulla_kernel"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -52,7 +52,7 @@ medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
@@ -82,7 +82,7 @@ redb = ["dep:medulla-storage"]
 at-rest = ["dep:chacha20poly1305"]
 # `security` compiles `audit`, whose lines name the finance record methods, so it needs `finance`
 # of the protocol types too; without it a crate that builds the kernel alone fails.
-security = ["redb", "dep:chacha20poly1305", "medulla-types/security", "medulla-protocol-types/security", "medulla-protocol-types/finance", "medulla-protocol-types-result-contract/security", "medulla-core/security", "medulla-graph-core/security"]
+security = ["redb", "dep:chacha20poly1305", "medulla-types/security", "medulla-protocol-types/security", "medulla-protocol-types/finance", "medulla-protocol-contracts/security", "medulla-core/security", "medulla-graph-core/security"]
 raft = ["server", "redb", "dep:chacha20poly1305"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-types/broker", "medulla-protocol-types/broker"]
 query = ["medulla-tables/sql", "medulla-table-store/sql", "redb", "medulla-types/query", "medulla-query-types/query", "medulla-protocol-types/query"]

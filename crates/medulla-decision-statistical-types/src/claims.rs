@@ -2,7 +2,7 @@
 //! (MEDULLA-DECISION-ENGINE-R652.1).
 //!
 //! Pure serde types shared by the claim kernels in `medulla-epistemic`, the
-//! `Claims` handler in `medulla-h-decide` and the `Method::Claims` wire body.
+//! `Claims` handler in `medulla-handler-decide` and the `Method::Claims` wire body.
 //! Every record carries `tenant_id`. `weight_ppm` is parts per million in
 //! `[0, WEIGHT_PPM_MAX]`; the bound is checked by [`Evidence::check`] so an
 //! out-of-range weight reaches the caller as `EVIDENCE_WEIGHT_OUT_OF_RANGE`.
@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::ServerErrorCode;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_work_types::participant::ParticipantId;
 
 /// The property value of the shared observer (MEDULLA-DECISION-ENGINE-R652.9).
@@ -153,7 +153,7 @@ impl ClaimState {
     pub fn apply(
         self,
         event: medulla_types::claim_machine::ClaimEvent,
-    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_method_contract::transition_refused::TransitionRefused> {
         self.kind().apply(event).map(Self::from_kind)
     }
 
@@ -161,7 +161,7 @@ impl ClaimState {
     pub fn move_to(
         self,
         to: Self,
-    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_method_contract::transition_refused::TransitionRefused> {
         self.kind().move_to(to.kind()).map(Self::from_kind)
     }
 

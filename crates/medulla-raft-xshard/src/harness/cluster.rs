@@ -21,8 +21,8 @@ use tokio::sync::RwLock;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::node::{self, StartedNode};
 use medulla_raft::raft::NodeId;
@@ -535,7 +535,7 @@ impl Cluster {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 GRAPH,
                 &format!("write-{seq}"),
@@ -587,7 +587,7 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("create-{seq}"),
@@ -606,7 +606,7 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("write-{seq}"),

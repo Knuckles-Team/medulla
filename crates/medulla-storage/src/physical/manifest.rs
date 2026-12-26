@@ -3,8 +3,8 @@ use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::{layout_domain_tag, OwnerLayout};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::physical::incarnation::{
     StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};

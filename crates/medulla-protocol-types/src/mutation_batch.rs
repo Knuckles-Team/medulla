@@ -10,7 +10,7 @@ mod validation;
 pub use validation::MAX_MUTATION_OPERATIONS;
 
 // MEDULLA-CONTRACT-R076.3 row 8: the shard fan-out report moved to
-// medulla-protocol-types-result-contract::fanout (result_contract::transactions
+// medulla-protocol-contracts::fanout (result_contract::transactions
 // carries it, and the new crate must not reach back up for it).
 pub use fault::apply_certification_fault;
 pub use model::*;

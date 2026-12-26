@@ -18,6 +18,7 @@ use medulla_catalog_types::connector_pack::ids::escape_pack_name;
 use medulla_catalog_types::connector_pack::{
     PackEntryKind, PackImportRecord, CONNECTOR_PACK_SCHEMA_VERSION,
 };
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
@@ -26,7 +27,6 @@ use medulla_persistence_records::connector_pack_rows::catalog_state::{
     CatalogWork, PackCatalogState, StatedCatalog,
 };
 use medulla_persistence_records::connector_pack_rows::decode_stored;
-use medulla_types_contract::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::{ConnectorPackCatalogExt, ConnectorPackHeadRow, ConnectorPackMemberRow};
@@ -260,7 +260,7 @@ impl ConnectorPackDescribeExt for AgentLibraryStore {
                 state.end_work(&head.head, work)?;
             }
             let bytes =
-                medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+                medulla_storage_layout::codec::encode_bounded(&head, "connector pack head")?;
             heads
                 .insert(
                     (context.tenant_id.as_str(), connector.as_str()),
@@ -411,7 +411,7 @@ fn store(
     };
     let state = PackCatalogState::describe(head.catalog.take(), stated);
     head.catalog = Some(state.map_err(|refused| refused.to_string())?);
-    let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+    let bytes = medulla_storage_layout::codec::encode_bounded(&head, "connector pack head")?;
     heads
         .insert((tenant, connector.as_str()), bytes.as_slice())
         .map_err(|error| error.to_string())?;

@@ -34,7 +34,7 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_storage::{OwnedStoreHandle, PhysicalStoreIdentity, ScopedRead, StorageKernel};
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, MutationKernel};
 
 use medulla_server_api::api::persistence::BundledStoreSource;
@@ -353,7 +353,7 @@ fn validate_status_identity(
     context: &AgentLibraryMutationContext,
     batch_id: &str,
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-    replay_row: &medulla_storage_recovery::tables::OperationReplayRow,
+    replay_row: &medulla_storage_layout::tables::OperationReplayRow,
     receipt: &MutationReceipt,
 ) -> Result<(), String> {
     let expected_scope =
@@ -396,19 +396,19 @@ pub(super) fn resolve_nonce_first(
     mutations: &MutationKernel,
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     context: &AgentLibraryMutationContext,
-) -> Result<medulla_identity_core_types_relations::authority::NonceReplayKey, String> {
-    let nonce = medulla_identity_core_types_relations::authority::NonceReplayKey {
-        protocol_id: medulla_types_contract::contract::ProtocolId::new(
-            medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
+) -> Result<medulla_identity_relations::authority::NonceReplayKey, String> {
+    let nonce = medulla_identity_relations::authority::NonceReplayKey {
+        protocol_id: medulla_method_contract::contract::ProtocolId::new(
+            medulla_identity_relations::authority::AUTHORITY_PROTOCOL_V1,
         )?,
-        catalog_digest: medulla_types_contract::contract::Digest256::parse(
+        catalog_digest: medulla_method_contract::contract::Digest256::parse(
             medulla_capabilities::contract_catalog_digest(),
         )?,
-        audience: medulla_types_contract::contract::AudienceId::new(
+        audience: medulla_method_contract::contract::AudienceId::new(
             medulla_protocol_types::mutation_batch::ENGINE_AUDIENCE,
         )?,
-        actor: medulla_types_contract::contract::ActorId::new(context.caller_principal.clone())?,
-        tenant: medulla_types_contract::contract::TenantId::new(context.tenant_id.clone())?,
+        actor: medulla_method_contract::contract::ActorId::new(context.caller_principal.clone())?,
+        tenant: medulla_method_contract::contract::TenantId::new(context.tenant_id.clone())?,
         nonce: context.attempt_nonce,
     };
     if let Some(idempotency_key) = mutations.resolve_nonce(txn, &nonce)? {
@@ -451,9 +451,9 @@ pub(super) fn agent_library_operation_identity(
     agent_id: &str,
     expected_revision: u64,
     definition_digest: Option<&str>,
-) -> Result<medulla_identity_core_types_relations::authority::OperationReplayIdentity, String> {
-    use medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1;
-    use medulla_types_contract::contract::{
+) -> Result<medulla_identity_relations::authority::OperationReplayIdentity, String> {
+    use medulla_identity_relations::authority::AUTHORITY_PROTOCOL_V1;
+    use medulla_method_contract::contract::{
         ActorId, AudienceId, Digest256, IdempotencyKey, MethodId, Operation, PolicyRevision,
         ProtocolId, PurposeKind, ResourceId, SchemaId, TenantId,
     };
@@ -482,7 +482,7 @@ pub(super) fn agent_library_operation_identity(
             context.policy_decision_id.as_bytes(),
         ],
     )?;
-    let operation = medulla_identity_core_types_relations::authority::OperationReplayIdentity {
+    let operation = medulla_identity_relations::authority::OperationReplayIdentity {
         schema_version: ResourceId::new("operation-replay-identity.v1")?,
         protocol_id: ProtocolId::new(AUTHORITY_PROTOCOL_V1)?,
         catalog_digest,
@@ -564,9 +564,9 @@ fn agent_library_operations(
 
 pub(super) fn effective_agent_library_policy_digest(
     operations: &[MutationOperation],
-) -> Result<medulla_types_contract::contract::Digest256, String> {
+) -> Result<medulla_method_contract::contract::Digest256, String> {
     medulla_server_api::batch_compile::effective_policy_digest(
-        &medulla_types_contract::contract::MethodId::new("ApplyMutation")?,
+        &medulla_method_contract::contract::MethodId::new("ApplyMutation")?,
         operations,
     )
 }
@@ -584,11 +584,11 @@ pub fn current_agent_library_policy_digest() -> Result<String, String> {
 
 pub(super) fn parse_prefixed_digest(
     value: &str,
-) -> Result<medulla_types_contract::contract::Digest256, String> {
+) -> Result<medulla_method_contract::contract::Digest256, String> {
     value
         .strip_prefix("sha256:")
         .ok_or_else(|| "agent library policy digest is not canonical".to_string())
-        .and_then(medulla_types_contract::contract::Digest256::parse)
+        .and_then(medulla_method_contract::contract::Digest256::parse)
 }
 
 fn apply_entry_rows(
@@ -666,18 +666,20 @@ fn apply_entry_rows(
 /// this exact `MutationResult` directly in the typed receipt.
 fn encode_domain_result(result: &AgentLibraryCommittedResult) -> Result<Vec<u8>, String> {
     let mutation_result = domain_result_for(result)?;
-    medulla_storage_recovery::codec::encode_bounded(&mutation_result, "agent library domain result")
+    medulla_storage_layout::codec::encode_bounded(&mutation_result, "agent library domain result")
 }
 
 fn domain_result_for(result: &AgentLibraryCommittedResult) -> Result<MutationResult, String> {
     result.validate()?;
-    let payload = medulla_storage_recovery::codec::encode_bounded(
+    let payload = medulla_storage_layout::codec::encode_bounded(
         result,
         "agent library domain result payload",
     )?;
-    let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
+    let payload = medulla_method_contract::contract::RecordBytes::new(payload)?;
     Ok(MutationResult::DomainResult {
-        schema_id: medulla_types_contract::contract::SchemaId::new(AGENT_LIBRARY_RESULT_SCHEMA_ID)?,
+        schema_id: medulla_method_contract::contract::SchemaId::new(
+            AGENT_LIBRARY_RESULT_SCHEMA_ID,
+        )?,
         payload_digest: payload.digest()?,
         payload,
     })
@@ -787,7 +789,7 @@ impl AgentLibraryStateExt for medulla_server_api::state::ServerState {
 pub async fn check_step_agents(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     tenant_id: &str,
-    agents: impl IntoIterator<Item = medulla_types_contract::plan_step::StepAgent>,
+    agents: impl IntoIterator<Item = medulla_method_contract::plan_step::StepAgent>,
 ) -> Result<(), String> {
     let agents: std::collections::BTreeSet<_> = agents.into_iter().collect();
     if agents.is_empty() {
@@ -991,7 +993,7 @@ pub(crate) fn seed_agent_for_test(
                 request_id: 90_000 + u64::from(nonce_index),
                 principal: store.owner_principal().to_string(),
                 caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-                attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(nonce_bytes),
+                attempt_nonce: medulla_method_contract::contract::Nonce::from_bytes(nonce_bytes),
                 tenant_id: tenant_id.to_string(),
                 actor_scope: "action-scope:agent-seed".to_string(),
                 purpose_id: "agent-library:publish".to_string(),
@@ -1057,9 +1059,9 @@ pub(crate) fn seed_agent_draft_for_test(
 pub mod tests {
     use super::replay::record_event;
     use super::*;
+    use medulla_method_contract::contract::Nonce;
     use medulla_protocol_types::mutation_batch::MutationBatchStatus;
     use medulla_server_api::api::persistence::BundledStoreSource;
-    use medulla_types_contract::contract::Nonce;
 
     const LEDGER_BATCHES: redb::TableDefinition<'static, (&str, &str), &[u8]> =
         redb::TableDefinition::new("ledger_batches");
@@ -1227,7 +1229,7 @@ pub mod tests {
         );
         assert_eq!(
             first_outbox[0].intent.payload,
-            medulla_storage_recovery::codec::encode_bounded(
+            medulla_storage_layout::codec::encode_bounded(
                 &first_event,
                 "agent library test outbox event"
             )
@@ -1235,7 +1237,7 @@ pub mod tests {
         );
         let mut legacy_record = first_record.clone();
         legacy_record.result_msgpack = Some(
-            medulla_storage_recovery::codec::encode_bounded(
+            medulla_storage_layout::codec::encode_bounded(
                 &first_event,
                 "legacy agent library test result",
             )
@@ -2041,13 +2043,11 @@ pub mod tests {
             .expect("persisted Agent Library batch")
             .value()
             .to_vec();
-        let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
+        let mut record = medulla_storage_layout::codec::decode_batch_record(&bytes).unwrap();
         record.result_msgpack = Some(vec![0]);
-        let encoded = medulla_storage_recovery::codec::encode_bounded(
-            &record,
-            "tampered Agent Library batch",
-        )
-        .unwrap();
+        let encoded =
+            medulla_storage_layout::codec::encode_bounded(&record, "tampered Agent Library batch")
+                .unwrap();
         batches
             .insert(
                 (scope_key.as_str(), persisted_batch_id.as_str()),
@@ -2109,11 +2109,11 @@ pub mod tests {
             .expect("persisted replay row")
             .value()
             .to_vec();
-        let mut row: medulla_storage_recovery::tables::OperationReplayRow =
-            medulla_storage_recovery::codec::decode_ledger_record(&row_bytes).unwrap();
+        let mut row: medulla_storage_layout::tables::OperationReplayRow =
+            medulla_storage_layout::codec::decode_ledger_record(&row_bytes).unwrap();
         row.batch_id = "redirected-status-batch".to_string();
         let encoded =
-            medulla_storage_recovery::codec::encode_bounded(&row, "redirected replay row").unwrap();
+            medulla_storage_layout::codec::encode_bounded(&row, "redirected replay row").unwrap();
         operations
             .insert(
                 (scope_key.as_str(), "redirected-status-link"),

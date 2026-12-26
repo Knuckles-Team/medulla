@@ -12,7 +12,7 @@ name = "medulla_served_test_harness"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
@@ -35,19 +35,19 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
-medulla-source-types-machine = { path = "../medulla-source-types-machine" }
+medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-server-router = { path = "../medulla-server-router" }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
-medulla-h-retrieve = { path = "../medulla-h-retrieve" }
+medulla-handler-retrieve = { path = "../medulla-handler-retrieve" }
 tempfile = "3"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["test-support"] }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["test-support"] }
 
 [features]
 numeric = ["query", "medulla-server/numeric"]
@@ -55,7 +55,7 @@ obs = ["medulla-server-router/obs", "tsdb"]
 promql = ["medulla-server-router/promql", "obs"]
 modality-serving = ["medulla-server/modality-serving"]
 ann = ["medulla-server-router/ann", "medulla-server/ann"]
-ann-redb = ["medulla-semantic-index-service/ann-redb", "medulla-h-retrieve/ann-redb", "medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
+ann-redb = ["medulla-semantic-index-service/ann-redb", "medulla-handler-retrieve/ann-redb", "medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
 blob = ["medulla-server-router/blob", "medulla-server/blob", "redb", "server", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "medulla-server-blob/blob"]
 cypher = ["medulla-server/cypher", "medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher"]
 datascience = ["medulla-server/datascience", "server"]
@@ -75,7 +75,7 @@ nl-query = ["medulla-server-router/nl-query", "medulla-server/nl-query", "query"
 obda = ["medulla-server/obda", "sparql", "query", "medulla-protocol-types/obda", "medulla-types/obda"]
 oidc = ["medulla-server-router/oidc", "medulla-server/oidc", "medulla-server-api/oidc", "medulla-server-auth/oidc"]
 owl = ["medulla-server-router/owl", "medulla-server/owl", "sparql", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-types/owl", "medulla-query-types/owl", "medulla-server-ops/owl"]
-query = ["medulla-h-retrieve/query", "medulla-server-router/query", "medulla-server/query", "redb", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-ops/query", "medulla-server-auth/query"]
+query = ["medulla-handler-retrieve/query", "medulla-server-router/query", "medulla-server/query", "redb", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-types/query", "medulla-query-types/query", "medulla-server-ops/query", "medulla-server-auth/query"]
 raft = ["medulla-server-router/raft", "medulla-server/raft", "redb", "server", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft"]
 rdf = ["medulla-server-router/rdf", "medulla-server/rdf", "server", "medulla-kernel/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]
 reasoning = ["medulla-server/reasoning", "medulla-kernel/reasoning", "medulla-server-api/reasoning"]

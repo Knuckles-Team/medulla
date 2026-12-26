@@ -9,9 +9,9 @@ use crate::rbac_persist::{
     IdentityBootstrapState, RbacAuthoritySnapshot, RbacPersistError, RbacPolicyStore,
 };
 use medulla_identity_core_types::identity::*;
-use medulla_identity_core_types_relations::denials::DenialSample;
-use medulla_identity_core_types_store::store::IdentityStore;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_identity_relations::denials::DenialSample;
+use medulla_identity_store::store::IdentityStore;
+use medulla_protocol_contracts::support_04::GraphType;
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
 };

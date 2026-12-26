@@ -20,7 +20,7 @@ use medulla_store::redb_store::store_read::*;
 use redb::ReadableTable;
 
 use super::*;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
 
 /// One graph's rows in a table whose key is `(graph, key)`.
@@ -618,7 +618,7 @@ pub fn read_graph_dump_page(
 pub fn read_graph_table_rows(
     shard: &Shard,
     graph: &str,
-) -> Result<Vec<medulla_storage_recovery::tables::TableRows>, String> {
+) -> Result<Vec<medulla_storage_layout::tables::TableRows>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     medulla_storage::export_graph_table_rows(&read)

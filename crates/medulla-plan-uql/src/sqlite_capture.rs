@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use medulla_durable::change_envelope::{ChangeEnvelope, ChangeOp};
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
-use medulla_federation_engine::sqlite_foreign::open_reader;
+use medulla_federation_foreign_sources::sqlite_foreign::open_reader;
 use medulla_sqlite_format::Value;
 
 /// A watermark cannot observe a delete.

@@ -155,8 +155,8 @@ fn run_admission_recovery_refuses_missing_evidence() {
 #[cfg(feature = "server")]
 #[tokio::test]
 async fn run_admission_unavailable_is_a_declared_wire_refusal() {
-    use medulla_h_jobs::work_item_read::answer;
-    use medulla_h_jobs::work_item_read::WorkItemRead;
+    use medulla_handler_jobs::work_item_read::answer;
+    use medulla_handler_jobs::work_item_read::WorkItemRead;
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_result_types::epistemic_operations::WorkItemSubmitter;
     use medulla_server_api::api::persistence::PersistenceBackend;
@@ -207,7 +207,7 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
         )
         .await;
         let wire = rmp_serde::to_vec_named(&response).unwrap();
-        let decoded: medulla_protocol_types_result_contract::support_04::Response =
+        let decoded: medulla_protocol_contracts::support_04::Response =
             rmp_serde::from_slice(&wire).unwrap();
         assert_eq!(decoded.error.as_deref(), Some("RUN_ADMISSION_UNAVAILABLE"));
         assert_eq!(
@@ -388,7 +388,7 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
         },
     };
     let hold: ClaimWorkItemResult = match apply(&shard, "claim", claim, 2000).unwrap() {
-        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
+        medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) => {
             decode_durable(&bytes).unwrap()
         }
         other => panic!("unexpected claim {other:?}"),
@@ -439,9 +439,7 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
             if tag == "expired" { 62_001 } else { 3000 },
         )
         .unwrap();
-        let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(refusal) =
-            response
-        else {
+        let medulla_protocol_contracts::support_04::ResultPayload::Json(refusal) = response else {
             panic!("expected a typed commit refusal");
         };
         assert_eq!(refusal["outcome"], "fenced", "{tag} must be fenced");
@@ -548,15 +546,13 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
         .unwrap()
     };
     let decode_result = |bytes: &[u8]| -> serde_json::Value {
-        match rmp_serde::from_slice::<
-            medulla_protocol_types_result_contract::support_04::ResultPayload,
-        >(bytes)
-        .unwrap()
+        match rmp_serde::from_slice::<medulla_protocol_contracts::support_04::ResultPayload>(bytes)
+            .unwrap()
         {
-            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
+            medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) => {
                 rmp_serde::from_slice(&bytes).unwrap()
             }
-            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
+            medulla_protocol_contracts::support_04::ResultPayload::Json(value) => value,
             other => panic!("unexpected native result {other:?}"),
         }
     };

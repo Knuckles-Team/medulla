@@ -17,7 +17,7 @@
 use medulla_identity_core_types::acl::RbacAction;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 /// The global graph that holds every tenant's WorkItems.
 pub const CONTROL_GRAPH: &str = "__control__";

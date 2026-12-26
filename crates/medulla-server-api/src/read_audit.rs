@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 use tokio::sync::{mpsc, oneshot};
 
 /// One audit write: the future appends the line to the graph audit chain.
@@ -20,7 +20,7 @@ pub type ReadAuditWrite = Pin<Box<dyn Future<Output = Result<(), String>> + Send
 async fn append(write: ReadAuditWrite) {
     if let Err(error) = write.await {
         tracing::error!(%error, "read audit append failed");
-        medulla_types_contract::readiness_report::note_audit_unwritten(
+        medulla_method_contract::readiness_report::note_audit_unwritten(
             &error,
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
@@ -74,7 +74,7 @@ impl ReadAuditSink {
     /// would be refused `AUDIT_UNAVAILABLE` against a closed queue.
     pub fn global() -> &'static Self {
         SINK.get_or_init(|| {
-            let depth = medulla_server_api_knob_config::knob_config::knobs()
+            let depth = medulla_server_request_context::knob_config::knobs()
                 .identity_read_audit_queue_depth;
             let depth = usize::try_from(depth).unwrap_or(4_096).max(1);
             let (queue, mut inbox) = mpsc::channel::<ReadAuditWrite>(depth);
@@ -156,7 +156,7 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R610.5
     #[tokio::test]
     async fn a_line_the_store_does_not_take_is_counted_in_the_readiness_report() {
-        use medulla_types_contract::readiness_report::unwritten_audits_entry;
+        use medulla_method_contract::readiness_report::unwritten_audits_entry;
         assert_eq!(unwritten_audits_entry(), None);
         append(Box::pin(async { Ok(()) })).await;
         assert_eq!(unwritten_audits_entry(), None);

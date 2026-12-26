@@ -7,28 +7,28 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::{
     mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
 };
-use medulla_storage_recovery::codec::{
+use medulla_storage_layout::codec::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
 };
-use medulla_storage_recovery::payload::recovery_plan_digest;
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::payload::recovery_plan_digest;
+use medulla_storage_layout::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
-use medulla_storage_recovery::tables::{
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::physical::read_only::ReadOnlyStore;
+use medulla_storage_layout::tables::{
     LedgerRowScope, MutationClassRow, OperationReplayRow, RecordedOperation, ScopeFence, BATCHES,
     CLASSES, FENCES, MAINTENANCE, OUTBOX, PRIVATE_PAYLOADS, REPLAY_NONCES, REPLAY_OPERATIONS,
     SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
 };
-use medulla_storage_recovery::visit_scoped_ledger_tables;
+use medulla_storage_layout::visit_scoped_ledger_tables;
 use redb::{ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableHandle};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_contracts::storage_wire::RecoveryStoreCounts;
 
 mod batches;
 
@@ -52,7 +52,7 @@ pub fn validate_live_recovery_store(store: &PhysicalStore) -> Result<RecoverySto
 }
 
 /// Validate a bundle file opened READ-ONLY (via
-/// [`medulla_storage_recovery::physical::read_only::open_read_only`]) without ever opening a write transaction
+/// [`medulla_storage_layout::physical::read_only::open_read_only`]) without ever opening a write transaction
 /// against it -- so validating a backup can never change the bytes a
 /// manifest's digests were computed over. Same physical-root check and the
 /// same content checks as [`validate_recovery_store`]; the only difference
@@ -82,7 +82,7 @@ pub fn validate_bundle_file_read_only(
     path: &Path,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
 ) -> Result<RecoveryStoreCounts, String> {
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let recorded_root = {
         let table = rtx

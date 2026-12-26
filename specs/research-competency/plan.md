@@ -12,7 +12,7 @@ projection of the served `ProvenClaims` answer.
 ```text
 caller (arbora ask)
   -> Method::ResearchEvidence                                crates/medulla-protocol-types
-  -> handle (new)                                           crates/medulla-h-sparql/src/research_evidence.rs
+  -> handle (new)                                           crates/medulla-handler-sparql/src/research_evidence.rs
   -> assemble_research_report (new)                         crates/medulla-source-types/src/research_report.rs
   -> claims read (served)                                   Method::Claims (MEDULLA-DECISION-ENGINE-R652.13)
   -> research facts (ingested)                              Method::SourceIngest (MEDULLA-INGEST-WORKER-R921)
@@ -21,9 +21,9 @@ caller (arbora ask)
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Python 3.14 (floor 3.12) for served tests.
-- **Primary Dependencies**: `crates/medulla-core` (ontology), `crates/medulla-graph-core`, `crates/medulla-source-types`, `crates/medulla-h-sparql`, `crates/medulla-server-graph`, `crates/medulla-virtual-graph`, `crates/medulla-h-query`, `crates/medulla-h-query-read`, `crates/medulla-h-admin-schema`. No new third-party dependency.
+- **Primary Dependencies**: `crates/medulla-core` (ontology), `crates/medulla-graph-core`, `crates/medulla-source-types`, `crates/medulla-handler-sparql`, `crates/medulla-server-graph`, `crates/medulla-virtual-graph`, `crates/medulla-handler-query`, `crates/medulla-handler-query-read`, `crates/medulla-handler-admin-schema`. No new third-party dependency.
 - **Storage**: None added. The query writes nothing; research facts and receipts stay where their owners land them.
-- **Testing**: Rust tests under `crates/medulla-rdf/tests/` and `crates/medulla-h-sparql/tests/`, unit tests in the report module, served Python tests under `tests/research_competency/`; recorded fixtures, no live credential or network in the pull-request gate.
+- **Testing**: Rust tests under `crates/medulla-rdf/tests/` and `crates/medulla-handler-sparql/tests/`, unit tests in the report module, served Python tests under `tests/research_competency/`; recorded fixtures, no live credential or network in the pull-request gate.
 - **Target Platform**: Linux x86_64 and aarch64.
 - **Project Type**: Ontology, type, handler and served-test additions to the existing engine crates.
 - **Performance Goals**: A question over recorded fixtures finishes within the budget of `MEDULLA-FEDERATED-QUERY-R722`.
@@ -50,15 +50,15 @@ crates/medulla-core/ontology/research-v1.ttl               (planned) vocabulary
 crates/medulla-core/ontology/research-v1.shapes.ttl        (planned) claim discipline
 crates/medulla-graph-schema-sources/src/lib.rs      (edited)  research-v1 entry
 crates/medulla-source-types/src/research_report.rs         (planned) report types
-crates/medulla-h-sparql/src/research_evidence.rs           (planned) handler
-crates/medulla-h-sparql/src/rdf/dispatch.rs                (edited)  dispatch arm
+crates/medulla-handler-sparql/src/research_evidence.rs           (planned) handler
+crates/medulla-handler-sparql/src/rdf/dispatch.rs                (edited)  dispatch arm
 crates/medulla-rdf/tests/fixtures/research_authority_seed.ttl (planned) authority seed
 crates/medulla-rdf/tests/fixtures/research_*.sparql        (planned) class-only questions
 crates/medulla-rdf/tests/research_declarations.rs         (planned) L2 declarations
 crates/medulla-rdf/tests/research_shapes.rs               (planned) L2 shapes
 crates/medulla-rdf/tests/research_query_fixtures.rs       (planned) L2 fixtures
-crates/medulla-h-sparql/tests/research_abstentions.rs      (planned) L2 abstentions
-crates/medulla-h-sparql/tests/research_method_surface.rs   (planned) L1 method surface
+crates/medulla-handler-sparql/tests/research_abstentions.rs      (planned) L2 abstentions
+crates/medulla-handler-sparql/tests/research_method_surface.rs   (planned) L1 method surface
 tests/research_competency/                                (planned) L3/L4 served tests
 ```
 
@@ -78,7 +78,7 @@ were read to fix the reuse boundary.
 - **Owner**: this family owns the research-evidence vocabulary, the claim-discipline shapes, the report model, the served method and the acceptance. Claims, evidence, receipts, the authority vocabulary and document ingestion stay owned by their specs and are cited by ID.
 - **Cohesion**: one question family, one report type, one handler module; no shared type grows a research variant.
 - **Dependency direction**: research facts depend on the ontology; the report depends on the served claims read and the ingested facts; the question text depends on no connector.
-- **Interface depth**: one served method and one report type at the surface; the handler is a module beside `crates/medulla-h-sparql/src/cross_source_question.rs`, reusing its dispatch shape.
+- **Interface depth**: one served method and one report type at the surface; the handler is a module beside `crates/medulla-handler-sparql/src/cross_source_question.rs`, reusing its dispatch shape.
 - **Special cases**: a refused claims path, a missing prediction, an unknown vocabulary term and an empty corpus are typed abstentions or an empty report, never an error and never an invented row.
 - **State**: none added; the report is assembled per request from graph facts and served claims rows; the query persists nothing.
 - **Environment**: the served engine and the Python served tests; recorded fixtures, no live credential or network in the pull-request gate.
@@ -131,19 +131,19 @@ module grows a research variant.
 
 - `Method::ResearchEvidence` (new) to the RDF gateway
   (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to
-  `medulla_h_sparql::rdf::try_handle` (`crates/medulla-h-sparql/src/rdf/dispatch.rs`) to
-  `medulla_h_sparql::research_evidence::handle` (planned) to
+  `medulla_handler_sparql::rdf::try_handle` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs`) to
+  `medulla_handler_sparql::research_evidence::handle` (planned) to
   `assemble_research_report` (`crates/medulla-source-types/src/research_report.rs`, planned).
 - The claims read of the machine-checked question goes through the served `Method::Claims`
   path (`MEDULLA-DECISION-ENGINE-R652.13`), not through a new reader.
 - Research facts enter through `Method::SourceIngest` admission
   (`MEDULLA-INGEST-WORKER-R921`), which validates statements against the registered shapes.
 - `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to
-  `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` to
-  `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs::handle_source_coverage` to
+  `crates/medulla-handler-query/src/query/dispatch.rs::dispatch_query_family` to
+  `crates/medulla-handler-query-sql/src/query/source_coverage.rs::handle_source_coverage` to
   `crates/medulla-virtual-graph/src/source_selection.rs::select_sources_with`, the authority
   verdict for the report's `sources_used`.
-- `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`)
+- `GraphSchema.AttachApproved` (`crates/medulla-handler-admin-schema/src/graph_schema/approved.rs`)
   attaches the seed rows under `Operator` origin.
 - Obsolete paths to delete: none; every row adds to an existing path.
 

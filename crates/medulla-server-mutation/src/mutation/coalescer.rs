@@ -5,9 +5,9 @@ use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::kernel::dispatch_support::{
     marked_row_work, with_marked_row_work, MarkedRowWork,
 };
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::{
     advance_authoritative_manifest, commit_mutation, commit_mutation_body, MutationCtx,
@@ -214,7 +214,7 @@ fn apply_coalescable_add_node(
     txn.record_replaced_image(change, node_id);
     txn.add_node(node_id.to_string(), properties_msgpack.to_vec());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types_result_contract::result_contract::graph::AddNode,
+        medulla_protocol_contracts::result_contract::graph::AddNode,
     >("ok".to_string()))
 }
 
@@ -235,7 +235,7 @@ fn apply_coalescable_remove_node(
     txn.remove_node(node_id.to_string());
     core.semantic_store.write().remove_embedding(node_id);
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types_result_contract::result_contract::graph::RemoveNode,
+        medulla_protocol_contracts::result_contract::graph::RemoveNode,
     >("ok".to_string()))
 }
 
@@ -272,7 +272,7 @@ fn apply_coalescable_remove_edge(
     );
     txn.remove_edge(source_id.to_string(), target_id.to_string());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types_result_contract::result_contract::graph::RemoveEdge,
+        medulla_protocol_contracts::result_contract::graph::RemoveEdge,
     >("ok".to_string()))
 }
 
@@ -332,7 +332,7 @@ fn apply_coalescable_cas_fields(
 /// caller's OWN, per-op lock hold, as it always was). That is UNSAFE: once a
 /// caller's durable commit finishes and it drops the lock — before its RAM
 /// publish has actually landed in `core` — ANY other `lock_graph` holder that
-/// reads live graph state (`medulla_h_txn::txn::commit_transaction`'s
+/// reads live graph state (`medulla_handler_txn::txn::commit_transaction`'s
 /// `txn.validate(&core)`, `dispatch::ApplyChangeEnvelope`'s `core.version()`
 /// check, or a second coalescable write's own CDC pre-image capture) can
 /// observe a `core` that is durably stale — behind the redb-authoritative
@@ -407,12 +407,12 @@ struct OwnedMutationCtx {
     caller: Option<String>,
     principal: Option<String>,
     /// Names the markings the caller holds, which decide what it may write.
-    read_authority: Option<medulla_server_api_knob_config::carrier::GraphReadAuthority>,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    read_authority: Option<medulla_server_request_context::carrier::GraphReadAuthority>,
+    attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     idempotency_key: String,
     tenant_scope: String,
     graph_name: String,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: IsolationLayer,
@@ -487,7 +487,7 @@ async fn commit_via_coalescer<F>(
     method: &Method,
     apply: F,
     coalescer: &Arc<
-        medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry,
+        medulla_server_request_context::routed_write_coalescer::RoutedWriteCoalescerRegistry,
     >,
 ) -> Response
 where
@@ -541,7 +541,7 @@ where
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
     let writer = coalescer.writer_for(ctx.graph_name);
     let job =
-        medulla_server_api_knob_config::routed_write_coalescer::RoutedCommitJob::new(run, reply)
+        medulla_server_request_context::routed_write_coalescer::RoutedCommitJob::new(run, reply)
             .with_request_id(req_id);
     match writer.try_enqueue(job) {
         Ok(()) => reply_rx.await.unwrap_or_else(|_| {

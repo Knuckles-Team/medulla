@@ -3,11 +3,11 @@ use crate::physical::root::{
     reject_prototype_names, validate_handle_write, PhysicalStore, StoreHandle, ValidatedWrite,
 };
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_layout::physical::incarnation::{
     require_persisted_root, StoreIdentityDigest, STORAGE_KERNEL_SCHEMA_VERSION,
 };
-use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
+use medulla_storage_layout::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use redb::{ReadTransaction, ReadableTable, TableHandle, WriteTransaction};
 use serde::{Deserialize, Serialize};
 
@@ -173,7 +173,7 @@ pub(crate) fn retire_scope_in(
 /// The store authority (persisted root, owner manifest, declared census) is
 /// NOT re-proved here: `begin_write` proved it once for this transaction and
 /// nothing can change it before commit (EH-390, see
-/// [`medulla_storage_recovery::physical::write_authority`]). The [`ValidatedWrite`] parameter is
+/// [`medulla_storage_layout::physical::write_authority`]). The [`ValidatedWrite`] parameter is
 /// the proof: only `begin_write` constructs one.
 pub(crate) fn binding_for_write(
     store: &PhysicalStore,

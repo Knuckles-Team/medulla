@@ -45,7 +45,7 @@ pub fn positive_runtime_limit_from_env<T>(variable: &str, default: T) -> T
 where
     T: std::str::FromStr + PartialOrd + Default,
 {
-    medulla_types_contract::runtime_limit::positive_from_env(variable, default)
+    medulla_method_contract::runtime_limit::positive_from_env(variable, default)
 }
 
 /// The federation destination allow-list `MEDULLA_FEDERATION_ALLOW` names (comma-separated
@@ -93,7 +93,7 @@ pub fn sqlite_transfer_root_from_env() -> Option<std::path::PathBuf> {
 /// field. Zero, absent, and non-parsable values resolve to
 /// [`DEFAULT_MAX_RESPONSE_NODES`]; the served response bound cannot be disabled.
 pub fn max_response_nodes_from_env() -> usize {
-    medulla_types_contract::runtime_limit::positive_from_env(
+    medulla_method_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_NODES",
         DEFAULT_MAX_RESPONSE_NODES,
     )
@@ -154,7 +154,7 @@ pub(crate) fn placement_authority_kind(
 /// [`ServerState::max_response_edges`]. Zero, absent, and non-parsable values
 /// resolve to [`DEFAULT_MAX_RESPONSE_EDGES`].
 pub fn max_response_edges_from_env() -> usize {
-    medulla_types_contract::runtime_limit::positive_from_env(
+    medulla_method_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_EDGES",
         DEFAULT_MAX_RESPONSE_EDGES,
     )
@@ -194,7 +194,7 @@ pub struct ServerState {
     pub auth_secret: String,
     /// The explicit process state of this server (MEDULLA-SDLC-R023): the
     /// request-context policy and the replay ledger.
-    pub context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+    pub context: Arc<medulla_server_request_context::server_context::ServerContext>,
     /// Explicit local anonymous store mode; never inferred from an empty secret.
     pub local_anonymous: bool,
     /// The memory-sync limits this engine runs under, resolved from the knobs when the engine
@@ -269,7 +269,7 @@ pub struct ServerState {
     /// Persistent native-visualization engine state (D-VZ-1 lane V4: persistent
     /// ColumnStore + content-addressed render cache + durable provenance),
     /// feature `viz-static-export`. `None` until the first `Method::Viz`
-    /// request lazily initializes it (`medulla_h_compute::viz::engine_state`) — almost
+    /// request lazily initializes it (`medulla_handler_compute::viz::engine_state`) — almost
     /// every `ServerState` construction site (every test not exercising viz)
     /// never needs a real one, mirroring `blob`/`raft`/`tsdb_store`'s own
     /// `Option<..> = None`-almost-everywhere shape on this same struct.
@@ -324,7 +324,7 @@ pub struct ServerState {
     /// the WHOLE prepare→durable-commit→RAM-publish sequence, not just the RAM
     /// apply, and needs no `core` handle (each queued job carries its own).
     pub routed_write_coalescer:
-        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        Arc<medulla_server_request_context::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     /// Open server-staged OCC transactions (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid), keyed by the
     /// server-issued `txn_id`. A staged txn holds its write-set + read-set off the
     /// graph lock; the lock is taken only at commit. Each entry is behind a `Mutex`
@@ -669,7 +669,7 @@ impl ServerState {
     /// Called after every write that can change the store.
     #[cfg(feature = "security")]
     pub fn publish_identity_view(&self) {
-        medulla_server_api_knob_config::identity_view::publish(
+        medulla_server_request_context::identity_view::publish(
             self.persist_dir.as_deref(),
             self.isolation.rbac().identity_store(),
         );
@@ -678,7 +678,7 @@ impl ServerState {
     pub fn new(
         auth_secret: impl Into<String>,
         isolation: IsolationLayer,
-        context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+        context: Arc<medulla_server_request_context::server_context::ServerContext>,
     ) -> Self {
         medulla_semantic_index::unreadable::name_engine_tasks_by(
             medulla_observe::spawn::current_task_name,
@@ -691,7 +691,7 @@ impl ServerState {
             auth_secret: auth_secret.into(),
             context,
             local_anonymous: false,
-            memory_sync: medulla_server_api_knob_config::knob_config::memory_sync_config(),
+            memory_sync: medulla_server_request_context::knob_config::memory_sync_config(),
             pinned_policy: None,
             #[cfg(feature = "owl")]
             reasoner: Arc::default(),
@@ -794,7 +794,7 @@ impl ServerState {
         let state = Self::new(
             auth_secret,
             isolation,
-            medulla_server_api_knob_config::server_context::ServerContext::shared_for_tests(),
+            medulla_server_request_context::server_context::ServerContext::shared_for_tests(),
         );
         #[cfg(feature = "raft")]
         let state = {
@@ -906,7 +906,7 @@ mod construction_tests {
             "secret",
             IsolationLayer::new(),
             std::sync::Arc::new(
-                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                medulla_server_request_context::server_context::ServerContext::fixture(),
             ),
         );
         assert_eq!(state.auth_secret, "secret");

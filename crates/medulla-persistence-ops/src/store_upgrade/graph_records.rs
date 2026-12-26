@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use medulla_storage_recovery::physical::read_only::open_read_only;
-use medulla_storage_recovery::row_upgrade::problems::Problems;
+use medulla_storage_layout::physical::read_only::open_read_only;
+use medulla_storage_layout::row_upgrade::problems::Problems;
 use medulla_store::redb_store::store_read::decode_meta_record;
 use medulla_store::redb_store::store_types::GRAPH_META;
 use redb::{ReadTransaction, ReadableDatabase, ReadableTable};
@@ -35,7 +35,7 @@ pub(super) fn check_stored(path: &Path) -> Result<(), String> {
 mod tests {
     use std::path::Path;
 
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::support_04::GraphType;
     use medulla_store::redb_store::sanitize;
     use medulla_store::redb_store::shard::Shard;
     use medulla_store::redb_store::store_read::{

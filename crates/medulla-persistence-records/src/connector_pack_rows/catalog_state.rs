@@ -12,8 +12,8 @@ use medulla_catalog_types::connector_pack::describe::{ConnectorStatement, PackAg
 use medulla_catalog_types::connector_pack::namespace::{holds_namespace, RefusedClasses};
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackHeadView;
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::transition_refused::TransitionRefused;
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 use super::projection_retry::{
@@ -200,7 +200,7 @@ mod tests {
     use crate::connector_pack_rows::projection_retry::RetryKnobs;
     use medulla_catalog_types::connector_pack::describe::AdmissionReceiptHead;
     use medulla_catalog_types::connector_pack::McpCatalogSnapshotBinding;
-    use medulla_types_contract::contract::ResourceId;
+    use medulla_method_contract::contract::ResourceId;
     use PackCatalogProgress::{Waiting, Withdrawn, Written};
 
     fn digest(byte: u8) -> Digest256 {

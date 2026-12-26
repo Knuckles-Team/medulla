@@ -7,14 +7,14 @@ use tokio::sync::RwLock;
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use medulla_isolation::isolation::AccessLevel;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use medulla_server_auth::access::check_graph_access;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 /// Compiles client change-envelope drafts into governed envelopes under the verified context.
 pub mod change_envelope_draft;

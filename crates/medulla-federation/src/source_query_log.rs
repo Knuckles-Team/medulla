@@ -7,7 +7,7 @@
 //! `QUERY_LOG_UNSUPPORTED`. [`tally_entries`] turns entries into counted reads, joins and
 //! filters with the shared parser. Errors carry no DSN.
 
-use medulla_federation_engine::sql_target::SqlAddress;
+use medulla_federation_foreign_sources::sql_target::SqlAddress;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::ops::ControlFlow;

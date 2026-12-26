@@ -32,7 +32,7 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-rdf = { path = "../medulla-rdf" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-storage = { path = "../medulla-storage" }
-medulla-storage-recovery = { path = "../medulla-storage-recovery" }
+medulla-storage-layout = { path = "../medulla-storage-layout" }
 medulla-store = { path = "../medulla-store" }
 medulla-transaction = { path = "../medulla-transaction" }
 medulla-tsdb = { path = "../medulla-tsdb" }
@@ -65,7 +65,7 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["security"] }
 
 [features]
 cold-tier = ["medulla-persistence/cold-tier", "medulla-core/cold-tier", "medulla-graph-core/cold-tier"]

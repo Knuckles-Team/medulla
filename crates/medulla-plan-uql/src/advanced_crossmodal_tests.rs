@@ -286,9 +286,10 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
     let addr = spawn_mock_json(r#"[{"k":"d2"},{"k":"d4"}]"#);
     // Opt this test's own loopback mock server into the SSRF allowlist of its own executor —
     // see the `spawn_mock_json` doc comment above for why this is required now.
-    let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([addr
-        .trim_end_matches('/')
-        .to_string()]);
+    let allow =
+        medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([addr
+            .trim_end_matches('/')
+            .to_string()]);
     let foreign = ForeignSourceSpec::HttpJson {
         url: addr,
         json_path: "".into(),
@@ -318,11 +319,12 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
         },
         Op::Limit { k: 10 },
     ]);
-    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
-        "test-administrator",
-        &["federation:admin"],
-    )
-    .expect("an administrator");
+    let administrator =
+        medulla_federation_foreign_sources::inline_source::InlineSourceGrant::for_scopes(
+            "test-administrator",
+            &["federation:admin"],
+        )
+        .expect("an administrator");
     let federated = medulla_federation::federation_opt::FederatedExec::default()
         .with_allow(&allow)
         .with_inline_sources(&administrator);

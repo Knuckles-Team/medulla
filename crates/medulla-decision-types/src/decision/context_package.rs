@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::closed_error_codes;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::closed_error_codes;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The most candidates one context-package request carries.
 pub const MAX_CONTEXT_PACKAGE_CANDIDATES: usize = 64;

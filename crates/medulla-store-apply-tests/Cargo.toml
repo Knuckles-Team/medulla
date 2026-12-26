@@ -12,7 +12,7 @@ name = "medulla_store_apply_tests"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-result-types = { path = "../medulla-result-types" }
@@ -42,7 +42,7 @@ medulla-lane-store = { path = "../medulla-lane-store", features = ["server"] }
 
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 default = ["security"]

@@ -17,10 +17,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_identity_core_types_store::store::IdentityStore;
+use medulla_harness_records::governed_change::GovernedLedger;
+use medulla_identity_store::store::IdentityStore;
 use medulla_identity_types::rbac_elevation::ElevationLedger;
 use medulla_identity_types::resource_grant::ResourceGrantLedger;
-use medulla_mutation_types_harness_metrics::governed_change::GovernedLedger;
 use serde::{Deserialize, Serialize};
 use {
     medulla_identity_core_types::acl::Grant, medulla_identity_core_types::acl::GrantEffect,
@@ -64,7 +64,7 @@ pub struct RbacPolicy {
 fn names_a_held_tenant(held: &HashSet<String>, role: &str) -> bool {
     use crate::isolation::store_role_id;
     let denied = store_role_id(role);
-    if !medulla_identity_core_types_store::store::is_tenant_role(denied) {
+    if !medulla_identity_store::store::is_tenant_role(denied) {
         return false;
     }
     held.iter()
@@ -80,7 +80,7 @@ fn names(held: &HashSet<String>, grant: &Grant) -> bool {
 /// Whether two tenant roles are the role of one tenant: the same id, the plain id and the digest
 /// of one tenant, or the id and the verified scope of one tenant.
 fn is_one_tenant_role(left: &str, right: &str) -> bool {
-    use medulla_identity_core_types_store::store::{tenant_of_role, tenant_role_id};
+    use medulla_identity_store::store::{tenant_of_role, tenant_role_id};
     let (left_tenant, right_tenant) = (tenant_of_role(left), tenant_of_role(right));
     left == right
         || left_tenant.is_some_and(|tenant| tenant_role_id(tenant) == right)

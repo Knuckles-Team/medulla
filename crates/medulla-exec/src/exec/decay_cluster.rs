@@ -6,8 +6,8 @@
 //! `CLUSTER BY EMBEDDING` with `UQL_E_CLUSTER_NO_VECTOR`. A refused stage is an `Err`, so
 //! the program returns no partial rows.
 
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_mining::mining::cluster::{cluster, Algorithm};
-use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
 use medulla_exec_incremental::rowset::{Row, RowSet};

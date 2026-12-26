@@ -19,12 +19,12 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use medulla_h_jobs_executor_quality::task_queue::{ack, claim, enqueue, renew, TaskQueueCall};
-use medulla_h_jobs_executor_quality::worker_admission::AdmissionInputs;
+use medulla_handler_jobs_workers::task_queue::{ack, claim, enqueue, renew, TaskQueueCall};
+use medulla_handler_jobs_workers::worker_admission::AdmissionInputs;
+use medulla_ingest_job_types::ingest_job::IngestRetryPolicy;
 use medulla_jobs::JobStore;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_source_types_machine::ingest_job::IngestRetryPolicy;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use medulla_work_types::task_queue::{
     ClaimedTask, TaskAck, TaskAcked, TaskClaim, TaskEnqueue, TaskEnqueued, TaskOutcome, TaskRenew,
@@ -568,7 +568,7 @@ async fn served_methods_enqueue_claim_and_ack_behind_their_scopes() {
 async fn who_queued_a_task_cancels_it_and_nobody_else_sees_it() {
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
     use medulla_protocol_types::protocol::Request;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
     use medulla_work_types::jobs::JobOp;
 

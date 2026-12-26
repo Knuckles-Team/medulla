@@ -15,7 +15,7 @@ use super::{ChangeEnvelope, MaterialClass};
 use crate::mutation_batch::MutationBatch;
 use crate::mutation_batch::MutationOperation;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
-use medulla_protocol_types_result_contract::change_envelope::{
+use medulla_protocol_contracts::change_envelope::{
     BlobReference, ChangeCursor, ContentVersion, EvidenceRecord, FeatureRecord, LineageRecord,
     PolicyRecord, PrivacyAttestation,
 };

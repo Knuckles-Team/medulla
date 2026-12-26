@@ -14,11 +14,11 @@ The shortest served proof indexes a small repository fixture through the product
 Run the proof for `MEDULLA-REPO-INGEST-R008`:
 
 ```text
-cargo test -p medulla-h-ingest oversized_batch_is_refused_with_the_stable_retry_code_and_commits_nothing
+cargo test -p medulla-handler-ingest oversized_batch_is_refused_with_the_stable_retry_code_and_commits_nothing
 ```
 
 Run the served tests of the repository index:
 
 ```text
-cargo test -p medulla-server-served-tests medulla_h_ingest_repository_index_tests
+cargo test -p medulla-server-served-tests medulla_handler_ingest_repository_index_tests
 ```

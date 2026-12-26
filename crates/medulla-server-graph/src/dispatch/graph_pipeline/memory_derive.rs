@@ -23,9 +23,9 @@ use std::sync::Arc;
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_server_ops::api::ingest::{jobs_seam, IngestTaskWrite, JobsApi};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::knob_config::knobs;
 use medulla_work_types::participant::ParticipantId;
 use tokio::sync::RwLock;
 use {
@@ -39,12 +39,12 @@ use {
     medulla_decision_stats_records::decision::participant_derive::DueRule,
 };
 use {
-    medulla_h_graph_gateway::graph_ops::participant_derive::observation_configs,
-    medulla_h_graph_gateway::graph_ops::participant_derive::payload_node_id,
-    medulla_h_graph_gateway::graph_ops::participant_derive::payload_write,
-    medulla_h_graph_gateway::graph_ops::participant_derive::read_payload,
-    medulla_h_graph_gateway::graph_ops::participant_derive::session_turns,
-    medulla_h_graph_gateway::graph_ops::participant_derive::SessionTurn,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::observation_configs,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::payload_node_id,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::payload_write,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::read_payload,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::session_turns,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::SessionTurn,
 };
 
 /// The durable queue every derive task goes to.
@@ -96,7 +96,7 @@ pub(crate) async fn fresh_memory_ids(
     let stored = entry
         .core
         .get_node_properties(
-            &medulla_h_graph_gateway::graph_ops::memory_surface::node_id(&scope, id),
+            &medulla_handler_graph_gateway::graph_ops::memory_surface::node_id(&scope, id),
         )
         .is_some();
     if stored || request.record.speaker.is_none() {
@@ -140,7 +140,7 @@ pub(crate) async fn enqueue_derivations(request: EnqueueRequest<'_>) -> DeriveOu
         .fresh
         .iter()
         .filter_map(|id| {
-            medulla_h_graph_gateway::graph_ops::memory_surface::session_of(&core, &tenant, id)
+            medulla_handler_graph_gateway::graph_ops::memory_surface::session_of(&core, &tenant, id)
         })
         .collect();
     for session in sessions {

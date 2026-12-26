@@ -65,9 +65,9 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackSourceApprovalResult, connector_pack::PackSourceApproval,
     connector_pack::PackSourceRegistration,
 };
-use medulla_federation_engine::federation::{ForeignSourceRegistry, SharedForeignSource};
+use medulla_federation_foreign_sources::federation::{ForeignSourceRegistry, SharedForeignSource};
+use medulla_method_contract::contract::Digest256;
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::probe_machine::ProbeRecord,
     medulla_catalog_source_types::probe_machine::ProbeState,
@@ -76,7 +76,7 @@ use {
 use super::foreign_share::{may_use_shared, share_resource, shared_name};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// `(verified owner scope, source name)` — the catalog key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -135,7 +135,7 @@ pub struct ForeignSourceCatalog {
     probe_ended: tokio::sync::Notify,
     /// The destinations a registered source may dial beyond public HTTPS, declared where the
     /// engine is composed. Empty refuses every internal destination.
-    allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 }
 
 /// One registered SQLite file source the capture poll reads
@@ -255,7 +255,7 @@ impl OwnedForeignRegistry {
     /// Let this query carry sources written out in full, on behalf of `grant`'s administrator.
     pub fn grant_inline_sources(
         &mut self,
-        grant: medulla_federation_engine::inline_source::InlineSourceGrant,
+        grant: medulla_federation_foreign_sources::inline_source::InlineSourceGrant,
     ) {
         self.registry.grant_inline_sources(grant);
     }
@@ -267,11 +267,11 @@ impl OwnedForeignRegistry {
         &mut self,
         sources: std::collections::HashMap<
             String,
-            medulla_federation_engine::federation_opt::cache::SourceWatermark,
+            medulla_federation_foreign_sources::federation_opt::cache::SourceWatermark,
         >,
     ) {
         self.registry.set_cache_scope(std::sync::Arc::new(
-            medulla_federation_engine::federation_opt::FragmentCacheScope::new(
+            medulla_federation_foreign_sources::federation_opt::FragmentCacheScope::new(
                 self.cache_salt.clone(),
                 sources,
             )
@@ -367,7 +367,9 @@ impl OwnedForeignRegistry {
 impl ForeignSourceCatalog {
     /// An empty catalog whose registrations and sources may dial the destinations `allow`
     /// names beyond public HTTPS.
-    pub fn with_allow(allow: medulla_federation_engine::federation_ssrf::OutboundAllow) -> Self {
+    pub fn with_allow(
+        allow: medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
+    ) -> Self {
         Self {
             allow,
             ..Self::default()
@@ -375,7 +377,7 @@ impl ForeignSourceCatalog {
     }
 
     /// The destinations this catalog's registrations and sources may dial beyond public HTTPS.
-    pub fn allow(&self) -> &medulla_federation_engine::federation_ssrf::OutboundAllow {
+    pub fn allow(&self) -> &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow {
         &self.allow
     }
 
@@ -400,7 +402,7 @@ impl ForeignSourceCatalog {
         quota.validate().map_err(|reason| {
             format!(
                 "{}: {reason}",
-                medulla_types_contract::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
+                medulla_method_contract::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
             )
         })?;
         validate_search_capability(&spec)?;
@@ -1047,7 +1049,7 @@ impl ForeignSourceCatalog {
             }
             (state, _) => Err(format!(
                 "SOURCE_UNAVAILABLE: the catalog probe is {}",
-                medulla_types_contract::transition_refused::MachineState::stored(state)
+                medulla_method_contract::transition_refused::MachineState::stored(state)
             )),
         }
     }
@@ -1060,10 +1062,13 @@ impl ForeignSourceCatalog {
         &self,
         owner_scope: &str,
         name: &str,
-    ) -> Option<medulla_federation_engine::sql_target::SqlAddress> {
+    ) -> Option<medulla_federation_foreign_sources::sql_target::SqlAddress> {
         match self.spec_for_probe(owner_scope, name)? {
             ForeignSourceSpec::Sql { dsn, .. } => Some(
-                medulla_federation_engine::sql_target::SqlAddress::new(dsn, self.allow.clone()),
+                medulla_federation_foreign_sources::sql_target::SqlAddress::new(
+                    dsn,
+                    self.allow.clone(),
+                ),
             ),
             _ => None,
         }
@@ -1145,7 +1150,7 @@ impl ForeignSourceCatalog {
             entry.probe.start().map_err(|refused| {
                 format!(
                     "{}: {} {} on {}",
-                    medulla_types_contract::transition_refused::TRANSITION_REFUSED,
+                    medulla_method_contract::transition_refused::TRANSITION_REFUSED,
                     refused.machine,
                     refused.event,
                     refused.from
@@ -1153,7 +1158,7 @@ impl ForeignSourceCatalog {
             })?;
         }
         let pool_size =
-            medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
+            medulla_server_request_context::knob_config::knobs().foreign_mysql_pool_size as u32;
         let read = if postgres.is_some() {
             medulla_plan::postgres_catalog::read_catalog(&dsn, &[], pool_size, &self.allow).await
         } else {
@@ -1178,7 +1183,7 @@ impl ForeignSourceCatalog {
         outcome.map_err(|refused| {
             format!(
                 "{}: {} {} on {}",
-                medulla_types_contract::transition_refused::TRANSITION_REFUSED,
+                medulla_method_contract::transition_refused::TRANSITION_REFUSED,
                 refused.machine,
                 refused.event,
                 refused.from
@@ -1191,7 +1196,7 @@ impl ForeignSourceCatalog {
 fn connection_security(spec: &ForeignSourceSpec) -> Option<String> {
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        return medulla_federation_engine::sql_target::SqlSecurity::of(dsn)
+        return medulla_federation_foreign_sources::sql_target::SqlSecurity::of(dsn)
             .map(|security| security.word().to_string());
     }
     let _ = spec;
@@ -1204,9 +1209,9 @@ fn count_source(spec: &ForeignSourceSpec, held: bool) {
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
         if held {
-            medulla_federation_engine::sql_target::registered(dsn);
+            medulla_federation_foreign_sources::sql_target::registered(dsn);
         } else {
-            medulla_federation_engine::sql_target::removed(dsn);
+            medulla_federation_foreign_sources::sql_target::removed(dsn);
         }
     }
     let _ = (spec, held);
@@ -1219,10 +1224,10 @@ fn count_source(spec: &ForeignSourceSpec, held: bool) {
 /// their own gates still run where they ran before (see the module doc).
 fn verify_outbound_before_register(
     spec: &ForeignSourceSpec,
-    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<(), String> {
-    use medulla_server_api_knob_config::knob_config as knobs;
-    use medulla_types_contract::contract::ServerErrorCode;
+    use medulla_method_contract::contract::ServerErrorCode;
+    use medulla_server_request_context::knob_config as knobs;
     if let ForeignSourceSpec::SqliteFile { path, .. } = spec {
         return verify_file_root(
             path,
@@ -1237,7 +1242,7 @@ fn verify_outbound_before_register(
         let kind = config.validate().map_err(|missing| {
             format!("INVALID_ARGUMENT: warehouse source config invalid: {missing}")
         })?;
-        medulla_federation_engine::warehouse_foreign::check_served(config)?;
+        medulla_federation_foreign_sources::warehouse_foreign::check_served(config)?;
         if kind == medulla_query_types::warehouse_federation::WarehouseSourceKind::DuckDb {
             let path = config
                 .fields
@@ -1277,7 +1282,7 @@ fn verify_outbound_before_register(
             );
         }
         if watermark.is_some() {
-            return Err(medulla_federation_engine::clickhouse_foreign::capture_refusal());
+            return Err(medulla_federation_foreign_sources::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
             medulla_catalog_source_types::source_credentials::admit(
@@ -1287,13 +1292,13 @@ fn verify_outbound_before_register(
                 *port,
             )?;
         }
-        return medulla_federation_engine::clickhouse_foreign::check_outbound(
+        return medulla_federation_foreign_sources::clickhouse_foreign::check_outbound(
             host, *port, *tls, allow,
         );
     }
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        return medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow);
+        return medulla_federation_foreign_sources::federation_ssrf::check_sql_dsn(dsn, allow);
     }
     // MEDULLA-FEDERATED-QUERY-R043.3: another engine is reached on a named port only.
     if let ForeignSourceSpec::RemoteEngine { endpoint, .. } = spec {
@@ -1306,7 +1311,9 @@ fn verify_outbound_before_register(
     } = spec
     {
         // The destination passes the outbound gate, and a login is refused: none would be used.
-        medulla_federation_engine::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
+        medulla_federation_foreign_sources::federation_ssrf::check_metastore_endpoint(
+            endpoint, allow,
+        )?;
         return medulla_lake::metastore::MetastoreCatalogSpec {
             endpoint: endpoint.clone(),
             database_filter: database_filter.clone(),
@@ -1327,7 +1334,7 @@ fn verify_outbound_before_register(
 fn verify_file_root(
     path: &str,
     roots: &[std::path::PathBuf],
-    denied: medulla_types_contract::contract::ServerErrorCode,
+    denied: medulla_method_contract::contract::ServerErrorCode,
     key: &str,
 ) -> Result<(), String> {
     use medulla_catalog_source_types::allowed_files;
@@ -1488,7 +1495,7 @@ mod tests {
         let catalog = ForeignSourceCatalog::default();
         let in_tenant = |agent: &str, tenant: &str| {
             CarrierAuthority::from_verified(
-                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+                &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                     agent, tenant,
                 ),
             )
@@ -1541,7 +1548,7 @@ mod tests {
             verify_file_root(
                 path,
                 roots,
-                medulla_types_contract::contract::ServerErrorCode::SqliteFileDenied,
+                medulla_method_contract::contract::ServerErrorCode::SqliteFileDenied,
                 "foreign.sqlite.allowed_roots",
             )
         };
@@ -1743,7 +1750,7 @@ mod tests {
         fn an_allowed_sql_destination_still_registers() {
             let a = carrier("agent-a");
             let catalog = ForeignSourceCatalog::with_allow(
-                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+                medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([
                     "127.0.0.1:5432",
                 ]),
             );
@@ -1764,12 +1771,12 @@ mod tests {
         // spec: MEDULLA-FEDERATED-QUERY-R043.1
         #[test]
         fn refused_registrations_never_fill_the_count() {
-            use medulla_types_contract::readiness_report::{
+            use medulla_method_contract::readiness_report::{
                 note_source_refused, refused_source_count,
             };
             let a = carrier("agent-a");
             let catalog = ForeignSourceCatalog::with_allow(
-                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+                medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([
                     "127.0.0.1:5433",
                 ]),
             );
@@ -1801,7 +1808,7 @@ mod tests {
         fn a_description_shows_how_the_connection_is_secured() {
             let a = carrier("agent-a");
             let catalog = ForeignSourceCatalog::with_allow(
-                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
+                medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([
                     "127.0.0.1:5432",
                 ]),
             );

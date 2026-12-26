@@ -10,9 +10,9 @@ pub struct ModalityReplication<'a> {
     placement_epoch: u64,
     fencing_token: Option<u64>,
     graph_name: &'a str,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     req_id: u64,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     tenant_scope: &'a str,
     principal_fingerprint: &'a str,
     core: &'a Arc<medulla_graph_core::graph::GraphCore>,
@@ -25,7 +25,7 @@ pub struct ModalityReplication<'a> {
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 pub struct ModalityMutationInputs {
     operation: medulla_raft_command::modality::SanitizedModalityMutation,
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
     receipt_query: String,
     safe_method: Method,
 }
@@ -41,16 +41,16 @@ pub struct ModalityReplicationRequest<'a> {
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
     pub graph_name: &'a str,
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub req_id: u64,
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub principal_fingerprint: &'a str,
     pub core: &'a Arc<medulla_graph_core::graph::GraphCore>,
     pub persistence: &'a Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     pub method: Method,
-    pub authority: &'a medulla_h_ingest_repository::modality::ModalityAuthority,
+    pub authority: &'a medulla_handler_ingest_repository::modality::ModalityAuthority,
 }
 
 /// Only the current placement leader may prepare a modality mutation; a
@@ -79,7 +79,7 @@ pub fn decode_modality_replication_inputs(
     method: Method,
 ) -> Result<
     (
-        medulla_types_contract::modality::ServedModalityOp,
+        medulla_method_contract::modality::ServedModalityOp,
         ModalityMutationInputs,
     ),
     Box<Response>,
@@ -381,7 +381,7 @@ pub async fn build_modality_raft_command(
     ctx: &ModalityReplication<'_>,
     inputs: &ModalityMutationInputs,
     staged: &medulla_graph_core::graph::GraphCore,
-    authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
+    authority: &medulla_handler_ingest_repository::modality::ModalityAuthority,
     graph_fname: &str,
     payload: &ResultPayload,
 ) -> Result<medulla_raft_command::modality::SanitizedModalityRaftCommand, Box<Response>> {
@@ -426,14 +426,14 @@ pub async fn submit_modality_replication(
     payload: ResultPayload,
 ) -> Response {
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
         batch_id,
         ctx.req_id,
         ctx.attempt_nonce,
         ctx.tenant_scope,
         ctx.principal_fingerprint.to_string(),
         false,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: ctx.placement_epoch,
             fencing_token: ctx.fencing_token,
             created_at_ms,
@@ -497,7 +497,7 @@ pub async fn replicate_served_modality(request: ModalityReplicationRequest<'_>) 
     }
 
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(request.graph_name)
+        medulla_server_request_context::routed_write_coalescer::lock_graph(request.graph_name)
             .await;
     let (op, inputs) = match decode_modality_replication_inputs(request.req_id, method) {
         Ok(decoded) => decoded,
@@ -529,8 +529,8 @@ pub async fn replicate_served_modality(request: ModalityReplicationRequest<'_>) 
 pub async fn prepare_and_replicate_modality(
     ctx: &ModalityReplication<'_>,
     inputs: &ModalityMutationInputs,
-    op: medulla_types_contract::modality::ServedModalityOp,
-    authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
+    op: medulla_method_contract::modality::ServedModalityOp,
+    authority: &medulla_handler_ingest_repository::modality::ModalityAuthority,
     batch_id: String,
     graph_fname: String,
 ) -> Response {
@@ -538,7 +538,8 @@ pub async fn prepare_and_replicate_modality(
         Ok(staged) => staged,
         Err(response) => return *response,
     };
-    let payload = match medulla_h_ingest_repository::modality::handle(&staged, authority, op) {
+    let payload = match medulla_handler_ingest_repository::modality::handle(&staged, authority, op)
+    {
         Ok(payload) => payload,
         Err(error) => return Response::err(ctx.req_id, error),
     };

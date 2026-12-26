@@ -35,9 +35,9 @@ use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
 use medulla_graph_schema_sources::IcvMode;
 
-use medulla_server_api_knob_config::seen_rows::SeenRows;
-use medulla_server_api_knob_config::violation_rows::ViolationLog;
-use medulla_server_api_knob_config::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
+use medulla_server_request_context::seen_rows::SeenRows;
+use medulla_server_request_context::violation_rows::ViolationLog;
+use medulla_server_request_context::violation_rows::{self, LABEL as ICV_VIOLATION_LABEL};
 
 /// The mode of the graph's operator policy; `Enforce` when none is configured.
 pub fn icv_mode(core: &GraphCore) -> IcvMode {
@@ -793,7 +793,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
             .get("value")
             .and_then(serde_json::Value::as_str)
             .map(|value| {
-                medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex()
+                medulla_method_contract::contract::Digest256::sha256(value.as_bytes()).to_hex()
             });
         typed.push(serde_json::json!({
             "code": code,
@@ -885,7 +885,7 @@ pub fn may_pass_when_repeated(rejection: &GuardRejection) -> bool {
 /// It leads with the declared SHACL-violation code, also when the guard's own text names a
 /// narrower one, and with the retryable `ENTAILMENTS_BEHIND` when the write may pass later.
 pub fn shape_refusal(operation: &str, rejection: &GuardRejection) -> String {
-    use medulla_types_contract::contract::ServerErrorCode;
+    use medulla_method_contract::contract::ServerErrorCode;
     let code = if may_pass_when_repeated(rejection) {
         ServerErrorCode::EntailmentsBehind
     } else {
@@ -1712,9 +1712,9 @@ ex:PersonShape a sh:NodeShape ;
     #[cfg(feature = "security")]
     #[test]
     fn a_check_over_seen_rows_answers_as_over_a_copy_of_them() {
-        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-        use medulla_server_api_knob_config::caller_rows::{seen_rows, StatementCaller};
-        use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+        use medulla_server_request_context::authority_context::VerifiedRequestContext;
+        use medulla_server_request_context::caller_rows::{seen_rows, StatementCaller};
+        use medulla_server_request_context::carrier::GraphReadAuthority;
 
         const PERSON: &str = "http://example.org/Person";
         const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";

@@ -69,7 +69,7 @@ pub struct KnowledgeStreamCtx<'a> {
     #[cfg(feature = "raft")]
     pub routed_raft: Option<medulla_raft::raft::multi::RoutedRaftHandle>,
     pub knowledge_stream_authority:
-        Option<medulla_h_query::knowledge_stream::KnowledgeStreamAuthority>,
+        Option<medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority>,
 }
 
 #[cfg(feature = "knowledge-batch")]
@@ -105,7 +105,7 @@ pub async fn dispatch_op_knowledge_stream(ctx: KnowledgeStreamCtx<'_>, method: M
     };
     #[cfg(not(feature = "raft"))]
     let (stream_placement_epoch, stream_fencing_token) = (0, None);
-    let handler_ctx = medulla_h_query::knowledge_stream::KnowledgeStreamHandlerCtx {
+    let handler_ctx = medulla_handler_query::knowledge_stream::KnowledgeStreamHandlerCtx {
         state,
         req_id,
         graph_name,
@@ -121,7 +121,7 @@ pub async fn dispatch_op_knowledge_stream(ctx: KnowledgeStreamCtx<'_>, method: M
         #[cfg(feature = "security")]
         rls: &rls,
     };
-    return match medulla_h_query::knowledge_stream::try_handle(handler_ctx, method).await {
+    return match medulla_handler_query::knowledge_stream::try_handle(handler_ctx, method).await {
         Ok(response) => response,
         Err(_) => Response::err(req_id, "KnowledgeStream dispatch routing error"),
     };
@@ -141,12 +141,12 @@ pub async fn dispatch_op_tsdb_ops(
         Ok(authority) => authority,
         Err(denied) => return Response::err(req_id, denied),
     };
-    return match medulla_h_txn::timeseries::try_handle_with_nonce(
+    return match medulla_handler_txn::timeseries::try_handle_with_nonce(
         state,
         req_id,
         &carrier,
         verified_context.attempt_nonce(),
-        medulla_h_txn::timeseries::SeriesPlacement {
+        medulla_handler_txn::timeseries::SeriesPlacement {
             graph: graph_name,
             placement_epoch: ts_placement_epoch,
             fencing_token: ts_fencing_token,
@@ -177,11 +177,11 @@ pub struct AuditChainTarget<'a> {
 impl<'a> AuditChainTarget<'a> {
     pub fn of(
         graph_name: &str,
-        chain: medulla_protocol_types_result_contract::result_contract::security::AuditChain,
+        chain: medulla_protocol_contracts::result_contract::security::AuditChain,
         tenant_scope: &'a str,
         verified_tenant: &'a str,
     ) -> Self {
-        use medulla_protocol_types_result_contract::result_contract::security::AuditChain;
+        use medulla_protocol_contracts::result_contract::security::AuditChain;
         let graph = medulla_kernel::persist::sanitize(graph_name);
         match chain {
             AuditChain::Graph => Self {
@@ -212,7 +212,7 @@ pub async fn dispatch_op_audit_read_event(
             Ok(proof) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::AuditReadEvent,
+                    medulla_protocol_contracts::result_contract::security::AuditReadEvent,
                 >(proof),
             ),
             // An event of another tenant answers the same as one that does not exist.
@@ -234,7 +234,7 @@ pub async fn dispatch_op_audit_list(
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     filter: (Option<String>, Option<String>, Option<u64>, Option<u32>),
 ) -> Response {
-    use medulla_protocol_types_result_contract::result_contract::security::AUDIT_LIST_MAX_LIMIT;
+    use medulla_protocol_contracts::result_contract::security::AUDIT_LIST_MAX_LIMIT;
     let (op, request_id, after_seq, limit) = filter;
     let limit = limit.unwrap_or(AUDIT_LIST_MAX_LIMIT);
     if !(1..=AUDIT_LIST_MAX_LIMIT).contains(&limit) {
@@ -267,9 +267,9 @@ pub async fn dispatch_op_audit_list(
         {
             Ok(page) => Response::ok(
                 req_id,
-                ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::AuditList,
-                >(page),
+                ResultPayload::of::<medulla_protocol_contracts::result_contract::security::AuditList>(
+                    page,
+                ),
             ),
             Err(error) => Response::err(req_id, format!("AuditList error: {error}")),
         },
@@ -283,7 +283,7 @@ pub async fn dispatch_op_observer_append(
     req_id: u64,
     tenant: &str,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
-    draft: medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft,
+    draft: medulla_protocol_contracts::result_contract::observer::ObserverDraft,
 ) -> Response {
     if let Err(error) = draft.validate() {
         return Response::err(req_id, error);
@@ -293,8 +293,10 @@ pub async fn dispatch_op_observer_append(
             Ok(seq) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::ObserverAppend,
-                >(medulla_protocol_types_result_contract::result_contract::observer::ObserverAppended { seq }),
+                    medulla_protocol_contracts::result_contract::security::ObserverAppend,
+                >(
+                    medulla_protocol_contracts::result_contract::observer::ObserverAppended { seq }
+                ),
             ),
             Err(error) => Response::err(req_id, format!("ObserverAppend error: {error}")),
         },
@@ -309,14 +311,12 @@ pub async fn dispatch_op_observer_list(
     tenant: &str,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     filter: (
-        Option<
-            Vec<medulla_protocol_types_result_contract::result_contract::observer::ObserverKind>,
-        >,
+        Option<Vec<medulla_protocol_contracts::result_contract::observer::ObserverKind>>,
         Option<u64>,
         Option<u32>,
     ),
 ) -> Response {
-    use medulla_protocol_types_result_contract::result_contract::observer::{
+    use medulla_protocol_contracts::result_contract::observer::{
         OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT,
     };
     let (kinds, after_seq, limit) = filter;
@@ -335,7 +335,7 @@ pub async fn dispatch_op_observer_list(
             Ok(page) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::ObserverList,
+                    medulla_protocol_contracts::result_contract::security::ObserverList,
                 >(page),
             ),
             // `CURSOR_EXPIRED: ...` stays a declared code, so it is not prefixed.
@@ -358,7 +358,7 @@ pub async fn dispatch_op_audit_append(
     // The append commits a batch in the graph's scope: it runs under the graph lock with
     // its publication, so no locked writer reads the scope version between the two.
     let _held =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     match persistence.as_ref().and_then(|p| p.as_redb()) {
         Some(redb) => match redb.audit_append(&fname, event).await {
             Ok(receipt) => {
@@ -391,7 +391,7 @@ pub async fn dispatch_op_audit_append(
                 Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types_result_contract::result_contract::security::AuditAppend,
+                        medulla_protocol_contracts::result_contract::security::AuditAppend,
                     >(receipt),
                 )
             }
@@ -444,7 +444,7 @@ pub async fn dispatch_op_audit_verify(
                 Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types_result_contract::result_contract::security::AuditVerify,
+                        medulla_protocol_contracts::result_contract::security::AuditVerify,
                     >(report),
                 )
             }
@@ -471,7 +471,7 @@ pub async fn prove_audit_inclusion(
             Ok(report) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::AuditProveInclusion,
+                    medulla_protocol_contracts::result_contract::security::AuditProveInclusion,
                 >(report),
             ),
             Err(e) => Response::err(req_id, format!("AuditProveInclusion error: {e}")),
@@ -508,13 +508,13 @@ pub struct ServedModalityCtx<'a> {
     pub cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     #[cfg(feature = "raft")]
     pub routed_raft: Option<medulla_raft::raft::multi::RoutedRaftHandle>,
-    pub modality_authority: Option<medulla_h_ingest_repository::modality::ModalityAuthority>,
+    pub modality_authority: Option<medulla_handler_ingest_repository::modality::ModalityAuthority>,
 }
 
 #[cfg(feature = "modality-serving")]
 pub async fn apply_served_modality(
     ctx: ServedModalityCtx<'_>,
-    op: medulla_types_contract::modality::ServedModalityOp,
+    op: medulla_method_contract::modality::ServedModalityOp,
 ) -> Response {
     if op.mutates() {
         let Some(persistence) = ctx.persistence.as_ref() else {
@@ -553,9 +553,9 @@ pub async fn apply_served_modality(
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 async fn try_replicate_served_modality(
     ctx: &ServedModalityCtx<'_>,
-    op: &medulla_types_contract::modality::ServedModalityOp,
+    op: &medulla_method_contract::modality::ServedModalityOp,
     method: &Method,
-    authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
+    authority: &medulla_handler_ingest_repository::modality::ModalityAuthority,
 ) -> Option<Response> {
     if !op.mutates() {
         return None;
@@ -597,8 +597,8 @@ async fn try_replicate_served_modality(
 async fn commit_served_modality(
     ctx: ServedModalityCtx<'_>,
     method: Method,
-    op: medulla_types_contract::modality::ServedModalityOp,
-    authority: medulla_h_ingest_repository::modality::ModalityAuthority,
+    op: medulla_method_contract::modality::ServedModalityOp,
+    authority: medulla_handler_ingest_repository::modality::ModalityAuthority,
 ) -> Response {
     let ServedModalityCtx {
         req_id,
@@ -647,7 +647,7 @@ async fn commit_served_modality(
         &method,
         op.mutates(),
         move |staged_core| {
-            medulla_h_ingest_repository::modality::handle(staged_core, &authority, op)
+            medulla_handler_ingest_repository::modality::handle(staged_core, &authority, op)
         },
     )
     .await
@@ -664,7 +664,7 @@ pub struct RaftWriteBarrierCtx<'a> {
     pub graph_name: &'a str,
     pub verified_context: &'a VerifiedRequestContext,
     pub tenant_scope: &'a str,
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
 }
 
 /// Stable replay identity for a replicated graph mutation.
@@ -736,14 +736,14 @@ pub async fn dispatch_op_raft_write_routing_barrier(
         &principal_fingerprint,
         verified_context.idempotency_key(),
     );
-    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
         batch_id,
         req_id,
         verified_context.attempt_nonce(),
         tenant_scope,
         principal_fingerprint,
         false,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: routed.epoch,
             fencing_token: Some(routed.group_id),
             created_at_ms,
@@ -805,7 +805,7 @@ async fn stamp_proposed_nodes(
         .get(graph_name)
         .map(|entry| entry.core.clone())
         .unwrap_or_default();
-    medulla_server_api_knob_config::mutation_batch::node_transaction_time::admit_node_write(
+    medulla_server_request_context::mutation_batch::node_transaction_time::admit_node_write(
         &core,
         method,
         committed_at_ms,
@@ -816,9 +816,9 @@ async fn stamp_proposed_nodes(
 struct BoundGraphRequest<'a> {
     graph_name: &'a str,
     graph_fname: String,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     committed_at_ms: u64,
-    mutation: medulla_server_api_knob_config::RaftMutationContext,
+    mutation: medulla_server_request_context::RaftMutationContext,
     method: Method,
     server_secret: &'a str,
     group_id: medulla_direct_state::direct_state::GroupId,
@@ -941,7 +941,7 @@ mod tests {
         // Re-mint the envelope's method identity and canonical payload digest
         // from the batch's current operations (the fixture's cover its own).
         mutation
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .expect("reseal");
@@ -962,7 +962,7 @@ mod tests {
             .expect("adopt the watermark");
 
         let writer =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph(GRAPH).await;
         let append = tokio::spawn(dispatch_op_audit_append(
             1,
             GRAPH,
@@ -1019,7 +1019,7 @@ mod tests {
             .expect("adopt the watermark");
 
         let receipt_of =
-            |response: &Response| -> medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt {
+            |response: &Response| -> medulla_protocol_contracts::result_contract::security::AuditAppendReceipt {
                 match &response.result {
                     Some(ResultPayload::Raw(bytes)) => {
                         rmp_serde::from_slice(bytes).expect("receipt")
@@ -1128,9 +1128,9 @@ mod write_principal_tests {
             build_bound_graph_request(BoundGraphRequest {
                 graph_name: "ledger_graph",
                 graph_fname: medulla_kernel::persist::sanitize("ledger_graph"),
-                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
                 committed_at_ms: 5,
-                mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+                mutation: medulla_server_request_context::RaftMutationContext::internal(
                     "write-principal-test",
                     "ledger_graph",
                     "coordinator",
@@ -1158,7 +1158,7 @@ mod write_principal_tests {
         );
         // The apply on a replica reads it back from the log entry.
         let wire = serde_json::to_vec(&counted.mutation).expect("encode context");
-        let replica: medulla_server_api_knob_config::RaftMutationContext =
+        let replica: medulla_server_request_context::RaftMutationContext =
             serde_json::from_slice(&wire).expect("decode context");
         assert_eq!(replica.write_principal.as_deref(), Some("writer-a"));
         // A write outside a counted request carries no writer.

@@ -31,7 +31,7 @@ Sources — the lane's five records, cited here only:
 - Caller: `crates/medulla-graph-core/src/graph/core_expand.rs:176` (`expand_hops`) allocates per-query maps at `:185` and `:208`.
 - Entry point: `crates/medulla-semantic-index-service/src/lib.rs:573` (`SemanticIndexService::open`).
 - Entry point: `crates/medulla-semantic-index-service/src/lib.rs` (`SemanticIndexService::open`), which only wraps `SemanticCodeStore::open`.
-- Mapping: `crates/medulla-h-retrieve/src/semantic_index_runtime.rs:137` maps `SemanticCodeError::Corrupt` to INTERNAL today.
+- Mapping: `crates/medulla-handler-retrieve/src/semantic_index_runtime.rs:137` maps `SemanticCodeError::Corrupt` to INTERNAL today.
 - Data store: the corrupt-content error `SemanticCodeError::Corrupt` at `crates/medulla-ann-codes/src/semantic_ann_codes.rs:123`, with codes at `:152`.
 - Existing row: `crates/medulla-ann/src/hnsw/search.rs:70` (`select_neighbors`) already delivers diverse neighbour selection, which retires `MEDULLA-ANN-INDEX-QUALITY-R001`.
 - Existing rows: `MEDULLA-FEDERATED-QUERY-R007`, `MEDULLA-FEDERATED-QUERY-R008`, `MEDULLA-FEDERATED-QUERY-R009`, `MEDULLA-FEDERATED-QUERY-R039`.

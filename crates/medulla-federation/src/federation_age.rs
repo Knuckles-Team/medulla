@@ -13,7 +13,7 @@ use std::sync::Arc;
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
 
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::{
+use medulla_federation_foreign_sources::federation::{
     fetch_sql_columns, ForeignSource, ForeignSourceRegistry,
 };
 
@@ -295,9 +295,9 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("does not match"));
         assert!(registry.is_empty());
-        assert!(medulla_federation_engine::federation::source_for(
+        assert!(medulla_federation_foreign_sources::federation::source_for(
             &spec(),
-            &medulla_federation_engine::federation_ssrf::OutboundAllow::default()
+            &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::default()
         )
         .fetch()
         .is_err());

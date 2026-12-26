@@ -23,6 +23,11 @@ mod supersede;
 mod sweep_clock;
 mod write_authority;
 
+use medulla_method_contract::contract::{
+    ActorId, AudienceId, BoundedVec, Digest256, IdempotencyKey, IngressSurface, MethodId,
+    MutationDisposition, Nonce, OpaqueId, Operation, PolicyRevision, ProtocolId, PurposeKind,
+    ResourceId, SchemaId, ScopeKind, TenantId, UtcUnixNanos,
+};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
@@ -36,27 +41,22 @@ use medulla_storage::{
     strict_recovery_evidence, BlobOwner, LedgerOnlyOwner, OwnedStoreHandle, OwnerDomain,
     OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier, StorageKernel,
 };
-use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity;
 use medulla_transaction::test_access::{FENCES, OUTBOX, PRIVATE_PAYLOADS};
 use medulla_transaction::test_fixtures::{batch, native_identity, operation_envelope, PRINCIPAL};
 use medulla_transaction::{read_ledger, read_outbox, read_private_payload, version};
 use medulla_transaction::{Begin, MutationKernel};
-use medulla_types_contract::contract::{
-    ActorId, AudienceId, BoundedVec, Digest256, IdempotencyKey, IngressSurface, MethodId,
-    MutationDisposition, Nonce, OpaqueId, Operation, PolicyRevision, ProtocolId, PurposeKind,
-    ResourceId, SchemaId, ScopeKind, TenantId, UtcUnixNanos,
-};
 use redb::{TableDefinition, TableHandle};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use {
-    medulla_identity_core_types_relations::authority::AuthorityContext,
-    medulla_identity_core_types_relations::authority::AuthorityScope,
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-    medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
-    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
+    medulla_identity_relations::authority::AuthorityContext,
+    medulla_identity_relations::authority::AuthorityScope,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+    medulla_identity_relations::authority::AUTHORITY_PROTOCOL_V1,
 };
 
 /// One `cas_blobs` owner-row key.
@@ -126,7 +126,7 @@ fn retry_of(batch: &MutationBatch) -> MutationBatch {
     let mut retried = batch.clone();
     retried.envelope = operation_envelope(&retried.identity, &retried.batch_id);
     retried
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a retried fixture batch reseals its envelope");
@@ -160,7 +160,7 @@ fn recovery_batch(identity: MutationScopeIdentity, batch_id: &str) -> (MutationB
         idempotency_key: None,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");

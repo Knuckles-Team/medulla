@@ -6,7 +6,7 @@
 
 ## Grounding
 
-- Entry point: `crates/medulla-h-sparql/src/rdf/dispatch.rs:41`.
+- Entry point: `crates/medulla-handler-sparql/src/rdf/dispatch.rs:41`.
 - Reader: `crates/medulla-epistemic/src/claims.rs:70` (`proven_rows`).
 - Existing rows: MEDULLA-NETWORK-DESIGN-R001.8, MEDULLA-NETWORK-DESIGN-R002.2.
 

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use medulla_types_contract::readiness_report::Warmup;
+use medulla_method_contract::readiness_report::Warmup;
 
 /// A component's live view of its warm-up.
 pub type WarmupProvider = Arc<dyn Fn() -> Warmup + Send + Sync>;

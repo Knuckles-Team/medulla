@@ -1,6 +1,6 @@
 //! `Method::BundleExport` and `Method::BundleImport` (MEDULLA-DURABLE-KERNEL-R877.4).
 //!
-//! The handlers live in `medulla_h_admin::knowledge_bundle`. The export answers from there. The
+//! The handlers live in `medulla_handler_admin::knowledge_bundle`. The export answers from there. The
 //! import is verified there and committed here: each target graph is created through the graph
 //! lifecycle path, its triples commit through the `AddTriples` gateway, and its provenance rows
 //! and embeddings commit as one `BatchUpdate`. The import is one `importing` control-graph record
@@ -9,14 +9,14 @@
 //! the import's own steps run under the marker (`importing::within_import`). The record is set
 //! `written` before the first marker goes and `ready` last. A refused step deletes every graph this
 //! import created. A crash leaves the marked graphs hidden, in this process and after a restart, and
-//! the leader tick (`medulla_h_jobs`, bundle import recovery) deletes those of an import that was
+//! the leader tick (`medulla_handler_jobs`, bundle import recovery) deletes those of an import that was
 //! `importing` and makes those of one that was `written` readable.
 
 use super::*;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
-use medulla_identity_core_types_relations::tenancy::names_tenant;
+use medulla_identity_relations::tenancy::names_tenant;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 use medulla_server_auth::access::importing;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
@@ -33,7 +33,7 @@ pub async fn serve_bundle_export(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        medulla_h_admin_content::knowledge_bundle::handle_bundle_export(
+        medulla_handler_admin_content::knowledge_bundle::handle_bundle_export(
             state,
             req_id,
             verified,
@@ -72,7 +72,7 @@ pub async fn serve_bundle_import(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        let plan = match medulla_h_admin_content::knowledge_bundle::plan_import(
+        let plan = match medulla_handler_admin_content::knowledge_bundle::plan_import(
             state,
             verified,
             &bundle_ref,
@@ -108,7 +108,7 @@ pub async fn serve_bundle_import(
             targets.clone(),
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
-        let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+        let control = medulla_server_request_context::knob_config::default_ingest_graph();
         // MEDULLA-DURABLE-KERNEL-R877.3: a tenant that has never ingested has no control graph
         // to hold the import record. The import creates it under the caller's tenant; a caller
         // without the right to create a graph is refused with that refusal's own code.
@@ -119,7 +119,7 @@ pub async fn serve_bundle_import(
                         state,
                         request,
                         control.to_string(),
-                        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+                        medulla_protocol_contracts::support_04::GraphType::Agent,
                     ))
                     .await
                 }
@@ -218,7 +218,7 @@ pub async fn serve_bundle_import(
         match outcome {
             Ok(()) => {
                 match ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::cluster::BundleImport,
+                    medulla_protocol_contracts::result_contract::cluster::BundleImport,
                 >(plan.receipt())
                 {
                     Ok(payload) => Response::ok(req.id, payload),
@@ -328,7 +328,7 @@ async fn commit_plan(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified: &VerifiedRequestContext,
-    plan: &medulla_h_admin_content::knowledge_bundle::ImportPlan,
+    plan: &medulla_handler_admin_content::knowledge_bundle::ImportPlan,
     marker: &str,
     created: &mut Vec<String>,
 ) -> Result<(), String> {

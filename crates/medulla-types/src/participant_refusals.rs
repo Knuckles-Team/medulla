@@ -8,7 +8,7 @@
 //! record of `crates/medulla-work-types/src/participant.rs` holds that name, and a
 //! module name appears in one crate only (MEDULLA-SDLC-R021.5).
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Every refusal code of the participant memory family.
 pub const REFUSALS: &[RefusalCode] = &[

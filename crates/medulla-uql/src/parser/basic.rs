@@ -7,7 +7,7 @@ use medulla_query_types::wire::{CompanyCategory, Op, TimeAxis, UsageView};
 use super::Parser;
 use crate::diag::UqlError;
 use crate::lexer::Tok;
-use medulla_types_contract::contract::UqlCode;
+use medulla_method_contract::contract::UqlCode;
 
 /// `WINDOW` units → seconds, as (spellings, numerator, denominator): `secs = n * num / den`
 /// (a sub-second unit DIVIDES, so `5 ms` is the correctly-rounded `0.005`).
@@ -107,7 +107,7 @@ impl<'a> Parser<'a> {
         let word = self.name("a company category")?;
         let Some(category) = CompanyCategory::from_name(&word) else {
             return Err(UqlError::new(
-                medulla_types_contract::contract::UqlCode::CompanyCategory,
+                medulla_method_contract::contract::UqlCode::CompanyCategory,
                 format!("`{word}` is not a company category"),
                 span,
             )
@@ -292,7 +292,7 @@ impl<'a> Parser<'a> {
             && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
         if !valid {
             return Err(UqlError::new(
-                medulla_types_contract::contract::UqlCode::RequireCodeInvalid,
+                medulla_method_contract::contract::UqlCode::RequireCodeInvalid,
                 format!("`{code}` is not a refusal code"),
                 span,
             )

@@ -15,10 +15,10 @@ use medulla_catalog_types::{
     fleet_catalog::FleetWriteDisposition, fleet_catalog::FleetWriteReceipt,
 };
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogClearOverride;
-use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogRecordDiscovery;
-use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogSetOverride;
-use medulla_protocol_types_result_contract::result_contract::MethodResult;
+use medulla_protocol_contracts::result_contract::cluster::FleetCatalogClearOverride;
+use medulla_protocol_contracts::result_contract::cluster::FleetCatalogRecordDiscovery;
+use medulla_protocol_contracts::result_contract::cluster::FleetCatalogSetOverride;
+use medulla_protocol_contracts::result_contract::MethodResult;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use serde::Serialize;
 

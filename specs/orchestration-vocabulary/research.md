@@ -28,30 +28,30 @@
 - Schema entry point: `core_specs` (`crates/medulla-graph-schema-sources/src/lib.rs`) embeds the core sources. They include `orchestration` (`:1385`), `orchestration-shapes` (`:1396`), `capability` (`:1123`), `dmn` (`:1143`), `state_machines` (`:1407`), `sdd` (`:1505`), `swarm-topology` (`:1615`) and `swarm-topology-shapes` (`:1624`).
 - Schema composition: `validate_and_compose` (`crates/medulla-server-api/src/schema_compose.rs:61`) and `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:100`).
 - Ontology files: `crates/medulla-core/ontology/orchestration-v1.ttl:16` (`:TaskStep`) and `crates/medulla-core/ontology/orchestration-v1.shapes.ttl:49` (`:TaskStepShape`).
-- Node write: `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) calls `direct_add_node_checked` (`crates/medulla-h-graph-ops/src/harness_admission.rs`).
-- Run-trace admission: `harness_add_node_admission` (`crates/medulla-h-graph-ops/src/harness_admission.rs`) and `validate_run_trace_node` (`crates/medulla-h-graph-ops/src/harness_admission.rs`).
+- Node write: `try_handle_gateway` (`crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs:57`) calls `direct_add_node_checked` (`crates/medulla-handler-graph-operations/src/harness_admission.rs`).
+- Run-trace admission: `harness_add_node_admission` (`crates/medulla-handler-graph-operations/src/harness_admission.rs`) and `validate_run_trace_node` (`crates/medulla-handler-graph-operations/src/harness_admission.rs`).
 - Step records: `step_digest` (`crates/medulla-result-types/src/outcome_bundle.rs:177`) and `validate_step_records` (`crates/medulla-result-types/src/outcome_bundle.rs:219`).
 - Envelope write: `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) and `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:583`).
-- Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:402`) reaches `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:28`).
-- Statement table: `HARNESS_QUERIES` (`crates/medulla-mutation-types-harness-metrics/src/harness_metrics.rs`).
-- Assembly: `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) and `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:73`).
-- Commit: `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs`).
+- Read: `Method::Uql` (`crates/medulla-handler-query/src/query/dispatch.rs:402`) reaches `handle_uql` (`crates/medulla-handler-query/src/query/uql_statement.rs:28`).
+- Statement table: `HARNESS_QUERIES` (`crates/medulla-harness-records/src/harness_metrics.rs`).
+- Assembly: `handle_agent_assemble` (`crates/medulla-handler-decide-admission/src/decide/assemble.rs:25`) and `assemble_for` (`crates/medulla-handler-decide-admission/src/decide/assemble.rs:73`).
+- Commit: `handle_decision_commit` (`crates/medulla-handler-decide-commit/src/decide/commit.rs`).
 - Spec folders: `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:439`).
-- Agent Library projection: `src/main.rs:614` starts `spawn` (`crates/medulla-h-admin-content/src/agent_library_projection.rs`).
+- Agent Library projection: `src/main.rs:614` starts `spawn` (`crates/medulla-handler-admin-content/src/agent_library_projection.rs`).
 - Run completion: `RunCompletionInput` (`crates/medulla-work-types-orchestration/src/run_completion.rs`).
-- State machines: `TransitionRefused` (`crates/medulla-types-contract/src/transition_refused.rs`) and `WorkItemStatus::apply` (`crates/medulla-work-types-orchestration/src/work_item_machine.rs`).
-- Refusal taxonomy: `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs`) and `HarnessVocabularyErrorCode` (`crates/medulla-work-types-orchestration/src/orchestration/errors.rs`).
-- Knob: `orchestration_limits.page_size_max` (`crates/medulla-server-api-knob-config/src/knob_config.rs`).
+- State machines: `TransitionRefused` (`crates/medulla-method-contract/src/transition_refused.rs`) and `WorkItemStatus::apply` (`crates/medulla-work-types-orchestration/src/work_item_machine.rs`).
+- Refusal taxonomy: `ServerErrorCode` (`crates/medulla-method-contract/src/contract/server_error_code.rs`) and `HarnessVocabularyErrorCode` (`crates/medulla-work-types-orchestration/src/orchestration/errors.rs`).
+- Knob: `orchestration_limits.page_size_max` (`crates/medulla-server-request-context/src/knob_config.rs`).
 - Existing rows: MEDULLA-DECISION-ENGINE-R036 (`AgentAssemble`), MEDULLA-DECISION-ENGINE-R127.2.1 (`GuardrailRule`), MEDULLA-DECISION-ENGINE-R805.3 (champion pointer), MEDULLA-TYPED-PACKS-R048.2 (`MeasuredFact`), MEDULLA-CQ-ORCH-R008 (committed assembly).
 - Cross-repo rows: ARBORA-OPS-R021.4.4, ARBORA-OPS-R059, ARBORA-OPS-R050.2, ARBORA-OPS-R885, MERISTEM-HARNESS-CYCLE-R064, MERISTEM-HARNESS-CYCLE-R071, MERISTEM-HARNESS-CYCLE-R072, MERISTEM-HARNESS-CYCLE-R074, MERISTEM-RUN-R001.8, SCION-SOURCE-INGEST-R013, SCION-CONNECTOR-CONTROL-R052.1.
-- Governed action family: rows `MEDULLA-ORCH-VOCAB-R821` to `MEDULLA-ORCH-VOCAB-R821.14`. Machine trait `StateMachineApply` at `crates/medulla-types-contract/src/transition_refused.rs:260`; pattern block `CapacityLease` at `crates/medulla-core/ontology/state-machines-v1.ttl:2393`.
-- Existing governed behaviours folded in: `MEDULLA-DURABLE-KERNEL-R022` (`crates/medulla-isolation/src/isolation/access_policy.rs`, `crates/medulla-identity-types/src/rbac_elevation.rs`), `MEDULLA-DURABLE-KERNEL-R030` (`crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs:143`), `MEDULLA-DURABLE-KERNEL-R039.2` (`crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:125`), `MEDULLA-UNIFIED-DATA-PLANE-R766` (`crates/medulla-work-types/src/work_item_kind.rs:11`, `crates/medulla-work-store/src/redb_store/work_item/submit.rs:8`).
+- Governed action family: rows `MEDULLA-ORCH-VOCAB-R821` to `MEDULLA-ORCH-VOCAB-R821.14`. Machine trait `StateMachineApply` at `crates/medulla-method-contract/src/transition_refused.rs:260`; pattern block `CapacityLease` at `crates/medulla-core/ontology/state-machines-v1.ttl:2393`.
+- Existing governed behaviours folded in: `MEDULLA-DURABLE-KERNEL-R022` (`crates/medulla-isolation/src/isolation/access_policy.rs`, `crates/medulla-identity-types/src/rbac_elevation.rs`), `MEDULLA-DURABLE-KERNEL-R030` (`crates/medulla-handler-jobs/src/work_item/lease_kind_policy.rs:143`), `MEDULLA-DURABLE-KERNEL-R039.2` (`crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:125`), `MEDULLA-UNIFIED-DATA-PLANE-R766` (`crates/medulla-work-types/src/work_item_kind.rs:11`, `crates/medulla-work-store/src/redb_store/work_item/submit.rs:8`).
 - Cross-repository rows: `ARBORA-OPS-R901`, `ARBORA-OPS-R918.2`, `ARBORA-OPS-R940`, `ARBORA-OPS-R941`, `ARBORA-OPS-R941.1`, `ARBORA-OPS-R941.2`, `ARBORA-FLEET-R100.3`, `ARBORA-FLEET-R135.2`, `ARBORA-FLEET-R136.1`, `SCION-CONNECTOR-CONTROL-R955`, `SCION-CONNECTOR-CONTROL-R956`, `SCION-CONNECTOR-CONTROL-R957`, `SCION-GOVERNED-WRITEBACK-R004.7`. Consumers: `ARBORA-OPS-R945`, `SCION-CONNECTOR-CONTROL-R958`.
 
 ## Assumptions
 
 - A-1: The orchestration terms load through the existing core source list, with no new loader. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1161` (`core_specs`). Decision: every ontology row reuses `core_specs` and `compose_validated_sources`.
-- A-2: A run trace has one write path. Status: resolved-by-fact `crates/medulla-h-graph-ops/src/harness_admission.rs:1122` (`harness_add_node_admission`). Decision: run-trace, step, window, unit and gap checks extend `harness_add_node_admission`, and no second trace store exists.
+- A-2: A run trace has one write path. Status: resolved-by-fact `crates/medulla-handler-graph-operations/src/harness_admission.rs:1122` (`harness_add_node_admission`). Decision: run-trace, step, window, unit and gap checks extend `harness_add_node_admission`, and no second trace store exists.
 - A-3: Per-turn usage needs its own record. Status: decided D-1. Decision: timings ride `RunCompletionInput.timings` and the session read derives turns.
 - A-4: Harness vocabulary refusals use upper-snake wire codes. Status: decided D-3. Decision: the codes stay as the code emits them, and the affected rows name them in Outcome.
 - A-5: A cited `file:line` stays current. Status: decided D-4. Decision: cites follow the code at this revision, and the row text was corrected where it drifted.
@@ -137,7 +137,7 @@
 
 - Author: spec-readiness author agent OV
 - Reviewer: spec-readiness reviewer agent OV-R
-- R-1: R010.2 Outcome summed cost over solved traces only, but `answer_group` sums all traces and divides by solved (`crates/medulla-mutation-types-harness-metrics/src/harness_metrics.rs`). Closed by: MEDULLA-ORCH-VOCAB-R010.2
+- R-1: R010.2 Outcome summed cost over solved traces only, but `answer_group` sums all traces and divides by solved (`crates/medulla-harness-records/src/harness_metrics.rs`). Closed by: MEDULLA-ORCH-VOCAB-R010.2
 - R-2: R011.10 omitted `UNKNOWN_MEASURED_FACT` and `STALE_AGENT_LIBRARY_REVISION`, which the helper raises or returns on its path. Closed by: MEDULLA-ORCH-VOCAB-R011.10
 - R-3: R003.6.1 omitted `AGENT_LIBRARY_NO_ORIGINATOR`, which `originator_context` emits for a row without a performing actor. Closed by: MEDULLA-ORCH-VOCAB-R003.6.1
 - R-4: R012.7.1 said `Refuses: none.`, but `parse_policy_document` refuses `POLICY_DOCUMENT_NOT_UTF8`. Closed by: MEDULLA-ORCH-VOCAB-R012.7.1

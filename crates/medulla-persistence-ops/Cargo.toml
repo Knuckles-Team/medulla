@@ -25,7 +25,7 @@ medulla-kernel = { path = "../medulla-kernel" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-storage = { path = "../medulla-storage", optional = true }
-medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
 medulla-store = { path = "../medulla-store" }
 medulla-store-apply = { path = "../medulla-store-apply" }
 medulla-types = { path = "../medulla-types" }
@@ -38,7 +38,7 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 medulla-direct-state = { path = "../medulla-direct-state" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-table-store = { path = "../medulla-table-store" }
@@ -51,7 +51,7 @@ medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 cold-tier = ["medulla-persistence/cold-tier", "medulla-graph-core/cold-tier", "medulla-graph-durable-tier/cold-tier"]
@@ -63,7 +63,7 @@ security = ["redb", "medulla-graph-core/security", "medulla-kernel/security", "m
 server = ["medulla-persistence/server", "medulla-kernel/server", "medulla-server-api/server", "medulla-store/server"]
 # Offline copy of one graph to an object root (MEDULLA-OBJECT-STORAGE-BACKEND-R003.2).
 graph-copy = ["redb", "dep:object_store", "dep:futures-util", "medulla-storage/object-archive"]
-redb = ["dep:fs4", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-store/redb"]
+redb = ["dep:fs4", "dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-store/redb"]
 [dev-dependencies]
 async-trait = "0.1"
 # The upgrade tests cover the kv store, which this crate reaches only through this one.

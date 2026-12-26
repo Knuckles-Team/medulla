@@ -15,10 +15,10 @@ use medulla_mutation_types::governance_record::{RecordWrites, StateWrites};
 use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use medulla_query_types::wire::BatchOperation;
 use medulla_row_guards::state_guard::refuse_moved_state;
-use medulla_server_api_knob_config::caller_rows::{
+use medulla_server_request_context::caller_rows::{
     AccessKeys, CallerRows, EngineRows, RowWriter, StatementCaller,
 };
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_request_context::carrier::GraphReadAuthority;
 
 use super::MutationCtx;
 
@@ -56,7 +56,7 @@ fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(
     // admin capability does not stand for it, so this runs before the privileged shortcut,
     // and a write with no verified caller is not a System write: it fails closed.
     let system = writer_is_system(ctx.isolation, ctx.caller);
-    medulla_server_api_knob_config::media_rows::refuse_named_media_rows(method)?;
+    medulla_server_request_context::media_rows::refuse_named_media_rows(method)?;
     medulla_row_guards::governance_guard::refuse_governance_write(
         method,
         ctx.core.as_ref(),
@@ -135,7 +135,7 @@ pub fn with_readable_ends(
         });
     // A row a write replaces keeps its markings, whoever writes it.
     let method =
-        medulla_server_api_knob_config::caller_rows::keep_markings(core, writer.as_ref(), method);
+        medulla_server_request_context::caller_rows::keep_markings(core, writer.as_ref(), method);
     let Some(writer) = writer else {
         return Ok(method);
     };
@@ -231,7 +231,7 @@ fn refuse_foreign_staged_rows(
     operations: &[Method],
 ) -> Result<(), String> {
     if !super::consensus_apply_is_authorized() && !may_change_media_rows(method) {
-        medulla_server_api_knob_config::media_rows::refuse_changed_media_rows(
+        medulla_server_request_context::media_rows::refuse_changed_media_rows(
             ctx.core, operations,
         )?;
     }
@@ -393,9 +393,9 @@ pub(super) fn refuse_staged_governance_writes(
 pub(super) fn staged_owner(
     ctx: &MutationCtx<'_>,
     method: &Method,
-) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
+) -> medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp {
     use medulla_kernel::kernel::dispatch_support::marked_row_work;
-    use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    use medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp;
     use medulla_types::edit_machine::StatusWriter;
     if marked_row_work() == Some(MarkedRowWork::ConnectorCatalog) {
         return OwnerStamp::Shared;

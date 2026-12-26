@@ -11,7 +11,7 @@ This gives long-horizon agents a reviewable write path. Each agent or task gets 
 
 ## Scope
 
-Owner: `medulla` (native Rust), sole owner. The code lands in `crates/medulla-types` (branch types), `crates/medulla-storage` (registry layout), `crates/medulla-h-graph` (handlers in `graph_ops/branch.rs`), `crates/medulla-compute` (line merge), and the protocol and router crates for the new methods. Non-goals: the engine never reads a principal from a request body, never merges silently, and never keeps a second commit chain. Arbora owns admission and the served door. Source changesets (`MEDULLA-SCM`) use the branch commit chain; this spec owns the chain.
+Owner: `medulla` (native Rust), sole owner. The code lands in `crates/medulla-types` (branch types), `crates/medulla-storage` (registry layout), `crates/medulla-handler-graph` (handlers in `graph_ops/branch.rs`), `crates/medulla-compute` (line merge), and the protocol and router crates for the new methods. Non-goals: the engine never reads a principal from a request body, never merges silently, and never keeps a second commit chain. Arbora owns admission and the served door. Source changesets (`MEDULLA-SCM`) use the branch commit chain; this spec owns the chain.
 
 Why a spec: no other spec owns the branch registry, the commit DAG, the merge outcomes or the conflict record.
 

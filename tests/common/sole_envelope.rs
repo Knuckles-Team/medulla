@@ -7,8 +7,8 @@
 
 use std::time::{Duration, Instant};
 
+use medulla_protocol_contracts::support_04::{GraphType, Response};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response};
 
 use crate::{common, test_support};
 

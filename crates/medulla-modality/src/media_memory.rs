@@ -6,7 +6,7 @@
 //! yet, every derivation gets a content-addressed id, and the output order is fixed.
 //! [`match_derivation`] ranks stored derivation embeddings against a query embedding
 //! by cosine. Neither reads a store: the caller (`MemoryRemember` and `MemoryRecall` in
-//! `medulla-h-graph`) supplies the ledger fact and the embeddings. The only lineage edge
+//! `medulla-handler-graph`) supplies the ledger fact and the embeddings. The only lineage edge
 //! is `prov:wasDerivedFrom`, drawn from the derivation node to the blob node.
 
 use serde::{Deserialize, Serialize};

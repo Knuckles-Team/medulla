@@ -238,8 +238,7 @@ pub fn cold_seed_rows_touched_take() -> u64 {
 pub fn verify_audit(
     shard: &Shard,
     graph: &str,
-) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String>
-{
+) -> Result<medulla_protocol_contracts::result_contract::security::AuditReport, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -470,10 +469,7 @@ pub fn prove_inclusion(
     node_id: &str,
     anchor_seq: Option<u64>,
     crypto: DurableCrypto<'_>,
-) -> Result<
-    medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport,
-    String,
-> {
+) -> Result<medulla_protocol_contracts::result_contract::security::MerkleInclusionReport, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let anchor_members = read.scoped_owner_table(PROVENANCE_ANCHOR_MEMBERS)?;
@@ -530,18 +526,20 @@ pub fn prove_inclusion(
     let anchored_root_sha256 = hex::encode(anchored_root);
 
     let Some(index) = members.iter().position(|(id, _)| id == node_id) else {
-        return Ok(medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport {
-            graph: graph.to_string(),
-            node_id: node_id.to_string(),
-            anchor_seq: seq,
-            window_size,
-            included: false,
-            verified: false,
-            anchored_root_sha256: anchored_root_sha256.clone(),
-            computed_root_sha256: anchored_root_sha256,
-            proof: Vec::new(),
-            detail: "node was not part of this anchor's provenance window".to_string(),
-        });
+        return Ok(
+            medulla_protocol_contracts::result_contract::security::MerkleInclusionReport {
+                graph: graph.to_string(),
+                node_id: node_id.to_string(),
+                anchor_seq: seq,
+                window_size,
+                included: false,
+                verified: false,
+                anchored_root_sha256: anchored_root_sha256.clone(),
+                computed_root_sha256: anchored_root_sha256,
+                proof: Vec::new(),
+                detail: "node was not part of this anchor's provenance window".to_string(),
+            },
+        );
     };
 
     let leaf_hashes: Vec<medulla_kernel::audit::Hash> = members.iter().map(|(_, h)| *h).collect();
@@ -576,12 +574,12 @@ pub fn prove_inclusion(
 
     let proof = path
         .into_iter()
-        .map(|step| {
-            medulla_protocol_types_result_contract::result_contract::security::MerkleProofStep {
+        .map(
+            |step| medulla_protocol_contracts::result_contract::security::MerkleProofStep {
                 sibling_sha256: hex::encode(step.sibling),
                 side: step.side,
-            }
-        })
+            },
+        )
         .collect();
 
     let detail = if verified {
@@ -593,7 +591,7 @@ pub fn prove_inclusion(
     };
 
     Ok(
-        medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport {
+        medulla_protocol_contracts::result_contract::security::MerkleInclusionReport {
             graph: graph.to_string(),
             node_id: node_id.to_string(),
             anchor_seq: seq,

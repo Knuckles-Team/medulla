@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::exec::PlanCtx;
 use medulla_federation::federation_opt::FederatedExec;
-use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
+use medulla_federation_foreign_sources::federation::{ForeignSource, ForeignSourceRegistry};
 use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
 use medulla_query_types::wire::{Op, Plan, Pred};
 

@@ -153,7 +153,7 @@ pub fn resource_recomputed_fingerprint(
     let resources = resource_fingerprint_resources(request, &inputs);
     let payload = resource_fingerprint_payload(request, &inputs, resources)?;
     // The payload nests `Value` targets and a resources map; the canonical form sorts every depth.
-    let bytes = medulla_types_contract::contract::canonical_json_bytes(
+    let bytes = medulla_method_contract::contract::canonical_json_bytes(
         &serde_json::to_value(&payload).map_err(|e| e.to_string())?,
     );
     use sha2::{Digest, Sha256};

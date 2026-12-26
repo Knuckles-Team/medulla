@@ -1,7 +1,7 @@
 //! The graph-scoped route of `LineageIngest` (MEDULLA-UNIFIED-DATA-PLANE-R702.3).
 //!
 //! It arrives after graph ACL, tenant binding, lazy-open and placement lookup,
-//! lowers one drained batch with `medulla_h_ingest_served::lineage` and commits it
+//! lowers one drained batch with `medulla_handler_ingest_changeset::lineage` and commits it
 //! through the existing ChangeEnvelope authority, exactly like
 //! `EnrichDocument`.
 
@@ -13,7 +13,7 @@ pub async fn route_lineage_ingest(
     ctx: GraphOpRouting<'_>,
     events: Vec<medulla_catalog_source_types::lineage::LineageEvent>,
 ) -> Response {
-    use medulla_h_ingest_served::lineage;
+    use medulla_handler_ingest_changeset::lineage;
     let core = ctx.core;
     let known_edge = |source: &str, target: &str| core.has_edge(source, target);
     let lowered = lower(&ctx, events, &known_edge).await;
@@ -48,9 +48,9 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::ingestion::LineageIngest,
-        >(receipt),
+        ResultPayload::of::<medulla_protocol_contracts::result_contract::ingestion::LineageIngest>(
+            receipt,
+        ),
     )
 }
 
@@ -62,12 +62,12 @@ async fn lower(
     known_edge: &(dyn Fn(&str, &str) -> bool + Sync),
 ) -> Result<
     (
-        medulla_h_ingest_repository::repository_index::IndexWriteSet,
+        medulla_handler_ingest_repository::repository_index::IndexWriteSet,
         medulla_catalog_source_types::lineage::LineageIngestReceipt,
     ),
     String,
 > {
-    use medulla_h_ingest_served::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
+    use medulla_handler_ingest_changeset::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
     #[cfg(feature = "federation")]
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let core = ctx.core;

@@ -57,10 +57,10 @@ crates/medulla-types/src/delta.rs                         new (R002.1)
 crates/medulla-types/src/materialization_status_machine.rs new (R016.1)
 crates/medulla-epistemic/src/incremental/                 existing (R016.1: one status map, written by fire)
 crates/medulla-epistemic/src/recompute.rs                 existing (R016.1: TruthMaintenance writes through fire)
-crates/medulla-h-retrieve/src/reasoning_projection.rs     existing (R016.1: versioned snapshot directory)
-crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs      existing (R016.1: status rendered by result_text)
+crates/medulla-handler-retrieve/src/reasoning_projection.rs     existing (R016.1: versioned snapshot directory)
+crates/medulla-handler-query-sql/src/query/explain_handlers.rs      existing (R016.1: status rendered by result_text)
 crates/medulla-core/ontology/state-machines-v1.ttl        existing (R016.1: MaterializationStatusMachine)
-crates/medulla-types-contract/src/contract/server_error_code.rs    existing, new codes
+crates/medulla-method-contract/src/contract/server_error_code.rs    existing, new codes
 crates/medulla-exec/src/incremental/zset.rs               existing, deleted (R002.1)
 crates/medulla-exec-incremental/src/incremental/circuit.rs            existing (R002.3, R007.1, R010.1)
 crates/medulla-exec-incremental/src/incremental/oracle.rs             new (R003)
@@ -70,10 +70,10 @@ crates/medulla-kernel/src/metrics/serve.rs                new (R005.4)
 crates/medulla-server-cdc/src/matview/manager.rs          existing (R002.3, R005.2, R007, R008.1, R010.1)
 crates/medulla-server-cdc/src/matview/spill.rs            new (R007.3)
 crates/medulla-server-cdc/src/cdc.rs                      existing (R010.1)
-crates/medulla-h-txn/src/dist_compute.rs                  existing (R006)
-crates/medulla-h-txn/src/matview_spill.rs                 new (R007.4)
-crates/medulla-h-txn/src/matview_shadow.rs                new (R008.2, R008.3)
-crates/medulla-h-admin/src/boot_maintenance.rs            existing (R007.4, R008.3)
+crates/medulla-handler-txn/src/dist_compute.rs                  existing (R006)
+crates/medulla-handler-txn/src/matview_spill.rs                 new (R007.4)
+crates/medulla-handler-txn/src/matview_shadow.rs                new (R008.2, R008.3)
+crates/medulla-handler-admin/src/boot_maintenance.rs            existing (R007.4, R008.3)
 crates/medulla-persistence/src/redb_backend/matview_api.rs existing (R007.4)
 crates/medulla-sql-system-catalog/src/catalog_matviews.rs            new (R005.3)
 crates/medulla-sql-lang/src/sql/matview_compile.rs        new (R009.2, R012.3, R013.3)
@@ -168,14 +168,14 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 
 ## Production caller chain
 
-- Define: `Method::PlanMatViewDefine` arm (`crates/medulla-h-txn/src/dist_compute.rs:247`) → `define_plan_matview` (`dist_compute.rs:413`) → `index_matview` (`dist_compute.rs:452`) → `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs:253`) → `install_incremental` (`crates/medulla-server-cdc/src/matview/manager.rs:111`).
+- Define: `Method::PlanMatViewDefine` arm (`crates/medulla-handler-txn/src/dist_compute.rs:247`) → `define_plan_matview` (`dist_compute.rs:413`) → `index_matview` (`dist_compute.rs:452`) → `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs:253`) → `install_incremental` (`crates/medulla-server-cdc/src/matview/manager.rs:111`).
 - Change: committed write → `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`) → `crate::matview::apply_delta` (`cdc.rs:357`) → `PlanMatViewManager::apply_delta` (`manager.rs:172`) → `Circuit::apply` (`circuit.rs:287`).
 - Read: `get_plan_matview` (`dist_compute.rs:501`) → `incremental_rows` (`manager.rs:144`).
-- Boot: `spawn_matview_reload` (`crates/medulla-h-admin/src/boot_maintenance.rs:50`) → `reload_matviews` (`dist_compute.rs:663`) → the call at `dist_compute.rs:700` that R006 replaces.
+- Boot: `spawn_matview_reload` (`crates/medulla-handler-admin/src/boot_maintenance.rs:50`) → `reload_matviews` (`dist_compute.rs:663`) → the call at `dist_compute.rs:700` that R006 replaces.
 - Explain: `Method::Uql` → `explain` (`crates/medulla-plan-uql/src/uql/serve.rs:283`).
-- SQL commit: pgwire `COMMIT` → `crates/medulla-h-query-read-explain-handlers/src/query/sql_catalog.rs:269` → `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) → `commit_txn_batch_inner` (`store.rs:2095`) → `apply_mutation_txn_ops_with_crashpoints` (`store.rs:2281`).
+- SQL commit: pgwire `COMMIT` → `crates/medulla-handler-query-sql/src/query/sql_catalog.rs:269` → `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) → `commit_txn_batch_inner` (`store.rs:2095`) → `apply_mutation_txn_ops_with_crashpoints` (`store.rs:2281`).
 - SQL create: `classify_create_view` (`crates/medulla-sql-lang/src/sql/classify.rs:2213`); today it refuses `CREATE MATERIALIZED VIEW` at `classify.rs:2219`.
-- Feed read: `Method::CdcRead` arm (`crates/medulla-h-query/src/streaming.rs:429`).
+- Feed read: `Method::CdcRead` arm (`crates/medulla-handler-query/src/streaming.rs:429`).
 - Closure: `reasoning_cascade::spawn` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:360`) → `refresh_one` (`reasoning_cascade.rs:248`).
 
 Obsolete paths to delete: `crates/medulla-exec/src/incremental/zset.rs` (R002.1) and the recompute-only reload at `dist_compute.rs:700` (R006).

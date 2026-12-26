@@ -304,7 +304,7 @@ fn legacy_adapter_cannot_fall_back_to_unchecked_save() {
 
 fn exercise_access_refresh(store: Arc<dyn RbacPolicyStore>, admin: bool) {
     use crate::isolation::AccessLevel;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::support_04::GraphType;
     use {
         medulla_identity_core_types::acl::Grant, medulla_identity_core_types::acl::GrantEffect,
         medulla_identity_core_types::acl::RbacAction,
@@ -443,7 +443,7 @@ fn graph_access_refreshes_revoked_grants_and_identities_in_memory_and_redb() {
     assert!(!reopened.check_access(
         "reader",
         "graph",
-        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+        medulla_protocol_contracts::support_04::GraphType::Agent,
         None,
         crate::isolation::AccessLevel::Read
     ));
@@ -500,7 +500,7 @@ fn reader_may_read(layer: &IsolationLayer) -> bool {
     layer.check_access(
         "reader",
         "ledger",
-        medulla_protocol_types_result_contract::support_04::GraphType::Team,
+        medulla_protocol_contracts::support_04::GraphType::Team,
         None,
         crate::isolation::AccessLevel::Read,
     )

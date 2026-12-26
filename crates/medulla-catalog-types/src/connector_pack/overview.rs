@@ -7,7 +7,7 @@ use super::namespace::RefusedClasses;
 use serde::{Deserialize, Serialize};
 
 use super::result::PackProjectionState;
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 
 /// The most connectors one page lists.
 pub const MAX_OVERVIEW_CONNECTORS: u32 = 1_024;

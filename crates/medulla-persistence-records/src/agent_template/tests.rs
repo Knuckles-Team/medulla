@@ -283,7 +283,7 @@ fn template_status_rejects_an_unwrapped_result() {
         0,
         template("tenant-a", "template:invalid"),
     );
-    let raw_result = medulla_storage_recovery::codec::encode_bounded(
+    let raw_result = medulla_storage_layout::codec::encode_bounded(
         &published.result,
         "unwrapped agent template status result",
     )
@@ -793,7 +793,7 @@ fn a_template_of_every_tool_a_connector_may_have_is_stored() {
     let limits = &mut draft.base.runtime.conduct.guardrails;
     limits.approval_required = (0..25_000).map(|n| format!("call {n:0>200}")).collect();
     let entry = AgentTemplateEntry::publish(draft.clone(), 1, 1).unwrap();
-    let bytes = medulla_storage_recovery::codec::encode_bounded(&entry, "agent template").unwrap();
+    let bytes = medulla_storage_layout::codec::encode_bounded(&entry, "agent template").unwrap();
     assert_eq!(decode_template(&bytes).unwrap(), entry);
     // One agent is one record, and that is what is bounded.
     draft.base.tools.extend((25_000..100_000).map(tool));

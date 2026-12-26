@@ -8,7 +8,7 @@ pass):
   ``contract_wave`` module, and the ``PersistenceBackend`` trait stays in
   ``crates/medulla-server-api/src/api/persistence.rs``.
 * ``features_map_one_to_one`` (R056.16): every handler crate
-  (``medulla-h-*``) and wire crate (``medulla-wire*``) is an optional
+  (``medulla-handler-*``) and wire crate (``medulla-wire*``) is an optional
   dependency of ``medulla-server``, and its ``full`` feature enables each one.
 * ``layer_findings`` (MEDULLA-SDLC-R021): every workspace crate sits in exactly
   one ``cargo_layers`` entry of the coupling policy in ``pyproject.toml`` and
@@ -41,7 +41,7 @@ PERSISTENCE_TRAIT = re.compile(r"^pub trait PersistenceBackend\b", re.MULTILINE)
 MOD_DECL = re.compile(
     rf"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+{FORBIDDEN_MODULE}\b", re.MULTILINE
 )
-SPLIT_CRATE = re.compile(r"^medulla-(?:h-[a-z0-9-]+|wire(?:-[a-z0-9-]+)?)$")
+SPLIT_CRATE = re.compile(r"^medulla-(?:handler-[a-z0-9-]+|wire(?:-[a-z0-9-]+)?)$")
 LAYERS_FILE = Path("pyproject.toml")
 LAYERED_TABLES = ("dependencies", "build-dependencies")
 

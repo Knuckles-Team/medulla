@@ -1,6 +1,6 @@
 //! `Method::BranchMerge` (MEDULLA-BRANCH-MERGE-R003, R007): plan, then apply.
 //!
-//! `h-graph` plans the merge and never calls the router: `publish_merge`
+//! `handler-graph` plans the merge and never calls the router: `publish_merge`
 //! answers a `MergeApplyPlan` (the target-graph mutation batch, the history
 //! rows and the head move). This arm commits it with `MergeApplyPlan::commit`:
 //! a stale target head is refused first, the batch goes through the one graph
@@ -33,7 +33,7 @@ async fn readable_receipt(
     graphs: [&str; 2],
     mut receipt: medulla_mutation_types::branch::BranchMergeReceipt,
 ) -> Response {
-    use medulla_h_graph::graph_ops::branch as ops;
+    use medulla_handler_graph::graph_ops::branch as ops;
     match ops::time_travel::withhold_conflicts(state, verified, graphs, &mut receipt).await {
         Ok(()) => ops::merge_receipt_response(req_id, receipt),
         Err(error) => Response::err(req_id, error),
@@ -48,8 +48,8 @@ pub async fn handle_branch_merge(
     verified: &VerifiedRequestContext,
     fields: BranchMergeFields,
 ) -> Response {
-    use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_graph::graph_ops::branch::publish::MergeCommitError;
+    use medulla_handler_graph::graph_ops::branch as ops;
+    use medulla_handler_graph::graph_ops::branch::publish::MergeCommitError;
     use medulla_persistence_auxiliary_stores::branch_registry_store::HeadMoveError;
     let (tenant, graph, source, target, merge_base, policy) = fields;
     let request = ops::BranchMergeRequest {
@@ -141,7 +141,7 @@ pub async fn handle_branch_merge(
             req.id,
             format!(
                 "{}: branch merge refused",
-                medulla_types_contract::contract::ServerErrorCode::MergeTargetStale.as_str()
+                medulla_method_contract::contract::ServerErrorCode::MergeTargetStale.as_str()
             ),
         ),
         Err(MergeCommitError::Head(HeadMoveError::Store(detail))) => Response::err(req.id, detail),
@@ -156,9 +156,9 @@ pub async fn handle_branch_merge(
 async fn seal_trunk_merge(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
-    plan: medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan,
-) -> Result<medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
-    use medulla_h_ingest_served::source_changeset::{
+    plan: medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    use medulla_handler_ingest_changeset::source_changeset::{
         merge_into_trunk, AcceptContext, AcceptError, ChunkStoreBlobs,
     };
     use medulla_server_blob::blob::store::ChunkStore;
@@ -195,7 +195,7 @@ async fn seal_trunk_merge(
             None => return Err("Blob substrate disabled (no persist dir configured)".to_string()),
         }
     };
-    let owner = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
+    let owner = medulla_server_request_context::carrier::CarrierAuthority::from_verified(verified)
         .map(|authority| authority.owner_scope().to_string())?;
     let (main_head, source_head) = plan.merge_parents();
     let author = verified.principal().to_string();
@@ -211,7 +211,7 @@ async fn seal_trunk_merge(
                 author_principal: &author,
                 created_at_ms,
                 blobs: &blobs,
-                merge: medulla_h_graph::graph_ops::branch::line_merge::FILE_MERGER,
+                merge: medulla_handler_graph::graph_ops::branch::line_merge::FILE_MERGER,
                 agent_identity: None,
                 git_origin: None,
                 symbol_edit: None,
@@ -249,8 +249,8 @@ async fn seal_trunk_merge(
 async fn seal_trunk_merge(
     _state: &Arc<RwLock<ServerState>>,
     _verified: &VerifiedRequestContext,
-    plan: medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan,
-) -> Result<medulla_h_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
+    plan: medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan,
+) -> Result<medulla_handler_graph::graph_ops::branch::publish::MergeApplyPlan, String> {
     Ok(plan)
 }
 
@@ -270,13 +270,13 @@ struct RouterMergeEffects<'a> {
 }
 
 #[cfg(feature = "redb")]
-impl medulla_h_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEffects<'_> {
+impl medulla_handler_graph::graph_ops::branch::publish::MergeEffects for RouterMergeEffects<'_> {
     async fn apply_graph(
         &self,
         graph: &str,
         operations: &[serde_json::Value],
         edges: &std::collections::BTreeMap<
-            medulla_h_graph::graph_ops::branch::basis::Place,
+            medulla_handler_graph::graph_ops::branch::basis::Place,
             String,
         >,
         create_graph: bool,
@@ -351,11 +351,11 @@ impl RouterMergeEffects<'_> {
         };
         let (target, source) = (core(graph), core(self.source_graph));
         let Ok(authority) =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(self.verified)
+            medulla_server_request_context::carrier::CarrierAuthority::from_verified(self.verified)
         else {
             return refusal;
         };
-        let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+        let writer = medulla_server_request_context::caller_rows::RowWriter {
             isolation: &state.isolation,
             agent: self.verified.agent_id(),
             principal: Some(authority.actor_scope()),

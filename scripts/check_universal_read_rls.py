@@ -37,7 +37,7 @@ def protocol_source() -> str:
 def rdf_handler_source() -> str:
     """Read the complete compiler-declared native RDF handler family."""
 
-    return read_compiler_family("crates/medulla-h-sparql/src/rdf.rs", ROOT).production
+    return read_compiler_family("crates/medulla-handler-sparql/src/rdf.rs", ROOT).production
 
 
 def require_query_result_cache_rls(query: str, rdf: str, dispatch: str) -> None:
@@ -86,9 +86,9 @@ def knowledge_stream_handler_source() -> str:
     """Return the complete declared KnowledgeStream module tree."""
 
     paths = (
-        "crates/medulla-h-query/src/knowledge_stream/mod.rs",
-        "crates/medulla-h-query/src/knowledge_stream/families.rs",
-        "crates/medulla-h-query/src/knowledge_stream/stream.rs",
+        "crates/medulla-handler-query/src/knowledge_stream/mod.rs",
+        "crates/medulla-handler-query/src/knowledge_stream/families.rs",
+        "crates/medulla-handler-query/src/knowledge_stream/stream.rs",
     )
     return "\n".join(map(read, paths))
 
@@ -265,7 +265,7 @@ def _check_sql_wire_read_contract(wire: str) -> None:
     # Every wire read takes its rows from `readable_view`, which narrows them to
     # the verified actor, also after the open transaction's writes are laid over.
     wire_readable = rust_function(wire, "async fn readable_view(")
-    read_scope = read("crates/medulla-server-api-knob-config/src/read_scope.rs")
+    read_scope = read("crates/medulla-server-request-context/src/read_scope.rs")
     overlay_own_writes = rust_function(read_scope, "pub fn overlay_own_writes(")
     require(
         all(
@@ -323,11 +323,11 @@ def main() -> None:
     policies = capability_inventory()
     methods, reads = require_protocol_inventory(protocol, policies)
 
-    # carrier.rs and authority_context.rs moved to medulla-server-api-knob-config
+    # carrier.rs and authority_context.rs moved to medulla-server-request-context
     # in the crate split; the carrier family is read from where the compiler
     # declares it.
     access = read_module_tree(
-        "crates/medulla-server-api-knob-config/src/carrier.rs",
+        "crates/medulla-server-request-context/src/carrier.rs",
         root_dir=ROOT,
         include_tests=True,
     )
@@ -340,28 +340,28 @@ def main() -> None:
     graph_ops = "\n".join(
         read_module_tree(path, root_dir=ROOT)
         for path in (
-            "crates/medulla-h-graph-gateway/src/graph_ops.rs",
-            "crates/medulla-h-graph-ops/src/graph_ops.rs",
-            "crates/medulla-h-graph/src/graph_ops.rs",
+            "crates/medulla-handler-graph-gateway/src/graph_ops.rs",
+            "crates/medulla-handler-graph-operations/src/graph_ops.rs",
+            "crates/medulla-handler-graph/src/graph_ops.rs",
         )
     )
     knowledge = knowledge_stream_handler_source()
     # The query-read split moved the explain-handler query modules (sql_catalog
-    # among them) to medulla-h-query-read-explain-handlers; the compiler-owned
+    # among them) to medulla-handler-query-sql; the compiler-owned
     # query family is the union of both trees.
     query = "\n".join(
         (
-            read_module_tree("crates/medulla-h-query-read/src/query.rs", root_dir=ROOT),
+            read_module_tree("crates/medulla-handler-query-read/src/query.rs", root_dir=ROOT),
             read_module_tree(
-                "crates/medulla-h-query-read-explain-handlers/src/query.rs",
+                "crates/medulla-handler-query-sql/src/query.rs",
                 root_dir=ROOT,
             ),
             read("crates/medulla-server-ops/src/api/query_txn/query_support.rs"),
         )
     )
     rdf = rdf_handler_source()
-    row_sight = read("crates/medulla-server-api-knob-config/src/row_sight.rs")
-    distributed = read("crates/medulla-h-txn/src/dist_compute.rs")
+    row_sight = read("crates/medulla-server-request-context/src/row_sight.rs")
+    distributed = read("crates/medulla-handler-txn/src/dist_compute.rs")
     pregel = read("crates/medulla-raft-xshard/src/pregel.rs")
     wire = read("crates/medulla-wire-core/src/wire/mod.rs")
     bolt = read("crates/medulla-wire/src/bolt_wire/mod.rs")
@@ -371,11 +371,11 @@ def main() -> None:
     auth = "\n".join(
         (
             read("crates/medulla-server-auth/src/auth.rs"),
-            read("crates/medulla-server-api-knob-config/src/authority_context.rs"),
+            read("crates/medulla-server-request-context/src/authority_context.rs"),
         )
     )
-    jobs = read_module_tree("crates/medulla-h-jobs/src/jobs.rs", root_dir=ROOT)
-    blob_handler = read("crates/medulla-h-ingest-repository/src/blob.rs")
+    jobs = read_module_tree("crates/medulla-handler-jobs/src/jobs.rs", root_dir=ROOT)
+    blob_handler = read("crates/medulla-handler-ingest-repository/src/blob.rs")
     blob_state = read("crates/medulla-server-blob/src/blob/mod.rs")
     # `store.rs` split into holders/gc/manifest/policy/uploads/format submodules
     # (PB4, blob CAS hardening): walk the declared tree, as `jobs` already does
@@ -386,8 +386,8 @@ def main() -> None:
     )
     kv = read_module_tree("crates/medulla-server-blob/src/kv.rs", root_dir=ROOT)
     channels = read("crates/medulla-kernel/src/channels.rs")
-    sqlite_file = read("crates/medulla-h-txn/src/sqlite_file.rs")
-    timeseries = read("crates/medulla-h-txn/src/timeseries.rs")
+    sqlite_file = read("crates/medulla-handler-txn/src/sqlite_file.rs")
+    timeseries = read("crates/medulla-handler-txn/src/timeseries.rs")
     # The exec cut (MEDULLA-CONTRACT-R076.3 row 16) moved the PlanCtx builder
     # surface (`with_tsdb_scope`) into the incremental lower layer; the TsScan
     # scope-binding assertion follows the code to its new owner.
@@ -395,9 +395,9 @@ def main() -> None:
     plan_tsdb_dispatch = read("crates/medulla-exec/src/exec/dispatch.rs")
     plan_tsdb_scan = read("crates/medulla-exec-incremental/src/exec/tsscan.rs")
     plan_tsdb_tests = read("crates/medulla-plan-uql/src/tsdb_scan_tests.rs")
-    streaming = read("crates/medulla-h-query/src/streaming.rs")
+    streaming = read("crates/medulla-handler-query/src/streaming.rs")
     cep = read("crates/medulla-server-cdc/src/cep.rs")
-    txn = read_module_tree("crates/medulla-h-txn/src/txn.rs", root_dir=ROOT)
+    txn = read_module_tree("crates/medulla-handler-txn/src/txn.rs", root_dir=ROOT)
     sparql_http = read("crates/medulla-server-blob/src/sparql_http.rs")
     graphql_sse = read("crates/medulla-server-lake/src/graphql_sub.rs")
     graphql_crossmodal = read("crates/medulla-graphql/src/crossmodal.rs")
@@ -405,7 +405,7 @@ def main() -> None:
     obs = read_module_tree("crates/medulla-server-obs/src/obs/mod.rs", root_dir=ROOT)
     s3_http = read("crates/medulla-wire-msg/src/s3/mod.rs")
     kvcache_http = read("crates/medulla-wire-msg/src/kvcache_http/mod.rs")
-    federation_http = read("crates/medulla-h-sparql/src/federation/mod.rs")
+    federation_http = read("crates/medulla-handler-sparql/src/federation/mod.rs")
     lake_http = read_module_tree(
         "crates/medulla-server-lake/src/lake/rest/mod.rs", root_dir=ROOT
     )
@@ -479,7 +479,7 @@ def main() -> None:
             # `&core` became `core` when the parameter type changed with the
             # extraction; the manifest and the authority still travel together.
             "core, materialization_manifest.as_ref(), read_authority.as_ref(),",
-            "medulla_h_mining::mining::try_handle( req_id, core.clone(), "
+            "medulla_handler_mining::mining::try_handle( req_id, core.clone(), "
             "read_authority.as_ref(),",
             "medulla_server_api::handlers::graphlearn::try_handle("
             "req_id, core.clone(), method)",
@@ -595,7 +595,7 @@ def main() -> None:
         ),
         "cross-graph reads are not ACL checked and projected for the same actor",
     )
-    mining = read("crates/medulla-h-mining/src/mining.rs")
+    mining = read("crates/medulla-handler-mining/src/mining.rs")
     require(
         all(
             (

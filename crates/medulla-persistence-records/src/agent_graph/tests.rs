@@ -347,7 +347,7 @@ fn graph_status_rejects_an_unwrapped_result() {
         draft(&store, "tenant-a", "graph-invalid"),
     )
     .unwrap();
-    let raw_result = medulla_storage_recovery::codec::encode_bounded(
+    let raw_result = medulla_storage_layout::codec::encode_bounded(
         &published.result,
         "unwrapped agent graph status result",
     )

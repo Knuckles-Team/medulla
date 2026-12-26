@@ -30,12 +30,12 @@ pub const PACK_ADMIN_ROLE: &str = "pack-admin";
 /// graph remains the human-readable `pack:<connector>`.
 pub fn pack_projection_graph_name(
     tenant_id: &str,
-    connector: &medulla_types_contract::contract::ResourceId,
+    connector: &medulla_method_contract::contract::ResourceId,
 ) -> Result<String, String> {
-    medulla_types_contract::contract::TenantId::new(tenant_id).map_err(|error| {
+    medulla_method_contract::contract::TenantId::new(tenant_id).map_err(|error| {
         format!("invalid verified tenant for connector pack projection: {error}")
     })?;
-    let digest = medulla_types_contract::contract::Digest256::framed(
+    let digest = medulla_method_contract::contract::Digest256::framed(
         PACK_PROJECTION_GRAPH_DOMAIN,
         &[tenant_id.as_bytes(), connector.as_str().as_bytes()],
     )?;
@@ -48,10 +48,10 @@ const NATIVE_COMPONENT_GRAPH_DOMAIN: &[u8] = b"eg/native-component-projection-gr
 /// native-component projection (MEDULLA-TYPED-PACKS-R002.12). Hashed like
 /// [`pack_projection_graph_name`] so the name leaks nothing about the tenant.
 pub fn native_component_projection_graph_name(tenant_id: &str) -> Result<String, String> {
-    medulla_types_contract::contract::TenantId::new(tenant_id).map_err(|error| {
+    medulla_method_contract::contract::TenantId::new(tenant_id).map_err(|error| {
         format!("invalid verified tenant for native component projection: {error}")
     })?;
-    let digest = medulla_types_contract::contract::Digest256::framed(
+    let digest = medulla_method_contract::contract::Digest256::framed(
         NATIVE_COMPONENT_GRAPH_DOMAIN,
         &[tenant_id.as_bytes()],
     )?;
@@ -93,13 +93,13 @@ pub fn unescape_pack_name(escaped: &str) -> Result<String, String> {
     }
 }
 
-/// A connector id is a [`medulla_types_contract::contract::ResourceId`] that also contains no
+/// A connector id is a [`medulla_method_contract::contract::ResourceId`] that also contains no
 /// `/`: `mcp:<connector>/<kind>/<name>` is an unambiguous prefix only if the
 /// connector cannot itself contain the separator. A grant-scoped probe that
 /// sees a different tool set is its own connector
 /// (`<server>@grant-<16 hex of the grant digest>`).
 pub fn validate_connector(
-    connector: &medulla_types_contract::contract::ResourceId,
+    connector: &medulla_method_contract::contract::ResourceId,
 ) -> Result<(), String> {
     if connector.as_str().contains('/') {
         return Err("MALFORMED_INDEX: a connector id must not contain '/'".to_string());
@@ -109,7 +109,7 @@ pub fn validate_connector(
 
 /// The IRI of the connector instance a seed graph establishes
 /// (MEDULLA-TYPED-PACKS-R104.3): `urn:medulla:connector:` and the escaped connector.
-pub fn connector_instance_iri(connector: &medulla_types_contract::contract::ResourceId) -> String {
+pub fn connector_instance_iri(connector: &medulla_method_contract::contract::ResourceId) -> String {
     format!(
         "urn:medulla:connector:{}",
         escape_pack_name(connector.as_str())
@@ -120,7 +120,7 @@ pub fn connector_instance_iri(connector: &medulla_types_contract::contract::Reso
 /// (MEDULLA-TYPED-PACKS-R104.3): `urn:medulla:seed:<escaped connector>:<content digest hex>`.
 pub fn seed_revision_iri(
     connector: &str,
-    content_digest: &medulla_types_contract::contract::Digest256,
+    content_digest: &medulla_method_contract::contract::Digest256,
 ) -> String {
     format!(
         "urn:medulla:seed:{}:{}",
@@ -133,7 +133,7 @@ pub fn seed_revision_iri(
 /// `urn:medulla:seed-receipt:<escaped connector>:<content digest hex>:<part token>`.
 pub fn seed_receipt_iri(
     connector: &str,
-    content_digest: &medulla_types_contract::contract::Digest256,
+    content_digest: &medulla_method_contract::contract::Digest256,
     part: super::SeedPartKey,
 ) -> String {
     format!(
@@ -156,7 +156,7 @@ pub fn pack_component_id(connector: &str, kind: PackEntryKind, name: &str) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::contract::ResourceId;
+    use medulla_method_contract::contract::ResourceId;
 
     #[test]
     fn a_connector_id_never_contains_the_component_separator() {

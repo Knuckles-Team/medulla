@@ -346,7 +346,7 @@ fn content_digest(
                 .map(|(key, value)| {
                     (
                         key.clone(),
-                        medulla_types_contract::contract::sorted_value(value),
+                        medulla_method_contract::contract::sorted_value(value),
                     )
                 })
                 .collect()

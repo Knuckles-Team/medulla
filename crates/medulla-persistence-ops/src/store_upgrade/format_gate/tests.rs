@@ -6,10 +6,10 @@ use super::super::{admit_engine, apply, catalog_rebuild, CatalogRebuildOptions, 
 use super::*;
 use medulla_core_lifecycle::persist_lock::acquire;
 use medulla_storage::{GraphShardOwner, KvOwner, OwnerLayout, StorageKernel};
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::physical::incarnation::{
     stamp_root_format, STORAGE_KERNEL_SCHEMA_VERSION,
 };
-use medulla_storage_recovery::tables::{OWNER_MANIFEST, STORE_ROOT};
+use medulla_storage_layout::tables::{OWNER_MANIFEST, STORE_ROOT};
 use medulla_store::redb_layout::shard_filename;
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 use std::path::PathBuf;

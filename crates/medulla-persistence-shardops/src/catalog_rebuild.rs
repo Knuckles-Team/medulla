@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_storage_layout::physical::read_only::open_read_only;
 use medulla_store::redb_layout::discover_indexed_shards;
 use medulla_store::redb_store::store_types::{GRAPH_META, NODES};
 use redb::{ReadableDatabase, ReadableTable};

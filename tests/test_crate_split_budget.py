@@ -71,7 +71,7 @@ def test_server_router_split_is_within_budget() -> None:
     # source_ingest, share and sdlc moved on, below the arms, into their request
     # boundary: source_ingest and share in the server cut, sdlc in the R077.3
     # compile-surface cut (efde51b19c), which the arms re-export for its consumers.
-    boundary = REPO / "crates" / "medulla-server-router-arms-request-boundary"
+    boundary = REPO / "crates" / "medulla-server-router-boundary"
     for name in moved:
         assert not (router / "src" / "dispatch" / "router" / f"{name}.rs").exists(), (
             name
@@ -83,32 +83,32 @@ def test_server_router_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R067.11
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.11")
 def test_h_query_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-query-read", "medulla-h-query"])
+    _assert_split(["medulla-handler-query-read", "medulla-handler-query"])
 
 
 # spec: MEDULLA-CONTRACT-R067.9
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.9")
 def test_h_ingest_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-ingest-repository", "medulla-h-ingest"])
+    _assert_split(["medulla-handler-ingest-repository", "medulla-handler-ingest"])
 
 
 # spec: MEDULLA-CONTRACT-R067.8
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.8")
 def test_h_admin_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-admin-schema", "medulla-h-admin"])
+    _assert_split(["medulla-handler-admin-schema", "medulla-handler-admin"])
 
 
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
 def test_h_admin_content_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-admin-schema", "medulla-h-admin-content"], 14_500)
-    origin = REPO / "crates" / "medulla-h-admin-schema"
-    child = REPO / "crates" / "medulla-h-admin-content"
+    _assert_split(["medulla-handler-admin-schema", "medulla-handler-admin-content"], 14_500)
+    origin = REPO / "crates" / "medulla-handler-admin-schema"
+    child = REPO / "crates" / "medulla-handler-admin-content"
     # No upward edge: the schema crate never names the agent-library crate.
-    assert "medulla-h-admin-content" not in (origin / "Cargo.toml").read_text()
-    assert "medulla-h-admin-schema" in (child / "Cargo.toml").read_text()
+    assert "medulla-handler-admin-content" not in (origin / "Cargo.toml").read_text()
+    assert "medulla-handler-admin-schema" in (child / "Cargo.toml").read_text()
     for source in origin.rglob("*.rs"):
-        assert "medulla_h_admin_content" not in source.read_text(), source
+        assert "medulla_handler_admin_content" not in source.read_text(), source
     # The old paths are gone.
     for moved in (
         "agent_library_projection.rs",
@@ -127,14 +127,14 @@ def test_h_admin_content_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
 def test_h_admin_tests_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-admin", "medulla-h-admin-tests"], 14_500)
-    origin = REPO / "crates" / "medulla-h-admin"
-    tests = REPO / "crates" / "medulla-h-admin-tests"
+    _assert_split(["medulla-handler-admin", "medulla-handler-admin-tests"], 14_500)
+    origin = REPO / "crates" / "medulla-handler-admin"
+    tests = REPO / "crates" / "medulla-handler-admin-tests"
     # No upward edge: the handler crate never names its test crate.
-    assert "medulla-h-admin-tests" not in (origin / "Cargo.toml").read_text()
-    assert "medulla-h-admin" in (tests / "Cargo.toml").read_text()
+    assert "medulla-handler-admin-tests" not in (origin / "Cargo.toml").read_text()
+    assert "medulla-handler-admin" in (tests / "Cargo.toml").read_text()
     for source in origin.rglob("*.rs"):
-        assert "medulla_h_admin_tests" not in source.read_text(), source
+        assert "medulla_handler_admin_tests" not in source.read_text(), source
     # The old paths are gone.
     assert not (origin / "src" / "admin" / "connector_pack" / "tests.rs").exists()
     assert not (origin / "src" / "admin" / "connector_pack" / "tests").exists()
@@ -163,8 +163,8 @@ def test_served_tests_split_is_within_budget() -> None:
     _assert_split([harness, handler, kept])
     crates = REPO / "crates"
     # Every handler-crate served test moved; none stays in the kept crate.
-    assert not list((crates / kept / "src" / "split_tests").glob("medulla_h_*"))
-    assert list((crates / handler / "src" / "split_tests").glob("medulla_h_*.rs"))
+    assert not list((crates / kept / "src" / "split_tests").glob("medulla_handler_*"))
+    assert list((crates / handler / "src" / "split_tests").glob("medulla_handler_*.rs"))
     # The harness is a plain library; the two test crates are test-only.
     assert "#![cfg(test)]" not in (crates / harness / "src" / "lib.rs").read_text()
     for crate in (handler, kept):
@@ -184,7 +184,7 @@ def test_served_tests_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R067.10
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.10")
 def test_h_graph_split_is_within_budget() -> None:
-    _assert_split(["medulla-h-graph-gateway", "medulla-h-graph"])
+    _assert_split(["medulla-handler-graph-gateway", "medulla-handler-graph"])
 
 
 # spec: MEDULLA-CONTRACT-R067.2
@@ -204,13 +204,13 @@ def test_decision_types_split_is_within_budget() -> None:
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.7")
 def test_h_decide_split_is_within_budget() -> None:
     crates = [
-        "medulla-h-decide-base",
-        "medulla-h-decide-runlog",
-        "medulla-h-decide-learning",
-        "medulla-h-decide",
-        "medulla-h-decide-stat-tests",
-        "medulla-h-decide-family-tests",
-        "medulla-h-decide-served-tests",
+        "medulla-handler-decide-ladder",
+        "medulla-handler-decide-admission",
+        "medulla-handler-decide-learning",
+        "medulla-handler-decide",
+        "medulla-handler-decide-stat-tests",
+        "medulla-handler-decide-family-tests",
+        "medulla-handler-decide-served-tests",
     ]
     _assert_split(crates)
     # No upward edge: a crate never depends on a crate listed after it.
@@ -220,36 +220,36 @@ def test_h_decide_split_is_within_budget() -> None:
         for higher in crates[rank + 1 :]:
             if (
                 crate
-                in ("medulla-h-decide-family-tests", "medulla-h-decide-served-tests")
-                and higher == "medulla-h-decide-stat-tests"
+                in ("medulla-handler-decide-family-tests", "medulla-handler-decide-served-tests")
+                and higher == "medulla-handler-decide-stat-tests"
             ):
                 continue
             assert higher not in deps, f"{crate} depends on the higher crate {higher}"
     # The two later test crates reach the shared test helpers of the first one.
-    for crate in ("medulla-h-decide-family-tests", "medulla-h-decide-served-tests"):
+    for crate in ("medulla-handler-decide-family-tests", "medulla-handler-decide-served-tests"):
         manifest = tomllib.loads((REPO / "crates" / crate / "Cargo.toml").read_text())
         assert (
             "test-support"
-            in manifest["dependencies"]["medulla-h-decide-stat-tests"]["features"]
+            in manifest["dependencies"]["medulla-handler-decide-stat-tests"]["features"]
         )
     # The old paths are gone: a moved module is no longer a module of the kept crate.
-    kept = REPO / "crates" / "medulla-h-decide" / "src" / "decide"
+    kept = REPO / "crates" / "medulla-handler-decide" / "src" / "decide"
     for moved in ("stat_log.rs", "stat_replay.rs", "assemble.rs", "family/rank.rs"):
-        assert not (kept / moved).exists(), f"{moved} still sits in medulla-h-decide"
+        assert not (kept / moved).exists(), f"{moved} still sits in medulla-handler-decide"
     # The family registry and the seam sit above every module they name.
     assert (kept / "family" / "registry.rs").is_file()
-    commit = REPO / "crates" / "medulla-h-decide-commit" / "src" / "decide"
-    assert not (kept / "seam.rs").exists(), "seam.rs still sits in medulla-h-decide"
+    commit = REPO / "crates" / "medulla-handler-decide-commit" / "src" / "decide"
+    assert not (kept / "seam.rs").exists(), "seam.rs still sits in medulla-handler-decide"
     assert (commit / "seam.rs").is_file()
 
 
 # spec: MEDULLA-CONTRACT-R067.14
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.14")
 def test_types_split_is_within_budget() -> None:
-    _assert_split(["medulla-types-contract", "medulla-types"])
+    _assert_split(["medulla-method-contract", "medulla-types"])
     crates = REPO / "crates"
     upper = crates / "medulla-types"
-    new = crates / "medulla-types-contract"
+    new = crates / "medulla-method-contract"
     # No upward edge: the new crate never names the crate that held it.
     assert 'medulla-types"' not in (new / "Cargo.toml").read_text()
     for source in new.rglob("*.rs"):
@@ -283,7 +283,7 @@ def test_types_split_is_within_budget() -> None:
             f"{name} still sits in medulla-types"
         )
         assert (new / "src" / name).exists(), (
-            f"{name} is missing from medulla-types-contract"
+            f"{name} is missing from medulla-method-contract"
         )
 
 
@@ -295,8 +295,8 @@ def test_identity_core_types_relations_split_is_within_budget() -> None:
     free. The upper crate stays above the 15,000-line cap: the inherent-impl wall
     (orphan rule) blocks the whole 17-file store move, so the split is partial and
     that is recorded honestly in the commit and PR."""
-    _assert_split(["medulla-identity-core-types-relations"], budget=15_000)
-    new = REPO / "crates" / "medulla-identity-core-types-relations"
+    _assert_split(["medulla-identity-relations"], budget=15_000)
+    new = REPO / "crates" / "medulla-identity-relations"
     upper = REPO / "crates" / "medulla-identity-core-types"
     # No upward edge: the new crate never names the crate that held it.
     assert 'medulla-identity-core-types"' not in (new / "Cargo.toml").read_text()
@@ -318,7 +318,7 @@ def test_identity_core_types_relations_split_is_within_budget() -> None:
             f"{name} still sits in medulla-identity-core-types"
         )
         assert (new / "src" / name).exists(), (
-            f"{name} is missing from medulla-identity-core-types-relations"
+            f"{name} is missing from medulla-identity-relations"
         )
     assert not (upper / "src" / "identity" / "segment.rs").exists()
     assert not (upper / "src" / "identity" / "denials.rs").exists()
@@ -332,17 +332,17 @@ def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
     self-contained lower crate; both crates must be within the 15,000-line
     budget and dependency-direction free."""
     _assert_split(
-        ["medulla-mutation-types-harness-metrics", "medulla-mutation-types"],
+        ["medulla-harness-records", "medulla-mutation-types"],
         budget=15_000,
     )
-    new = REPO / "crates" / "medulla-mutation-types-harness-metrics"
+    new = REPO / "crates" / "medulla-harness-records"
     upper = REPO / "crates" / "medulla-mutation-types"
     # No upward edge: the new crate never names the crate that held it.
     assert 'medulla-mutation-types"' not in (new / "Cargo.toml").read_text()
     for source in new.rglob("*.rs"):
         assert "medulla_mutation_types::" not in source.read_text(), source
     assert (
-        "medulla-mutation-types-harness-metrics" in (upper / "Cargo.toml").read_text()
+        "medulla-harness-records" in (upper / "Cargo.toml").read_text()
     )
     # The moved paths are gone from the upper crate; the new crate owns them.
     for name in [
@@ -363,7 +363,7 @@ def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
             f"{name} still sits in medulla-mutation-types"
         )
         assert (new / "src" / name).exists(), (
-            f"{name} is missing from medulla-mutation-types-harness-metrics"
+            f"{name} is missing from medulla-harness-records"
         )
 
 
@@ -454,15 +454,15 @@ def test_source_types_machine_split_is_within_budget() -> None:
     lower crate; both crates must be within the 15,000-line budget and
     dependency-direction free."""
     _assert_split(
-        ["medulla-source-types-machine", "medulla-source-types"], budget=15_000
+        ["medulla-ingest-job-types", "medulla-source-types"], budget=15_000
     )
-    new = REPO / "crates" / "medulla-source-types-machine"
+    new = REPO / "crates" / "medulla-ingest-job-types"
     upper = REPO / "crates" / "medulla-source-types"
     # No upward edge: the new crate never names the upper crate.
     assert 'medulla-source-types"' not in (new / "Cargo.toml").read_text()
     for source in new.rglob("*.rs"):
         assert "medulla_source_types::" not in source.read_text(), source
-    assert "medulla-source-types-machine" in (upper / "Cargo.toml").read_text()
+    assert "medulla-ingest-job-types" in (upper / "Cargo.toml").read_text()
     # The moved paths are gone from the upper crate; the new crate owns them.
     for name in [
         "machine",
@@ -481,7 +481,7 @@ def test_source_types_machine_split_is_within_budget() -> None:
             f"{name} still sits in medulla-source-types"
         )
         assert (new / "src" / name).exists(), (
-            f"{name} is missing from medulla-source-types-machine"
+            f"{name} is missing from medulla-ingest-job-types"
         )
 
 
@@ -819,25 +819,25 @@ def test_server_served_observability_tests_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
 def test_h_decide_served_stat_tests_split_is_within_budget() -> None:
-    """The 32 served-decide test partitions moved out of medulla-h-decide-served-tests
-    into the new sibling crate medulla-h-decide-served-stat-tests (same handlers layer;
+    """The 32 served-decide test partitions moved out of medulla-handler-decide-served-tests
+    into the new sibling crate medulla-handler-decide-served-stat-tests (same handlers layer;
     no re-exports). The new crate is within the 15,000-line budget; the origin stays
     over cap honestly (the 30 stay-side partitions plus the 100-line host): the plan's
     absolute 11,511-line cut is not expressible as one clean cut (host split + fresh
     lib.rs, 0 upward refs, no external dependents), so only the served-decide test
     modules move."""
-    new = REPO / "crates" / "medulla-h-decide-served-stat-tests"
-    upper = REPO / "crates" / "medulla-h-decide-served-tests"
-    new_lines = _rust_lines("medulla-h-decide-served-stat-tests")
+    new = REPO / "crates" / "medulla-handler-decide-served-stat-tests"
+    upper = REPO / "crates" / "medulla-handler-decide-served-tests"
+    new_lines = _rust_lines("medulla-handler-decide-served-stat-tests")
     assert 0 < new_lines <= 15_000, (
-        f"medulla-h-decide-served-stat-tests holds {new_lines} lines"
+        f"medulla-handler-decide-served-stat-tests holds {new_lines} lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'medulla-h-decide-served-stat-tests"' in manifest
+    assert 'medulla-handler-decide-served-stat-tests"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide-served-tests" not in joined_deps
+    assert "medulla-handler-decide-served-tests" not in joined_deps
     for path in new.rglob("*.rs"):
-        assert "medulla_h_decide_served_tests::" not in path.read_text(), path
+        assert "medulla_handler_decide_served_tests::" not in path.read_text(), path
     moved = [
         "placement_plan_tests.rs",
         "playbook_triage_tests.rs",
@@ -954,25 +954,25 @@ def test_h_decide_served_stat_tests_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
 def test_h_decide_family_served_tests_split_is_within_budget() -> None:
-    """The 29 family served test partitions moved out of medulla-h-decide-family-tests
-    into the new sibling crate medulla-h-decide-family-served-tests (same handlers
+    """The 29 family served test partitions moved out of medulla-handler-decide-family-tests
+    into the new sibling crate medulla-handler-decide-family-served-tests (same handlers
     layer;
     no re-exports). The new crate is within the 15,000-line budget; the origin stays
     over cap honestly (the 28 stay-side partitions plus the rewritten host, 12,030
     lines — the plan's 10,932-line move does not fit a single clean cut because of the
     host/mod split, which is why only the 29 clean modules move)."""
-    new = REPO / "crates" / "medulla-h-decide-family-served-tests"
-    upper = REPO / "crates" / "medulla-h-decide-family-tests"
-    new_lines = _rust_lines("medulla-h-decide-family-served-tests")
+    new = REPO / "crates" / "medulla-handler-decide-family-served-tests"
+    upper = REPO / "crates" / "medulla-handler-decide-family-tests"
+    new_lines = _rust_lines("medulla-handler-decide-family-served-tests")
     assert 0 < new_lines <= 15_000, (
-        f"medulla-h-decide-family-served-tests holds {new_lines} lines"
+        f"medulla-handler-decide-family-served-tests holds {new_lines} lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'medulla-h-decide-family-served-tests"' in manifest
+    assert 'medulla-handler-decide-family-served-tests"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide-family-tests" not in joined_deps
+    assert "medulla-handler-decide-family-tests" not in joined_deps
     for path in new.rglob("*.rs"):
-        assert "medulla_h_decide_family_tests::" not in path.read_text(), path
+        assert "medulla_handler_decide_family_tests::" not in path.read_text(), path
     moved = [
         "instruction_disclosure_tests.rs",
         "fanout_tests.rs",
@@ -1020,24 +1020,24 @@ def test_h_decide_family_served_tests_split_is_within_budget() -> None:
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
 def test_h_decide_runlog_policy_activation_split_is_within_budget() -> None:
-    """The 28 module partitions moved out of medulla-h-decide-runlog into the new
+    """The 28 module partitions moved out of medulla-handler-decide-admission into the new
     sibling
-    crate medulla-h-decide-runlog-policy-activation (same handlers layer, below the
+    crate medulla-handler-decide-policy (same handlers layer, below the
     origin;
     the origin keeps the 6 stay-side mods + the rewritten hosts, 10,072 lines honestly
     recorded and now under the cap). The new crate is within the 15,000-line budget."""
-    new = REPO / "crates" / "medulla-h-decide-runlog-policy-activation"
-    origin = REPO / "crates" / "medulla-h-decide-runlog"
-    new_lines = _rust_lines("medulla-h-decide-runlog-policy-activation")
+    new = REPO / "crates" / "medulla-handler-decide-policy"
+    origin = REPO / "crates" / "medulla-handler-decide-admission"
+    new_lines = _rust_lines("medulla-handler-decide-policy")
     assert 0 < new_lines <= 15_000, (
-        f"medulla-h-decide-runlog-policy-activation holds {new_lines} lines"
+        f"medulla-handler-decide-policy holds {new_lines} lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'medulla-h-decide-runlog-policy-activation"' in manifest
+    assert 'medulla-handler-decide-policy"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide-runlog" not in joined_deps
+    assert "medulla-handler-decide-admission" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_decide_runlog::" not in source.read_text(), source
+        assert "medulla_handler_decide_admission::" not in source.read_text(), source
     moved_family = [
         "held_item_admission",
         "runtime_quota",
@@ -1174,20 +1174,20 @@ def test_plan_uql_split_is_within_budget() -> None:
     )
 
 
-def test_medulla_h_decide_commit_split_is_within_budget() -> None:
-    """The medulla-h-decide split: moved partition in medulla-h-decide-commit (7614
+def test_medulla_handler_decide_commit_split_is_within_budget() -> None:
+    """The medulla-handler-decide split: moved partition in medulla-handler-decide-commit (7614
     lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12176 lines,
     honestly recorded and not asserted. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-decide-commit"
-    origin = REPO / "crates" / "medulla-h-decide"
-    new_lines = _rust_lines("medulla-h-decide-commit")
-    assert 0 < new_lines <= 15_000, "medulla-h-decide-commit holds 7614 lines"
+    new = REPO / "crates" / "medulla-handler-decide-commit"
+    origin = REPO / "crates" / "medulla-handler-decide"
+    new_lines = _rust_lines("medulla-handler-decide-commit")
+    assert 0 < new_lines <= 15_000, "medulla-handler-decide-commit holds 7614 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-decide-commit"' in manifest
+    assert 'name = "medulla-handler-decide-commit"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide" not in joined_deps
+    assert "medulla-handler-decide" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_decide::" not in source.read_text(), source
+        assert "medulla_handler_decide::" not in source.read_text(), source
     assert (origin / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "lib.rs").exists()
@@ -1196,39 +1196,39 @@ def test_medulla_h_decide_commit_split_is_within_budget() -> None:
     assert "mod decide;" in origin_lib, "decide"
     assert "mod decide;" in new_lib, "decide"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-decide-commit" in origin_manifest["dependencies"]
-    assert "medulla-h-decide-commit/decide" in origin_manifest["features"]["decide"]
-    assert "medulla-h-decide-commit/query" in origin_manifest["features"]["query"]
-    assert "medulla-h-decide-commit/raft" in origin_manifest["features"]["raft"]
-    assert "medulla-h-decide-commit/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-handler-decide-commit" in origin_manifest["dependencies"]
+    assert "medulla-handler-decide-commit/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-handler-decide-commit/query" in origin_manifest["features"]["query"]
+    assert "medulla-handler-decide-commit/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-handler-decide-commit/redb" in origin_manifest["features"]["redb"]
     assert (
-        "medulla-h-decide-commit/statechart"
+        "medulla-handler-decide-commit/statechart"
         in origin_manifest["features"]["statechart"]
     )
-    assert "medulla-h-decide-commit/security" in origin_manifest["features"]["security"]
+    assert "medulla-handler-decide-commit/security" in origin_manifest["features"]["security"]
     assert (
-        "medulla-h-decide-commit/test-support"
+        "medulla-handler-decide-commit/test-support"
         in origin_manifest["features"]["test-support"]
     )
 
 
-def test_medulla_h_decide_learning_stat_adapter_split_is_within_budget() -> None:
-    """The medulla-h-decide-learning split: moved partition in
-    medulla-h-decide-learning-stat-adapter (5214 lines incl. its lib.rs, within the
+def test_medulla_handler_decide_learning_stat_adapter_split_is_within_budget() -> None:
+    """The medulla-handler-decide-learning split: moved partition in
+    medulla-handler-decide-learning-signals (5214 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 13064 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-decide-learning-stat-adapter"
-    origin = REPO / "crates" / "medulla-h-decide-learning"
-    new_lines = _rust_lines("medulla-h-decide-learning-stat-adapter")
+    new = REPO / "crates" / "medulla-handler-decide-learning-signals"
+    origin = REPO / "crates" / "medulla-handler-decide-learning"
+    new_lines = _rust_lines("medulla-handler-decide-learning-signals")
     assert 0 < new_lines <= 15_000, (
-        "medulla-h-decide-learning-stat-adapter holds 5214 lines"
+        "medulla-handler-decide-learning-signals holds 5214 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-decide-learning-stat-adapter"' in manifest
+    assert 'name = "medulla-handler-decide-learning-signals"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide-learning" not in joined_deps
+    assert "medulla-handler-decide-learning" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_decide_learning::" not in source.read_text(), source
+        assert "medulla_handler_decide_learning::" not in source.read_text(), source
     assert (origin / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "lib.rs").exists()
@@ -1237,34 +1237,34 @@ def test_medulla_h_decide_learning_stat_adapter_split_is_within_budget() -> None
     assert "mod decide;" in origin_lib, "decide"
     assert "mod decide;" in new_lib, "decide"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-decide-learning-stat-adapter" in origin_manifest["dependencies"]
+    assert "medulla-handler-decide-learning-signals" in origin_manifest["dependencies"]
     assert (
-        "medulla-h-decide-learning-stat-adapter/decide"
+        "medulla-handler-decide-learning-signals/decide"
         in origin_manifest["features"]["decide"]
     )
     assert (
-        "medulla-h-decide-learning-stat-adapter/epistemic"
+        "medulla-handler-decide-learning-signals/epistemic"
         in origin_manifest["features"]["epistemic"]
     )
 
 
-def test_medulla_h_decide_execution_answer_tests_split_is_within_budget() -> None:
-    """The medulla-h-decide-stat-tests split: moved partition in
-    medulla-h-decide-execution-answer-tests (11078 lines incl. its lib.rs, within
+def test_medulla_handler_decide_execution_answer_tests_split_is_within_budget() -> None:
+    """The medulla-handler-decide-stat-tests split: moved partition in
+    medulla-handler-decide-execution-answer-tests (11078 lines incl. its lib.rs, within
     the 15,000-line budget); origin keeps 12603 lines, honestly recorded and not
     asserted. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-decide-execution-answer-tests"
-    origin = REPO / "crates" / "medulla-h-decide-stat-tests"
-    new_lines = _rust_lines("medulla-h-decide-execution-answer-tests")
+    new = REPO / "crates" / "medulla-handler-decide-execution-answer-tests"
+    origin = REPO / "crates" / "medulla-handler-decide-stat-tests"
+    new_lines = _rust_lines("medulla-handler-decide-execution-answer-tests")
     assert 0 < new_lines <= 15_000, (
-        "medulla-h-decide-execution-answer-tests holds 11078 lines"
+        "medulla-handler-decide-execution-answer-tests holds 11078 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-decide-execution-answer-tests"' in manifest
+    assert 'name = "medulla-handler-decide-execution-answer-tests"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-decide-stat-tests" not in joined_deps
+    assert "medulla-handler-decide-stat-tests" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_decide_stat_tests::" not in source.read_text(), source
+        assert "medulla_handler_decide_stat_tests::" not in source.read_text(), source
     assert (origin / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "decide.rs").exists(), "decide"
     assert (new / "src" / "lib.rs").exists()
@@ -1273,54 +1273,54 @@ def test_medulla_h_decide_execution_answer_tests_split_is_within_budget() -> Non
     assert "mod decide;" in origin_lib, "decide"
     assert "mod decide;" in new_lib, "decide"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-decide-execution-answer-tests" in origin_manifest["dependencies"]
+    assert "medulla-handler-decide-execution-answer-tests" in origin_manifest["dependencies"]
     assert (
-        "medulla-h-decide-execution-answer-tests/ann"
+        "medulla-handler-decide-execution-answer-tests/ann"
         in origin_manifest["features"]["ann"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/blob"
+        "medulla-handler-decide-execution-answer-tests/blob"
         in origin_manifest["features"]["blob"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/decide"
+        "medulla-handler-decide-execution-answer-tests/decide"
         in origin_manifest["features"]["decide"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/epistemic"
+        "medulla-handler-decide-execution-answer-tests/epistemic"
         in origin_manifest["features"]["epistemic"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/query"
+        "medulla-handler-decide-execution-answer-tests/query"
         in origin_manifest["features"]["query"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/redb"
+        "medulla-handler-decide-execution-answer-tests/redb"
         in origin_manifest["features"]["redb"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/statechart"
+        "medulla-handler-decide-execution-answer-tests/statechart"
         in origin_manifest["features"]["statechart"]
     )
     assert (
-        "medulla-h-decide-execution-answer-tests/test-support"
+        "medulla-handler-decide-execution-answer-tests/test-support"
         in origin_manifest["features"]["test-support"]
     )
 
 
 def test_medulla_server_router_arms_request_boundary_split_is_within_budget() -> None:
     """The medulla-server-router-arms split: moved partition in
-    medulla-server-router-arms-request-boundary (7684 lines incl. its lib.rs, within the
+    medulla-server-router-boundary (7684 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 8637 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-server-router-arms-request-boundary"
+    new = REPO / "crates" / "medulla-server-router-boundary"
     origin = REPO / "crates" / "medulla-server-router-arms"
-    new_lines = _rust_lines("medulla-server-router-arms-request-boundary")
+    new_lines = _rust_lines("medulla-server-router-boundary")
     assert 0 < new_lines <= 15_000, (
-        "medulla-server-router-arms-request-boundary holds 7684 lines"
+        "medulla-server-router-boundary holds 7684 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-server-router-arms-request-boundary"' in manifest
+    assert 'name = "medulla-server-router-boundary"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-server-router-arms" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -1334,99 +1334,99 @@ def test_medulla_server_router_arms_request_boundary_split_is_within_budget() ->
     assert "mod dispatch;" in new_lib, "dispatch"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
     assert (
-        "medulla-server-router-arms-request-boundary" in origin_manifest["dependencies"]
+        "medulla-server-router-boundary" in origin_manifest["dependencies"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/ann-redb"
+        "medulla-server-router-boundary/ann-redb"
         in origin_manifest["features"]["ann-redb"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/ast"
+        "medulla-server-router-boundary/ast"
         in origin_manifest["features"]["ast"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/blob"
+        "medulla-server-router-boundary/blob"
         in origin_manifest["features"]["blob"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/cost"
+        "medulla-server-router-boundary/cost"
         in origin_manifest["features"]["cost"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/federation"
+        "medulla-server-router-boundary/federation"
         in origin_manifest["features"]["federation"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/jobs"
+        "medulla-server-router-boundary/jobs"
         in origin_manifest["features"]["jobs"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/obs"
+        "medulla-server-router-boundary/obs"
         in origin_manifest["features"]["obs"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/promql"
+        "medulla-server-router-boundary/promql"
         in origin_manifest["features"]["promql"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/query"
+        "medulla-server-router-boundary/query"
         in origin_manifest["features"]["query"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/raft"
+        "medulla-server-router-boundary/raft"
         in origin_manifest["features"]["raft"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/redb"
+        "medulla-server-router-boundary/redb"
         in origin_manifest["features"]["redb"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/security"
+        "medulla-server-router-boundary/security"
         in origin_manifest["features"]["security"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/shacl"
+        "medulla-server-router-boundary/shacl"
         in origin_manifest["features"]["shacl"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/sparql-http"
+        "medulla-server-router-boundary/sparql-http"
         in origin_manifest["features"]["sparql-http"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/stream"
+        "medulla-server-router-boundary/stream"
         in origin_manifest["features"]["stream"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/streaming"
+        "medulla-server-router-boundary/streaming"
         in origin_manifest["features"]["streaming"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/traces"
+        "medulla-server-router-boundary/traces"
         in origin_manifest["features"]["traces"]
     )
     assert (
-        "medulla-server-router-arms-request-boundary/wasm-udf"
+        "medulla-server-router-boundary/wasm-udf"
         in origin_manifest["features"]["wasm-udf"]
     )
 
 
-def test_medulla_h_query_read_explain_handlers_split_is_within_budget() -> None:
-    """The medulla-h-query-read split: moved partition in
-    medulla-h-query-read-explain-handlers (6742 lines incl. its lib.rs, within the
+def test_medulla_handler_query_read_explain_handlers_split_is_within_budget() -> None:
+    """The medulla-handler-query-read split: moved partition in
+    medulla-handler-query-sql (6742 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 10468 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-query-read-explain-handlers"
-    origin = REPO / "crates" / "medulla-h-query-read"
-    new_lines = _rust_lines("medulla-h-query-read-explain-handlers")
+    new = REPO / "crates" / "medulla-handler-query-sql"
+    origin = REPO / "crates" / "medulla-handler-query-read"
+    new_lines = _rust_lines("medulla-handler-query-sql")
     assert 0 < new_lines <= 15_000, (
-        "medulla-h-query-read-explain-handlers holds 6742 lines"
+        "medulla-handler-query-sql holds 6742 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-query-read-explain-handlers"' in manifest
+    assert 'name = "medulla-handler-query-sql"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-query-read" not in joined_deps
+    assert "medulla-handler-query-read" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_query_read::" not in source.read_text(), source
+        assert "medulla_handler_query_read::" not in source.read_text(), source
     assert (origin / "src" / "query.rs").exists(), "query"
     assert (new / "src" / "query.rs").exists(), "query"
     assert (new / "src" / "lib.rs").exists()
@@ -1435,77 +1435,77 @@ def test_medulla_h_query_read_explain_handlers_split_is_within_budget() -> None:
     assert "mod query;" in origin_lib, "query"
     assert "mod query;" in new_lib, "query"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-query-read-explain-handlers" in origin_manifest["dependencies"]
+    assert "medulla-handler-query-sql" in origin_manifest["dependencies"]
     assert (
-        "medulla-h-query-read-explain-handlers/alignment"
+        "medulla-handler-query-sql/alignment"
         in origin_manifest["features"]["alignment"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/cypher"
+        "medulla-handler-query-sql/cypher"
         in origin_manifest["features"]["cypher"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/decide"
+        "medulla-handler-query-sql/decide"
         in origin_manifest["features"]["decide"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/epistemic"
+        "medulla-handler-query-sql/epistemic"
         in origin_manifest["features"]["epistemic"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/epistemic-causal"
+        "medulla-handler-query-sql/epistemic-causal"
         in origin_manifest["features"]["epistemic-causal"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/epistemic-redaction"
+        "medulla-handler-query-sql/epistemic-redaction"
         in origin_manifest["features"]["epistemic-redaction"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/epistemic-tms"
+        "medulla-handler-query-sql/epistemic-tms"
         in origin_manifest["features"]["epistemic-tms"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/evidence-graph"
+        "medulla-handler-query-sql/evidence-graph"
         in origin_manifest["features"]["evidence-graph"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/federation"
+        "medulla-handler-query-sql/federation"
         in origin_manifest["features"]["federation"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/federation-sql"
+        "medulla-handler-query-sql/federation-sql"
         in origin_manifest["features"]["federation-sql"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/graphql"
+        "medulla-handler-query-sql/graphql"
         in origin_manifest["features"]["graphql"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/query"
+        "medulla-handler-query-sql/query"
         in origin_manifest["features"]["query"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/raft"
+        "medulla-handler-query-sql/raft"
         in origin_manifest["features"]["raft"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/rdf"
+        "medulla-handler-query-sql/rdf"
         in origin_manifest["features"]["rdf"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/redb"
+        "medulla-handler-query-sql/redb"
         in origin_manifest["features"]["redb"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/result-cache"
+        "medulla-handler-query-sql/result-cache"
         in origin_manifest["features"]["result-cache"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/security"
+        "medulla-handler-query-sql/security"
         in origin_manifest["features"]["security"]
     )
     assert (
-        "medulla-h-query-read-explain-handlers/text"
+        "medulla-handler-query-sql/text"
         in origin_manifest["features"]["text"]
     )
 
@@ -1546,20 +1546,20 @@ def test_medulla_raft_membership_split_is_within_budget() -> None:
     )
 
 
-def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
-    """The medulla-h-ingest split: moved partition in medulla-h-ingest-transcript (7422
+def test_medulla_handler_ingest_transcript_split_is_within_budget() -> None:
+    """The medulla-handler-ingest split: moved partition in medulla-handler-ingest-documents (7422
     lines incl. its lib.rs, within the 15,000-line budget); origin keeps 8450 lines.
     Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-ingest-transcript"
-    origin = REPO / "crates" / "medulla-h-ingest"
-    new_lines = _rust_lines("medulla-h-ingest-transcript")
-    assert 0 < new_lines <= 15_000, "medulla-h-ingest-transcript holds 7422 lines"
+    new = REPO / "crates" / "medulla-handler-ingest-documents"
+    origin = REPO / "crates" / "medulla-handler-ingest"
+    new_lines = _rust_lines("medulla-handler-ingest-documents")
+    assert 0 < new_lines <= 15_000, "medulla-handler-ingest-documents holds 7422 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-ingest-transcript"' in manifest
+    assert 'name = "medulla-handler-ingest-documents"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-ingest" not in joined_deps
+    assert "medulla-handler-ingest" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_ingest::" not in source.read_text(), source
+        assert "medulla_handler_ingest::" not in source.read_text(), source
     assert not (origin / "src" / "document_delete.rs").exists(), "document_delete"
     assert (new / "src" / "document_delete.rs").exists(), "document_delete"
     assert (origin / "src" / "source_ingestion.rs").exists(), "source_ingestion"
@@ -1572,14 +1572,14 @@ def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
     assert "mod source_ingestion;" in origin_lib, "source_ingestion"
     assert "mod source_ingestion;" in new_lib, "source_ingestion"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-ingest-transcript" in origin_manifest["dependencies"]
-    assert "medulla-h-ingest-transcript/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-handler-ingest-documents" in origin_manifest["dependencies"]
+    assert "medulla-handler-ingest-documents/blob" in origin_manifest["features"]["blob"]
     assert (
-        "medulla-h-ingest-transcript/modality-serving"
+        "medulla-handler-ingest-documents/modality-serving"
         in origin_manifest["features"]["modality-serving"]
     )
-    assert "medulla-h-ingest-transcript/query" in origin_manifest["features"]["query"]
-    assert "medulla-h-ingest-transcript/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-handler-ingest-documents/query" in origin_manifest["features"]["query"]
+    assert "medulla-handler-ingest-documents/redb" in origin_manifest["features"]["redb"]
 
 
 _ROOT_ITEM = re.compile(
@@ -1591,14 +1591,14 @@ _ROOT_ITEM = re.compile(
 
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
-def test_medulla_h_ingest_source_ingestion_root_has_one_copy() -> None:
+def test_medulla_handler_ingest_source_ingestion_root_has_one_copy() -> None:
     """Every top-level item of the source-ingestion root lives in exactly one crate:
     the served `prepare` path that needs the document, paper and media-derivation
-    modules stays in medulla-h-ingest; every shared step lives in
-    medulla-h-ingest-transcript, and the origin imports it by name."""
+    modules stays in medulla-handler-ingest; every shared step lives in
+    medulla-handler-ingest-documents, and the origin imports it by name."""
     root = Path("src") / "source_ingestion.rs"
-    origin = REPO / "crates" / "medulla-h-ingest" / root
-    child = REPO / "crates" / "medulla-h-ingest-transcript" / root
+    origin = REPO / "crates" / "medulla-handler-ingest" / root
+    child = REPO / "crates" / "medulla-handler-ingest-documents" / root
     origin_text = origin.read_text()
     origin_items = set(_ROOT_ITEM.findall(origin_text))
     child_items = set(_ROOT_ITEM.findall(child.read_text()))
@@ -1606,27 +1606,27 @@ def test_medulla_h_ingest_source_ingestion_root_has_one_copy() -> None:
     assert "prepare" in origin_items and "prepare" not in child_items
     for shared in ("PrepareContext", "PreparedSourceIngestion", "finish", "status"):
         assert shared in child_items, shared
-    assert "use medulla_h_ingest_transcript::source_ingestion::{" in origin_text
-    assert "pub use medulla_h_ingest_transcript" not in origin_text
-    for crate in ("medulla-h-ingest", "medulla-h-ingest-transcript"):
+    assert "use medulla_handler_ingest_documents::source_ingestion::{" in origin_text
+    assert "pub use medulla_handler_ingest_documents" not in origin_text
+    for crate in ("medulla-handler-ingest", "medulla-handler-ingest-documents"):
         lines = _rust_lines(crate)
         assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
 
 
-def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
-    """The medulla-h-jobs split: moved partition in medulla-h-jobs-executor-quality
+def test_medulla_handler_jobs_executor_quality_split_is_within_budget() -> None:
+    """The medulla-handler-jobs split: moved partition in medulla-handler-jobs-workers
     (9531 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 14427
     lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-jobs-executor-quality"
-    origin = REPO / "crates" / "medulla-h-jobs"
-    new_lines = _rust_lines("medulla-h-jobs-executor-quality")
-    assert 0 < new_lines <= 15_000, "medulla-h-jobs-executor-quality holds 9531 lines"
+    new = REPO / "crates" / "medulla-handler-jobs-workers"
+    origin = REPO / "crates" / "medulla-handler-jobs"
+    new_lines = _rust_lines("medulla-handler-jobs-workers")
+    assert 0 < new_lines <= 15_000, "medulla-handler-jobs-workers holds 9531 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-jobs-executor-quality"' in manifest
+    assert 'name = "medulla-handler-jobs-workers"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-jobs" not in joined_deps
+    assert "medulla-handler-jobs" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_jobs::" not in source.read_text(), source
+        assert "medulla_handler_jobs::" not in source.read_text(), source
     assert not (origin / "src" / "bundle_import_recovery.rs").exists(), (
         "bundle_import_recovery"
     )
@@ -1679,34 +1679,34 @@ def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
     assert "mod jobs;" in origin_lib, "jobs"
     assert "mod jobs;" in new_lib, "jobs"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-jobs-executor-quality" in origin_manifest["dependencies"]
+    assert "medulla-handler-jobs-workers" in origin_manifest["dependencies"]
     assert (
-        "medulla-h-jobs-executor-quality/security"
+        "medulla-handler-jobs-workers/security"
         in origin_manifest["features"]["security"]
     )
     assert (
-        "medulla-h-jobs-executor-quality/ann-redb"
+        "medulla-handler-jobs-workers/ann-redb"
         in origin_manifest["features"]["ann-redb"]
     )
-    assert "medulla-h-jobs-executor-quality/jobs" in origin_manifest["features"]["jobs"]
+    assert "medulla-handler-jobs-workers/jobs" in origin_manifest["features"]["jobs"]
     assert (
-        "medulla-h-jobs-executor-quality/knowledge-batch"
+        "medulla-handler-jobs-workers/knowledge-batch"
         in origin_manifest["features"]["knowledge-batch"]
     )
     assert (
-        "medulla-h-jobs-executor-quality/program-optimization"
+        "medulla-handler-jobs-workers/program-optimization"
         in origin_manifest["features"]["program-optimization"]
     )
     assert (
-        "medulla-h-jobs-executor-quality/query" in origin_manifest["features"]["query"]
+        "medulla-handler-jobs-workers/query" in origin_manifest["features"]["query"]
     )
-    assert "medulla-h-jobs-executor-quality/raft" in origin_manifest["features"]["raft"]
-    assert "medulla-h-jobs-executor-quality/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-handler-jobs-workers/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-handler-jobs-workers/redb" in origin_manifest["features"]["redb"]
     assert (
-        "medulla-h-jobs-executor-quality/shacl" in origin_manifest["features"]["shacl"]
+        "medulla-handler-jobs-workers/shacl" in origin_manifest["features"]["shacl"]
     )
     assert (
-        "medulla-h-jobs-executor-quality/federation-sql"
+        "medulla-handler-jobs-workers/federation-sql"
         in origin_manifest["features"]["federation-sql"]
     )
 
@@ -1812,7 +1812,7 @@ def test_medulla_persistence_auxiliary_stores_split_is_within_budget() -> None:
 
 
 def test_medulla_federation_engine_split_is_within_budget() -> None:
-    """The medulla-federation split: moved partition in medulla-federation-engine (7457
+    """The medulla-federation split: moved partition in medulla-federation-foreign-sources (7457
     lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12907 lines,
     honestly recorded and not asserted. Hard cutover, no re-exports.
 
@@ -1822,12 +1822,12 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     only runs downward); federation_tests and federation_registry_tests moved back up
     (they harness the origin-side FederatedExec, which cannot move down).
     """
-    new = REPO / "crates" / "medulla-federation-engine"
+    new = REPO / "crates" / "medulla-federation-foreign-sources"
     origin = REPO / "crates" / "medulla-federation"
-    new_lines = _rust_lines("medulla-federation-engine")
-    assert 0 < new_lines <= 15_000, "medulla-federation-engine holds 7457 lines"
+    new_lines = _rust_lines("medulla-federation-foreign-sources")
+    assert 0 < new_lines <= 15_000, "medulla-federation-foreign-sources holds 7457 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-federation-engine"' in manifest
+    assert 'name = "medulla-federation-foreign-sources"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-federation" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -1888,36 +1888,36 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     assert "mod federation_opt;" in origin_lib, "federation_opt"
     assert "mod federation_opt;" in new_lib, "federation_opt"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-federation-engine" in origin_manifest["dependencies"]
+    assert "medulla-federation-foreign-sources" in origin_manifest["dependencies"]
     assert (
-        "medulla-federation-engine/federation"
+        "medulla-federation-foreign-sources/federation"
         in origin_manifest["features"]["federation"]
     )
     assert (
-        "medulla-federation-engine/federation-sql"
+        "medulla-federation-foreign-sources/federation-sql"
         in origin_manifest["features"]["federation-sql"]
     )
-    # the moved-back proofs harness medulla_federation_engine::test_guard,
+    # the moved-back proofs harness medulla_federation_foreign_sources::test_guard,
     # which the new crate only exposes with test-support (the `test` cfg is
     # not cross-crate), so the origin's dev-deps must request it.
-    assert origin_manifest["dev-dependencies"]["medulla-federation-engine"][
+    assert origin_manifest["dev-dependencies"]["medulla-federation-foreign-sources"][
         "features"
     ] == ["test-support"]
 
 
 def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
-    """The medulla-server-api split: moved partition in medulla-server-api-knob-config
+    """The medulla-server-api split: moved partition in medulla-server-request-context
     (11120 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13744
     lines, honestly recorded and not asserted. Hard cutover, no re-exports. The
     service_grant module the split once moved is retired with MEDULLA-IDENTITY-R762
     (the standing service grant is removed), and the census
     `crates/medulla-server-api/tests/no_service_actor_minting.rs` keeps it out."""
-    new = REPO / "crates" / "medulla-server-api-knob-config"
+    new = REPO / "crates" / "medulla-server-request-context"
     origin = REPO / "crates" / "medulla-server-api"
-    new_lines = _rust_lines("medulla-server-api-knob-config")
-    assert 0 < new_lines <= 15_000, "medulla-server-api-knob-config holds 9608 lines"
+    new_lines = _rust_lines("medulla-server-request-context")
+    assert 0 < new_lines <= 15_000, "medulla-server-request-context holds 9608 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-server-api-knob-config"' in manifest
+    assert 'name = "medulla-server-request-context"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-server-api" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -1982,81 +1982,81 @@ def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
     assert "mod batch_compile;" in origin_lib, "batch_compile"
     assert "mod batch_compile;" in new_lib, "batch_compile"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-server-api-knob-config" in origin_manifest["dependencies"]
+    assert "medulla-server-request-context" in origin_manifest["dependencies"]
     assert (
-        "medulla-server-api-knob-config/test-support"
+        "medulla-server-request-context/test-support"
         in origin_manifest["features"]["test-support"]
     )
     assert (
-        "medulla-server-api-knob-config/request-policy-fixture"
+        "medulla-server-request-context/request-policy-fixture"
         in origin_manifest["features"]["request-policy-fixture"]
     )
     assert (
-        "medulla-server-api-knob-config/asr-whisper"
+        "medulla-server-request-context/asr-whisper"
         in origin_manifest["features"]["asr-whisper"]
     )
-    assert "medulla-server-api-knob-config/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-server-request-context/blob" in origin_manifest["features"]["blob"]
     assert (
-        "medulla-server-api-knob-config/compute-dist"
+        "medulla-server-request-context/compute-dist"
         in origin_manifest["features"]["compute-dist"]
     )
     assert (
-        "medulla-server-api-knob-config/federation"
+        "medulla-server-request-context/federation"
         in origin_manifest["features"]["federation"]
     )
-    assert "medulla-server-api-knob-config/jobs" in origin_manifest["features"]["jobs"]
+    assert "medulla-server-request-context/jobs" in origin_manifest["features"]["jobs"]
     assert (
-        "medulla-server-api-knob-config/knowledge-batch"
+        "medulla-server-request-context/knowledge-batch"
         in origin_manifest["features"]["knowledge-batch"]
     )
     assert (
-        "medulla-server-api-knob-config/modality-serving"
+        "medulla-server-request-context/modality-serving"
         in origin_manifest["features"]["modality-serving"]
     )
-    assert "medulla-server-api-knob-config/oidc" in origin_manifest["features"]["oidc"]
+    assert "medulla-server-request-context/oidc" in origin_manifest["features"]["oidc"]
     assert (
-        "medulla-server-api-knob-config/quantum-agent-api"
+        "medulla-server-request-context/quantum-agent-api"
         in origin_manifest["features"]["quantum-agent-api"]
     )
-    assert "medulla-server-api-knob-config/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-server-request-context/raft" in origin_manifest["features"]["raft"]
     assert (
-        "medulla-server-api-knob-config/security"
+        "medulla-server-request-context/security"
         in origin_manifest["features"]["security"]
     )
     assert (
-        "medulla-server-api-knob-config/server" in origin_manifest["features"]["server"]
+        "medulla-server-request-context/server" in origin_manifest["features"]["server"]
     )
     assert (
-        "medulla-server-api-knob-config/sparql-http"
+        "medulla-server-request-context/sparql-http"
         in origin_manifest["features"]["sparql-http"]
     )
     assert (
-        "medulla-server-api-knob-config/statechart"
+        "medulla-server-request-context/statechart"
         in origin_manifest["features"]["statechart"]
     )
-    assert "medulla-server-api-knob-config/tsdb" in origin_manifest["features"]["tsdb"]
-    assert "medulla-server-api-knob-config/viz" in origin_manifest["features"]["viz"]
+    assert "medulla-server-request-context/tsdb" in origin_manifest["features"]["tsdb"]
+    assert "medulla-server-request-context/viz" in origin_manifest["features"]["viz"]
     assert (
-        "medulla-server-api-knob-config/wasm-udf"
+        "medulla-server-request-context/wasm-udf"
         in origin_manifest["features"]["wasm-udf"]
     )
 
 
-def test_medulla_h_graph_ops_split_is_within_budget() -> None:
-    """The medulla-h-graph-gateway split: moved partition in
-    medulla-h-graph-ops (10658 lines incl. its lib.rs, within the
+def test_medulla_handler_graph_ops_split_is_within_budget() -> None:
+    """The medulla-handler-graph-gateway split: moved partition in
+    medulla-handler-graph-operations (10658 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 13619 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-graph-ops"
-    origin = REPO / "crates" / "medulla-h-graph-gateway"
-    new_lines = _rust_lines("medulla-h-graph-ops")
-    assert 0 < new_lines <= 15_000, "medulla-h-graph-ops holds 10658 lines"
+    new = REPO / "crates" / "medulla-handler-graph-operations"
+    origin = REPO / "crates" / "medulla-handler-graph-gateway"
+    new_lines = _rust_lines("medulla-handler-graph-operations")
+    assert 0 < new_lines <= 15_000, "medulla-handler-graph-operations holds 10658 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-graph-ops"' in manifest
+    assert 'name = "medulla-handler-graph-operations"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-graph-gateway" not in joined_deps
+    assert "medulla-handler-graph-gateway" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_graph_gateway::" not in source.read_text(), source
+        assert "medulla_handler_graph_gateway::" not in source.read_text(), source
     assert not (origin / "src" / "harness_admission.rs").exists(), "harness_admission"
     assert (new / "src" / "harness_admission.rs").exists(), "harness_admission"
     assert (origin / "src" / "graph_ops.rs").exists(), "graph_ops"
@@ -2069,29 +2069,29 @@ def test_medulla_h_graph_ops_split_is_within_budget() -> None:
     assert "mod graph_ops;" in origin_lib, "graph_ops"
     assert "mod graph_ops;" in new_lib, "graph_ops"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-graph-ops" in origin_manifest["dependencies"]
-    assert "medulla-h-graph-ops/cypher" in origin_manifest["features"]["cypher"]
-    assert "medulla-h-graph-ops/decide" in origin_manifest["features"]["decide"]
-    assert "medulla-h-graph-ops/finance" in origin_manifest["features"]["finance"]
-    assert "medulla-h-graph-ops/graphlearn" in origin_manifest["features"]["graphlearn"]
-    assert "medulla-h-graph-ops/graphql" in origin_manifest["features"]["graphql"]
+    assert "medulla-handler-graph-operations" in origin_manifest["dependencies"]
+    assert "medulla-handler-graph-operations/cypher" in origin_manifest["features"]["cypher"]
+    assert "medulla-handler-graph-operations/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-handler-graph-operations/finance" in origin_manifest["features"]["finance"]
+    assert "medulla-handler-graph-operations/graphlearn" in origin_manifest["features"]["graphlearn"]
+    assert "medulla-handler-graph-operations/graphql" in origin_manifest["features"]["graphql"]
     assert (
-        "medulla-h-graph-ops/ml-pipeline" in origin_manifest["features"]["ml-pipeline"]
+        "medulla-handler-graph-operations/ml-pipeline" in origin_manifest["features"]["ml-pipeline"]
     )
-    assert "medulla-h-graph-ops/numeric" in origin_manifest["features"]["numeric"]
-    assert "medulla-h-graph-ops/owl" in origin_manifest["features"]["owl"]
-    assert "medulla-h-graph-ops/query" in origin_manifest["features"]["query"]
-    assert "medulla-h-graph-ops/rdf" in origin_manifest["features"]["rdf"]
-    assert "medulla-h-graph-ops/reasoning" in origin_manifest["features"]["reasoning"]
-    assert "medulla-h-graph-ops/redb" in origin_manifest["features"]["redb"]
-    assert "medulla-h-graph-ops/security" in origin_manifest["features"]["security"]
-    assert "medulla-h-graph-ops/shacl" in origin_manifest["features"]["shacl"]
-    assert "medulla-h-graph-ops/sparql" in origin_manifest["features"]["sparql"]
+    assert "medulla-handler-graph-operations/numeric" in origin_manifest["features"]["numeric"]
+    assert "medulla-handler-graph-operations/owl" in origin_manifest["features"]["owl"]
+    assert "medulla-handler-graph-operations/query" in origin_manifest["features"]["query"]
+    assert "medulla-handler-graph-operations/rdf" in origin_manifest["features"]["rdf"]
+    assert "medulla-handler-graph-operations/reasoning" in origin_manifest["features"]["reasoning"]
+    assert "medulla-handler-graph-operations/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-handler-graph-operations/security" in origin_manifest["features"]["security"]
+    assert "medulla-handler-graph-operations/shacl" in origin_manifest["features"]["shacl"]
+    assert "medulla-handler-graph-operations/sparql" in origin_manifest["features"]["sparql"]
 
 
 def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None:
     """The medulla-protocol-types split: moved partition in
-    medulla-protocol-types-result-contract (6556 lines incl. its lib.rs, within the
+    medulla-protocol-contracts (6556 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 17866 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports.
 
@@ -2106,14 +2106,14 @@ def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None
     (welded to MutationBatch/Method), protocol_fixtures, domain_scope and the
     protocol facade itself.
     """
-    new = REPO / "crates" / "medulla-protocol-types-result-contract"
+    new = REPO / "crates" / "medulla-protocol-contracts"
     origin = REPO / "crates" / "medulla-protocol-types"
-    new_lines = _rust_lines("medulla-protocol-types-result-contract")
+    new_lines = _rust_lines("medulla-protocol-contracts")
     assert 0 < new_lines <= 15_000, (
-        "medulla-protocol-types-result-contract holds 6556 lines"
+        "medulla-protocol-contracts holds 6556 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-protocol-types-result-contract"' in manifest
+    assert 'name = "medulla-protocol-contracts"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-protocol-types" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -2146,16 +2146,16 @@ def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None
     assert (new / "src" / "change_envelope.rs").exists()
     assert (new / "src" / "lib.rs").exists()
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-protocol-types-result-contract" in origin_manifest["dependencies"]
+    assert "medulla-protocol-contracts" in origin_manifest["dependencies"]
     for feature in ("query", "epistemic", "security", "streaming", "contract"):
         assert (
-            f"medulla-protocol-types-result-contract/{feature}"
+            f"medulla-protocol-contracts/{feature}"
             in origin_manifest["features"][feature]
         )
 
 
 def test_medulla_storage_recovery_split_is_within_budget() -> None:
-    """The medulla-storage split: moved partition in medulla-storage-recovery (2223
+    """The medulla-storage split: moved partition in medulla-storage-layout (2223
     lines incl. its lib.rs and module facades, within the 15,000-line budget); origin
     keeps 21927 lines, honestly recorded and not asserted. Hard cutover, no re-exports.
 
@@ -2175,12 +2175,12 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
     cluster, and the recovery adopt/archiver/authority/backup/evidence/
     semantic_merge/validate family.
     """
-    new = REPO / "crates" / "medulla-storage-recovery"
+    new = REPO / "crates" / "medulla-storage-layout"
     origin = REPO / "crates" / "medulla-storage"
-    new_lines = _rust_lines("medulla-storage-recovery")
-    assert 0 < new_lines <= 15_000, "medulla-storage-recovery holds 2223 lines"
+    new_lines = _rust_lines("medulla-storage-layout")
+    assert 0 < new_lines <= 15_000, "medulla-storage-layout holds 2223 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-storage-recovery"' in manifest
+    assert 'name = "medulla-storage-layout"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-storage" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -2232,9 +2232,9 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
     assert (new / "tests" / "object_archive.rs").exists()
     assert not (origin / "tests" / "object_archive.rs").exists()
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-storage-recovery" in origin_manifest["dependencies"]
+    assert "medulla-storage-layout" in origin_manifest["dependencies"]
     assert (
-        "medulla-storage-recovery/object-archive"
+        "medulla-storage-layout/object-archive"
         in origin_manifest["features"]["object-archive"]
     )
 
@@ -2342,20 +2342,20 @@ def test_medulla_exec_incremental_split_is_within_budget() -> None:
         )
 
 
-def test_medulla_h_ingest_served_split_is_within_budget() -> None:
-    """The medulla-h-ingest split: moved partition in medulla-h-ingest-served (7262
+def test_medulla_handler_ingest_served_split_is_within_budget() -> None:
+    """The medulla-handler-ingest split: moved partition in medulla-handler-ingest-changeset (7262
     lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12286 lines,
     honestly recorded and not asserted. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-ingest-served"
-    origin = REPO / "crates" / "medulla-h-ingest"
-    new_lines = _rust_lines("medulla-h-ingest-served")
-    assert 0 < new_lines <= 15_000, "medulla-h-ingest-served holds 7262 lines"
+    new = REPO / "crates" / "medulla-handler-ingest-changeset"
+    origin = REPO / "crates" / "medulla-handler-ingest"
+    new_lines = _rust_lines("medulla-handler-ingest-changeset")
+    assert 0 < new_lines <= 15_000, "medulla-handler-ingest-changeset holds 7262 lines"
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-h-ingest-served"' in manifest
+    assert 'name = "medulla-handler-ingest-changeset"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
-    assert "medulla-h-ingest" not in joined_deps
+    assert "medulla-handler-ingest" not in joined_deps
     for source in new.rglob("*.rs"):
-        assert "medulla_h_ingest::" not in source.read_text(), source
+        assert "medulla_handler_ingest::" not in source.read_text(), source
     for name in [
         "source_changeset.rs",
         "source_changeset",
@@ -2384,14 +2384,14 @@ def test_medulla_h_ingest_served_split_is_within_budget() -> None:
     # The origin uses nothing of the new crate; its dispatcher composes both and
     # forwards the features that gate served code.
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-ingest-served" not in origin_manifest["dependencies"]
+    assert "medulla-handler-ingest-changeset" not in origin_manifest["dependencies"]
     dispatcher = tomllib.loads(
         (REPO / "crates" / "medulla-server-graph" / "Cargo.toml").read_text()
     )
-    assert "medulla-h-ingest-served" in dispatcher["dependencies"]
+    assert "medulla-handler-ingest-changeset" in dispatcher["dependencies"]
     for feature in ("blob", "query", "modality-serving", "decide"):
         assert (
-            f"medulla-h-ingest-served/{feature}" in dispatcher["features"][feature]
+            f"medulla-handler-ingest-changeset/{feature}" in dispatcher["features"][feature]
         ), feature
 
 
@@ -2471,15 +2471,15 @@ def test_medulla_identity_core_types_store_split_is_within_budget() -> None:
     policy-bundle binding) and the store tests moved to the store child crate.
     ABOVE shape: the child depends on the origin; the origin's dependency set excludes
     the child. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-identity-core-types-store"
+    new = REPO / "crates" / "medulla-identity-store"
     origin = REPO / "crates" / "medulla-identity-core-types"
-    assert 0 < _rust_lines("medulla-identity-core-types-store") <= 14_500
+    assert 0 < _rust_lines("medulla-identity-store") <= 14_500
     assert 0 < _rust_lines("medulla-identity-core-types") <= 14_500
     new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
     assert "medulla-identity-core-types" in new_manifest["dependencies"]
-    assert "medulla-identity-core-types-store" not in origin_manifest["dependencies"]
-    assert "medulla-identity-core-types-store" not in origin_manifest.get(
+    assert "medulla-identity-store" not in origin_manifest["dependencies"]
+    assert "medulla-identity-store" not in origin_manifest.get(
         "dev-dependencies", {}
     )
     for rel in (
@@ -2500,8 +2500,8 @@ def test_medulla_identity_core_types_store_split_is_within_budget() -> None:
         assert "identity_core_types_store" not in source.read_text(), source
     workspace = (REPO / "Cargo.toml").read_text()
     layers = (REPO / "pyproject.toml").read_text()
-    assert '"crates/medulla-identity-core-types-store"' in workspace
-    assert '"medulla-identity-core-types-store",' in layers
+    assert '"crates/medulla-identity-store"' in workspace
+    assert '"medulla-identity-store",' in layers
 
 
 # spec: MEDULLA-CONTRACT-R077.3
@@ -2724,25 +2724,25 @@ def test_medulla_raft_command_split_is_within_budget() -> None:
 
 # spec: MEDULLA-CONTRACT-R077.3
 @pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
-def test_medulla_h_decide_families_split_is_within_budget() -> None:
-    """The second medulla-h-decide-base split: the concrete question families,
+def test_medulla_handler_decide_families_split_is_within_budget() -> None:
+    """The second medulla-handler-decide-ladder split: the concrete question families,
     the candidate sources and the capability text features move to
-    medulla-h-decide-families, which sits above medulla-h-decide-base (the
+    medulla-handler-decide-families, which sits above medulla-handler-decide-ladder (the
     family trait, kernel and parameter helpers stay below). Both sides within
     the 14,500-line cut target. Hard cutover, no re-exports."""
-    new = REPO / "crates" / "medulla-h-decide-families"
-    origin = REPO / "crates" / "medulla-h-decide-base"
-    _assert_split(["medulla-h-decide-base", "medulla-h-decide-families"], budget=14_500)
+    new = REPO / "crates" / "medulla-handler-decide-families"
+    origin = REPO / "crates" / "medulla-handler-decide-ladder"
+    _assert_split(["medulla-handler-decide-ladder", "medulla-handler-decide-families"], budget=14_500)
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-h-decide-families" not in origin_manifest["dependencies"]
-    assert "medulla-h-decide-families" not in origin_manifest.get(
+    assert "medulla-handler-decide-families" not in origin_manifest["dependencies"]
+    assert "medulla-handler-decide-families" not in origin_manifest.get(
         "dev-dependencies", {}
     )
     for source in (origin / "src").rglob("*.rs"):
-        assert "medulla_h_decide_families" not in source.read_text(), source
+        assert "medulla_handler_decide_families" not in source.read_text(), source
     manifest = tomllib.loads((new / "Cargo.toml").read_text())
-    assert "medulla-h-decide-base" in manifest["dependencies"]
-    assert "medulla-h-decide-base/decide" in manifest["features"]["decide"]
+    assert "medulla-handler-decide-ladder" in manifest["dependencies"]
+    assert "medulla-handler-decide-ladder/decide" in manifest["features"]["decide"]
     for rel in ("candidates.rs", "features/capability_text.rs", "family/classify.rs"):
         assert (new / "src" / "decide" / rel).exists(), rel
         assert not (origin / "src" / "decide" / rel).exists(), rel
@@ -3058,10 +3058,10 @@ def test_graph_core_tests_split_is_within_budget() -> None:
 def test_knob_config_tests_split_is_within_budget() -> None:
     """The unit tests of the row rules of a caller, the node stamp, the identity
     metadata, the terminal outcome and the knob registry moved from
-    medulla-server-api-knob-config into medulla-server-api-knob-config-tests. The
+    medulla-server-request-context into medulla-server-request-context-tests. The
     origin opens what they read only under its `test-support` feature and never names
     the test crate."""
-    name = "medulla-server-api-knob-config"
+    name = "medulla-server-request-context"
     new, origin = REPO / "crates" / f"{name}-tests", REPO / "crates" / name
     _assert_split([name, f"{name}-tests"], budget=15_000)
     manifest = tomllib.loads((new / "Cargo.toml").read_text())

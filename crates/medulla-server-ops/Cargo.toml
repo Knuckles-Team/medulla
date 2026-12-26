@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-direct-state = { path = "../medulla-direct-state" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 async-trait = "0.1"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 medulla-server-api = { path = "../medulla-server-api" }
@@ -78,9 +78,9 @@ medulla-federation = { path = "../medulla-federation" }
 medulla-lake = { path = "../medulla-lake", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-federation-engine = { path = "../medulla-federation-engine" }
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-federation-foreign-sources = { path = "../medulla-federation-foreign-sources" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 ann-redb = ["redb", "medulla-server-api/ann-redb", "medulla-semantic-index-service/ann-redb", "medulla-core/ann-redb"]

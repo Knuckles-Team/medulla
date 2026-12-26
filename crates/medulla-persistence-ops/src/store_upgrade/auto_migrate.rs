@@ -30,7 +30,7 @@ use medulla_storage::{
     classify_recovered_owner_store_format, graph_shard_holds_nodes, InspectedStoreUpgrade,
     OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat, UnreadStore,
 };
-use medulla_storage_recovery::physical::format_mark::{
+use medulla_storage_layout::physical::format_mark::{
     STORE_FORMAT_DAMAGED, STORE_FORMAT_TOO_NEW, STORE_FORMAT_TOO_OLD,
 };
 use serde::{Deserialize, Serialize};

@@ -9,8 +9,8 @@ use medulla_capabilities::DurabilityDomain;
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::{GraphType, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_mutation::mutation::*;
 
@@ -944,16 +944,16 @@ async fn mining_family_writeback_gates_durability_and_authz() {
         write_coalescer: None,
     };
     let resp = commit_conditional_mutation(&ctx_ro, &plan_ro, &method_ro, false, |core| {
-        let resp = medulla_h_mining::mining::handle_associate(
+        let resp = medulla_handler_mining::mining::handle_associate(
             20,
             core,
-            medulla_h_mining::mining::AssociationRequest {
+            medulla_handler_mining::mining::AssociationRequest {
                 transactions: transactions.clone(),
                 source: None,
                 min_support: 0.5,
                 min_confidence: 0.5,
                 algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
-                writeback: medulla_h_mining::mining::WritebackOptions {
+                writeback: medulla_handler_mining::mining::WritebackOptions {
                     enabled: false,
                     #[cfg(feature = "epistemic")]
                     as_claim: false,
@@ -1019,16 +1019,16 @@ async fn mining_family_writeback_gates_durability_and_authz() {
         write_coalescer: None,
     };
     let resp = commit_conditional_mutation(&ctx_rw, &plan_rw, &method_rw, true, |core| {
-        let resp = medulla_h_mining::mining::handle_associate(
+        let resp = medulla_handler_mining::mining::handle_associate(
             21,
             core,
-            medulla_h_mining::mining::AssociationRequest {
+            medulla_handler_mining::mining::AssociationRequest {
                 transactions: transactions.clone(),
                 source: None,
                 min_support: 0.5,
                 min_confidence: 0.5,
                 algorithm: medulla_protocol_types::protocol::MineAlgorithm::default(),
-                writeback: medulla_h_mining::mining::WritebackOptions {
+                writeback: medulla_handler_mining::mining::WritebackOptions {
                     enabled: true,
                     #[cfg(feature = "epistemic")]
                     as_claim: false,
@@ -1082,7 +1082,9 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
     let first = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 4,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([1; 32])),
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [1; 32],
+        )),
         idempotency_key: "caller-stable-remove",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1104,7 +1106,9 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
     let retry = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 5,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([2; 32])),
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [2; 32],
+        )),
         idempotency_key: "caller-stable-remove",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1122,7 +1126,9 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 6,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([1; 32])),
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [1; 32],
+        )),
         ..retry
     };
     let response = commit_mutation(&consumed, &plan, &method, |_| {
@@ -1142,7 +1148,9 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 7,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [3; 32],
+        )),
         ..consumed
     };
     let response = commit_mutation(&conflict, &changed_plan, &changed, |_| {
@@ -1183,7 +1191,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
     let first = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 40,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes(
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
             [11; 32],
         )),
         idempotency_key: "caller-stable-cypher",
@@ -1209,7 +1217,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
     let retry = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 41,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes(
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
             [12; 32],
         )),
         idempotency_key: "caller-stable-cypher",
@@ -1231,7 +1239,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 42,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes(
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
             [11; 32],
         )),
         ..retry
@@ -1255,7 +1263,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 43,
-        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes(
+        attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
             [13; 32],
         )),
         ..consumed
@@ -1354,7 +1362,7 @@ impl WrittenGraph {
 
     /// [`Self::write`] as `agent`. The gateway stamps a write before it is applied and stored.
     async fn write_as(&self, agent: &str, method: Method) -> Result<String, String> {
-        use medulla_server_api_knob_config::mutation_batch::node_stamp;
+        use medulla_server_request_context::mutation_batch::node_stamp;
         let method = node_stamp::stamp_one_create_aware(
             method,
             &node_stamp::NodeWriter {

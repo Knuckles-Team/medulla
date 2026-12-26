@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use crate::mutation_batch::{without_node_transaction_time, MutationOperation};
 use crate::protocol::Method;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
-use medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack;
+use medulla_protocol_contracts::canonical_msgpack::canonical_msgpack;
 use sha2::{Digest, Sha256};
 
 /// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value
@@ -147,7 +147,7 @@ mod tests {
                 method,
             })
             .collect();
-        let tree = medulla_types_contract::contract::canonical_value_of(&operations).unwrap();
+        let tree = medulla_method_contract::contract::canonical_value_of(&operations).unwrap();
         assert_eq!(
             canonical_operations_bytes(&operations).unwrap(),
             rmp_serde::to_vec_named(&tree).unwrap()

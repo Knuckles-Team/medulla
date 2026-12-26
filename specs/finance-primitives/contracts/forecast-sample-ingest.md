@@ -29,7 +29,7 @@ may still enter the decision engine as `Claim` evidence with the premise
 
 `ForecastSample { series_id, model_revision, seed, temperature, top_p, sample_count,
 values, probabilistic: bool }` in `crates/medulla-types/src/finance_forecast.rs`; the
-gate in `crates/medulla-h-graph/src/graph_ops/finance_forecast_gate.rs`;
+gate in `crates/medulla-handler-graph/src/graph_ops/finance_forecast_gate.rs`;
 `SizingError::ProbabilisticInput` in `crates/medulla-finance-quant/src/sizing.rs`; the
 class and datatype properties in `crates/medulla-core/ontology/finance-v1.ttl`.
 

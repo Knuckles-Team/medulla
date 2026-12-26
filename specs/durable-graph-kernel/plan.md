@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-The durable graph kernel is the system of record for graph, table, KV, time-series, outbox, audit and transaction state. Every write enters as one authenticated MutationBatch. Admission in `crates/medulla-transaction` checks owner scope, policy, idempotency and storage lineage before any effect. The owner store in `crates/medulla-storage` and the redb stores of `crates/medulla-persistence` hold the data. `crates/medulla-raft` and `crates/medulla-raft-xshard` replicate it. Served handlers live in the handler crates `crates/medulla-h-graph`, `crates/medulla-h-jobs` and `crates/medulla-h-admin`, reached through the dispatch of `crates/medulla-server-router`.
+The durable graph kernel is the system of record for graph, table, KV, time-series, outbox, audit and transaction state. Every write enters as one authenticated MutationBatch. Admission in `crates/medulla-transaction` checks owner scope, policy, idempotency and storage lineage before any effect. The owner store in `crates/medulla-storage` and the redb stores of `crates/medulla-persistence` hold the data. `crates/medulla-raft` and `crates/medulla-raft-xshard` replicate it. Served handlers live in the handler crates `crates/medulla-handler-graph`, `crates/medulla-handler-jobs` and `crates/medulla-handler-admin`, reached through the dispatch of `crates/medulla-server-router`.
 
 ```text
 arbora / SDK client --> medulla dispatch (verified tenant + principal)
@@ -46,9 +46,9 @@ crates/medulla-persistence-ops/       existing: store upgrade and auto-migration
 crates/medulla-store-apply/           existing: batch apply to the stores
 crates/medulla-work-store/            existing: WorkItem, checkpoint, control lease rows
 crates/medulla-work-types/            existing: run checkpoint and worker registry types
-crates/medulla-h-graph/               existing: graph handlers, supersession, as-of reads
-crates/medulla-h-jobs/                existing: job plane, task queue, worker admission handlers
-crates/medulla-h-admin/               existing: admin sagas and agent library
+crates/medulla-handler-graph/               existing: graph handlers, supersession, as-of reads
+crates/medulla-handler-jobs/                existing: job plane, task queue, worker admission handlers
+crates/medulla-handler-admin/               existing: admin sagas and agent library
 crates/medulla-server-graph/          existing: graph dispatch and change envelope
 crates/medulla-server-router/         existing: dispatch arms
 crates/medulla-server-api/            existing: ServerState
@@ -247,16 +247,16 @@ They do not define memory snapshots, file listings or synchronization.
 The reviewed base is `3477a5da33d4593b0248558d0501c40685f6c9f7`.
 `crates/medulla-protocol-types/src/protocol.rs::Request` binds graph and verified request context.
 `crates/medulla-server-auth/src/access.rs::check_graph_access` owns graph authority checks.
-`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` routes durable mutations.
+`crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs::try_handle_gateway` routes durable mutations.
 Its `commit_gateway` is an existing commit entry point.
 `crates/medulla-server-api/src/batch_compile/compile.rs::authoritative_graph_version` reads the durable version.
 `CompileBatch::expected_graph_version` carries the existing optimistic concurrency condition.
 `compile_methods_with_outbox` compiles mutation and outbox changes together.
 `src/server/mutation_batch/commit/` owns durable commit and projection publication.
-`crates/medulla-h-graph/src/graph_ops/memory.rs` serves existing memory maintenance and summary operations.
+`crates/medulla-handler-graph/src/graph_ops/memory.rs` serves existing memory maintenance and summary operations.
 Its mutation arms explicitly require gateway routing. They do not implement this contract.
 
-Reuse `crates/medulla-types-contract/src/contract/crypto.rs::Digest256` for content digests.
+Reuse `crates/medulla-method-contract/src/contract/crypto.rs::Digest256` for content digests.
 Reuse `MutationScopeIdentity` and `MutationBatch` in `crates/medulla-types/src/mutation_batch/`.
 Reuse named holders in `crates/medulla-server-blob/src/blob/store/holders.rs`.
 R050 and R051 retain their garbage-collection and holder guarantees.
@@ -404,9 +404,9 @@ Evidence must preserve that distinction without proposing a replacement public t
 | Presence guard | [store_read.rs:356](../../crates/medulla-store/src/redb_store/store_read.rs#L356) | One snapshot returns aligned presence entries. Presence alone does not prove successful decryption or content equality. |
 | Periodic node cap | [persist.rs:78](../../crates/medulla-kernel/src/persist.rs#L78) | Only confirmed candidates reach resident eviction. |
 | Tenant budget | [budget.rs:264](../../crates/medulla-persistence-auxiliary-stores/src/cost/budget.rs#L264) | The budget caller retains candidates when durability is unconfirmed. |
-| Served eviction | [gateway_graph.rs:111](../../crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs#L111) | EvictLRU retains its admission/commit gateway before resident removal. The result reports actual removals. |
+| Served eviction | [gateway_graph.rs:111](../../crates/medulla-handler-graph-operations/src/graph_ops/gateway_graph.rs#L111) | EvictLRU retains its admission/commit gateway before resident removal. The result reports actual removals. |
 | Resident removal | [core_node_mutation.rs:60](../../crates/medulla-graph-core/src/graph/core_node_mutation.rs#L60) | The primitive produces no logical REMOVE_NODE record. Durable bytes remain readable. |
-| Served scoped read | [nodes.rs:85](../../crates/medulla-h-graph/src/graph_ops/nodes.rs#L85) | GetNodeProperties can reach raw-core read-through, then checks row visibility before returning it. |
+| Served scoped read | [nodes.rs:85](../../crates/medulla-handler-graph/src/graph_ops/nodes.rs#L85) | GetNodeProperties can reach raw-core read-through, then checks row visibility before returning it. |
 
 The core primitive does not independently certify durability. Its production caller owns that guard.
 A cap is conditional on confirmed durability. Retained candidates can leave residency above it.
@@ -617,7 +617,7 @@ Seed job types: `plan_evolution` (`MEDULLA-FEDERATED-QUERY-R091`), `index_build`
 
 Budget: a default window budget of 25% CPU and 2 GiB memory; preemption within 250 ms. These are starting defaults. A measurement on this platform replaces them.
 
-Run and preempt (R101.7): one colocated downtime worker (`crates/medulla-h-jobs/src/jobs/downtime_worker.rs`) is the only claimant of the `downtime` capability. It runs a `DowntimeBody` (seam in `crates/medulla-server-api/src/downtime.rs`, bodies installed by `seams_install.rs`) in steps of at most `downtime.preempt_deadline_ms / 2`, checks the job's `ResourceBudget` after each step (`downtime_budget_exhausted`), and yields to foreground load with `JobStore::yield_running_fenced`, which keeps the checkpoint and refunds the attempt. Evidence (R101.5): the tick writes `dw:Selection` facts into the commons graph through `commit_internal_graph_methods`, pruned to 1,000; `DowntimeSelections` pages them. No in-memory copy of a selection exists.
+Run and preempt (R101.7): one colocated downtime worker (`crates/medulla-handler-jobs/src/jobs/downtime_worker.rs`) is the only claimant of the `downtime` capability. It runs a `DowntimeBody` (seam in `crates/medulla-server-api/src/downtime.rs`, bodies installed by `seams_install.rs`) in steps of at most `downtime.preempt_deadline_ms / 2`, checks the job's `ResourceBudget` after each step (`downtime_budget_exhausted`), and yields to foreground load with `JobStore::yield_running_fenced`, which keeps the checkpoint and refunds the attempt. Evidence (R101.5): the tick writes `dw:Selection` facts into the commons graph through `commit_internal_graph_methods`, pruned to 1,000; `DowntimeSelections` pages them. No in-memory copy of a selection exists.
 
 #### current-plan owner admission and replay contract
 
@@ -1217,24 +1217,24 @@ none
 
 ## Production caller chain
 
-- Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-h-jobs/src/work_item.rs`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
+- Revisions and fork: `Method::GetRunCheckpoint`, `Method::ListRunCheckpoints` and `Method::ForkRunCheckpoint` to `try_handle` (`crates/medulla-handler-jobs/src/work_item.rs`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs` (`MEDULLA-DURABLE-KERNEL-R028.1.4`, `MEDULLA-DURABLE-KERNEL-R028.1.5`).
 - Step effects: `Method::MarkRunStepStarted` to `apply_work_item_rows` to `crates/medulla-work-store/src/redb_store/work_item/step_effect.rs` (`MEDULLA-DURABLE-KERNEL-R820.7`).
 - Cross-modal batch: `compile_methods` to `Cmd::CrossModalBatchCommit` to `commit_mutation_batch_crossmodal` (`MEDULLA-DURABLE-KERNEL-R891`).
-- Ordered append: `Method::StreamAppend` and `Method::StreamTrim` to `try_handle_stream` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway_broker.rs`) to `crates/medulla-core/src/broker.rs`; `Method::StreamRead` to `crates/medulla-h-graph/src/graph_ops/broker.rs` (MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898).
+- Ordered append: `Method::StreamAppend` and `Method::StreamTrim` to `try_handle_stream` (`crates/medulla-handler-graph-gateway/src/graph_ops/gateway_broker.rs`) to `crates/medulla-core/src/broker.rs`; `Method::StreamRead` to `crates/medulla-handler-graph/src/graph_ops/broker.rs` (MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898).
 - Time unit: `stamp_transaction_time` and the UQL `timestamp` parser (`MEDULLA-DURABLE-KERNEL-R078.2`).
 - Mutation outbox: the local owner writes delivery rows through `claim` (`crates/medulla-transaction/src/outbox/claim.rs:57`) and `ack` (`crates/medulla-transaction/src/outbox/cursor.rs:42`) on its own owner store handle; the replicated log never carries them (`MEDULLA-DURABLE-KERNEL-R005`).
 - Change envelope and feed: `ApplyChangeEnvelope` to `apply_one_change_envelope_inner` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:611`) next to `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`); the feed reads are downstream (`MEDULLA-DURABLE-KERNEL-R043.100`).
-- Lazy agent library open: admin handlers (`crates/medulla-h-admin-content/src/admin/agent.rs:51`) to `ensure_agent_library` (`crates/medulla-persistence-records/src/agent_library.rs:709`); boot never calls it before the listeners bind (`MEDULLA-DURABLE-KERNEL-R006`).
-- Run checkpoint: `Method::PublishRunCheckpoint` to `try_handle` (`crates/medulla-h-jobs/src/work_item.rs:40`) to `commit_verified_work_item` (`work_item.rs:104`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs::publish` (`MEDULLA-DURABLE-KERNEL-R028.1`).
-- Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-h-jobs-executor-quality/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
+- Lazy agent library open: admin handlers (`crates/medulla-handler-admin-content/src/admin/agent.rs:51`) to `ensure_agent_library` (`crates/medulla-persistence-records/src/agent_library.rs:709`); boot never calls it before the listeners bind (`MEDULLA-DURABLE-KERNEL-R006`).
+- Run checkpoint: `Method::PublishRunCheckpoint` to `try_handle` (`crates/medulla-handler-jobs/src/work_item.rs:40`) to `commit_verified_work_item` (`work_item.rs:104`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs::publish` (`MEDULLA-DURABLE-KERNEL-R028.1`).
+- Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-handler-jobs-workers/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
 - KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).
 - KV recall: `GET /kv/<hash>` on a ladder miss → `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:1097`) → `recall::serve` → `KvCacheStore::recall_of`; `PUT /kv/<hash>` over the session bound → `charge_session` (`mod.rs:373`) → `SharedKvStoreBackend::retire_block` (`MEDULLA-DURABLE-KERNEL-R083.10`).
-- Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
+- Supersession: `Method::SupersedeEdge` to `crates/medulla-handler-graph-operations/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
 
 ### Machine wiring
 
-- `SemanticIndexUpgradeMachine`: entry point the semantic index upgrade runtime → `upgrade.rs` → `UpgradePhase::apply` in `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs` → stored state field. Attach points: `upgrade.rs:132,752`. Wiring row: MEDULLA-DURABLE-KERNEL-R872.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-DURABLE-KERNEL-R872.1.
+- `SemanticIndexUpgradeMachine`: entry point the semantic index upgrade runtime → `upgrade.rs` → `UpgradePhase::apply` in `crates/medulla-handler-retrieve/src/semantic_index_runtime/upgrade.rs` → stored state field. Attach points: `upgrade.rs:132,752`. Wiring row: MEDULLA-DURABLE-KERNEL-R872.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-DURABLE-KERNEL-R872.1.
 
 ### Explicit state machines
 
@@ -1243,7 +1243,7 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 ### Graph change feed served methods (R043.100.2, R043.100.3)
 
 `Method::OpenGraphSnapshot` and `Method::ReadGraphChanges` are handled in
-`crates/medulla-h-graph/src/graph_ops/graph_change_feed.rs` over `CdcHub::feed_position` and
+`crates/medulla-handler-graph/src/graph_ops/graph_change_feed.rs` over `CdcHub::feed_position` and
 `CdcHub::read`. The feed types, the cursor and the authorization revision are in
 `crates/medulla-mutation-types/src/graph_change_feed.rs`. The served proofs are in
 `tests/graph_change_feed_served.rs`.
@@ -1251,13 +1251,13 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 ### Concept lineage served method (R094.7, R094.7.1)
 
 `Method::ConceptLineage` (ops `claim`, `add_edge`, `read`) routes through the control-plane arm to
-`medulla_h_admin::admin::concept_lineage::handle`, which binds the caller's context to the verified
+`medulla_handler_admin::admin::concept_lineage::handle`, which binds the caller's context to the verified
 request and calls `AgentLibraryStore::{claim_concept, add_concept_edge, read_concept}`
 (`crates/medulla-persistence-catalog-ledgers/src/concept_lineage.rs`). The store commits through the admitted
 pack-write lifecycle into the tenant-keyed `concept_ids` and `concept_lineage_edges` tables. The wire
 contract is `crates/medulla-agent-graph-types/src/concept_lineage.rs`; five registered refusal codes route
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
-dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concept_lineage.rs`.
+dispatch tests in `crates/medulla-handler-admin-tests/src/connector_pack_served/concept_lineage.rs`.
 
 ### 3.3.7 hardening decisions
 
@@ -1408,7 +1408,7 @@ Decisions. A tree hash with one salt for each row was taken instead of one diges
 
 ### Knowledge bundle (R877)
 
-Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → new `crates/medulla-h-admin-content/src/knowledge_bundle.rs`. Export reads one snapshot of the row-projected store and stores the bundle through `BlobBegin`, `BlobChunkPut` and `BlobCommit`. Import reads the blob, verifies every digest, then commits one `MutationBatch`.
+Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → new `crates/medulla-handler-admin-content/src/knowledge_bundle.rs`. Export reads one snapshot of the row-projected store and stores the bundle through `BlobBegin`, `BlobChunkPut` and `BlobCommit`. Import reads the blob, verifies every digest, then commits one `MutationBatch`.
 
 Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-PACKS-R104.2. The document part reuses the content-addressed blob store (R050, R059). Arbora serves the transfer through `ARBORA-OPS-R923`.
 

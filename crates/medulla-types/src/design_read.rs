@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The ontology class of a stored skill sequence.
 pub const SKILL_SEQUENCE_CLASS: &str = "SkillSequence";

@@ -38,7 +38,7 @@ pub const CAP_CAS: u16 = 1 << 4;
 /// Every `unreachable!` below dispatches over the **statically closed** table
 /// census: the only callers are `medulla-storage`'s `expected_table_contracts` and
 /// `validate_owner_registry_equality`, both of which iterate
-/// `medulla_storage_recovery::tables::ledger_table_names()` and `owner_table_names(layout)`, and
+/// `medulla_storage_layout::tables::ledger_table_names()` and `owner_table_names(layout)`, and
 /// `validate_owner_registry_equality` fails a test the moment a declared table
 /// has no contract entry. A name reaching one of these arms would mean the
 /// registry and the contract table had already diverged, which is a build-time

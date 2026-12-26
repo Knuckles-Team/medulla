@@ -12,7 +12,7 @@ use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_kernel::test_rendezvous::{join_bounded, meet};
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 const ONTOLOGY_A: &str = "@prefix ex: <http://example/eh382/> . \
     @prefix owl: <http://www.w3.org/2002/07/owl#> . ex:A a owl:Class .";

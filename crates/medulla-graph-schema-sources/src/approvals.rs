@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use oxrdf::{NamedOrBlankNode, Term, Triple};

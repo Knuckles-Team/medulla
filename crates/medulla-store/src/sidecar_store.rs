@@ -80,7 +80,7 @@ impl<D: OwnerDomain> SidecarStore<D> {
         identity: MutationScopeIdentity,
         private_integrity: Option<
             std::sync::Arc<
-                dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity,
+                dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity,
             >,
         >,
         authority: &EngineScopeAuthority,

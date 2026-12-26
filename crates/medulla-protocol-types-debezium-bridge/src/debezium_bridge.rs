@@ -29,12 +29,12 @@ use medulla_protocol_types::change_envelope::{
 // contract; the bridge stays and reaches them through the dependency edge.
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
-use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::change_envelope::{
+use medulla_protocol_contracts::change_envelope::{
     ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
     PolicyRecord, PrivacyAttestation,
 };
+use medulla_protocol_types::mutation_batch::MutationOperation;
+use medulla_protocol_types::protocol::Method;
 
 /// Debezium's `op` field: `c` (create), `u` (update), `d` (delete), `r` (read,
 /// the initial snapshot). Closed — an unrecognized code is refused, never guessed at.
@@ -61,7 +61,7 @@ pub enum DebeziumOp {
 /// and the content digest use.
 fn row_digest_of(row: Option<&serde_json::Value>) -> String {
     let text = row
-        .map(medulla_types_contract::contract::canonical_json)
+        .map(medulla_method_contract::contract::canonical_json)
         .unwrap_or_default();
     hex::encode(Sha256::digest(text.as_bytes()))
 }

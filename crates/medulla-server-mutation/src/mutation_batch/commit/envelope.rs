@@ -327,7 +327,7 @@ fn stage_operation(
         other => {
             return Err(format!(
                 "ChangeEnvelope contains a non-projectable operation in domain {:?}",
-                medulla_server_api_knob_config::batch_compile::canonical::domain_for(
+                medulla_server_request_context::batch_compile::canonical::domain_for(
                     other,
                     operation.surface
                 )
@@ -434,10 +434,10 @@ fn report_vectors(
 mod tests {
     use super::*;
     use medulla_mutation_types::mutation_scope::MutationSurface;
-    use medulla_protocol_types::change_envelope::{MaterialClass, CHANGE_ENVELOPE_VERSION};
-    use medulla_protocol_types_result_contract::change_envelope::{
+    use medulla_protocol_contracts::change_envelope::{
         ContentVersion, ContentVersionPosition, PrivacyAttestation,
     };
+    use medulla_protocol_types::change_envelope::{MaterialClass, CHANGE_ENVELOPE_VERSION};
     use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
 
     fn row(value: serde_json::Value) -> Vec<u8> {

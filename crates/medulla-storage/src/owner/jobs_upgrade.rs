@@ -18,8 +18,8 @@ use super::agent_library_upgrade::{
 use super::identity::PhysicalStoreIdentity;
 use super::registry::{ANALYTICS_JOBS_BEFORE_JOB_MACHINE, ANALYTICS_JOB_RECORDS};
 use super::sql_checkpoint_upgrade::SqlSourceCheckpointInspectionOptions;
-use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
-use medulla_storage_recovery::row_upgrade::problems::Problems;
+use medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_layout::row_upgrade::problems::Problems;
 use redb::{ReadTransaction, ReadableTable, WriteTransaction};
 use serde_json::{json, Map, Value};
 use std::path::Path;

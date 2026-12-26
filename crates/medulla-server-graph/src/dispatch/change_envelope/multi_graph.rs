@@ -2,9 +2,9 @@ use super::*;
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
 #[cfg(feature = "redb")]
-use medulla_protocol_types_result_contract::fanout::{ShardFanoutOutcome, ShardFanoutReport};
+use medulla_protocol_contracts::fanout::{ShardFanoutOutcome, ShardFanoutReport};
 #[cfg(feature = "redb")]
-use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
+use medulla_protocol_contracts::result_contract::transactions as txn_results;
 #[cfg(feature = "redb")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 #[cfg(any(feature = "redb", test))]
@@ -40,7 +40,7 @@ pub async fn multi_graph_batch_update(
                 req_id,
                 format!(
                     "{}: {error}",
-                    medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
+                    medulla_method_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                 ),
             )
         }
@@ -223,7 +223,7 @@ fn failed_outcome(error: &str) -> ShardFanoutOutcome {
             }
         }
         _ => ShardFanoutOutcome::Failed {
-            code: medulla_types_contract::contract::ServerErrorCode::Internal
+            code: medulla_method_contract::contract::ServerErrorCode::Internal
                 .as_str()
                 .to_string(),
             message: error.to_string(),
@@ -395,8 +395,7 @@ pub async fn multi_graph_batch_update(
 }
 
 #[cfg(any(any(feature = "redb", test), test))]
-const MAX_MULTI_GRAPH_BATCHES: usize =
-    medulla_protocol_types_result_contract::fanout::MAX_FANOUT_SUB_BATCHES;
+const MAX_MULTI_GRAPH_BATCHES: usize = medulla_protocol_contracts::fanout::MAX_FANOUT_SUB_BATCHES;
 #[cfg(any(feature = "redb", test))]
 const MAX_MULTI_GRAPH_NAME_BYTES: usize = 512;
 #[cfg(any(feature = "redb", test))]

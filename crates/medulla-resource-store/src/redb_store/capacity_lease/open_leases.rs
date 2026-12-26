@@ -11,10 +11,10 @@
 //! served, one piece at a time ([`survey`], [`apply_piece`]); until then nothing answers from them.
 
 use super::*;
+use medulla_method_contract::transition_refused::MachineState;
 use medulla_mutation_types::capacity_lease::CAPACITY_LEASE_MACHINE;
 use medulla_mutation_types::open_entries::{OpenEntriesEvent, OpenEntriesState};
 use medulla_store::redb_store::open_items::{still_building, Piece, PIECE_ROWS};
-use medulla_types_contract::transition_refused::MachineState;
 
 const OPEN: &str = "\0open";
 /// The first key after every entry.

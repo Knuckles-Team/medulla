@@ -42,7 +42,7 @@ use medulla_mutation_types::{
 use medulla_storage::{
     ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedRead,
 };
-use medulla_storage_recovery::codec::decode_outbox_record;
+use medulla_storage_layout::codec::decode_outbox_record;
 
 /// A control key in the claim-cursor table reserved for index migration.
 /// Consumer names reject control characters, so public delivery operations can

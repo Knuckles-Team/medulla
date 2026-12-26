@@ -47,8 +47,8 @@ use tokio::sync::RwLock;
 
 use medulla_kernel::crypto::{AtRestConfig, EncryptionKeyConfig, EncryptionKeyRef};
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 

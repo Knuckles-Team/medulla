@@ -29,7 +29,7 @@ struct DurableTxnPlan {
     plan_writeback: Vec<Method>,
     /// Absent in a plan that names no unreadable row, as in every plan of an earlier version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    replaced: Option<medulla_server_api_knob_config::caller_rows::ReplacedEnds>,
+    replaced: Option<medulla_server_request_context::caller_rows::ReplacedEnds>,
 }
 
 const DURABLE_TXN_PLAN_VERSION: u16 = 2;

@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
-use medulla_types_contract::reasoning::ReasoningSetting;
+use medulla_method_contract::reasoning::ReasoningSetting;
 
 /// Where an expected cost comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

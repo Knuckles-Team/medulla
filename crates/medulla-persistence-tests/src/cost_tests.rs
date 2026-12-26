@@ -5,7 +5,7 @@ use medulla_persistence_auxiliary_stores::cost::budget::enforce_memory_budgets;
 #[allow(unused_imports)]
 use medulla_persistence_auxiliary_stores::cost::*;
 #[allow(unused_imports)]
-use medulla_protocol_types_result_contract::result_contract::coordination::{
+use medulla_protocol_contracts::result_contract::coordination::{
     GraphResourceStats, ResourceSnapshot,
 };
 #[allow(unused_imports)]
@@ -172,10 +172,10 @@ fn hibernation_bookkeeping_does_not_cross_recreate() {
 #[cfg(feature = "redb")]
 mod integration {
     use super::*;
+    use medulla_protocol_contracts::support_04::GraphType;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::build_shared_test_request;
     use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
 
@@ -508,7 +508,7 @@ mod integration {
             Some(ResultPayload::Raw(b)) => b.clone(),
             other => panic!("expected Raw cypher result, got {other:?}"),
         };
-        let result: medulla_protocol_types_result_contract::support_01::QueryResult =
+        let result: medulla_protocol_contracts::support_01::QueryResult =
             rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(
             result.rows.len(),

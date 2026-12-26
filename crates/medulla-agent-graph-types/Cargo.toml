@@ -14,7 +14,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-types = { path = "../medulla-types" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-result-types = { path = "../medulla-result-types" }
@@ -32,9 +32,9 @@ schemars = { version = "1.2.3", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-contract-schema = ["dep:schemars", "medulla-types-contract/contract-schema"]
-test-support = ["medulla-types-contract/test-support"]
+contract-schema = ["dep:schemars", "medulla-method-contract/contract-schema"]
+test-support = ["medulla-method-contract/test-support"]
 
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-types-contract = { path = "../medulla-types-contract", features = ["test-support"] }
+medulla-method-contract = { path = "../medulla-method-contract", features = ["test-support"] }

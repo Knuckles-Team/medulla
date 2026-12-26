@@ -68,7 +68,7 @@ No unknowns block planning. [research.md](research.md) holds the grounding, assu
 
 Design answers:
 
-- **Owner.** Medulla, sole owner. Backend spec in `crates/medulla-storage-backend-spec` (`src/lib.rs`) and object layout in `crates/medulla-storage` (`src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-recovery/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
+- **Owner.** Medulla, sole owner. Backend spec in `crates/medulla-storage-backend-spec` (`src/lib.rs`) and object layout in `crates/medulla-storage` (`src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-layout/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
 - **Cohesion.** One declared, typed backend under the existing multi-raft consensus, placement and resharding authorities: one layout registry, one S3 client, no writer authority beyond Raft.
 - **Dependency direction.** `medulla-persistence` and `medulla-server` point down to `medulla-storage`; the persistence object-store crate stays below the consensus layer. No second engine.
 - **Interface depth.** The backend is chosen by the declared setting at bootstrap, not per call; commit-before-ack over immutable versioned segments is one path all writes share.

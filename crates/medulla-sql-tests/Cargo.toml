@@ -46,9 +46,9 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
-medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
+medulla-harness-records = { path = "../medulla-harness-records" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
@@ -59,7 +59,7 @@ medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 
 # Nightly budget for SQL views (MEDULLA-INCREMENTAL-VIEWS-R009.8); a service level, never a gate.
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [[bench]]
 name = "matview_incremental"

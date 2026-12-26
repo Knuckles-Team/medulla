@@ -6,7 +6,7 @@
 //! added to the entry. The one transition function is [`super::PlacementEntry::apply`], and it
 //! is the only place a partition's state changes.
 
-use medulla_types_contract::transition_refused::{Edge, MachineDef, MachineEvent, MachineState};
+use medulla_method_contract::transition_refused::{Edge, MachineDef, MachineEvent, MachineState};
 
 use super::PartitionState;
 use crate::raft::GroupId;
@@ -161,7 +161,7 @@ pub static PARTITION_MOVE_MACHINE: MachineDef<PartitionKind, PartitionMoveEvent,
 mod tests {
     use super::*;
     use crate::raft::placement::{PartitionKey, PlacementEntry};
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     fn entry(group: GroupId, epoch: u64, state: PartitionState) -> PlacementEntry {
         PlacementEntry {

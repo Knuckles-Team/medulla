@@ -387,7 +387,7 @@ fn apply_base_embedding(core: &GraphCore, m: &Method) -> bool {
 /// re-run over the same pre-image: drop the prior projection, then write the
 /// `ArgumentMap` node, its `AifNode` projections and `AIF_EDGE`
 /// relationships in logged order (same ids/property shapes as the
-/// serving-side handler in `medulla-h-graph` `graph_ops::argument_map`).
+/// serving-side handler in `medulla-handler-graph` `graph_ops::argument_map`).
 fn apply_argument_map(core: &GraphCore, m: &Method) -> bool {
     let Method::ArgumentMapPut { map_id, map } = m else {
         return false;

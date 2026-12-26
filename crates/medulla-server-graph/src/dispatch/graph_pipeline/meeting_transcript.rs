@@ -7,13 +7,13 @@
 //! Each arrives after graph ACL, tenant binding, lazy-open and placement
 //! lookup, reads the meeting's transcript head (and, for a commit, the named
 //! `SummaryContext`) from the request graph, lowers one write-set off the pure
-//! `medulla_h_ingest_served::meeting_transcript` functions and commits it through the
+//! `medulla_handler_ingest_changeset::meeting_transcript` functions and commits it through the
 //! existing ChangeEnvelope authority, exactly like `EnrichDocument`. A refusal
 //! answers before any envelope exists.
 
 use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest_served::meeting_transcript as transcript;
+use medulla_handler_ingest_changeset::meeting_transcript as transcript;
 
 /// Route the five meeting transcript methods; hand any other method back
 /// (boxed — clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
@@ -49,7 +49,7 @@ fn state(
 
 async fn commit(
     ctx: GraphOpRouting<'_>,
-    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
+    write_set: medulla_handler_ingest_repository::repository_index::IndexWriteSet,
     answer: Response,
 ) -> Response {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
@@ -72,7 +72,7 @@ async fn commit(
 
 async fn revision(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types_machine::meeting_transcript::MeetingTranscriptRevision,
+    request: medulla_ingest_job_types::meeting_transcript::MeetingTranscriptRevision,
 ) -> Response {
     let req_id = ctx.req_id;
     let lowered = state(&ctx, &request.meeting_id)
@@ -84,7 +84,7 @@ async fn revision(
     let answer = Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::ingestion::MeetingTranscriptRevision,
+            medulla_protocol_contracts::result_contract::ingestion::MeetingTranscriptRevision,
         >(receipt),
     );
     match write_set {
@@ -95,7 +95,7 @@ async fn revision(
 
 async fn summary_context(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types_machine::meeting_transcript::MeetingSummaryContextRequest,
+    request: medulla_ingest_job_types::meeting_transcript::MeetingSummaryContextRequest,
 ) -> Response {
     let req_id = ctx.req_id;
     let built = state(&ctx, &request.meeting_id)
@@ -107,7 +107,7 @@ async fn summary_context(
     let answer = Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryContext,
+            medulla_protocol_contracts::result_contract::ingestion::MeetingSummaryContext,
         >(context),
     );
     commit(ctx, write_set, answer).await
@@ -115,7 +115,7 @@ async fn summary_context(
 
 async fn summary_commit(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types_machine::meeting_transcript::MeetingSummaryCommitRequest,
+    request: medulla_ingest_job_types::meeting_transcript::MeetingSummaryCommitRequest,
 ) -> Response {
     let req_id = ctx.req_id;
     let context_id = transcript::context::context_node_id(&request.receipt.input_context_digest);
@@ -131,16 +131,16 @@ async fn summary_commit(
     };
     let answer = Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryCommit>(
-            receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_contracts::result_contract::ingestion::MeetingSummaryCommit,
+        >(receipt),
     );
     commit(ctx, write_set, answer).await
 }
 
 fn transcript_read(
     ctx: &GraphOpRouting<'_>,
-    request: &medulla_source_types_machine::meeting_transcript::MeetingTranscriptReadRequest,
+    request: &medulla_ingest_job_types::meeting_transcript::MeetingTranscriptReadRequest,
 ) -> Response {
     let answered = state(ctx, &request.meeting_id)
         .and_then(|state| transcript::read::read_transcript(&state, request));
@@ -148,7 +148,7 @@ fn transcript_read(
         Ok(answer) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::MeetingTranscriptRead,
+                medulla_protocol_contracts::result_contract::ingestion::MeetingTranscriptRead,
             >(answer),
         ),
         Err(error) => Response::err(ctx.req_id, error),
@@ -157,7 +157,7 @@ fn transcript_read(
 
 fn summary_get(
     ctx: &GraphOpRouting<'_>,
-    request: &medulla_source_types_machine::meeting_transcript::MeetingSummaryGetRequest,
+    request: &medulla_ingest_job_types::meeting_transcript::MeetingSummaryGetRequest,
 ) -> Response {
     let answered = state(ctx, &request.meeting_id).and_then(|state| {
         let mark = transcript::read::pick_summary(&state, request);
@@ -173,7 +173,7 @@ fn summary_get(
         Ok(answer) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryGet,
+                medulla_protocol_contracts::result_contract::ingestion::MeetingSummaryGet,
             >(answer),
         ),
         Err(error) => Response::err(ctx.req_id, error),

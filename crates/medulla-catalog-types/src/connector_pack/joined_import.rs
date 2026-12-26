@@ -1,6 +1,6 @@
 //! `JoinedImportMachine`: an import that shares a durable commit (MEDULLA-TYPED-PACKS-R041.6).
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

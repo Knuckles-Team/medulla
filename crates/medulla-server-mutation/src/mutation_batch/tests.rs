@@ -2,17 +2,17 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{commit_work_item, publish_envelopes, WorkItemCommitRequest};
-use medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids;
+use medulla_protocol_contracts::result_contract::coordination::changed_work_item_ids;
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
-use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+use medulla_server_request_context::routed_write_coalescer::lock_graph;
 
 struct LockProbePersistence {
     entered_commit: tokio::sync::Notify,
@@ -105,8 +105,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
     });
     let persistence: Arc<dyn PersistenceBackend> = probe.clone();
     let core = Arc::new(GraphCore::new());
-    let nonce = medulla_types_contract::contract::Nonce::from_bytes([0x42; 32]);
-    let retry_nonce = medulla_types_contract::contract::Nonce::from_bytes([0x43; 32]);
+    let nonce = medulla_method_contract::contract::Nonce::from_bytes([0x42; 32]);
+    let retry_nonce = medulla_method_contract::contract::Nonce::from_bytes([0x43; 32]);
     let stable_key = "signed-work-item-operation";
     let method = || Method::RenewWorkItemLease {
         tenant: "tenant:authenticated".into(),
@@ -295,11 +295,11 @@ fn transaction_compiler_preserves_order_and_fences() {
 
 #[test]
 fn change_envelope_projection_failure_never_partially_publishes() {
+    use medulla_protocol_contracts::change_envelope::ContentVersion;
+    use medulla_protocol_contracts::change_envelope::ContentVersionPosition;
+    use medulla_protocol_contracts::change_envelope::PrivacyAttestation;
     use medulla_protocol_types::change_envelope::ChangeEnvelope;
     use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
-    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
-    use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
-    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     let core = Arc::new(GraphCore::new());
     core.add_node(
@@ -389,11 +389,11 @@ fn change_envelope_projection_failure_never_partially_publishes() {
 #[test]
 fn change_envelope_projects_declare_embedding_space() {
     use medulla_index_types::embedding::EmbeddingSpaceRef;
+    use medulla_protocol_contracts::change_envelope::{
+        ContentVersion, ContentVersionPosition, PrivacyAttestation,
+    };
     use medulla_protocol_types::change_envelope::{
         ChangeEnvelope, MaterialClass, CHANGE_ENVELOPE_VERSION,
-    };
-    use medulla_protocol_types_result_contract::change_envelope::{
-        ContentVersion, ContentVersionPosition, PrivacyAttestation,
     };
 
     let core = Arc::new(GraphCore::new());
@@ -626,7 +626,7 @@ const CLASSIFICATION_GOLDEN: &[(&str, &str)] = &[
 /// declaration order.
 fn classification_map_from_source() -> Vec<(String, String)> {
     let source =
-        include_str!("../../../medulla-server-api-knob-config/src/batch_compile/canonical.rs");
+        include_str!("../../../medulla-server-request-context/src/batch_compile/canonical.rs");
     let mut map: Vec<(String, String)> = Vec::new();
     // `graph_domain` (a bare `match surface { .. }` with no `Method::` arms) is
     // GONE: every variant is named explicitly now, so the default it used to
@@ -748,7 +748,7 @@ fn durability_domain_classification_matches_the_golden() {
 #[test]
 fn classifier_source_map_agrees_with_domain_for() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
+    use medulla_server_request_context::batch_compile::canonical::domain_for;
 
     let map = classification_map_from_source();
     let lookup = |name: &str| {
@@ -767,7 +767,7 @@ fn classifier_source_map_agrees_with_domain_for() {
     check(
         Method::CreateGraph {
             graph_name: "g".into(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         },
         DurabilityDomain::Lifecycle,
         "CreateGraph",
@@ -823,7 +823,7 @@ fn classifier_source_map_agrees_with_domain_for() {
 #[test]
 fn owner_domain_classifies_wire_unconditional_methods_regardless_of_this_crates_own_feature() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
+    use medulla_server_request_context::batch_compile::canonical::domain_for;
 
     assert_eq!(
         domain_for(
@@ -1053,7 +1053,7 @@ fn owner_store_batch_names_the_serving_principal_and_carries_the_caller_actor() 
 #[cfg(feature = "redb")]
 fn compile_sql_source_dirty_batch(
     request_id: u64,
-    attempt_nonce: medulla_types_contract::contract::Nonce,
+    attempt_nonce: medulla_method_contract::contract::Nonce,
     expected_version: u64,
 ) -> (Method, MutationBatch) {
     let method = Method::Sql {
@@ -1093,12 +1093,12 @@ fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
 
     let (method, first) = compile_sql_source_dirty_batch(
         11,
-        medulla_types_contract::contract::Nonce::from_bytes([11; 32]),
+        medulla_method_contract::contract::Nonce::from_bytes([11; 32]),
         0,
     );
     let (_, retry) = compile_sql_source_dirty_batch(
         12,
-        medulla_types_contract::contract::Nonce::from_bytes([12; 32]),
+        medulla_method_contract::contract::Nonce::from_bytes([12; 32]),
         1,
     );
     let source_dirty = first
@@ -1189,7 +1189,7 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
         ),
         if_not_exists: false,
     });
-    let nonce = medulla_types_contract::contract::Nonce::from_bytes([21; 32]);
+    let nonce = medulla_method_contract::contract::Nonce::from_bytes([21; 32]);
     let (_, first) = compile_sql_source_dirty_batch(21, nonce, 0);
     let committed = store.commit_txn_batch(&txn, &first, 21).unwrap();
     assert!(!committed.replayed);
@@ -1222,7 +1222,7 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
 
     let (_, retry) = compile_sql_source_dirty_batch(
         23,
-        medulla_types_contract::contract::Nonce::from_bytes([23; 32]),
+        medulla_method_contract::contract::Nonce::from_bytes([23; 32]),
         1,
     );
     let replayed = store.commit_txn_batch(&txn, &retry, 23).unwrap();
@@ -1572,7 +1572,7 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
     };
     assert!(usage.write_family().is_none());
     assert!(
-        medulla_server_api_knob_config::batch_compile::canonical::surface_for(&usage).is_none()
+        medulla_server_request_context::batch_compile::canonical::surface_for(&usage).is_none()
     );
     for surface in [
         MutationSurface::Graph,
@@ -1585,8 +1585,8 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         MutationSurface::Other,
     ] {
         assert_eq!(
-            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&usage, surface),
-            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&run, surface)
+            medulla_server_request_context::batch_compile::canonical::domain_for(&usage, surface),
+            medulla_server_request_context::batch_compile::canonical::domain_for(&run, surface)
         );
     }
 }

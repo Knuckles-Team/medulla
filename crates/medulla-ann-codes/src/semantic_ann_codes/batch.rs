@@ -11,6 +11,7 @@ use super::{
     SemanticMutationReceipt,
 };
 use medulla_index_types::{semantic_index::SemanticDigest, semantic_index::SemanticIndexMutation};
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
@@ -23,7 +24,6 @@ use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationOperation};
 use medulla_storage::{OwnedStoreHandle, SemanticIndexOwner};
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite};
-use medulla_types_contract::contract::Digest256;
 use sha2::{Digest, Sha256};
 
 /// What one semantic metadata mutation records.

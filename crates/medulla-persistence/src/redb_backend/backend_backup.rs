@@ -2,7 +2,7 @@ use super::*;
 use medulla_persistence_shardops::backup::{fail_bundle, OpenBundle};
 use medulla_persistence_shardops::durable_stores;
 use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
-use medulla_protocol_types_result_contract::storage_wire::StoreEntry;
+use medulla_protocol_contracts::storage_wire::StoreEntry;
 use medulla_store::redb_layout::shard_filename;
 use std::collections::{BTreeMap, BTreeSet};
 

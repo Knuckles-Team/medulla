@@ -21,8 +21,8 @@ use crate::test_support;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 
 thread_local! {
     /// Bytes the current thread has requested from the allocator since it started. A const

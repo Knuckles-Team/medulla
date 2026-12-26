@@ -29,18 +29,18 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
     ("clients/js/index.mjs", "eg-multisig-mutation-v2", "medulla-multisig-mutation-v2"),
     ("clients/js/index.mjs", "eg-register-identity-v2", "medulla-register-identity-v2"),
     (
-        "crates/medulla-h-graph/src/topology.rs",
+        "crates/medulla-handler-graph/src/topology.rs",
         "epistemic-graph/cluster-discovery/v1\\0",
         "medulla-engine/cluster-discovery/v1\\0",
     ),
     (
-        "crates/medulla-h-graph/src/topology.rs",
+        "crates/medulla-handler-graph/src/topology.rs",
         "epistemic-graph/single-node-cluster/v1",
         "medulla/single-node-cluster/v1",
     ),
-    ("crates/medulla-h-jobs/src/jobs.rs", "eg-jobs-v1", "medulla-jobs-v1"),
+    ("crates/medulla-handler-jobs/src/jobs.rs", "eg-jobs-v1", "medulla-jobs-v1"),
     (
-        "crates/medulla-h-txn/src/txn/consensus.rs",
+        "crates/medulla-handler-txn/src/txn/consensus.rs",
         "epistemic-graph-consensus-participant-v1\\0",
         "medulla-consensus-participant-v1\\0",
     ),
@@ -232,7 +232,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla/partition-move-lock/v1\\0",
     ),
     (
-        "crates/medulla-server-api-knob-config/src/lib.rs",
+        "crates/medulla-server-request-context/src/lib.rs",
         "epistemic-graph-raft-control-plane",
         "medulla-raft-control-plane",
     ),

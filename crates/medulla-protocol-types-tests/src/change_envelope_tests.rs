@@ -1,14 +1,12 @@
-use medulla_protocol_types::change_envelope::validate_msgpack_privacy_for_test as validate_msgpack_privacy;
-use medulla_protocol_types::change_envelope::*;
-use medulla_protocol_types::protocol_fixtures::change_envelope::minimal_envelope;
-use medulla_protocol_types_result_contract::change_envelope::{
+use medulla_protocol_contracts::change_envelope::{
     BlobReference, ChangeCursor, ContentVersionPosition, CursorPosition, EvidenceRecord,
     FeatureRecord, LineageRecord,
 };
+use medulla_protocol_types::change_envelope::validate_msgpack_privacy_for_test as validate_msgpack_privacy;
+use medulla_protocol_types::change_envelope::*;
+use medulla_protocol_types::protocol_fixtures::change_envelope::minimal_envelope;
 // Items moved to the result-contract child with the code; tests re-point there.
-use medulla_protocol_types_result_contract::change_envelope::{
-    compare_cursor_positions, MaterialOperation,
-};
+use medulla_protocol_contracts::change_envelope::{compare_cursor_positions, MaterialOperation};
 
 #[test]
 fn cursor_never_lexically_orders_opaque_values() {
@@ -46,7 +44,7 @@ fn privacy_scan_rejects_declared_messagepack_allocation_bombs() {
 fn reseal(envelope: &mut ChangeEnvelope) {
     envelope
         .mutation
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -229,7 +227,7 @@ fn a_context_purpose_cannot_be_free_form_text() {
     // fails closed, whatever it spells.
     let mut forged = operation.clone();
     forged.authority.purpose_resource =
-        Some(medulla_types_contract::contract::ResourceId::new("/home/person/notes").unwrap());
+        Some(medulla_method_contract::contract::ResourceId::new("/home/person/notes").unwrap());
     let err = forged.validate().unwrap_err();
     assert!(
         err.contains("purpose resource differs from scope target"),

@@ -8,8 +8,8 @@
 //! `PROPOSAL_UNAPPROVED` refusal (R615.4) build on these records; nothing
 //! here executes a vendor call or reads a clock.
 
-use medulla_types_contract::contract::{ResourceId, TenantId};
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::contract::{ResourceId, TenantId};
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -767,7 +767,7 @@ mod tests {
         // it never reaches the proposal step; an id the composed creation id
         // cannot carry is refused by the proposal step itself.
         assert!(ResourceId::new("bad id").is_err());
-        let longest = "x".repeat(medulla_types_contract::contract::MAX_RESOURCE_ID_BYTES);
+        let longest = "x".repeat(medulla_method_contract::contract::MAX_RESOURCE_ID_BYTES);
         assert_eq!(
             creation_proposals(&[item(&longest, &[], 1)], &systems)
                 .unwrap_err()

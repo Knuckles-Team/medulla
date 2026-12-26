@@ -23,12 +23,12 @@ use crate::physical::root::{store_handle, validate_handle_write, validate_incarn
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;
 use crate::{StorageKernel, StoreOpenOptions};
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
-use medulla_storage_recovery::physical::integrity::{
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::physical::incarnation::StoreIncarnation;
+use medulla_storage_layout::physical::integrity::{
     authenticate_with, PrivatePayloadIntegrity, StoredRowCipher,
 };
-use medulla_storage_recovery::tables::OWNER_MANIFEST;
+use medulla_storage_layout::tables::OWNER_MANIFEST;
 use redb::{
     Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction,
 };
@@ -384,7 +384,7 @@ where
 {
     validate_descriptor(opened_file)?;
     preview::validate_fingerprint(opened_file, source.source_bytes, source.source_fingerprint)?;
-    let database = medulla_storage_recovery::physical::read_only::opened(|| {
+    let database = medulla_storage_layout::physical::read_only::opened(|| {
         upgrade_builder().create_with_backend(backend)
     })?
     .map_err(|error| error.to_string())?;

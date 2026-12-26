@@ -9,10 +9,10 @@
 
 use std::sync::Arc;
 
-use medulla_federation_engine::federation_opt::{
+use medulla_federation_foreign_sources::federation_opt::{
     ColumnPredicate, Comparison, ForeignRow, ForeignRows,
 };
-use medulla_federation_engine::warehouse_foreign::{
+use medulla_federation_foreign_sources::warehouse_foreign::{
     register_warehouse_reader, WarehouseRead, WarehouseReader, CAPABILITY_UNSUPPORTED,
     SCHEMA_DRIFT, SOURCE_UNAVAILABLE,
 };

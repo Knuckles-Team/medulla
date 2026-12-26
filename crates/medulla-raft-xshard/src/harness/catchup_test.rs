@@ -11,7 +11,7 @@ use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
 use super::cluster::Cluster;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 
 struct ClusterGuard(Option<Cluster>);
 

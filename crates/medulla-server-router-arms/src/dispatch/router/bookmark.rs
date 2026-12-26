@@ -1,23 +1,23 @@
 //! `Method::BookmarkSemanticSearch` (MEDULLA-MEDIA-VOCAB-R001.102.2).
 //!
-//! `medulla-h-retrieve` has no access to the caller's row-projected core, so this handler reads
+//! `medulla-handler-retrieve` has no access to the caller's row-projected core, so this handler reads
 //! what the search needs from it once, at the start of the call: the core's version, the policy
 //! revision and the visibility and property reads. The search itself lives in
-//! `medulla_h_retrieve::bookmark::search`.
+//! `medulla_handler_retrieve::bookmark::search`.
 
 use super::*;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use medulla_method_contract::bookmark_query::BookmarkSemanticSearchRequest;
 use medulla_protocol_types::result_contract::query::BookmarkSemanticSearch;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use tokio::sync::RwLock;
 
 /// Serve one bookmark search over the caller's projected core and the `bookmark` semantic index.
@@ -61,18 +61,18 @@ pub async fn handle_bookmark_search(
                 current.text_embedder_override.clone(),
             )
         };
-        let service = medulla_h_retrieve::semantic_index_runtime::open_semantic_service(
+        let service = medulla_handler_retrieve::semantic_index_runtime::open_semantic_service(
             &persist_dir,
             authority.tenant_scope(),
-            medulla_h_retrieve::bookmark::BOOKMARK_INDEX_BINDING_ID,
+            medulla_handler_retrieve::bookmark::BOOKMARK_INDEX_BINDING_ID,
         )
         .map_err(|_| "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string())?;
         // The index is built from one graph text property; its hits name source entities, which
         // map back to the nodes of that type deterministically.
-        let selector = medulla_h_retrieve::bookmark::bookmark_graph_selector(&service)?;
+        let selector = medulla_handler_retrieve::bookmark::bookmark_graph_selector(&service)?;
         if selector.graph_id != graph {
-            return Err(medulla_h_retrieve::bookmark::refusal(
-                medulla_types_contract::bookmark_query::BOOKMARK_INDEX_STALE,
+            return Err(medulla_handler_retrieve::bookmark::refusal(
+                medulla_method_contract::bookmark_query::BOOKMARK_INDEX_STALE,
                 "the bookmark index is built from another graph",
             ));
         }
@@ -89,7 +89,7 @@ pub async fn handle_bookmark_search(
                 break;
             }
         }
-        let entities = medulla_h_retrieve::bookmark::entity_node_map(
+        let entities = medulla_handler_retrieve::bookmark::entity_node_map(
             &selector,
             authority.tenant_scope(),
             node_ids,
@@ -131,12 +131,12 @@ pub async fn handle_bookmark_search(
             }
         };
         let text_embedding = space_digest.as_deref().map(|model_digest| {
-            medulla_h_retrieve::bookmark::TextEmbedding {
+            medulla_handler_retrieve::bookmark::TextEmbedding {
                 model_digest,
                 embed: &embed,
             }
         });
-        let view = medulla_h_retrieve::bookmark::BookmarkReadView {
+        let view = medulla_handler_retrieve::bookmark::BookmarkReadView {
             text_embedding,
             graph_snapshot_revision,
             authorization_revision,
@@ -145,7 +145,7 @@ pub async fn handle_bookmark_search(
             visible: &visible,
             properties: &properties,
         };
-        medulla_h_retrieve::bookmark::search(&service, &request, &view)
+        medulla_handler_retrieve::bookmark::search(&service, &request, &view)
     }
     .await;
     typed_response::<BookmarkSemanticSearch>(req_id, result)

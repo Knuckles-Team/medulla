@@ -20,8 +20,8 @@ use redb::{TableDefinition, TableHandle};
 use crate::capability::ScopedRead;
 use crate::owner::domain::GraphShardOwner;
 use crate::owner::row_key::{OwnerRowScope, OwnerRowScopeStart};
-use medulla_storage_recovery::shard_tables as shard;
-use medulla_storage_recovery::tables::TableRows;
+use medulla_storage_layout::shard_tables as shard;
+use medulla_storage_layout::tables::TableRows;
 
 /// The `nodes` and `edges` tables: the row pages carry them in their own
 /// unsealed form, so the generic table rows skip them.

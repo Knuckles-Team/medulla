@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 // MEDULLA-CONTRACT-R076.3 row 8: the result-contract wire bodies (observer /
-// security clusters) moved to medulla-protocol-types-result-contract; their
+// security clusters) moved to medulla-protocol-contracts; their
 // historical `protocol::*` paths are no longer re-exported here. Consumers
 // import them from the new crate directly.
 
@@ -336,7 +336,7 @@ mod support_00;
 #[cfg(feature = "mining")]
 pub use support_00::*;
 // MEDULLA-CONTRACT-R076.3 row 8: support_01..support_04 moved to
-// medulla-protocol-types-result-contract; their historical `protocol::*`
+// medulla-protocol-contracts; their historical `protocol::*`
 // paths are no longer re-exported here.
 mod domain_scope;
 pub use domain_scope::{market_write_scope, run_completion_payload};

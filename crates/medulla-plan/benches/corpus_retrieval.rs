@@ -13,9 +13,9 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_graph_core::graph::GraphCore;
+use medulla_method_contract::corpus_retrieval::{CorpusMode, CorpusRequest};
 use medulla_plan::corpus_core_view::{CoreView, WalkParams};
 use medulla_plan::corpus_retrieval::{dispatch, grep_corpus, TextNode};
-use medulla_types_contract::corpus_retrieval::{CorpusMode, CorpusRequest};
 use std::hint::black_box;
 
 const NODES: usize = 2_000;

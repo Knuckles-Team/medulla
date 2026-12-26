@@ -9,9 +9,9 @@ The engine answers one single-source and one cross-source question per live conn
 ```text
 caller (arbora ask / Uql / NlQuery)
   -> Method::Uql / UnifiedQuery   crates/medulla-protocol-types/src/protocol/method/method_05.rs
-  -> dispatch_sql_query           crates/medulla-h-query/src/query/dispatch.rs
+  -> dispatch_sql_query           crates/medulla-handler-query/src/query/dispatch.rs
   -> foreign_scan                 crates/medulla-federation/src/federation_opt/run.rs
-  -> ForeignSourceRegistry        crates/medulla-federation-engine/src/federation.rs
+  -> ForeignSourceRegistry        crates/medulla-federation-foreign-sources/src/federation.rs
   -> connector contract (MCP, A2A, API, GraphQL, virtual graph) at query time
 ```
 
@@ -20,7 +20,7 @@ Materialisation is an explicit optimisation with a stated reason, never a prereq
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain for ontology and engine code; Python 3.14 (floor 3.12) for served tests.
-- **Primary Dependencies**: `crates/medulla-h-query`, `crates/medulla-federation`, `crates/medulla-h-admin`, `crates/medulla-graph-core`, `crates/medulla-core` (ontology modules) and the standard library. No new third-party dependency.
+- **Primary Dependencies**: `crates/medulla-handler-query`, `crates/medulla-federation`, `crates/medulla-handler-admin`, `crates/medulla-graph-core`, `crates/medulla-core` (ontology modules) and the standard library. No new third-party dependency.
 - **Storage**: None added. Source rows stay at the source; the engine stores only pack and catalog nodes (`MEDULLA-TYPED-PACKS-R106`).
 - **Testing**: Rust audit tests under `crates/medulla-core/tests/connector_competency_*.rs`; served Python tests under `tests/connector_competency/` and `tests/typed_packs/`; recorded fixtures, with no live credentials or network in the pull-request gate.
 - **Target Platform**: Linux x86_64 and aarch64.
@@ -43,9 +43,9 @@ Materialisation is an explicit optimisation with a stated reason, never a prereq
 crates/medulla-core/ontology/                  existing: registered ontology modules the vocabulary rows extend
 crates/medulla-core/tests/                     new files: connector_competency_<module>.rs audit tests
 crates/medulla-graph-schema-sources/src/lib.rs  existing: GraphSchemaSources::default() registers the modules
-crates/medulla-h-query/src/query/              existing: Uql, NlQuery and UnifiedQuery dispatch
+crates/medulla-handler-query/src/query/              existing: Uql, NlQuery and UnifiedQuery dispatch
 crates/medulla-federation/src/federation_opt/  existing: foreign_scan and the source registry
-crates/medulla-h-admin/src/admin/              existing: ConnectorPack import and projection
+crates/medulla-handler-admin/src/admin/              existing: ConnectorPack import and projection
 tests/connector_competency/                    new: case files, recordings and the table-driven served test
 tests/typed_packs/                             existing: pack served tests; new onboarding test
 tests/federated/                               new: virtual-graph federation served test
@@ -63,9 +63,9 @@ Four unknowns were resolved in [research.md](research.md): how the served vocabu
 
 One line per answer.
 
-- **Owner.** Medulla. Questions run through existing served methods: `Method::Uql` and `Method::Sparql` in `crates/medulla-protocol-types`, handled in `crates/medulla-h-query` and `crates/medulla-h-sparql`; foreign reads are `crates/medulla-federation`; pack import is `ConnectorPack.Import` over `crates/medulla-persistence`.
+- **Owner.** Medulla. Questions run through existing served methods: `Method::Uql` and `Method::Sparql` in `crates/medulla-protocol-types`, handled in `crates/medulla-handler-query` and `crates/medulla-handler-sparql`; foreign reads are `crates/medulla-federation`; pack import is `ConnectorPack.Import` over `crates/medulla-persistence`.
 - **Cohesion.** Every question reads the same connector pack, access contract and foreign source record, so the rows extend the one federation path instead of a per-connector acceptance path (`MEDULLA-CQ-CONN-R067.9`).
-- **Dependency direction.** Handlers in `medulla-h-query` and `medulla-h-sparql` point down to `medulla-federation`, `medulla-exec` and `medulla-source-types`, which point down to `medulla-core` and `medulla-graph-core`. No connector-specific crate exists and none is added.
+- **Dependency direction.** Handlers in `medulla-handler-query` and `medulla-handler-sparql` point down to `medulla-federation`, `medulla-exec` and `medulla-source-types`, which point down to `medulla-core` and `medulla-graph-core`. No connector-specific crate exists and none is added.
 - **Interface depth.** One served read per question (`Method::Uql`, optionally with `foreign_executions`) and one served import (`ConnectorPack.Import`). A new per-question operation is refused by rule 1 above.
 - **Special cases.** None per connector in the engine: a connector differs only by its pack, mapping and fixture directory. An absent pack abstains by name (`PACK_NOT_IMPORTED`).
 - **State.** Pack heads and projections live in the connector pack store (`crates/medulla-persistence`); a source the caller cannot read is bound as an empty source and reported with `used: false`. The questions keep no state of their own.
@@ -333,7 +333,7 @@ Vocabulary declarations alone do not prove runtime competency.
 
 ### Connector-pack competency questions (R084)
 
-Every connector ships an OWL/RDF ontology pack with its domain ontology, ingest contract and surface. The engine imports it as native relationships (`MEDULLA-TYPED-PACKS-R101`, `MEDULLA-TYPED-PACKS-R102`). R084 states the acceptance questions for that design. The engine answers each by SPARQL over imported packs. The method-selection question also runs through `Decide` (`MEDULLA-DECISION-ENGINE-R172.12`). Call path: `ConnectorPack.Import` → pack graph → `SourceIngest` → served SPARQL handler (`crates/medulla-h-sparql/src/rdf/sparql.rs:30`) and `handle_decide` (`crates/medulla-h-decide/src/decide/stat_decide.rs:50`).
+Every connector ships an OWL/RDF ontology pack with its domain ontology, ingest contract and surface. The engine imports it as native relationships (`MEDULLA-TYPED-PACKS-R101`, `MEDULLA-TYPED-PACKS-R102`). R084 states the acceptance questions for that design. The engine answers each by SPARQL over imported packs. The method-selection question also runs through `Decide` (`MEDULLA-DECISION-ENGINE-R172.12`). Call path: `ConnectorPack.Import` → pack graph → `SourceIngest` → served SPARQL handler (`crates/medulla-handler-sparql/src/rdf/sparql.rs:30`) and `handle_decide` (`crates/medulla-handler-decide/src/decide/stat_decide.rs:50`).
 
 Decision (R084.7): the pack requirement rides the one served read. `Method::Sparql` carries `requires_packs` (connector ids); the dispatch checks them against the tenant's visible pack heads before any query runs and refuses with the registered code `PACK_NOT_IMPORTED` naming the first missing id. Each question declares its packs in `requires_packs.txt` beside its query. No per-question operation exists.
 
@@ -364,9 +364,9 @@ none
 
 ## Production caller chain
 
-- `Method::Uql` (`crates/medulla-protocol-types/src/protocol/method/method_05.rs:119`) to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`) to the connector contract.
-- `Method::UnifiedQuery` (`method_05.rs:95`) to `dispatch_sql_query` to `run_unified_off_lock_with` (`crates/medulla-h-query-read-explain-handlers/src/query/planning.rs:877`) to `Op::ForeignScan` (`crates/medulla-exec/src/exec/dispatch.rs:363`) to `FederatedExec::foreign_scan` (`crates/medulla-federation/src/federation_opt/federated.rs:51`).
-- `ConnectorPackOp::Import` (`crates/medulla-h-admin/src/admin/connector_pack.rs:53`) to `serve_import` (:146) to `project` (`crates/medulla-h-admin/src/connector_pack_projection.rs:286`), which writes the pack and catalog nodes.
+- `Method::Uql` (`crates/medulla-protocol-types/src/protocol/method/method_05.rs:119`) to `dispatch_sql_query` (`crates/medulla-handler-query/src/query/dispatch.rs:127`) to `handle_uql` (`crates/medulla-handler-query/src/query/uql_statement.rs:17`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`) to the connector contract.
+- `Method::UnifiedQuery` (`method_05.rs:95`) to `dispatch_sql_query` to `run_unified_off_lock_with` (`crates/medulla-handler-query-sql/src/query/planning.rs:877`) to `Op::ForeignScan` (`crates/medulla-exec/src/exec/dispatch.rs:363`) to `FederatedExec::foreign_scan` (`crates/medulla-federation/src/federation_opt/federated.rs:51`).
+- `ConnectorPackOp::Import` (`crates/medulla-handler-admin/src/admin/connector_pack.rs:53`) to `serve_import` (:146) to `project` (`crates/medulla-handler-admin/src/connector_pack_projection.rs:286`), which writes the pack and catalog nodes.
 - Ontology terms: server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-schema-sources/src/lib.rs`) to the registered modules in `crates/medulla-core/ontology/`.
 - Obsolete paths to delete: none; every row adds to an existing path.
 

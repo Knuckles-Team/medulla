@@ -13,7 +13,7 @@
 // below are the narrower ceilings a *maintained* coordinate space and a
 // *maintained ANN artifact* respectively may not exceed).
 
-use medulla_types_contract::contract::{Digest256, ServerErrorCode};
+use medulla_method_contract::contract::{Digest256, ServerErrorCode};
 use serde::{Deserialize, Serialize};
 
 /// Upper bound on the dimensionality of a raw/native embedding compared via

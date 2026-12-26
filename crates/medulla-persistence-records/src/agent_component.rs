@@ -646,7 +646,7 @@ pub fn seed_component_for_test(
                             request_id: 80_000 + u64::from(nonce_index),
                             principal: store.owner_principal().to_string(),
                             caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-                            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
+                            attempt_nonce: medulla_method_contract::contract::Nonce::from_bytes(
                                 nonce_bytes,
                             ),
                             tenant_id: tenant_id.to_string(),
@@ -899,7 +899,7 @@ pub mod tests {
         entry_revision: u64,
     ) -> crate::connector_pack_rows::ConnectorPackHolderCommit {
         crate::connector_pack_rows::ConnectorPackHolderCommit {
-            body_sha256: medulla_types_contract::contract::Digest256::parse(hex).unwrap(),
+            body_sha256: medulla_method_contract::contract::Digest256::parse(hex).unwrap(),
             component_id: component_id.to_string(),
             entry_revision,
             row: crate::connector_pack_rows::ConnectorPackBodyHolderRow {

@@ -12,7 +12,7 @@ name = "medulla_decision_adapter"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-run-types = { path = "../medulla-decision-run-types" }

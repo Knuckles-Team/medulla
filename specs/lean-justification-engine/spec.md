@@ -11,7 +11,7 @@ Part: eg.query.prove — Proof justification
 - Depends-on: `MEDULLA-FEDERATED-QUERY` (R006 proof contract, R068 `WITH PROOF`, R001/R003 derivation-step budget, R608 reasoning-method recipe), `MEDULLA-DECISION-ENGINE` (R034 proposal-only retraction authority, R652.3 single-writer claim state, R652.10/R652.11 receipt validation and standing), `MEDULLA-TYPED-PACKS` (`ConnectorPack.Import`), `CONN-LEAN-MCP` (R001 `lean_check` and the receipt fields).
 - Extends: the epistemic layer (`crates/medulla-epistemic`: claims, evidence, truth-maintenance, justification) with one new justification source.
 - References: a checker worker built on the lean-mcp connector (the pinned Lean 4 toolchain it runs) pulls proof-check jobs; the engine spawns nothing and calls nothing.
-- Code: `crates/medulla-prover` beside `crates/medulla-reasoner`, the analytics job plane (`crates/medulla-jobs`, `crates/medulla-h-jobs`); reuse of `crates/medulla-types/src/proof.rs`, `crates/medulla-epistemic/src/{claims,evidence,tms}.rs`, `crates/medulla-reasoner/src/owl/budget.rs`.
+- Code: `crates/medulla-prover` beside `crates/medulla-reasoner`, the analytics job plane (`crates/medulla-jobs`, `crates/medulla-handler-jobs`); reuse of `crates/medulla-types/src/proof.rs`, `crates/medulla-epistemic/src/{claims,evidence,tms}.rs`, `crates/medulla-reasoner/src/owl/budget.rs`.
 
 ## Outcome and scope
 

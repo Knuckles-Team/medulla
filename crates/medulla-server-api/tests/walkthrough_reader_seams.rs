@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
+use medulla_method_contract::contract::{Digest256, ServerErrorCode};
 use medulla_result_types::outcome_bundle::{
     CodeWalkthrough, WalkthroughContent, WalkthroughSection, WalkthroughSourceRef,
 };
 use medulla_server_api::walkthrough_readers::{
     BlobReader, RepositoryIndexReader, WalkthroughReadRefusal, WalkthroughReaders,
 };
-use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 const ARTIFACT: &[u8] = b"walkthrough artifact";
 

@@ -107,7 +107,7 @@ pub use events::{
 };
 
 /// A machine refusal as the `String` error every projection writer returns.
-fn refused(error: medulla_types_contract::transition_refused::TransitionRefused) -> String {
+fn refused(error: medulla_method_contract::transition_refused::TransitionRefused) -> String {
     error.to_string()
 }
 

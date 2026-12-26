@@ -11,7 +11,7 @@ use super::*;
 use medulla_storage::{
     backup_recovery_store, backup_strict_recovery_store, recovery_store_fingerprint, BlobOwner,
 };
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 use medulla_transaction::test_access::REPLAY_NONCES;
 use medulla_transaction::AdmittedMutation;
 use medulla_transaction::ReplayResolution;
@@ -63,7 +63,7 @@ fn commit_with_replay(
     // batch's durable result, which is what `finish_with_replay` checks at
     // commit time and recovery validation re-checks on reopen. Passing `None`
     // here would record a receipt that disagrees with its own batch.
-    let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+    let result_msgpack = medulla_storage_layout::codec::encode_bounded(
         &attempt.receipt.result,
         "mutation receipt result",
     )

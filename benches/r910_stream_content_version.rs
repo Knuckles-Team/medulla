@@ -11,13 +11,11 @@
 use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_protocol_types_result_contract::change_envelope::{
-    ContentVersion, ContentVersionPosition,
-};
-use medulla_source_types_machine::source_ingestion::{
+use medulla_ingest_job_types::source_ingestion::{
     fixtures, SourceIngestionRequest, SourceJson, SourceRecord,
 };
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_protocol_contracts::change_envelope::{ContentVersion, ContentVersionPosition};
 
 const RECORDS: usize = 10_000;
 const SAMPLES: usize = 50;

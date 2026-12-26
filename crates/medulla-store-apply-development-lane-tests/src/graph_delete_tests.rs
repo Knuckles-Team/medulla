@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::mutation_batch::{MutationOperation, VersionExpectation};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::{owner_row_key, owner_table_names, OwnerLayout, RowKey};
 use medulla_store::redb_store::shard::{DrainCommit, Shard, ShardWrite};
 use medulla_store::redb_store::store_read::{read_graph_identity, read_mutation_graph_version};
@@ -145,7 +145,7 @@ fn lifecycle(shard: &Shard, id: &str, method: Method) {
     }]
     .into();
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .unwrap();

@@ -34,7 +34,7 @@ use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationEvalRequest, GenerationEvaluated,
 };
 use medulla_decision_types::decision::statistical::MAX_QUERY_DIMENSIONS;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 
 /// Format identity of every retrieval-learning body.
 pub const RETRIEVAL_LEARNING_SCHEMA_VERSION: u16 = 1;

@@ -13,7 +13,7 @@ This file describes the entities of the backend spec and of the object-root layo
 ### VersionManifest
 
 - Fields: `schema_version`, `tenant`, `graph`, `version`, `parent_version`, `snapshot`, `batches`, `digest`.
-- Owner: `crates/medulla-storage-recovery/src/object/fetch.rs`. Stored at `<root>/<tenant>/<graph>/manifests/<version:020>.json`; immutable.
+- Owner: `crates/medulla-storage-layout/src/object/fetch.rs`. Stored at `<root>/<tenant>/<graph>/manifests/<version:020>.json`; immutable.
 
 ### SegmentRef and BatchSegment
 

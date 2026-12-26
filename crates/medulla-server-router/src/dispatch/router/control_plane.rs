@@ -55,7 +55,7 @@ pub async fn dispatch_cluster_admin_methods(
         // Raft node without MultiRaft is an invalid cluster and fails closed.
         // The admin mutation (CONCEPT:MEDULLA-KG.sharding.placement-catalog-admin-rpc, DIST-P2-5) is
         // routed through the SAME handler, self-routing exactly like the M3 admin
-        // block above -- see `medulla_h_graph::placement::try_handle`'s per-variant arms.
+        // block above -- see `medulla_handler_graph::placement::try_handle`'s per-variant arms.
                 method @ (Method::PlacementRoute { .. } | Method::PlacementAdmin { .. }) => dispatch_cluster_admin_methods_arm_1(ctx, method).await,
 
         // ── Raft cluster membership admin (CONCEPT:MEDULLA-KG.storage.kg-kg-2 — cluster_deployment.md §5
@@ -131,7 +131,7 @@ async fn dispatch_cluster_admin_methods_arm_0(ctx: DispatchCtx<'_>, method: Meth
             #[cfg(feature = "jobs")]
             let passed_schedules = match &method {
                 Method::ReleaseHold { .. } => {
-                    match medulla_h_jobs::jobs::passed_schedules(state).await {
+                    match medulla_handler_jobs::jobs::passed_schedules(state).await {
                         Ok(passed) => passed,
                         Err(error) => return Response::err(req_id, error),
                     }
@@ -140,7 +140,7 @@ async fn dispatch_cluster_admin_methods_arm_0(ctx: DispatchCtx<'_>, method: Meth
             };
             #[cfg(not(feature = "jobs"))]
             let passed_schedules = Default::default();
-            match medulla_h_admin::admin::try_handle(
+            match medulla_handler_admin::admin::try_handle(
                 state,
                 req_id,
                 req_agent_id.as_deref(),
@@ -177,7 +177,8 @@ async fn dispatch_cluster_admin_methods_arm_1(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_graph::placement::try_handle(state, req_id, method).await {
+                    match medulla_handler_graph::placement::try_handle(state, req_id, method).await
+                    {
                         Ok(resp) => resp,
                         // Unreachable: every variant matched above is a placement method.
                         Err(_) => Response::err(req_id, "placement dispatch routing error"),
@@ -204,8 +205,10 @@ async fn dispatch_cluster_admin_methods_arm_2(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_admin_content::raft_admin::try_handle(state, req_id, method)
-                        .await
+                    match medulla_handler_admin_content::raft_admin::try_handle(
+                        state, req_id, method,
+                    )
+                    .await
                     {
                         Ok(resp) => resp,
                         // Unreachable: both variants matched above are raft-admin methods.
@@ -233,7 +236,7 @@ async fn dispatch_cluster_admin_methods_arm_3(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_graph::topology::try_handle(
+                    match medulla_handler_graph::topology::try_handle(
                         state,
                         req_id,
                         method,
@@ -368,7 +371,7 @@ pub async fn dispatch_agent_library_methods(
                 // Placed on the heap like `dispatch_boxed`, which only takes a `Response` future:
                 // this one answers the outcome that also names the published entry.
                 let outcome = Box::pin(async {
-                    medulla_h_admin_content::admin::handle_agent_library(
+                    medulla_handler_admin_content::admin::handle_agent_library(
                         state,
                         req.id,
                         verified_context,
@@ -409,7 +412,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_content::admin::handle_agent_graph(
+                    medulla_handler_admin_content::admin::handle_agent_graph(
                         state,
                         req.id,
                         verified_context,
@@ -432,7 +435,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_content::admin::handle_agent_component(
+                    medulla_handler_admin_content::admin::handle_agent_component(
                         state,
                         req.id,
                         verified_context,
@@ -522,7 +525,7 @@ pub async fn dispatch_agent_library_methods(
             {
                 let state_embedder = state.read().await.text_embedder_override.clone();
                 dispatch_boxed(async {
-                    medulla_h_retrieve::semantic_index::handle_semantic_index(
+                    medulla_handler_retrieve::semantic_index::handle_semantic_index(
                         state,
                         req.id,
                         verified_context,
@@ -560,7 +563,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_content::admin::concept_lineage::handle(
+                    medulla_handler_admin_content::admin::concept_lineage::handle(
                         state,
                         req.id,
                         verified_context,
@@ -583,7 +586,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_content::admin::handle_agent_template(
+                    medulla_handler_admin_content::admin::handle_agent_template(
                         state,
                         req.id,
                         verified_context,
@@ -751,7 +754,7 @@ async fn dispatch_compute_and_media_methods_arm_0(
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    let response = medulla_h_jobs::jobs::handle(
+                    let response = medulla_handler_jobs::jobs::handle(
                         state,
                         req_id,
                         &carrier,
@@ -762,7 +765,7 @@ async fn dispatch_compute_and_media_methods_arm_0(
                     )
                     .await;
                     let restored = state.read().await.hold.was_restored();
-                    medulla_h_jobs::jobs::name_lost_job(response, restored)
+                    medulla_handler_jobs::jobs::name_lost_job(response, restored)
                 }
             })
             .await
@@ -776,7 +779,7 @@ async fn dispatch_task_queue_arm(ctx: DispatchCtx<'_>, method: Method) -> Respon
     // MEDULLA-INGEST-WORKER-R605.2: a page ack that carries a drain report.
     if matches!(&method, Method::TaskQueueAck { drain: Some(_), .. }) {
         return dispatch_boxed(
-            medulla_server_router_arms_request_boundary::dispatch::router::source_ingest::ack_drain_page(
+            medulla_server_router_boundary::dispatch::router::source_ingest::ack_drain_page(
                 ctx, method,
             ),
         )
@@ -789,7 +792,7 @@ async fn dispatch_task_queue_arm(ctx: DispatchCtx<'_>, method: Method) -> Respon
         ..
     } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs_executor_quality::task_queue::try_handle(
+        match medulla_handler_jobs_workers::task_queue::try_handle(
             state,
             req.id,
             verified_context,
@@ -813,7 +816,7 @@ async fn dispatch_worker_registry_arm(ctx: DispatchCtx<'_>, method: Method) -> R
         ..
     } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs_executor_quality::worker_registry::try_handle(
+        match medulla_handler_jobs_workers::worker_registry::try_handle(
             state,
             req.id,
             verified_context,
@@ -832,7 +835,7 @@ async fn dispatch_worker_registry_arm(ctx: DispatchCtx<'_>, method: Method) -> R
 async fn dispatch_scheduler_config_arm(ctx: DispatchCtx<'_>, method: Method) -> Response {
     let DispatchCtx { state, req, .. } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs_executor_quality::scheduler_config::try_handle(state, req.id, method)
+        match medulla_handler_jobs_workers::scheduler_config::try_handle(state, req.id, method)
             .await
         {
             Ok(response) => response,
@@ -866,7 +869,7 @@ async fn dispatch_compute_and_media_methods_arm_1(
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    medulla_h_jobs::statechart::handle(state, req_id, &carrier, op).await
+                    medulla_handler_jobs::statechart::handle(state, req_id, &carrier, op).await
                 }
             })
             .await
@@ -889,7 +892,7 @@ async fn dispatch_compute_and_media_methods_arm_2(
         identity_bootstrap,
     } = ctx;
     match method {
-        Method::Quantum { op } => medulla_h_compute::quantum::handle(req.id, op).await,
+        Method::Quantum { op } => medulla_handler_compute::quantum::handle(req.id, op).await,
         _ => Response::err(req.id, "router dispatch helper routing mismatch"),
     }
 }
@@ -908,7 +911,7 @@ async fn dispatch_compute_and_media_methods_arm_3(
         identity_bootstrap,
     } = ctx;
     match method {
-        Method::Asr { op } => medulla_h_ingest_repository::asr::handle(req.id, op).await,
+        Method::Asr { op } => medulla_handler_ingest_repository::asr::handle(req.id, op).await,
         _ => Response::err(req.id, "router dispatch helper routing mismatch"),
     }
 }
@@ -933,12 +936,12 @@ async fn dispatch_compute_and_media_methods_arm_4(
                 {
                     // No durable owner-scoped state to attribute a render to; the carrier
                     // is still resolved for parity with the sibling self-routed handlers
-                    // (see `medulla_h_compute::viz::handle`'s doc).
+                    // (see `medulla_handler_compute::viz::handle`'s doc).
                     let carrier = match CarrierAuthority::from_verified(verified_context) {
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    medulla_h_compute::viz::handle(state, req_id, &carrier, op).await
+                    medulla_handler_compute::viz::handle(state, req_id, &carrier, op).await
                 }
             })
             .await

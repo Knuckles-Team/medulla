@@ -20,18 +20,18 @@
 use crate::admitted::AdmittedMutation;
 use crate::ledger::read_record_in_write;
 use crate::tables::{REPLAY_NONCES, REPLAY_OPERATIONS};
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation::MutationReceipt;
 use medulla_protocol_types::{
     mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord,
     mutation_batch::MutationBatchStatus,
 };
 use medulla_storage::{ledger_scope_key, OwnerDomain};
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
-use medulla_storage_recovery::tables::{OperationReplayRow, RecordedOperation};
-use medulla_types_contract::contract::Digest256;
+use medulla_storage_layout::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_layout::tables::{OperationReplayRow, RecordedOperation};
 use {
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
 };
 
 /// The one durable replay decision for one proposed attempt.

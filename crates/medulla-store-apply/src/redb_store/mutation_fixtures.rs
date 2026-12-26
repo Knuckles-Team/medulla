@@ -112,7 +112,7 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -169,7 +169,7 @@ pub fn native_claim_batch(
         },
     }].into();
     claim
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("native claim fixture reseals its final body");
@@ -205,17 +205,16 @@ pub fn commit_native_claim(
         None,
     )
     .unwrap();
-    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
-        decode_durable(
-            committed
-                .record
-                .result_msgpack
-                .as_deref()
-                .expect("claim result"),
-        )
-        .unwrap();
+    let payload: medulla_protocol_contracts::support_04::ResultPayload = decode_durable(
+        committed
+            .record
+            .result_msgpack
+            .as_deref()
+            .expect("claim result"),
+    )
+    .unwrap();
     let bytes = match payload {
-        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_contracts::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     decode_durable(&bytes).unwrap()

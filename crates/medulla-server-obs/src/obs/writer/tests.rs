@@ -26,12 +26,12 @@ fn log_streams_move_under_the_writer_tenant_once() {
 #[cfg(feature = "oidc")]
 mod token {
     use super::*;
-    use medulla_server_api_knob_config::oidc::tests::now;
-    use medulla_server_api_knob_config::oidc::tests::sign;
-    use medulla_server_api_knob_config::oidc::tests::validator;
-    use medulla_server_api_knob_config::oidc::tests::AUDIENCE;
-    use medulla_server_api_knob_config::oidc::tests::ISSUER;
-    use medulla_server_api_knob_config::oidc::tests::KID;
+    use medulla_server_request_context::oidc::tests::now;
+    use medulla_server_request_context::oidc::tests::sign;
+    use medulla_server_request_context::oidc::tests::validator;
+    use medulla_server_request_context::oidc::tests::AUDIENCE;
+    use medulla_server_request_context::oidc::tests::ISSUER;
+    use medulla_server_request_context::oidc::tests::KID;
 
     fn token(scope: &str, tenant: Option<&str>) -> String {
         let mut claims = serde_json::json!({

@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types_contract::contract::{Digest256, OpaqueId};
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::{Digest256, OpaqueId};
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Refusal: the trace names no failure point.
 pub const BINDING_TRACE_ABSENT: &str = "BINDING_TRACE_ABSENT";

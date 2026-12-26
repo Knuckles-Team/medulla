@@ -4,7 +4,7 @@ L3: a changed `plan.md` of a spec tree becomes one `PlanSection` record per leve
 heading with its span, digest and `phase`, and one `covers` edge to each requirement
 row the section names. A `Phase <N>` heading outside the template phases refuses
 `PLAN_PHASE_UNKNOWN`. The projection is `project_plans` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`, reached through
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`, reached through
 `reingest_changed_artifacts`; this test drives it through the scoped crate tests.
 """
 
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -41,5 +41,5 @@ def test_plan_sections_become_records_with_phase_and_cover_edges() -> None:
     assert "pub fn project_plans" in source
     assert "PLAN_PHASE_UNKNOWN" in source or "PlanPhaseUnknown" in source
 
-    crate_unit_test("medulla-h-ingest", UNIT_TEST)
-    crate_unit_test("medulla-h-ingest", REINGEST_TEST)
+    crate_unit_test("medulla-handler-ingest", UNIT_TEST)
+    crate_unit_test("medulla-handler-ingest", REINGEST_TEST)

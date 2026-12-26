@@ -410,7 +410,7 @@ impl AdmittedRequest {
     /// Check the fixed size limit and that `request_ref` is the digest of the
     /// bytes, then project the stored record.
     pub fn admit(&self) -> Result<AdmittedRequestRecord, String> {
-        use medulla_types_contract::contract::ServerErrorCode;
+        use medulla_method_contract::contract::ServerErrorCode;
         if self.bytes.len() > MAX_ADMITTED_REQUEST_BYTES {
             return Err(format!(
                 "{}: admitted request is {} bytes, above {MAX_ADMITTED_REQUEST_BYTES}",

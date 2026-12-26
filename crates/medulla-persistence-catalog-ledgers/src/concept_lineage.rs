@@ -14,13 +14,13 @@ use medulla_agent_graph_types::concept_lineage::{
     ConceptEdgeRecord, ConceptReadResult, ConceptRecord,
 };
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use medulla_types::concept_id::{
     ConceptId, ConceptIdError, ConceptLineage, ConceptLineageError, ConceptPathSet, LineageEdge,
 };
-use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 
@@ -220,7 +220,7 @@ impl ConceptLineageExt for AgentLibraryStore {
                     repository: repository.to_string(),
                     admitted_at_ms: context.created_at_ms,
                 };
-                let bytes = medulla_storage_recovery::codec::encode_bounded(&stored, "concept id")?;
+                let bytes = medulla_storage_layout::codec::encode_bounded(&stored, "concept id")?;
                 write
                     .open_table(medulla_storage::CONCEPT_IDS)?
                     .insert((tenant, id.as_str()), bytes.as_slice())
@@ -289,7 +289,7 @@ impl ConceptLineageExt for AgentLibraryStore {
                     admitted_at_ms: context.created_at_ms,
                 };
                 let bytes =
-                    medulla_storage_recovery::codec::encode_bounded(&edge, "concept lineage edge")?;
+                    medulla_storage_layout::codec::encode_bounded(&edge, "concept lineage edge")?;
                 write
                     .open_table(medulla_storage::CONCEPT_LINEAGE_EDGES)?
                     .insert((tenant, from.as_str(), to.as_str()), bytes.as_slice())
@@ -314,7 +314,7 @@ impl ConceptLineageExt for AgentLibraryStore {
         // `concept_lineage.read_max_successors`); a concept with more reports
         // `truncated` so a caller never mistakes a page for the whole set.
         let max_successors = usize::try_from(
-            medulla_server_api_knob_config::knob_config::knobs()
+            medulla_server_request_context::knob_config::knobs()
                 .concept_lineage_read_max_successors,
         )
         .unwrap_or(usize::MAX);

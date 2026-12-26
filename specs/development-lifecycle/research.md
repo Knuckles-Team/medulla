@@ -133,7 +133,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 | `check_sdist_completeness.py` | xtask (wheel/sdist) | .github/workflows/release.yml, tests/test_normal_release_publication.py, tests/test_release_full_wheel_contrac | 8164 |
 | `check_sole_write_envelope.py` | pipelines mode | .config/pre-commit.yaml, .github/workflows/ci.yml, tests/test_sole_write_envelope.py | 4246 |
 | `check_tracked_privacy.py` | pipelines mode | .config/pre-commit.yaml, crates/medulla-protocol-types/src/change_envelope.rs, scripts/security/check_secret_h | 57549 |
-| `check_universal_read_rls.py` | B | .config/pre-commit.yaml, .github/workflows/ci.yml, crates/medulla-h-graph/src/graph_ops/terminal.rs, crates/me | 37252 |
+| `check_universal_read_rls.py` | B | .config/pre-commit.yaml, .github/workflows/ci.yml, crates/medulla-handler-graph/src/graph_ops/terminal.rs, crates/me | 37252 |
 | `check_wheel_completeness.py` | xtask (wheel/sdist) | .config/pre-commit.yaml, .github/actions/folded-wheel/action.yml, .github/workflows/ci.yml, .github/workflows/ | 15295 |
 | `check_wheel_privacy.py` | xtask (wheel/sdist) | .config/pre-commit.yaml, .github/actions/folded-wheel/action.yml, .github/workflows/ci.yml, scripts/check_trac | 16431 |
 | `ci_affected_crates.py` | crate test / xtask | .github/workflows/ci.yml, architecture/component-registry.yml, tests/test_ci_affected_crates.py | 8565 |
@@ -147,7 +147,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 | `dupehound_ledger.py` | pipelines mode | .config/dupehound-distinct.toml, architecture/component-registry.yml, tests/test_dupehound_ledger.py | 15143 |
 | `fetch_onnxruntime.sh` | xtask (build/release/bench tooling) | .github/workflows/ci.yml, .github/workflows/medulla-release-recovery.yml, crates/medulla-tts-piper/tests/piper | 1537 |
 | `fetch_server_binary.py` | xtask (build/release/bench tooling) | .github/actions/folded-wheel/action.yml, .github/actions/server-binary/action.yml | 2004 |
-| `fetch_sqlite3.sh` | xtask (build/release/bench tooling) | .github/workflows/ci.yml, crates/medulla-h-txn/src/sqlite_file.rs, crates/medulla-sqlite-format/tests | 1651 |
+| `fetch_sqlite3.sh` | xtask (build/release/bench tooling) | .github/workflows/ci.yml, crates/medulla-handler-txn/src/sqlite_file.rs, crates/medulla-sqlite-format/tests | 1651 |
 | `fetch_whisper_test_fixture.sh` | xtask (build/release/bench tooling) | .github/workflows/ci.yml, crates/medulla-asr-whisper/src/abort_bridge.rs, crates/medulla-asr-whisper/tests/rea | 1933 |
 | `gate_base_ref.sh` | pipelines mode | .config/pre-commit.yaml, tests/test_gate_base_ref.py | 796 |
 | `helix_compare` | xtask (build/release/bench tooling) | architecture/component-registry.yml, crates/medulla-plan/benches/filtered_rank.rs, docs/benchmarks-helix.md, s | 56636 |
@@ -200,7 +200,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 
 ## Grounding
 
-- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
+- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
 - Edge derivation: `crates/medulla-core-lifecycle/src/lifecycle/derive.rs` (`derive_lifecycle_edges`) and `crates/medulla-core-lifecycle/src/lifecycle/accept.rs` (`accept_changeset_edges`) own MEDULLA-SDLC-R001.2 and MEDULLA-SDLC-R001.3.
 - Changeset accept hook: `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493` (`accept_edges`) writes the derived edges (MEDULLA-SDLC-R001.3).
 - Defect machine: `crates/medulla-source-types/src/lifecycle.rs:1293` (`DefectStatus`) and the writes at `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` and line 157 (MEDULLA-SDLC-R030.3).
@@ -209,12 +209,12 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - Spec status: `crates/medulla-core-lifecycle/src/lifecycle/status.rs` (`derive_spec_status`) and line 176 (`answer_spec_status`) own MEDULLA-SDLC-R005.2.
 - Trace: `crates/medulla-core-lifecycle/src/lifecycle/trace.rs` (`lifecycle_trace`) and `crates/medulla-source-types/src/lifecycle.rs:1873` (`handle_lifecycle_trace`) own MEDULLA-SDLC-R006.2 and MEDULLA-SDLC-R006.7.
 - Spec artifacts: `crates/medulla-compute-assemble/src/parser/spec_artifacts.rs:121` (`parse_spec_dir`) owns MEDULLA-SDLC-R014.1.
-- Contract and bundle projection: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:400` (`project_contracts`) and line 495 (`project_bundles`) back MEDULLA-SDLC-R014.4 and MEDULLA-SDLC-R018.1.
+- Contract and bundle projection: `crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs:400` (`project_contracts`) and line 495 (`project_bundles`) back MEDULLA-SDLC-R014.4 and MEDULLA-SDLC-R018.1.
 - Delivery mandate: `crates/medulla-sdlc/src/lifecycle/delivery/mandate.rs:16` (`revalidate_mandate`) backs MEDULLA-SDLC-R019.6.
 - Policy resolution: `crates/medulla-decision-policy/src/policy.rs:93` (`resolve_policy`) backs MEDULLA-SDLC-R006.7.
-- Served filing: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
-- Triage read: `crates/medulla-h-decide-base/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
-- Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
+- Served filing: `crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
+- Triage read: `crates/medulla-handler-decide-ladder/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
+- Served spec index: `crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
 - Workspace kind: `crates/medulla-source-types/src/lifecycle.rs:101` (`LifecycleKind`) is the closed kind set that MEDULLA-SDLC-R040.1 extends.
 - Workspace facts: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:528` (`SourceIngest`) carries the batches of MEDULLA-SDLC-R040.2; the connector pack contract of MEDULLA-TYPED-PACKS-R102 types them.
@@ -246,7 +246,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - cross-repo-index: none found; every foreign `Depends:` ID of this spec is in the cross-repository row index or in this repository's specs
 - constitution: none found; the benches of MEDULLA-SDLC-R005.6 and MEDULLA-SDLC-R006.6 are absent, but each row still names its budget and bench, as article R-III asks
 - ecosystem-boundaries: none found; research and pull-request calls reach connectors through arbora, for example MEDULLA-SDLC-R016.3 and MEDULLA-SDLC-R017.8
-- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
+- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
 - C-2: Rows cited stale line numbers, for example `DefectStatus` at `lifecycle.rs:378`. Resolution: resolved `crates/medulla-source-types/src/lifecycle.rs:1293`; the rows now cite the current lines.
 - C-3: MEDULLA-SDLC-R001.3 says an edge to an absent record drops. The code stores an `UnresolvedReference` node that waits. Resolution: decided D-3; see `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493`.
 - C-4: MEDULLA-SDLC-R002.3 names the node `deployment:<digest>`. The code hashes environment, workload, image digest and start time. MEDULLA-SDLC-R002.4 refuses a repeat, but a byte-identical repeat replays. Resolution: decided D-3.
@@ -330,7 +330,7 @@ Decision: `versioning`, which the map did not list, moves to `medulla-mutation-t
 
 ## The 38 modules no row named are assigned by consumer and header (R021.2 to R021.6)
 
-Decision: each of the 38 modules that were in neither the stay set nor a move row goes to one destination, by the slice its consumers and its header spec name. Read-side wire records consumed by `medulla-protocol-types` and `medulla-h-query` (`code_context`, `code_map`, `corpus_retrieval`, `projection_read`, `retrieval`, `retrieval_round`, `shape_report`, `unified_row`, `viewport`) go to `medulla-query-types` (R021.3). `row_change` goes to `medulla-mutation-types`; `schedule_machine` and the geolocated-task machine go to `medulla-work-types`, the latter renamed `geo_task_machine` because `medulla-source-types` already owns a `task_machine`. The research, loop, reservation and grant machines, `participant` and `semantic_enrichment` go to `medulla-decision-types`; `capability_machine`, `contract_catalog`, `dashboard` and the three process and architecture exchange modules go to `medulla-catalog-types` (R021.5). The four finance modules go to `medulla-finance-types` and the five ingest modules to `medulla-ingestion-types` (R021.6). `refusal_code`, `ontology_base` and `deployment_profile` stay: the first is read by slices below any slice that could own it, the second is the one ontology base macro, the third is a single small value beside `durability_class`. No module has zero consumers: `dashboard` is read only by its own test, but `MEDULLA-TYPED-PACKS-R109.1` names it as a catalog asset, so it moves with that test. Every destination depends only on crates the existing slices already allow, so no move adds a reverse edge.
+Decision: each of the 38 modules that were in neither the stay set nor a move row goes to one destination, by the slice its consumers and its header spec name. Read-side wire records consumed by `medulla-protocol-types` and `medulla-handler-query` (`code_context`, `code_map`, `corpus_retrieval`, `projection_read`, `retrieval`, `retrieval_round`, `shape_report`, `unified_row`, `viewport`) go to `medulla-query-types` (R021.3). `row_change` goes to `medulla-mutation-types`; `schedule_machine` and the geolocated-task machine go to `medulla-work-types`, the latter renamed `geo_task_machine` because `medulla-source-types` already owns a `task_machine`. The research, loop, reservation and grant machines, `participant` and `semantic_enrichment` go to `medulla-decision-types`; `capability_machine`, `contract_catalog`, `dashboard` and the three process and architecture exchange modules go to `medulla-catalog-types` (R021.5). The four finance modules go to `medulla-finance-types` and the five ingest modules to `medulla-ingestion-types` (R021.6). `refusal_code`, `ontology_base` and `deployment_profile` stay: the first is read by slices below any slice that could own it, the second is the one ontology base macro, the third is a single small value beside `durability_class`. No module has zero consumers: `dashboard` is read only by its own test, but `MEDULLA-TYPED-PACKS-R109.1` names it as a catalog asset, so it moves with that test. Every destination depends only on crates the existing slices already allow, so no move adds a reverse edge.
 
 ## Review
 

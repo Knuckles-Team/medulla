@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -792,7 +792,7 @@ pub fn submit_work_item(graph: &str, id: &str, max_attempts: u64) -> Method {
 pub async fn dispatch(
     state: &SharedState,
     request: Request,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
     ))
@@ -860,7 +860,7 @@ pub async fn unified_query(
     auth_secret: &str,
     id: u64,
     plan: medulla_query_types::wire::Plan,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     dispatch(
         state,
         commons_request(
@@ -937,7 +937,7 @@ pub fn json_bytes(value: serde_json::Value) -> Vec<u8> {
 }
 
 pub fn raw_rows(
-    response: &medulla_protocol_types_result_contract::support_04::Response,
+    response: &medulla_protocol_contracts::support_04::Response,
 ) -> Vec<(String, Option<f32>)> {
     assert!(
         response.error.is_none(),
@@ -947,7 +947,7 @@ pub fn raw_rows(
     match &response.result {
         // A row is `[id, score]`, or `[id, score, {texts, values}]` when its source attached
         // field values: decode the row type and keep the id and score.
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(bytes)
                 .expect("row decode")
                 .into_iter()
@@ -1016,7 +1016,7 @@ pub async fn durable_graph_state(
         graph,
         Method::CreateGraph {
             graph_name: graph.to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         },
     )
     .await;

@@ -5,11 +5,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs" / "interfaces" / "incremental-views.md"
-KNOBS = ROOT / "crates" / "medulla-server-api-knob-config" / "src" / "knob_config.rs"
+KNOBS = ROOT / "crates" / "medulla-server-request-context" / "src" / "knob_config.rs"
 ERRORS = (
     ROOT
     / "crates"
-    / "medulla-types-contract"
+    / "medulla-method-contract"
     / "src"
     / "contract"
     / "server_error_code.rs"

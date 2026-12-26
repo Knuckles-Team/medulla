@@ -23,8 +23,8 @@ use medulla_agent_types::agent_guardrail::{GuardrailRule, RulePromotionVerdict};
 use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
 use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of a decision-log body.
 pub const DECISION_LOG_SCHEMA_VERSION: u16 = 1;

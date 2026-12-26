@@ -119,11 +119,11 @@ fn configure_authority_once() {
         }
     };
     medulla_server_auth::auth::bind_require_oidc_from(&ambient);
-    medulla_server_api_knob_config::server_context::ServerContext::bind_shared_for_tests_from(
+    medulla_server_request_context::server_context::ServerContext::bind_shared_for_tests_from(
         &ambient,
     );
     medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&ambient);
-    medulla_h_query::query::bind_reranker_from(&ambient);
+    medulla_handler_query::query::bind_reranker_from(&ambient);
     medulla_server_auth::auth::bind_signer_registry_from(&ambient);
 }
 

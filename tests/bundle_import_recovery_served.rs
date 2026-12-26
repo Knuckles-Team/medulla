@@ -10,11 +10,11 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports;
+use medulla_handler_jobs_workers::bundle_import_recovery::recover_bundle_imports;
 use medulla_persistence::AsRedb;
+use medulla_protocol_contracts::support_04::GraphType;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_auth::access::importing;
 use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_GRACE_MS};
 
@@ -25,7 +25,7 @@ const SIBLING: &str = "ordinary-copy";
 const STARTED_MS: u64 = 1_000;
 
 async fn stored_state(state: &test_support::SharedState) -> Option<ImportState> {
-    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+    let control = medulla_server_request_context::knob_config::default_ingest_graph();
     let core = state.read().await.registry.get(control)?.core.clone();
     let id = core
         .nodes_by_property("type", "BundleImport")?
@@ -62,7 +62,7 @@ async fn mark_durably(backend: &test_support::SharedPersistence, graph: &str, ma
 // spec: MEDULLA-DURABLE-KERNEL-R877.4
 #[tokio::test(flavor = "multi_thread")]
 async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
-    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+    let control = medulla_server_request_context::knob_config::default_ingest_graph();
     let (_dir, backend, state) = test_support::durable_graph_state(
         SECRET,
         ENCRYPTION_KEY,
@@ -241,7 +241,7 @@ async fn the_recovery_touches_only_what_the_import_marked() {
     use medulla_types::knowledge_bundle::ImportEvent;
     const PROGRAM: &str = "agent:importer";
     const OWNER: &str = "anonymous";
-    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+    let control = medulla_server_request_context::knob_config::default_ingest_graph();
     let (_dir, backend, state) = test_support::durable_graph_state(
         SECRET,
         ENCRYPTION_KEY,

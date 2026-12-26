@@ -3,10 +3,10 @@
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_catalog_types::connector_pack::PackImportResult;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::BoundedVec;
 use redb::ReadableTable;
 
 use super::super::admitted::{

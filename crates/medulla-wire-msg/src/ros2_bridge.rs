@@ -258,7 +258,7 @@ pub async fn apply_inbound(
 #[cfg(feature = "server")]
 fn ros2_cdc_denied(isolation: &medulla_isolation::isolation::IsolationLayer) -> bool {
     isolation.has_rules()
-        && medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None)
+        && medulla_server_request_context::carrier::unauthenticated_carrier_denied(None)
 }
 
 /// Gated on `ros2-bridge` specifically (not just `server`): it is the tokio-tungstenite

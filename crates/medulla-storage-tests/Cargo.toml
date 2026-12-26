@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-storage = { path = "../medulla-storage", features = ["test-support"] }
-medulla-storage-recovery = { path = "../medulla-storage-recovery" }
+medulla-storage-layout = { path = "../medulla-storage-layout" }
 medulla-storage-schema = { path = "../medulla-storage-schema" }
 medulla-direct-state = { path = "../medulla-direct-state", features = ["test-support"] }
 medulla-mutation-types = { path = "../medulla-mutation-types" }

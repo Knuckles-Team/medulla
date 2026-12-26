@@ -7,7 +7,7 @@
 //! fails the commit and rolls the local write back. The graphs the root holds
 //! are restored into this store at open.
 use super::*;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use tokio::sync::oneshot;
 
 #[cfg(feature = "object-store")]
@@ -185,7 +185,7 @@ impl RedbBackend {
         graph_fname: &str,
         nodes: Vec<(String, Vec<u8>)>,
         edges: Vec<(String, String, Vec<u8>)>,
-        tables: Vec<medulla_storage_recovery::tables::TableRows>,
+        tables: Vec<medulla_storage_layout::tables::TableRows>,
         graph_version: u64,
     ) -> Result<(), String> {
         let (done, rx) = oneshot::channel();

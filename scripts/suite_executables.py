@@ -23,7 +23,7 @@ DESTINATION = ROOT / "target-isolated" / "debug" / "suite-executables"
 
 #: Executable name -> the cargo selection that builds it.
 EXECUTABLES: dict[str, tuple[str, ...]] = {
-    "medulla-h-ingest": ("test", "--no-run", "-p", "medulla-h-ingest", "--lib"),
+    "medulla-handler-ingest": ("test", "--no-run", "-p", "medulla-handler-ingest", "--lib"),
     "medulla-core-lifecycle": (
         "test",
         "--no-run",

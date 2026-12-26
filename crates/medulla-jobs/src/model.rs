@@ -504,7 +504,7 @@ pub fn digest_params(params: &serde_json::Value) -> String {
     hasher.update(b"eg-jobs.params_digest.v1\0");
     // The canonical form sorts keys at every depth, so two equal parameter sets digest
     // alike whatever order the caller wrote and whatever map the build of `serde_json` uses.
-    hasher.update(medulla_types_contract::contract::canonical_json(params).as_bytes());
+    hasher.update(medulla_method_contract::contract::canonical_json(params).as_bytes());
     let digest = hasher.finalize();
     hex::encode(&digest[..16])
 }

@@ -15,7 +15,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Once;
 
 use futures_util::FutureExt;
-use medulla_types_contract::transition_refused::TransitionRefused;
+use medulla_method_contract::transition_refused::TransitionRefused;
 use tracing::Instrument;
 
 use crate::machine::task::{TaskFailure, NO_PROGRESS};

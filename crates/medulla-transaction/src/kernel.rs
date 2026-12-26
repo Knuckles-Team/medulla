@@ -24,8 +24,8 @@ use medulla_storage::{
 };
 use std::collections::BTreeSet;
 use {
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
 };
 
 mod outbox;
@@ -521,7 +521,7 @@ impl MutationKernel {
     ) -> Result<
         Option<(
             MutationBatchRecord,
-            medulla_storage_recovery::tables::MutationClass,
+            medulla_storage_layout::tables::MutationClass,
             Vec<medulla_mutation_types::mutation_scope::MutationOutboxRecord>,
         )>,
         String,

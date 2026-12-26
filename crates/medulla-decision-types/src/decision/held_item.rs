@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use super::digest::HELD_ITEM_CRITIQUE_DIGEST_DOMAIN;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

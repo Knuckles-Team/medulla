@@ -11,7 +11,7 @@ use medulla_server_graph_request_boundary::dispatch::shared::validate_get_identi
 async fn reconcile_existing_graph_create(
     backend: &Arc<dyn PersistenceBackend>,
     attempt: medulla_server_mutation::mutation::LifecycleAttempt<'_>,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     created_result: ResultPayload,
     unreadable: bool,
 ) -> Response {
@@ -37,7 +37,7 @@ async fn reconcile_existing_graph_create(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+            medulla_protocol_contracts::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-create reconciliation failed: ",
                 &e,
@@ -88,7 +88,7 @@ async fn store_holds_no_row(backend: &Arc<dyn PersistenceBackend>, graph_fname: 
 pub struct GraphLifecycleRequest {
     req_id: u64,
     req_agent_id: Option<String>,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     idempotency_key: String,
     /// Verified carrier tenant scope (EH-375): part of the durable lifecycle batch id,
     /// so two tenants sharing an agent id + idempotency key never replay each other.
@@ -121,7 +121,7 @@ impl GraphLifecycleRequest {
         idempotency_key: String,
     ) -> Result<Self, String> {
         let carrier =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+            medulla_server_request_context::carrier::CarrierAuthority::from_verified(verified)?;
         Ok(Self {
             req_id,
             req_agent_id,
@@ -185,7 +185,7 @@ impl GraphLifecycleRequest {
     /// must not consume the caller's nonce, or that write is refused as a
     /// replay (`REPLAY_NONCE_CONSUMED`).
     pub fn with_own_attempt_nonce(mut self) -> Self {
-        self.attempt_nonce = Some(medulla_types_contract::contract::Nonce::minted());
+        self.attempt_nonce = Some(medulla_method_contract::contract::Nonce::minted());
         self
     }
 }
@@ -193,7 +193,7 @@ pub async fn create_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
 ) -> Response {
     let req_id = request.req_id;
     // Refuse a reserved RBAC-resource name (e.g. `foreign-source:`) BEFORE the durable
@@ -212,10 +212,8 @@ pub async fn create_graph(
             return Response::err(req_id, reserved);
         }
     }
-    match ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph,
-    >(
-        medulla_protocol_types_result_contract::result_contract::cluster::GraphCreated {
+    match ResultPayload::of::<medulla_protocol_contracts::result_contract::cluster::CreateGraph>(
+        medulla_protocol_contracts::result_contract::cluster::GraphCreated {
             created: graph_name.clone(),
         },
     ) {
@@ -232,7 +230,7 @@ async fn create_declared_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     created_result: ResultPayload,
 ) -> Response {
     let GraphLifecycleRequest {
@@ -254,23 +252,22 @@ async fn create_declared_graph(
     // before anything commits: an owner is never derived from a graph name, a
     // write signal or a grant. Any other graph keeps the creator as its owner,
     // which is what peer-deny / manager-access checks resolve against.
-    let owner =
-        if graph_type == medulla_protocol_types_result_contract::support_04::GraphType::Tenant {
-            if tenant_scope.trim().is_empty() {
-                return Response::err(
+    let owner = if graph_type == medulla_protocol_contracts::support_04::GraphType::Tenant {
+        if tenant_scope.trim().is_empty() {
+            return Response::err(
                 req_id,
                 "ACCESS_DENIED: a tenant graph is created by a caller holding a verified tenant",
             );
-            }
-            Some(tenant_scope.to_string())
-        } else {
-            req_agent_id.clone()
-        };
+        }
+        Some(tenant_scope.to_string())
+    } else {
+        req_agent_id.clone()
+    };
     // Lifecycle shares the same per-graph serialization lane as ordinary
     // MutationBatch/txn writes.  The durable identity must land before the
     // registry publishes this incarnation.
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(&graph_name).await;
     let (backend, already_exists, unreadable) = {
         let s = timed_read(state).await;
         (
@@ -334,7 +331,7 @@ async fn create_declared_graph(
         Err(e) => {
             return Response::err(
                 req_id,
-                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                medulla_protocol_contracts::error_registry::classify_refusal(
                     "INTERNAL",
                     "durable graph registration failed: ",
                     &e,
@@ -352,7 +349,7 @@ async fn create_declared_graph(
             if let Err(error) = redb.record_graph_creator(&graph_fname, &principal).await {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    medulla_protocol_contracts::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph creator record failed: ",
                         &error,
@@ -370,7 +367,7 @@ async fn create_declared_graph(
             if let Err(error) = redb.set_graph_importing(&graph_fname, Some(marker)).await {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    medulla_protocol_contracts::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph import marker failed: ",
                         &error,
@@ -472,7 +469,7 @@ async fn reconcile_missing_graph_delete(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+            medulla_protocol_contracts::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-delete reconciliation failed: ",
                 &e,
@@ -488,10 +485,8 @@ pub async fn delete_graph(
     graph_name: &str,
 ) -> Response {
     let req_id = request.req_id;
-    match ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::cluster::DeleteGraph,
-    >(
-        medulla_protocol_types_result_contract::result_contract::cluster::GraphDeleted {
+    match ResultPayload::of::<medulla_protocol_contracts::result_contract::cluster::DeleteGraph>(
+        medulla_protocol_contracts::result_contract::cluster::GraphDeleted {
             deleted: graph_name.to_string(),
         },
     ) {
@@ -544,7 +539,7 @@ fn deletion_actor(actor: Option<&str>) -> medulla_isolation::isolation::AuditAct
 
 /// The refusal of a delete whose graph is gone while rights of its name are left.
 fn rights_left_refusal(error: &str) -> String {
-    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+    medulla_protocol_contracts::error_registry::classify_refusal(
         "INTERNAL",
         "the graph is deleted, rights of its name are left; delete again: ",
         error,
@@ -578,7 +573,7 @@ async fn end_access_before_purge(
     // The rights the caller deletes by end here, before the purge commits.
     medulla_server_api::request_scope::settle_rights()?;
     end_graph_access(&mut s, req_agent_id, graph_name).map_err(|e| {
-        medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        medulla_protocol_contracts::error_registry::classify_refusal(
             "INTERNAL",
             "the graph is not deleted, its rights could not be removed: ",
             &e,
@@ -600,9 +595,7 @@ async fn purge_refusal(
                    delete again or grant again: ";
         audit_failed_delete(state, req_agent_id, graph_name).await;
     }
-    medulla_protocol_types_result_contract::error_registry::classify_refusal(
-        "INTERNAL", context, error,
-    )
+    medulla_protocol_contracts::error_registry::classify_refusal("INTERNAL", context, error)
 }
 
 #[cfg(feature = "security")]
@@ -644,8 +637,8 @@ impl<'a> Deleter<'a> {
         self,
         isolation: &'a medulla_isolation::isolation::IsolationLayer,
         importing: Option<&str>,
-    ) -> Option<medulla_server_api_knob_config::caller_rows::RowWriter<'a>> {
-        let writer = medulla_server_api_knob_config::caller_rows::RowWriter {
+    ) -> Option<medulla_server_request_context::caller_rows::RowWriter<'a>> {
+        let writer = medulla_server_request_context::caller_rows::RowWriter {
             isolation,
             agent: self.agent.unwrap_or_default(),
             principal: None,
@@ -769,7 +762,7 @@ async fn delete_declared_graph(
     // teardown.  A retry after a crash at that boundary reconciles from the
     // durable batch record.
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     let (backend, exists, denied) = {
         let s = timed_read(state).await;
         let record = s.registry.catalog_record(graph_name);
@@ -886,7 +879,7 @@ async fn delete_declared_graph(
 /// The derived files of the graph, removed under the graph's lane once the purge has committed.
 async fn forget_graph_files(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
     let persist_dir = timed_read(state).await.persist_dir.clone();
-    medulla_h_retrieve::forget_graph_files(persist_dir.as_deref(), graph_name).await;
+    medulla_handler_retrieve::forget_graph_files(persist_dir.as_deref(), graph_name).await;
 }
 
 /// The in-memory teardown half of `DeleteGraph`, after the durable purge has
@@ -990,7 +983,7 @@ pub async fn dispatch_get_identity(
             Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::security::GetIdentity,
+                    medulla_protocol_contracts::result_contract::security::GetIdentity,
                 >(identity),
             )
         }
@@ -1004,9 +997,9 @@ pub async fn dispatch_get_identity(
 #[cfg(feature = "security")]
 fn rbac_admin_ack<M>(req_id: u64, outcome: Result<(), String>, acknowledgement: &str) -> Response
 where
-    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
+    M: medulla_protocol_contracts::result_contract::MethodResult<
         Body = String,
-        Encoding = medulla_protocol_types_result_contract::result_contract::encoding::Text,
+        Encoding = medulla_protocol_contracts::result_contract::encoding::Text,
     >,
 {
     match outcome {
@@ -1046,7 +1039,7 @@ fn rbac_admin_response(
     audit: medulla_isolation::isolation::AuditActor<'_>,
 ) -> Response {
     use medulla_identity_core_types::acl::RbacAdminOp;
-    use medulla_protocol_types_result_contract::result_contract::security as results;
+    use medulla_protocol_contracts::result_contract::security as results;
     match op {
         RbacAdminOp::List => {
             let policy = s.isolation.rbac();

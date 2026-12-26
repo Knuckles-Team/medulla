@@ -37,23 +37,21 @@ pub struct CancelWorkItemInput<'args, 'table, 'crypto> {
 fn cancel_status_refusal(
     props: &serde_json::Map<String, serde_json::Value>,
     now_s: f64,
-) -> Option<
-    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome,
-> {
+) -> Option<medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome> {
     if super::machine::is_terminal_row(props) {
         return Some(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Noop,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::Noop,
         );
     }
     if super::machine::holds_lease_row(props) && property_f64(props, "lease_expires_at") >= now_s {
         return Some(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::InFlight,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::InFlight,
         );
     }
     // Every known live state is cancellable; only an unknown stored text is not.
     if super::machine::stored_status(props).is_err() {
         return Some(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::NotCancellable,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::NotCancellable,
         );
     }
     None
@@ -164,7 +162,7 @@ fn apply_cancelled_work_item_props(
 
 pub fn apply_cancel_work_item_row(
     input: CancelWorkItemInput<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_contracts::support_04::ResultPayload>, String> {
     let CancelWorkItemInput {
         graph,
         tenant,
@@ -184,7 +182,7 @@ pub fn apply_cancel_work_item_row(
     let Some(mut props) = super::control_lease::load_row(nodes, graph, work_item_id, crypto)?
     else {
         return cancel_transition_result(unchanged_transition(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Missing,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::Missing,
             None,
         ))
         .map(Some);
@@ -196,7 +194,7 @@ pub fn apply_cancel_work_item_row(
         || canceller.is_some_and(|actor| !actor.may_act_on(submitter.as_ref()))
     {
         return cancel_transition_result(unchanged_transition(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Missing,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::Missing,
             None,
         ))
         .map(Some);
@@ -204,12 +202,12 @@ pub fn apply_cancel_work_item_row(
     let now_s = now_ms as f64 / 1000.0;
     if let Some(status) = cancel_status_refusal(&props, now_s) {
         if status
-            == medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::InFlight
+            == medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::InFlight
             && stamp_cancel_request(&mut props, now_ms)?
         {
             write_work_item_props(nodes, transitions, graph, work_item_id, &mut props, crypto)?;
             return cancel_transition_result(
-                medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
+                medulla_protocol_contracts::result_contract::coordination::WorkItemTransition {
                     outcome: status,
                     work_item_id: Some(work_item_id.to_string()),
                     lease_epoch: None,
@@ -243,8 +241,8 @@ pub fn apply_cancel_work_item_row(
     )?;
     write_work_item_props(nodes, transitions, graph, work_item_id, &mut props, crypto)?;
     cancel_transition_result(
-        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
-            outcome: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Cancelled,
+        medulla_protocol_contracts::result_contract::coordination::WorkItemTransition {
+            outcome: medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::Cancelled,
             work_item_id: Some(work_item_id.to_string()),
             lease_epoch: Some(next_epoch),
             fencing_token: Some(next_fencing_token),
@@ -327,7 +325,7 @@ fn apply_deferred_work_item_props(
 
 pub fn apply_defer_work_item_row(
     input: DeferWorkItemInput<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_contracts::support_04::ResultPayload>, String> {
     let DeferWorkItemInput {
         fence:
             WorkItemFenceKey {
@@ -351,7 +349,7 @@ pub fn apply_defer_work_item_row(
     let Some(mut props) = super::control_lease::load_row(nodes, graph, work_item_id, crypto)?
     else {
         return deferral_result(deferral_refused(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferStatus::Missing,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemDeferStatus::Missing,
             None,
         ))
         .map(Some);
@@ -359,7 +357,7 @@ pub fn apply_defer_work_item_row(
     let now_s = now_ms as f64 / 1000.0;
     if !defer_lease_is_valid(&props, tenant, worker_id, lease_epoch, fencing_token, now_s) {
         return deferral_result(deferral_refused(
-            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferStatus::Fenced,
+            medulla_protocol_contracts::result_contract::coordination::WorkItemDeferStatus::Fenced,
             Some(work_item_id),
         ))
         .map(Some);
@@ -368,8 +366,8 @@ pub fn apply_defer_work_item_row(
         apply_deferred_work_item_props(&mut props, reason_ref, next_retry_at_ms, now_s)?;
     write_work_item_props(nodes, transitions, graph, work_item_id, &mut props, crypto)?;
     deferral_result(
-        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferral {
-            status: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferStatus::Deferred,
+        medulla_protocol_contracts::result_contract::coordination::WorkItemDeferral {
+            status: medulla_protocol_contracts::result_contract::coordination::WorkItemDeferStatus::Deferred,
             work_item_id: Some(work_item_id.to_string()),
             lease_epoch: Some(next_epoch),
             fencing_token: Some(next_fencing_token),
@@ -384,10 +382,10 @@ pub fn apply_defer_work_item_row(
 
 /// A `DeferWorkItem` that changed no row.
 fn deferral_refused(
-    status: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferStatus,
+    status: medulla_protocol_contracts::result_contract::coordination::WorkItemDeferStatus,
     work_item_id: Option<&str>,
-) -> medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferral {
-    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferral {
+) -> medulla_protocol_contracts::result_contract::coordination::WorkItemDeferral {
+    medulla_protocol_contracts::result_contract::coordination::WorkItemDeferral {
         status,
         work_item_id: work_item_id.map(str::to_string),
         lease_epoch: None,
@@ -400,10 +398,10 @@ fn deferral_refused(
 }
 
 fn deferral_result(
-    deferral: medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferral,
-) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::coordination::DeferWorkItem,
+    deferral: medulla_protocol_contracts::result_contract::coordination::WorkItemDeferral,
+) -> Result<medulla_protocol_contracts::support_04::ResultPayload, String> {
+    medulla_protocol_contracts::support_04::ResultPayload::of::<
+        medulla_protocol_contracts::result_contract::coordination::DeferWorkItem,
     >(deferral)
 }
 
@@ -475,7 +473,7 @@ mod tests {
         props.insert("lease_expires_at".into(), 100.0.into());
         assert_eq!(
             cancel_status_refusal(&props, 50.0),
-            Some(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::InFlight)
+            Some(medulla_protocol_contracts::result_contract::coordination::WorkItemCancelOutcome::InFlight)
         );
         assert!(!cancel_requested(&props));
         assert!(stamp_cancel_request(&mut props, 50_000).unwrap());

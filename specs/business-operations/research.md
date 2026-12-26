@@ -18,15 +18,15 @@
 - Vocabulary entry: `crates/medulla-graph-schema-sources/src/lib.rs` registers module `business_ops`. Rows MEDULLA-BUSINESS-OPS-R001.1 to MEDULLA-BUSINESS-OPS-R001.10.
 - Pack files: `crates/medulla-core/ontology/business_ops-v1.ttl:21` and `crates/medulla-core/ontology/business_ops-v1.shapes.ttl:13`.
 - Status machines: `crates/medulla-core/ontology/state-machines-v1.ttl:8575` (`ObligationInstanceMachine`) and `:8906` (`ApprovalRequestMachine`). Rows MEDULLA-BUSINESS-OPS-R001.5, MEDULLA-BUSINESS-OPS-R001.7.
-- Query entry: `crates/medulla-h-query/src/query/dispatch.rs:83` (`dispatch_query_family`). Row MEDULLA-BUSINESS-OPS-R002.7.
+- Query entry: `crates/medulla-handler-query/src/query/dispatch.rs:83` (`dispatch_query_family`). Row MEDULLA-BUSINESS-OPS-R002.7.
 - Parser: `crates/medulla-uql/src/parser/evaluate.rs:16` (`evaluate_stage`) and `:28` (`evaluate_rule`).
 - Executor: `crates/medulla-exec/src/exec/dispatch.rs:166` and `crates/medulla-exec-incremental/src/exec/evaluate_rule.rs` (`apply`), with `:125` (`load_rule`).
 - Rule records: `crates/medulla-numeric-business/src/business/rule_spec.rs` (`load`) and `:165` (`parse_parameters`). Row MEDULLA-BUSINESS-OPS-R002.1.
 - Registry: `crates/medulla-numeric-business/src/business/registry.rs` (`evaluate_rule`) and `crates/medulla-numeric-business/src/business/mod.rs` (`RULE_REFUSAL_CODES`).
 - Kinds: `recurrence.rs:343`, `threshold.rs:244`, `reconcile.rs:473`, `reorder.rs:123` and `phrase_policy.rs:239`, all under `crates/medulla-numeric-business/src/business/`. Rows MEDULLA-BUSINESS-OPS-R002.2 to MEDULLA-BUSINESS-OPS-R002.6.
-- Digest queries: `crates/medulla-source-types/src/business_digest.rs:64` and `crates/medulla-h-query/src/query/stored_query.rs:777` (`handle_stored_call`). Rows MEDULLA-BUSINESS-OPS-R003.1, MEDULLA-BUSINESS-OPS-R003.2.
-- Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`). Row MEDULLA-BUSINESS-OPS-R003.3.
-- Approval gate: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:140`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/deploy.rs:177` and `crates/medulla-source-types/src/approval_gate.rs:273`. Row MEDULLA-BUSINESS-OPS-R004.
+- Digest queries: `crates/medulla-source-types/src/business_digest.rs:64` and `crates/medulla-handler-query/src/query/stored_query.rs:777` (`handle_stored_call`). Rows MEDULLA-BUSINESS-OPS-R003.1, MEDULLA-BUSINESS-OPS-R003.2.
+- Read scope: `crates/medulla-server-request-context/src/read_scope.rs` (`scope_view`). Row MEDULLA-BUSINESS-OPS-R003.3.
+- Approval gate: `crates/medulla-server-router-boundary/src/dispatch/router/sdlc.rs:140`, `crates/medulla-server-router-boundary/src/dispatch/router/sdlc/deploy.rs:177` and `crates/medulla-source-types/src/approval_gate.rs:273`. Row MEDULLA-BUSINESS-OPS-R004.
 - Cross-repo rows: ARBORA-OPS-R855 consumes MEDULLA-BUSINESS-OPS-R003 through `contracts/arbora-digest-queries.md`. ARBORA-OPS-R977 reads the incident terms of MEDULLA-BUSINESS-OPS-R001.10. MEDULLA-CQ-XSRC-R004, MEDULLA-CQ-XSRC-R005 and MEDULLA-FEDERATED-QUERY-R058 own the retired rows' proofs.
 - Rule kinds: `crates/medulla-numeric-business/src/business/rule_spec.rs:42` lists five kinds; none compares stock, offers, targets or consent.
 - Rule inputs: `crates/medulla-exec-incremental/src/exec/evaluate_rule.rs:394` (`gather`) maps input rows to one `RuleInputs` arm per kind.
@@ -39,7 +39,7 @@
 ## Assumptions
 
 - A-1: A rule never reads a clock or a random source. Status: resolved-by-fact `crates/medulla-numeric-business/tests/business_no_clock.rs:55`. Decision: the caller supplies the as-of time in every evaluation.
-- A-2: A stored query runs under the caller's read scope. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/read_scope.rs:165`. Decision: the digest adds no scope logic of its own.
+- A-2: A stored query runs under the caller's read scope. Status: resolved-by-fact `crates/medulla-server-request-context/src/read_scope.rs:165`. Decision: the digest adds no scope logic of its own.
 - A-3: The pack carries no jurisdiction data. Status: decided D-1. Decision: holiday calendars and tax regimes are facts the operator ingests.
 - A-4: A rule's configuration lives only in `:ruleParameters`. Status: decided D-2. Decision: the rule digest covers exactly what the engine evaluates.
 - A-5: The default fat share of 30 percent and its range of 20 to 35 percent come from no source that this spec read. Status: decided D-9. Decision: they are operator parameters of the rule record and the independent reviewer checks the range before the record ships.
@@ -71,10 +71,10 @@
 - C-6: MEDULLA-BUSINESS-OPS-R002.5 names no kind refusal codes, while `crates/medulla-numeric-business/src/business/reorder.rs` raises two. Resolution: resolved the row clauses now name both codes.
 - C-7: MEDULLA-BUSINESS-OPS-R002.7 says `Op::Evaluate` answers `EVALUATE_EXECUTOR_UNAVAILABLE`. `crates/medulla-exec/src/exec/dispatch.rs:158` runs it under a feature, and the code holds no such constant. Resolution: decided D-3.
 - C-8: MEDULLA-BUSINESS-OPS-R002.9 asks for identical bytes on two architectures. `crates/medulla-numeric-business/tests/business_golden.rs` compares pinned literals on one host. Resolution: decided D-3.
-- C-9: MEDULLA-BUSINESS-OPS-R003.3 named the tenant property `_tenant`. `crates/medulla-server-api-knob-config/src/read_scope.rs` sets `TENANT_KEY` to `tenant`. Resolution: resolved the row text now names `tenant`.
+- C-9: MEDULLA-BUSINESS-OPS-R003.3 named the tenant property `_tenant`. `crates/medulla-server-request-context/src/read_scope.rs` sets `TENANT_KEY` to `tenant`. Resolution: resolved the row text now names `tenant`.
 - C-10: MEDULLA-BUSINESS-OPS-R004 reads the rule tenant stamp, while `crates/medulla-source-types/src/approval_gate.rs:180` reads `tenant_id`, not `TENANT_KEY`. The handler also refuses `TENANT_SCOPE_REQUIRED`. Resolution: decided D-3.
-- C-12: MEDULLA-BUSINESS-OPS-R003.1 and MEDULLA-BUSINESS-OPS-R003.2 run through a stored call with no budget. `run_uql` passes `None` to `handle_uql` (`crates/medulla-h-query/src/query/stored_query.rs:647`), so no row, visit or cost ceiling meters the digest. Resolution: decided D-6.
-- C-13: The digest definitions enter through `StoredQueryPut`, which is not atomic. It writes the version node and then the head node, with no transaction or lock (`crates/medulla-h-query/src/query/stored_query.rs:435`). A crash between the writes leaves a version without a head. A call without a version then refuses `STORED_QUERY_NOT_FOUND`, and a second put refuses `STORED_QUERY_IMMUTABLE`. Resolution: decided D-6.
+- C-12: MEDULLA-BUSINESS-OPS-R003.1 and MEDULLA-BUSINESS-OPS-R003.2 run through a stored call with no budget. `run_uql` passes `None` to `handle_uql` (`crates/medulla-handler-query/src/query/stored_query.rs:647`), so no row, visit or cost ceiling meters the digest. Resolution: decided D-6.
+- C-13: The digest definitions enter through `StoredQueryPut`, which is not atomic. It writes the version node and then the head node, with no transaction or lock (`crates/medulla-handler-query/src/query/stored_query.rs:435`). A crash between the writes leaves a version without a head. A call without a version then refuses `STORED_QUERY_NOT_FOUND`, and a second put refuses `STORED_QUERY_IMMUTABLE`. Resolution: decided D-6.
 - C-11: Constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. No row of this spec states them. Resolution: decided D-4.
 
 ## Decisions

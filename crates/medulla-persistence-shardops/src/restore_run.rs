@@ -22,10 +22,10 @@ use medulla_direct_state::durable_directory::{
     lock_directory_exclusive, sync_directory, REASONING_IMAGES_DIR,
 };
 use medulla_direct_state::hold::{hold_restored, ENGINE_RECORD_FILE};
-use medulla_types_contract::restore_run_machine::{
+use medulla_method_contract::restore_run_machine::{
     RestoreRunEvent, RestoreRunState, RESTORE_RUN_MACHINE,
 };
-use medulla_types_contract::transition_refused::MachineState as _;
+use medulla_method_contract::transition_refused::MachineState as _;
 use serde::{Deserialize, Serialize};
 
 /// The marker of an unfinished restore, inside the directory that is restored.

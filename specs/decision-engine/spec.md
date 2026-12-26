@@ -11,7 +11,7 @@ This specification owns Medulla's decision contracts, solver, evidence record an
 
 ## Scope
 
-Owner: `medulla` (native Rust). The decision crates are `crates/medulla-decision-types`, `crates/medulla-decision-outcome-types`, `crates/medulla-decision-policy`, `crates/medulla-decision-stats`, `crates/medulla-compute` and the handler crate `crates/medulla-h-decide`.
+Owner: `medulla` (native Rust). The decision crates are `crates/medulla-decision-types`, `crates/medulla-decision-outcome-types`, `crates/medulla-decision-policy`, `crates/medulla-decision-stats`, `crates/medulla-compute` and the handler crate `crates/medulla-handler-decide`.
 
 Non-goals: the engine never generates text, never holds model weights and never executes an action. Arbora owns admission and the served door. Meristem owns agent execution. Connector repositories own source calls.
 

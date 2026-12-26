@@ -2,8 +2,8 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 use medulla_decision_statistical_types::decision::promotion_tier::TieredSkill;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;

@@ -15,9 +15,9 @@ use std::time::Instant;
 
 use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
-use medulla_storage_recovery::object::commit::GraphBootstrap;
-use medulla_storage_recovery::object::counting::CountingObjectStore;
-use medulla_storage_recovery::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
+use medulla_storage_layout::object::commit::GraphBootstrap;
+use medulla_storage_layout::object::counting::CountingObjectStore;
+use medulla_storage_layout::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
 use object_store::memory::InMemory;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
@@ -38,10 +38,10 @@ fn base() -> String {
 fn bootstrap() -> GraphBootstrap<'static> {
     GraphBootstrap {
         graph_name: GRAPH.into(),
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         owner: None,
         incarnation_id: None,
-        event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
+        event: medulla_method_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         left_behind_at: None,
         snapshot: &|| Ok(Vec::new()),
@@ -57,10 +57,10 @@ async fn seed(store: &dyn ObjectStore) {
         version: 0,
         parent_version: None,
         graph_name: GRAPH.into(),
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         owner: None,
         incarnation_id: None,
-        state: medulla_types_contract::object_root_machine::ObjectRootState::Live,
+        state: medulla_method_contract::object_root_machine::ObjectRootState::Live,
         graph_version: 0,
         snapshot: SegmentHeader {
             key: EMPTY_SHA256.into(),

@@ -86,16 +86,14 @@ fn named_scan_plan() -> Method {
     }
 }
 
-fn sorted_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
+fn sorted_ids(resp: &medulla_protocol_contracts::support_04::Response) -> Vec<String> {
     let mut ids = unified_ids(resp);
     ids.sort();
     ids
 }
 
 /// [`sorted_ids`] of a `Method::Uql` response.
-fn sorted_uql_ids(
-    resp: &medulla_protocol_types_result_contract::support_04::Response,
-) -> Vec<String> {
+fn sorted_uql_ids(resp: &medulla_protocol_contracts::support_04::Response) -> Vec<String> {
     let mut ids = medulla_server::decode_uql_ids(resp);
     ids.sort();
     ids
@@ -115,7 +113,7 @@ fn uql(text: impl Into<String>) -> Method {
 /// Principal B naming principal A's source without an explicit share grant is concealed exactly
 /// like an unknown name, so the response cannot reveal another principal's registration.
 fn assert_not_registered_for_caller(
-    resp: &medulla_protocol_types_result_contract::support_04::Response,
+    resp: &medulla_protocol_contracts::support_04::Response,
     surface: &str,
 ) {
     let err = resp
@@ -140,7 +138,7 @@ fn assert_not_registered_for_caller(
 /// source through its unqualified plain name is the one refusal that may use stable ACCESS_DENIED;
 /// the caller must use the qualified shared name.
 fn assert_access_denied_for_caller(
-    resp: &medulla_protocol_types_result_contract::support_04::Response,
+    resp: &medulla_protocol_contracts::support_04::Response,
     surface: &str,
 ) {
     assert_eq!(
@@ -423,7 +421,7 @@ async fn same_name_for_two_principals_resolves_each_owners_own_spec() {
 #[tokio::test]
 async fn nl_query_foreign_leg_is_owner_scoped() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    medulla_h_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
+    medulla_handler_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
     let (_remote, local) = registered_by_owner_a(920).await;
 
     let nl = |text: &str| Method::NlQuery {
@@ -497,8 +495,7 @@ async fn shared_source_needs_an_explicit_grant() {
     };
     let not_found =
         format!("no foreign source registered under name '{qualified}' (registered: [])");
-    let assert_refused = |resp: &medulla_protocol_types_result_contract::support_04::Response,
-                          stage: &str| {
+    let assert_refused = |resp: &medulla_protocol_contracts::support_04::Response, stage: &str| {
         let err = resp
             .error_detail
             .as_deref()

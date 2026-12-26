@@ -12,6 +12,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
+use medulla_method_contract::contract::Digest256;
 use medulla_types::process_import::workflow_digest_of_hex;
 use medulla_types::process_import::{
     AllocatedProcess, AnnexEntry, CanonicalFlow, CanonicalStep, CanonicalWorkflow, GateKind,
@@ -20,7 +21,6 @@ use medulla_types::process_import::{
     ANNEX_EPC_STATE_EVENT, LOSS_ANNEX_NOT_HELD, PROCESS_CANONICAL_SCHEMA,
     PROCESS_IMPORT_SCHEMA_VERSION,
 };
-use medulla_types_contract::contract::Digest256;
 use unicode_normalization::UnicodeNormalization;
 
 use medulla_work_types::scheduler_config::DEFAULT_PROCESS_IMPORT_MAX_ELEMENTS;
@@ -220,7 +220,7 @@ pub fn workflow_digest(steps: &[CanonicalStep], flows: &[CanonicalFlow]) -> Stri
         "steps": steps,
         "flows": flows,
     });
-    let text = medulla_types_contract::contract::canonical_json(&value);
+    let text = medulla_method_contract::contract::canonical_json(&value);
     workflow_digest_of_hex(&Digest256::sha256(text.as_bytes()).to_hex())
 }
 

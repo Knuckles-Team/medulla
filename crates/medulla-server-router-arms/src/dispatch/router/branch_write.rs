@@ -70,7 +70,7 @@ pub(super) async fn ensure_target_graph(
     verified: &VerifiedRequestContext,
     target: &str,
 ) -> Result<(), Box<Response>> {
-    let graph_type = medulla_protocol_types_result_contract::support_04::GraphType::Agent;
+    let graph_type = medulla_protocol_contracts::support_04::GraphType::Agent;
     {
         let current = timed_read(state).await;
         if current.registry.exists(target) {
@@ -107,7 +107,7 @@ pub async fn handle_branch_write(
     verified: &VerifiedRequestContext,
     fields: BranchWriteFields,
 ) -> Response {
-    use medulla_h_graph::graph_ops::branch as ops;
+    use medulla_handler_graph::graph_ops::branch as ops;
     let BranchWriteFields {
         tenant,
         graph,

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use medulla_storage::OwnedStoreHandle;
 use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use {
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
 };
 
 use super::super::agent_library::{
@@ -312,7 +312,7 @@ fn build_commit_plan<L: RevisionLayer>(
         policy_admitted_context(context, &revision_operations::<L>(kind, &entry))?;
     let event_bytes = L::encode_outbox_event(kind, &entry, &admitted_context)?;
     let entry_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
+        medulla_storage_layout::codec::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
     let (batch_id, staged) = stage_batch(
         store,
         txn,

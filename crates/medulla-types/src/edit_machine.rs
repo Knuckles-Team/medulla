@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -143,7 +143,7 @@ impl EditStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DECISION-ENGINE-R173.7
     #[test]
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn no_writer_sets_status_outside_apply() {
         for source in [
-            include_str!("../../medulla-h-graph-gateway/src/graph_ops/harness_edit.rs"),
+            include_str!("../../medulla-handler-graph-gateway/src/graph_ops/harness_edit.rs"),
             include_str!("../../medulla-decision-outcome-types/src/decision/concentration.rs"),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();

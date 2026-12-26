@@ -5,7 +5,7 @@ use crate::admission_machine::AdmissionEvent;
 use crate::admitted::{is_ledger_only, AdmittedMutation};
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord};
 use medulla_storage::{OwnerDomain, OwnerLayout};
-use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_layout::codec::encode_bounded;
 
 pub(crate) enum AdmissionState {
     Idle,

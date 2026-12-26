@@ -60,7 +60,7 @@ ACL = (DIRECT_STATE / "windows_acl.rs").read_text(encoding="utf-8")
 OBS = (ROOT / "crates/medulla-server-obs/src/obs/snapshot.rs").read_text(
     encoding="utf-8"
 )
-BACKUP = (ROOT / "crates/medulla-h-admin-content/src/admin/backup.rs").read_text(
+BACKUP = (ROOT / "crates/medulla-handler-admin-content/src/admin/backup.rs").read_text(
     encoding="utf-8"
 )
 

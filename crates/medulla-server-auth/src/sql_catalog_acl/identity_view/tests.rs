@@ -5,8 +5,8 @@
 use super::*;
 use crate::sql_tables::test_persist_dir;
 use medulla_identity_core_types::identity::*;
-use medulla_identity_core_types_store::store::{AdmittedBy, ApplyContext, IdentityStore};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_identity_store::store::{AdmittedBy, ApplyContext, IdentityStore};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 const TENANT: &str = "tenant-identity-view";
 
@@ -78,7 +78,7 @@ fn query_as(
 fn an_identity_reader_selects_users_and_nobody_else_sees_the_relations() {
     let dir = test_persist_dir();
     std::fs::create_dir_all(&dir).unwrap();
-    medulla_server_api_knob_config::identity_view::publish(dir.to_str(), &store());
+    medulla_server_request_context::identity_view::publish(dir.to_str(), &store());
     let sql = "SELECT principal_id, username, has_password FROM __identity__users";
     let rows = query(&dir, &["identity:read"], sql).unwrap();
     assert_eq!(
@@ -127,7 +127,7 @@ fn a_reader_the_store_no_longer_backs_sees_no_identity_relations() {
     let dir = test_persist_dir();
     std::fs::create_dir_all(&dir).unwrap();
     let mut store = store_with_ann();
-    medulla_server_api_knob_config::identity_view::publish(dir.to_str(), &store);
+    medulla_server_request_context::identity_view::publish(dir.to_str(), &store);
     let sql = "SELECT principal_id FROM __identity__users";
     let ann = authority_of("ann", &["identity:read"]);
     assert_eq!(query_as(&dir, &ann, sql).unwrap().len(), 2);
@@ -143,7 +143,7 @@ fn a_reader_the_store_no_longer_backs_sees_no_identity_relations() {
         },
     });
     apply(&mut store, &disable, &admin);
-    medulla_server_api_knob_config::identity_view::publish(dir.to_str(), &store);
+    medulla_server_request_context::identity_view::publish(dir.to_str(), &store);
     assert!(
         query_as(&dir, &ann, sql).is_err(),
         "a disabled reader's previous token still reads the identity relations"
@@ -154,7 +154,7 @@ fn a_reader_the_store_no_longer_backs_sees_no_identity_relations() {
 fn no_relation_projects_a_secret() {
     let dir = test_persist_dir();
     std::fs::create_dir_all(&dir).unwrap();
-    medulla_server_api_knob_config::identity_view::publish(dir.to_str(), &store());
+    medulla_server_request_context::identity_view::publish(dir.to_str(), &store());
     for relation in store().sql_relations() {
         let sql = format!("SELECT * FROM {IDENTITY_RELATION_PREFIX}{}", relation.name);
         let rows = query(&dir, &["identity:admin"], &sql).unwrap();

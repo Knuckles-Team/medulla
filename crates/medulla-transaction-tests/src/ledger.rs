@@ -427,7 +427,7 @@ fn staged_adoption_reanchors_only_root_and_bindings() {
         },
     );
     committed_batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("the staged-adoption fixture reseals its final outbox");

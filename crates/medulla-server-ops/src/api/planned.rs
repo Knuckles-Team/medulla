@@ -7,7 +7,7 @@
 //! write passes a held lane.
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_server_api_knob_config::routed_write_coalescer::{lock_graph, GraphLockGuard};
+use medulla_server_request_context::routed_write_coalescer::{lock_graph, GraphLockGuard};
 
 /// Plan a write on `core` and answer the plan with the lane of `graph` it holds for. The caller
 /// commits under that lane.

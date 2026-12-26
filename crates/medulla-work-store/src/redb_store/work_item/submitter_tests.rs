@@ -7,8 +7,8 @@ use crate::redb_store::work_item::test_shard::{
     GRAPH,
 };
 use crate::redb_store::{decode_durable, DurableCrypto};
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, WorkItemActor,
     WorkItemSubmitter,

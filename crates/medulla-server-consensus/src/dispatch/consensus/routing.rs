@@ -167,8 +167,7 @@ mod consensus_admin_route_tests {
             },
             Method::CreateChannel {
                 channel_id: "opaque-channel".to_string(),
-                channel_type:
-                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
+                channel_type: medulla_protocol_contracts::support_04::ChannelType::PeerToPeer,
                 creator: "opaque-creator".to_string(),
                 initial_members: Vec::new(),
             },
@@ -300,11 +299,11 @@ mod consensus_admin_route_tests {
 pub struct NativeProposal<'a> {
     pub state: &'a Arc<RwLock<ServerState>>,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     pub authority: &'a CarrierAuthority,
     pub server_secret: &'a str,
     pub graph_name: &'a str,
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub commit_keyed: bool,
 }
 
@@ -356,7 +355,7 @@ async fn resolve_native_proposal_route(
 ) -> (
     String,
     Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
-    medulla_protocol_types_result_contract::support_04::GraphType,
+    medulla_protocol_contracts::support_04::GraphType,
 ) {
     let graph_name = native_route_target(request_graph, authority.tenant_scope(), method, command);
     let current = timed_read(state).await;
@@ -366,7 +365,7 @@ async fn resolve_native_proposal_route(
             .registry
             .get(&graph_name)
             .map(|entry| entry.graph_type)
-            .unwrap_or(medulla_protocol_types_result_contract::support_04::GraphType::Global),
+            .unwrap_or(medulla_protocol_contracts::support_04::GraphType::Global),
     };
     let multi = current.multi_raft();
     drop(current);
@@ -396,14 +395,14 @@ fn build_native_raft_request(
         Some(proposal.authority.actor_scope()),
         proposal.authority.idempotency_key(),
     );
-    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
         batch_id,
         proposal.request_id,
         proposal.attempt_nonce,
         proposal.authority.tenant_scope(),
         proposal.authority.actor_scope().to_string(),
         identity_bootstrap,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: routed.epoch,
             fencing_token: routed.placed.then_some(routed.group_id),
             created_at_ms: committed_at_ms,
@@ -450,7 +449,7 @@ async fn coordinate_native_result(
             .await
         }
         (NativeCoordination::TransactionCommit, ResultPayload::Raw(prepared)) => {
-            medulla_h_txn::txn::tag_commit_response(
+            medulla_handler_txn::txn::tag_commit_response(
                 execute_consensus_transaction(TransactionExecution {
                     state: proposal.state,
                     request_id: proposal.request_id,
@@ -462,7 +461,7 @@ async fn coordinate_native_result(
                     prepared_bytes: &prepared,
                 })
                 .await,
-                medulla_h_txn::txn::CommitResponseOptions {
+                medulla_handler_txn::txn::CommitResponseOptions {
                     replayed: false,
                     keyed: proposal.commit_keyed,
                 },
@@ -487,9 +486,9 @@ fn terminal_commit_response(
 ) -> Response {
     match terminal {
         ResultPayload::Json(value) => Response::ok(request_id, ResultPayload::Json(value)),
-        terminal => medulla_h_txn::txn::tag_commit_response(
+        terminal => medulla_handler_txn::txn::tag_commit_response(
             Response::ok(request_id, terminal),
-            medulla_h_txn::txn::CommitResponseOptions {
+            medulla_handler_txn::txn::CommitResponseOptions {
                 replayed: false,
                 keyed: commit_keyed,
             },

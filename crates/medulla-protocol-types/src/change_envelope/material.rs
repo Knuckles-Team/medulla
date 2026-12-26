@@ -19,7 +19,7 @@
 //! declared `INVALID_ARGUMENT` code and names the shape it found without
 //! echoing the value (spec: MEDULLA-DURABLE-KERNEL-R043.8).
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// How an envelope's inline material values are screened for host identity.
@@ -643,7 +643,7 @@ mod tests {
         ] {
             let (code, detail) = err.split_once(": ").unwrap();
             assert!(
-                medulla_protocol_types_result_contract::error_registry::declared_error_code(code),
+                medulla_protocol_contracts::error_registry::declared_error_code(code),
                 "{err}"
             );
             assert!(!detail.contains(address), "{err}");

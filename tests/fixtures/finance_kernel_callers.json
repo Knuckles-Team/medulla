@@ -126,7 +126,7 @@
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.6"
       },
       {
-        "file": "crates/medulla-h-decide-learning/src/decide/stat_walk_forward.rs",
+        "file": "crates/medulla-handler-decide-learning/src/decide/stat_walk_forward.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.6"
       }
     ]
@@ -150,7 +150,7 @@
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.7"
       },
       {
-        "file": "crates/medulla-h-decide-learning/src/decide/stat_walk_forward.rs",
+        "file": "crates/medulla-handler-decide-learning/src/decide/stat_walk_forward.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.7"
       }
     ]
@@ -198,7 +198,7 @@
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.9"
       },
       {
-        "file": "crates/medulla-h-decide-learning/src/decide/stat_walk_forward.rs",
+        "file": "crates/medulla-handler-decide-learning/src/decide/stat_walk_forward.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.9"
       }
     ]
@@ -214,7 +214,7 @@
     ],
     "callers": [
       {
-        "file": "crates/medulla-h-graph/src/graph_ops/finance_regime_gate.rs",
+        "file": "crates/medulla-handler-graph/src/graph_ops/finance_regime_gate.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.10"
       }
     ]

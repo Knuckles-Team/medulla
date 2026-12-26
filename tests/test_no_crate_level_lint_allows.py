@@ -36,7 +36,7 @@ def test_no_crate_root_carries_a_crate_level_lint_allow() -> None:
 # Rust cannot express. Each allow sits on one function in its owning crate, beside a
 # SAFETY note. A new `#[allow(unsafe_code)]` anywhere, or one on a module or impl,
 # fails the test below.
-PROJECTION = "crates/medulla-h-retrieve/src/reasoning_projection.rs"
+PROJECTION = "crates/medulla-handler-retrieve/src/reasoning_projection.rs"
 PROFILE = "crates/medulla-observe/src/profile.rs"
 CUDA = "crates/medulla-reasoner-datalog/src/reasoning_closure/cuda.rs"
 CRASH = "crates/medulla-observe/src/crash_trace.rs"

@@ -148,7 +148,7 @@ async fn reclaim_tenant(
 /// it stays: see [`crate::cold_offload::take_out_of_memory`].
 async fn reclaim_graph(state: &Arc<RwLock<ServerState>>, handle: &GraphHandle) -> Option<u64> {
     let _lifecycle_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&handle.name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(&handle.name).await;
     let nodes = crate::cold_offload::take_out_of_memory(state, handle).await? as u64;
     cost_state()
         .evicted_total

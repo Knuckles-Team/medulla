@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 fn required_tool<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let tool = String::deserialize(deserializer)?;

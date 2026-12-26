@@ -12,7 +12,7 @@ name = "medulla_graph_core"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 # Bounded neighborhood walk split from here: graph-core implements its NeighborhoodSource trait.
 medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 # The graph's schema-source authority and core catalog, split from here (MEDULLA-CONTRACT-R077.3).

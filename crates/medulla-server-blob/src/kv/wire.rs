@@ -10,7 +10,7 @@
 //! re-creates, and `KvCas` compares it rather than the value (no A-B-A).
 
 use super::*;
-use medulla_protocol_types_result_contract::{
+use medulla_protocol_contracts::{
     storage_wire::KvCasOutcome, storage_wire::KvEntry, storage_wire::KvScanPage,
     storage_wire::KvScanRow,
 };

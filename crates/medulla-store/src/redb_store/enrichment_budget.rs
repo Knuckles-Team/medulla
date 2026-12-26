@@ -153,7 +153,7 @@ fn validate_source_intent(
 }
 
 fn valid_digest(value: &str) -> bool {
-    medulla_types_contract::contract::Digest256::parse(value).is_ok()
+    medulla_method_contract::contract::Digest256::parse(value).is_ok()
 }
 
 /// The three persisted accounting buckets must partition the committed total.

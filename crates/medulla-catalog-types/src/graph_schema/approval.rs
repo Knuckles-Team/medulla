@@ -29,7 +29,7 @@ use serde_json::Value;
 
 use super::repair::RecordContract;
 use super::GraphSchemaErrorCode;
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use medulla_work_types_orchestration::{
     control_lease::ControlLeaseStatus, control_lease::ControlLeaseView,
 };

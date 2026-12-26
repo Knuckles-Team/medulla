@@ -2,7 +2,7 @@
 //! a `graph_mine` plan containing an `Op::TsScan` leg reads the REAL committed series store
 //! against a LIVE in-process server, instead of silently degrading to an empty result.
 //!
-//! Before this fix, `medulla_h_query::mining::gather_plan_rows` ALWAYS bound `TsdbLegBind { tsdb:
+//! Before this fix, `medulla_handler_query::mining::gather_plan_rows` ALWAYS bound `TsdbLegBind { tsdb:
 //! None, .. }` regardless of what the server had configured — a `TsScan`-bearing mining plan
 //! therefore always yielded zero rows, indistinguishable from "your query legitimately
 //! matched nothing". Two behaviors are proven here, against the SAME served RPC surface
@@ -24,8 +24,8 @@ use crate::test_support;
 
 use std::sync::Arc;
 
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{AnomalyAlgorithm, Method, SvmKernel};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_tsdb::store::SeriesStore;
 

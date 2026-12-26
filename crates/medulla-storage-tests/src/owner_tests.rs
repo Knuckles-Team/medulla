@@ -12,7 +12,7 @@ use medulla_storage::physical::manifest::{
 use medulla_storage::physical::root::{is_retired_prototype_table, retired_prototype_table_names};
 use medulla_storage::recovery::adopt::{classify_recovery_store, RecoveryExpectation};
 use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
-use medulla_storage_recovery::tables::ledger_table_names;
+use medulla_storage_layout::tables::ledger_table_names;
 use medulla_storage_schema::{CAP_CAS, CAP_DELETE, CAP_INSERT, CAP_READ, CAP_UPDATE};
 use redb::{MultimapTableDefinition, ReadableDatabase, TableDefinition};
 

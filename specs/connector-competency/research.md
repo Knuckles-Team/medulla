@@ -90,21 +90,21 @@ Decision: the same case imports the finance pack a second time under a derived c
 ## Grounding
 
 - Served entry: `crates/medulla-protocol-types/src/protocol/method/method_05.rs:154` declares `Method::Uql`, the entry of every question row.
-- Query dispatch: `crates/medulla-h-query/src/query/dispatch.rs:347` (`dispatch_sql_query`) routes `Uql` to `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`).
-- Coverage block: `crates/medulla-h-query/src/query/uql_statement.rs:127` copies the foreign coverage into the answer.
+- Query dispatch: `crates/medulla-handler-query/src/query/dispatch.rs:347` (`dispatch_sql_query`) routes `Uql` to `crates/medulla-handler-query/src/query/uql_statement.rs:28` (`handle_uql`).
+- Coverage block: `crates/medulla-handler-query/src/query/uql_statement.rs:127` copies the foreign coverage into the answer.
 - Foreign scan: `crates/medulla-exec/src/exec/dispatch.rs:468` runs `Op::ForeignScan` through `crates/medulla-federation/src/federation_opt/federated.rs:75`.
 - Source rows: `crates/medulla-federation/src/federation_opt/run.rs:34` and `crates/medulla-federation/src/federation_opt/mod.rs:123` fetch the rows.
-- Registry: `crates/medulla-federation-engine/src/federation.rs` declares `ForeignSourceRegistry`. Its `resolve` at `:2359` fails with an uncoded message.
-- Served legs: `crates/medulla-h-query-read-explain-handlers/src/query/foreign_leg.rs` (`served_foreign_leg`) and `:116` (`unreadable_reason`).
+- Registry: `crates/medulla-federation-foreign-sources/src/federation.rs` declares `ForeignSourceRegistry`. Its `resolve` at `:2359` fails with an uncoded message.
+- Served legs: `crates/medulla-handler-query-sql/src/query/foreign_leg.rs` (`served_foreign_leg`) and `:116` (`unreadable_reason`).
 - Per-source access: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:268` (`exclude_unreadable`) and `:574` (`SOURCE_APPROVAL_NOT_ADMITTED`).
 - Foreign reads: `crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:527` (`bind_many_for_query`) collects nested names at `:556`.
 - Coverage type: `crates/medulla-query-types/src/wire_query_core.rs:1317` declares `UqlSourceCoverage`.
-- Abstention reason: `crates/medulla-identity-core-types-relations/src/authority_audit.rs` declares `NotUsedReason::Unconnected`.
+- Abstention reason: `crates/medulla-identity-relations/src/authority_audit.rs` declares `NotUsedReason::Unconnected`.
 - Link ingest: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:313` (`SourceIngest`) routes at `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:525`.
-- Ingest request: `crates/medulla-source-types-machine/src/source_ingestion.rs` declares `SourceIngestionRequest`.
-- Pack import: `crates/medulla-h-admin/src/admin/connector_pack.rs:54` routes `Import` to `serve_import` at `:163`.
-- Pack validation: `crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:78` (`validate_and_commit`). The orphan check is `import/validation.rs:1000`.
-- Missing pack: `crates/medulla-h-sparql/src/rdf/dispatch.rs:427` (`missing_required_pack`) refuses `PACK_NOT_IMPORTED`.
+- Ingest request: `crates/medulla-ingest-job-types/src/source_ingestion.rs` declares `SourceIngestionRequest`.
+- Pack import: `crates/medulla-handler-admin/src/admin/connector_pack.rs:54` routes `Import` to `serve_import` at `:163`.
+- Pack validation: `crates/medulla-handler-admin-schema/src/admin/connector_pack/import.rs:78` (`validate_and_commit`). The orphan check is `import/validation.rs:1000`.
+- Missing pack: `crates/medulla-handler-sparql/src/rdf/dispatch.rs:427` (`missing_required_pack`) refuses `PACK_NOT_IMPORTED`.
 - Core catalog: `crates/medulla-graph-schema-sources/src/lib.rs:490` (`default`) and `:1161` (`core_specs`) load every vocabulary module.
 - Schema compose: `crates/medulla-server-api/src/schema_compose.rs:161` refuses `SHAPES_INVALID` and `:163` refuses `ONTOLOGY_INVALID`.
 - Shape guard: `crates/medulla-shacl/src/policy.rs:161` rejects a shape violation with a message and no code.
@@ -118,7 +118,7 @@ Decision: the same case imports the finance pack a second time under a derived c
 
 ## Assumptions
 
-- A-1: Every question row reaches a source through one served chain. Status: resolved-by-fact `crates/medulla-h-query/src/query/uql_statement.rs:28`. Decision: the clauses cite one chain.
+- A-1: Every question row reaches a source through one served chain. Status: resolved-by-fact `crates/medulla-handler-query/src/query/uql_statement.rs:28`. Decision: the clauses cite one chain.
 - A-2: An unreadable source abstains and never fails the query. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:268`. Decision: the clauses name coverage with reason unconnected.
 - A-3: A held mapping refuses at open, chunk or bind. Status: resolved-by-fact `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:574`. Decision: each question row names `SOURCE_APPROVAL_NOT_ADMITTED`.
 - A-4: Vocabulary terms load with the core catalog at bootstrap. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1161`. Decision: vocabulary rows need no served write.

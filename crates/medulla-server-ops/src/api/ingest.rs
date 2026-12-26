@@ -5,13 +5,13 @@ pub mod embedder;
 pub mod graph;
 pub mod jobs;
 
+use medulla_method_contract::contract::Nonce;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_types_contract::contract::Nonce;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -19,7 +19,7 @@ use tokio::sync::RwLock;
 /// (including `u64::MAX` counters) fits the Raft codec's 4096-byte envelope.
 pub const MAX_INGEST_STREAM_ITEMS: usize = 49;
 
-/// Ingest handler behaviour reachable from crates below `medulla-h-ingest`.
+/// Ingest handler behaviour reachable from crates below `medulla-handler-ingest`.
 pub trait IngestApi: Send + Sync {
     /// Whether `closed_by` names a change the repository index holds. `lookup`
     /// answers a node id with its stored properties, only for a node the
@@ -31,7 +31,7 @@ pub trait IngestApi: Send + Sync {
     ) -> bool;
 
     /// File one symptom against `existing`, the stored defects of `request.repo`, through the
-    /// one defect book (MEDULLA-SDLC-R003.3). Handler crates below `medulla-h-ingest` (the
+    /// one defect book (MEDULLA-SDLC-R003.3). Handler crates below `medulla-handler-ingest` (the
     /// run-trace admission, the incident handler) reach the book through this method; the
     /// caller reads the stored defects and writes the returned node.
     fn file_defect(
@@ -41,7 +41,7 @@ pub trait IngestApi: Send + Sync {
     ) -> medulla_source_types::lifecycle::DefectWrite;
 }
 
-/// Graph handler behaviour reachable from crates below `medulla-h-graph`.
+/// Graph handler behaviour reachable from crates below `medulla-handler-graph`.
 #[async_trait::async_trait]
 pub trait GraphApi: Send + Sync {
     /// Run a read-only graph method (the terminal graph-ops handler) over `core`.
@@ -52,10 +52,10 @@ pub trait GraphApi: Send + Sync {
         req_id: u64,
         caller: Option<&str>,
         graph_name: &str,
-        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_request_context::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: Method,
-    ) -> medulla_protocol_types_result_contract::support_04::Response;
+    ) -> medulla_protocol_contracts::support_04::Response;
 }
 
 /// One downtime job the downtime tick submits through the jobs seam
@@ -94,7 +94,7 @@ pub struct IngestTaskWrite<'a> {
     pub payload: &'a str,
 }
 
-/// Jobs handler behaviour reachable from crates below `medulla-h-jobs`.
+/// Jobs handler behaviour reachable from crates below `medulla-handler-jobs`.
 pub trait JobsApi: Send + Sync {
     /// Register the downtime intents that have an installed body; registering again keeps
     /// their history (MEDULLA-DURABLE-KERNEL-R101.3, R101.7).
@@ -131,7 +131,7 @@ pub trait JobsApi: Send + Sync {
     fn knowledge_stream_result(
         &self,
         persist_dir: &Option<String>,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
         graph: &str,
         job_id: &str,
     ) -> Result<medulla_jobs::TypedJobResult, String> {
@@ -188,7 +188,7 @@ pub trait JobsApi: Send + Sync {
     }
 }
 
-/// Compute handler behaviour reachable from crates below `medulla-h-compute`.
+/// Compute handler behaviour reachable from crates below `medulla-handler-compute`.
 pub trait ComputeApi: Send + Sync {}
 
 /// Compile a blob mutation batch at the authoritative clock and the current native version.

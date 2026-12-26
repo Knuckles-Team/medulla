@@ -18,7 +18,7 @@ use medulla_storage::owner::registry::{
 };
 use medulla_storage::physical::manifest::TableOwnership;
 use medulla_storage::StorageKernel;
-use medulla_storage_recovery::shard_tables::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
+use medulla_storage_layout::shard_tables::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
 use redb::Database;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableHandle};
 use std::path::Path;
@@ -379,7 +379,7 @@ fn current_plan_upgrade_preserves_existing_graph_rows() {
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS,
         medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
         GraphShardSource::BeforeCurrentPlans,
-        medulla_storage_recovery::shard_tables::CURRENT_PLANS,
+        medulla_storage_layout::shard_tables::CURRENT_PLANS,
     );
 }
 
@@ -390,7 +390,7 @@ fn checkpoint_upgrade_preserves_existing_graph_rows() {
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
         medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
         GraphShardSource::BeforeRunCheckpoints,
-        medulla_storage_recovery::shard_tables::RUN_CHECKPOINTS,
+        medulla_storage_layout::shard_tables::RUN_CHECKPOINTS,
     );
 }
 
@@ -401,7 +401,7 @@ fn effect_receipt_upgrade_preserves_existing_graph_rows() {
         &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
         medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
         GraphShardSource::BeforeEffectReceipts,
-        medulla_storage_recovery::shard_tables::EFFECT_RECEIPTS,
+        medulla_storage_layout::shard_tables::EFFECT_RECEIPTS,
     );
 }
 

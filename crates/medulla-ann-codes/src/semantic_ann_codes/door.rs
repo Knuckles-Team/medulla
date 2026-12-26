@@ -12,6 +12,7 @@
 
 use super::{corrupt, kernel_error, SemanticCodeError, SemanticMutationReceipt};
 use medulla_index_types::semantic_index::SemanticDigest;
+use medulla_method_contract::contract::Nonce;
 use medulla_mutation_types::mutation_scope::CommittedVersion;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
@@ -24,12 +25,11 @@ use medulla_storage::{
     OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, ScopedRead, SemanticIndexOwner,
     StorageKernel,
 };
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 use medulla_transaction::{
     AdmittedMutation, AdmittedOwnerWrite, Begin, MutationKernel, OutboxClaimBudget,
     OutboxClaimOutcome,
 };
-use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -3,6 +3,7 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_program_types::decision::lifecycle::KNOBS;
+use medulla_method_contract::transition_refused::MachineState;
 use medulla_source_types::{
     lifecycle::record_deployment, lifecycle::release_range, lifecycle::Defect,
     lifecycle::DefectIntake, lifecycle::DefectStatus, lifecycle::Deployment,
@@ -11,7 +12,6 @@ use medulla_source_types::{
     lifecycle::SpecRowState, lifecycle::SpecState, lifecycle::SpecStatusAnswer, lifecycle::Symptom,
     lifecycle::TraceLimits,
 };
-use medulla_types_contract::transition_refused::MachineState;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobValue,

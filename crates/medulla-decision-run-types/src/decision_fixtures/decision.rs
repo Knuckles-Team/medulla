@@ -10,7 +10,7 @@ use medulla_agent_types::{
     agent_component::AGENT_COMPONENT_SCHEMA_VERSION,
 };
 use medulla_decision_types::decision::record::CandidateFacts;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 
 /// A published candidate with opaque facts, classified under
 /// `classification`, requiring and declaring nothing, and resting on no

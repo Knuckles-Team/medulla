@@ -7,7 +7,7 @@
 //! share ONE totally-ordered mutation log.
 
 use super::*;
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// Fixed mutation-domain scope for statechart instance writes. A single native
 /// scope gives every instance transition one totally-ordered mutation log —
@@ -120,7 +120,7 @@ pub(super) fn instance_batch(
     // they join the transition's own transaction, so they exist exactly when it committed.
     batch.outbox.extend(extra_outbox.iter().cloned());
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .map_err(codec_err)?;
@@ -152,7 +152,7 @@ fn operation_envelope(
     batch_id: &str,
     method: &str,
 ) -> Result<MutationEnvelope> {
-    let method = medulla_types_contract::contract::MethodId::new(method).map_err(codec_err)?;
+    let method = medulla_method_contract::contract::MethodId::new(method).map_err(codec_err)?;
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity: owner.identity(),
@@ -160,20 +160,20 @@ fn operation_envelope(
             serving_principal: owner.principal(),
             request_id: 0,
             idempotency_key: batch_id,
-            nonce: medulla_types_contract::contract::Nonce::minted(),
+            nonce: medulla_method_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            method_schema_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            canonical_payload_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [0_u8; 32],
             ),
-            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            outbox_digest: medulla_method_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .map_err(codec_err)
@@ -226,7 +226,7 @@ pub(super) fn definition_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .map_err(codec_err)?;
@@ -306,7 +306,7 @@ pub(super) fn creation_batch(
         created_at_ms: instance.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [0_u8; 32],
         ))
         .map_err(codec_err)?;

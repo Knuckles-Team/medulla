@@ -1,0 +1,152 @@
+
+
+[package]
+name = "medulla-handler-decide-served-tests"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine method handlers (decide)"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_handler_decide_served_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-handler-decide-policy = { path = "../medulla-handler-decide-policy" }
+medulla-method-contract = { path = "../medulla-method-contract" }
+medulla-handler-graph = { path = "../medulla-handler-graph" }
+medulla-handler-graph-gateway = { path = "../medulla-handler-graph-gateway" }
+hex = "0.4"
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
+medulla-compute-assemble = { path = "../medulla-compute-assemble" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
+medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-persistence = { path = "../medulla-persistence" }
+medulla-plan = { path = "../medulla-plan", optional = true }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-types = { path = "../medulla-types" }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+tracing = "0.1"
+tempfile = { version = "3", optional = true }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-isolation = { path = "../medulla-isolation" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-decision-stats = { path = "../medulla-decision-stats" }
+medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
+medulla-decision-adapter = { path = "../medulla-decision-adapter" }
+medulla-decision-memory = { path = "../medulla-decision-memory" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
+medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
+medulla-server-ops = { path = "../medulla-server-ops" }
+medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
+medulla-store = { path = "../medulla-store", optional = true }
+medulla-handler-jobs = { path = "../medulla-handler-jobs", optional = true }
+
+medulla-handler-decide = { path = "../medulla-handler-decide" }
+medulla-handler-decide-ladder = { path = "../medulla-handler-decide-ladder" }
+medulla-handler-decide-families = { path = "../medulla-handler-decide-families" }
+medulla-handler-decide-learning = { path = "../medulla-handler-decide-learning" }
+medulla-handler-decide-admission = { path = "../medulla-handler-decide-admission" }
+medulla-handler-decide-stat-tests = { path = "../medulla-handler-decide-stat-tests", features = ["test-support"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-handler-decide-commit = { path = "../medulla-handler-decide-commit" }
+medulla-handler-decide-execution-answer-tests = { path = "../medulla-handler-decide-execution-answer-tests" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
+
+[features]
+ann = ["medulla-core/ann", "medulla-graph-core/ann", "medulla-semantic-index/ann", "medulla-handler-decide/ann", "medulla-handler-decide-ladder/ann", "medulla-handler-decide-families/ann", "medulla-handler-decide-learning/ann", "medulla-handler-decide-admission/ann", "medulla-handler-decide-stat-tests/ann"]
+blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-handler-decide/blob", "medulla-handler-decide-ladder/blob", "medulla-handler-decide-families/blob", "medulla-handler-decide-learning/blob", "medulla-handler-decide-admission/blob", "medulla-handler-decide-stat-tests/blob"]
+decide = ["raft", "medulla-decision-stats/decision", "medulla-decision-stats-records/decision", "solve", "redb", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-persistence-catalog-ledgers/decide", "medulla-persistence/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "owl", "owl-dl", "query", "rdf", "server", "shacl", "sparql", "statechart", "medulla-handler-decide/decide", "medulla-handler-decide-ladder/decide", "medulla-handler-decide-families/decide", "medulla-handler-decide-learning/decide", "medulla-handler-decide-admission/decide", "medulla-handler-decide-stat-tests/decide"]
+epistemic = ["dep:medulla-plan", "medulla-plan/epistemic", "query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-handler-decide/epistemic", "medulla-handler-decide-ladder/epistemic", "medulla-handler-decide-families/epistemic", "medulla-handler-decide-learning/epistemic", "medulla-handler-decide-admission/epistemic", "medulla-handler-decide-stat-tests/epistemic"]
+finance = ["medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-types/finance", "medulla-handler-decide/finance", "medulla-handler-decide-ladder/finance", "medulla-handler-decide-families/finance", "medulla-handler-decide-learning/finance", "medulla-handler-decide-admission/finance", "medulla-handler-decide-stat-tests/finance"]
+owl = ["medulla-exec/owl", "medulla-persistence/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-handler-decide/owl", "medulla-handler-decide-ladder/owl", "medulla-handler-decide-families/owl", "medulla-handler-decide-learning/owl", "medulla-handler-decide-admission/owl", "medulla-handler-decide-stat-tests/owl"]
+query = ["dep:medulla-plan", "medulla-plan/query", "redb", "medulla-exec/query", "medulla-decision-policy-types/query", "medulla-decision-program-types/query", "medulla-decision-statistical-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-persistence/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-handler-decide/query", "medulla-handler-decide-ladder/query", "medulla-handler-decide-families/query", "medulla-handler-decide-learning/query", "medulla-handler-decide-admission/query", "medulla-handler-decide-stat-tests/query"]
+raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "server", "medulla-handler-decide/raft", "medulla-handler-decide-ladder/raft", "medulla-handler-decide-families/raft", "medulla-handler-decide-learning/raft", "medulla-handler-decide-admission/raft", "medulla-handler-decide-stat-tests/raft"]
+redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-ops/redb", "medulla-handler-decide/redb", "medulla-handler-decide-ladder/redb", "medulla-handler-decide-families/redb", "medulla-handler-decide-learning/redb", "medulla-handler-decide-admission/redb", "medulla-handler-decide-stat-tests/redb"]
+statechart = ["dep:medulla-handler-jobs", "dep:medulla-store", "medulla-handler-jobs/statechart", "medulla-protocol-types/statechart", "medulla-store/statechart", "medulla-work-types/statechart", "server", "medulla-handler-decide/statechart", "medulla-handler-decide-ladder/statechart", "medulla-handler-decide-families/statechart", "medulla-handler-decide-learning/statechart", "medulla-handler-decide-admission/statechart", "medulla-handler-decide-stat-tests/statechart"]
+security = ["redb", "dep:medulla-store", "medulla-store/security", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-ops/security", "medulla-types/security", "medulla-handler-decide/security", "medulla-handler-decide-ladder/security", "medulla-handler-decide-families/security", "medulla-handler-decide-learning/security", "medulla-handler-decide-admission/security", "medulla-handler-decide-stat-tests/security"]
+solve = ["medulla-compute-assemble/solve", "medulla-handler-decide/solve", "medulla-handler-decide-ladder/solve", "medulla-handler-decide-families/solve", "medulla-handler-decide-learning/solve", "medulla-handler-decide-admission/solve", "medulla-handler-decide-stat-tests/solve"]
+server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-server-api/server", "medulla-handler-decide/server", "medulla-handler-decide-ladder/server", "medulla-handler-decide-families/server", "medulla-handler-decide-learning/server", "medulla-handler-decide-admission/server", "medulla-handler-decide-stat-tests/server"]
+numeric = ["dep:medulla-plan", "medulla-plan?/numeric", "medulla-exec/numeric", "medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-server-api/numeric", "medulla-handler-decide/numeric", "medulla-handler-decide-ladder/numeric", "medulla-handler-decide-families/numeric", "medulla-handler-decide-learning/numeric", "medulla-handler-decide-admission/numeric", "medulla-handler-decide-stat-tests/numeric"]
+knowledge-batch = ["dep:medulla-plan", "medulla-plan/knowledge-batch", "medulla-kernel/knowledge-batch", "medulla-persistence/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch", "query", "redb", "medulla-handler-decide/knowledge-batch", "medulla-handler-decide-ladder/knowledge-batch", "medulla-handler-decide-families/knowledge-batch", "medulla-handler-decide-learning/knowledge-batch", "medulla-handler-decide-admission/knowledge-batch", "medulla-handler-decide-stat-tests/knowledge-batch"]
+cost-opt = ["dep:medulla-plan", "medulla-plan/cost-opt", "medulla-server-api/cost-opt", "query", "redb", "medulla-handler-decide/cost-opt", "medulla-handler-decide-ladder/cost-opt", "medulla-handler-decide-families/cost-opt", "medulla-handler-decide-learning/cost-opt", "medulla-handler-decide-admission/cost-opt", "medulla-handler-decide-stat-tests/cost-opt"]
+par-runtime = ["dep:medulla-plan", "medulla-plan/par-runtime", "medulla-exec/par-runtime", "medulla-server-api/par-runtime", "query", "redb", "medulla-handler-decide/par-runtime", "medulla-handler-decide-ladder/par-runtime", "medulla-handler-decide-families/par-runtime", "medulla-handler-decide-learning/par-runtime", "medulla-handler-decide-admission/par-runtime", "medulla-handler-decide-stat-tests/par-runtime"]
+text = ["dep:medulla-plan", "medulla-plan/text", "medulla-exec/text", "medulla-server-api/text", "medulla-server-ops/text", "medulla-types/text", "medulla-query-types/text", "query", "redb", "medulla-handler-decide/text", "medulla-handler-decide-ladder/text", "medulla-handler-decide-families/text", "medulla-handler-decide-learning/text", "medulla-handler-decide-admission/text", "medulla-handler-decide-stat-tests/text"]
+federation = ["dep:medulla-plan", "medulla-plan/federation", "medulla-exec/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation", "query", "redb", "server", "medulla-handler-decide/federation", "medulla-handler-decide-ladder/federation", "medulla-handler-decide-families/federation", "medulla-handler-decide-learning/federation", "medulla-handler-decide-admission/federation", "medulla-handler-decide-stat-tests/federation"]
+federation-sql = ["dep:medulla-plan", "medulla-plan/federation-sql", "medulla-server-api/federation-sql", "medulla-server-ops/federation-sql", "federation", "query", "redb", "server", "medulla-handler-decide/federation-sql", "medulla-handler-decide-ladder/federation-sql", "medulla-handler-decide-families/federation-sql", "medulla-handler-decide-learning/federation-sql", "medulla-handler-decide-admission/federation-sql", "medulla-handler-decide-stat-tests/federation-sql"]
+geo = ["dep:medulla-plan", "medulla-plan/geo", "medulla-exec/geo", "medulla-server-api/geo", "medulla-types/geo", "medulla-query-types/geo", "query", "redb", "medulla-handler-decide/geo", "medulla-handler-decide-ladder/geo", "medulla-handler-decide-families/geo", "medulla-handler-decide-learning/geo", "medulla-handler-decide-admission/geo", "medulla-handler-decide-stat-tests/geo"]
+tensor = ["dep:medulla-plan", "medulla-plan/tensor", "medulla-exec/tensor", "medulla-server-api/tensor", "medulla-types/tensor", "medulla-query-types/tensor", "query", "redb", "medulla-handler-decide/tensor", "medulla-handler-decide-ladder/tensor", "medulla-handler-decide-families/tensor", "medulla-handler-decide-learning/tensor", "medulla-handler-decide-admission/tensor", "medulla-handler-decide-stat-tests/tensor"]
+stream = ["dep:medulla-plan", "medulla-plan/stream", "medulla-exec/stream", "medulla-server-api/stream", "medulla-server-ops/stream", "medulla-types/stream", "medulla-query-types/stream", "query", "redb", "medulla-handler-decide/stream", "medulla-handler-decide-ladder/stream", "medulla-handler-decide-families/stream", "medulla-handler-decide-learning/stream", "medulla-handler-decide-admission/stream", "medulla-handler-decide-stat-tests/stream"]
+nl-query = ["dep:medulla-plan", "medulla-plan/nl-query", "medulla-server-api/nl-query", "query", "redb", "server", "medulla-handler-decide/nl-query", "medulla-handler-decide-ladder/nl-query", "medulla-handler-decide-families/nl-query", "medulla-handler-decide-learning/nl-query", "medulla-handler-decide-admission/nl-query", "medulla-handler-decide-stat-tests/nl-query"]
+tsdb = ["dep:medulla-plan", "medulla-plan/timeseries", "medulla-exec/timeseries", "medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "redb", "server", "medulla-handler-decide/tsdb", "medulla-handler-decide-ladder/tsdb", "medulla-handler-decide-families/tsdb", "medulla-handler-decide-learning/tsdb", "medulla-handler-decide-admission/tsdb", "medulla-handler-decide-stat-tests/tsdb"]
+wasm-udf = ["dep:medulla-plan", "medulla-plan?/wasm-udf", "medulla-exec/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "server", "medulla-handler-decide/wasm-udf", "medulla-handler-decide-ladder/wasm-udf", "medulla-handler-decide-families/wasm-udf", "medulla-handler-decide-learning/wasm-udf", "medulla-handler-decide-admission/wasm-udf", "medulla-handler-decide-stat-tests/wasm-udf"]
+gpu = ["dep:medulla-plan", "medulla-plan/tensor-gpu", "medulla-compute-assemble/gpu", "medulla-server-api/gpu", "ann", "query", "redb", "tensor", "medulla-handler-decide/gpu", "medulla-handler-decide-ladder/gpu", "medulla-handler-decide-families/gpu", "medulla-handler-decide-learning/gpu", "medulla-handler-decide-admission/gpu", "medulla-handler-decide-stat-tests/gpu"]
+gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-server-api/gpu-cuda", "ann", "gpu", "query", "redb", "tensor", "medulla-handler-decide/gpu-cuda", "medulla-handler-decide-ladder/gpu-cuda", "medulla-handler-decide-families/gpu-cuda", "medulla-handler-decide-learning/gpu-cuda", "medulla-handler-decide-admission/gpu-cuda", "medulla-handler-decide-stat-tests/gpu-cuda"]
+owl-plan = ["dep:medulla-plan", "medulla-plan/owl", "medulla-exec/owl", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql", "medulla-handler-decide/owl-plan", "medulla-handler-decide-ladder/owl-plan", "medulla-handler-decide-families/owl-plan", "medulla-handler-decide-learning/owl-plan", "medulla-handler-decide-admission/owl-plan", "medulla-handler-decide-stat-tests/owl-plan"]
+cypher = ["medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-handler-decide/cypher", "medulla-handler-decide-ladder/cypher", "medulla-handler-decide-families/cypher", "medulla-handler-decide-learning/cypher", "medulla-handler-decide-admission/cypher", "medulla-handler-decide-stat-tests/cypher"]
+cypher-plan = ["medulla-kernel/cypher-plan", "medulla-persistence/cypher-plan", "medulla-server-api/cypher-plan", "cypher", "medulla-handler-decide/cypher-plan", "medulla-handler-decide-ladder/cypher-plan", "medulla-handler-decide-families/cypher-plan", "medulla-handler-decide-learning/cypher-plan", "medulla-handler-decide-admission/cypher-plan", "medulla-handler-decide-stat-tests/cypher-plan"]
+result-cache = ["medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-persistence/result-cache", "medulla-server-api/result-cache", "medulla-server-ops/result-cache", "medulla-handler-decide/result-cache", "medulla-handler-decide-ladder/result-cache", "medulla-handler-decide-families/result-cache", "medulla-handler-decide-learning/result-cache", "medulla-handler-decide-admission/result-cache", "medulla-handler-decide-stat-tests/result-cache"]
+rdf = ["medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "server", "medulla-handler-decide/rdf", "medulla-handler-decide-ladder/rdf", "medulla-handler-decide-families/rdf", "medulla-handler-decide-learning/rdf", "medulla-handler-decide-admission/rdf", "medulla-handler-decide-stat-tests/rdf"]
+sparql = ["medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server", "medulla-handler-decide/sparql", "medulla-handler-decide-ladder/sparql", "medulla-handler-decide-families/sparql", "medulla-handler-decide-learning/sparql", "medulla-handler-decide-admission/sparql", "medulla-handler-decide-stat-tests/sparql"]
+sparql-hash = ["medulla-persistence/sparql-hash", "medulla-server-api/sparql-hash", "rdf", "server", "sparql", "medulla-handler-decide/sparql-hash", "medulla-handler-decide-ladder/sparql-hash", "medulla-handler-decide-families/sparql-hash", "medulla-handler-decide-learning/sparql-hash", "medulla-handler-decide-admission/sparql-hash", "medulla-handler-decide-stat-tests/sparql-hash"]
+rdf-xml = ["medulla-persistence/rdf-xml", "medulla-server-api/rdf-xml", "rdf", "server", "medulla-handler-decide/rdf-xml", "medulla-handler-decide-ladder/rdf-xml", "medulla-handler-decide-families/rdf-xml", "medulla-handler-decide-learning/rdf-xml", "medulla-handler-decide-admission/rdf-xml", "medulla-handler-decide-stat-tests/rdf-xml"]
+json-ld = ["medulla-persistence/json-ld", "medulla-server-api/json-ld", "rdf", "server", "medulla-handler-decide/json-ld", "medulla-handler-decide-ladder/json-ld", "medulla-handler-decide-families/json-ld", "medulla-handler-decide-learning/json-ld", "medulla-handler-decide-admission/json-ld", "medulla-handler-decide-stat-tests/json-ld"]
+sparql-star = ["medulla-persistence/sparql-star", "medulla-server-api/sparql-star", "rdf", "server", "sparql", "medulla-handler-decide/sparql-star", "medulla-handler-decide-ladder/sparql-star", "medulla-handler-decide-families/sparql-star", "medulla-handler-decide-learning/sparql-star", "medulla-handler-decide-admission/sparql-star", "medulla-handler-decide-stat-tests/sparql-star"]
+geosparql = ["medulla-persistence/geosparql", "medulla-server-api/geosparql", "geo", "query", "rdf", "redb", "server", "sparql", "medulla-handler-decide/geosparql", "medulla-handler-decide-ladder/geosparql", "medulla-handler-decide-families/geosparql", "medulla-handler-decide-learning/geosparql", "medulla-handler-decide-admission/geosparql", "medulla-handler-decide-stat-tests/geosparql"]
+owl-dl = ["medulla-persistence/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql", "medulla-handler-decide/owl-dl", "medulla-handler-decide-ladder/owl-dl", "medulla-handler-decide-families/owl-dl", "medulla-handler-decide-learning/owl-dl", "medulla-handler-decide-admission/owl-dl", "medulla-handler-decide-stat-tests/owl-dl"]
+shacl = ["medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-server-api/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "rdf", "server", "sparql", "medulla-handler-decide/shacl", "medulla-handler-decide-ladder/shacl", "medulla-handler-decide-families/shacl", "medulla-handler-decide-learning/shacl", "medulla-handler-decide-admission/shacl", "medulla-handler-decide-stat-tests/shacl"]
+test-support = ["dep:tempfile", "redb", "medulla-isolation/test-support", "medulla-agent-types/test-support", "medulla-compute-assemble/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-persistence-records/test-support", "medulla-persistence-catalog-ledgers/test-support", "medulla-server-ops/test-support", "medulla-exec/test-support", "medulla-handler-decide/test-support", "medulla-handler-decide-ladder/test-support", "medulla-handler-decide-families/test-support", "medulla-handler-decide-learning/test-support", "medulla-handler-decide-admission/test-support", "medulla-handler-decide-stat-tests/test-support", "medulla-agent-graph-types/test-support"]
+
+[dev-dependencies]
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
+medulla-handler-decide = { path = "../medulla-handler-decide", features = ["decide", "security", "nl-query", "test-support"] }
+medulla-handler-graph = { path = "../medulla-handler-graph", features = ["query", "decide"] }
+medulla-handler-graph-gateway = { path = "../medulla-handler-graph-gateway", features = ["query", "decide"] }
+medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
+medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
+medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
+medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
+medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
+medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
+medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", features = ["test-support"] }
+medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers", features = ["test-support"] }
+medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
+medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
+medulla-handler-query = { path = "../medulla-handler-query", features = ["test-support", "decide", "security", "epistemic", "epistemic-causal", "epistemic-tms"] }
+medulla-uql = { path = "../medulla-uql", features = ["query"] }
+tempfile = "3"
+
+# Nightly hot-path proof of the run-context assembly.

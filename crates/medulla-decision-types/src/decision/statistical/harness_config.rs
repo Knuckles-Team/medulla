@@ -8,8 +8,8 @@ use medulla_agent_types::{
     agent_component::ShellProficiency, agent_component::StoppingBehaviour,
 };
 use medulla_decision_statistical_types::decision::numeric::UnitRationalWire;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_mutation_types::capacity_lease::LeasePriority;
-use medulla_types_contract::contract::BoundedVec;
 
 mod context_policy;
 mod evidence_limits;

@@ -1,5 +1,5 @@
 //! Ack-lost `Commit` retry reconciliation (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid),
-//! covering the W1d hot-path fix in `medulla_h_txn::txn::reconcile_committed_txn`.
+//! covering the W1d hot-path fix in `medulla_handler_txn::txn::reconcile_committed_txn`.
 //!
 //! When a client's `Commit` response is lost after the transaction already
 //! committed durably, the retried `Commit { txn_id }` finds nothing in
@@ -28,9 +28,9 @@ use crate::test_support;
 use medulla_identity_core_types::acl::RequestContextClaims;
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
 use medulla_server_router::dispatch::request_boundary::dispatch;
@@ -94,7 +94,7 @@ fn carrier_tenant_scope(raw_tenant: &str) -> String {
     opaque_coordinator_key("carrier-tenant", "verified", raw_tenant)
 }
 
-/// Reproduce `medulla_h_txn::txn::receipts::commit_receipt_id` (crate-private) for
+/// Reproduce `medulla_handler_txn::txn::receipts::commit_receipt_id` (crate-private) for
 /// the keyed signed Commit: the durable parent receipt id is the tenant-scoped
 /// operation id `transaction-receipt:<digest>` prefixed by its verifiable tenant
 /// binding, `<transaction-receipt-scope:digest>:<operation id>`. The cross-modal

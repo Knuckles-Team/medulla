@@ -24,7 +24,7 @@ VARIANTS = ROOT / "crates" / PROTOCOL / "src/protocol/method"
 #: The matches without a default: a new method does not compile without an arm.
 EXHAUSTIVE = {
     "medulla-capabilities": "src/rows.rs",
-    "medulla-server-api-knob-config": "src/batch_compile/canonical.rs",
+    "medulla-server-request-context": "src/batch_compile/canonical.rs",
 }
 
 GATE = re.compile(r'^\s*#\[cfg\(feature = "([\w-]+)"\)\]$')

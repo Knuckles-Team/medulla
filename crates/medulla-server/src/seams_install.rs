@@ -25,7 +25,7 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(
+        medulla_handler_decide_commit::decide::stat_freshness::register_search_source_port(
             std::sync::Arc::new(crate::freshness_search_port::FederationSearchPort::new(
                 state.foreign_sources(),
             )),
@@ -104,11 +104,11 @@ pub fn install_state_seams(state: &ServerState) {
     // The plan record store keeps `query.plan_records` records per tenant
     // (MEDULLA-FEDERATED-QUERY-R732.1); exec cannot read the server knobs, so it is bound here.
     medulla_exec_incremental::learned_cost::PlanRecordStore::global().set_per_tenant_cap(
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_plan_records)
+        usize::try_from(medulla_server_request_context::knob_config::knobs().query_plan_records)
             .unwrap_or(usize::MAX),
     );
     medulla_exec_incremental::learned_cost::PlanRecordStore::global().set_shadow_fraction(
-        medulla_server_api_knob_config::knob_config::knobs().query_planner_shadow_fraction,
+        medulla_server_request_context::knob_config::knobs().query_planner_shadow_fraction,
     );
 
     // L2 dispatch re-entry.
@@ -119,9 +119,9 @@ pub fn install_state_seams(state: &ServerState) {
     // Mention resolution reads the held graph through a port the ingest crate declares; the
     // gateway implements it (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
     #[cfg(any(feature = "server", feature = "query", feature = "security", feature = "redb"))]
-    let _ = medulla_h_ingest_source::source_ingestion::entity_resolve::bind_candidate_source(
+    let _ = medulla_handler_ingest_source::source_ingestion::entity_resolve::bind_candidate_source(
         std::sync::Arc::new(
-            medulla_h_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
+            medulla_handler_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
         ),
     );
 
@@ -134,7 +134,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::ingest::install_ingest_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_ingest_repository::repository_index::IngestSeam),
+        std::sync::Arc::new(medulla_handler_ingest_repository::repository_index::IngestSeam),
     );
     #[cfg(any(
         feature = "server",
@@ -149,7 +149,7 @@ pub fn install_state_seams(state: &ServerState) {
     #[cfg(feature = "jobs")]
     let _ = medulla_server_ops::api::ingest::install_jobs_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_jobs::jobs::JobsSeam),
+        std::sync::Arc::new(medulla_handler_jobs::jobs::JobsSeam),
     );
 
     // L4 admin, decide.
@@ -161,7 +161,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_admin_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_admin_content::admin::AdminSeam),
+        std::sync::Arc::new(medulla_handler_admin_content::admin::AdminSeam),
     );
     #[cfg(any(
         feature = "server",
@@ -171,14 +171,14 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_decide_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
+        std::sync::Arc::new(medulla_handler_decide_commit::decide::seam::DecideSeam),
     );
 
     // The branch-merge conflict decider (MEDULLA-DECISION-ENGINE-R828).
     #[cfg(feature = "decide")]
     let _ = medulla_server_api::api::conflict_decider::install_conflict_decider(
         &state.seams,
-        std::sync::Arc::new(medulla_h_decide::decide::stat_decide::ConflictDeciderSeam),
+        std::sync::Arc::new(medulla_handler_decide::decide::stat_decide::ConflictDeciderSeam),
     );
 
     // The entailment authority: the materialization status of a graph's entailments
@@ -191,13 +191,15 @@ pub fn install_state_seams(state: &ServerState) {
 
     // Drift monitors: the Discover signal source and the write observer.
     #[cfg(feature = "decide")]
-    let _ = medulla_h_decide_base::decide::drift_registry::install();
+    let _ = medulla_handler_decide_ladder::decide::drift_registry::install();
 
     // L5 query, txn, wire.
     #[cfg(all(feature = "query", feature = "nl-query"))]
-    medulla_h_query_read::query::expansion::install_expansion_provider();
+    medulla_handler_query_read::query::expansion::install_expansion_provider();
     #[cfg(all(feature = "mining", feature = "server"))]
-    medulla_kernel::kernel::persistence::install_mining_replay(medulla_h_mining::mining::replay);
+    medulla_kernel::kernel::persistence::install_mining_replay(
+        medulla_handler_mining::mining::replay,
+    );
 
     #[cfg(any(
         feature = "query",
@@ -217,7 +219,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::query_txn::install_txn_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_txn::txn::TxnSeam),
+        std::sync::Arc::new(medulla_handler_txn::txn::TxnSeam),
     );
     #[cfg(feature = "query")]
     let _ = medulla_server_ops::api::query_txn::install_wire_seam(
@@ -249,7 +251,7 @@ impl medulla_table_store::tables::TriggerMachineSource for StatechartMachines {
         let persist_dir = persist_dir
             .to_str()
             .ok_or_else(|| "the persistence directory is not valid UTF-8".to_string())?;
-        medulla_h_jobs::statechart::statechart_store(Some(persist_dir))?
+        medulla_handler_jobs::statechart::statechart_store(Some(persist_dir))?
             .get_def(machine_id)
             .map_err(|error| error.to_string())
     }
@@ -278,11 +280,11 @@ impl medulla_server_ops::api::ingest::GraphApi for GraphSeam {
         req_id: u64,
         caller: Option<&str>,
         graph_name: &str,
-        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_request_context::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> medulla_protocol_types_result_contract::support_04::Response {
-        medulla_h_graph::graph_ops::terminal::try_handle(
+    ) -> medulla_protocol_contracts::support_04::Response {
+        medulla_handler_graph::graph_ops::terminal::try_handle(
             state,
             req_id,
             caller,
@@ -332,18 +334,22 @@ impl medulla_server_api::api::entailment_authority::EntailmentAuthority for Enta
     > {
         use medulla_server_api::api::entailment_authority::EntailmentStatus;
         Box::pin(async move {
-            let owner = medulla_h_retrieve::reasoning_projection::ImageOwner::of(
+            let owner = medulla_handler_retrieve::reasoning_projection::ImageOwner::of(
                 persistence,
                 persist_dir,
                 graph,
             )?;
-            match medulla_h_retrieve::reasoning_projection::stale_materializations(owner).await {
+            match medulla_handler_retrieve::reasoning_projection::stale_materializations(owner)
+                .await
+            {
                 Ok((stale, graph_version)) => Ok(EntailmentStatus {
                     stale: !stale.is_empty(),
                     graph_version,
                 }),
                 // No reasoning pass has read the graph yet.
-                Err(error) if error == medulla_h_retrieve::reasoning_projection::NOT_PROJECTED => {
+                Err(error)
+                    if error == medulla_handler_retrieve::reasoning_projection::NOT_PROJECTED =>
+                {
                     Ok(EntailmentStatus {
                         stale: false,
                         graph_version: 0,

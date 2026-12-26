@@ -26,8 +26,8 @@ use medulla_catalog_types::gramps_baseline_digest::GrampsBaselineDigest;
 use medulla_catalog_types::schema_context::{
     SchemaContextAnswer, SchemaContextIntent, SCHEMA_CONTEXT_UNMAPPED,
 };
+use medulla_protocol_contracts::support_04::{GraphType, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -203,7 +203,7 @@ impl Native {
         context: &medulla_identity_core_types::acl::RequestContextClaims,
         method: Method,
         signer: Option<&str>,
-    ) -> medulla_protocol_types_result_contract::support_04::Response {
+    ) -> medulla_protocol_contracts::support_04::Response {
         self.send(graph, context, method, signer).await;
         self.recv().await
     }
@@ -293,7 +293,7 @@ impl Native {
     }
 
     /// Read one reply.
-    async fn recv(&mut self) -> medulla_protocol_types_result_contract::support_04::Response {
+    async fn recv(&mut self) -> medulla_protocol_contracts::support_04::Response {
         let mut length = [0u8; 4];
         self.stream
             .read_exact(&mut length)
@@ -833,15 +833,13 @@ async fn p4_restore_and_p5_schema() {
             probe.error_detail
         );
     }
-    let answer =
-        |response: medulla_protocol_types_result_contract::support_04::Response| match response
-            .result
-        {
-            Some(ResultPayload::Raw(bytes)) => {
-                rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
-            }
-            other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
-        };
+    let answer = |response: medulla_protocol_contracts::support_04::Response| match response.result
+    {
+        Some(ResultPayload::Raw(bytes)) => {
+            rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
+        }
+        other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
+    };
     let definition = answer(
         native
             .call(
@@ -948,7 +946,7 @@ async fn p4_restore_and_p5_schema() {
             },
         )
         .await;
-    let result: medulla_protocol_types_result_contract::support_01::SparqlResult = match sparql {
+    let result: medulla_protocol_contracts::support_01::SparqlResult = match sparql {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).expect("sparql result"),
         other => panic!("SparqlVirtual answered {other:?}"),
     };

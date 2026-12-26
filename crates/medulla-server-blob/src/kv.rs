@@ -36,13 +36,13 @@ use tokio::sync::RwLock;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_mutation_types::mutation_scope::COMPILED_BATCH_INCARNATION;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::storage as results;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// The single KV table: `(namespace, key) -> value bytes`. Composite key so one file
 /// holds every namespace and a prefix scan of one is a contiguous range. `medulla-storage`
@@ -608,7 +608,7 @@ fn decode_batch_result<T: serde::de::DeserializeOwned>(
 /// blob/tsdb self-routing handlers: `Err(method)` for a non-KV method (the caller then
 /// falls through), `Ok(Response)` otherwise. Classification (`requires_write`) lives in
 /// `medulla_server::access` alongside the graph-op classifier.
-// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-handler-compute's router modules).
 #[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
@@ -631,7 +631,7 @@ pub async fn try_handle(
     // an await, so the lane covers both and a cancelled request cannot leave it half done.
     let _lane = if medulla_capabilities::policy(&method).mutates {
         Some(
-            medulla_server_api_knob_config::routed_write_coalescer::lock_native_writes(
+            medulla_server_request_context::routed_write_coalescer::lock_native_writes(
                 "kv",
                 authority.tenant_scope(),
             )

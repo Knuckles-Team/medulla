@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-The decision engine answers typed questions through one pipeline. Every served operation enters at the dispatch boundary of `crates/medulla-server-router`. The handler crate `crates/medulla-h-decide` runs the stages. `crates/medulla-compute` and `crates/medulla-decision-policy` hold the exact solver. `crates/medulla-decision-stats` holds the fitted heads. The sealed record lives in `crates/medulla-decision-types`. Each requirement plugs into one stage, one question family or one cross-cutting concern. A requirement that plugs into none is not deliverable.
+The decision engine answers typed questions through one pipeline. Every served operation enters at the dispatch boundary of `crates/medulla-server-router`. The handler crate `crates/medulla-handler-decide` runs the stages. `crates/medulla-compute` and `crates/medulla-decision-policy` hold the exact solver. `crates/medulla-decision-stats` holds the fitted heads. The sealed record lives in `crates/medulla-decision-types`. Each requirement plugs into one stage, one question family or one cross-cutting concern. A requirement that plugs into none is not deliverable.
 
 ```text
 arbora (admission, auth, principal) --> medulla dispatch
@@ -16,25 +16,25 @@ arbora (admission, auth, principal) --> medulla dispatch
 
 | Stage | Owning code | Contract |
 |---|---|---|
-| 0 Admit | `crates/medulla-h-decide-base/src/decide/served_adapter.rs` | Typed request parse. Caps: 64 KiB, 64 candidates, 32 capabilities. Principal and tenant come from the verified context. |
-| 1 Visibility | `crates/medulla-h-decide-families/src/decide/candidates.rs` | Tenant and row visibility apply before any feature or count. |
-| 2 Candidates | `crates/medulla-h-decide-families/src/decide/candidates.rs` | Only published, tenant-visible component revisions enter. Pack facts enter as claims. |
-| 3 Policy and constraints | `crates/medulla-h-decide/src/decide/guardrail.rs`, `crates/medulla-decision-outcome-types/src/decision/limit_guard.rs` | Pins, denials, guardrails and limits remove options. Each removal is an eliminated-constraint premise. |
+| 0 Admit | `crates/medulla-handler-decide-ladder/src/decide/served_adapter.rs` | Typed request parse. Caps: 64 KiB, 64 candidates, 32 capabilities. Principal and tenant come from the verified context. |
+| 1 Visibility | `crates/medulla-handler-decide-families/src/decide/candidates.rs` | Tenant and row visibility apply before any feature or count. |
+| 2 Candidates | `crates/medulla-handler-decide-families/src/decide/candidates.rs` | Only published, tenant-visible component revisions enter. Pack facts enter as claims. |
+| 3 Policy and constraints | `crates/medulla-handler-decide/src/decide/guardrail.rs`, `crates/medulla-decision-outcome-types/src/decision/limit_guard.rs` | Pins, denials, guardrails and limits remove options. Each removal is an eliminated-constraint premise. |
 | 4 Entailment | `crates/medulla-decision-types/src/decision/record/` | Derivation records back entailed answers. |
 | 5 Exact solve | `crates/medulla-decision-policy/src/solve`, `crates/medulla-compute/src/assemble` | Bounded 0-1 model, certificate and node budget. |
-| 6 Statistical rank | `crates/medulla-decision-stats/src/decision`, `crates/medulla-h-decide/src/decide/stat_decide.rs` | Fitted heads rank legal options or abstain. They never widen the legal set. |
-| 7 Conclude | `crates/medulla-compute-assemble/src/assemble/conclude.rs`, `crates/medulla-h-decide/src/decide/stat_decide.rs` | One `ResolutionKind`, one `EvidenceClass`, one typed abstention. |
-| 8 Record | `crates/medulla-decision-types/src/decision/record.rs`, `crates/medulla-h-decide-base/src/decide/stat_log.rs` | The sealed record pins inputs, premises, digests and result. |
-| 9 Commit | `crates/medulla-h-decide-commit/src/decide/commit.rs` | Re-derive, verify, catalog compare-and-set, idempotent retry. |
-| 10 Learn | `crates/medulla-h-decide/src/decide/stat_learning.rs`, `crates/medulla-h-decide-learning/src/decide/stat_jobs.rs` | Outcomes, off-policy estimates, fit, evaluate, guarded publish. |
-| 11 Replay | `crates/medulla-h-decide-learning/src/decide/stat_replay.rs`, `crates/medulla-h-decide-learning/src/decide/stat_walk_forward.rs` | Byte-identical replay and walk-forward evaluation. |
+| 6 Statistical rank | `crates/medulla-decision-stats/src/decision`, `crates/medulla-handler-decide/src/decide/stat_decide.rs` | Fitted heads rank legal options or abstain. They never widen the legal set. |
+| 7 Conclude | `crates/medulla-compute-assemble/src/assemble/conclude.rs`, `crates/medulla-handler-decide/src/decide/stat_decide.rs` | One `ResolutionKind`, one `EvidenceClass`, one typed abstention. |
+| 8 Record | `crates/medulla-decision-types/src/decision/record.rs`, `crates/medulla-handler-decide-ladder/src/decide/stat_log.rs` | The sealed record pins inputs, premises, digests and result. |
+| 9 Commit | `crates/medulla-handler-decide-commit/src/decide/commit.rs` | Re-derive, verify, catalog compare-and-set, idempotent retry. |
+| 10 Learn | `crates/medulla-handler-decide/src/decide/stat_learning.rs`, `crates/medulla-handler-decide-learning/src/decide/stat_jobs.rs` | Outcomes, off-policy estimates, fit, evaluate, guarded publish. |
+| 11 Replay | `crates/medulla-handler-decide-learning/src/decide/stat_replay.rs`, `crates/medulla-handler-decide-learning/src/decide/stat_walk_forward.rs` | Byte-identical replay and walk-forward evaluation. |
 
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain of `rust-toolchain.toml`; Python 3.14 (floor 3.12) for served tests.
 - **Primary Dependencies**: The workspace crates named in the Project Structure section and the standard library. No generative model and no model server.
 - **Storage**: The Agent Library component store holds `DecisionRecord` components. Graph-sourced summaries use RLS-routed graph writes. Decision-owned tables are in the durable kernel.
-- **Testing**: Rust unit tests per crate, the served `Harness` (`crates/medulla-h-decide/src/decide/stat_test_support.rs`) driven from the `decide/stat_tests/` modules of the medulla-h-decide test crates, and served Python tests under `tests/decide/`.
+- **Testing**: Rust unit tests per crate, the served `Harness` (`crates/medulla-handler-decide/src/decide/stat_test_support.rs`) driven from the `decide/stat_tests/` modules of the medulla-handler-decide test crates, and served Python tests under `tests/decide/`.
 - **Target Platform**: Linux x86_64 and aarch64 hosts without AVX2 assumptions; fixed-point arithmetic keeps replay bit-identical.
 - **Project Type**: Library crates and a server handler crate.
 - **Performance Goals**: `Decide` p50 20 ms and p99 150 ms at 64 candidates and 32 capabilities. `AgentAssemble` finishes within its declared node budget (`MEDULLA-DECISION-ENGINE-R178`).
@@ -57,9 +57,9 @@ crates/medulla-decision-outcome-types/src/decision/ existing: outcome and limit_
 crates/medulla-decision-policy/src/solve/          existing: 0-1 model, search, certificate, verifier
 crates/medulla-decision-stats/src/decision/        existing: fitted heads, scorer, calibration
 crates/medulla-compute/src/assemble/               existing: AgentAssemble model, conclude, seal
-crates/medulla-h-decide/src/decide/                existing: Decide, commit, jobs, log handlers
-crates/medulla-h-decide-stat-tests/src/decide/stat_tests/     existing: served Rust harness tests (with the other medulla-h-decide test crates)
-crates/medulla-h-admin/src/admin/connector_pack/   existing: pack projection (project_head)
+crates/medulla-handler-decide/src/decide/                existing: Decide, commit, jobs, log handlers
+crates/medulla-handler-decide-stat-tests/src/decide/stat_tests/     existing: served Rust harness tests (with the other medulla-handler-decide test crates)
+crates/medulla-handler-admin/src/admin/connector_pack/   existing: pack projection (project_head)
 crates/medulla-server-router/src/dispatch/router/decision_plane.rs  existing: dispatch arms
 tests/decide/                                      existing: served Python tests
 ```
@@ -86,9 +86,9 @@ The nine rules below bind every row.
 
 Design answers:
 
-- **Owner.** Medulla. The served stages live in `crates/medulla-h-decide/src/decide/`; the record and refusal types in `medulla-decision-types` and `medulla-decision-outcome-types`; the kernels in `medulla-decision-stats`, `medulla-decision-rank`, `medulla-decision-memory`, `medulla-decision-plan` and `medulla-decision-policy`. Served, contract and connector parts belong to their owners (rule 9).
+- **Owner.** Medulla. The served stages live in `crates/medulla-handler-decide/src/decide/`; the record and refusal types in `medulla-decision-types` and `medulla-decision-outcome-types`; the kernels in `medulla-decision-stats`, `medulla-decision-rank`, `medulla-decision-memory`, `medulla-decision-plan` and `medulla-decision-policy`. Served, contract and connector parts belong to their owners (rule 9).
 - **Cohesion.** Every question runs the same stages (prepare, evaluate, conclude, seal) through one `DecisionFamily` trait, so a family is one module under `decide/family/` and shares one record, one refusal taxonomy and one knob table.
-- **Dependency direction.** `medulla-h-decide` points down to the decision kernel crates and the shared engine crates; the kernel crates point down only to `medulla-decision-types` and the numeric crates. No kernel crate depends on the served layer.
+- **Dependency direction.** `medulla-handler-decide` points down to the decision kernel crates and the shared engine crates; the kernel crates point down only to `medulla-decision-types` and the numeric crates. No kernel crate depends on the served layer.
 - **Interface depth.** Few entry points: `Decide`, `AgentAssemble` and `DecideText` evaluate; `DecisionCommit`, `DecisionLog` and the decision jobs write (rule 4). Each family adds hooks to the one trait, not a new method.
 - **Special cases.** None per caller. A new question is a new `QuestionKind` with its family; the exhaustive match rejects a kind without one (rule 1).
 - **State.** Decisions are evaluate-only and keep no state between calls. Durable state is the sealed record, the fitted-head lifecycle (rule 7) and the decision jobs, each with one write authority.
@@ -98,7 +98,7 @@ Data entities are in [data-model.md](data-model.md). The shortest served proof i
 
 ### Process control steps and decisions (R134.111.14 to R134.111.18, R180)
 
-A task plan gains four control step kinds beside prompt and tool steps: branch, join, decision and approval wait. `plan_explicit_tasks` stays the one canonicalizer. It checks arm targets, defaults, joins and approval timeouts. The plan digest covers every control field. Branch choice at run time is a `Decide` question, not harness logic. `BranchSelect` evaluates the arm conditions over bound step outputs. `DecisionTableEval` evaluates a stored DMN table (`MEDULLA-CQ-ORCH-R702.5`) under its hit policy. Expressions use the simple unary test subset; anything else refuses `DMN_EXPRESSION_UNSUPPORTED`. The meristem run loop applies the verdict; the consumer rows are in `../orchestration-competency/contracts/meristem-process-control-steps.md`. Call path: `Method::Decide` → `handle_decide` → `crates/medulla-h-decide-learning/src/decide/family/process_decision.rs` → `evaluate_table` and `select_branch` in `medulla-decision-stats`.
+A task plan gains four control step kinds beside prompt and tool steps: branch, join, decision and approval wait. `plan_explicit_tasks` stays the one canonicalizer. It checks arm targets, defaults, joins and approval timeouts. The plan digest covers every control field. Branch choice at run time is a `Decide` question, not harness logic. `BranchSelect` evaluates the arm conditions over bound step outputs. `DecisionTableEval` evaluates a stored DMN table (`MEDULLA-CQ-ORCH-R702.5`) under its hit policy. Expressions use the simple unary test subset; anything else refuses `DMN_EXPRESSION_UNSUPPORTED`. The meristem run loop applies the verdict; the consumer rows are in `../orchestration-competency/contracts/meristem-process-control-steps.md`. Call path: `Method::Decide` → `handle_decide` → `crates/medulla-handler-decide-learning/src/decide/family/process_decision.rs` → `evaluate_table` and `select_branch` in `medulla-decision-stats`.
 
 ### Decomposition and skill planning (R134.3, R134.4)
 
@@ -107,7 +107,7 @@ Two proposers feed `plan_explicit_tasks` and add no second canonicalizer or cycl
 ### Loops and enrichment behaviour (R653.2-R653.10, R614.2)
 
 - Loop kernels are pure functions in `crates/medulla-statechart/src/loops.rs`; the handler
-  `crates/medulla-h-decide-commit/src/decide/loops.rs` is the single writer and holds each loop as a loop-chart
+  `crates/medulla-handler-decide-commit/src/decide/loops.rs` is the single writer and holds each loop as a loop-chart
   instance plus a `loop_record` instance. Decisions: `research.md`, "Improvement loops".
 - A loop verdict is a held-out gain (R653.10). The loop calls the rule of R817.6 and holds no bar of its own.
 - Enrichment behaviours are pure functions in `crates/medulla-enrich/src/semantic.rs`.
@@ -140,7 +140,7 @@ and commits the receipt (`run_credit/run/<run_id>`) with every new baseline revi
 
 ### R614.3 SemanticEnrich route
 
-`Method::SemanticEnrich` (method_11) is served by `graph_pipeline/semantic_enrichment.rs`: schedule gate, then the pure behaviours of `medulla-enrich`, then the digest-keyed write-set of `medulla-h-ingest::semantic_enrichment` committed through the ChangeEnvelope authority. Refusals map the typed `EnrichError` codes (registered in `ServerErrorCode` and the method's error routing) and write nothing.
+`Method::SemanticEnrich` (method_11) is served by `graph_pipeline/semantic_enrichment.rs`: schedule gate, then the pure behaviours of `medulla-enrich`, then the digest-keyed write-set of `medulla-handler-ingest::semantic_enrichment` committed through the ChangeEnvelope authority. Refusals map the typed `EnrichError` codes (registered in `ServerErrorCode` and the method's error routing) and write nothing.
 
 Scoped adapter wiring (R174.7.3, R174.7.4): `stat_adapter.rs` fits graph-scope retrieval-outcome adapters on the original split and every other scope through `fit_scoped`; `ensure_room` enforces `adapter.max_per_tenant` before an activation; `monitor` is the only automatic rollback path.
 
@@ -159,7 +159,7 @@ Scoped adapter wiring (R174.7.3, R174.7.4): `stat_adapter.rs` fits graph-scope r
 - R172.7 / R172.8: `family/capability_designation.rs` concludes from the resident index through `stat_designation.rs` (`DesignationRuntime`, `shared_capability_index`, `with_runtime`), `stat_decide::serve` reads the runtime, `seal` carries `FamilyAnswer::CapabilityDesignation` and its premises; tests in `stat_tests/capability_designation_tests.rs`.
 
 ### MEDULLA-DECISION-ENGINE-R172.12.6: commons generation space (current state)
-`DecisionLog.generation_space { logical, model? }` (class Read) returns `GenerationSpaceRead { logical, active?, model_space_digest? }`. Resolution lives in `crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_generation_space.rs`; the cycle declares the shadow space through `GraphVectors::ensure_space`. The L4 journey (`tests/decide/test_capability_designation_pack_served.py`) establishes the commons generation through the served cycle, reads the space digest through `generation_space`, imports a pack and asks the designation question with a vector in that space.
+`DecisionLog.generation_space { logical, model? }` (class Read) returns `GenerationSpaceRead { logical, active?, model_space_digest? }`. Resolution lives in `crates/medulla-handler-decide-policy/src/decide/stat_generation_space.rs`; the cycle declares the shadow space through `GraphVectors::ensure_space`. The L4 journey (`tests/decide/test_capability_designation_pack_served.py`) establishes the commons generation through the served cycle, reads the space digest through `generation_space`, imports a pack and asks the designation question with a vector in that space.
 
 Usage guidance ordering (R177.2): `order_steps` is a Kahn walk over the `:precedes` edges; each round it takes the best of the ready steps, scanned in tool-id order so the result never depends on input order. A rate decides only between two ready steps whose tools both have `usage.min_trials` outcomes; the cycle error names the steps on the cycle so R177.4 can refuse with them.
 Index-side adapters (R174.7.3.2): `FitAdapter` accepts `side = index`; `qualified_index` checks the receipt for a cycle's `index_adapter`, `stat_learning::prepare` decodes the kernel and gives the cycle a `NoEndpoint` embedder and a CPU lease, and `stat_generation_cycle::materialize_batch` applies the kernel to stored vectors batch by batch under the same checkpoint and state machine as a re-embed.
@@ -167,13 +167,13 @@ Index-side adapters (R174.7.3.2): `FitAdapter` accepts `side = index`; `qualifie
 `stat_generation_cycle::run_cycle` takes `GenerationCycleEvent::Bootstrapped` when `before.target()` is empty and the active graph declares no space; `stat_generation::store_bootstrap` stores the receipt and `bootstrap_qualified` qualifies the pointer move from it. Ontology: edge `G05` and event `Bootstrapped` in `state-machines-v1.ttl`.
 ### Pure-kernel families (R751.751 to R753.755)
 
-Pure kernels in `medulla-decision-stats` (`reward.rs`, `population.rs`, `trajectory_join.rs`, `step_verify.rs`) take the wire types of `medulla-decision-types` and the pinned knobs, and return typed answers. Six families in `medulla-h-decide/src/decide/family/` (`reward_decomposition`, `population_drift`, `fanout_width`, `trajectory_join`, `step_verification`, `adversarial_admission`) share the shape checks of `family/kernel.rs`, decode their one typed body, call the kernel and return `Executed::from_family` with a `FamilyAnswer` and claim premises; `stat_decide.rs` seals the answer, the premises and the evidence class. The served proofs are `reward_decomposition_tests.rs`, `population_tests.rs`, `trajectory_join_tests.rs` and `step_verification_tests.rs`, sharing `kernel_family_support.rs`.
+Pure kernels in `medulla-decision-stats` (`reward.rs`, `population.rs`, `trajectory_join.rs`, `step_verify.rs`) take the wire types of `medulla-decision-types` and the pinned knobs, and return typed answers. Six families in `medulla-handler-decide/src/decide/family/` (`reward_decomposition`, `population_drift`, `fanout_width`, `trajectory_join`, `step_verification`, `adversarial_admission`) share the shape checks of `family/kernel.rs`, decode their one typed body, call the kernel and return `Executed::from_family` with a `FamilyAnswer` and claim premises; `stat_decide.rs` seals the answer, the premises and the evidence class. The served proofs are `reward_decomposition_tests.rs`, `population_tests.rs`, `trajectory_join_tests.rs` and `step_verification_tests.rs`, sharing `kernel_family_support.rs`.
 
 ### Semantic program reuse (R135.16, R135.17)
 
 Pre-untangled design, one line per answer.
 
-- Owner. Medulla `crates/medulla-h-decide` and `crates/medulla-decision-types`. The harness sends a task signature, the request text and the program graph. It holds no matcher, no threshold and no binder.
+- Owner. Medulla `crates/medulla-handler-decide` and `crates/medulla-decision-types`. The harness sends a task signature, the request text and the program graph. It holds no matcher, no threshold and no binder.
 - Cohesion. Index build, slot binding and selection are pure functions in `program_store/semantic.rs`, beside the compiler they read. Replay rows and the demotion verdict sit in `program_store/replay.rs`.
 - Dependency direction. `run_record.rs` and the `program_lookup` family call the pure functions. `program_embedding.rs` adapts the configured embedder to the bounded provider of MEDULLA-FEDERATED-QUERY-R040.5.4. No new crate edge.
 - Interface depth. No new served method. `DecisionLog` `run_record` gains two optional commit fields and the `program_replay` kind. `Decide` `program_lookup` gains the parameters `request_text` and `program_graph`.
@@ -200,7 +200,7 @@ Decisions. Answers are never reused across runs: the answer cache of MEDULLA-DUR
 1. **Owner.** The engine owns the record, the score, the track record, the choice and the abstention. The connector `data-science-mcp` owns the model runs. arbora needs no row, because the run-time method catalog serves every `eg.*` method (`ARBORA-FLEET-R012.1`).
 2. **Cohesion.** The record, its score and its track record change together and live beside `track_record.rs` and `ForecastSample`. Model licences and weights fetch change for another reason and stay in the connector.
 3. **Dependency direction.** The new family points down to `medulla-decision-stats`, `medulla-numeric` and `medulla-types`. The finance gate points to the class name only. No cycle.
-4. **Interface depth.** One class, one question (`forecast_model`) and one read. New abstraction: the `ForecastModel` family, with two call sites, `crates/medulla-h-decide/src/decide/family/registry.rs` and `crates/medulla-h-decide-runlog/src/decide/family/forecast_model.rs`. The scoring and calibration reuse existing kernels.
+4. **Interface depth.** One class, one question (`forecast_model`) and one read. New abstraction: the `ForecastModel` family, with two call sites, `crates/medulla-handler-decide/src/decide/family/registry.rs` and `crates/medulla-handler-decide-admission/src/decide/family/forecast_model.rs`. The scoring and calibration reuse existing kernels.
 5. **Special cases.** A baseline is an ordinary model with `origin` and `licence_class` like any other, so no branch treats it apart except that it is always offered. A backtest record and a live record share one shape and differ in `origin`.
 6. **State.** The record lifecycle `forecast-record` is an explicit machine in `data-model.md` with the states Issued, Resolved and Expired.
 7. **Environment.** The thresholds are knobs: `forecast.min_support`, `forecast.target_coverage`, `forecast.coverage_tolerance`, `forecast.resolve_grace_steps` and `forecast.licence_use`. A deployment varies them as configuration of this feature.
@@ -229,15 +229,15 @@ none
 
 ## Production caller chain
 
-- `Method::Decide` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) to `handle_decide` (`crates/medulla-h-decide/src/decide/statistical.rs:11`) to `stat_decide::handle_decide` (`crates/medulla-h-decide/src/decide/stat_decide.rs:60`) to the family hooks, the executor and the sealed record.
-- `Method::AgentAssemble` arm (`decision_plane.rs:64`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`assemble.rs:46`) to `crates/medulla-compute/src/assemble/` and `crates/medulla-decision-policy/src/solve`.
-- `Method::DecisionCommit` arm (`decision_plane.rs:100`) to `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs:22`) to the Agent Library transaction.
-- `Method::DecisionFit`, `Method::DecisionEval` and `Method::DecisionLog` arms (`decision_plane.rs:119`, `:126`, `:133`) to `crates/medulla-h-decide/src/decide/jobs.rs` and `log.rs`.
-- Program lookup by request text (R135.16): `stat_decide::serve` (`crates/medulla-h-decide/src/decide/stat_decide.rs:77`) to `with_program_candidates` in `crates/medulla-h-decide-learning/src/decide/family/program_store.rs`, then `decide_blocking` (`stat_decide.rs:319`) to `ProgramLookupFamily::conclude`. The commit side is `stat_log::handle_log` (`stat_log.rs:541`) to `run_record::stage` (`run_record.rs:169`).
-- `Method::ConnectorPack` arm (`decision_plane.rs:161`) to `project_head` (`crates/medulla-h-admin/src/admin/connector_pack/reproject.rs:74`), which leaves an outbox row for the capability feed of `MEDULLA-DECISION-ENGINE-R172.7.2`.
+- `Method::Decide` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) to `handle_decide` (`crates/medulla-handler-decide/src/decide/statistical.rs:11`) to `stat_decide::handle_decide` (`crates/medulla-handler-decide/src/decide/stat_decide.rs:60`) to the family hooks, the executor and the sealed record.
+- `Method::AgentAssemble` arm (`decision_plane.rs:64`) to `handle_agent_assemble` (`crates/medulla-handler-decide-admission/src/decide/assemble.rs:25`) to `assemble_for` (`assemble.rs:46`) to `crates/medulla-compute/src/assemble/` and `crates/medulla-decision-policy/src/solve`.
+- `Method::DecisionCommit` arm (`decision_plane.rs:100`) to `handle_decision_commit` (`crates/medulla-handler-decide-commit/src/decide/commit.rs:22`) to the Agent Library transaction.
+- `Method::DecisionFit`, `Method::DecisionEval` and `Method::DecisionLog` arms (`decision_plane.rs:119`, `:126`, `:133`) to `crates/medulla-handler-decide/src/decide/jobs.rs` and `log.rs`.
+- Program lookup by request text (R135.16): `stat_decide::serve` (`crates/medulla-handler-decide/src/decide/stat_decide.rs:77`) to `with_program_candidates` in `crates/medulla-handler-decide-learning/src/decide/family/program_store.rs`, then `decide_blocking` (`stat_decide.rs:319`) to `ProgramLookupFamily::conclude`. The commit side is `stat_log::handle_log` (`stat_log.rs:541`) to `run_record::stage` (`run_record.rs:169`).
+- `Method::ConnectorPack` arm (`decision_plane.rs:161`) to `project_head` (`crates/medulla-handler-admin/src/admin/connector_pack/reproject.rs:74`), which leaves an outbox row for the capability feed of `MEDULLA-DECISION-ENGINE-R172.7.2`.
 - Obsolete paths to delete: the per-kind `if` chains in `stat_decide.rs` and `candidates.rs` once the family registry lands.
-- `Method::BeliefRevise` arm (`decision_plane.rs`) to `handle_belief_revise` (`crates/medulla-h-decide/src/decide/belief_revise.rs`) to `candidates_for_edge` (R700.9) and, for a move to `resolved`, `close_resolved` (R700.8) in `crates/medulla-h-decide/src/decide/belief_close.rs`, whose batch commits through `crates/medulla-server-mutation/src/mutation_batch/commit.rs`.
-- `Method::MemoryRemember` to `memory_surface` (`crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`) to `Episode::seal_source`, and `Method::SourceIngest` to `admit_facts` to `produced_edges` (R155.8), read by `explain_fact`.
+- `Method::BeliefRevise` arm (`decision_plane.rs`) to `handle_belief_revise` (`crates/medulla-handler-decide/src/decide/belief_revise.rs`) to `candidates_for_edge` (R700.9) and, for a move to `resolved`, `close_resolved` (R700.8) in `crates/medulla-handler-decide/src/decide/belief_close.rs`, whose batch commits through `crates/medulla-server-mutation/src/mutation_batch/commit.rs`.
+- `Method::MemoryRemember` to `memory_surface` (`crates/medulla-handler-graph-gateway/src/graph_ops/memory_surface.rs`) to `Episode::seal_source`, and `Method::SourceIngest` to `admit_facts` to `produced_edges` (R155.8), read by `explain_fact`.
 
 Ranked skill tree (R134.9): `plan_of_request` in `stat_task_plan.rs` ranks each subtask's visible skills with `rank_skill_tree` (`task_plan/skill_tree.rs`) after `plan_over_skills` succeeds, reading prior outcomes from the decision log, and seals the result as `TaskPlan.skill_trees`.
 
@@ -245,7 +245,7 @@ Ranked skill tree (R134.9): `plan_of_request` in `stat_task_plan.rs` ranks each 
 
 Pre-untangled design, one line per answer.
 
-- Owner. Medulla `crates/medulla-h-decide`. Consumers send candidates and a fallback; they hold no scorer.
+- Owner. Medulla `crates/medulla-handler-decide`. Consumers send candidates and a fallback; they hold no scorer.
 - Cohesion. The feature computation sits beside the rank family; the four question ids share it.
 - Dependency direction. The family reads the catalog table and the feature module; the SDK and arbora call the served method only.
 - Interface depth. One served method, `Decide`, with four new question ids. Tools rank through `ToolRelevance` (R134.110), not this table.
@@ -259,7 +259,7 @@ Order: R829.1, R829.2, R829.3.
 
 Pre-untangled design, one line per answer.
 
-- Owner. Medulla. The candidate kernel is `crates/medulla-epistemic/src/contradiction_candidates.rs`, the closing step is `crates/medulla-h-decide/src/decide/belief_close.rs`, and the episode kinds are in `crates/medulla-work-types/src/memory.rs`. The caller's model and the SDK helper belong to scion-sdk (contract [scion-verifier-callback.md](contracts/scion-verifier-callback.md)).
+- Owner. Medulla. The candidate kernel is `crates/medulla-epistemic/src/contradiction_candidates.rs`, the closing step is `crates/medulla-handler-decide/src/decide/belief_close.rs`, and the episode kinds are in `crates/medulla-work-types/src/memory.rs`. The caller's model and the SDK helper belong to scion-sdk (contract [scion-verifier-callback.md](contracts/scion-verifier-callback.md)).
 - Cohesion. Detection, verdict and closing change together for one reason, a contradiction becoming a closed interval; the episode edge changes for another reason, provenance, and stays in R155.8.
 - Dependency direction. The kernel crate `medulla-epistemic` reads two ports (`FactSource`, `NeighbourSource`) and points down only; the handler `belief_revise.rs` implements the ports over the resident graph core; the closing step reaches the winner rule through the existing `ConflictDecider` seam.
 - Interface depth. No new served method: `BeliefRevise` gains fields, `Decide` gains the question `verify_contradiction`, `MemoryRemember` and `SourceIngest` gain optional fields.
@@ -308,7 +308,7 @@ Order: R700.9, R700.8, R155.8.
 - `MEDULLA-DECISION-ENGINE-R910.9`: One served test with four outcomes was chosen over four unit tests, because the hot path through `SourceIngest` and `Decide` is the claim.
 - `MEDULLA-DECISION-ENGINE-R133.9.1`: R133.9.1 puts the stall knobs in `run_governance::KNOBS` beside the quota knobs; a second knob table in `question_kind.rs` was rejected because that file holds no knob table and `knob_families.rs` already reads `run_governance`.
 - `MEDULLA-DECISION-ENGINE-R133.9.2`: R133.9.2 subtracts the suspend gap only above the `stall.suspend_gap_ms` knob; subtracting every gap was rejected because small clock jitter would hide real idle time.
-- `MEDULLA-DECISION-ENGINE-R133.9.3`: R133.9.3 registers the family in `registry.rs` beside the other served families; a registration in `crates/medulla-h-decide-base` was rejected because that crate holds the trait and helpers and no concrete family.
+- `MEDULLA-DECISION-ENGINE-R133.9.3`: R133.9.3 registers the family in `registry.rs` beside the other served families; a registration in `crates/medulla-handler-decide-ladder` was rejected because that crate holds the trait and helpers and no concrete family.
 - `MEDULLA-DECISION-ENGINE-R133.9.4`: R133.9.4 refuses a regressed clock instead of clamping idle time to 0; clamping was rejected because a wrong clock would then report a stalled run as healthy.
 - `MEDULLA-DECISION-ENGINE-R134.11.1`: R134.11.1 answers review due as a served `Decide` question; a counter inside the harness plugin was rejected because the engine owns the policy pin and the sealed record.
 - `MEDULLA-DECISION-ENGINE-R121.101.1`: R121.101.1 keeps `repeat_limit` in the new file's own `KNOBS`; a shared `run_governance` knob was rejected because the completion verdict is a separate question kind with its own table.
@@ -409,7 +409,7 @@ Friction reports (R710) feed `FailureIngest` (R701) and walk one explicit state 
 
 ### Foreach task steps and fitted topics (R134.111.19 to R134.111.22, R614.2.5 to R614.2.7)
 
-- Foreach: `Method::Decide` → `handle_decide` → `task_plan` (`crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_task_plan.rs:503`) → `plan_explicit_tasks` (`crates/medulla-decision-program-types/src/decision/task_plan.rs:411`). The engine validates the bounds and the bindings. The engine never runs a step. Arbora runs the expansion (`ARBORA-RELEASE-R003.4.14`).
+- Foreach: `Method::Decide` → `handle_decide` → `task_plan` (`crates/medulla-handler-decide-policy/src/decide/stat_task_plan.rs:503`) → `plan_explicit_tasks` (`crates/medulla-decision-program-types/src/decision/task_plan.rs:411`). The engine validates the bounds and the bindings. The engine never runs a step. Arbora runs the expansion (`ARBORA-RELEASE-R003.4.14`).
 - Fitted topics: `Method::SemanticEnrich` op `FitTopics` → `crates/medulla-server-graph/src/dispatch/graph_pipeline/semantic_enrichment.rs` → `fit_topics` in `crates/medulla-enrich/src/semantic.rs`, beside `classify` (`:353`).
 
 Decisions. A foreach step has a fixed maximum, because the engine must prove a bound before any run. A data-dependent loop has no static bound, so it is not adopted. The hold-out floor replaces a fixed confidence cut of R614.2.3 only when a fit exists.
@@ -482,7 +482,7 @@ refusal; the profile stays invisible because its request is never answered.
 an unknown profile (R656.5), another tenant's scope, one the caller may not
 read — and stays proven below the door by the handler case
 `profile_ref_without_access_is_refused`
-(`crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs`),
+(`crates/medulla-server-served-handler-tests/src/split_tests/medulla_handler_decide_harness_config_tests.rs`),
 which test-spec.md already names as this row's proof. The engine is
 spec-correct and unchanged.
 
@@ -492,7 +492,7 @@ R714.6's served journey asks its `load_set` question of the tier graph, and
 that graph legitimately carries bare-id nodes: the L3 proof seeds `principal:`
 and `platform` nodes verbatim (`skill_tier_tests.rs::member`), and team
 membership is read from `memberOf` edges between them. The agent read
-(`read_agents` in `crates/medulla-h-decide-base/src/decide/stat_load_set.rs`,
+(`read_agents` in `crates/medulla-handler-decide-ladder/src/decide/stat_load_set.rs`,
 the R176.3 graph read) projected the graph core through the strict RDF export,
 which refuses any node or edge endpoint whose id is not an RDF term
 (`<iri>` / `_:bnode`) — one bare id refused the whole `Decide` with an
@@ -525,7 +525,7 @@ membership writes and `ParticipantRead` change nothing — implementing the same
 one-tenant-one-identity rule R651.4's amendment applied to the memory gate. A
 participant of another canonical identity still reads as absent; the
 cross-tenant negative is unchanged.
-- Series forecasts: connector tool `forecast` to `Method::Decide` question `forecast_model` (`crates/medulla-h-decide/src/decide/stat_decide.rs:132`), then `Method::SourceIngest` to `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs:70`); baseline runs through `Method::MineForecast` to `materialize_forecast` (`crates/medulla-h-mining/src/mining/classic.rs:285`).
+- Series forecasts: connector tool `forecast` to `Method::Decide` question `forecast_model` (`crates/medulla-handler-decide/src/decide/stat_decide.rs:132`), then `Method::SourceIngest` to `prepare` (`crates/medulla-handler-ingest/src/source_ingestion.rs:70`); baseline runs through `Method::MineForecast` to `materialize_forecast` (`crates/medulla-handler-mining/src/mining/classic.rs:285`).
 
 ### Withdrawn verification evidence
 

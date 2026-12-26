@@ -397,8 +397,8 @@ impl OpCostRecorder {
 /// `serde_json::Value`, whose order must not depend on the build).
 pub fn plan_digest(ops: &[Op]) -> Result<String, String> {
     let value = serde_json::to_value(ops).map_err(|error| format!("plan digest: {error}"))?;
-    let bytes = medulla_types_contract::contract::canonical_json_bytes(&value);
-    medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
+    let bytes = medulla_method_contract::contract::canonical_json_bytes(&value);
+    medulla_method_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }
 
@@ -423,8 +423,8 @@ pub fn shape_digest(ops: &[Op]) -> Result<String, String> {
     }
     let mut value = serde_json::to_value(ops).map_err(|error| format!("shape digest: {error}"))?;
     blank(&mut value);
-    let bytes = medulla_types_contract::contract::canonical_json_bytes(&value);
-    medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
+    let bytes = medulla_method_contract::contract::canonical_json_bytes(&value);
+    medulla_method_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }
 

@@ -42,24 +42,24 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 ## Grounding
 
 - Served entry: `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs:198` routes `SubmitChangeset`; `:189` routes `SubmitSymbolEdit`.
-- Changeset handler: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs` (`handle_submit_changeset`), rows MEDULLA-SCM-R002 and MEDULLA-SCM-R012.
-- Accept path: `crates/medulla-h-ingest-served/src/source_changeset.rs` (`verify_submission`), `:139` (`accept_blobs`), `:485` (`accept`), row MEDULLA-SCM-R001.
-- Disjoint check: `crates/medulla-h-ingest-served/src/source_changeset.rs` (`path_set_disjoint`) calls `crates/medulla-transaction-occ/src/occ.rs`, row MEDULLA-SCM-R003.1.
+- Changeset handler: `crates/medulla-server-router-boundary/src/dispatch/router/submit_changeset.rs` (`handle_submit_changeset`), rows MEDULLA-SCM-R002 and MEDULLA-SCM-R012.
+- Accept path: `crates/medulla-handler-ingest-changeset/src/source_changeset.rs` (`verify_submission`), `:139` (`accept_blobs`), `:485` (`accept`), row MEDULLA-SCM-R001.
+- Disjoint check: `crates/medulla-handler-ingest-changeset/src/source_changeset.rs` (`path_set_disjoint`) calls `crates/medulla-transaction-occ/src/occ.rs`, row MEDULLA-SCM-R003.1.
 - Record types: `crates/medulla-source-types/src/source_changeset.rs:268` (`Changeset`), `:47` (`ChangesetRefusal`), `:165` (`Trailers::parse`).
-- Tree query: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) and `crates/medulla-h-ingest-served/src/source_tree.rs` (`read_tree`), row MEDULLA-SCM-R004.
-- History and blame: `crates/medulla-compute-assemble/src/source_history.rs:162` (`apply_changeset`), `:451` (`blame`), `crates/medulla-h-ingest-served/src/source_history.rs` (`read_blame`).
-- Write-grant check on submit: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs`, rows MEDULLA-SCM-R007 and MEDULLA-SCM-R013.4.
-- Path grants: `crates/medulla-source-types-machine/src/source_path_grant.rs` (`ListPathGrantsRequest`) and `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs` (`principal_path_grants`).
-- Gate verdicts: `crates/medulla-h-ingest-repository/src/gate_verdict.rs:43` (`record`) and `crates/medulla-source-types/src/gate_verdict.rs:60` (`LandingPolicy`).
-- Git codec: `crates/medulla-h-ingest-served/src/source_changeset/git.rs` (`export_pack_with_format`) and `:738` (`head_commit_id`), rows MEDULLA-SCM-R010 and MEDULLA-SCM-R851.
-- Revert: `crates/medulla-h-ingest-served/src/source_revert.rs` (`plan_revert`) and `:18` (`MAX_REVERT_WINDOW`), row MEDULLA-SCM-R009.1.
+- Tree query: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) and `crates/medulla-handler-ingest-changeset/src/source_tree.rs` (`read_tree`), row MEDULLA-SCM-R004.
+- History and blame: `crates/medulla-compute-assemble/src/source_history.rs:162` (`apply_changeset`), `:451` (`blame`), `crates/medulla-handler-ingest-changeset/src/source_history.rs` (`read_blame`).
+- Write-grant check on submit: `crates/medulla-server-router-boundary/src/dispatch/router/submit_changeset.rs`, rows MEDULLA-SCM-R007 and MEDULLA-SCM-R013.4.
+- Path grants: `crates/medulla-ingest-job-types/src/source_path_grant.rs` (`ListPathGrantsRequest`) and `crates/medulla-persistence-auxiliary-stores/src/branch_registry_store.rs` (`principal_path_grants`).
+- Gate verdicts: `crates/medulla-handler-ingest-repository/src/gate_verdict.rs:43` (`record`) and `crates/medulla-source-types/src/gate_verdict.rs:60` (`LandingPolicy`).
+- Git codec: `crates/medulla-handler-ingest-changeset/src/source_changeset/git.rs` (`export_pack_with_format`) and `:738` (`head_commit_id`), rows MEDULLA-SCM-R010 and MEDULLA-SCM-R851.
+- Revert: `crates/medulla-handler-ingest-changeset/src/source_revert.rs` (`plan_revert`) and `:18` (`MAX_REVERT_WINDOW`), row MEDULLA-SCM-R009.1.
 - Symbol edits: `crates/medulla-compute-assemble/src/source_symbol_edit.rs:145` (`project_symbol_edit`) and `crates/medulla-enrich/src/symbol_edit_verify.rs:109` (`verify_roundtrip`).
 - Simulation harness: `tests/integration.rs:286` mounts `tests/simulation/source_changesets.rs`, row MEDULLA-SCM-R011.
 - Task machine: `crates/medulla-observe/src/machine/task.rs:174` (`TaskState::apply`), row MEDULLA-SCM-R015.6.
 - Draft diff and merge: `crates/medulla-compute-assemble/src/line_merge.rs:66` (`diff_chunks`) and `:111` (`merge_lines`), adapted by MEDULLA-BRANCH-MERGE-R010, back MEDULLA-SCM-R020.1 and MEDULLA-SCM-R020.2.
-- Draft grants and run checks: `crates/medulla-source-types-machine/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
+- Draft grants and run checks: `crates/medulla-ingest-job-types/src/source_path_grant.rs:82` (`resolve`) and `:91` (`allows`) back MEDULLA-SCM-R020.1; MEDULLA-SCM-R012 backs the run check.
 - Draft tree overlay and impact: `crates/medulla-compute-assemble/src/source_tree.rs:149` (`tree_at`) backs MEDULLA-SCM-R020.5; MEDULLA-SCM-R015.3 and MEDULLA-SCM-R015.2 back MEDULLA-SCM-R020.3 and MEDULLA-SCM-R020.4.
-- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-h-ingest-served/src/source_changeset.rs:667` (`accept`) lands the changeset.
+- Draft write path: `crates/medulla-server-ops/src/api/ingest/graph.rs:15` (`commit_gateway`) stores the node; `crates/medulla-handler-ingest-changeset/src/source_changeset.rs:667` (`accept`) lands the changeset.
 - Planned and absent: the draft rows MEDULLA-SCM-R020.1 to MEDULLA-SCM-R020.5 name files that do not exist yet. So do the gate rows MEDULLA-SCM-R015.1 to MEDULLA-SCM-R016.3, MEDULLA-SCM-R006.1 and MEDULLA-SCM-R006.2 name files that do not exist yet.
 
 ## Assumptions
@@ -91,8 +91,8 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - ecosystem-boundaries: none found; the engine stores and decides, and the sandbox run stays with meristem (MEDULLA-SCM-R015.7)
 - C-1: research.md cited `MEDULLA-IDENTITY-R760.6`, which is no row. The owner guard is `MEDULLA-IDENTITY-R760.4`. Resolution: resolved; the Dependencies list now cites `MEDULLA-IDENTITY-R760.4`.
 - C-2: rows cited handler files under `medulla-server-router` and a route in `native_routes.rs`. The handlers live in `crates/medulla-server-router-arms/src/dispatch/router/`. Resolution: resolved; the row paths, method files and line numbers now match the code.
-- C-3: MEDULLA-SCM-R013.5 says no code is declared twice. `crates/medulla-types-contract/src/contract/server_error_code.rs` declares the seven codes again. Resolution: decided D-1.
-- C-4: MEDULLA-SCM-R013.4 says a refusal writes nothing. `prepare` stores blobs at `crates/medulla-h-ingest-served/src/source_symbol_edit.rs`. The write-grant check runs later, at `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs`. So `PATH_WRITE_DENIED` and accept refusals leave unreferenced blobs. The seven refusals of MEDULLA-SCM-R013.5 fire before that store and leave nothing. The chain and head stay unchanged, so no grant is bypassed. Resolution: decided D-2.
+- C-3: MEDULLA-SCM-R013.5 says no code is declared twice. `crates/medulla-method-contract/src/contract/server_error_code.rs` declares the seven codes again. Resolution: decided D-1.
+- C-4: MEDULLA-SCM-R013.4 says a refusal writes nothing. `prepare` stores blobs at `crates/medulla-handler-ingest-changeset/src/source_symbol_edit.rs`. The write-grant check runs later, at `crates/medulla-server-router-boundary/src/dispatch/router/submit_changeset.rs`. So `PATH_WRITE_DENIED` and accept refusals leave unreferenced blobs. The seven refusals of MEDULLA-SCM-R013.5 fire before that store and leave nothing. The chain and head stay unchanged, so no grant is bypassed. Resolution: decided D-2.
 - C-5: MEDULLA-SCM-R013.3 names one parse entry at `crates/medulla-compute/src/parser/tree_sitter.rs:255`. The code calls a second entry through `parse_clean` (`crates/medulla-enrich/src/symbol_edit_verify.rs:55`). Resolution: decided D-3.
 - C-6: MEDULLA-SCM-R014 bounds the export by `history_max_commits`, which the handler does not apply. It and MEDULLA-SCM-R851 also emit `GIT_EXPORT_TREE_READ_FAILED`, which the rows do not list. Resolution: decided D-4.
 - C-7: MEDULLA-SCM-R010 reads configured knobs, but the handler uses default constants. MEDULLA-SCM-R001 says bytes arrive through `stream_blob_put`, while `accept_blobs` only reads. Resolution: decided D-4.
@@ -156,6 +156,6 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 - R-23: Reconcile check of `ListDrafts`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` against the current `engine-changesets.md` and `ARBORA-OPS-R944.1` and `.8` of arbora: names and request shapes match. The arbora seam omits `PATH_READ_DENIED`, `REVISION_NOT_ON_CHAIN` and the `paths` form of `PreviewImpact`. Closed by: MEDULLA-SCM-R020.3. The arbora owner adds them to the seam.
 - R-24: The code `CHANGESET_INVALID` is real (`ChangesetRefusal::ChangesetInvalid` in `crates/medulla-source-types/src/source_changeset.rs`). The draft rows did not state when it fires. Closed by: MEDULLA-SCM-R020.1. Rows R020.2 and R020.3 and the condition list in `contracts/ide-drafts.md`.
 - R-25: A file entry was called the shape of `changed_paths`, but `ChangedPath` names its blobs `old_blob` and `new_blob`. Closed by: MEDULLA-SCM-R020.1.
-- R-26: Rows cited moved crates (`medulla-server-router-arms`, `medulla-h-ingest` served files, `source_path_grant.rs`, the lifecycle trace) and stale lines. Closed by: MEDULLA-SCM-R020.1, after the rebase onto the 3.3.6 line.
+- R-26: Rows cited moved crates (`medulla-server-router-arms`, `medulla-handler-ingest` served files, `source_path_grant.rs`, the lifecycle trace) and stale lines. Closed by: MEDULLA-SCM-R020.1, after the rebase onto the 3.3.6 line.
 - R-27: Long sentences in the added rows. Closed by: MEDULLA-SCM-R020.1, with the wording pass over the changed files.
 - R-28: Cross-repo: arbora text says `CHANGESET_INVALID` covers 'an empty or unknown `hunk_ids` list' only. Closed by: MEDULLA-SCM-R020.3. Arbora adds the full condition list of `contracts/ide-drafts.md`.

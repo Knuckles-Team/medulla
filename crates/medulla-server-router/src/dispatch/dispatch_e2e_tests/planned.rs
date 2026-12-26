@@ -5,8 +5,8 @@ use super::super::test_support::{durable_provisioned_state, send, verified};
 use medulla_identity_core_types::acl::{Grant, GrantEffect, RbacAction};
 use medulla_kernel::test_rendezvous::RENDEZVOUS_TIMEOUT;
 use medulla_mutation_types::branch::{branch_target_graph, BranchRef};
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -76,7 +76,7 @@ async fn overtaken_by(state: &State, first: Method, planned: Method) -> serde_js
 
 /// Let `writes` wait for the graph in this order, then free it, and return their answers.
 async fn queued(state: &State, writes: Vec<Method>) -> Vec<Response> {
-    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+    let held = medulla_server_request_context::routed_write_coalescer::lock_graph(GRAPH).await;
     let site = format!("lock_graph:{GRAPH}");
     let mut sent = Vec::new();
     for (before, method) in (0..).zip(writes) {
@@ -185,8 +185,10 @@ async fn a_deletion_takes_the_chunk_that_was_derived_while_it_waited() {
 async fn a_cleanup_keeps_a_node_that_was_put_on_hold_while_it_waited() {
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let policy = r#"{"age_ms":1,"batch":100,"holds":["legal_hold"]}"#;
-    medulla_h_graph_gateway::graph_ops::retention_cleanup::install_policy_spec(policy.to_string())
-        .expect("no test asked for the policy before");
+    medulla_handler_graph_gateway::graph_ops::retention_cleanup::install_policy_spec(
+        policy.to_string(),
+    )
+    .expect("no test asked for the policy before");
     let state = state();
     let old = |id: &str| node(id, serde_json::json!({"type": "Document", "updated_at": 1}));
     done(&state, old("aged:1")).await;

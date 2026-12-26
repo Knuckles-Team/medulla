@@ -5,9 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use medulla_method_contract::contract::BoundedVec;
 use medulla_mutation_types::capacity_lease::LeasePriority;
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types_contract::contract::BoundedVec;
 
 use {
     crate::decision::record::WhyNot,
@@ -199,16 +199,16 @@ pub const NO_CAPABLE_HOST: &str = "NO_CAPABLE_HOST";
 /// The `placement` family's refusal table (MEDULLA-PLACEMENT-R001.10), registered in
 /// `code_registry::FAMILY_TABLES`. The abstentions (`INFEASIBLE`, `UNKNOWN_FACT`,
 /// `POLICY_LOOSENING`) are the fixed `AbstainReason` codes.
-pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] = &[
-    medulla_types_contract::refusal_code::RefusalCode::new(PLACEMENT_FACTS_INVALID),
-    medulla_types_contract::refusal_code::RefusalCode::new(CAPACITY_UNAVAILABLE),
-    medulla_types_contract::refusal_code::RefusalCode::new(NO_CAPABLE_HOST),
+pub const REFUSALS: &[medulla_method_contract::refusal_code::RefusalCode] = &[
+    medulla_method_contract::refusal_code::RefusalCode::new(PLACEMENT_FACTS_INVALID),
+    medulla_method_contract::refusal_code::RefusalCode::new(CAPACITY_UNAVAILABLE),
+    medulla_method_contract::refusal_code::RefusalCode::new(NO_CAPABLE_HOST),
     // The body refusals of `PlacementRequestBody::check`.
-    medulla_types_contract::refusal_code::RefusalCode::new("EMPTY_PLACEMENT_CANDIDATES"),
-    medulla_types_contract::refusal_code::RefusalCode::new("UNSUPPORTED_PLACEMENT_TARGET"),
-    medulla_types_contract::refusal_code::RefusalCode::new("DUPLICATE_PLACEMENT_TARGET"),
-    medulla_types_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_REPLICAS"),
-    medulla_types_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_DEMAND"),
+    medulla_method_contract::refusal_code::RefusalCode::new("EMPTY_PLACEMENT_CANDIDATES"),
+    medulla_method_contract::refusal_code::RefusalCode::new("UNSUPPORTED_PLACEMENT_TARGET"),
+    medulla_method_contract::refusal_code::RefusalCode::new("DUPLICATE_PLACEMENT_TARGET"),
+    medulla_method_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_REPLICAS"),
+    medulla_method_contract::refusal_code::RefusalCode::new("ZERO_PLACEMENT_DEMAND"),
 ];
 
 fn eliminate(

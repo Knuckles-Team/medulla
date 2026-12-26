@@ -289,9 +289,9 @@ impl MedullaStore {
         match outcome {
             Ok(value) => RaftResponse {
                 applied: true,
-                native_result: Some(
-                    medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value),
-                ),
+                native_result: Some(medulla_protocol_contracts::support_04::ResultPayload::Bool(
+                    value,
+                )),
                 ..Default::default()
             },
             Err(error) => RaftResponse {
@@ -307,7 +307,7 @@ impl MedullaStore {
     /// already a typed `ResultPayload` rather than a bare `bool`.
     #[cfg(feature = "jobs")]
     pub(super) fn native_result_outcome_to_response(
-        outcome: Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
+        outcome: Result<medulla_protocol_contracts::support_04::ResultPayload, String>,
     ) -> RaftResponse {
         match outcome {
             Ok(result) => RaftResponse {
@@ -452,7 +452,7 @@ impl MedullaStore {
             return Ok(());
         };
         if !medulla_server_api::mutation_apply::is_durable_mutation(method)
-            || medulla_server_api_knob_config::batch_compile::canonical::is_work_item_method(method)
+            || medulla_server_request_context::batch_compile::canonical::is_work_item_method(method)
         {
             return Err(
                 "Raft graph command is not a deterministic replicated mutation".to_string(),

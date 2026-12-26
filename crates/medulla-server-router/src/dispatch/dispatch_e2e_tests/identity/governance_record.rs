@@ -7,7 +7,7 @@
 //! records, and reads stay as they are.
 
 use super::*;
-use medulla_protocol_types_result_contract::support_04::ResultPayload as Payload;
+use medulla_protocol_contracts::support_04::ResultPayload as Payload;
 
 const AGENT: &str = "agent:forger";
 const PERSON: &str = "usr:person";
@@ -42,7 +42,7 @@ async fn call(
     state: &Arc<RwLock<ServerState>>,
     who: &str,
     method: Method,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     send_method(state, context(who, &["*"]), method).await
 }
 
@@ -68,10 +68,7 @@ fn update(id: &str, fields: serde_json::Value) -> Method {
     }
 }
 
-fn refused_naming(
-    response: &medulla_protocol_types_result_contract::support_04::Response,
-    kind: &str,
-) {
+fn refused_naming(response: &medulla_protocol_contracts::support_04::Response, kind: &str) {
     let text = response.refusal_text().unwrap_or_default();
     assert!(
         text.contains("POLICY_DENIED") && text.contains(kind),

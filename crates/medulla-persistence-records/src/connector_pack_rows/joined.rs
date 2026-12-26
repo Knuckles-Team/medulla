@@ -10,7 +10,7 @@ use medulla_catalog_types::connector_pack::joined_import::{
     JoinedImportEvent, JoinedImportState, JOINED_IMPORT_MACHINE,
 };
 use medulla_catalog_types::connector_pack::PackImportResult;
-use medulla_types_contract::transition_refused::TransitionRefused;
+use medulla_method_contract::transition_refused::TransitionRefused;
 use parking_lot::{Condvar, Mutex};
 
 use super::admitted::PackWriteJob;

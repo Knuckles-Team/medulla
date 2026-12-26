@@ -2,7 +2,7 @@ use super::budget::{BudgetedVecSeed, StructuralBudget};
 use super::payload::recompute_egress_authorization_digest;
 use super::receipt::result_matches_request;
 use super::*;
-use medulla_types_contract::contract::{
+use medulla_method_contract::contract::{
     MutationDisposition, MutationDomain, RequestedMutationResult,
 };
 use serde::de::DeserializeSeed;
@@ -10,11 +10,11 @@ use serde::ser::SerializeMap;
 use serde::Serialize;
 
 use crate::outbox::{OutboxHeader, OutboxIntent};
-use medulla_types_contract::contract::{
+use medulla_method_contract::contract::{
     AdmissionOutcome, DecisionOutcome, EffectState, IngressSurface, Operation, ReplayOutcome,
     ScopeKind, VerificationStatus,
 };
-use medulla_types_contract::{
+use medulla_method_contract::{
     contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
     contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce,
     contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::RecordBytes,
@@ -23,15 +23,15 @@ use medulla_types_contract::{
     contract::MAX_OUTBOX_INTENTS, contract::MAX_SCOPE_COMPONENTS,
 };
 use {
-    medulla_identity_core_types_relations::authority::AuthorityContext,
-    medulla_identity_core_types_relations::authority::AuthorityScope,
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-    medulla_identity_core_types_relations::authority::ReplayReceipt,
-    medulla_identity_core_types_relations::authority::SignedAuthorityEnvelopeEvidence,
-    medulla_identity_core_types_relations::authority::VerifiedAuthority,
-    medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
-    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
+    medulla_identity_relations::authority::AuthorityContext,
+    medulla_identity_relations::authority::AuthorityScope,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::ReplayReceipt,
+    medulla_identity_relations::authority::SignedAuthorityEnvelopeEvidence,
+    medulla_identity_relations::authority::VerifiedAuthority,
+    medulla_identity_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+    medulla_identity_relations::authority::AUTHORITY_PROTOCOL_V1,
 };
 
 fn digest(byte: u8) -> Digest256 {
@@ -97,7 +97,7 @@ fn authority_for(
         audience: AudienceId::new("eg").unwrap(),
         tenant: TenantId::new("tenant:a").unwrap(),
         authority_scope: scope(),
-        purpose_kind: medulla_types_contract::contract::PurposeKind::new("graph_write").unwrap(),
+        purpose_kind: medulla_method_contract::contract::PurposeKind::new("graph_write").unwrap(),
         purpose_resource: Some(scope().scope_id),
         operation: Operation::new("mutation").unwrap(),
         policy_revision: PolicyRevision::new("policy:1").unwrap(),
@@ -324,7 +324,7 @@ fn checked_payload_rejects_aggregate_over_sixteen_mib() {
         .map(|ordinal| {
             let payload = RecordBytes::new(vec![
                 ordinal as u8;
-                medulla_types_contract::contract::MAX_RECORD_BYTES
+                medulla_method_contract::contract::MAX_RECORD_BYTES
             ])
             .unwrap();
             MutationEffect {
@@ -386,10 +386,10 @@ fn egress_destination_must_match_the_authority_decision() {
 
 #[test]
 fn record_payload_is_bounded_before_envelope_admission() {
-    assert!(RecordBytes::new(vec![0; medulla_types_contract::contract::MAX_RECORD_BYTES]).is_ok());
+    assert!(RecordBytes::new(vec![0; medulla_method_contract::contract::MAX_RECORD_BYTES]).is_ok());
     assert!(RecordBytes::new(vec![
         0;
-        medulla_types_contract::contract::MAX_RECORD_BYTES + 1
+        medulla_method_contract::contract::MAX_RECORD_BYTES + 1
     ])
     .is_err());
 }

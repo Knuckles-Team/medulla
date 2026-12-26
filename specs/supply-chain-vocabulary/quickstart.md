@@ -20,5 +20,5 @@ cargo test -p medulla-core --test supply_chain_vocab --test commercial_vocabular
 Run the served ecosystem impact proof:
 
 ```text
-cargo test -p medulla-h-mining served_impact
+cargo test -p medulla-handler-mining served_impact
 ```

@@ -104,9 +104,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, MutexGuard, RwLock};
 
 use super::GroupId;
+use medulla_method_contract::transition_refused::{transition, TransitionRefused};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
-use medulla_types_contract::transition_refused::{transition, TransitionRefused};
 use partition_move::{
     GUARD_MOVING_TO_REQUESTED_TARGET, GUARD_SOURCE_OWNS_AT_ORIGINAL_EPOCH,
     GUARD_TARGET_IS_MOVE_TARGET, GUARD_TARGET_NOT_OWNER,

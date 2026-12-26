@@ -49,8 +49,8 @@ The served tests below exist in the tree at these paths.
 
 - `MEDULLA-SUPPLY-VOCAB-R005.9`: `tests/federated/test_supply_chain_impact_served.py::test_uncovered_contract_abstains_until_link_is_approved` (L3); `crates/medulla-virtual-graph/src/supply_chain_impact.rs::tests::contract_without_edge_is_contract_uncovered` (L1).
 - `MEDULLA-SUPPLY-VOCAB-R005`, `MEDULLA-SUPPLY-VOCAB-R006`: `tests/connector_competency/test_competency_served.py::test_case` (L3), owned by the connector competency spec.
-- `MEDULLA-SUPPLY-VOCAB-R009.3`: `crates/medulla-h-mining/src/mining/impact/tests.rs::served_impact_lists_dependents` (L3).
-- `MEDULLA-SUPPLY-VOCAB-R009`, `MEDULLA-SUPPLY-VOCAB-R009.6`: `crates/medulla-h-mining/src/mining/impact/tests.rs::served_impact_over_dependency_chain` (L3).
+- `MEDULLA-SUPPLY-VOCAB-R009.3`: `crates/medulla-handler-mining/src/mining/impact/tests.rs::served_impact_lists_dependents` (L3).
+- `MEDULLA-SUPPLY-VOCAB-R009`, `MEDULLA-SUPPLY-VOCAB-R009.6`: `crates/medulla-handler-mining/src/mining/impact/tests.rs::served_impact_over_dependency_chain` (L3).
 
 The entry below is planned. The owning change extends the existing test at this exact path.
 

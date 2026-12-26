@@ -4,8 +4,8 @@ use super::outbox_decode::ProvenanceBinding;
 use super::targets::MutationPrecondition;
 use super::{MAX_MUTATION_PRECONDITIONS, MAX_PROVENANCE_REFS};
 use crate::outbox::OutboxIntent;
-use medulla_identity_core_types_relations::authority::AuthorityScope;
-use medulla_types_contract::{
+use medulla_identity_relations::authority::AuthorityScope;
+use medulla_method_contract::{
     contract::BoundedVec, contract::Digest256, contract::OpaqueId,
     contract::RequestedMutationResult, contract::TenantId, contract::MAX_MUTATION_EFFECTS,
     contract::MAX_OUTBOX_INTENTS,

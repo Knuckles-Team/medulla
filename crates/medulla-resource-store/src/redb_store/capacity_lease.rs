@@ -19,16 +19,16 @@ use redb::TableDefinition;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_method_contract::transition_refused::{
+    MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
+};
 use medulla_mutation_types::capacity_lease::{
     grant_order, CapacityCell, CapacityLease, CapacityLeaseEvent, CapacityLeaseFacts,
     CapacityLeaseState, CapacityResourceClass, CapacityTransitionRecord, CAPACITY_LEASE_MACHINE,
     DEFAULT_QUEUE_TTL_MS, PRIORITY_NOT_ALLOWED_FOR_RESOURCE,
 };
 use medulla_storage::{ScopedOwnerTable, ScopedOwnerTableMut};
-use medulla_types_contract::contract::ServerErrorCode;
-use medulla_types_contract::transition_refused::{
-    MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
-};
 use medulla_work_types_orchestration::{
     native_control::CapacityAcquireRequest, native_control::CapacityAcquireResult,
     native_control::CapacityAvailability, native_control::CapacityCellUpdateRequest,

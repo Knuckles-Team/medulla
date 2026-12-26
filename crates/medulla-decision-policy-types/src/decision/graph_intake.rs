@@ -6,10 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The request param carrying the intake sources (a typed `intake_sources`).
 pub const PARAM_SOURCES: &str = "intake_sources";
@@ -170,9 +170,9 @@ mod tests {
         assert_eq!(serde_json::from_str::<GraphSource>(&text).unwrap(), graph);
         assert!(serde_json::from_str::<IntakeSource>(r#"{"kind":"ftp","path":"x"}"#).is_err());
         let bounded: Result<
-            medulla_types_contract::contract::BoundedVec<IntakeSource, 64>,
+            medulla_method_contract::contract::BoundedVec<IntakeSource, 64>,
             String,
-        > = medulla_types_contract::contract::BoundedVec::new(vec![sources[0].clone(); 65]);
+        > = medulla_method_contract::contract::BoundedVec::new(vec![sources[0].clone(); 65]);
         assert!(bounded.is_err());
     }
 

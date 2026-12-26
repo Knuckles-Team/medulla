@@ -18,4 +18,4 @@ The report types in `crates/medulla-source-types/src/research_report.rs` and the
 
 ## Test vectors
 
-`crates/medulla-h-sparql/tests/research_method_surface.rs` (planned) proves the method body returns a report matching the typed model (L1, `MEDULLA-CQ-RESEARCH-R010`). The served vector is the companion of `tests/api/test_supply_chain_impact_served.py` in the arbora repository: one recorded engine answers and one engine without the method refuses with `ENGINE_METHOD_UNAVAILABLE` (L3, owned by the arbora spec).
+`crates/medulla-handler-sparql/tests/research_method_surface.rs` (planned) proves the method body returns a report matching the typed model (L1, `MEDULLA-CQ-RESEARCH-R010`). The served vector is the companion of `tests/api/test_supply_chain_impact_served.py` in the arbora repository: one recorded engine answers and one engine without the method refuses with `ENGINE_METHOD_UNAVAILABLE` (L3, owned by the arbora spec).

@@ -18,8 +18,8 @@ use crate::scoped::{
     OwnerReadTable, ScopedOwnerTable, ScopedOwnerTableMut, ScopedTable, ScopedTableMut,
 };
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_storage_recovery::physical::write_authority::{BindingProof, TxnAuthority};
-use medulla_storage_recovery::tables::LedgerRowScope;
+use medulla_storage_layout::physical::write_authority::{BindingProof, TxnAuthority};
+use medulla_storage_layout::tables::LedgerRowScope;
 use redb::{ReadOnlyTable, ReadTransaction, Table, TableDefinition, TableHandle};
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -355,7 +355,7 @@ impl<'a, D: OwnerDomain> PhysicalWriteCapability<'a, D> {
         V: redb::Value + 'static,
     {
         permit_table(self.store, definition.name())?;
-        medulla_storage_recovery::tables::purge_scoped_rows(
+        medulla_storage_layout::tables::purge_scoped_rows(
             self.transaction.get(),
             definition,
             &ledger_scope_key(&self.identity),

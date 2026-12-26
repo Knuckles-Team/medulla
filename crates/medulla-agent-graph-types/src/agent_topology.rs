@@ -21,10 +21,10 @@ pub mod plan;
 
 use serde::{Deserialize, Serialize};
 
+use medulla_method_contract::contract::BoundedVec;
 use medulla_mutation_types::{
     capacity_lease::CapacityResourceClass, capacity_lease::LeasePriority,
 };
-use medulla_types_contract::contract::BoundedVec;
 
 pub use enforcement::{EnforcementRecord, TopologyRefusal};
 pub use plan::{

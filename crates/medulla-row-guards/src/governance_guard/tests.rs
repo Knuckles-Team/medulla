@@ -305,12 +305,12 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     (
-        "medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/in_scope.rs",
+        "medulla-server-router-boundary/src/dispatch/request_boundary/in_scope.rs",
         "Admission::Replicated",
         1,
     ),
     (
-        "medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/in_scope.rs",
+        "medulla-server-router-boundary/src/dispatch/request_boundary/in_scope.rs",
         "Admitted::Replicated",
         1,
     ),
@@ -340,12 +340,12 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     (
-        "medulla-server-api-knob-config/src/lib.rs",
+        "medulla-server-request-context/src/lib.rs",
         "RecordWrites::of_system(",
         1,
     ),
     (
-        "medulla-server-api-knob-config/src/lib.rs",
+        "medulla-server-request-context/src/lib.rs",
         "with_admitted_records(",
         2,
     ),
@@ -368,7 +368,7 @@ const RECORD_WRITERS: &[(&str, &str, usize)] = &[
         1,
     ),
     (
-        "medulla-server-api-knob-config/src/lib.rs",
+        "medulla-server-request-context/src/lib.rs",
         "StateWrites::AsStored",
         1,
     ),

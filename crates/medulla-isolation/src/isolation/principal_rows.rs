@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use medulla_graph_core::graph::{props_carry_label, GraphView};
-use medulla_identity_core_types_relations::segment::{
+use medulla_identity_relations::segment::{
     owner_or_matching_scope, KnowledgeUnit, ShareScope, UnitPrincipal,
 };
 use serde_json::{Map, Value};

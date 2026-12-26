@@ -23,10 +23,7 @@ fn graph() -> GraphCore {
     core
 }
 
-fn ids(
-    r: &medulla_protocol_types_result_contract::support_01::QueryResult,
-    col_index: usize,
-) -> Vec<String> {
+fn ids(r: &medulla_protocol_contracts::support_01::QueryResult, col_index: usize) -> Vec<String> {
     r.rows
         .iter()
         .map(|blob| {

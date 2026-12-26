@@ -3,7 +3,7 @@
 //! The state is stored on the head of the pack and shown by the overview.
 //! [`PackCatalogProgress::apply`] is the only function that gives a new one.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

@@ -14,7 +14,7 @@ The `BacktestRun` content digest must be canonical across supported hosts: norma
 
 ## Scope
 
-Owner: `medulla` (native Rust). The finance crates are `crates/medulla-finance`, `crates/medulla-finance-market`, `crates/medulla-finance-quant`, `crates/medulla-numeric`, `crates/medulla-h-compute`, `crates/medulla-h-graph`, `crates/medulla-types` and `crates/medulla-tsdb`. Dispatch stays in `crates/medulla-server-router` and `crates/medulla-server-graph`.
+Owner: `medulla` (native Rust). The finance crates are `crates/medulla-finance`, `crates/medulla-finance-market`, `crates/medulla-finance-quant`, `crates/medulla-numeric`, `crates/medulla-handler-compute`, `crates/medulla-handler-graph`, `crates/medulla-types` and `crates/medulla-tsdb`. Dispatch stays in `crates/medulla-server-router` and `crates/medulla-server-graph`.
 
 Non-goals: the engine never places an order, never holds a broker credential and never writes back to an external portfolio source. Arbora owns admission and the served door. Connector repositories own their source calls. A recommendation or `ProposedAction` is data, not an effect.
 

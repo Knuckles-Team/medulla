@@ -47,7 +47,7 @@
 //! identify their native atomic coordinator. `OPEN_NOT_JUSTIFIED` is asserted
 //! empty, so a new mutating method cannot silently bypass both categories.
 //!
-//! `src/server/dispatch.rs` wires `medulla_h_graph::graph_ops::try_handle_gateway` ahead
+//! `src/server/dispatch.rs` wires `medulla_handler_graph::graph_ops::try_handle_gateway` ahead
 //! of the generic handler chain. A routed method therefore reaches exactly one
 //! mutation kernel. The five coalescable structural writes route through
 //! [`commit_coalescable_mutation`] (L18, see its doc) instead of [`commit_mutation`],
@@ -71,7 +71,7 @@
 //! (L18/MEDULLA-P0-6, rewritten): the five coalescable structural writes
 //! (`AddNode`/`RemoveNode`/`AddEdge`/`RemoveEdge`/`CompareAndSetNodeFields`) are routed through
 //! [`commit_coalescable_mutation`] instead of [`commit_mutation`] (see
-//! `medulla_h_graph::graph_ops::try_handle_gateway`'s dedicated arms). That function
+//! `medulla_handler_graph::graph_ops::try_handle_gateway`'s dedicated arms). That function
 //! hands the WHOLE prepare→durable-commit→RAM-publish sequence — not just the RAM
 //! apply — to the per-graph `medulla_server::routed_write_coalescer` worker, which runs a
 //! flushed batch's sequences back-to-back inside ONE `mutation_batch::lock_graph`
@@ -98,9 +98,9 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 #[cfg(test)]
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_protocol_contracts::support_04::ResultPayload;
 #[cfg(test)]
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 mod coalescer;
 mod commit_encode;
@@ -207,7 +207,7 @@ pub use conditional::{is_query_gateway_method, is_rdf_gateway_method};
 /// `FnOnce(&GraphCore) -> Result<ResultPayload, String>` shape the conditional commit
 /// expects is identical work at every call site.
 pub fn response_to_gateway_result(
-    resp: medulla_protocol_types_result_contract::support_04::Response,
+    resp: medulla_protocol_contracts::support_04::Response,
 ) -> Result<ResultPayload, String> {
     // Keep the detail with the code: the gateway re-wraps this text through
     // `Response::err`, which would otherwise answer with a bare code.
@@ -319,7 +319,7 @@ mod tests {
             idempotency_key: "test-idempotency",
             tenant_scope: "opaque-test-tenant",
             graph_name: "agent:owner",
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Agent,
             owner: Some("owner"),
             importing: None,
             isolation: &isolation,
@@ -674,13 +674,13 @@ mod tests {
             // ── L11 rollout batch 3: runtime-conditional graph-learning family ──
             #[cfg(feature = "graphlearn")]
             Method::GraphLearnFit {
-                source: medulla_protocol_types_result_contract::support_01::GraphSource {
+                source: medulla_protocol_contracts::support_01::GraphSource {
                     node_label: "x".into(),
                     direction: "any".into(),
                     relation: None,
                     limit: 0,
                 },
-                params: medulla_protocol_types_result_contract::support_01::GraphLearnParams {
+                params: medulla_protocol_contracts::support_01::GraphLearnParams {
                     basis: "chebyshev".into(),
                     degree: 3,
                     hidden: 0,
@@ -695,7 +695,7 @@ mod tests {
             #[cfg(feature = "graphlearn")]
             Method::GraphLearnPredict {
                 model: serde_json::Value::Null,
-                source: medulla_protocol_types_result_contract::support_01::GraphSource {
+                source: medulla_protocol_contracts::support_01::GraphSource {
                     node_label: "x".into(),
                     direction: "any".into(),
                     relation: None,
@@ -965,7 +965,7 @@ mod tests {
         ("CepUnsubscribe", "opaque prepared/committed session-control MutationBatch"),
         // ── Cluster-wide / cross-shard admin ops: operate across the WHOLE
         // registry/cluster under a durable control-plane saga
-        // (medulla_h_admin::admin::try_handle / medulla_h_txn::dist_compute::try_handle), not
+        // (medulla_handler_admin::admin::try_handle / medulla_handler_txn::dist_compute::try_handle), not
         // a single resolved graph's core. ──
         ("Reshard", "prepared/committed admin MutationBatch saga around cluster-wide resharding"),
         ("CatalogAssign", "prepared/committed admin MutationBatch saga around the durable tenant catalog"),
@@ -974,8 +974,8 @@ mod tests {
         ("RebalanceExecute", "prepared/committed admin MutationBatch saga around cluster-wide rebalance"),
         ("ReleaseHold", "prepared/committed admin MutationBatch saga around the end of the hold of a restored engine"),
         ("Restore", "prepared/committed admin MutationBatch saga around online restore/PITR"),
-        ("RaftAddLearner", "leader-only openraft add_learner via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
-        ("RaftChangeMembership", "leader-only openraft change_membership via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
+        ("RaftAddLearner", "leader-only openraft add_learner via medulla_handler_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
+        ("RaftChangeMembership", "leader-only openraft change_membership via medulla_handler_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
         // W2.5 fleet server registry: self-translates into `Method::AddNode` against
         // `__commons__` from its own top-level dispatch.rs arm (see the
         // `Method::RegisterServer` match), exactly like `ApplyMultisigMutation` above
@@ -1089,7 +1089,7 @@ mod tests {
              fit commit_mutation's (ctx, plan, method, apply) shape at all",
         ),
         // ── DevelopmentLane*'s 6 write methods now route through the explicit
-        // `medulla_h_jobs_executor_quality::development_lane::try_handle` owner, which commits through
+        // `medulla_handler_jobs_workers::development_lane::try_handle` owner, which commits through
         // `PersistenceBackend::commit_development_lane` -> the redb writer thread ->
         // `redb_store::development_lane::commit_development_lane` -- a self-contained
         // begin_write()/commit() against the native `development_lane_*` tables. Same posture
@@ -1099,12 +1099,12 @@ mod tests {
         // 174c381) said "no dispatch.rs wire-routing arm exists yet" -- that arm now exists;
         // see access.rs's REASON_NATIVE_DEVELOPMENT_LANE_READ for the read-side twin
         // (DevelopmentLaneStatus/QueryDevelopmentLane). ──
-        ("ReserveDevelopmentLane", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
-        ("RenewDevelopmentLane", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
-        ("ObserveDevelopmentLane", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
-        ("FinishDevelopmentLane", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
-        ("CleanupDevelopmentLane", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
-        ("UpdateDevelopmentLaneQuota", "medulla_h_jobs_executor_quality::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("ReserveDevelopmentLane", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("RenewDevelopmentLane", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("ObserveDevelopmentLane", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("FinishDevelopmentLane", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("CleanupDevelopmentLane", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        ("UpdateDevelopmentLaneQuota", "medulla_handler_jobs_workers::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
         // ── Tenant observer log: a per-tenant append-only redb table, not graph data. ──
         ("ObserverAppend", "MEDULLA-IDENTITY-R023.16: dispatch_op_observer_append appends one event to the tenant's redb observer_events table through RedbBackend::observer_append, a self-contained redb transaction keyed (scope, seq) in the graph shard -- never enters MutationBatch/result/outbox/CDC projections, same posture as the DevelopmentLane writes above"),
         // ── Staged bulk RDF write (MEDULLA-FEDERATED-QUERY-R747): the bytes of a stage are
@@ -1222,7 +1222,7 @@ mod tests {
     /// entry as `SelfRoutedAdmin`, never `ConsensusNative` -- the exact bug
     /// (`CLUSTER_MUTATION_UNAVAILABLE: no bounded native command exists`) that
     /// made `Method::RaftAddLearner`/`RaftChangeMembership` unreachable through
-    /// dispatch even though `medulla_h_admin::raft_admin::try_handle` fully implements
+    /// dispatch even though `medulla_handler_admin::raft_admin::try_handle` fully implements
     /// them.
     #[test]
     fn self_routed_admin_methods_bypass_the_native_mutation_router() {
@@ -1255,7 +1255,7 @@ mod tests {
         assert_eq!(
             cluster_mutation_route(&Method::CreateGraph {
                 graph_name: "opaque-graph".to_string(),
-                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             }),
             ClusterMutationRoute::ConsensusNative,
         );

@@ -8,11 +8,11 @@ use crate::tables::{
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::{ledger_scope_key, OwnerDomain, ScopedRead};
-use medulla_storage_recovery::codec::{
+use medulla_storage_layout::codec::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, CollectionBudget,
 };
-use medulla_storage_recovery::payload::private_payload_digest;
-use medulla_storage_recovery::tables::{
+use medulla_storage_layout::payload::private_payload_digest;
+use medulla_storage_layout::tables::{
     MutationClass, MutationClassRow, OperationReplayRow, ScopeFence,
 };
 

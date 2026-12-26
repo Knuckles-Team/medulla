@@ -7,15 +7,15 @@ use medulla_server_graph_request_boundary::dispatch::shared::MIN_REGISTER_SERVER
 
 use medulla_catalog_types::fleet_catalog::{is_valid_server_name, REGISTRATION_ID_PREFIX};
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerCursor;
-use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListPage;
-use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest;
-use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView;
-use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
-use medulla_protocol_types_result_contract::result_contract::cluster::ServerTransport;
-use medulla_protocol_types_result_contract::result_contract::cluster::MAX_REGISTERED_SERVER_PAGE_ENTRIES;
-use medulla_protocol_types_result_contract::result_contract::cluster::REGISTERED_SERVER_LIST_SCHEMA_VERSION;
-use medulla_types_contract::contract::{BoundedVec, Digest256};
+use medulla_method_contract::contract::{BoundedVec, Digest256};
+use medulla_protocol_contracts::result_contract::cluster::RegisteredServerCursor;
+use medulla_protocol_contracts::result_contract::cluster::RegisteredServerListPage;
+use medulla_protocol_contracts::result_contract::cluster::RegisteredServerListRequest;
+use medulla_protocol_contracts::result_contract::cluster::RegisteredServerView;
+use medulla_protocol_contracts::result_contract::cluster::ServerDesiredState;
+use medulla_protocol_contracts::result_contract::cluster::ServerTransport;
+use medulla_protocol_contracts::result_contract::cluster::MAX_REGISTERED_SERVER_PAGE_ENTRIES;
+use medulla_protocol_contracts::result_contract::cluster::REGISTERED_SERVER_LIST_SCHEMA_VERSION;
 
 pub const REGISTRY_GRAPH: &str = "__commons__";
 const REGISTERED_SERVER_SNAPSHOT_DOMAIN: &[u8] = b"eg/registered-server-snapshot/v2";
@@ -275,7 +275,7 @@ pub async fn handle_list_registered_servers(
     )
     .await;
     let _registry_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
     let (raw_core, read_authority) = {
         let current = timed_read(state).await;
         let Some(entry) = current.registry.get(REGISTRY_GRAPH) else {
@@ -306,7 +306,7 @@ pub async fn handle_list_registered_servers(
         read_authority.can_see_node(properties, raw_core.is_schema_node(node_id))
     });
     medulla_server_graph_request_boundary::dispatch::shared::typed_response::<
-        medulla_protocol_types_result_contract::result_contract::cluster::ListRegisteredServers,
+        medulla_protocol_contracts::result_contract::cluster::ListRegisteredServers,
     >(
         req_id,
         registered_server_page(&live, &request, observed_at_ms, registry_revision),
@@ -429,7 +429,7 @@ async fn stored_registration(
         || verified.allows_action(CHANGE_REGISTRATION)
         || isolation.is_system(agent)
         || isolation.has_admin_capability(agent)
-        || medulla_server_api_knob_config::mutation_batch::node_stamp::row_owned_by(&blob, agent);
+        || medulla_server_request_context::mutation_batch::node_stamp::row_owned_by(&blob, agent);
     let seen = GraphReadAuthority::from_verified(verified, isolation)
         .is_ok_and(|authority| authority.can_see_node(&blob, core.is_schema_node(node_id)));
     Some(StoredRegistration {
@@ -604,9 +604,9 @@ fn register_server_response(name: &str, response: Response) -> Response {
     };
     Response::ok(
         id,
-        ResultPayload::scalar::<
-            medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer,
-        >(acknowledgement),
+        ResultPayload::scalar::<medulla_protocol_contracts::result_contract::cluster::RegisterServer>(
+            acknowledgement,
+        ),
     )
 }
 

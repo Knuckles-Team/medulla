@@ -9,14 +9,14 @@ Phase 0 of plan.md lists no open unknowns. This file records the grounding, assu
 - Entry point: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `infrastructure` core source with its shapes companion.
 - Caller: `crates/medulla-server-api/src/schema_compose.rs:92` (`validate_entering_schema`) checks every composed schema and refuses with `SHAPES_INVALID` at line 161.
 - Caller: `crates/medulla-virtual-graph/src/source_selection/live.rs:267` (`fixture_from_schema_sources`) reads the mapping fixtures of R005 and R006.
-- Caller: `crates/medulla-h-mining/src/mining/gateway_derived.rs:281` dispatches `MineRiskPropagation` to `insight.rs:205` (`handle_risk_propagation`).
-- Caller: `crates/medulla-h-mining/src/mining/impact.rs:273` (`handle_impact`) branches to `handle_ecosystem_impact` at line 334.
+- Caller: `crates/medulla-handler-mining/src/mining/gateway_derived.rs:281` dispatches `MineRiskPropagation` to `insight.rs:205` (`handle_risk_propagation`).
+- Caller: `crates/medulla-handler-mining/src/mining/impact.rs:273` (`handle_impact`) branches to `handle_ecosystem_impact` at line 334.
 - Data store: none; the terms compile into the binary, and `crates/medulla-core-vocabulary/src/ecosystem.rs` reads the graph only.
-- Refusal: `crates/medulla-h-mining/src/mining/impact.rs:357` maps `PackageRefusal::UnknownPackage` to `ECOSYSTEM_PACKAGE_UNKNOWN`.
-- Refusal: `crates/medulla-h-mining/src/mining/impact.rs:310` declares `ECOSYSTEM_DEPTH_OUT_OF_RANGE`, and `insight.rs:226` refuses empty `nodes` with `INVALID_ARGUMENT`.
+- Refusal: `crates/medulla-handler-mining/src/mining/impact.rs:357` maps `PackageRefusal::UnknownPackage` to `ECOSYSTEM_PACKAGE_UNKNOWN`.
+- Refusal: `crates/medulla-handler-mining/src/mining/impact.rs:310` declares `ECOSYSTEM_DEPTH_OUT_OF_RANGE`, and `insight.rs:226` refuses empty `nodes` with `INVALID_ARGUMENT`.
 - Refusal: `crates/medulla-server-api/src/icv_guard.rs:580` gives typed codes to catalog and object-model shapes only.
-- Report type: `crates/medulla-source-types-machine/src/supply_chain_report.rs` declares `ContractCoverage`.
-- Report handler: `crates/medulla-h-sparql/src/supply_chain_impact.rs:102` reads `analysis_snapshot` and filters by `node_visible`.
+- Report type: `crates/medulla-ingest-job-types/src/supply_chain_report.rs` declares `ContractCoverage`.
+- Report handler: `crates/medulla-handler-sparql/src/supply_chain_impact.rs:102` reads `analysis_snapshot` and filters by `node_visible`.
 - Contract: `contracts/connector-class-resolution.md:1` and `contracts/commercial-mapping-acceptance.md:1`.
 - Contract: `contracts/uptime-monitor-access.md:1` covers the R006 citation of the uptime monitor connector row.
 - Existing rows: `MEDULLA-SUPPLY-VOCAB-R001.1.1` through `MEDULLA-SUPPLY-VOCAB-R009.6`.

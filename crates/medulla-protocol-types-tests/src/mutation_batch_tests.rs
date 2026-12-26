@@ -24,7 +24,7 @@ pub(crate) fn test_envelope(
             serving_principal: TEST_ACTOR,
             request_id,
             idempotency_key,
-            nonce: medulla_types_contract::contract::Nonce::from_bytes([request_id as u8; 32]),
+            nonce: medulla_method_contract::contract::Nonce::from_bytes([request_id as u8; 32]),
             now_ms: 10,
         },
         medulla_protocol_types::protocol_fixtures::change_envelope::compiled_batch_operation(),
@@ -76,7 +76,7 @@ fn batch() -> MutationBatch {
     // Mint the envelope over the FINAL body, exactly as the compile path
     // does: `validate` refuses an envelope that covers other bytes.
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals");
@@ -89,7 +89,7 @@ fn validates_contiguous_non_empty_batch() {
     let mut invalid = batch();
     invalid.operations[0].ordinal = 1;
     invalid
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -144,7 +144,7 @@ fn authoritative_state_requires_one_checked_graph_step() {
         target_graph_version: 11,
     });
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -158,7 +158,7 @@ fn authoritative_state_requires_one_checked_graph_step() {
     state.target_graph_version = u64::MAX;
     state_backed.version_expectation = VersionExpectation::Graph(u64::MAX);
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -175,14 +175,14 @@ fn authoritative_state_accepts_current_and_persisted_legacy_row_deltas() {
         target_graph_version: 10,
     });
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
     state_backed.validate().unwrap();
     state_backed.authoritative_state.as_mut().unwrap().algorithm = "sha256-row-delta-v2".into();
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -190,7 +190,7 @@ fn authoritative_state_accepts_current_and_persisted_legacy_row_deltas() {
     // The staged-commit digest chain of MEDULLA-DURABLE-KERNEL-R879.1.
     state_backed.authoritative_state.as_mut().unwrap().algorithm = "row-delta-segmented-v1".into();
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -198,7 +198,7 @@ fn authoritative_state_accepts_current_and_persisted_legacy_row_deltas() {
     state_backed.authoritative_state.as_mut().unwrap().algorithm =
         "sha256-row-delta-prototype".into();
     state_backed
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -233,7 +233,7 @@ fn graph_scope_carries_graph_authoritative_domains_and_rejects_store_owned_ones(
         let mut accepted = batch();
         accepted.operations[0].domain = domain;
         accepted
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .expect("a fixture batch reseals its envelope over its final body");
@@ -252,7 +252,7 @@ fn graph_scope_carries_graph_authoritative_domains_and_rejects_store_owned_ones(
         let mut rejected = batch();
         rejected.operations[0].domain = domain;
         rejected
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .expect("a fixture batch reseals its envelope over its final body");
@@ -288,7 +288,7 @@ fn a_semantic_index_batch_is_served_on_its_own_native_scope() {
     semantic.version_expectation = VersionExpectation::Native(9);
     semantic.operations[0].domain = DurabilityDomain::SemanticIndex;
     semantic
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -311,7 +311,7 @@ fn a_semantic_operation_is_refused_outside_a_semantic_scope() {
     let mut graph_scoped = batch();
     graph_scoped.operations[0].domain = DurabilityDomain::SemanticIndex;
     graph_scoped
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -331,7 +331,7 @@ fn a_semantic_operation_is_refused_outside_a_semantic_scope() {
     foreign_native.version_expectation = VersionExpectation::Native(9);
     foreign_native.operations[0].domain = DurabilityDomain::SemanticIndex;
     foreign_native
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -353,7 +353,7 @@ fn unauthorized_unversioned_is_rejected() {
     .unwrap();
     unversioned.operations[0].domain = DurabilityDomain::ControlPlane;
     unversioned
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -447,7 +447,7 @@ fn stored_query_call_batch() -> MutationBatch {
         created_at_ms: 10,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals");
@@ -477,14 +477,14 @@ fn node_write_batch(properties: serde_json::Value) -> MutationBatch {
         properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals");
     batch
 }
 
-fn payload_digest(batch: &MutationBatch) -> medulla_types_contract::contract::Digest256 {
+fn payload_digest(batch: &MutationBatch) -> medulla_method_contract::contract::Digest256 {
     canonical_payload_digest(
         &batch.identity,
         &batch.operations,

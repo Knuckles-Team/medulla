@@ -2,14 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use super::envelope::MutationRequestEnvelope;
 use super::payload::digest_sequence;
-use medulla_types_contract::{
+use medulla_method_contract::{
     contract::BoundedVec, contract::Digest256, contract::MutationDisposition, contract::OpaqueId,
     contract::RecordBytes, contract::RequestedMutationResult, contract::ResourceId,
     contract::SchemaId, contract::UtcUnixNanos, contract::MAX_MUTATION_EFFECTS,
 };
 use {
-    medulla_identity_core_types_relations::authority::AuthorityScope,
-    medulla_identity_core_types_relations::authority::ReplayReceipt,
+    medulla_identity_relations::authority::AuthorityScope,
+    medulla_identity_relations::authority::ReplayReceipt,
 };
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

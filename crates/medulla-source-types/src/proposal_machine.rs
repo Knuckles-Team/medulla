@@ -4,7 +4,7 @@
 //! approves or rejects an open proposal; the merge of its pull request lands an approved one
 //! (MEDULLA-SDLC-R017.4). `Rejected` and `Landed` are terminal.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

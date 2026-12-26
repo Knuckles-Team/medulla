@@ -39,12 +39,12 @@ crates/medulla-core/ontology/core-foundation-v1.ttl              existing: Serve
 crates/medulla-core/ontology/supply_chain-v1.ttl                 existing: range Machine
 crates/medulla-core/ontology/placement.ttl                       existing: placement Host extends Machine
 crates/medulla-graph-schema-sources/src/lib.rs            existing: two CoreSpec entries
-crates/medulla-source-types-machine/src/machine/mod.rs                   new
-crates/medulla-source-types-machine/src/machine/identity.rs              new
-crates/medulla-source-types-machine/src/machine/lifecycle.rs             new
-crates/medulla-source-types-machine/src/machine/hosts.rs                 new
-crates/medulla-source-types-machine/src/machine/records.rs               new
-crates/medulla-source-types-machine/tests/vectors/machine_iri.json       new
+crates/medulla-ingest-job-types/src/machine/mod.rs                   new
+crates/medulla-ingest-job-types/src/machine/identity.rs              new
+crates/medulla-ingest-job-types/src/machine/lifecycle.rs             new
+crates/medulla-ingest-job-types/src/machine/hosts.rs                 new
+crates/medulla-ingest-job-types/src/machine/records.rs               new
+crates/medulla-ingest-job-types/tests/vectors/machine_iri.json       new
 crates/medulla-pyengine/src/machine.rs                           new
 crates/medulla-pyengine/src/lib.rs                               existing: register functions
 crates/medulla-stream/src/telemetry/binding.rs                   existing: Host becomes Machine
@@ -94,9 +94,9 @@ none
 - Identity: arbora `inventory.build` to `medulla.engine.machine_iri` (`crates/medulla-pyengine/src/machine.rs`) to `machine_iri` in `identity.rs`.
 - Lifecycle: `inventory.build` to `machine_lifecycle_derive` and `machine_lifecycle_apply` to `lifecycle.rs`.
 - Hosts file: `inventory.build` to `normalize_hosts_file` to `hosts.rs`.
-- Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`.
+- Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-handler-ingest-documents/src/source_ingestion.rs`.
 - Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-schema-sources/src/lib.rs`.
-- Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-h-ingest/src/source_ingestion.rs`.
+- Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-handler-ingest/src/source_ingestion.rs`.
 - Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-schema-sources/src/lib.rs`.
 
 Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNode`, `infra:NetworkInterface`, `infra:GPUAccelerator`, `infra:hasInterface` and `EntityClass::Host`.

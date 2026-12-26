@@ -9,15 +9,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
+use medulla_method_contract::contract::Nonce;
+use medulla_method_contract::introspect::{IntrospectPage, IntrospectSection};
 use medulla_persistence_auxiliary_stores::cold_offload::{
     lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS,
 };
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_types_contract::contract::Nonce;
-use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const TENANT: &str = "observe-tenant";
@@ -509,9 +509,9 @@ async fn held_graph_lock_shows_holder_and_waiter() {
     let served = Served::new().await;
     let graph = "observe:locked";
     let site = format!("lock_graph:{graph}");
-    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let held = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
     let waiter = tokio::spawn(async move {
-        let guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+        let guard = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
         drop(guard);
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -549,7 +549,7 @@ async fn held_graph_lock_shows_holder_and_waiter() {
 /// The readiness report `Health` answers.
 async fn health(
     served: &Served,
-) -> medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
+) -> medulla_protocol_contracts::result_contract::cluster::HealthReport {
     decoded("Health", served.call("__commons__", Method::Health).await)
 }
 
@@ -600,7 +600,7 @@ async fn health_names_the_blocking_graph_and_reason() {
         .iter()
         .any(|row| row.graph == degraded && row.reason_code.as_deref() == Some("NO_PROGRESS")));
     assert!(
-        readiness.blockers.len() <= medulla_types_contract::readiness_report::MAX_HEALTH_BLOCKERS
+        readiness.blockers.len() <= medulla_method_contract::readiness_report::MAX_HEALTH_BLOCKERS
     );
 
     // A graph that finished materializing no longer blocks.
@@ -639,7 +639,7 @@ async fn health_answers_degraded_when_state_lock_is_held() {
     drop(held);
     medulla_observe::settings::set_health_deadline_ms(previous);
 
-    let report: medulla_protocol_types_result_contract::result_contract::cluster::HealthReport =
+    let report: medulla_protocol_contracts::result_contract::cluster::HealthReport =
         decoded("Health", response);
     let readiness = report.readiness.expect("the busy answer carries readiness");
     assert!(!readiness.ready);
@@ -795,7 +795,7 @@ async fn build_section_reports_version_sha_build_id_features() {
         .collect();
     assert_eq!(features, info.features);
     // The startup log line names the same build: it runs without a subscriber and without panic.
-    medulla_h_admin_content::admin::introspect::log_build_identity();
+    medulla_handler_admin_content::admin::introspect::log_build_identity();
 }
 
 // spec: MEDULLA-OBSERVE-R006.5
@@ -930,7 +930,7 @@ async fn collapsed_refusal_fails_the_harness() {
     assert!(tap.collapsed().is_empty());
     // The series counts the collapse by the reporting crate.
     assert!(
-        medulla_protocol_types_result_contract::support_04::unclassified_by_module()
+        medulla_protocol_contracts::support_04::unclassified_by_module()
             .iter()
             .any(|(module, count)| module.starts_with(env!("CARGO_PKG_NAME")) && *count >= 2)
     );
@@ -1140,10 +1140,11 @@ async fn every_inventoried_background_task_is_registered_after_boot() {
         ),
         ("reasoning-projection", cfg!(feature = "redb")),
     ];
-    medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(served.state.clone()).await;
-    medulla_h_admin::connector_pack_projection::spawn(served.state.clone());
-    medulla_h_admin_content::agent_library_projection::spawn(served.state.clone());
-    medulla_h_retrieve::reasoning_projection::spawn(served.state.clone());
+    medulla_handler_admin::boot_maintenance::spawn_post_bind_maintenance(served.state.clone())
+        .await;
+    medulla_handler_admin::connector_pack_projection::spawn(served.state.clone());
+    medulla_handler_admin_content::agent_library_projection::spawn(served.state.clone());
+    medulla_handler_retrieve::reasoning_projection::spawn(served.state.clone());
 
     let page = served
         .introspect(IntrospectSection::Tasks, Some(500), None)
@@ -1252,7 +1253,7 @@ async fn previous_boot_report_is_queryable_after_restart() {
     medulla_observe::startup()
         .step("restart_probe_first", graph)
         .ok();
-    medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(first.state.clone()).await;
+    medulla_handler_admin::boot_maintenance::spawn_post_bind_maintenance(first.state.clone()).await;
     let store = {
         let state = first.state.read().await;
         medulla_persistence::observe_startup_store::shared_observe_startup_store(&state)
@@ -1277,7 +1278,8 @@ async fn previous_boot_report_is_queryable_after_restart() {
     medulla_observe::startup()
         .step("restart_probe_second", graph)
         .ok();
-    medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(second.state.clone()).await;
+    medulla_handler_admin::boot_maintenance::spawn_post_bind_maintenance(second.state.clone())
+        .await;
 
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
@@ -1322,14 +1324,14 @@ async fn previous_boot_report_is_queryable_after_restart() {
 fn profile_report(
     label: &str,
     response: Response,
-) -> medulla_types_contract::introspect::ProfileReport {
+) -> medulla_method_contract::introspect::ProfileReport {
     decoded(label, response)
 }
 
 // spec: MEDULLA-OBSERVE-R010.1
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn profile_samples_the_spinning_worker() {
-    use medulla_types_contract::introspect::ProfileKind;
+    use medulla_method_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let profile = |kind, seconds| Method::Profile { kind, seconds };
 
@@ -1418,7 +1420,7 @@ async fn profile_samples_the_spinning_worker() {
 // spec: MEDULLA-OBSERVE-R010.1
 #[tokio::test(flavor = "multi_thread")]
 async fn observe_scopes_are_operator_only_at_the_dispatch_chokepoint() {
-    use medulla_types_contract::introspect::ProfileKind;
+    use medulla_method_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let profile = || Method::Profile {
         kind: ProfileKind::TaskDump,
@@ -1455,8 +1457,8 @@ async fn observe_scopes_are_operator_only_at_the_dispatch_chokepoint() {
 // spec: MEDULLA-OBSERVE-R010.3
 #[tokio::test(flavor = "multi_thread")]
 async fn task_dump_is_one_consistent_snapshot() {
+    use medulla_method_contract::introspect::ProfileKind;
     use medulla_observe::registry::tasks::{TaskKind, TaskSpec};
-    use medulla_types_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let dumped = medulla_observe::global().register(TaskSpec {
         name: "task-dump:served".to_string(),
@@ -1464,7 +1466,7 @@ async fn task_dump_is_one_consistent_snapshot() {
         kind: TaskKind::External,
     });
     let held =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("observe:dump-lock")
+        medulla_server_request_context::routed_write_coalescer::lock_graph("observe:dump-lock")
             .await;
     let dump = || {
         served.call(
@@ -1607,7 +1609,7 @@ async fn chaos_stalled_task_and_spinning_loop_are_named() {
                 .call(
                     "__commons__",
                     Method::Profile {
-                        kind: medulla_types_contract::introspect::ProfileKind::Stacks,
+                        kind: medulla_method_contract::introspect::ProfileKind::Stacks,
                         seconds: 1,
                     },
                 )

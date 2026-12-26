@@ -9,7 +9,7 @@ The engine holds a repository's source as a log of changesets over a content-add
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Python 3.14 (floor 3.12) for served tests.
-- **Primary Dependencies**: `medulla-server-blob`, `medulla-transaction`, `medulla-compute`, `medulla-enrich`, `medulla-types`, `medulla-server-auth`, `medulla-h-ingest`.
+- **Primary Dependencies**: `medulla-server-blob`, `medulla-transaction`, `medulla-compute`, `medulla-enrich`, `medulla-types`, `medulla-server-auth`, `medulla-handler-ingest`.
 - **Storage**: Blob store for file bytes; changeset, checkpoint, index and verdict records in the engine store.
 - **Testing**: Rust unit tests per crate, a seeded simulation under `tests/simulation/`, served Python tests under `tests/`, a nightly bench.
 - **Target Platform**: Linux x86_64 and aarch64 hosts.
@@ -23,7 +23,7 @@ The engine holds a repository's source as a log of changesets over a content-add
 - **R-I. The engine is native Rust and the only fact store**: pass. Source lives in the engine blob store and chain.
 - **R-II. Every wait has a deadline**: pass. Accept is a bounded version-checked write.
 - **R-III. Every row sets budgets and names a benchmark**: pass. Limits are knobs of `SchedulerConfig`; `MEDULLA-SCM-R013.7` holds the bench.
-- **R-IV. Crates are small, layered and cut over hard**: pass. Pure logic sits in `medulla-compute`; the handlers sit in `medulla-h-ingest` and call only lower crates.
+- **R-IV. Crates are small, layered and cut over hard**: pass. Pure logic sits in `medulla-compute`; the handlers sit in `medulla-handler-ingest` and call only lower crates.
 - **Organization standards**: pass. Rows follow the spec standard and ecosystem boundaries.
 
 ## Project Structure
@@ -40,13 +40,13 @@ crates/medulla-compute-assemble/src/source_bisect.rs           new: next_step
 crates/medulla-compute-assemble/src/source_git_objects.rs      new: git object build and parse
 crates/medulla-enrich/src/symbol_edit_verify.rs       new: verify_roundtrip
 crates/medulla-server-auth/src/access/path_grant.rs   new: check
-crates/medulla-h-ingest-served/src/source_changeset.rs       new: accept, import, export
-crates/medulla-h-ingest-served/src/source_tree.rs            new: read_tree
-crates/medulla-h-ingest-served/src/source_history.rs         new: history handlers
-crates/medulla-h-ingest-repository/src/gate_verdict.rs           new: record
-crates/medulla-h-ingest-repository/src/source_bisect.rs          new: bisect handler
-crates/medulla-h-ingest-served/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
-crates/medulla-h-ingest-repository/src/repository_index.rs       existing: reindex_changeset added
+crates/medulla-handler-ingest-changeset/src/source_changeset.rs       new: accept, import, export
+crates/medulla-handler-ingest-changeset/src/source_tree.rs            new: read_tree
+crates/medulla-handler-ingest-changeset/src/source_history.rs         new: history handlers
+crates/medulla-handler-ingest-repository/src/gate_verdict.rs           new: record
+crates/medulla-handler-ingest-repository/src/source_bisect.rs          new: bisect handler
+crates/medulla-handler-ingest-changeset/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
+crates/medulla-handler-ingest-repository/src/repository_index.rs       existing: reindex_changeset added
 tests/simulation/source_changesets.rs                 new: seeded simulation
 benches/source_symbol_edit.rs                         new: nightly bench
 ```
@@ -59,9 +59,9 @@ See [research.md](research.md) for the gate engine, embedding freshness and rele
 
 Design answers:
 
-- **Owner.** Medulla. Source lives in the engine blob store and the changeset chain; pure logic sits in `medulla-compute` and the handlers in `medulla-h-ingest`.
+- **Owner.** Medulla. Source lives in the engine blob store and the changeset chain; pure logic sits in `medulla-compute` and the handlers in `medulla-handler-ingest`.
 - **Cohesion.** One chain and one blob store; trees, history indexes, gate verdicts, bisect and provenance all derive from changeset ids.
-- **Dependency direction.** Handlers in `medulla-h-ingest` point down to `medulla-compute`, `medulla-server-blob`, `medulla-server-auth` and the type crates; `medulla-compute` depends on no handler.
+- **Dependency direction.** Handlers in `medulla-handler-ingest` point down to `medulla-compute`, `medulla-server-blob`, `medulla-server-auth` and the type crates; `medulla-compute` depends on no handler.
 - **Interface depth.** Few entry points: accept, read tree, history, record verdict, bisect, submit symbol edit. Each new derived index adds a pass over the chain, not a store.
 - **Special cases.** None per caller. A refusal leaves the chain unchanged and cross-tenant reads use the one request-boundary refusal.
 - **State.** The blob store and the chain hold all state; trees replay from a snapshot checkpoint and the derived indexes update incrementally, with no second copy of file bytes.
@@ -189,7 +189,7 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 
 #### 2026-12-13: the revert carries the citations of the changeset it inverts
 
-- `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-h-ingest-served/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
+- `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-handler-ingest-changeset/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
 #### 2026-12-18: wire shapes, gate reuse and footprint decisions
 
 Each decision names the alternative that was rejected.
@@ -240,16 +240,16 @@ none
 - `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass for every touched crate.
 - The architecture, complexity and duplication gates of `.config/pre-commit.yaml` pass with no baseline entry and no suppression.
 - The changeset record and tree query pass the no-duplicate-authority check against the existing commit and blob modules.
-- `medulla-h-ingest` adds `medulla-transaction` and `medulla-enrich` dependencies only; it calls no sibling handler crate.
+- `medulla-handler-ingest` adds `medulla-transaction` and `medulla-enrich` dependencies only; it calls no sibling handler crate.
 - A public item in a compute crate has a non-test caller under a handler or server crate (`MEDULLA-CONTRACT-R055`).
 - Spec rows pass `spec-standard`, `plan-conformance` and `spec-decomposition` with zero findings.
 
 ## Production caller chain
 
-- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest-served/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
+- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-handler-ingest-changeset/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
 - `Method::ReadTree` and the history methods → the same route file → `source_tree.rs::read_tree` and `source_history.rs` → `crates/medulla-compute-assemble/src/source_tree.rs::tree_at` and `source_history.rs`.
 - `Method::SubmitSymbolEdit` → the same route file → `source_symbol_edit.rs::handle_submit_symbol_edit` → `project_symbol_edit` (`crates/medulla-compute-assemble/src/source_symbol_edit.rs:145`) → `verify_roundtrip` → `accept`.
-- `Method::SubmitDraft`, `GetDraft`, `ListDrafts`, `DiscardDraft`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` → the same route file → `submit_draft.rs::handle_*` (planned) → `accept_hunks` in `crates/medulla-h-ingest-served/src/source_draft.rs` (planned) → `merge_file` (`MEDULLA-BRANCH-MERGE-R010`) and `accept`. `PreviewImpact` and `RunDraftGates` call `select_gates` and `run_native_gate` (R015.3, R015.2).
+- `Method::SubmitDraft`, `GetDraft`, `ListDrafts`, `DiscardDraft`, `AcceptHunks`, `PreviewImpact` and `RunDraftGates` → the same route file → `submit_draft.rs::handle_*` (planned) → `accept_hunks` in `crates/medulla-handler-ingest-changeset/src/source_draft.rs` (planned) → `merge_file` (`MEDULLA-BRANCH-MERGE-R010`) and `accept`. `PreviewImpact` and `RunDraftGates` call `select_gates` and `run_native_gate` (R015.3, R015.2).
 - Obsolete path to delete: the planned `gate_verdicts` field of `Changeset`.
 
 ## Cross-repo seams

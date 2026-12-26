@@ -1,7 +1,7 @@
 //! Gate verdicts are records (MEDULLA-SCM-R008): the request a harness gate runner sends, the
 //! sealed record it becomes, and the landing policy that reads the records.
 //!
-//! Pure data and decisions; `medulla-h-ingest` turns a decision into graph writes.
+//! Pure data and decisions; `medulla-handler-ingest` turns a decision into graph writes.
 
 use medulla_work_types::step_verdict::VerificationVerdict;
 use serde::{Deserialize, Serialize};

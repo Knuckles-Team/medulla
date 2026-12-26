@@ -9,10 +9,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_mutation_types_harness_metrics::benchmark_claim::PriceTable;
-use medulla_mutation_types_harness_metrics::harness_metrics::{
-    run_trace_usage, RunTraceUsageQuery,
-};
+use medulla_harness_records::benchmark_claim::PriceTable;
+use medulla_harness_records::harness_metrics::{run_trace_usage, RunTraceUsageQuery};
 use serde_json::{json, Map, Value};
 
 const TRACES: usize = 1_000_000;

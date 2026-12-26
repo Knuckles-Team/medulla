@@ -23,8 +23,8 @@
 use crate::common;
 use crate::test_support;
 
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{CypherMode, Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 
 const SECRET: &str = "cx-medulla-06-dispatch-graph-op-inner-secret";
 
@@ -88,7 +88,7 @@ async fn parallel_state_construction_provisions_signer_policy_before_requests() 
     // one constant lookup (MEDULLA-CONTRACT-R076: the test process's environment is
     // never written), so the provisioned policy is read back from the latch it was
     // bound into — not from an environment variable.
-    let context = medulla_server_api_knob_config::server_context::ServerContext::shared_for_tests();
+    let context = medulla_server_request_context::server_context::ServerContext::shared_for_tests();
     let policy = context
         .request_policy()
         .expect("the signer policy is provisioned before requests");

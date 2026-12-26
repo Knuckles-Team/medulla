@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::transition_refused::{TransitionRefusalReason, TransitionRefused};
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::transition_refused::{TransitionRefusalReason, TransitionRefused};
 
 /// The only bundle version this engine reads and writes.
 pub const BUNDLE_VERSION: u32 = 1;

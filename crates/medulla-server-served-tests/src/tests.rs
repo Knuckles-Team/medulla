@@ -11,11 +11,11 @@ use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
+use medulla_protocol_contracts::support_04::GraphType;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "query")]
 use medulla_query_types::wire::{Op, Pred};
 use medulla_server_api::compute::weight_semantic_results;
@@ -337,19 +337,19 @@ pub(crate) fn request(id: u64, graph: &str, agent_id: Option<&str>, method: Meth
 
 /// The signed claims [`request`] issues for `agent` in the deployment's one tenant.
 fn test_claims(agent: &str) -> RequestContextClaims {
-    medulla_server_api_knob_config::authority_context::signed_test_claims(agent)
+    medulla_server_request_context::authority_context::signed_test_claims(agent)
 }
 
 /// The verified carrier the server derives for a [`request`] made as `agent`
 /// (EH-373/EH-374 owner-scoped catalogs key on its `owner_scope`).
 #[cfg(any(feature = "federation", feature = "wasm-udf"))]
-fn carrier_as(agent: &str) -> medulla_server_api_knob_config::carrier::CarrierAuthority {
+fn carrier_as(agent: &str) -> medulla_server_request_context::carrier::CarrierAuthority {
     let context =
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
+        medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims(
             test_claims(agent),
             "carrier-as".to_string(),
         );
-    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)
+    medulla_server_request_context::carrier::CarrierAuthority::from_verified(&context)
         .expect("verified test carrier")
 }
 
@@ -560,7 +560,7 @@ async fn test_sql_select_returns_rows() {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
-    let qr: medulla_protocol_types_result_contract::support_01::QueryResult =
+    let qr: medulla_protocol_contracts::support_01::QueryResult =
         rmp_serde::from_slice(&raw).unwrap();
     assert_eq!(qr.columns, vec!["id".to_string()]);
     let ids: Vec<String> = qr
@@ -638,7 +638,7 @@ async fn build_unified_fixture(state: &Arc<RwLock<ServerState>>) {
 
 /// Decode a `UnifiedQuery` response (`Raw([(id, score?)])`) to its id list.
 #[cfg(feature = "query")]
-fn unified_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
+fn unified_ids(resp: &medulla_protocol_contracts::support_04::Response) -> Vec<String> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -752,7 +752,7 @@ async fn test_unified_query_matches_separate_surfaces_oracle() {
 /// test that needs the scores, and an unused helper there would be dead code.
 #[cfg(all(feature = "query", feature = "tsdb"))]
 fn unified_rows(
-    resp: &medulla_protocol_types_result_contract::support_04::Response,
+    resp: &medulla_protocol_contracts::support_04::Response,
 ) -> Vec<(String, Option<f32>)> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
@@ -1296,7 +1296,7 @@ async fn test_served_change_envelope_cannot_carry_a_governance_record() {
 #[cfg(all(feature = "redb", feature = "security"))]
 #[tokio::test]
 async fn test_served_raw_change_envelope_makes_no_record_of_somebody_else() {
-    use medulla_server_api_knob_config::mutation_batch::identity_metadata;
+    use medulla_server_request_context::mutation_batch::identity_metadata;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
     let claims = test_claims("worker1");
@@ -1428,8 +1428,8 @@ fn sent_batch(
 #[tokio::test]
 async fn test_served_branch_write_takes_no_envelope() {
     use medulla_mutation_types::branch::{branch_target_graph, BranchRef};
-    use medulla_server_api_knob_config::mutation_batch::identity_metadata;
     use medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for;
+    use medulla_server_request_context::mutation_batch::identity_metadata;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
     let tenant = test_claims("worker1").tenant;
@@ -1653,7 +1653,7 @@ async fn spawn_federation_remote() -> (Arc<RwLock<ServerState>>, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let remote_addr = listener.local_addr().unwrap().to_string();
     // The operator names the port of a remote engine (MEDULLA-FEDERATED-QUERY-R043.3).
-    medulla_server_api_knob_config::knob_config::install_remote_engine_ports(
+    medulla_server_request_context::knob_config::install_remote_engine_ports(
         std::collections::BTreeSet::from([listener.local_addr().unwrap().port()]),
     );
     let remote_for_serve = remote.clone();
@@ -2198,10 +2198,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp);
     let qr = match resp.result {
-        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            medulla_protocol_types_result_contract::support_01::QueryResult,
-        >(&bytes)
-        .unwrap(),
+        Some(ResultPayload::Raw(bytes)) => {
+            rmp_serde::from_slice::<medulla_protocol_contracts::support_01::QueryResult>(&bytes)
+                .unwrap()
+        }
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr.columns, vec!["a".to_string()]);
@@ -2228,10 +2228,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp2);
     let qr2 = match resp2.result {
-        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            medulla_protocol_types_result_contract::support_01::QueryResult,
-        >(&bytes)
-        .unwrap(),
+        Some(ResultPayload::Raw(bytes)) => {
+            rmp_serde::from_slice::<medulla_protocol_contracts::support_01::QueryResult>(&bytes)
+                .unwrap()
+        }
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr2.columns, vec!["a".to_string(), "b".to_string()]);
@@ -2388,10 +2388,10 @@ async fn test_graphql_routes_and_equals_cypher() {
         .await;
         assert_ok(&cy);
         let qr = match cy.result {
-            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-                medulla_protocol_types_result_contract::support_01::QueryResult,
-            >(&bytes)
-            .unwrap(),
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice::<medulla_protocol_contracts::support_01::QueryResult>(&bytes)
+                    .unwrap()
+            }
             other => panic!("expected Raw(QueryResult), got {:?}", other),
         };
         let cy_knows: Vec<String> = qr
@@ -2505,7 +2505,7 @@ async fn causal_estimate_and_rank_by_provenance_gated_out_return_not_built() {
     let method = Method::CausalEstimate {
         variables: vec![],
         do_values: std::collections::BTreeMap::new(),
-        mode: medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene,
+        mode: medulla_protocol_contracts::support_03::CausalQueryModeWire::Intervene,
     };
     let resp = dispatch_on_heap(&state, request(1, "agent:worker1", Some("worker1"), method)).await;
     assert_not_built(&resp, "CausalEstimate");
@@ -2926,8 +2926,8 @@ async fn bug193_native_write_is_owner_stamped_and_visible_legacy_shape_stays_hid
     core.mark_dirty();
 
     let context =
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test("worker1");
-    let authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+        medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test("worker1");
+    let authority = medulla_server_request_context::carrier::GraphReadAuthority::from_verified(
         &context, &isolation,
     )
     .expect("worker1 is a registered non-System identity");
@@ -3306,8 +3306,7 @@ async fn test_channel_operations_unaffected_by_rules() {
             Some("worker1"),
             Method::CreateChannel {
                 channel_id: "channel:p2p:worker1:worker2".to_string(),
-                channel_type:
-                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
+                channel_type: medulla_protocol_contracts::support_04::ChannelType::PeerToPeer,
                 creator: "worker1".to_string(),
                 initial_members: vec!["worker1".to_string(), "worker2".to_string()],
             },
@@ -4093,7 +4092,7 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
     // per-graph lock every landing path needs before any of the N writers
     // can be spawned.
     let hold =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph("__commons__").await;
 
     let started = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let mut handles = Vec::with_capacity(N as usize);
@@ -4199,7 +4198,7 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
 /// different code path than this test already does (both go through
 /// `mutation_batch::lock_graph`, unconditionally, with no per-caller
 /// carve-out).
-// This test drives `medulla_h_txn::txn::seal_txn_recovery_plan`'s REAL
+// This test drives `medulla_handler_txn::txn::seal_txn_recovery_plan`'s REAL
 // `#[cfg(all(feature = "redb", feature = "security"))]` arm (it configures
 // `medulla_kernel::crypto::ENCRYPTION_KEY_ENV` and asserts a committed transaction),
 // so it needs the same two features that arm does. `crypto` itself is only
@@ -4214,7 +4213,7 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     // Transaction commit fail-closed requires a configured recovery-plan
-    // seal key (`medulla_h_txn::txn::seal_txn_recovery_plan`); an unfiltered
+    // seal key (`medulla_handler_txn::txn::seal_txn_recovery_plan`); an unfiltered
     // full-suite run happens to have it set by the time this test runs
     // (some OTHER test in this binary sets it first, e.g.
     // `persistence::redb_backend::tests::cm_dir`'s `Once`), but that is an
@@ -4279,7 +4278,7 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     );
 
     // Hold the SAME per-graph lane externally.
-    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+    let held = medulla_server_request_context::routed_write_coalescer::lock_graph(GRAPH).await;
 
     let st1 = state.clone();
     let coalesced = tokio::spawn(async move {
@@ -5694,7 +5693,7 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
 
 /// The SPARQL result an OK response carries.
 #[cfg(any(feature = "sparql", feature = "obda"))]
-fn sparql_result(r: Response) -> medulla_protocol_types_result_contract::support_01::SparqlResult {
+fn sparql_result(r: Response) -> medulla_protocol_contracts::support_01::SparqlResult {
     assert_ok(&r);
     match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
@@ -5834,7 +5833,7 @@ ex:myHeart a ex:HumanHeart .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
+    let res: medulla_protocol_contracts::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5913,7 +5912,7 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
+    let res: medulla_protocol_contracts::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5959,8 +5958,7 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r2.result
-    {
+    let res2: medulla_protocol_contracts::support_01::OwlReasonResult = match r2.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -6025,7 +6023,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r.result {
+    let res: medulla_protocol_contracts::support_01::OwlExplainResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -6060,8 +6058,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r2.result
-    {
+    let res2: medulla_protocol_contracts::support_01::OwlExplainResult = match r2.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -6290,7 +6287,7 @@ ex:p1 a ex:Paper .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
+    let res: medulla_protocol_contracts::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -6726,7 +6723,7 @@ async fn test_watch_and_trigger_delivery() {
 /// only its arrival relative to the watch's registration was ever in
 /// question).
 ///
-/// Fix: inline the exact sequence `medulla_h_query::streaming::Watch` performs
+/// Fix: inline the exact sequence `medulla_handler_query::streaming::Watch` performs
 /// (`CdcHub::notifier` → an empty first-pass `watch_batch` → await
 /// `notified`) using the SAME hub primitives the handler calls, so this test
 /// controls the "arm, confirm nothing pending yet, THEN write" ordering with

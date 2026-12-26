@@ -5,7 +5,7 @@
 //! Library snapshot. Natively published prompts and imported pack members both
 //! hold their bodies this way.
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 use super::ConnectorPackBodyHolderRow;
 use crate::agent_library::AgentLibraryStore;

@@ -7,8 +7,8 @@
 //! at the leaf itself, on top of graph isolation, never as a post-filter of a later
 //! stage. A scope that is not verified admits no row (fail closed).
 
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_query_types::wire::PlanScopeLeaf;
-use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
 use crate::rowset::RowSet;

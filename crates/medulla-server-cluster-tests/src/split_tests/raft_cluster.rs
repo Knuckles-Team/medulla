@@ -29,8 +29,8 @@ use openraft::BasicNode;
 use tokio::sync::RwLock;
 
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::node::{self, StartedNode};
@@ -219,9 +219,8 @@ fn dispatch_on_heap<'a>(
     request: medulla_protocol_types::protocol::Request,
 ) -> std::pin::Pin<
     Box<
-        dyn std::future::Future<
-                Output = medulla_protocol_types_result_contract::support_04::Response,
-            > + Send
+        dyn std::future::Future<Output = medulla_protocol_contracts::support_04::Response>
+            + Send
             + 'a,
     >,
 > {
@@ -275,7 +274,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-test",
                 graph,
                 &format!("cluster-write-{k}"),
@@ -333,7 +332,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
         graph_name: graph.to_string(),
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
-        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+        mutation: medulla_server_request_context::RaftMutationContext::internal(
             "raft-test",
             graph,
             "after-failover",
@@ -395,8 +394,8 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_protocol_types::protocol::Request;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::compute_verified_envelope_token;
     use medulla_server_auth::auth::VerifiedEnvelopeParams;
     use {
@@ -890,7 +889,7 @@ async fn default_startup_stays_single_group_unchanged() {
 
 mod placement_admin_wire_rpc {
     use super::*;
-    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+    use medulla_protocol_contracts::support_04::{Response, ResultPayload};
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -1331,11 +1330,11 @@ mod placement_admin_wire_rpc {
         request_id: u64,
         waited: impl std::future::Future<Output = ()>,
     ) -> Response {
-        use medulla_server_router_arms_request_boundary::dispatch::request_boundary::in_scope;
-        type Context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_router_boundary::dispatch::request_boundary::in_scope;
+        type Context = medulla_server_request_context::authority_context::VerifiedRequestContext;
         let caller = Context::verified_for_test_as_principal(HOLDER, TENANT, &["*"]);
         let authority =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&caller)
+            medulla_server_request_context::carrier::CarrierAuthority::from_verified(&caller)
                 .expect("the scopes of the caller");
         let add = Method::AddNode {
             node_id: node.to_string(),
@@ -1347,14 +1346,14 @@ mod placement_admin_wire_rpc {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 1,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+            mutation: medulla_server_request_context::RaftMutationContext::from_verified_request(
                 format!("batch-of-{node}"),
                 request_id,
                 None,
                 authority.tenant_scope(),
                 caller.principal_persistence_id(),
                 false,
-                medulla_server_api_knob_config::RaftMutationTiming {
+                medulla_server_request_context::RaftMutationTiming {
                     placement_epoch: 0,
                     fencing_token: None,
                     created_at_ms: 1,
@@ -1466,7 +1465,7 @@ mod placement_admin_wire_rpc {
         // A right that ends now does not take the entry back, and each replica names who wrote.
         hold_roles(leader, &[]).await;
         assert_eq!(held("in-time").await, replicas.states.len());
-        let person = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::persistence_id_of(HOLDER);
+        let person = medulla_server_request_context::authority_context::VerifiedRequestContext::persistence_id_of(HOLDER);
         for (id, state) in &replicas.states {
             let store = state.read().await.persistence.clone().expect("a store");
             let fname = medulla_kernel::persist::sanitize(GRAPH);
@@ -1868,7 +1867,7 @@ mod placement_admin_wire_rpc {
         );
 
         // ── 4a. PlacementRoute is a placement-CONTROL-group-leader-only read
-        //      (`medulla_h_graph::placement::handle_route`, unchanged by this seam's
+        //      (`medulla_handler_graph::placement::handle_route`, unchanged by this seam's
         //      work): a THIRD, non-leader node must redirect, not answer locally
         //      — proving the "only the leader answers" invariant is enforced
         //      cluster-wide, not merely present. ──
@@ -1921,7 +1920,7 @@ mod placement_admin_wire_rpc {
         // A-W1.2-2: the route response is the ADR-1 wire superset (extra
         // `endpoints` key); the canonical deny_unknown_fields DTO rejects it,
         // so the wire type is the ONLY correct reader for a route response.
-        let route: medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire =
+        let route: medulla_protocol_contracts::result_contract::cluster::PlacementRouteWire =
             match route_resp.result {
                 Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
                 other => panic!("expected a typed PlacementRouteWire, got {other:?}"),
@@ -2030,7 +2029,7 @@ fn make_log_entry(index: u64, term: u64, node_id: &str) -> EntryOf<medulla_raft:
             graph_name: "__commons__".to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-log-test",
                 "__commons__",
                 &format!("{term}:{index}:{node_id}"),
@@ -2503,7 +2502,7 @@ async fn a_proposal_without_a_statement_writes_no_record_and_the_group_goes_on()
 
     let graph = "records";
     let request = |node: &str, row: serde_json::Value, admits_records: Option<bool>| {
-        let mut mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
+        let mut mutation = medulla_server_request_context::RaftMutationContext::internal(
             "raft-record-test",
             graph,
             node,
@@ -2682,7 +2681,7 @@ async fn two_groups_one_node_commit_independently() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-group-test",
                 graph,
                 "first-write",
@@ -3418,7 +3417,7 @@ async fn multi_node_group_join_then_leader_rebalance() {
             graph_name: "graph7".to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+            mutation: medulla_server_request_context::RaftMutationContext::internal(
                 "raft-membership-test",
                 "graph7",
                 "joined-write",
@@ -3692,7 +3691,7 @@ async fn wire_raft_add_learner_and_change_membership_resolve_through_dispatch() 
     // this whole body. READ guard: it excludes only a key MUTATOR, never another
     // opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -3993,11 +3992,11 @@ async fn member_add_follows_the_current_leader_after_a_leader_change() {
 #[cfg(feature = "compute-dist")]
 mod dist_compute {
     use super::*;
-    use medulla_protocol_types_result_contract::support_01::DistAlgo;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::support_01::DistAlgo;
+    use medulla_protocol_contracts::support_04::GraphType;
     use medulla_raft_xshard::pregel;
     use medulla_result_types::compute_result::distributed::DistResult;
-    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+    use medulla_server_request_context::carrier::GraphReadAuthority;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -4087,7 +4086,7 @@ mod dist_compute {
 
     async fn read_authority(state: &Arc<RwLock<ServerState>>) -> GraphReadAuthority {
         let context =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test(
                 "pregel-test-authority",
             );
         let state = state.read().await;
@@ -4280,7 +4279,7 @@ mod dist_compute {
 #[cfg(feature = "compute-dist")]
 mod matview {
     use super::*;
-    use medulla_protocol_types_result_contract::support_01::DistAlgo;
+    use medulla_protocol_contracts::support_01::DistAlgo;
     use medulla_result_types::compute_result::distributed::DistResult;
     use medulla_server_api::api::persistence::MatView;
 
@@ -4390,7 +4389,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+        mutation: medulla_server_request_context::RaftMutationContext::internal(
             "w12-scale",
             graph,
             node_id,

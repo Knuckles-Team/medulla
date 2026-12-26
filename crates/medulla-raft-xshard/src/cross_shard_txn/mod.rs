@@ -204,8 +204,8 @@ use prepare_record::{decode_prepared_slices, encode_prepared_slices};
 
 use medulla_direct_state::direct_state::GroupId;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 #[cfg(any(feature = "calvin", test, feature = "harness"))]
 use medulla_raft::raft::NodeId;
@@ -322,7 +322,7 @@ impl GraphSlice {
                     // lost.  A deterministic child authority makes every replicated
                     // operation an exact MutationBatch replay rather than applying it
                     // twice after the prepare/decision rows are eventually collected.
-                    mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+                    mutation: medulla_server_request_context::RaftMutationContext::internal(
                         "raft-xshard-child",
                         &self.graph_name,
                         &format!("{txn_id}:{ordinal}"),
@@ -834,15 +834,14 @@ impl CrossShardCoordinator {
                 let bytes = record.result_msgpack.as_deref().ok_or_else(|| {
                     "committed transaction parent has no terminal result".to_string()
                 })?;
-                let result: medulla_protocol_types_result_contract::support_04::ResultPayload =
+                let result: medulla_protocol_contracts::support_04::ResultPayload =
                     medulla_types::msgpack::decode_bounded(
                         bytes,
                         medulla_types::msgpack::MsgpackLimits::stored_row(64 * 1024 * 1024),
                     )
                     .map_err(|_| "transaction parent has an invalid result".to_string())?;
-                let medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(
-                    parent_outcome,
-                ) = result
+                let medulla_protocol_contracts::support_04::ResultPayload::Bool(parent_outcome) =
+                    result
                 else {
                     return Err("transaction parent has the wrong result type".to_string());
                 };

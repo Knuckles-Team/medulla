@@ -21,14 +21,14 @@ The engine designs a network for one device from declared building blocks. It dr
 - **`R-I`. The engine is native Rust and the only fact store**: pass. Every row lands in Rust and the graph. No second store.
 - **R-II. Every wait has a deadline**: pass. Generation and elimination are bounded pure functions. The decision call and the checks have their own deadlines.
 - **R-III. Every row sets budgets and names a benchmark**: pass. Each behaviour row names a budget and a benchmark entry in the thresholds file (planned).
-- **R-IV. Crates are small, layered and cut over hard**: pass. `medulla-network` is one small crate above `medulla-types` and below `medulla-h-sparql`. See Complexity Tracking.
+- **R-IV. Crates are small, layered and cut over hard**: pass. `medulla-network` is one small crate above `medulla-types` and below `medulla-handler-sparql`. See Complexity Tracking.
 - **Organization standards**: pass. Rows follow the spec standard, the ecosystem boundaries and the wording standard. No public file names a host or a private path.
 
 ## Project Structure
 
 - `crates/medulla-core/ontology/network-v1.ttl`, `network-v1.shapes.ttl`, `network-blocks-v1.ttl` (planned)
 - `crates/medulla-network/src/{blocks,generate,footprint,eliminate,rank,lifecycle,basis,claims,phrases,finality,profile_use,drift}.rs` (planned)
-- `crates/medulla-h-sparql/src/rdf/network_design.rs` (planned) and the arm in `crates/medulla-h-sparql/src/rdf/dispatch.rs`
+- `crates/medulla-handler-sparql/src/rdf/network_design.rs` (planned) and the arm in `crates/medulla-handler-sparql/src/rdf/dispatch.rs`
 - `crates/medulla-query-types/src/network_wire.rs` (planned)
 - `tests/network/` (planned)
 
@@ -40,7 +40,7 @@ Unknowns and their resolution are in [research.md](research.md): the choice of p
 
 - **Owner.** Medulla owns vocabulary, records, choices and the evidence of limits (ecosystem boundaries, first two questions). Proving, training, deployment and approval are filed as rows in their owners.
 - **Cohesion.** The catalogue, generation, elimination and the record change together and live in one crate. The prover adapter, the profile and the ranking change for other reasons and stay in their specs.
-- **Dependency direction.** `medulla-network` depends on `medulla-types`, `medulla-core` and `medulla-epistemic`. The handler arm in `medulla-h-sparql` depends on `medulla-network`. Nothing below depends upward. The decision call goes through the existing `Decide` helper.
+- **Dependency direction.** `medulla-network` depends on `medulla-types`, `medulla-core` and `medulla-epistemic`. The handler arm in `medulla-handler-sparql` depends on `medulla-network`. Nothing below depends upward. The decision call goes through the existing `Decide` helper.
 - **Interface depth.** none. The crate exposes concrete functions `generate_candidates`, `eliminate`, `apply` and `attach_claim`. No new abstraction is introduced, and each function has one production caller in `network_design.rs`.
 - **Special cases.** Device classes are catalogue and profile data, not code branches. An unprobeable device uses a declared profile with the same shape.
 - **State.** The design lifecycle is an explicit state machine `network-design` with a transition function and a typed refusal (data-model.md).
@@ -60,14 +60,14 @@ Pure functions return the same output for the same input. Each behaviour row nam
 
 ## Production caller chain
 
-- Entry: served `DesignNetwork` -> `try_handle` (`crates/medulla-h-sparql/src/rdf/dispatch.rs:41`) -> `handle_design_network` (planned, `crates/medulla-h-sparql/src/rdf/network_design.rs`) -> `generate_candidates` -> `eliminate` -> `rank_survivors` -> `apply` -> mutation gateway.
+- Entry: served `DesignNetwork` -> `try_handle` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs:41`) -> `handle_design_network` (planned, `crates/medulla-handler-sparql/src/rdf/network_design.rs`) -> `generate_candidates` -> `eliminate` -> `rank_survivors` -> `apply` -> mutation gateway.
 - Evidence: `RecordNetworkEvent` -> `record_check_result` -> `Claims::RecordEvidence` (`crates/medulla-decision-statistical-types/src/claims.rs:362`).
 - Finality: `RecordNetworkEvent` -> `finality_facts` -> `validate` (`crates/medulla-shacl/src/validate.rs:40`).
 
 ### Amendments 2026-12-18 (3.3.7 hardening)
 
-- Ranking reaches the decision engine through a one-slot port (`RankPort`) with one adapter in `medulla-h-decide`. Rejected: a direct call to `handle_decide` from `medulla-h-sparql`, because it makes the SPARQL handler crate depend on the decision handler crate and inverts the layer order.
-- Refusal codes of this spec are declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`, one variant per row, in row order after `TopologyShapeInvalid`, with the first (`NETWORK_SHAPE_VIOLATION`) declared by MEDULLA-NETWORK-DESIGN-R001.2. Rejected: a second code file in `medulla-network`, because the contract crate is the one place the wire code set is closed.
+- Ranking reaches the decision engine through a one-slot port (`RankPort`) with one adapter in `medulla-handler-decide`. Rejected: a direct call to `handle_decide` from `medulla-handler-sparql`, because it makes the SPARQL handler crate depend on the decision handler crate and inverts the layer order.
+- Refusal codes of this spec are declared in `crates/medulla-method-contract/src/contract/server_error_code.rs`, one variant per row, in row order after `TopologyShapeInvalid`, with the first (`NETWORK_SHAPE_VIOLATION`) declared by MEDULLA-NETWORK-DESIGN-R001.2. Rejected: a second code file in `medulla-network`, because the contract crate is the one place the wire code set is closed.
 - Adverse outcomes of recorded events (unchecked claim, accuracy below the bound) return a typed `outcome_code` in a successful response and still commit the record transition. Rejected: a refusal that carries a durable write, because a refused call must write nothing.
 - Number formats are catalogue data (`FormatSpec`) and not a Rust enum. Rejected: an enum, because each new device class would then need a code change.
 - Bounds are integers in the unit of the requirement (accuracy in parts per million). Rejected: floating point bounds, because tolerance and determinism are exact with integers.

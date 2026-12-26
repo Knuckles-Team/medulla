@@ -213,7 +213,7 @@ def test_method_reaches_each_mode(start_medulla_server) -> None:
     # implementation is defined by the handler itself.
     handler = (
         _ROOT
-        / "crates/medulla-h-query-read-explain-handlers/src/query/corpus_retrieve.rs"
+        / "crates/medulla-handler-query-sql/src/query/corpus_retrieve.rs"
     ).read_text()
     view = (_ROOT / "crates/medulla-plan/src/corpus_core_view.rs").read_text()
     assert "dispatch(" in handler and "expand_hops(" in view

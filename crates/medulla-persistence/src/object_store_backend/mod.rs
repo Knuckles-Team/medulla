@@ -23,22 +23,22 @@ use std::sync::Arc;
 #[cfg(feature = "redb")]
 use medulla_direct_state::hold::EngineHold;
 #[cfg(feature = "redb")]
+use medulla_method_contract::contract::ServerErrorCode;
+#[cfg(feature = "redb")]
+use medulla_method_contract::engine_hold_machine::EngineWork;
+#[cfg(feature = "redb")]
+use medulla_method_contract::object_root_machine::ObjectRootState;
+#[cfg(feature = "redb")]
 use medulla_mutation_types::governance_record::RecordWrites;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 #[cfg(feature = "redb")]
-use medulla_storage_recovery::object::commit::{compare_root, RootComparison};
-use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
-use medulla_storage_recovery::object::fetch::{
+use medulla_storage_layout::object::commit::{compare_root, RootComparison};
+use medulla_storage_layout::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
+use medulla_storage_layout::object::fetch::{
     ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
 };
-#[cfg(feature = "redb")]
-use medulla_types_contract::contract::ServerErrorCode;
-#[cfg(feature = "redb")]
-use medulla_types_contract::engine_hold_machine::EngineWork;
-#[cfg(feature = "redb")]
-use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::ObjectStore;
 
 mod client;
@@ -64,7 +64,7 @@ pub const ARCHIVE_BACKEND_ENV: &str = "MEDULLA_ARCHIVE_BACKEND";
 /// resolves through [`resolve_object_store_client`], and `Err("<wire_code>:
 /// <detail>")` for a spec that does not parse or resolve.
 pub fn archive_from_env(
-) -> Result<Option<medulla_storage_recovery::object::archive::ObjectArchive>, String> {
+) -> Result<Option<medulla_storage_layout::object::archive::ObjectArchive>, String> {
     archive_from_setting(
         std::env::var(ARCHIVE_BACKEND_ENV).ok().as_deref(),
         &process_env_secret,
@@ -76,7 +76,7 @@ pub fn archive_from_env(
 pub fn archive_from_setting(
     setting: Option<&str>,
     lookup: SecretLookup<'_>,
-) -> Result<Option<medulla_storage_recovery::object::archive::ObjectArchive>, String> {
+) -> Result<Option<medulla_storage_layout::object::archive::ObjectArchive>, String> {
     let raw = match setting {
         Some(raw) if !raw.trim().is_empty() => raw,
         _ => return Ok(None),
@@ -87,7 +87,7 @@ pub fn archive_from_setting(
     let (store, root) = resolve_object_store_client_with(&spec, lookup)
         .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
     Ok(Some(
-        medulla_storage_recovery::object::archive::ObjectArchive::new(store, root),
+        medulla_storage_layout::object::archive::ObjectArchive::new(store, root),
     ))
 }
 
@@ -397,7 +397,7 @@ impl ObjectStoreBackend {
     /// registered, and a store that still holds that incarnation deletes it.
     ///
     /// A segment is either row pages (the version-zero snapshot of a bootstrapped
-    /// graph, or a segment of a graph copy: [`medulla_storage_recovery::object::rows`]) or a
+    /// graph, or a segment of a graph copy: [`medulla_storage_layout::object::rows`]) or a
     /// list of commit entries. The row pages restore the graph's rows and install
     /// the graph version they stand for, which is the head's `graph_version` less
     /// the number of entries after them: every published entry is one commit and
@@ -416,7 +416,7 @@ impl ObjectStoreBackend {
         hold: &EngineHold,
     ) -> Result<usize, String> {
         use medulla_server_api::api::persistence::PersistenceBackend;
-        use medulla_storage_recovery::object::rows::{decode_row_pages, is_row_page_segment};
+        use medulla_storage_layout::object::rows::{decode_row_pages, is_row_page_segment};
         use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
 
         let read = |refusal: ObjectReadRefusal| format!("{}: {refusal:?}", refusal.wire_code());
@@ -585,7 +585,7 @@ impl ObjectStoreBackend {
             if local > version.graph_version {
                 return Err(format!(
                     "{}: graph {graph_fname} is at version {local} locally and at {} in the root; the local copy is ahead and is not purged",
-                    medulla_types_contract::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
+                    medulla_method_contract::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
                     version.graph_version
                 ));
             }
@@ -787,7 +787,7 @@ pub struct RootHead {
 /// The last commit in the bytes of a batch segment.
 #[cfg(feature = "redb")]
 fn last_commit(segment: &[u8]) -> Result<Option<MutationBatchRecord>, String> {
-    use medulla_storage_recovery::object::rows::is_row_page_segment;
+    use medulla_storage_layout::object::rows::is_row_page_segment;
     use medulla_store::redb_store::commit_publish::BatchSegmentEntry;
     if segment.is_empty() || is_row_page_segment(segment) {
         return Ok(None);

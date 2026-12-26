@@ -10,7 +10,7 @@ pub struct GatewayRouteCtx<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
@@ -87,7 +87,7 @@ async fn commit_query_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respo
             &method,
             mutates_now,
             move |staged_core| async move {
-                medulla_h_query::query::try_handle(
+                medulla_handler_query::query::try_handle(
                     state,
                     medulla_server_api::api::reentry::TryHandleContext {
                         req_id,
@@ -104,7 +104,7 @@ async fn commit_query_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respo
                 .map_err(|_| {
                     "ENGINE_UNAVAILABLE: query surface not available in this build".to_string()
                 })
-                .and_then(medulla_h_graph_gateway::graph_ops::gateway_response_result)
+                .and_then(medulla_handler_graph_gateway::graph_ops::gateway_response_result)
             },
         )
         .await;
@@ -123,7 +123,7 @@ pub async fn route_query_gateway(
     {
         return Ok(commit_query_gateway(ctx, method).await);
     }
-    match medulla_h_query::query::try_handle(
+    match medulla_handler_query::query::try_handle(
         ctx.state,
         medulla_server_api::api::reentry::TryHandleContext {
             req_id: ctx.req_id,
@@ -165,7 +165,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
             &method,
             true,
             move |staged_core| async move {
-                medulla_h_sparql::rdf::try_handle(
+                medulla_handler_sparql::rdf::try_handle(
                     state,
                     medulla_server_api::api::reentry::TryHandleContext {
                         req_id,
@@ -182,7 +182,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
                 .map_err(|_| {
                     "ENGINE_UNAVAILABLE: rdf surface not available in this build".to_string()
                 })
-                .and_then(medulla_h_graph_gateway::graph_ops::gateway_response_result)
+                .and_then(medulla_handler_graph_gateway::graph_ops::gateway_response_result)
             },
         )
         .await;
@@ -199,7 +199,7 @@ pub async fn route_rdf_gateway(
     if medulla_server_mutation::mutation::is_rdf_gateway_method(&method) {
         return Ok(commit_rdf_gateway(ctx, method).await);
     }
-    match medulla_h_sparql::rdf::try_handle(
+    match medulla_handler_sparql::rdf::try_handle(
         ctx.state,
         medulla_server_api::api::reentry::TryHandleContext {
             req_id: ctx.req_id,

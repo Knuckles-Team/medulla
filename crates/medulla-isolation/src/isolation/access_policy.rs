@@ -240,9 +240,10 @@ impl IsolationLayer {
     /// above reads, so an identity the chokepoint does not know holds no role here either.
     pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
         let holds = |identity: &AgentIdentity| {
-            identity.roles.iter().any(|role| {
-                medulla_identity_core_types_store::store::is_tenant_role(store_role_id(role))
-            })
+            identity
+                .roles
+                .iter()
+                .any(|role| medulla_identity_store::store::is_tenant_role(store_role_id(role)))
         };
         #[cfg(feature = "security")]
         {
@@ -314,7 +315,7 @@ impl IsolationLayer {
 
     /// MEDULLA-IDENTITY-R765.3: whether `identity` holds the engine-issued
     /// tenant role of the graph's recorded owning tenant — the role of
-    /// [`medulla_identity_core_types_store::store::tenant_role_id`] in either
+    /// [`medulla_identity_store::store::tenant_role_id`] in either
     /// naming an identity carries it in: the store role id itself, or its RBAC
     /// projection under the identity crate's RBAC role prefix. The role and the
     /// record may each name the tenant by its id or by its verified scope. A graph whose
@@ -328,13 +329,13 @@ impl IsolationLayer {
         }) else {
             return false;
         };
-        let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
+        let role_id = medulla_identity_store::store::tenant_role_id(owner);
         identity.roles.iter().any(|role| {
             let role = store_role_id(role);
             role == role_id
-                || medulla_identity_core_types_store::store::tenant_of_role(role).is_some_and(
-                    |tenant| medulla_types::tenant_identity::same_tenant(tenant, owner),
-                )
+                || medulla_identity_store::store::tenant_of_role(role).is_some_and(|tenant| {
+                    medulla_types::tenant_identity::same_tenant(tenant, owner)
+                })
         })
     }
 
@@ -769,9 +770,7 @@ impl IsolationLayer {
             let standing = policy
                 .expand_roles(&identity.roles)
                 .into_iter()
-                .filter(|role| {
-                    !medulla_identity_core_types_store::store::is_tenant_role(store_role_id(role))
-                })
+                .filter(|role| !medulla_identity_store::store::is_tenant_role(store_role_id(role)))
                 .collect::<Vec<_>>();
             policy.evaluate(&identity.roles, &resource, action) == Some(GrantEffect::Allow)
                 && policy.grants().iter().any(|grant| {
@@ -1096,7 +1095,7 @@ mod tests {
     fn a_role_named_by_a_digest_opens_only_a_graph_recorded_under_the_tenant_id() {
         use medulla_types::tenant_identity::tenant_scope_of;
         let tenant = "Acme Works";
-        let role = medulla_identity_core_types_store::store::tenant_role_id(tenant);
+        let role = medulla_identity_store::store::tenant_role_id(tenant);
         assert!(role.starts_with("tenant-sha256:"), "{role}");
         let mut layer = IsolationLayer::new();
         member(&mut layer, "member", &[&role]);

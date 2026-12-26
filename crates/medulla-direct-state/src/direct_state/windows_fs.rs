@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn what_windows_cannot_hold_is_refused_by_a_typed_code() {
-        use medulla_types_contract::contract::ServerErrorCode;
+        use medulla_method_contract::contract::ServerErrorCode;
         let registry = super::super::filesystem::ensure_direct_state_platform_supported();
         assert_eq!(registry.unwrap_err(), EXCHANGE_UNAVAILABLE);
         assert!(EXCHANGE_UNAVAILABLE

@@ -16,8 +16,8 @@ use crate::finance_records_cluster::{
 use crate::test_support;
 
 use medulla_kernel::kernel::dispatch_support::with_engine_clock_frozen_at;
+use medulla_protocol_contracts::support_04::{GraphType, Response};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response};
 
 const GRAPH: &str = "durable-kernel-r078-1";
 const NODE: &str = "doc";

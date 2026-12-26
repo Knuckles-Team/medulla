@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
 use medulla_table_catalog::TableTxn;
 use medulla_table_catalog::TxnOp;
@@ -29,8 +29,8 @@ mod ne_004_ne_005_tests {
     //! is the SAME native-SQL-identity seam `sqlite_wire`/`mysql_wire` use;
     //! it is not a test-only shortcut.
     use super::*;
+    use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     const SECRET: &str = "medulla-txn-atomicity-test-secret";
     const AGENT: &str = "txn-test-agent";
@@ -56,7 +56,7 @@ mod ne_004_ne_005_tests {
     /// (never by poking the registry directly).
     fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_api_knob_config::authority_context::signed_test_claims(AGENT);
+        let claims = medulla_server_request_context::authority_context::signed_test_claims(AGENT);
         let mut req = Request {
             id,
             graph: graph.to_string(),
@@ -777,11 +777,11 @@ pub mod wired_catalog_tests {
     //! path (`run_read` / `authorized_read_store`) — to prove the ACL is
     //! actually ENFORCED at those sites now, not merely correct on its own.
     use super::*;
+    use medulla_protocol_contracts::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_auth::sql_catalog_acl;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
     const SECRET: &str = "medulla-wired-catalog-test-secret";
     pub(crate) const CREATOR: &str = "wired-catalog-graph-creator";
@@ -804,7 +804,7 @@ pub mod wired_catalog_tests {
 
     pub(crate) fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_api_knob_config::authority_context::signed_test_claims(CREATOR);
+        let claims = medulla_server_request_context::authority_context::signed_test_claims(CREATOR);
         let mut req = Request {
             id,
             graph: graph.to_string(),

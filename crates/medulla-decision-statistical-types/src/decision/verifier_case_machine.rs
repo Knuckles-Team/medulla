@@ -8,7 +8,7 @@
 //! [`TransitionRefused`] for every pair the edge table does not list. The one parse site builds
 //! the initial state with [`VerifierCaseState::from_word`].
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -174,7 +174,7 @@ impl StateMachineApply for VerifierCaseState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     const HELD: VerifierCaseFacts = VerifierCaseFacts {
         has_retest_digest: true,
@@ -251,7 +251,7 @@ mod tests {
     fn no_writer_sets_state_outside_apply() {
         for source in [
             include_str!(
-                "../../../medulla-h-decide-runlog/src/decide/family/generated_code_admission.rs"
+                "../../../medulla-handler-decide-admission/src/decide/family/generated_code_admission.rs"
             ),
             include_str!("../../../medulla-decision-stats/src/decision/verifier_receipt.rs"),
             include_str!("verifier_receipt.rs"),

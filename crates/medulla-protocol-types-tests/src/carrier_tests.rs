@@ -49,10 +49,10 @@ fn approve_source_query_cannot_be_hidden_inside_a_generic_carrier() {
         ConnectorPackSourceApprovalResult, PackHeadRef, PackSourceApproval, PackSourceKind,
         PackSourceRegistration, CONNECTOR_PACK_SCHEMA_VERSION,
     };
+    use medulla_method_contract::contract::{Digest256, ResourceId};
     use medulla_result_types::source_query::{
         SourceQueryDialect, SourceQueryLimits, SourceQueryRequest,
     };
-    use medulla_types_contract::contract::{Digest256, ResourceId};
     let connector = ResourceId::new("connector").expect("connector id");
     let approval = ConnectorPackSourceApprovalResult {
         schema_version: CONNECTOR_PACK_SCHEMA_VERSION,
@@ -115,16 +115,8 @@ fn approve_source_query_cannot_be_hidden_inside_a_generic_carrier() {
 
 #[test]
 fn carriers_refuse_internal_and_native_kernel_methods_and_pass_graph_writes() {
-    assert!(
-        medulla_protocol_types_result_contract::error_registry::declared_error_code(
-            ENGINE_INTERNAL_CODE
-        )
-    );
-    assert!(
-        medulla_protocol_types_result_contract::error_registry::declared_error_code(
-            CARRIER_REFUSAL_CODE
-        )
-    );
+    assert!(medulla_protocol_contracts::error_registry::declared_error_code(ENGINE_INTERNAL_CODE));
+    assert!(medulla_protocol_contracts::error_registry::declared_error_code(CARRIER_REFUSAL_CODE));
     assert!(!policy_store().is_wire_callable());
     assert_eq!(
         policy_store().carrier_refusal(),

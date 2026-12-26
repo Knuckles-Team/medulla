@@ -5,24 +5,24 @@
 //! recorded on the schedule is the originator the row names, and the registration acts under
 //! the captured record the way the job runner mints a job's context. Its interval is the knob
 //! `paper_intake.interval` seconds, aligned to UTC (an interval that divides the day fires on
-//! the same wall-clock boundaries every day). The schedule tick of `medulla-h-jobs` fires it:
+//! the same wall-clock boundaries every day). The schedule tick of `medulla-handler-jobs` fires it:
 //! each firing enqueues one `paper_intake` task on the ingest queue. Registering again with
 //! the same interval writes nothing.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use medulla_h_jobs::jobs::schedule_node_operation;
+use medulla_handler_jobs::jobs::schedule_node_operation;
 use medulla_jobs::schedule::{
     ScheduleRecord, ScheduleSpec, PAPER_INTAKE_SCHEDULE, PAPER_INTAKE_TASK_KIND,
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
+use medulla_method_contract::schedule_machine::ScheduleState;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_types_contract::schedule_machine::ScheduleState;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use tokio::sync::RwLock;
 
 /// The principal and agent id of the paper intake service (`service:<name>`).
@@ -40,7 +40,7 @@ pub fn paper_intake_record(
     originator: &str,
     interval_s: u64,
 ) -> ScheduleRecord {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     ScheduleRecord {
         name: PAPER_INTAKE_SCHEDULE.to_string(),
         owner: owner.to_string(),
@@ -102,7 +102,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         .actor_scope()
         .to_string();
     let tenant = context.tenant().to_string();
-    let interval_s = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
+    let interval_s = medulla_server_request_context::knob_config::knobs().paper_intake_interval;
     // The paper intake service is the schedule's one writer (the Paper-intake row); without
     // sign-in it is the owner of the instance.
     let originator = if anonymous {

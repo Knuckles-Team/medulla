@@ -6,13 +6,13 @@ use medulla_index_types::semantic_index::{
     SemanticSourceSelector, SqlColumnRef, SEMANTIC_SQL_CATALOG_ID, SEMANTIC_SQL_SCHEMA_ID,
 };
 use medulla_result_types::row_predicate::{CmpOp, RowPredicate};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_auth::sql_catalog_acl::{
     create_owned_table, grant, open_authorized_table, revoke, set_row_level_column, SqlPrivilege,
     ACCESS_DENIED,
 };
 use medulla_server_auth::sql_tables::test_persist_dir;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use medulla_tables::schema::{Cell, Column, ColumnType, TableSchema};
 use serde_json::Value;
 

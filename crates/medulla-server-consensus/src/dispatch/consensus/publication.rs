@@ -5,11 +5,11 @@ struct JobPublicationSubmission<'a> {
     multi: &'a Arc<medulla_raft::raft::multi::MultiRaft>,
     authority: &'a CarrierAuthority,
     request_id: u64,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     coordinator_id: &'a str,
     operation: &'a str,
     graph_name: &'a str,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
@@ -24,7 +24,7 @@ pub struct JobPublicationExecution<'a> {
     pub multi: Arc<medulla_raft::raft::multi::MultiRaft>,
     pub control: medulla_raft::raft::multi::RoutedRaftHandle,
     pub control_graph: &'a str,
-    pub control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub control_graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub prepared_bytes: &'a [u8],
 }
 
@@ -173,19 +173,19 @@ pub async fn execute_consensus_job_publication(execution: JobPublicationExecutio
 fn decode_job_publication(
     request_id: u64,
     prepared_bytes: &[u8],
-) -> Result<medulla_h_jobs::jobs::PreparedJobPublication, Box<Response>> {
-    medulla_h_jobs::jobs::decode_prepared_job_publication(prepared_bytes)
+) -> Result<medulla_handler_jobs::jobs::PreparedJobPublication, Box<Response>> {
+    medulla_handler_jobs::jobs::decode_prepared_job_publication(prepared_bytes)
         .map_err(|error| Box::new(Response::err(request_id, error)))
 }
 
 #[cfg(all(feature = "raft", feature = "jobs"))]
 fn build_job_publication_plans(
     request_id: u64,
-    prepared: medulla_h_jobs::jobs::PreparedJobPublication,
+    prepared: medulla_handler_jobs::jobs::PreparedJobPublication,
     target_route: medulla_raft::raft::placement::PlacementRoute,
 ) -> Result<(Vec<u8>, Vec<u8>), Box<Response>> {
     let target_fence = target_route.placed.then_some(target_route.fencing_token());
-    medulla_h_jobs::jobs::build_job_publication_commands(
+    medulla_handler_jobs::jobs::build_job_publication_commands(
         prepared,
         target_route.group,
         target_route.epoch,
@@ -197,7 +197,7 @@ fn build_job_publication_plans(
 #[cfg(all(feature = "raft", feature = "jobs"))]
 fn build_job_publication_commit(
     request_id: u64,
-    prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
+    prepared: &medulla_handler_jobs::jobs::PreparedJobPublication,
     commit_plan: &[u8],
     server_secret: &str,
 ) -> Result<medulla_raft_command::command::NativeMutationCommand, Box<Response>> {
@@ -212,7 +212,7 @@ fn build_job_publication_commit(
 #[cfg(all(feature = "raft", feature = "jobs"))]
 async fn submit_target_job_publication_commit(
     execution: &JobPublicationExecution<'_>,
-    prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
+    prepared: &medulla_handler_jobs::jobs::PreparedJobPublication,
     target_route: medulla_raft::raft::placement::PlacementRoute,
     commit_plan: Vec<u8>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, Box<Response>> {
@@ -246,7 +246,7 @@ async fn submit_target_job_publication_commit(
 #[cfg(all(feature = "raft", feature = "jobs"))]
 fn build_job_publication_finalize(
     request_id: u64,
-    prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
+    prepared: &medulla_handler_jobs::jobs::PreparedJobPublication,
     finalize_receipt: &[u8],
     server_secret: &str,
 ) -> Result<medulla_raft_command::command::NativeMutationCommand, Box<Response>> {
@@ -266,7 +266,7 @@ struct JobPublicationControl<'a> {
     request_id: u64,
     control: &'a medulla_raft::raft::multi::RoutedRaftHandle,
     control_graph: &'a str,
-    control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    control_graph_type: medulla_protocol_contracts::support_04::GraphType,
 }
 
 /// Record the finalize half on the scheduler's control group, after the target
@@ -274,13 +274,15 @@ struct JobPublicationControl<'a> {
 #[cfg(all(feature = "raft", feature = "jobs"))]
 async fn finalize_consensus_job_publication(
     control: &JobPublicationControl<'_>,
-    prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
+    prepared: &medulla_handler_jobs::jobs::PreparedJobPublication,
     committed: &medulla_protocol_types::mutation_batch::MutationBatchCommit,
     coordinator_id: &str,
     finalize: medulla_raft_command::command::NativeMutationCommand,
 ) -> Response {
     let request_id = control.request_id;
-    if let Err(error) = medulla_h_jobs::jobs::validate_job_publication_commit(prepared, committed) {
+    if let Err(error) =
+        medulla_handler_jobs::jobs::validate_job_publication_commit(prepared, committed)
+    {
         return Response::err(
             request_id,
             format!("job publication finalization lost its target receipt: {error}"),

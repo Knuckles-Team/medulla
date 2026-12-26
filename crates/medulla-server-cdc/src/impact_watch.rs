@@ -30,7 +30,7 @@ use dashmap::DashMap;
 use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
 pub mod plan;
 
@@ -295,7 +295,7 @@ async fn submit(
 /// re-delivered run converges on the same values instead of writing twice.
 #[cfg(feature = "jobs")]
 pub(crate) fn originator_context(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     watch: &ImpactWatchSpec,
 ) -> Result<VerifiedRequestContext, String> {
     let originator = watch.owner_id.as_deref().unwrap_or_default();
@@ -321,7 +321,7 @@ pub(crate) fn originator_context(
 /// R790.3), so every run is refused with a typed code.
 #[cfg(not(feature = "jobs"))]
 pub(crate) fn originator_context(
-    _server: &medulla_server_api_knob_config::server_context::ServerContext,
+    _server: &medulla_server_request_context::server_context::ServerContext,
     _watch: &ImpactWatchSpec,
 ) -> Result<VerifiedRequestContext, String> {
     Err(

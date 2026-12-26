@@ -137,7 +137,7 @@ fn event_digest(
 ) -> String {
     let body = json!([table, timing.as_str(), event.as_str(), old, new]);
     hex::encode(Sha256::digest(
-        medulla_types_contract::contract::canonical_json(&body).as_bytes(),
+        medulla_method_contract::contract::canonical_json(&body).as_bytes(),
     ))
 }
 

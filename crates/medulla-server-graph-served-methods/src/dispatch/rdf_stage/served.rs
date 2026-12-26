@@ -5,19 +5,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_contracts::result_contract::transactions::SparqlUpdateReport;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::caller_rows::{
-    AccessKeys, CallerRows, StatementCaller, StatementWriter,
-};
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_mutation::mutation_batch::{
     commit_staged_graph_delta, CommitOrigin, StagedBase, StagedCommitError,
     StagedGraphCommitRequest,
 };
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::caller_rows::{
+    AccessKeys, CallerRows, StatementCaller, StatementWriter,
+};
+use medulla_server_request_context::carrier::GraphReadAuthority;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
@@ -159,7 +159,7 @@ pub async fn handle_rdf_stage_chunk(
                 bytes: held.bytes,
             };
             match ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::graph::RdfStageChunk,
+                medulla_protocol_contracts::result_contract::graph::RdfStageChunk,
             >(ack)
             {
                 Ok(payload) => Response::ok(req_id, payload),
@@ -379,7 +379,7 @@ async fn commit_sealed(
     how: (&str, bool),
 ) -> Result<ResultPayload, String> {
     let max_triples = usize::try_from(
-        medulla_server_api_knob_config::knob_config::knobs().rdf_commit_max_triples,
+        medulla_server_request_context::knob_config::knobs().rdf_commit_max_triples,
     )
     .unwrap_or(usize::MAX);
     if sealed.triples as usize > max_triples {
@@ -444,12 +444,12 @@ async fn prepare_and_commit(
         // writer is not a per-agent owner.
         #[cfg(feature = "security")]
         let owner = if current.isolation.is_system(context.agent_id()) {
-            medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Never
+            medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp::Never
         } else {
-            medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always
+            medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp::Always
         };
         #[cfg(not(feature = "security"))]
-        let owner = medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always;
+        let owner = medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp::Always;
         (
             entry.owner.clone(),
             is_clustered(&current),
@@ -467,7 +467,7 @@ async fn prepare_and_commit(
             owner,
         };
         let max_bytes =
-            medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
+            medulla_server_request_context::knob_config::knobs().graph_staged_commit_max_bytes;
         medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
             let image_core = Arc::new(medulla_graph_core::graph::GraphCore::from_snapshot(
                 (*image).clone(),
@@ -493,7 +493,7 @@ async fn prepare_and_commit(
         ..SparqlUpdateReport::default()
     };
     let payload = ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::graph::RdfStageCommit,
+        medulla_protocol_contracts::result_contract::graph::RdfStageCommit,
     >(report)?;
     commit_staged_graph_delta(StagedGraphCommitRequest {
         persistence: persistence.as_ref(),
@@ -509,7 +509,7 @@ async fn prepare_and_commit(
         segments: Box::new(rows),
         replace,
         clustered,
-        max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
+        max_total_bytes: medulla_server_request_context::knob_config::knobs()
             .graph_staged_commit_max_bytes,
         governance_system,
         base: &base,
@@ -548,7 +548,7 @@ struct StageTarget<'a> {
 struct RowStamps {
     principal: String,
     tenant: String,
-    owner: medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp,
+    owner: medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp,
 }
 
 /// The integrity-constraint check over the new content, then the rows it adds to what the
@@ -591,10 +591,10 @@ fn build_rows(
     // an id the graph held keeps the ownership and access keys it had.
     let base_ids: std::collections::HashSet<String> =
         stored.nodes.iter().map(|(id, _)| id.clone()).collect();
-    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+    medulla_server_request_context::mutation_batch::node_stamp::stamp_staged_nodes(
         &new_core,
         &base_ids,
-        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+        &medulla_server_request_context::mutation_batch::node_stamp::NodeWriter {
             principal: Some(&stamps.principal),
             tenant: &stamps.tenant,
             owner: stamps.owner,

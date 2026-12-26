@@ -9,7 +9,7 @@ Part: eg.network.design — Network design
 Depends-on: [MEDULLA-MACHINE-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/machine/requirements.md), [MEDULLA-DECISION-ENGINE-R906](https://github.com/Knuckles-Team/medulla/blob/main/specs/decision-engine/requirements.md), [MEDULLA-LEAN-JUSTIFICATION-R011](https://github.com/Knuckles-Team/medulla/blob/main/specs/lean-justification-engine/requirements.md), [CONN-LEAN-MCP-R033](https://github.com/Knuckles-Team/lean-mcp/blob/main/specs/lean-mcp/requirements.md)
 Extends: [Machine inventory vocabulary](../machine/spec.md)
 References: [Lean justification](../lean-justification-engine/spec.md), [Decision engine](../decision-engine/spec.md)
-Code: `../../crates/medulla-core/ontology/network-v1.ttl ../../crates/medulla-network/src/lib.rs ../../crates/medulla-h-sparql/src/rdf/network_design.rs`
+Code: `../../crates/medulla-core/ontology/network-v1.ttl ../../crates/medulla-network/src/lib.rs ../../crates/medulla-handler-sparql/src/rdf/network_design.rs`
 
 ## Outcome and scope
 

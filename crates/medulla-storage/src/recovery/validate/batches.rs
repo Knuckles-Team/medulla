@@ -282,7 +282,7 @@ impl<'a> Walker<'a> {
         if class.batch_id != batch_id {
             return Err("mutation class row is not bound to its exact batch".to_string());
         }
-        if class.class == medulla_storage_recovery::tables::MutationClass::Maintenance {
+        if class.class == medulla_storage_layout::tables::MutationClass::Maintenance {
             // A maintenance write carries no caller operation identity by construction
             // (`record_replay` refuses inside one), so a maintenance batch whose idempotency
             // key also names a recorded operation is a contradictory label, not a valid store.

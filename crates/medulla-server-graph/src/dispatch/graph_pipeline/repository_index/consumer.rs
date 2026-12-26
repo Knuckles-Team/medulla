@@ -32,7 +32,7 @@ use medulla_compute_assemble::parser::enrichment_snapshot::EligibleUnit;
 use medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentBudgetCheckpoint;
 use medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentWorkStage;
 #[cfg(feature = "blob")]
-use medulla_h_ingest_repository::repository_enrichment_retry::{
+use medulla_handler_ingest_repository::repository_enrichment_retry::{
     exhausted, set_aside, TENANT_NOT_SERVED,
 };
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -388,7 +388,7 @@ pub trait PageActions {
     type AuthorityFuture: Future<
         Output = Result<
             (
-                medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+                medulla_server_request_context::authority_context::VerifiedRequestContext,
                 RequestContext,
             ),
             String,
@@ -406,7 +406,7 @@ pub trait PageActions {
     ) -> Self::AuthorityFuture;
     fn submit(
         &mut self,
-        verified: medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+        verified: medulla_server_request_context::authority_context::VerifiedRequestContext,
         request: SubmitWorkItemsRequest,
     ) -> Self::SubmitFuture;
     fn park_source(
@@ -423,14 +423,14 @@ where
     AF: Future<
         Output = Result<
             (
-                medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+                medulla_server_request_context::authority_context::VerifiedRequestContext,
                 RequestContext,
             ),
             String,
         >,
     >,
     S: FnMut(
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+        medulla_server_request_context::authority_context::VerifiedRequestContext,
         SubmitWorkItemsRequest,
     ) -> F,
     F: Future<Output = Result<(), String>>,
@@ -453,7 +453,7 @@ where
 
     fn submit(
         &mut self,
-        verified: medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+        verified: medulla_server_request_context::authority_context::VerifiedRequestContext,
         request: SubmitWorkItemsRequest,
     ) -> F {
         (self.submit)(verified, request)
@@ -751,7 +751,7 @@ async fn process_held_lease<C: PageActions>(
 /// bind this exact page and remain valid at the authoritative sweep time.
 #[cfg(feature = "blob")]
 fn verify_page_service_authority(
-    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
     wire: &RequestContext,
     page_key: &str,
     now_ms: u64,
@@ -759,7 +759,7 @@ fn verify_page_service_authority(
     if verified.idempotency_key() != page_key
         || !verified.allows_action("work:submit")
         || !verified.allows_action("repository:enrichment:submit")
-        || !medulla_h_jobs::delegation::context_matches_verified_authority(wire, verified)
+        || !medulla_handler_jobs::delegation::context_matches_verified_authority(wire, verified)
         || wire.subject_id.trim().is_empty()
         || wire.trace_id.trim().is_empty()
         || wire
@@ -1002,16 +1002,16 @@ mod tests {
     fn service_authority_minted_after_cas_uses_current_validation_clock() {
         let page_key = "repository-index:page-one";
         let fixture =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "repository-enrichment",
                 "tenant",
                 &["work:submit", "repository:enrichment:submit"],
             );
         let verified =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixture.claims().clone(),
                 page_key.to_string(),
-                Some(medulla_types_contract::contract::Nonce::minted()),
+                Some(medulla_method_contract::contract::Nonce::minted()),
             );
         let mut wire = service_context("tenant", "code", page_key);
         wire.agent_id = verified.agent_id().to_string();
@@ -1233,7 +1233,7 @@ mod tests {
         let store = medulla_server_blob::blob::store::RedbChunkStore::open_temp().unwrap();
         let body = b"verified repository source";
         let source_digest =
-            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
+            medulla_method_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = store
             .put_repository_bodies(
                 &medulla_types::tenant_identity::tenant_scope_of("tenant"),

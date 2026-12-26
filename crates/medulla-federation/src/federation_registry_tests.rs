@@ -15,7 +15,7 @@ use medulla_query_types::wire::{ForeignSourceSpec, Pred};
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -33,7 +33,7 @@ fn bound_api_spec() -> ForeignSourceSpec {
 
 struct BoundRows;
 
-impl medulla_federation_engine::federation::ForeignSource for BoundRows {
+impl medulla_federation_foreign_sources::federation::ForeignSource for BoundRows {
     fn fetch(&self) -> Result<RowSet, String> {
         Ok(RowSet::from_ids(["bound-row".to_string()]))
     }

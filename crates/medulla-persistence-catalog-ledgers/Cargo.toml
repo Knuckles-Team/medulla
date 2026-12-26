@@ -13,9 +13,9 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-persistence-records = { path = "../medulla-persistence-records" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
@@ -27,9 +27,9 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
 medulla-storage = { path = "../medulla-storage", optional = true }
-medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -44,7 +44,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 decide = ["redb", "medulla-persistence-records/decide", "medulla-compute-assemble/decide", "rdf"]
 rdf = ["dep:medulla-rdf", "medulla-persistence-records/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-types/rdf", "medulla-kernel/rdf"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-persistence-records/redb", "medulla-kernel/redb"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-persistence-records/redb", "medulla-kernel/redb"]
 test-support = ["dep:tempfile", "medulla-persistence-records/test-support", "medulla-protocol-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-catalog-types/test-support", "medulla-agent-types/test-support", "medulla-compute-assemble/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-kernel/test-support"]
 
 [dev-dependencies]

@@ -57,7 +57,7 @@ Wire changes to released methods (additive unless stated):
 | `FORMAL_CHECK_FAILED` | `MEDULLA-FORMAL-VERIFICATION-R001.2` (a verdict of the proof-check job, not a served wire code) |
 | `CONTROL_LEASE_KIND_RESERVED` | `MEDULLA-DURABLE-KERNEL-R030.2` (new variant, declared in `server_error_code.rs` by that row) |
 
-All are variants of the closed set in `crates/medulla-types-contract/src/contract/server_error_code.rs`; variants appended by network-design keep their order.
+All are variants of the closed set in `crates/medulla-method-contract/src/contract/server_error_code.rs`; variants appended by network-design keep their order.
 
 ## Codes declared by their owning rows
 
@@ -345,7 +345,7 @@ Every code below is named in a `Refusal triggers` line of its row with a `declar
 | `APPROVAL_REQUIRED` | `crates/medulla-decision-policy-types/src/decision/playbook.rs` | `MEDULLA-DECISION-ENGINE-R704.11` |
 | `ARTIFACT_DIGEST_DIFFERS` | `scripts/platform_builders/job_receipt.py` | `MEDULLA-CONTRACT-R070.9` |
 | `ARTIFACT_NAME_DIFFERS` | `scripts/platform_builders/job_receipt.py` | `MEDULLA-CONTRACT-R070.9` |
-| `AUTH_REPLAY_WINDOW_UNSEALED` | `crates/medulla-types-contract/src/contract/engine_error_code.rs` | `MEDULLA-CONTRACT-R014.2` |
+| `AUTH_REPLAY_WINDOW_UNSEALED` | `crates/medulla-method-contract/src/contract/engine_error_code.rs` | `MEDULLA-CONTRACT-R014.2` |
 | `BASE_IMAGE_NOT_PINNED` | `scripts/platform_builders/build_image.sh` | `MEDULLA-CONTRACT-R070.14` |
 | `BENCH_HOST_NOT_COMPARABLE` | `scripts/bench_gate.py` | `MEDULLA-TYPED-PACKS-R002.15` |
 | `BREPRO_MISSING` | `scripts/configure_rust_path_remap.py` | `MEDULLA-CONTRACT-R070.14` |
@@ -423,7 +423,7 @@ Every code below is named in a `Refusal triggers` line of its row with a `declar
 | `GATE_UNKNOWN` | `crates/medulla-source-types/src/lifecycle.rs` | `MEDULLA-SCM-R015.1` |
 | `GOLDEN_DIGEST_MISMATCH` | `scripts/platform_builders/windows_vm_smoke.sh` | `MEDULLA-CONTRACT-R070.8` |
 | `HEAL_VERIFY_MISSING` | `crates/medulla-decision-policy-types/src/decision/playbook.rs` | `MEDULLA-DECISION-ENGINE-R704.15` |
-| `HOSTS_FILE_INVALID` | `crates/medulla-source-types-machine/src/machine/hosts.rs` | `MEDULLA-MACHINE-R012.1` |
+| `HOSTS_FILE_INVALID` | `crates/medulla-ingest-job-types/src/machine/hosts.rs` | `MEDULLA-MACHINE-R012.1` |
 | `HUNK_STALE` | `crates/medulla-source-types/src/source_draft.rs` | `MEDULLA-SCM-R020.2` |
 | `ICEBERG_OBJECT_CLIENT_BUILD` | `crates/medulla-sql/src/sql/iceberg_federation.rs` | `MEDULLA-DURABLE-KERNEL-R886.5` |
 | `IDEMPOTENCY_CONFLICT` | `crates/medulla-decision-statistical-types/src/decision/codes.rs` | `MEDULLA-DECISION-ENGINE-R058` |

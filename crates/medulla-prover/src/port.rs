@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 /// The typed reason a proof backend refused a check.
 ///
 /// Each code is the exact wire token registered in
-/// `medulla_types_contract::contract::ServerErrorCode` and routed in
+/// `medulla_method_contract::contract::ServerErrorCode` and routed in
 /// `medulla_capabilities::error_routing` (MEDULLA-LEAN-JUSTIFICATION-R002,
 /// -R004, and the R006 `PROOF_GENERATION_STALE` refusal). `BackendAlreadyRegistered`
 /// is the registry's own refusal of a second adapter and never reaches the wire.

@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;

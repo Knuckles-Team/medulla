@@ -8,10 +8,10 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_h_query::query::state_machine_next::next_events_sparql;
+use medulla_handler_query::query::state_machine_next::next_events_sparql;
+use medulla_protocol_contracts::support_01::{SparqlResult, SparqlTerm};
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_01::{SparqlResult, SparqlTerm};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
 };
@@ -231,7 +231,7 @@ async fn every_medulla_machine_answers_next_events() {
     let state = served().await;
     let prefix = format!(
         "PREFIX : <{}> ",
-        medulla_h_query::query::state_machine_next::CORE_NAMESPACE
+        medulla_handler_query::query::state_machine_next::CORE_NAMESPACE
     );
     let machines = sparql(
         &state,

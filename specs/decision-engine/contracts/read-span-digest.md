@@ -18,4 +18,4 @@ Consumer: arbora ARBORA-OPS-R868.1
 
 ## Test vectors
 
-- `crates/medulla-h-graph/src/graph_ops/read_span_tests.rs::a_stale_toc_digest_refuses_before_any_read` (planned).
+- `crates/medulla-handler-graph/src/graph_ops/read_span_tests.rs::a_stale_toc_digest_refuses_before_any_read` (planned).

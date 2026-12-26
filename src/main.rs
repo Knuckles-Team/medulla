@@ -28,10 +28,10 @@ use tokio::sync::RwLock;
 #[cfg(feature = "security")]
 use tracing::info;
 
+#[cfg(feature = "lake")]
+use medulla_method_contract::engine_hold_machine::EngineWork;
 #[cfg(feature = "security")]
 use medulla_server_api::state::ServerState;
-#[cfg(feature = "lake")]
-use medulla_types_contract::engine_hold_machine::EngineWork;
 #[cfg(feature = "security")]
 mod ignored_settings;
 mod offline_tools;
@@ -342,7 +342,7 @@ fn cores_or_exit() -> usize {
         eprintln!("error: could not build the shared compute pool: {error}");
         std::process::exit(1);
     }
-    medulla_types_contract::readiness_report::note_cores(choice.describe());
+    medulla_method_contract::readiness_report::note_cores(choice.describe());
     choice.cores
 }
 
@@ -350,7 +350,7 @@ fn cores_or_exit() -> usize {
 /// which `Health` repeats (MEDULLA-ENGINE-PARITY-R016.1).
 #[cfg(feature = "security")]
 fn refuse_or_name_ignored_settings() {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     let found = ignored_settings::check(|name| std::env::var(name).ok(), knobs);
     if let Some(refusal) = found.refusal {
         eprintln!("error: {refusal}");
@@ -358,7 +358,7 @@ fn refuse_or_name_ignored_settings() {
     }
     if let Some(warning) = found.warning {
         tracing::warn!("{warning}");
-        medulla_types_contract::readiness_report::note_ignored_settings(warning);
+        medulla_method_contract::readiness_report::note_ignored_settings(warning);
     }
 }
 
@@ -368,12 +368,12 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
     // any listener binds; a refusal exits non-zero.
-    match medulla_server_api_knob_config::knob_config::load_knobs(&args.knob, |name| {
+    match medulla_server_request_context::knob_config::load_knobs(&args.knob, |name| {
         std::env::var(name).ok()
     }) {
         Ok(knobs) => {
             #[cfg(feature = "federation")]
-            medulla_federation_engine::sqlite_foreign::set_busy_timeout_ms(
+            medulla_federation_foreign_sources::sqlite_foreign::set_busy_timeout_ms(
                 knobs.foreign_sqlite_busy_timeout_ms,
             );
             // MEDULLA-DURABLE-KERNEL-R800.3: the served answer cache admits answers by the
@@ -384,21 +384,21 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
                 max_bytes: knobs.kvcache_answer_max_bytes,
                 min_worth: knobs.kvcache_min_worth,
             });
-            medulla_server_api_knob_config::knob_config::install(knobs)
+            medulla_server_request_context::knob_config::install(knobs)
         }
         Err(refusal) => {
             eprintln!("error: {refusal}");
             std::process::exit(2);
         }
     }
-    for key in medulla_server_api_knob_config::knob_config::ROOT_LIST_KEYS {
-        match medulla_server_api_knob_config::knob_config::load_allowed_roots(
+    for key in medulla_server_request_context::knob_config::ROOT_LIST_KEYS {
+        match medulla_server_request_context::knob_config::load_allowed_roots(
             key,
             &args.knob,
             |name| std::env::var(name).ok(),
         ) {
             Ok(roots) => {
-                medulla_server_api_knob_config::knob_config::install_allowed_roots(key, roots)
+                medulla_server_request_context::knob_config::install_allowed_roots(key, roots)
             }
             Err(refusal) => {
                 eprintln!("error: {refusal}");
@@ -407,12 +407,12 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         }
     }
     // MEDULLA-FEDERATED-QUERY-R043.3: the ports a remote engine may be reached on.
-    match medulla_server_api_knob_config::knob_config::load_remote_engine_ports(
+    match medulla_server_request_context::knob_config::load_remote_engine_ports(
         &args.knob,
         |name| std::env::var(name).ok(),
     ) {
         Ok(ports) => {
-            medulla_server_api_knob_config::knob_config::install_remote_engine_ports(ports)
+            medulla_server_request_context::knob_config::install_remote_engine_ports(ports)
         }
         Err(refusal) => {
             eprintln!("error: {refusal}");
@@ -420,7 +420,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         }
     }
     // MEDULLA-FEDERATED-QUERY-R043.4: the credentials a source may use, each for one address.
-    match medulla_server_api_knob_config::knob_config::load_source_credentials(&args.knob, |name| {
+    match medulla_server_request_context::knob_config::load_source_credentials(&args.knob, |name| {
         std::env::var(name).ok()
     }) {
         Ok(credentials) => {
@@ -432,14 +432,14 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         }
     }
     // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
-    for key in medulla_server_api_knob_config::knob_config::USAGE_TEXT_KEYS {
-        match medulla_server_api_knob_config::knob_config::load_usage_text(
+    for key in medulla_server_request_context::knob_config::USAGE_TEXT_KEYS {
+        match medulla_server_request_context::knob_config::load_usage_text(
             key,
             &args.knob,
             |name| std::env::var(name).ok(),
         ) {
             Ok(Some(value)) => {
-                medulla_server_api_knob_config::knob_config::install_usage_text(key, value)
+                medulla_server_request_context::knob_config::install_usage_text(key, value)
             }
             Ok(None) => {}
             Err(refusal) => {
@@ -449,12 +449,12 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
         }
     }
     // MEDULLA-INGEST-WORKER-R605.2: the graph an ingest uses when no routing record names one.
-    match medulla_server_api_knob_config::knob_config::load_default_ingest_graph(
+    match medulla_server_request_context::knob_config::load_default_ingest_graph(
         &args.knob,
         |name| std::env::var(name).ok(),
     ) {
         Ok(graph) => {
-            medulla_server_api_knob_config::knob_config::install_default_ingest_graph(graph)
+            medulla_server_request_context::knob_config::install_default_ingest_graph(graph)
         }
         Err(refusal) => {
             eprintln!("error: {refusal}");
@@ -551,7 +551,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     // MEDULLA-SDLC-R023: the process state is built once, here, from the
     // environment, and handed to every listener through the server state.
     let server_context = Arc::new(
-        medulla_server_api_knob_config::server_context::ServerContext::build(
+        medulla_server_request_context::server_context::ServerContext::build(
             args.persist_dir.as_deref(),
             &|name| std::env::var(name).ok(),
         ),
@@ -625,7 +625,7 @@ async fn run_inner() -> Result<Option<server_startup::StoppedEngine>, Box<dyn st
     spawn_memory_and_lifecycle_sweeps(&state, host_capacity, txn_limits.0).await;
 
     #[cfg(all(feature = "redb", feature = "blob"))]
-    medulla_h_ingest_transcript::source_ingestion::sweep::spawn_reconcile_sweep(state.clone());
+    medulla_handler_ingest_documents::source_ingestion::sweep::spawn_reconcile_sweep(state.clone());
 
     start_raft(&state).await?;
 
@@ -748,18 +748,18 @@ async fn spawn_optional_service_listeners(
     spawn_s3_listener(state).await?;
     spawn_kvcache_listener(state).await?;
     recover_durable_catalog(state).await?;
-    medulla_h_admin::connector_pack_projection::spawn(state.clone());
+    medulla_handler_admin::connector_pack_projection::spawn(state.clone());
     // MEDULLA-ORCH-VOCAB-R003.6.1: Agent Library entries into the tenant graph.
-    medulla_h_admin_content::agent_library_projection::spawn(state.clone());
+    medulla_handler_admin_content::agent_library_projection::spawn(state.clone());
     // The capability index feed starts in `serve_transports` once the listener
     // binds (MEDULLA-DECISION-ENGINE-R172.7.2); starting it here as well ran two
     // feed workers on one outbox.
-    medulla_h_ingest_repository::repository_enrichment_worker::spawn(state.clone());
+    medulla_handler_ingest_repository::repository_enrichment_worker::spawn(state.clone());
     // MEDULLA-DURABLE-KERNEL-R085.4: committed memory snapshot syncs reach their blob holders.
     medulla_server::memory_snapshot_consumer::spawn(state.clone());
-    medulla_h_ingest_repository::repository_index::enrich::spawn(state.clone())?;
+    medulla_handler_ingest_repository::repository_index::enrich::spawn(state.clone())?;
     #[cfg(feature = "epistemic-tms")]
-    medulla_h_retrieve::reasoning_projection::spawn(state.clone());
+    medulla_handler_retrieve::reasoning_projection::spawn(state.clone());
     // Sampled authorization denials reach the identity audit trail.
     #[cfg(feature = "security")]
     medulla_server_api::denial_sample::spawn_flusher(state.clone());
@@ -882,7 +882,7 @@ async fn spawn_federated_listener(
         );
         let fed_state = state.clone();
         tokio::spawn(async move {
-            medulla_h_sparql::federation::serve(listener, fed_state).await;
+            medulla_handler_sparql::federation::serve(listener, fed_state).await;
         });
     }
     #[cfg(not(feature = "federation-search"))]
@@ -1159,7 +1159,7 @@ async fn spawn_viz_interactive_listener(
     // viz-interactive` AND --viz-interactive-addr /
     // MEDULLA_VIZ_INTERACTIVE_ADDR is set. Eagerly constructs the
     // shared `VizEngineState` (rather than leaving it to lazy-init on the
-    // first `Method::Viz` RPC call, `medulla_h_compute::viz::engine_state`) and installs
+    // first `Method::Viz` RPC call, `medulla_handler_compute::viz::engine_state`) and installs
     // it on `ServerState` BEFORE spawning the listener, so the RPC render path
     // and this HTTP path always share the SAME persistent ColumnStore/render
     // cache/provenance -- never two independent engines silently diverging.
@@ -1180,8 +1180,12 @@ async fn spawn_viz_interactive_listener(
                 );
                 let viz_state = state.clone();
                 tokio::spawn(async move {
-                    medulla_h_compute::viz_interactive::serve(listener, engine, Some(viz_state))
-                        .await;
+                    medulla_handler_compute::viz_interactive::serve(
+                        listener,
+                        engine,
+                        Some(viz_state),
+                    )
+                    .await;
                 });
             }
             Err(e) => tracing::error!(
@@ -1788,7 +1792,7 @@ async fn recover_durable_catalog(
         p.register_graph(
             "__commons__",
             "__commons__",
-            medulla_protocol_types_result_contract::support_04::GraphType::Commons,
+            medulla_protocol_contracts::support_04::GraphType::Commons,
         )
         .await
         .map_err(|error| format!("failed to register the mandatory commons graph: {error}"))?;
@@ -1814,7 +1818,7 @@ async fn recover_durable_catalog(
         // The time-series startup reconciliation (CONCEPT:MEDULLA-KG.backend.ts-
         // startup-reconcile, L16) no longer runs here: it is crash-window
         // residual closing, not a serving precondition, so it runs as post-bind
-        // background maintenance (`medulla_h_admin::boot_maintenance::
+        // background maintenance (`medulla_handler_admin::boot_maintenance::
         // spawn_post_bind_maintenance`, MEDULLA-DURABLE-KERNEL-R006.4) — running it
         // pre-listener is exactly what stalled the boot for minutes on a
         // legacy store (G9).
@@ -1874,7 +1878,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
     // future `create_graph`. A build without text/tsdb/owl links none of this.
     #[cfg(any(feature = "text", feature = "tsdb", feature = "owl"))]
     {
-        let mut factory = medulla_h_retrieve::secondary_indexes::ServerIndexFactory::new();
+        let mut factory = medulla_handler_retrieve::secondary_indexes::ServerIndexFactory::new();
         #[cfg(feature = "tsdb")]
         {
             if let Some(series) = state.read().await.tsdb_store.clone() {
@@ -2193,7 +2197,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let poll_state = state.clone();
         spawn_periodic_sweep_ms(
-            medulla_server_api_knob_config::knob_config::knobs().foreign_sqlite_poll_interval_ms,
+            medulla_server_request_context::knob_config::knobs().foreign_sqlite_poll_interval_ms,
             "attached_sqlite_poll",
             move || server_startup::attached_poll_tick(poll_state.clone()),
         );
@@ -2248,7 +2252,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let capacity_state = state.clone();
         spawn_periodic_sweep(
-            medulla_server_api_knob_config::knob_config::knobs().capacity_sweep_secs,
+            medulla_server_request_context::knob_config::knobs().capacity_sweep_secs,
             "capacity_sweep",
             move || server_startup::capacity_sweep_tick(capacity_state.clone()),
         );
@@ -2261,7 +2265,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let downtime_state = state.clone();
         spawn_periodic_sweep(
-            medulla_server_api_knob_config::knob_config::knobs().downtime_tick_secs,
+            medulla_server_request_context::knob_config::knobs().downtime_tick_secs,
             "downtime_scheduler",
             move || server_startup::downtime_tick(downtime_state.clone()),
         );
@@ -2324,7 +2328,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
 /// before serving (writes route through consensus). The materialized-view
 /// reload that used to sit in this function (hence the old name) is RAM
 /// re-hydration, not a serving precondition, and moved to post-bind
-/// background maintenance (`medulla_h_admin::boot_maintenance::
+/// background maintenance (`medulla_handler_admin::boot_maintenance::
 /// spawn_post_bind_maintenance`, MEDULLA-DURABLE-KERNEL-R006.4) — running it here
 /// stalled the pre-listener path behind the projection drain for minutes on
 /// a large store (G9).

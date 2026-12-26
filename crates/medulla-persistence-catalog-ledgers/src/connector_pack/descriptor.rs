@@ -14,8 +14,8 @@ use medulla_agent_types::agent_component::capability_descriptor::{
     derived_reliability, ApprovalClass, CapabilityDescriptor, DataPort, Locality, SideEffectClass,
     CAPABILITY_DESCRIPTOR_VERSION,
 };
+use medulla_method_contract::contract::{ResourceId, ScopeKind, TenantId};
 use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
-use medulla_types_contract::contract::{ResourceId, ScopeKind, TenantId};
 use {
     medulla_decision_policy_types::decision::capability_designation::DESCRIPTOR_APPROVAL_CLASS_MISSING,
     medulla_decision_policy_types::decision::capability_designation::DESCRIPTOR_SIDE_EFFECT_MISSING,

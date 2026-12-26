@@ -532,8 +532,8 @@ impl Catalog<'_> {
 }
 
 fn digest_of(value: &Value) -> String {
-    let text = medulla_types_contract::contract::canonical_json_bytes(value);
-    medulla_types_contract::contract::Digest256::sha256(&text).to_hex()
+    let text = medulla_method_contract::contract::canonical_json_bytes(value);
+    medulla_method_contract::contract::Digest256::sha256(&text).to_hex()
 }
 
 fn scalar(value: Option<&Value>) -> Option<String> {

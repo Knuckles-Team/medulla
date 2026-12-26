@@ -112,13 +112,11 @@ use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use medulla_protocol_types_result_contract::storage_wire::{
-    RecoveryStoreCounts, StoreEntry, StoreState,
-};
-use medulla_types_contract::backup_bundle_machine::{
+use medulla_method_contract::backup_bundle_machine::{
     BackupBundleEvent, BackupBundleState, BACKUP_BUNDLE_MACHINE,
 };
-use medulla_types_contract::transition_refused::MachineState as _;
+use medulla_method_contract::transition_refused::MachineState as _;
+use medulla_protocol_contracts::storage_wire::{RecoveryStoreCounts, StoreEntry, StoreState};
 use redb::ReadableTable;
 use sha2::{Digest, Sha256};
 
@@ -454,8 +452,8 @@ impl BackupManifest {
 /// comes from data the validation pass above already checked.
 pub fn archive_bounds_from_manifest(
     manifest: &BackupManifest,
-) -> Result<medulla_storage_recovery::recovery::archive::ArchiveBounds, String> {
-    Ok(medulla_storage_recovery::recovery::archive::ArchiveBounds {
+) -> Result<medulla_storage_layout::recovery::archive::ArchiveBounds, String> {
+    Ok(medulla_storage_layout::recovery::archive::ArchiveBounds {
         begin_sequence: 0,
         end_sequence: manifest.xshard_decisions,
         end_time: rfc3339_from_timestamp(manifest.timestamp),
@@ -466,7 +464,7 @@ pub fn archive_bounds_from_manifest(
 /// `YYYY-MM-DDTHH:MM:SSZ`, civil-from-days). No clock dependency: the instant
 /// is caller-supplied, the library never reads a wall clock, and the fixed
 /// `Z`-suffixed width keeps the lexicographic ordering
-/// [`medulla_storage_recovery::recovery::archive::replay_to`] uses on `Time` targets total.
+/// [`medulla_storage_layout::recovery::archive::replay_to`] uses on `Time` targets total.
 pub fn rfc3339_from_timestamp(unix_seconds: u64) -> String {
     let days = (unix_seconds / 86_400) as i64;
     let secs_of_day = unix_seconds % 86_400;
@@ -577,7 +575,7 @@ fn portable_file_digests(
 fn shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCounts>, String> {
     let mut census = Vec::with_capacity(shard_files.len());
     for path in shard_files {
-        let store = medulla_storage_recovery::physical::read_only::open_read_only(path, None)
+        let store = medulla_storage_layout::physical::read_only::open_read_only(path, None)
             .map_err(|error| {
                 format!(
                     "shard {} is not a readable owner file: {error}",
@@ -984,7 +982,7 @@ fn validate_shard_file_digests(dir: &Path, manifest: &BackupManifest) -> Result<
 fn archive_digest_mismatch(file_name: &str) -> String {
     format!(
         "{}: {file_name} does not match its manifest digest",
-        medulla_types_contract::contract::ServerErrorCode::ArchiveDigestMismatch.as_str()
+        medulla_method_contract::contract::ServerErrorCode::ArchiveDigestMismatch.as_str()
     )
 }
 
@@ -1271,7 +1269,7 @@ pub fn restore_bundle(
     bundle_dir: &Path,
     persist_dir: &Path,
     target_shards: usize,
-    target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    target: Option<medulla_storage_layout::recovery::archive::ReplayTarget>,
 ) -> Result<RestoreReport, String> {
     let asked = Asked {
         target_shards,
@@ -1306,7 +1304,7 @@ pub struct Asked<'a> {
     /// The number of shards to restore to.
     pub target_shards: usize,
     /// The point in time to stop at.
-    pub target: Option<medulla_storage_recovery::recovery::archive::ReplayTarget>,
+    pub target: Option<medulla_storage_layout::recovery::archive::ReplayTarget>,
     /// The command that runs the restore again after it was cut off.
     pub command: Option<&'a str>,
     /// What to do about references to files that the bundle does not hold.
@@ -1341,13 +1339,13 @@ fn checked_restore<T>(
     let manifest = read_manifest(bundle_dir).map_err(RefusedCheck::Manifest.refusal())?;
     // The point-in-time boundary (MEDULLA-DURABLE-KERNEL-R007.1) is checked
     // BEFORE any destination effect: a refused target is typed —
-    // [`medulla_storage_recovery::recovery::archive::ArchiveRefusal`] — and because the check happens while
+    // [`medulla_storage_layout::recovery::archive::ArchiveRefusal`] — and because the check happens while
     // the manifest is the only thing held, no shard file has been touched in
     // `persist_dir` yet. Reuses the manifest read above via
     // [`archive_bounds_from_manifest`]; no second manifest read, no second
     // implementation of `replay_to`.
     if let Some(target) = target.as_ref() {
-        medulla_storage_recovery::recovery::archive::replay_to(
+        medulla_storage_layout::recovery::archive::replay_to(
             target,
             &archive_bounds_from_manifest(&manifest)
                 .map_err(RefusedCheck::PointInTime.refusal())?,
@@ -1435,7 +1433,7 @@ fn adopt_bundled_store(
     path: &Path,
     file_name: &str,
     private_integrity: Option<
-        std::sync::Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
+        std::sync::Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>,
     >,
     persist_dir: &Path,
 ) -> Result<Option<medulla_storage::StorageKernel>, String> {

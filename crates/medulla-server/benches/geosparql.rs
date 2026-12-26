@@ -4,7 +4,7 @@
 //! SPARQL updates (the commit of each batch feeds the per-graph spatial index of
 //! R709.7), then runs a `geof:sfWithin` FILTER against one polygon through a
 //! signed `Method::Sparql` request: `dispatch_request_method`, `dispatch_graph_op`,
-//! `run_dispatch_pipeline`, `route_rdf_gateway`, `medulla_h_sparql::rdf::try_handle`
+//! `run_dispatch_pipeline`, `route_rdf_gateway`, `medulla_handler_sparql::rdf::try_handle`
 //! and the `geof:` hook of the SPARQL expression evaluator.
 //!
 //! Budget: p99 at most 40 ms, read from `latency_p99_ns_max.geosparql_within` in
@@ -21,9 +21,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use medulla_protocol_contracts::support_01::SparqlResult;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_01::SparqlResult;
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};

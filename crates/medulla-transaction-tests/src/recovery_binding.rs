@@ -6,8 +6,8 @@
 
 use super::*;
 use medulla_storage::ledger_scope_key;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::tables::ScopeFence;
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::tables::ScopeFence;
 use medulla_transaction::test_access::BATCHES;
 use medulla_transaction::AdmittedMutation;
 use redb::TableDefinition;
@@ -85,7 +85,7 @@ fn a_batch_row_under_an_unbound_scope_key_fails_to_reopen() {
     // no bound scope -- `ScopedTableMut` refuses it -- so the known-bad input
     // is planted underneath the kernel, which is what the validator is for.
     let bytes =
-        medulla_storage_recovery::codec::encode_bounded(&record, "mutation batch record").unwrap();
+        medulla_storage_layout::codec::encode_bounded(&record, "mutation batch record").unwrap();
     let database = redb::Database::open(&path).unwrap();
     let write = database.begin_write().unwrap();
     write
@@ -155,7 +155,7 @@ fn a_capability_cannot_open_an_identity_or_undeclared_table() {
 #[test]
 fn a_ledger_walked_side_by_side_counts_every_row_and_refuses_each_fault() {
     use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
-    use medulla_storage_recovery::tables::{CLASSES, MAINTENANCE};
+    use medulla_storage_layout::tables::{CLASSES, MAINTENANCE};
     use redb::ReadableTable;
 
     const BATCH_COUNT: u64 = 700;

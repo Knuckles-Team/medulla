@@ -2525,7 +2525,7 @@ fn ontology_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
     let mut seen_documents = BTreeSet::new();
     for (source_id, document) in view.schema_sources.ontologies() {
         let document_digest =
-            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
+            medulla_method_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
         if !seen_documents.insert(document_digest.clone()) {
             continue;
         }
@@ -2540,7 +2540,7 @@ fn ontology_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
 
 /// The triples of one installed ontology document, its blank nodes scoped to its source.
 fn ontology_document_triples(source_id: &str, document: &str, digest: &str) -> Vec<Triple> {
-    let scope = medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+    let scope = medulla_method_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
     parsed_ontology_document(digest, document)
         .iter()
         .cloned()

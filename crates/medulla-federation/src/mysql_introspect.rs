@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use medulla_federation_engine::sql_target::SqlTarget;
+use medulla_federation_foreign_sources::sql_target::SqlTarget;
 use sqlx::{MySqlPool, Row};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -259,7 +259,7 @@ async fn read_with(pool: &MySqlPool, schemas: &[String]) -> Result<InformationSc
 /// Run fixture statements on the server at `dsn` (test fixtures only).
 #[cfg(feature = "test-support")]
 pub async fn run_statements(dsn: &str, statements: &[&str]) -> Result<(), String> {
-    use medulla_federation_engine::federation_ssrf::OutboundAllow;
+    use medulla_federation_foreign_sources::federation_ssrf::OutboundAllow;
     // A fixture server runs on an address the test itself names.
     let authority = dsn.split(['/', '@']).nth(3).unwrap_or_default();
     let mut conn = SqlTarget::check(dsn, &OutboundAllow::from_entries([authority]))?
@@ -289,9 +289,10 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R014.2.2
     #[tokio::test]
     async fn an_unreachable_server_is_an_error_without_the_dsn() {
-        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
-            "127.0.0.1:1",
-        ]);
+        let allow =
+            medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([
+                "127.0.0.1:1",
+            ]);
         let target = SqlTarget::check("mysql://user:secret@127.0.0.1:1/db", &allow) // sanitizer:ignore - test placeholder DSN
             .expect("an allowed address");
         let error = read_information_schema(&target, &[], 1).await.unwrap_err();

@@ -13,8 +13,8 @@ A service caller with scope `host:issue-start` sends `IssueHostStartGrant` with 
 
 ## Authoritative types
 
-The control-lease row in `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs`. The served handler is under `crates/medulla-h-jobs/src/work_item/`.
+The control-lease row in `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs`. The served handler is under `crates/medulla-handler-jobs/src/work_item/`.
 
 ## Test vectors
 
-`crates/medulla-h-jobs/src/work_item/host_start_tests.rs` holds the served vectors. The bound tests of the row hold the bounds, stamping and consumption refusals.
+`crates/medulla-handler-jobs/src/work_item/host_start_tests.rs` holds the served vectors. The bound tests of the row hold the bounds, stamping and consumption refusals.

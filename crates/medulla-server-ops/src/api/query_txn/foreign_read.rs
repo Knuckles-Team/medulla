@@ -24,14 +24,14 @@ use medulla_catalog_types::{
     foreign_read::ForeignReadExecutionRef, foreign_read::ForeignReadLimits,
     foreign_read::ForeignReadRow, foreign_read::ForeignReadSourceIdentity,
 };
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 use super::foreign_catalog::{ForeignSourceCatalog, OwnedForeignRegistry};
 use super::query_support::STALE_PLAN_PIN;
 use super::session_machine::{SessionEvent, SessionState};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// Owner-controlled dependencies used to revalidate and bind completed reads.
 pub struct ForeignBindingContext<'a> {
@@ -261,7 +261,7 @@ impl ForeignReadSessions {
     pub fn page_source(
         &self,
         execution_id: u64,
-    ) -> Result<medulla_federation_engine::federation::SharedForeignSource, String> {
+    ) -> Result<medulla_federation_foreign_sources::federation::SharedForeignSource, String> {
         let record = self
             .sessions
             .get(&execution_id)
@@ -614,7 +614,7 @@ impl ForeignReadSessions {
             if !plan_names.contains(&record.source_name) {
                 return Err("FOREIGN_READ_UNUSED: execution source is absent from plan".into());
             }
-            let driver: medulla_federation_engine::federation::SharedForeignSource =
+            let driver: medulla_federation_foreign_sources::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
                     canonical: same_as.clone().map(|(components, cells)| LinkCanonical {
@@ -696,7 +696,7 @@ impl ForeignReadSessions {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_method_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         Ok(())
@@ -875,7 +875,7 @@ impl PageBackedSource {
     }
 }
 
-impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
+impl medulla_federation_foreign_sources::federation::ForeignSource for PageBackedSource {
     fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         let record = self
             .record
@@ -885,7 +885,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_method_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -948,7 +948,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
 
     fn fetch_columns(
         &self,
-    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
+    ) -> Result<medulla_federation_foreign_sources::federation_opt::ForeignRows, String> {
         let record = self
             .record
             .upgrade()
@@ -957,7 +957,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_method_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -1018,20 +1018,20 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                         ));
                     }
                 }
-                Ok(medulla_federation_engine::federation_opt::ForeignRow {
+                Ok(medulla_federation_foreign_sources::federation_opt::ForeignRow {
                     id: self.row_id(&row.id),
                     score: row.score,
                     columns,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok(medulla_federation_engine::federation_opt::ForeignRows::from_rows(rows))
+        Ok(medulla_federation_foreign_sources::federation_opt::ForeignRows::from_rows(rows))
     }
 
     fn fetch_projected(
         &self,
-        plan: &medulla_federation_engine::federation_opt::ColumnPlan,
-    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
+        plan: &medulla_federation_foreign_sources::federation_opt::ColumnPlan,
+    ) -> Result<medulla_federation_foreign_sources::federation_opt::ForeignRows, String> {
         // Reuse the same mapped-cell currency and local residual semantics as
         // SQL/HTTP foreign sources. The host has already supplied cells that
         // the approved connector mapping permits; this step only filters and
@@ -1095,8 +1095,8 @@ mod tests {
         CONNECTOR_PACK_SCHEMA_VERSION,
     };
     use medulla_identity_core_types::acl::RequestContextClaims;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_types_contract::contract::ResourceId;
+    use medulla_method_contract::contract::ResourceId;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
 
     fn limits() -> ForeignReadLimits {
         ForeignReadLimits {
@@ -1115,7 +1115,7 @@ mod tests {
             medulla_query_types::wire::Plan::new(vec![medulla_query_types::wire::Op::Scan {
                 label: "Issue".into(),
             }]);
-        let canonical = medulla_types_contract::contract::canonical_value_of(&plan)
+        let canonical = medulla_method_contract::contract::canonical_value_of(&plan)
             .expect("canonical query plan");
         let expected =
             Digest256::sha256(&rmp_serde::to_vec_named(&canonical).expect("serialize query plan"));
@@ -1455,7 +1455,7 @@ mod tests {
 
     #[test]
     fn mapped_cells_use_existing_foreign_rows_residual_and_projection() {
-        use medulla_federation_engine::federation_opt::{
+        use medulla_federation_foreign_sources::federation_opt::{
             ColumnPlan, ColumnPredicate, Comparison, PushdownSupport,
         };
 

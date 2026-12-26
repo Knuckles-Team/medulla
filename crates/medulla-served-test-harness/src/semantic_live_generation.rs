@@ -22,8 +22,8 @@ use medulla_index_types::semantic_index::{
     SemanticStageTransition,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_semantic_index_service::{
     EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
 };
@@ -194,7 +194,7 @@ impl<'a> Driver<'a> {
             Target::Signed(state) => state.read().await.persist_dir.clone(),
         }
         .expect("the served state has a persistence root");
-        medulla_h_retrieve::semantic_index_runtime::open_semantic_service(
+        medulla_handler_retrieve::semantic_index_runtime::open_semantic_service(
             std::path::Path::new(&persist_dir),
             &binding.tenant_id,
             self.binding_id,
@@ -246,7 +246,7 @@ pub async fn complete_graph_source_s1(
     let service = driver.service().await;
     let pending = binding.clone();
     if let Some(head) = tokio::task::spawn_blocking(move || {
-        medulla_h_retrieve::semantic_index_runtime::graph_source::pin_pending_graph_binding(
+        medulla_handler_retrieve::semantic_index_runtime::graph_source::pin_pending_graph_binding(
             &service,
             &pending,
             epoch,
@@ -475,7 +475,7 @@ pub async fn pin_signed_binding(
     let observed = observed_revision.to_string();
     let current = binding.generation;
     let pinned = tokio::task::spawn_blocking(move || {
-        medulla_h_retrieve::semantic_index_runtime::graph_source::pin_pending_binding(
+        medulla_handler_retrieve::semantic_index_runtime::graph_source::pin_pending_binding(
             &service,
             &binding,
             &observed,

@@ -10,13 +10,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_federation_engine::federation_ssrf::{check_metastore_endpoint, OutboundAllow};
+use medulla_federation_foreign_sources::federation_ssrf::{
+    check_metastore_endpoint, OutboundAllow,
+};
 use medulla_lake::metastore::orc::LocalFileBytes;
 use medulla_lake::metastore::scan::ScanLimits;
 use medulla_lake::metastore::thrift::HmsClient;
 use medulla_lake::metastore::{MetastoreCatalogSpec, MetastoreError};
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_server_api_knob_config::knob_config::{allowed_roots, FOREIGN_METASTORE_ALLOWED_ROOTS};
+use medulla_server_request_context::knob_config::{allowed_roots, FOREIGN_METASTORE_ALLOWED_ROOTS};
 use medulla_sql::sql::metastore_federation::{HiveSource, HiveSources};
 
 /// The metastore client of one registered source, timeout from `metastore.timeout_ms`. The
@@ -30,7 +32,7 @@ pub fn hms_client(
     spec.validate()?;
     let addresses =
         check_metastore_endpoint(&spec.endpoint, allow).map_err(MetastoreError::SpecInvalid)?;
-    let timeout_ms = medulla_server_api_knob_config::knob_config::knobs().metastore_timeout_ms;
+    let timeout_ms = medulla_server_request_context::knob_config::knobs().metastore_timeout_ms;
     Ok(HmsClient::new(
         addresses,
         label,
@@ -93,7 +95,7 @@ impl HiveSources for OwnedHiveSources {
                     .into(),
             )),
         };
-        let knobs = medulla_server_api_knob_config::knob_config::knobs();
+        let knobs = medulla_server_request_context::knob_config::knobs();
         Ok(HiveSource {
             label: name.clone(),
             client: Arc::new(hms_client(name, spec, &self.allow)?),

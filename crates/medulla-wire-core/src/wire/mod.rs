@@ -128,7 +128,7 @@ use medulla_sql_lang::sql::classify::WhereEq;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 pub mod activity;
 mod seam;
@@ -957,7 +957,7 @@ pub fn committed_sql_replay_receipt(
 /// The stable operation identity digest of one compiled SQL batch.
 fn sql_operation_digest(
     batch: &medulla_protocol_types::mutation_batch::MutationBatch,
-) -> Result<medulla_types_contract::contract::Digest256, String> {
+) -> Result<medulla_method_contract::contract::Digest256, String> {
     batch
         .envelope
         .operation()
@@ -975,7 +975,7 @@ type SqlTableCommitIdentity = (
     String,
     u64,
     uuid::Uuid,
-    Option<medulla_types_contract::contract::Nonce>,
+    Option<medulla_method_contract::contract::Nonce>,
 );
 type SqlTableCommit = (TableStore, TableTxn, SqlTableCommitIdentity);
 pub const SQL_OWNER_REPAIR_PENDING: &str = "SQL_OWNER_REPAIR_PENDING";
@@ -1067,7 +1067,7 @@ fn commit_table_txn_under_source(
     let created_tables =
         authorize_table_txn(source, store, txn, committed_replay).map_err(|error| error.message)?;
     let max_retries =
-        medulla_server_api_knob_config::knob_config::knobs().tables_occ_max_retries as u32;
+        medulla_server_request_context::knob_config::knobs().tables_occ_max_retries as u32;
     let committed = match store.commit_txn_batch_retrying(txn, &batch, created_at_ms, max_retries) {
         Ok(committed) => committed.record,
         Err(message) if message.contains("IDEMPOTENCY_CONFLICT") => {
@@ -1362,7 +1362,7 @@ pub struct WireSession {
     /// The current request's authenticated transport nonce. Native SQL login
     /// has no envelope nonce and leaves this empty; signed mutation requests
     /// replace it before their statement is dispatched.
-    pub attempt_nonce: parking_lot::Mutex<Option<medulla_types_contract::contract::Nonce>>,
+    pub attempt_nonce: parking_lot::Mutex<Option<medulla_method_contract::contract::Nonce>>,
     /// The OPEN multi-statement transaction's buffered user-table ops (CONCEPT:MEDULLA-KG.query.register-each-user-table),
     /// or `None` when no `BEGIN` is active. `COMMIT` applies the buffer in ONE redb
     /// write txn; `ROLLBACK` drops it. Scoped per connection.
@@ -1753,7 +1753,7 @@ impl WireSession {
             let state = self.state.read().await;
             (state.auth_secret.clone(), state.context.clone())
         };
-        let context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+        let context = medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
             &server, &secret, protocol, actor, scopes,
         )
         .map_err(|message| WireError {
@@ -1862,7 +1862,7 @@ impl WireSession {
     pub async fn dispatch_method(
         &self,
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
+    ) -> WireResult<medulla_protocol_contracts::support_04::Response> {
         let (context, actor) = self.login_context().await?;
         let request = medulla_protocol_types::protocol::Request {
             id: 0,
@@ -1890,11 +1890,11 @@ impl WireSession {
         service: &str,
         scopes: &[&str],
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
+    ) -> WireResult<medulla_protocol_contracts::support_04::Response> {
         self.carrier_authority()?;
         let server = self.state.read().await.context.clone();
         let fixed =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
                 &server, service, scopes,
             )
             .map_err(|message| WireError {
@@ -1902,10 +1902,10 @@ impl WireSession {
                 message,
             })?;
         let context =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixed.claims().clone(),
                 format!("{service}:{}", uuid::Uuid::new_v4()),
-                Some(medulla_types_contract::contract::Nonce::minted()),
+                Some(medulla_method_contract::contract::Nonce::minted()),
             );
         let request = medulla_protocol_types::protocol::Request {
             id: 0,
@@ -1935,7 +1935,7 @@ impl WireSession {
     async fn login_context(
         &self,
     ) -> WireResult<(
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+        medulla_server_request_context::authority_context::VerifiedRequestContext,
         String,
     )> {
         let bound = self.carrier_authority()?;
@@ -1954,7 +1954,7 @@ impl WireSession {
             (state.auth_secret.clone(), state.context.clone())
         };
         let context =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
                 &server, &secret, &protocol, &actor, &scopes,
             )
             .map_err(|message| WireError {
@@ -2012,7 +2012,7 @@ impl WireSession {
             let state = self.state.read().await;
             let narrow = carrier.row_filter(&state.isolation, &view);
             match overlay {
-                Some(overlay) => medulla_server_api_knob_config::read_scope::overlay_own_writes(
+                Some(overlay) => medulla_server_request_context::read_scope::overlay_own_writes(
                     &mut view, narrow, overlay,
                 ),
                 None => narrow(&mut view),

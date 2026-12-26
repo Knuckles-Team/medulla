@@ -775,10 +775,10 @@ def _check_mutation_dispatch_order(sources: Mapping[str, str]) -> None:
     )
     surfaces = _function(pipeline, "route_query_and_rdf_surfaces")
     terminal = _function(pipeline, "run_dispatch_pipeline")
-    gateway_at = gateway.find("medulla_h_graph_gateway::graph_ops::try_handle_gateway(")
+    gateway_at = gateway.find("medulla_handler_graph_gateway::graph_ops::try_handle_gateway(")
     query_at = surfaces.find("route_query_gateway(")
     rdf_at = surfaces.find("route_rdf_gateway(")
-    terminal_at = terminal.find("medulla_h_graph::graph_ops::terminal::try_handle(")
+    terminal_at = terminal.find("medulla_handler_graph::graph_ops::terminal::try_handle(")
     require(
         gateway_at >= 0,
         "dispatch no longer routes graph/query/RDF gateways before the terminal "
@@ -1225,13 +1225,13 @@ def check_served_carrier_mutations(sources: Mapping[str, str]) -> None:
     _check_dispatch_carrier(sources)
 
 
-_GRAPH_GATEWAY_DIR = "crates/medulla-h-graph-gateway/src/graph_ops"
-_GRAPH_GATEWAY_GRAPH_OPS_DIR = "crates/medulla-h-graph-ops/src/graph_ops"
-_MINING_GATEWAY_DIR = "crates/medulla-h-mining/src/mining"
+_GRAPH_GATEWAY_DIR = "crates/medulla-handler-graph-gateway/src/graph_ops"
+_GRAPH_GATEWAY_GRAPH_OPS_DIR = "crates/medulla-handler-graph-operations/src/graph_ops"
+_MINING_GATEWAY_DIR = "crates/medulla-handler-mining/src/mining"
 #: The reviewed gateway family: the graph-ops gateway files in
-#: `medulla-h-graph-gateway`, the moved gateway handlers in
-#: `medulla-h-graph-ops`, and the mining gateway files in
-#: `medulla-h-mining` (its `gateway.rs` is the mining router,
+#: `medulla-handler-graph-gateway`, the moved gateway handlers in
+#: `medulla-handler-graph-operations`, and the mining gateway files in
+#: `medulla-handler-mining` (its `gateway.rs` is the mining router,
 #: `gateway_derived.rs` the derived-mining router).
 _GRAPH_GATEWAY_FILES = (
     f"{_GRAPH_GATEWAY_DIR}/gateway.rs",
@@ -1329,25 +1329,25 @@ def mutation_inventory_sources() -> dict[str, str]:
         "crates/medulla-server-mutation/src/mutation_batch.rs"
     )
     # The batch compiler's canonical lowering moved to
-    # medulla-server-api-knob-config with the api split; medulla-server-api
+    # medulla-server-request-context with the api split; medulla-server-api
     # keeps a re-export facade over it. The proof spans both compiler
     # families so the classified-inventory markers are read where the
     # compiler declares them.
     batch_compile = _FamilyUnion(
         "crates/medulla-server-api/src/batch_compile.rs",
-        "crates/medulla-server-api-knob-config/src/batch_compile.rs",
+        "crates/medulla-server-request-context/src/batch_compile.rs",
     )
-    graph_ops = read_compiler_family("crates/medulla-h-graph-gateway/src/graph_ops.rs")
+    graph_ops = read_compiler_family("crates/medulla-handler-graph-gateway/src/graph_ops.rs")
     graph_gateway, graph_gateway_routes = _graph_gateway_sources(
         read_module_paths(
-            "crates/medulla-h-graph-gateway/src/graph_ops.rs", include_tests=False
+            "crates/medulla-handler-graph-gateway/src/graph_ops.rs", include_tests=False
         )
         | read_module_paths(
-            "crates/medulla-h-graph-ops/src/graph_ops.rs",
+            "crates/medulla-handler-graph-operations/src/graph_ops.rs",
             include_tests=False,
         )
         | read_module_paths(
-            "crates/medulla-h-mining/src/mining.rs", include_tests=False
+            "crates/medulla-handler-mining/src/mining.rs", include_tests=False
         )
     )
     # Served dispatch is the router tree plus the graph-dispatch tree it delegates to.
@@ -1406,7 +1406,7 @@ def mutation_inventory_sources() -> dict[str, str]:
             )
         ),
         # The batch compiler's canonical lowering lives in
-        # `medulla-server-api-knob-config` (the `medulla-server-api` side is a
+        # `medulla-server-request-context` (the `medulla-server-api` side is a
         # re-export facade); the committing runtime stays in
         # `medulla-server-mutation`. The proof spans all three families.
         "mutation_batch": "\n".join(
@@ -1691,16 +1691,16 @@ def _check_m1_identity_contract(contract: str, row_delta_producer: str) -> None:
 _STORAGE_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
     "crates/medulla-storage/src/kernel.rs",
     "crates/medulla-storage/src/capability.rs",
-    "crates/medulla-storage-recovery/src/codec.rs",
-    "crates/medulla-storage-recovery/src/payload.rs",
-    "crates/medulla-storage-recovery/src/tables.rs",
+    "crates/medulla-storage-layout/src/codec.rs",
+    "crates/medulla-storage-layout/src/payload.rs",
+    "crates/medulla-storage-layout/src/tables.rs",
     "crates/medulla-storage/src/owner/mod.rs",
     "crates/medulla-storage/src/physical/mod.rs",
     # The physical identity/integrity/read-only/write-authority seams moved to
-    # medulla-storage-recovery with the storage split; the store-contract
+    # medulla-storage-layout with the storage split; the store-contract
     # markers (schema version, root digest domain, StoreIncarnation) are
     # declared in that tree now.
-    "crates/medulla-storage-recovery/src/physical/mod.rs",
+    "crates/medulla-storage-layout/src/physical/mod.rs",
     "crates/medulla-storage/src/recovery/mod.rs",
 )
 _TRANSACTION_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
@@ -1729,7 +1729,7 @@ def _write_path_source() -> str:
     invariant; counting them made the check measure a different universe."""
 
     roots = (
-        "crates/medulla-storage-recovery/src/codec.rs",
+        "crates/medulla-storage-layout/src/codec.rs",
     ) + _TRANSACTION_KERNEL_MODULE_ROOTS
     return "\n".join(read_module_tree(root, include_tests=False) for root in roots)
 
@@ -2107,7 +2107,7 @@ def main() -> None:
             "crates/medulla-table-constraints/src/lib.rs",
         )
     )
-    reasoning = read("crates/medulla-h-retrieve/src/reasoning_projection.rs")
+    reasoning = read("crates/medulla-handler-retrieve/src/reasoning_projection.rs")
     reasoning_index = read_module_tree("crates/medulla-epistemic/src/incremental.rs")
     row_delta_producer = read_module_tree("crates/medulla-kernel/src/graph_delta.rs")
     compiler = inventory_sources["mutation_batch"]

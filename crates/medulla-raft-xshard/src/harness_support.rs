@@ -40,7 +40,7 @@ use medulla_server_auth::auth::VerifiedEnvelopeParams;
 /// the audience, tenant and policy version [`signed_request`] stamps; the process environment is
 /// never read or written, so concurrent harnesses cannot disagree about the policy.
 pub mod test_env {
-    use medulla_server_api_knob_config::server_context::ServerContext;
+    use medulla_server_request_context::server_context::ServerContext;
 
     /// The audience the harness's signed requests carry.
     pub const AUDIENCE: &str = "medulla-test";

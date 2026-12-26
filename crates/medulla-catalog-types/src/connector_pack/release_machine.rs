@@ -3,7 +3,7 @@
 //! The release that serves and the ones held behind a change request follow the same machine.
 //! The status of a held one is stored on the head of the pack.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

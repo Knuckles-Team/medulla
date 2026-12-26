@@ -7,10 +7,10 @@
 //! `Source: <record_id> (read at <digits>)`, the digits being the read time in epoch
 //! milliseconds. The entry lands only as a pull request through the gates (R017.4).
 
+use medulla_method_contract::contract::BoundedVec;
 use medulla_source_types::lifecycle::{
     sha256_hex, EvidenceKind, LifecycleRefusal, Proposal, ProposalKind,
 };
-use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

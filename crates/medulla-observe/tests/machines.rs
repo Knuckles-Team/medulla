@@ -1,12 +1,12 @@
 //! The explicit state machines of the runtime registries.
 
+use medulla_method_contract::transition_refused::{MachineState, TransitionRefusalReason};
 use medulla_observe::events::{EventRing, TransitionEvent, MAX_SUBJECT_BYTES};
 use medulla_observe::machine::readiness::{ReadinessEvent, ReadinessState, READINESS_MACHINE};
 use medulla_observe::machine::request::{RequestEvent, RequestState, REQUEST_MACHINE};
 use medulla_observe::machine::task::{TaskEvent, TaskState, TASK_MACHINE};
 use medulla_observe::registry::readiness::ReadinessRegistry;
 use medulla_observe::registry::tasks::{Outcome, ProgressCursor, TaskKind, TaskRegistry, TaskSpec};
-use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 use TaskEvent as E;
 use TaskState as S;
@@ -74,7 +74,7 @@ fn every_other_pair_of_state_and_event_is_refused() {
             assert_eq!(refused.from, from.stored());
             assert_eq!(
                 refused.event,
-                medulla_types_contract::transition_refused::MachineEvent::name(event)
+                medulla_method_contract::transition_refused::MachineEvent::name(event)
             );
             let reason = if from.is_terminal() {
                 TransitionRefusalReason::TerminalState

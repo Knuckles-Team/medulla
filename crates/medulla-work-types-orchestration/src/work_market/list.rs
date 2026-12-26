@@ -81,7 +81,7 @@ impl KeysetListing for GapListRequest {
     medulla_types::keyset_tenant_limit_methods!(self);
 
     fn scope(&self) -> ListScope<'_> {
-        use medulla_types_contract::transition_refused::MachineState;
+        use medulla_method_contract::transition_refused::MachineState;
         ListScope {
             node_type: super::GAP_NODE_TYPE,
             tenant: &self.tenant,

@@ -94,7 +94,7 @@ async fn branch_changesets(
     branch: &str,
     stored: &std::collections::BTreeMap<
         String,
-        medulla_h_ingest::source_ingestion::spec_projection::StoredArtifact,
+        medulla_handler_ingest::source_ingestion::spec_projection::StoredArtifact,
     >,
 ) -> Result<ChangesetChain, String> {
     use medulla_source_types::source_changeset::decode_changeset;
@@ -108,7 +108,7 @@ async fn branch_changesets(
         name: branch.to_string(),
     };
     let last_cited = stored
-        .get(medulla_h_ingest::source_ingestion::spec_projection::CHANGESETS_ARTIFACT)
+        .get(medulla_handler_ingest::source_ingestion::spec_projection::CHANGESETS_ARTIFACT)
         .map(|artifact| artifact.digest.clone());
     #[cfg(feature = "blob")]
     let source = Some(crate::dispatch::changeset_lifecycle::BranchChain::new(
@@ -171,7 +171,7 @@ async fn branch_changesets(
     _branch: &str,
     _stored: &std::collections::BTreeMap<
         String,
-        medulla_h_ingest::source_ingestion::spec_projection::StoredArtifact,
+        medulla_handler_ingest::source_ingestion::spec_projection::StoredArtifact,
     >,
 ) -> Result<ChangesetChain, String> {
     Ok(ChangesetChain::default())
@@ -200,7 +200,7 @@ async fn index_scoped(
         .and_then(|files| validate_scope_paths(&scope).map(|()| files))
         .map_err(|error| Response::err(req_id, error))?;
     // MEDULLA-SDLC-R014.2: the spec artifact digests this repository already holds.
-    let stored_specs = medulla_h_ingest::source_ingestion::spec_projection::stored_artifacts(
+    let stored_specs = medulla_handler_ingest::source_ingestion::spec_projection::stored_artifacts(
         ctx.core,
         &scope.repository_id,
     );
@@ -240,12 +240,12 @@ async fn index_scoped(
     let generation = ctx
         .core
         .get_node_properties(
-            &medulla_h_ingest_repository::repository_index::changeset::generation_node_id(
+            &medulla_handler_ingest_repository::repository_index::changeset::generation_node_id(
                 &scope.repository_id,
             ),
         )
         .and_then(|blob| {
-            medulla_h_ingest_repository::repository_index::changeset::read_generation(&blob)
+            medulla_handler_ingest_repository::repository_index::changeset::read_generation(&blob)
         });
     // MEDULLA-ORCH-VOCAB-R012.7.2: the commit a policy candidate cites is the revision of
     // the indexed branch's ref (its first ref when no ref carries the branch name).
@@ -265,17 +265,20 @@ async fn index_scoped(
                 medulla_compute::parser::branch_index::index_branches(files.clone(), &scope)?;
             // MEDULLA-REPO-INGEST-R801: packages and layers lower beside the
             // entity nodes; a layer cycle refuses the batch before any commit.
-            medulla_h_ingest_repository::repository_index::ecosystem::project(&files, &mut result)?;
+            medulla_handler_ingest_repository::repository_index::ecosystem::project(
+                &files,
+                &mut result,
+            )?;
             // MEDULLA-REPO-INGEST-R601.3 / R602.3: commits, routes, IaC resources
             // and service prefixes lower beside them for the enrichment hooks.
-            medulla_h_ingest_repository::repository_index::scope_facts::project(
+            medulla_handler_ingest_repository::repository_index::scope_facts::project(
                 &files,
                 &scope,
                 &mut result,
             )?;
             // MEDULLA-SDLC-R014.2: changed spec artifact files lower beside them as
             // requirement records, so they commit in the same envelope.
-            medulla_h_ingest::source_ingestion::spec_projection::project_spec_artifacts(
+            medulla_handler_ingest::source_ingestion::spec_projection::project_spec_artifacts(
                 &scope.repository_id,
                 &files,
                 &stored_specs,
@@ -285,7 +288,7 @@ async fn index_scoped(
                 &mut result,
             )?;
             // MEDULLA-SCM-R006: a full index is the baseline of the changeset chain.
-            medulla_h_ingest_repository::repository_index::changeset::stamp_generation(
+            medulla_handler_ingest_repository::repository_index::changeset::stamp_generation(
                 &mut result,
                 &scope.repository_id,
                 generation.as_ref(),
@@ -366,7 +369,7 @@ async fn admit_repository_sources(
         .iter()
         .map(
             |(_, bytes)| medulla_server_blob::blob::engine_bodies::EngineBody {
-                sha256: medulla_types_contract::contract::Digest256::from_bytes(
+                sha256: medulla_method_contract::contract::Digest256::from_bytes(
                     Sha256::digest(bytes).into(),
                 ),
                 body: bytes.clone(),
@@ -457,11 +460,11 @@ pub async fn commit_context<'a>(
     ctx: &GraphOpRouting<'a>,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-) -> Result<medulla_h_ingest_repository::repository_index::IndexCommitContext<'a>, String> {
+) -> Result<medulla_handler_ingest_repository::repository_index::IndexCommitContext<'a>, String> {
     let graph_version =
         stamped_graph_version(ctx.persistence.as_ref(), ctx.graph_name, ctx.core).await?;
     Ok(
-        medulla_h_ingest_repository::repository_index::IndexCommitContext {
+        medulla_handler_ingest_repository::repository_index::IndexCommitContext {
             request_id: ctx.req_id,
             graph_name: ctx.graph_name,
             tenant_scope: ctx.tenant_scope,
@@ -482,8 +485,8 @@ pub async fn commit_context<'a>(
 /// (MEDULLA-UNIFIED-DATA-PLANE-R651.6).
 pub async fn commit_labelled_write_set(
     ctx: GraphOpRouting<'_>,
-    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
-    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    write_set: medulla_handler_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_handler_ingest_repository::repository_index::EnvelopeLabels,
     placement_epoch: u64,
     fencing_token: Option<u64>,
 ) -> Response {
@@ -504,8 +507,8 @@ pub async fn commit_labelled_write_set(
 /// the answer.
 pub async fn commit_labelled_write_set_if(
     ctx: GraphOpRouting<'_>,
-    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
-    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    write_set: medulla_handler_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_handler_ingest_repository::repository_index::EnvelopeLabels,
     placement_epoch: u64,
     fencing_token: Option<u64>,
     ready: impl FnOnce() -> Result<(), String> + Send,
@@ -522,8 +525,8 @@ pub async fn commit_labelled_write_set_if(
 pub async fn commit_write_set_under_lane(
     ctx: GraphOpRouting<'_>,
     held: crate::dispatch::change_envelope::GraphWriteGuard,
-    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
-    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    write_set: medulla_handler_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_handler_ingest_repository::repository_index::EnvelopeLabels,
     placement_epoch: u64,
     fencing_token: Option<u64>,
 ) -> Response {
@@ -531,14 +534,15 @@ pub async fn commit_write_set_under_lane(
         Ok(commit_ctx) => commit_ctx,
         Err(error) => return Response::err(ctx.req_id, error),
     };
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
-        write_set,
-        labels,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
+    let envelope =
+        match medulla_handler_ingest_repository::repository_index::build_labelled_envelope(
+            &commit_ctx,
+            write_set,
+            labels,
+        ) {
+            Ok(envelope) => envelope,
+            Err(error) => return Response::err(ctx.req_id, error),
+        };
     crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope).await
 }
 
@@ -550,11 +554,12 @@ pub async fn route_repository_index(
     placement_epoch: u64,
     fencing_token: Option<u64>,
 ) -> Response {
-    let follow_on_scope = medulla_h_ingest_repository::repository_index::enrich::FollowOnScope {
-        tenant: ctx.tenant_scope.to_string(),
-        graph: ctx.graph_name.to_string(),
-        repository_id: scope.repository_id.clone(),
-    };
+    let follow_on_scope =
+        medulla_handler_ingest_repository::repository_index::enrich::FollowOnScope {
+            tenant: ctx.tenant_scope.to_string(),
+            graph: ctx.graph_name.to_string(),
+            repository_id: scope.repository_id.clone(),
+        };
     let repository_id = scope.repository_id.clone();
     let (result, follow) = match index_scoped(ctx, files_msgpack, scope).await {
         Ok(indexed) => indexed,
@@ -569,14 +574,14 @@ pub async fn route_repository_index(
         .filter(|node| node.node_id.starts_with(&requirement_prefix))
         .map(|node| node.node_id.clone())
         .collect();
-    let write_set = match medulla_h_ingest_repository::repository_index::lower(&result) {
+    let write_set = match medulla_handler_ingest_repository::repository_index::lower(&result) {
         Ok(write_set) => write_set,
         Err(error) => return Response::err(ctx.req_id, error),
     };
     let envelope_id = write_set.envelope_id.clone();
     match already_committed(&ctx, &envelope_id).await {
         Ok(true) => {
-            return medulla_h_ingest_repository::repository_index::respond(ctx.req_id, result)
+            return medulla_handler_ingest_repository::repository_index::respond(ctx.req_id, result)
         }
         Ok(false) => {}
         Err(response) => return *response,
@@ -590,14 +595,15 @@ pub async fn route_repository_index(
     // this batch's own outbox and is claimed after the index commits. The item
     // names the index commit's principal as its originator: the consumer
     // commits the enrichment as that principal (MEDULLA-PLACEMENT-R790.3).
-    let follow_on = match medulla_h_ingest_repository::repository_index::enrich::follow_on_intent(
-        &envelope_id,
-        follow_on_scope,
-        ctx.verified_context.principal(),
-    ) {
-        Ok(intent) => intent,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
+    let follow_on =
+        match medulla_handler_ingest_repository::repository_index::enrich::follow_on_intent(
+            &envelope_id,
+            follow_on_scope,
+            ctx.verified_context.principal(),
+        ) {
+            Ok(intent) => intent,
+            Err(error) => return Response::err(ctx.req_id, error),
+        };
     #[cfg(all(feature = "ast", feature = "redb"))]
     let outbox = pending
         .as_ref()
@@ -617,14 +623,15 @@ pub async fn route_repository_index(
         Ok(commit_ctx) => commit_ctx,
         Err(error) => return Response::err(ctx.req_id, error),
     };
-    let envelope = match medulla_h_ingest_repository::repository_index::build_envelope_with_outbox(
-        &commit_ctx,
-        write_set,
-        outbox,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
+    let envelope =
+        match medulla_handler_ingest_repository::repository_index::build_envelope_with_outbox(
+            &commit_ctx,
+            write_set,
+            outbox,
+        ) {
+            Ok(envelope) => envelope,
+            Err(error) => return Response::err(ctx.req_id, error),
+        };
     #[cfg(all(feature = "ast", feature = "redb"))]
     let commit = crate::dispatch::change_envelope::apply_repository_change_envelope(
         ctx,
@@ -641,7 +648,7 @@ pub async fn route_repository_index(
         commit,
     )
     .await;
-    let response = medulla_h_ingest_repository::repository_index::finish(result, commit);
+    let response = medulla_handler_ingest_repository::repository_index::finish(result, commit);
     if response.refusal_text().is_some() {
         return response;
     }
@@ -671,7 +678,7 @@ async fn accept_followers(
         .blob_cursors()
         .map(|cursors| std::sync::Arc::clone(&cursors.store));
     if let (Some(source), Some(store)) = (follow.source, store) {
-        let owner = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        let owner = medulla_server_request_context::carrier::CarrierAuthority::from_verified(
             ctx.verified_context,
         )?
         .owner_scope()
@@ -856,8 +863,9 @@ mod tests {
             }],
             ..Default::default()
         };
-        let envelope = medulla_h_ingest_repository::repository_index::repository_envelope(&result)
-            .expect("repository envelope");
+        let envelope =
+            medulla_handler_ingest_repository::repository_index::repository_envelope(&result)
+                .expect("repository envelope");
         let error = preflight_request_msgpack(&Method::ApplyChangeEnvelope {
             envelope: Box::new(envelope),
         })

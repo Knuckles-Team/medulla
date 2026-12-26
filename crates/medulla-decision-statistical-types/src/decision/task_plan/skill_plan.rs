@@ -5,8 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::start_order::MAX_PLAN_STEPS;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::start_order::MAX_PLAN_STEPS;
 
 use crate::decision::knob_families::task_plan::{
     MAX_CONCURRENCY, SKILL_BM25_SATURATION, SKILL_RELEVANCE_FLOOR, SKILL_SPLIT_PROMPT_BYTES,

@@ -10,7 +10,7 @@ use super::{
     ConnectorPackStatus, McpCatalogSnapshotBinding, PackDispositionCounts, PackHeadView,
     PackImportReceipt, PackMemberCounts, PackProjectionState, PackWarning, PackWarningCode,
 };
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 
 /// One connector's pack state, as release 3.3.5 answers it.
 #[derive(Debug, Serialize)]

@@ -2,12 +2,12 @@
 //! credential authority, generated client or mounted serving surface.
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::identity_view::identity_actor;
-use medulla_server_api_knob_config::server_context::ServerContext;
 use medulla_server_identity::dispatch::elevation::ElevationStampAuthority;
 use medulla_server_identity::dispatch::identity_store::resolution_context::*;
+use medulla_server_request_context::authority_context::RequestContextPolicy;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::identity_view::identity_actor;
+use medulla_server_request_context::server_context::ServerContext;
 use serde_json::json;
 use {
     medulla_identity_core_types::identity::ApiKeyUse,
@@ -26,7 +26,7 @@ use {
     medulla_identity_core_types::identity::PrincipalResolution,
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
-    medulla_identity_core_types_store::store::IdentityStore,
+    medulla_identity_store::store::IdentityStore,
 };
 
 fn policy() -> RequestContextPolicy {
@@ -361,9 +361,9 @@ async fn unauthorized_broker_cannot_use_subject_credential() {
 use crate::dispatch::test_support::bootstrapped_state;
 use crate::dispatch::test_support::send;
 use crate::dispatch::test_support::verified;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use {

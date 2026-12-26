@@ -21,7 +21,7 @@
 //!   steps. The owning op, `RetireSealedRecord`, is a native method this guard never
 //!   sees as a generic write.
 
-use medulla_types_contract::storage_faults::unread_row_refusal;
+use medulla_method_contract::storage_faults::unread_row_refusal;
 use std::borrow::Cow;
 
 use medulla_mutation_types::{sealed_record::sealed_class, sealed_record::SealedClass};

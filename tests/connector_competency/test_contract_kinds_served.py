@@ -5,7 +5,7 @@ endpoint. Each test drives the full query-time route against the shared engine:
 
 * the ``FixtureSource`` of the kind starts on loopback (MEDULLA-CQ-CONN-R067.8);
 * a pack carrying one ``ac:AccessContract`` is served through
-  ``ConnectorPack.Import`` (``crates/medulla-h-admin/src/admin/connector_pack.rs``);
+  ``ConnectorPack.Import`` (``crates/medulla-handler-admin/src/admin/connector_pack.rs``);
 * the held mapping is admitted by served ``ConnectorPackOp::ApproveSource``;
 * the host fetches the recording exactly once through the contract and pages
   the rows with contract provenance through the bounded ``ForeignRead*``

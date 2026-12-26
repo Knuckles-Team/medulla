@@ -2,10 +2,10 @@
 //! each is committed by itself, one after the other (MEDULLA-TYPED-PACKS-R106.13).
 
 use super::*;
-use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_protocol_types_result_contract::result_contract::transactions::{
+use medulla_protocol_contracts::result_contract::transactions::{
     ChangeEnvelopeBatch, ChangeEnvelopeOutcome,
 };
+use medulla_protocol_types::mutation_batch::MutationOperation;
 
 const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
 
@@ -424,7 +424,7 @@ async fn a_large_write_gets_through_beside_small_ones() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_right_that_is_taken_away_while_a_write_waits_does_not_count() {
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
-    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    use medulla_server_request_context::routed_write_coalescer::lock_graph;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
     // A row that worker2 keeps to itself; only the System identity may change it as well.
@@ -505,7 +505,7 @@ async fn catalog(
     early: bool,
 ) -> Vec<String> {
     use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    use medulla_server_api_knob_config::routed_write_coalescer::before_the_lane;
+    use medulla_server_request_context::routed_write_coalescer::before_the_lane;
     let work = with_marked_row_work(MarkedRowWork::ConnectorCatalog, async {
         send(&state, id, &writes).await
     });
@@ -519,7 +519,7 @@ async fn catalog(
 
 /// What `groups` leave and answer when all are evaluated before one of them is written.
 async fn overlapping(groups: &[Vec<Method>]) -> (Rows, Vec<Vec<String>>) {
-    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    use medulla_server_request_context::routed_write_coalescer::lock_graph;
     let state = catalogs().await;
     let lane = lock_graph("__commons__").await;
     let mut waiting = Vec::new();
@@ -547,7 +547,7 @@ async fn written_meanwhile(
     first: Vec<Method>,
     second: Vec<Method>,
 ) -> [Vec<String>; 2] {
-    use medulla_server_api_knob_config::routed_write_coalescer::with_graph_lane;
+    use medulla_server_request_context::routed_write_coalescer::with_graph_lane;
     let (waiting, answer) = with_graph_lane("__commons__", async {
         let waiting = tokio::spawn(catalog(Arc::clone(state), 901, second, true));
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -613,7 +613,7 @@ async fn catalogs_evaluated_early_leave_what_they_leave_one_after_the_other() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_catalog_waits_for_its_writer_and_not_in_the_lane() {
     use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    use medulla_server_api_knob_config::routed_write_coalescer::before_the_lane_until;
+    use medulla_server_request_context::routed_write_coalescer::before_the_lane_until;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let waits = vec![
         term("revenue"),
@@ -735,7 +735,7 @@ async fn a_policy_that_changes_while_catalogs_wait_leaves_the_same_rows() {
 // spec: MEDULLA-TYPED-PACKS-R106.30
 #[tokio::test(flavor = "multi_thread")]
 async fn an_end_between_two_groups_leaves_the_first_one_only() {
-    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    use medulla_server_request_context::routed_write_coalescer::lock_graph;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let groups = [
         vec![term("revenue"), add("<urn:x> <urn:p:label> \"one\" .")],
@@ -768,7 +768,7 @@ async fn an_end_between_two_groups_leaves_the_first_one_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_right_withdrawn_from_a_catalog_that_waits_counts() {
     use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
-    use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
+    use medulla_server_request_context::routed_write_coalescer::lock_graph;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = catalogs().await;
     let asset = "<urn:arbora:asset:files:tool:read> <urn:p:label> \"read\" .";

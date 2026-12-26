@@ -14,12 +14,12 @@ use medulla_catalog_types::{
     connector_pack::PackImportResult, connector_pack::PackProjectionState,
     connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID,
 };
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
@@ -433,7 +433,7 @@ fn surface_intent(
                 "{}:{}:{}",
                 event.tenant_id, event.connector, event.binding_revision
             ),
-            payload: medulla_storage_recovery::codec::encode_bounded(
+            payload: medulla_storage_layout::codec::encode_bounded(
                 &event,
                 "connector pack surface event",
             )?,
@@ -720,14 +720,14 @@ fn apply_projection_rows(
     head.end_projection(&mut record, outcome)
         .map_err(|refused| refused.to_string())?;
     let record_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&record, "connector pack import record")?;
+        medulla_storage_layout::codec::encode_bounded(&record, "connector pack import record")?;
     imports
         .insert(
             (tenant, connector, plan.head.binding_revision),
             record_bytes.as_slice(),
         )
         .map_err(|error| error.to_string())?;
-    let head_bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+    let head_bytes = medulla_storage_layout::codec::encode_bounded(&head, "connector pack head")?;
     heads
         .insert((tenant, connector), head_bytes.as_slice())
         .map_err(|error| error.to_string())?;
@@ -746,7 +746,7 @@ pub(super) mod tests {
         connector_pack::PackArchiveFacts, connector_pack::PackProducer,
         connector_pack::PackServerRecord, connector_pack::PACK_IMPORT_RECORD_SCHEMA_VERSION,
     };
-    use medulla_types_contract::contract::BoundedVec;
+    use medulla_method_contract::contract::BoundedVec;
 
     use crate::connector_pack::commit::ConnectorPackCommitPlan;
 

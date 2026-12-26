@@ -746,7 +746,7 @@ pub(super) async fn collect_default(
 /// The text of a failed step. A refusal a relation gave with a published code stays as it was
 /// given, so the caller gets that code and not the one of a bad statement.
 fn failure(step: &str, error: &datafusion::error::DataFusionError) -> String {
-    use medulla_protocol_types_result_contract::error_registry::declared_error_code;
+    use medulla_protocol_contracts::error_registry::declared_error_code;
     if let datafusion::error::DataFusionError::Execution(text) = error.find_root() {
         let code = text
             .split_once(": ")

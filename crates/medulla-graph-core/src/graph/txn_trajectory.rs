@@ -44,13 +44,13 @@ impl<'a> GraphTxn<'a> {
         // SHA-256 over the sequence and the canonical JSON of the props: `DefaultHasher` is not
         // stable across Rust versions (the id is persisted), and the canonical form sorts
         // the props map whatever the build of `serde_json` does.
-        let canonical = medulla_types_contract::contract::canonical_json(
+        let canonical = medulla_method_contract::contract::canonical_json(
             &serde_json::Value::Object(props.clone()),
         );
         let mut framed = b"eg/trajectory-id/v1\0".to_vec();
         framed.extend((sequence as u64).to_be_bytes());
         framed.extend(canonical.as_bytes());
-        let digest = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
+        let digest = medulla_method_contract::contract::Digest256::sha256(&framed).to_hex();
         format!("trajectory:{}", &digest[..16])
     }
 

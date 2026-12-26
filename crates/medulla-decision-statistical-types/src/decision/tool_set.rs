@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Most servers one request may name.
 pub const MAX_ASKED_SERVERS: usize = 1024;

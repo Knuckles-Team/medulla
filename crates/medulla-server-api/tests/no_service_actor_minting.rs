@@ -3,7 +3,7 @@
 //!
 //! The standing service-identity mechanism is removed: the
 //! `ServiceGraphGrant` type and the `ensure_exact_graph_grant` helper of
-//! `crates/medulla-server-api-knob-config/src/service_grant.rs` are gone
+//! `crates/medulla-server-request-context/src/service_grant.rs` are gone
 //! with the whole module (MEDULLA-IDENTITY-R760.1's Shape: the module goes
 //! with MEDULLA-IDENTITY-R762, which deletes its `ServiceGraphGrant` type).
 //! The tenant-graph writers that held a standing grant — the CDC impact
@@ -13,7 +13,7 @@
 //! through the recorded owning tenant and the originator's role
 //! (MEDULLA-IDENTITY-R765.3); no service grant replaces any of them.
 //!
-//! The scan forbids, in every Rust source outside `crates/medulla-h-jobs`
+//! The scan forbids, in every Rust source outside `crates/medulla-handler-jobs`
 //! (the job runner's own crate, which the rule names as the one home of
 //! job-context minting):
 //! * the removed `ServiceGraphGrant` type by name, in any position — a
@@ -35,7 +35,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The one crate the rule exempts: the job runner's own crate.
-const JOB_RUNNER: &str = "crates/medulla-h-jobs/";
+const JOB_RUNNER: &str = "crates/medulla-handler-jobs/";
 
 /// Every `.rs` source under one engine tree of the repository.
 fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {

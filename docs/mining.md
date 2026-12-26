@@ -46,7 +46,7 @@ algorithm", not "add a surface".
 |-------|-------|
 | Engine impl | `crates/medulla-compute/src/mining/{association,cluster,anomaly}.rs` — pure-Rust, dependency-light, deterministic |
 | Protocol | `Method::Mine{Associate,Cluster,Anomaly}` in the `// ── Mining ──` section of `crates/medulla-protocol-types/src/protocol.rs` (feature `mining`) |
-| Handler | `crates/medulla-h-mining/src/mining.rs` — graph-derived rows + write-back over the live `GraphCore` |
+| Handler | `crates/medulla-handler-mining/src/mining.rs` — graph-derived rows + write-back over the live `GraphCore` |
 | Client | `client.mining.{associate,cluster,anomaly}(...)` (`medulla/client.py`) |
 | arbora MCP | `graph_mine action="associate\|cluster\|anomaly"` (meristem `engine_surface_tools.py`) — plus the granular `engine_mining` verb |
 | REST twin | `POST /api/mining/{associate,cluster,anomaly}` (meristem `kg_server.py`, same `_execute_tool` core — surface parity is a build gate) |

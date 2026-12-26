@@ -1,7 +1,7 @@
 //! Off-lock compute helpers: run CPU-heavy read-only work on the blocking pool,
 //! and confidence-weight semantic-search hits — both never under the graph lock.
 
-use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_contracts::support_04::Response;
 
 /// Run a CPU-heavy, read-only computation on the blocking thread pool
 /// (CONCEPT:MEDULLA-KG.txn.per-graph-write-isolation). Callers snapshot whatever graph state the computation
@@ -16,7 +16,7 @@ use medulla_protocol_types_result_contract::support_04::Response;
 // The `Err` arm carries the protocol `Response` enum (256+ bytes) by value;
 // boxing it would allocate and unbox at every call site across the graph
 // crates. Same resolution as the `result_large_err` allows in
-// medulla-h-compute and medulla-h-graph-gateway: the large enum is the
+// medulla-handler-compute and medulla-handler-graph-gateway: the large enum is the
 // protocol's own response type, not a locally avoidable payload.
 #[allow(clippy::result_large_err)]
 pub async fn compute_off_lock<T, F>(req_id: u64, f: F) -> Result<T, Response>

@@ -2,11 +2,11 @@
 //! ceiling, leaves the operator's declared capacity alone, and counts each
 //! window once.
 
-use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
-use medulla_mutation_types_harness_metrics::{
+use medulla_harness_records::{
     capacity_throttle::CapacityThrottle, capacity_throttle::CapacityThrottlePolicy,
     capacity_throttle::ErrorBudgetSample, capacity_throttle::ThrottleAction,
 };
+use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_work_types_orchestration::{
     native_control::CapacityCellUpdateRequest, native_control::CapacityStatusRequest,
     native_control::CapacityThrottleRequest, native_control::CapacityThrottleResult,

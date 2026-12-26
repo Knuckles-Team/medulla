@@ -7,7 +7,7 @@ use super::super::lineage::{
     SQL_BEFORE_SOURCE_CHECKPOINTS, SQL_BEFORE_TRIGGER_REACTIONS,
 };
 use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership};
-use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_layout::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 
 /// Frozen digests of the four real SQL predecessor layouts. They were recorded
 /// before source checkpoints, before durable ANN/edge registrations, before

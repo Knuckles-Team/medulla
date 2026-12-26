@@ -46,7 +46,7 @@ fn digest(body: &serde_json::Value) -> String {
 
 GOOD_CANONICAL = """
 fn digest(props: &serde_json::Map<String, serde_json::Value>) -> String {
-    let text = medulla_types_contract::contract::canonical_json(
+    let text = medulla_method_contract::contract::canonical_json(
         &serde_json::Value::Object(props.clone()),
     );
     sha256_hex(text.as_bytes())

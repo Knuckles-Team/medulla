@@ -130,7 +130,7 @@ pub fn load_vectors(graph: &str, bytes: &[u8]) -> medulla_semantic_index::semant
     );
     medulla_semantic_index::unreadable::count_one();
     let name = format!("vectors:{graph}");
-    let report = medulla_types_contract::readiness_report::Warmup {
+    let report = medulla_method_contract::readiness_report::Warmup {
         name: name.clone(),
         state_text: "failed".to_string(),
         since_unix_ms: 0,

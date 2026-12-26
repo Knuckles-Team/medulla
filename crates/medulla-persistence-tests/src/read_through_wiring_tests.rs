@@ -10,8 +10,8 @@ use medulla_core::registry::GraphRegistry;
 use medulla_kernel::persist::sanitize;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend as _;
 
 /// The row of the graph at `index`: the store takes property maps only.

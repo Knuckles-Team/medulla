@@ -25,7 +25,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 ### D-2. SQL row-change events come from the parity spec
 
 - Finding: no `InsertRow`, `UpdateRow`, `DeleteRow` or `emit_row_changes` exists. `CdcKind` has only node and edge variants (`crates/medulla-query-types/src/wire_streaming.rs:17`).
-- Finding: the cited paths of MEDULLA-ENGINE-PARITY-R015.1 and R015.2 moved. `commit_txn_batch_result` is in `crates/medulla-table-store/src/tables/store.rs:2033`. The SQL commit caller is `crates/medulla-h-query-read-explain-handlers/src/query/sql_catalog.rs:269`. `CdcHub::emit` is in `crates/medulla-server-cdc/src/cdc.rs:269`.
+- Finding: the cited paths of MEDULLA-ENGINE-PARITY-R015.1 and R015.2 moved. `commit_txn_batch_result` is in `crates/medulla-table-store/src/tables/store.rs:2033`. The SQL commit caller is `crates/medulla-handler-query-sql/src/query/sql_catalog.rs:269`. `CdcHub::emit` is in `crates/medulla-server-cdc/src/cdc.rs:269`.
 - Decision: R009, R010.1 and R010.2 depend on R015.1 and R015.2. They are not in the first slice.
 - Finding: `CdcKind` carries `InsertRow`, `UpdateRow` and `DeleteRow` (`crates/medulla-query-types/src/wire_streaming.rs:17`). `CdcHub::emit_row_changes` publishes them (`crates/medulla-server-cdc/src/cdc.rs:383`).
 - Finding: `commit_txn_batch_result` is in `crates/medulla-table-store/src/tables/store.rs:2298`. `CdcHub::emit` is in `crates/medulla-server-cdc/src/cdc.rs:325`.
@@ -68,7 +68,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D-9. Refusal codes
 
-- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
+- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-method-contract/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
 - Decision: every new code of this spec is a `ServerErrorCode` variant. The decision refusal taxonomy MEDULLA-DECISION-ENGINE-R010.100 covers decision outcomes only.
 
 ### D-10. No new served method
@@ -138,11 +138,11 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - Delta model: `ZRow` and `Delta` (`crates/medulla-types/src/delta.rs:34`, `crates/medulla-types/src/delta.rs:73`); `Delta::consolidate` (`crates/medulla-types/src/delta.rs:98`).
 - Kernel: `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::apply` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`), `Circuit::current` (`crates/medulla-exec-incremental/src/incremental/circuit.rs`). (row MEDULLA-INCREMENTAL-VIEWS-R017.1)
 - Manager: `Mode` (`crates/medulla-server-cdc/src/matview/manager.rs:37`), `PlanMatViewManager` (`crates/medulla-server-cdc/src/matview/manager.rs:183`), `apply_delta` (`crates/medulla-server-cdc/src/matview/manager.rs:428`).
-- Define path: `define_plan_matview` and `index_matview` (`crates/medulla-h-txn/src/dist_compute.rs:436`, `crates/medulla-h-txn/src/dist_compute.rs:475`); boot reload `reload_matviews` (`crates/medulla-h-txn/src/dist_compute.rs:694`).
+- Define path: `define_plan_matview` and `index_matview` (`crates/medulla-handler-txn/src/dist_compute.rs:436`, `crates/medulla-handler-txn/src/dist_compute.rs:475`); boot reload `reload_matviews` (`crates/medulla-handler-txn/src/dist_compute.rs:694`).
 - SQL views: `maintain_views` (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:564`), called by `commit_with_changes` (`crates/medulla-table-store/src/tables/store.rs:2433`); view rows publish through `publish_row_changes` (`crates/medulla-table-store/src/tables/store.rs:2351`).
-- View feed: `view_feed_graph` (`crates/medulla-h-query/src/streaming.rs:179`) and the `CdcRead` arm (`crates/medulla-h-query/src/streaming.rs:607`).
+- View feed: `view_feed_graph` (`crates/medulla-handler-query/src/streaming.rs:179`) and the `CdcRead` arm (`crates/medulla-handler-query/src/streaming.rs:607`).
 - Closure: `refresh_one` (`crates/medulla-server-cdc/src/reasoning_cascade.rs:245`) and `retract_axioms` (`crates/medulla-reasoner/src/owl/retract.rs:24`).
-- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs`). (row MEDULLA-INCREMENTAL-VIEWS-R017.1)
+- Refusal vocabulary: `ServerErrorCode` (`crates/medulla-method-contract/src/contract/server_error_code.rs`). (row MEDULLA-INCREMENTAL-VIEWS-R017.1)
 - Lifecycles: `MATERIALIZATION_STATUS_MACHINE` (`crates/medulla-types/src/materialization_status_machine.rs:71`) and `MaterializationPhase` (`crates/medulla-core/src/registry.rs:102`).
 - Cross-repo row: `ARBORA-OPS-R018` serves `CdcRead` and `Sql`; the seam is MEDULLA-INCREMENTAL-VIEWS-R010.4 with [contracts/view-change-feed.md](contracts/view-change-feed.md).
 <!-- frag:MEDULLA-INCREMENTAL-VIEWS-R017.1 -->
@@ -153,7 +153,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 ## Assumptions
 
 - A-1: The change ring and the graph version live in memory only. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/core_cache.rs:47`. Decision: boot reseeds every plan view (D-5).
-- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs:8`. Decision: every new code is a `ServerErrorCode` variant (D-9).
+- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-method-contract/src/contract/server_error_code.rs:8`. Decision: every new code is a `ServerErrorCode` variant (D-9).
 - A-3: SQL row-change events exist for maintenance to read. Status: resolved-by-fact `crates/medulla-server-cdc/src/cdc.rs:383`. Decision: the parity spec owns them (D-2).
 - A-4: A float sum drifts from a recompute. Status: decided D-8. Decision: incremental `sum` and `avg` accept exact types only.
 - A-5: Arbora already serves `Sql` and `CdcRead`. Status: decided D-10. Decision: no new served method.
@@ -178,7 +178,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - ecosystem-boundaries: none found; medulla owns view storage and query, and arbora serves the operations (D-10)
 - C-1: `MEDULLA-INCREMENTAL-VIEWS-R016` names a planned root test in the reasoning crate, but its machines live in `crates/medulla-types/src/materialization_status_machine.rs:71` and `crates/medulla-core/src/registry.rs:102`. Resolution: decided D-13; see that decision above
 - C-2: R011.5 required delete and re-derive for every derivation, but `retract_axioms` rebuilds for role axioms (`crates/medulla-reasoner/src/owl/retract.rs:31`). Resolution: decided D-14; R011.5 and R011.6 keep the target, R011.3 states the shipped call, and the clauses state the code
-- C-3: R010.2 publishes SQL view rows to `view:<name>`, but `view_feed_graph` (`crates/medulla-h-query/src/streaming.rs:179`) resolves plan views only. Resolution: decided D-15; see that decision above
+- C-3: R010.2 publishes SQL view rows to `view:<name>`, but `view_feed_graph` (`crates/medulla-handler-query/src/streaming.rs:179`) resolves plan views only. Resolution: decided D-15; see that decision above
 - C-4: R002.2 budgets `O(n log n)`, but `Delta::consolidate` is a quadratic merge (`crates/medulla-types/src/delta.rs:98`). Resolution: decided D-16; see that decision above
 - C-5: R012.2 budgeted a read of one group, but `recompute_group_extreme` reads the source table (`crates/medulla-table-store/src/tables/store/matview_maintain.rs:539`). Resolution: decided D-17; see that decision above
 - C-6: R009.3, R010.2, R012.3, R013.2, R013.3 and R016.2 named moved files, old lines and renamed functions. Resolution: resolved MEDULLA-INCREMENTAL-VIEWS-R009.3; each row now cites the current file, line and function

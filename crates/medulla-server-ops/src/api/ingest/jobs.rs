@@ -1,4 +1,4 @@
-//! Jobs-handler helpers shared by crates below `medulla-h-jobs`.
+//! Jobs-handler helpers shared by crates below `medulla-handler-jobs`.
 
 use medulla_agent_graph_types::delegation::KgDelegateRequest;
 

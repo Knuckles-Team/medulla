@@ -5,8 +5,8 @@
 //! it writes: a request that took an unreadable row for an absent one changes nothing. The notes
 //! live in the scope of `medulla_semantic_index::unreadable`, and the durable commit asks again.
 
+use medulla_method_contract::storage_faults::storage_fault_in;
 use medulla_semantic_index::unreadable::{admit_rows, note_row, RowFault, ROW_UNAVAILABLE};
-use medulla_types_contract::storage_faults::storage_fault_in;
 
 /// Record that the stored row `id` is there and can not be read.
 pub fn note(id: &str, reason: impl std::fmt::Display) {

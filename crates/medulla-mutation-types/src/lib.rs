@@ -4,7 +4,7 @@
 //! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (types).
 //!
 //! The harness metrics, governance change records, transaction coordination and
-//! pg operational surface live in the new crate `medulla-mutation-types-harness-metrics` (same layer).
+//! pg operational surface live in the new crate `medulla-harness-records` (same layer).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

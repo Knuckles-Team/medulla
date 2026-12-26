@@ -25,10 +25,10 @@ BACKBONE = (
 
 # Step 6 handler crates: one per domain, depending on server-api and leaf crates only.
 HANDLERS = (
-    "medulla-h-compute",
-    "medulla-h-ingest",
-    "medulla-h-graph",
-    "medulla-h-jobs",
+    "medulla-handler-compute",
+    "medulla-handler-ingest",
+    "medulla-handler-graph",
+    "medulla-handler-jobs",
 )
 HANDLER_FORBIDDEN = {
     "medulla-server",
@@ -57,10 +57,10 @@ def _path_deps(crate: str) -> set[str]:
 # The four handler crates whose seam traits (`DecideApi`, `QueryApi`, `AdminApi`,
 # `TxnApi`) replace direct cross-handler calls (MEDULLA-CONTRACT-R056.8).
 SEAM_HANDLERS = (
-    "medulla-h-decide",
-    "medulla-h-query",
-    "medulla-h-admin",
-    "medulla-h-txn",
+    "medulla-handler-decide",
+    "medulla-handler-query",
+    "medulla-handler-admin",
+    "medulla-handler-txn",
 )
 # Crates above the kernel that the store (R056.2) and the kernel (R056.3) must not name.
 UPPER_LAYER = tuple(
@@ -110,7 +110,7 @@ def test_backbone_crates_exist_and_depend_only_downward() -> None:
     store_deps = _path_deps("medulla-store")
     assert "medulla-kernel" in store_deps
     assert not store_deps & set(UPPER_LAYER), store_deps & set(UPPER_LAYER)
-    assert not {d for d in store_deps if d.startswith(("medulla-h-", "medulla-server"))}
+    assert not {d for d in store_deps if d.startswith(("medulla-handler-", "medulla-server"))}
     # R056.3: only the kernel declares `persist` and `store_authority`.
     for module in ("persist", "store_authority"):
         assert _declares_module("medulla-kernel", module), module
@@ -124,7 +124,7 @@ def test_backbone_crates_exist_and_depend_only_downward() -> None:
     assert not persistence_deps & _ABOVE_PERSISTENCE, (
         persistence_deps & _ABOVE_PERSISTENCE
     )
-    assert not {d for d in persistence_deps if d.startswith("medulla-h-")}
+    assert not {d for d in persistence_deps if d.startswith("medulla-handler-")}
     # R056.4: replication sits above server-api and persistence; it names no wire,
     # server facade, router or handler crate.
     raft_deps = _path_deps("medulla-raft")
@@ -135,7 +135,7 @@ def test_backbone_crates_exist_and_depend_only_downward() -> None:
         "medulla-persistence",
     } <= raft_deps
     assert not raft_deps & _ABOVE_RAFT, raft_deps & _ABOVE_RAFT
-    assert not {d for d in raft_deps if d.startswith("medulla-h-")}
+    assert not {d for d in raft_deps if d.startswith("medulla-handler-")}
     # R056.8: the four seam handler crates hold no edge to each other.
     for crate in SEAM_HANDLERS:
         assert crate in members, crate
@@ -175,7 +175,7 @@ def test_wire_crate_gates_one_feature_per_protocol() -> None:
         assert gate in preceding, f"{module} is not gated behind feature {feature}"
     # The wire crate is a sibling of the handler crates: no handler crate depends on it.
     handlers = [
-        p.name for p in (REPO / "crates").iterdir() if p.name.startswith("medulla-h-")
+        p.name for p in (REPO / "crates").iterdir() if p.name.startswith("medulla-handler-")
     ]
     dependents = [crate for crate in handlers if "medulla-wire" in _path_deps(crate)]
     assert not dependents, f"handler crates depend on medulla-wire: {dependents}"
@@ -214,7 +214,7 @@ def test_served_tests_live_in_the_served_tests_crate() -> None:
     # spec: MEDULLA-CONTRACT-R056.15
     failures: list[str] = []
     handlers = sorted(
-        path for path in (REPO / "crates").glob("medulla-h-*") if path.is_dir()
+        path for path in (REPO / "crates").glob("medulla-handler-*") if path.is_dir()
     )
     # Rule 1: no handler manifest names the router, in any dependency table.
     for crate in handlers:
@@ -247,7 +247,7 @@ def test_served_tests_live_in_the_served_tests_crate() -> None:
     if not modules:
         failures.append("crates/medulla-server-served-tests: no served-test module")
     for module in modules:
-        if not module.name.startswith("medulla_h_"):
+        if not module.name.startswith("medulla_handler_"):
             continue
         handler = "-".join(module.stem.split("_")[:3])
         if not (REPO / "crates" / handler).is_dir():

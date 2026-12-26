@@ -23,8 +23,8 @@ use tokio::sync::RwLock;
 
 use crate::harness::cluster::fixture;
 use medulla_direct_state::direct_state::GroupId;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::xread::{
     CompletionPolicy, CrossGraphReadErrorCode, CrossGraphReadRequest, CrossShardReader,
@@ -84,7 +84,7 @@ async fn put_node(multi: &Arc<MultiRaft>, gid: GroupId, graph: &str, node_id: &s
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+        mutation: medulla_server_request_context::RaftMutationContext::internal(
             "raft-xread-harness",
             graph,
             node_id,

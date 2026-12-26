@@ -18,7 +18,7 @@ use medulla_catalog_types::{
     connector_pack::ConnectorRelationshipMapping, connector_pack::ConnectorSchemaMapping,
     connector_pack::PackEntryKind, connector_pack::PackHeadView, connector_pack::PackImportReceipt,
 };
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 pub mod admitted;
 /// What the head row knows about the catalog of its connector.
@@ -191,7 +191,7 @@ impl ConnectorPackImporter {
     /// The bound agent id, or the typed refusal of an unresolved binding.
     pub fn agent_id(
         &self,
-        connector: &medulla_types_contract::contract::ResourceId,
+        connector: &medulla_method_contract::contract::ResourceId,
     ) -> Result<&str, String> {
         match self {
             Self::Agent(agent_id) => Ok(agent_id),
@@ -246,7 +246,7 @@ pub fn apply_holders(
             holder.component_id.as_str(),
             holder.entry_revision,
         );
-        let bytes = medulla_storage_recovery::codec::encode_bounded(
+        let bytes = medulla_storage_layout::codec::encode_bounded(
             &holder.row,
             "connector pack body holder",
         )?;

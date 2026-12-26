@@ -25,16 +25,16 @@ use medulla_core::stewardship::{
     transition, ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_protocol_contracts::result_contract::ingestion::{
     StewardshipApply, StewardshipAssign, StewardshipCertify, StewardshipMarkCritical,
     StewardshipOpenChangeRequest, StewardshipReview, StewardshipRevoke, StewardshipSetTrustFlag,
 };
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use medulla_row_guards::authority_guard::is_data_asset;
 use medulla_server_api::state::ServerState;
 use medulla_types::change_request_machine::ChangeRequestState;
-use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 use {
     medulla_catalog_source_types::glossary::CAT_GLOSSARY_TERM,
@@ -1064,7 +1064,7 @@ async fn has_active_quality_rule(
     target: &GraphTarget<'_>,
     element: &str,
 ) -> Result<bool, String> {
-    use medulla_h_jobs_executor_quality::quality_rule::{
+    use medulla_handler_jobs_workers::quality_rule::{
         QUALITY_RULE_LABEL, RULE_BODY_PROPERTY, RULE_STATE_PROPERTY,
     };
     let tenant = target.verified.tenant();
@@ -1309,7 +1309,7 @@ async fn set_trust_flag(
     use medulla_server_mutation::mutation::planned_on::{PLAN_ROUNDS, ROWS_CHANGED};
     let tenant = target.verified.tenant();
     // Two flags of one asset are planned one after the other, each on what the other stored.
-    let _flags = medulla_server_api_knob_config::routed_write_coalescer::striped_lock(
+    let _flags = medulla_server_request_context::routed_write_coalescer::striped_lock(
         &FLAGS,
         &format!("{tenant}\u{1f}{asset}"),
     )

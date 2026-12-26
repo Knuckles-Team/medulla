@@ -2,8 +2,8 @@
 
 use medulla_core::memory_snapshot::*;
 use medulla_graph_core::graph::GraphCore;
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::memory_sync::{revision_node_id, DocId, MemorySnapshotHead};
-use medulla_types_contract::contract::Digest256;
 
 mod retention_tests {
     use super::*;

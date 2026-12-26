@@ -8,11 +8,11 @@
 //! can resume it (R019.6). The functions are pure; the served arm writes the returned
 //! delivery, assignments included, in one batch.
 
+use medulla_method_contract::transition_refused::TransitionRefused;
 use medulla_source_types::delivery::{
     AssignmentEvent, AssignmentState, Delivery, DeliveryAssignment, DeliveryOutcome,
     DeliveryProposal, DeliveryReportState, ProposalEvent, ProposalState,
 };
-use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// Why a delivery is checked for its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,9 +8,9 @@ use super::{
 };
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_auth::access::check_graph_access;
 
 /// Pre-apply state carried from [`commit_prepare`] to [`commit_finalize`], so the
@@ -278,7 +278,7 @@ where
 /// decision and its commit. `lane` is only borrowed: the caller releases it.
 pub async fn commit_mutation_under_lane<F>(
     ctx: &MutationCtx<'_>,
-    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    lane: &medulla_server_request_context::routed_write_coalescer::GraphLockGuard,
     plan: &MutationPlan,
     method: &Method,
     apply: F,
@@ -286,7 +286,7 @@ pub async fn commit_mutation_under_lane<F>(
 where
     F: FnOnce(&GraphCore) -> Result<ResultPayload, String>,
 {
-    if let Err(error) = medulla_server_api_knob_config::routed_write_coalescer::refuse_another_lane(
+    if let Err(error) = medulla_server_request_context::routed_write_coalescer::refuse_another_lane(
         lane,
         ctx.graph_name,
     ) {
@@ -316,7 +316,7 @@ where
     // [`commit_mutation_body`] once per queued op inside that one hold — see its
     // doc comment for the invariant this preserves and why it must.
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     commit_mutation_body(ctx, plan, method, apply).await
 }
 

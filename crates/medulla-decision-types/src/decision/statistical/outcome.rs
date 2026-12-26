@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::record::AbstainReason;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::numeric::QuantisedValue,
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,
@@ -234,7 +234,7 @@ pub enum FamilyAnswer {
     ModelChoice(Box<super::model_choice::ModelChoice>),
     /// The best attempt of a run and what follows the last one, of a `run_adjustment` question
     /// that states attempts (MEDULLA-DECISION-ENGINE-R158.8).
-    Attempts(Box<medulla_types_contract::attempts::AttemptAnswer>),
+    Attempts(Box<medulla_method_contract::attempts::AttemptAnswer>),
 }
 
 impl FamilyAnswer {

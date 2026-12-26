@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use medulla_federation_engine::sql_target::SqlAddress;
+use medulla_federation_foreign_sources::sql_target::SqlAddress;
 
 /// The four values of one pushed aggregate: `COUNT(*)`, `COUNT(column)`, and the
 /// text-cast `MIN` and `MAX`.
@@ -141,7 +141,7 @@ pub async fn read_column_sample(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_federation_engine::federation_ssrf::OutboundAllow;
+    use medulla_federation_foreign_sources::federation_ssrf::OutboundAllow;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R761.3
     #[tokio::test]

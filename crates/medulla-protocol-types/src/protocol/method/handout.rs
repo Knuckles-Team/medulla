@@ -76,7 +76,7 @@ fn batch_step_hands_out_work(step: &medulla_query_types::wire::BatchOperation) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_protocol_types_result_contract::result_contract::{MethodResult, ResultVisitor};
+    use medulla_protocol_contracts::result_contract::{MethodResult, ResultVisitor};
     use std::collections::BTreeSet;
 
     const NO_WORK: &str = include_str!("../../../tests/vectors/no_work_handed_out.txt");

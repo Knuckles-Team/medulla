@@ -9,11 +9,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const SECRET: &str = "tenant-separation-secret"; // sanitizer:ignore
@@ -260,7 +260,7 @@ fn query_rows_text(label: &str, response: Response) -> String {
     let Some(ResultPayload::Raw(bytes)) = response.result else {
         panic!("{label} returned a non-raw answer");
     };
-    let result: medulla_protocol_types_result_contract::support_01::QueryResult =
+    let result: medulla_protocol_contracts::support_01::QueryResult =
         rmp_serde::from_slice(&bytes).expect("a typed query answer");
     let rows: Vec<Vec<serde_json::Value>> = result
         .rows

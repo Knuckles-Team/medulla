@@ -17,4 +17,4 @@ The engine type is `CredentialReuseAnswer` in `crates/medulla-decision-statistic
 
 ## Test vectors
 
-`crates/medulla-h-decide-family-tests/src/decide/stat_tests/credential_reuse_tests.rs::the_sealed_answer_is_the_typed_verdict` (planned) seals one admitted, one breaching and one unbound request; the consumer parses the same three JSON answers.
+`crates/medulla-handler-decide-family-tests/src/decide/stat_tests/credential_reuse_tests.rs::the_sealed_answer_is_the_typed_verdict` (planned) seals one admitted, one breaching and one unbound request; the consumer parses the same three JSON answers.

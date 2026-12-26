@@ -20,7 +20,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-types = { path = "../medulla-types" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }

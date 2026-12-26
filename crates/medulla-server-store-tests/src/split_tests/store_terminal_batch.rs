@@ -35,7 +35,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         method: ready_work_item_method("work-1", 3),
     }]
     .into();
-    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+    seed.reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))
     .expect("terminal seed fixture reseals its final body");
@@ -78,7 +78,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
             panic!("authenticated replay fixture must carry an operation envelope");
         };
         operation.authority.nonce =
-            medulla_types_contract::contract::Nonce::from_bytes([nonce_byte; 32]);
+            medulla_method_contract::contract::Nonce::from_bytes([nonce_byte; 32]);
         operation.authority.context_digest = operation
             .authority
             .recompute_context_digest()
@@ -102,7 +102,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
     .into();
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("terminal fixture reseals its final body");
@@ -128,7 +128,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         "work-idem:terminal-stable-key",
     );
     retry
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("terminal retry fixture reseals its final body");
@@ -161,7 +161,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
     *result_ref = Some("result:sha256:different".into());
     remint_attempt(&mut conflicting_payload, 0x43, 300);
     conflicting_payload
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .unwrap();
@@ -182,7 +182,7 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         &key,
     );
     conflicting_authority
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("conflicting authority fixture reseals its final body");

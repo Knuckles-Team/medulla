@@ -40,31 +40,31 @@ MOVES = "moves or rebuilds stored rows and takes none from a caller"
 
 #: File below ``crates`` -> what it calls, how often, and why no foreign record passes.
 PATHS: dict[str, tuple[dict[str, int], str]] = {
-    "medulla-h-decide-base/src/decide/stat_log.rs": ({"internal": 2}, INTERNAL),
-    "medulla-h-ingest-transcript/src/source_ingestion/sweep.rs": (
+    "medulla-handler-decide-ladder/src/decide/stat_log.rs": ({"internal": 2}, INTERNAL),
+    "medulla-handler-ingest-documents/src/source_ingestion/sweep.rs": (
         {"internal": 1},
         INTERNAL,
     ),
-    "medulla-h-jobs/src/jobs/schedule_tick.rs": ({"internal": 1}, INTERNAL),
-    "medulla-h-jobs/src/memory_event_publisher.rs": ({"internal": 1}, INTERNAL),
-    "medulla-h-jobs-executor-quality/src/jobs/data_plane_write.rs": (
+    "medulla-handler-jobs/src/jobs/schedule_tick.rs": ({"internal": 1}, INTERNAL),
+    "medulla-handler-jobs/src/memory_event_publisher.rs": ({"internal": 1}, INTERNAL),
+    "medulla-handler-jobs-workers/src/jobs/data_plane_write.rs": (
         {"internal": 1},
         INTERNAL,
     ),
-    "medulla-h-jobs-executor-quality/src/jobs/publication.rs": (
+    "medulla-handler-jobs-workers/src/jobs/publication.rs": (
         {"internal": 1},
         INTERNAL,
     ),
-    "medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs": (
+    "medulla-handler-query-sql/src/query/explain_handlers.rs": (
         {"internal": 1},
         INTERNAL,
     ),
-    "medulla-h-sparql/src/foreign_source_handlers.rs": ({"internal": 1}, INTERNAL),
-    "medulla-h-txn/src/txn/commit_multi_graph.rs": (
+    "medulla-handler-sparql/src/foreign_source_handlers.rs": ({"internal": 1}, INTERNAL),
+    "medulla-handler-txn/src/txn/commit_multi_graph.rs": (
         {"internal": 1},
         f"admit_txn_rows admits the plan; {INTERNAL}",
     ),
-    "medulla-h-txn/src/txn/consensus.rs": (
+    "medulla-handler-txn/src/txn/consensus.rs": (
         {"internal": 1},
         f"admit_txn_rows admits the plan; {INTERNAL}",
     ),
@@ -101,11 +101,11 @@ PATHS: dict[str, tuple[dict[str, int], str]] = {
         {"commit_mutation_batch": 1},
         COMPILED,
     ),
-    "medulla-h-txn/src/txn/commit_prepared.rs": (
+    "medulla-handler-txn/src/txn/commit_prepared.rs": (
         {"commit_mutation_batch": 1},
         f"{COMPILED}, and the serving graph applies that batch",
     ),
-    "medulla-h-txn/src/txn/commit_modal.rs": (
+    "medulla-handler-txn/src/txn/commit_modal.rs": (
         {"commit_mutation_batch_crossmodal": 1},
         "admit_txn_rows admits the plan that is stored",
     ),

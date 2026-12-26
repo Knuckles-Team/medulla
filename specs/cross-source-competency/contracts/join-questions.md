@@ -9,11 +9,11 @@ Request `Method::CrossSourceQuestion { question }` with `question` one of `incid
 
 ## Refusal codes
 
-`CQ_XSRC_UNKNOWN_QUESTION` for a name outside the 15 served names; `CQ_XSRC_ITEM_WITHOUT_SOURCE` for a visible answer node without a `source` property; both are declared in `crates/medulla-types-contract/src/contract/server_error_code.rs`.
+`CQ_XSRC_UNKNOWN_QUESTION` for a name outside the 15 served names; `CQ_XSRC_ITEM_WITHOUT_SOURCE` for a visible answer node without a `source` property; both are declared in `crates/medulla-method-contract/src/contract/server_error_code.rs`.
 
 ## Authoritative types
 
-`JoinQuestion` in `crates/medulla-source-types/src/join_question.rs` (new); `JoinStatus` in `crates/medulla-source-types-machine/src/join_grounding.rs` (new).
+`JoinQuestion` in `crates/medulla-source-types/src/join_question.rs` (new); `JoinStatus` in `crates/medulla-ingest-job-types/src/join_grounding.rs` (new).
 
 ## Test vectors
 

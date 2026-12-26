@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Weak};
 
-use medulla_storage_recovery::object::rows::{
+use medulla_storage_layout::object::rows::{
     append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
 };
 use medulla_store::redb_store::commit_publish::{CommitMaterial, CommitPublisher, PublishedCommit};
@@ -20,7 +20,7 @@ use medulla_store_apply::redb_store::dump::{
 
 use super::{ObjectStoreBackend, RootHead};
 use medulla_direct_state::hold::EngineHold;
-use medulla_types_contract::engine_hold_machine::EngineWork;
+use medulla_method_contract::engine_hold_machine::EngineWork;
 
 /// The runtime every publish blocks on. Dropped without joining its workers, so
 /// dropping the last handle inside an async context is not a panic.

@@ -204,7 +204,7 @@ mod tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_query_types::wire::ForeignSourceSpec;
-    use medulla_server_api_knob_config::carrier::CarrierAuthority;
+    use medulla_server_request_context::carrier::CarrierAuthority;
 
     fn carrier(agent: &str) -> CarrierAuthority {
         CarrierAuthority::verified_for_test(agent)
@@ -314,7 +314,7 @@ mod tests {
 
     /// The carrier of `agent` acting for the one principal `service`.
     fn agent_of_service(agent: &str) -> CarrierAuthority {
-        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_request_context::authority_context::VerifiedRequestContext;
         CarrierAuthority::from_verified(&VerifiedRequestContext::from_verified_claims(
             medulla_identity_core_types::acl::RequestContextClaims {
                 principal: "principal:service".into(),

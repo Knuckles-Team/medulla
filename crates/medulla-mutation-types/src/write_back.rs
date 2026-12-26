@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 pub const WRITE_BACK_SCHEMA_VERSION: u16 = 1;
 pub const MAX_WRITE_BACK_FIELDS: usize = 256;
@@ -232,7 +232,7 @@ impl SourceChangeSet {
         let mut projection = self.clone();
         projection.change_set_digest = Digest256::from_bytes([0; 32]);
         for value in projection.desired_patch.values_mut() {
-            *value = medulla_types_contract::contract::sorted_value(value);
+            *value = medulla_method_contract::contract::sorted_value(value);
         }
         let encoded = rmp_serde::to_vec_named(&projection).map_err(|error| error.to_string())?;
         Digest256::framed(b"eg/source-change-set/v1", &[encoded.as_slice()])
@@ -245,7 +245,7 @@ impl SourceChangeSet {
         scope.sort();
         let mut patch = self.desired_patch.clone();
         for value in patch.values_mut() {
-            *value = medulla_types_contract::contract::sorted_value(value);
+            *value = medulla_method_contract::contract::sorted_value(value);
         }
         let encoded =
             rmp_serde::to_vec_named(&(scope, patch)).map_err(|error| error.to_string())?;

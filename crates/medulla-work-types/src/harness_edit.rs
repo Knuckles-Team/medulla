@@ -3,8 +3,8 @@
 //! The engine owns the `core:editStatus` of a harness edit: a caller names an event and
 //! the engine applies it with `EditStatus::apply` (`EditMachine`). The tenant of an edit
 //! is the verified request tenant, never a request field.
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_types::edit_machine::{EditEvent, EditStatus};
-use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 /// Longest `edit_id`, in characters.

@@ -17,4 +17,4 @@ The refusal holds the code and `missing_operations`, a sorted list of at most 64
 
 ## Test vectors
 
-- `crates/medulla-identity-core-types-store/src/tests/delegation_agent_run.rs::a_refused_delegation_names_only_the_missing_scopes` (planned).
+- `crates/medulla-identity-store/src/tests/delegation_agent_run.rs::a_refused_delegation_names_only_the_missing_scopes` (planned).

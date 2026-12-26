@@ -1,18 +1,18 @@
 use medulla_protocol_types::protocol::*;
 // MEDULLA-CONTRACT-R076.3 row 8: the support types moved to
-// medulla-protocol-types-result-contract; the registry tests reach them
+// medulla-protocol-contracts; the registry tests reach them
 // through the dependency edge.
-use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType, ResultPayload};
+use medulla_protocol_contracts::support_04::{ChannelType, GraphType, ResultPayload};
 // Globs mirror the origin's former `pub use support_0X::*` re-exports the
 // tests globbed through `super::*` on main (globs, not explicit imports: the
 // per-type feature gates stay with the types themselves). Only the mining and
 // query tests name support_01 types; support_03's names are named by no test
 // here, so its mirror glob stays out (an unused private glob fails -D warnings).
 #[cfg(any(feature = "mining", feature = "query"))]
-use medulla_protocol_types_result_contract::support_01::*;
+use medulla_protocol_contracts::support_01::*;
 #[cfg(feature = "query")]
-use medulla_protocol_types_result_contract::support_02::*;
-use medulla_protocol_types_result_contract::support_04::*;
+use medulla_protocol_contracts::support_02::*;
+use medulla_protocol_contracts::support_04::*;
 
 fn node_binding_fixture_claims() -> medulla_identity_core_types::acl::RequestContextClaims {
     medulla_identity_core_types::acl::RequestContextClaims {
@@ -509,7 +509,7 @@ fn declared_response_error_separates_code_and_detail() {
         response.error_detail.as_deref(),
         Some("request context tenant does not match graph tenant")
     );
-    let server_errors = medulla_types_contract::contract::ServerErrorCode::ALL
+    let server_errors = medulla_method_contract::contract::ServerErrorCode::ALL
         .iter()
         .map(|code| Response::err(3, format!("{}: declared server refusal", code.as_str())));
     for response in std::iter::once(response).chain(server_errors) {
@@ -839,7 +839,7 @@ fn partial_materialization_keeps_its_code_and_json_detail() {
         9,
         format!(
             "{}: {detail}",
-            medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
+            medulla_method_contract::contract::ServerErrorCode::PartialMaterialization
         ),
     );
     assert_eq!(resp.error.as_deref(), Some("PARTIAL_MATERIALIZATION"));

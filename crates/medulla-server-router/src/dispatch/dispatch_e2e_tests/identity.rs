@@ -3,14 +3,14 @@
 //! hashed and cleared before apply, and the floors refuse weak secrets.
 
 use medulla_identity_core_types::identity::*;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::identity_view::identity_actor;
 use medulla_server_identity::dispatch::elevation::ElevationStampAuthority;
 use medulla_server_identity::dispatch::identity_store::*;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::identity_view::identity_actor;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use {
@@ -441,7 +441,7 @@ async fn caller_cannot_choose_session_record_provenance() {
     assert_eq!(
         stamp.session_tenant,
         medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant(
-            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            &medulla_server_request_context::server_context::ServerContext::fixture(),
             &context,
         )
     );

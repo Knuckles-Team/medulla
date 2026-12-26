@@ -13,7 +13,7 @@ Arbora `ask` op `uql` forwards the program `tests/fixtures/cq/xsrc_r009.uql` (pl
 
 ## Authoritative types
 
-`Method::Uql` and its parameter types in `crates/medulla-protocol-types/src/protocol/`; the handler is `crates/medulla-h-query/src/query/uql_statement.rs::handle_uql`.
+`Method::Uql` and its parameter types in `crates/medulla-protocol-types/src/protocol/`; the handler is `crates/medulla-handler-query/src/query/uql_statement.rs::handle_uql`.
 
 ## Test vectors
 

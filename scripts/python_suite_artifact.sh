@@ -7,7 +7,7 @@ case "$kind" in
   kernels) files=(medulla/numeric*.so medulla/engine*.so) ;;
   server)
     files=(target-isolated/debug/medulla-server)
-    for name in medulla-h-ingest medulla-core-lifecycle emit_wire_vectors; do
+    for name in medulla-handler-ingest medulla-core-lifecycle emit_wire_vectors; do
       files+=("target-isolated/debug/suite-executables/$name")
     done
     ;;

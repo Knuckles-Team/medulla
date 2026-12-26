@@ -9,7 +9,7 @@
 //! `LifecycleMachine` in `state-machines-v1.ttl`.
 
 use super::records::LifecycleState;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -96,7 +96,7 @@ impl LifecycleState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R768.6
     #[test]

@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -723,7 +723,7 @@ fn is_valid_phase_step(phase: MembershipShrinkPhase, next: MembershipShrinkPhase
 mod tests {
     // MEDULLA-PLACEMENT-R783.2 — the membership shrink machine.
     use super::{MembershipShrinkEvent, MembershipShrinkPhase, MEMBERSHIP_SHRINK_MACHINE};
-    use medulla_types_contract::transition_refused::{
+    use medulla_method_contract::transition_refused::{
         MachineEvent, MachineState, TransitionRefusalReason,
     };
 

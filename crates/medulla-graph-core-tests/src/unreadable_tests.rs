@@ -56,7 +56,7 @@ mod tests {
             Ok(Err(ROW_DAMAGED.to_string()))
         );
         // A store that an I/O error closed does not answer later either.
-        use medulla_types_contract::storage_faults::{
+        use medulla_method_contract::storage_faults::{
             closed_store_refusal, note_storage_fault, LATER_FAULT,
         };
         note_storage_fault(std::path::Path::new("/data/persist/closed.redb"));

@@ -12,9 +12,9 @@ use crate::common;
 use crate::span_capture;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "epistemic-causal")]
-use medulla_protocol_types_result_contract::support_03::StructuralEquationWire;
+use medulla_protocol_contracts::support_03::StructuralEquationWire;
+use medulla_protocol_types::protocol::Method;
 
 const SECRET: &str = "reasoning-evidence-served-secret";
 const GRAPH: &str = "__commons__";
@@ -67,12 +67,12 @@ async fn rules_span_carries_the_response_counters() {
     for (id, bound) in [(1_u64, None), (2, Some(2_u64))] {
         let response = test_support::call_ok(&state, SECRET, id, GRAPH, run_rules(bound)).await;
         let report: medulla_query_types::rdf_report::RuleReasonResponse = match response.result {
-            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => {
                 rmp_serde::from_slice(&bytes).expect("typed rule response")
             }
-            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
-                value,
-            )) => serde_json::from_value(value).expect("typed rule response"),
+            Some(medulla_protocol_contracts::support_04::ResultPayload::Json(value)) => {
+                serde_json::from_value(value).expect("typed rule response")
+            }
             other => panic!("unexpected payload {other:?}"),
         };
         let matching = span_capture::spans_with_field(

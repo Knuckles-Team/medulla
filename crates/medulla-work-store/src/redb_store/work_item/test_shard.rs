@@ -120,7 +120,7 @@ pub fn apply(
     tag: &str,
     method: Method,
     now_ms: u64,
-) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+) -> Result<medulla_protocol_contracts::support_04::ResultPayload, String> {
     let op_id = format!("work-item-test/{tag}");
     with_write(shard, &op_id, now_ms, |admitted| {
         let member = admitted.graph(GRAPH).unwrap();

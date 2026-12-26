@@ -9,16 +9,16 @@ The engine answers one question over several connected sources by planning from 
 ```text
 caller (arbora ask)
   -> Method::SupplyChainImpact / Method::CrossSourceQuestion   crates/medulla-protocol-types/src/protocol/method/method_10.rs
-  -> try_handle                                                crates/medulla-h-sparql/src/foreign_source_handlers.rs
-  -> handle (new)                                              crates/medulla-h-sparql/src/supply_chain_impact.rs, cross_source_question.rs
+  -> try_handle                                                crates/medulla-handler-sparql/src/foreign_source_handlers.rs
+  -> handle (new)                                              crates/medulla-handler-sparql/src/supply_chain_impact.rs, cross_source_question.rs
   -> select_sources_with                                       crates/medulla-virtual-graph/src/source_selection.rs
-  -> report assembly                                           crates/medulla-source-types-machine/src/supply_chain_report.rs
+  -> report assembly                                           crates/medulla-ingest-job-types/src/supply_chain_report.rs
 ```
 
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Python 3.14 (floor 3.12) for served tests.
-- **Primary Dependencies**: `crates/medulla-virtual-graph`, `crates/medulla-source-types`, `crates/medulla-h-sparql`, `crates/medulla-federation`, `crates/medulla-identity-types` and `crates/medulla-core` (ontology modules). No new third-party dependency.
+- **Primary Dependencies**: `crates/medulla-virtual-graph`, `crates/medulla-source-types`, `crates/medulla-handler-sparql`, `crates/medulla-federation`, `crates/medulla-identity-types` and `crates/medulla-core` (ontology modules). No new third-party dependency.
 - **Storage**: None added. Source rows stay at the source; the methods write nothing.
 - **Testing**: Rust tests under `crates/medulla-rdf/tests/` and `crates/medulla-core/tests/`, unit tests in the report and handler modules, served Python tests under `tests/federated/` and `tests/test_cq_xsrc_r009.py`; recorded fixtures, no live credential or network in the pull-request gate.
 - **Target Platform**: Linux x86_64 and aarch64.
@@ -32,7 +32,7 @@ caller (arbora ask)
 - **R-I. The engine is native Rust and the only fact store**: pass. Questions run in the engine; external stores stay virtual-graph sources.
 - **R-II. Every wait has a deadline**: pass. Each foreign read carries the deadline of the federated query contract.
 - **R-III. Every row sets budgets and names a benchmark**: pass. `MEDULLA-DURABLE-KERNEL-R042.2` measures the agent-claims program.
-- **R-IV. Crates are small, layered and cut over hard**: pass. Handlers sit in `medulla-h-sparql`, types in `medulla-source-types`, selection in `medulla-virtual-graph`; no handler calls a sibling handler.
+- **R-IV. Crates are small, layered and cut over hard**: pass. Handlers sit in `medulla-handler-sparql`, types in `medulla-source-types`, selection in `medulla-virtual-graph`; no handler calls a sibling handler.
 - **Organization standards**: pass. Rows follow the spec standard, the ecosystem boundaries and the wording standard.
 
 ## Project Structure
@@ -42,7 +42,7 @@ crates/medulla-core/ontology/                      existing: supply_chain-v1.ttl
 crates/medulla-virtual-graph/src/                  existing: source_selection.rs, supply_chain_impact.rs
 crates/medulla-source-types/src/                   existing: supply_chain_report.rs; new: cross_source_report.rs
 crates/medulla-identity-types/src/                 existing: authority_audit.rs (NotUsedReason, AuditSourceMode)
-crates/medulla-h-sparql/src/                       existing: foreign_source_handlers.rs; new: supply_chain_impact.rs, cross_source_question.rs
+crates/medulla-handler-sparql/src/                       existing: foreign_source_handlers.rs; new: supply_chain_impact.rs, cross_source_question.rs
 crates/medulla-federation/src/federation_opt/      existing: run.rs, trace.rs; new: same_as_join.rs
 crates/medulla-protocol-types/src/protocol/method/ existing: method_10.rs gains two variants
 crates/medulla-capabilities/src/domains/query.rs   existing: policy rows for the two methods
@@ -60,9 +60,9 @@ No unknowns that block planning; no research.md. Which connected sources exist o
 
 Design answers:
 
-- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-source-types-machine` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-h-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
+- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-ingest-job-types` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-handler-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
 - **Cohesion.** One class-only selection path: every competency question resolves through `select_sources_with`, and one answer family per question, so all reports share the same authority resolution and abstention.
-- **Dependency direction.** `medulla-h-query` and the report builders point down into `medulla-virtual-graph` and `medulla-source-types-machine`; no kernel crate depends on a handler.
+- **Dependency direction.** `medulla-handler-query` and the report builders point down into `medulla-virtual-graph` and `medulla-ingest-job-types`; no kernel crate depends on a handler.
 - **Interface depth.** Few entry points: `select_sources_with` for selection and the served competency answer. A new question family adds a case to the existing dispatch, not a new method.
 - **Special cases.** An unconnected rank-1 source abstains as `Unconnected`; a fallback needs `vg:allowFallback`; a subclass declaration serves its subclasses through entailment; effective only while its mapping is approved.
 - **State.** The graph holds all state: source connections, authority links and approved mappings. Selection and report building keep nothing between calls.
@@ -206,16 +206,16 @@ none
 
 ## Production caller chain
 
-- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_h_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
-- `Method::Uql` to `dispatch_sql_query` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`), the entry of the agent-claims program.
-- `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs` to `medulla_h_sparql::foreign_source_handlers::try_handle` to `source_coverage.rs::handle` (planned) to `select_sources_with` (`crates/medulla-virtual-graph/src/source_selection.rs:596`), the first production caller of source selection.
+- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_handler_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-handler-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-handler-query-sql/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
+- `Method::Uql` to `dispatch_sql_query` to `handle_uql` (`crates/medulla-handler-query/src/query/uql_statement.rs:17`), the entry of the agent-claims program.
+- `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs` to `medulla_handler_sparql::foreign_source_handlers::try_handle` to `source_coverage.rs::handle` (planned) to `select_sources_with` (`crates/medulla-virtual-graph/src/source_selection.rs:596`), the first production caller of source selection.
 - `Method::SupplyChainImpact` and `Method::CrossSourceQuestion` (new) to the same `try_handle` to `supply_chain_impact.rs::handle` and `cross_source_question.rs::handle` (new) to `select_sources_with` and the report assemblers of `crates/medulla-source-types/src/`.
-- `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) attaches the seed rows under `Operator` origin.
+- `GraphSchema.AttachApproved` (`crates/medulla-handler-admin-schema/src/graph_schema/approved.rs`) attaches the seed rows under `Operator` origin.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
 ### Hardening decisions (3.3.7)
 
-- **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-source-types-machine` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
+- **D9. Join grounding lives in the lower crate and drops the bench (`MEDULLA-CQ-XSRC-R004.6`).** `check_joins` is in `medulla-ingest-job-types` because both report assemblers call it; the nightly bench is rejected because the crate has no bench harness and a unit test over 10,000 candidates proves the linear bound.
 - **D10. The showcase walks ride the existing method (`MEDULLA-CQ-XSRC-R040` to `R047`).** Each walk is one more closed question name of `CrossSourceQuestion`; a new served method per question is rejected because it would add 8 methods for one report shape. A MISSING hop is a `Disconnected` abstention inside a report, and the report withholds every check and action item while a hop is MISSING; refusing the whole call is rejected because the competency question asks which joins are missing.
 - **D11. The hop tables are public engine data (`MEDULLA-CQ-XSRC-R040`).** `data/showcase_walks.json` is the one source for Rust and Python; copying a private catalogue is rejected, and statistical and prover checks report `deferred` instead of running inside the walk.
 - **D12. `requiresNutrient` stays chain-free (`MEDULLA-CQ-XSRC-R050`).** The nutrient join reads the shared key node, following `MEDULLA-CQ-XSRC-R027`; adding a peer chain is rejected because it contradicts the declared domain and range.

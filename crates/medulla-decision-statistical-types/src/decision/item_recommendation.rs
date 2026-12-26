@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Abstention: the catalog graph holds no embedded item.
 pub const EMPTY_CATALOG: RefusalCode = RefusalCode::new("EMPTY_CATALOG");

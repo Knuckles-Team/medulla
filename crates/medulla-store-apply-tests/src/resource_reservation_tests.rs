@@ -14,11 +14,11 @@ use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
 use medulla_mutation_types::mutation_scope::{
     DurabilityDomain, LogicalName, MutationOutboxIntent, MutationSurface,
 };
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::mutation_batch::{
     MutationBatch, MutationBatchCommit, MutationOperation, VersionExpectation,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_result_types::epistemic_operations::{
     ResourceCapacity, ResourceHostUpdateRequest, ResourceHostUpdateRequestTargetKind,
     ResourceHostUpdateResult, ResourceHostUpdateResultReason, ResourceRequirement,
@@ -533,7 +533,7 @@ fn fresh_resource_attempt(batch: &MutationBatch, request_id: u64) -> MutationBat
         retry.idempotency_key(),
     );
     retry
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a resource retry reseals its final body");
@@ -641,7 +641,7 @@ fn batch_resource_result(commit: &MutationBatchCommit) -> ResourceReservationRes
         .result_msgpack
         .as_ref()
         .expect("resource mutation stores a typed result");
-    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+    let payload: medulla_protocol_contracts::support_04::ResultPayload =
         rmp_serde::from_slice(bytes).unwrap();
     resource_decode_result_payload(payload).unwrap()
 }
@@ -663,10 +663,9 @@ fn batch_host_result(commit: &MutationBatchCommit) -> ResourceHostUpdateResult {
         .result_msgpack
         .as_ref()
         .expect("host mutation stores a typed result");
-    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+    let payload: medulla_protocol_contracts::support_04::ResultPayload =
         rmp_serde::from_slice(bytes).unwrap();
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload
-    else {
+    let medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) = payload else {
         panic!("host mutation result must be raw typed payload");
     };
     medulla_types::msgpack::decode_bounded(
@@ -2044,7 +2043,7 @@ fn host_refresh_rejects_filesystem_shrink_under_existing_held_disk() {
             .expect("host update returns a typed refusal");
             assert!(matches!(
                 result,
-                medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(_)
+                medulla_protocol_contracts::support_04::ResultPayload::Raw(_)
             ));
             let after = resource_load_host(&mut hosts, "graph-a", "host-1", crypto)
                 .unwrap()
@@ -2821,7 +2820,7 @@ fn native_retry_comparison_normalizes_only_authoritative_time() {
         created_at_ms: 1,
     };
     stored_batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -3621,7 +3620,7 @@ fn delete_graph_with_active_native_hold_is_atomic_and_recreate_is_clean() {
             batch.operations[0].surface = MutationSurface::Lifecycle;
             batch.operations[0].domain = DurabilityDomain::Lifecycle;
             batch
-                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                     [1_u8; 32],
                 ))
                 .expect("a lifecycle fixture reseals its final body");

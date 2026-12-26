@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 
 /// The schema-source set a schema read may disclose: the REQUEST graph's own
 /// keyed sources, and nothing else. `GraphSchemaList` and `GraphSchemaClasses`
@@ -30,12 +30,12 @@ pub enum ProvenanceView {
 /// The view the verified caller may read. No authority, or a carrier without the scope,
 /// is redacted (fail closed).
 pub fn provenance_view_of(
-    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_request_context::carrier::GraphReadAuthority>,
 ) -> ProvenanceView {
     match authority
-        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .and_then(medulla_server_request_context::carrier::GraphReadAuthority::carrier)
         .is_some_and(
-            medulla_server_api_knob_config::carrier::CarrierAuthority::reads_schema_provenance,
+            medulla_server_request_context::carrier::CarrierAuthority::reads_schema_provenance,
         ) {
         true => ProvenanceView::Full,
         false => ProvenanceView::Redacted,
@@ -60,7 +60,7 @@ fn list_response(
         Ok(body) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaList,
+                medulla_protocol_contracts::result_contract::reasoning::GraphSchemaList,
             >(body),
         ),
         Err(error) => Response::err(req_id, error),
@@ -95,8 +95,8 @@ pub fn list(
         graph: graph_name.to_string(),
         core_catalog_digest: medulla_graph_schema_sources::current_core_set_digest().to_hex(),
         composed_digest: sources.composed_digest().to_hex(),
-        core_sources: medulla_types_contract::contract::BoundedVec::new(core_sources)?,
-        dynamic_sources: medulla_types_contract::contract::BoundedVec::new(dynamic_sources)?,
+        core_sources: medulla_method_contract::contract::BoundedVec::new(core_sources)?,
+        dynamic_sources: medulla_method_contract::contract::BoundedVec::new(dynamic_sources)?,
     })
 }
 
@@ -166,7 +166,7 @@ pub async fn handle_get(
         Ok(body) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaGet,
+                medulla_protocol_contracts::result_contract::reasoning::GraphSchemaGet,
             >(body),
         ),
         Err(error) => Response::err(req_id, error),
@@ -329,7 +329,7 @@ mod get_tests {
                 revision: 2,
                 importer: "principal:importer".to_string(),
                 history: vec![OntologyRevisionEntry {
-                    digest: medulla_types_contract::contract::Digest256::sha256(b"o"),
+                    digest: medulla_method_contract::contract::Digest256::sha256(b"o"),
                     revision: 2,
                     importer: "principal:importer".to_string(),
                     at: 9,

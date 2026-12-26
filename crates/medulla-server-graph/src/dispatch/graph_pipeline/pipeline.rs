@@ -9,7 +9,7 @@ pub struct DispatchPipelineCtx<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub read_authority: Option<GraphReadAuthority>,
     pub verified_actor: &'a str,
@@ -17,7 +17,7 @@ pub struct DispatchPipelineCtx<'a> {
     /// Read by the foreign-source catalog write target alone.
     #[cfg(feature = "federation")]
     pub verified_context:
-        &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+        &'a medulla_server_request_context::authority_context::VerifiedRequestContext,
     pub tenant_scope: String,
     pub gateway_authz_ctx: Option<medulla_server_mutation::mutation::GatewayAuthzCtx>,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
@@ -27,7 +27,7 @@ pub struct DispatchPipelineCtx<'a> {
     #[cfg(feature = "streaming")]
     pub cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     pub routed_write_coalescer:
-        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        Arc<medulla_server_request_context::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     #[cfg(feature = "security")]
     pub rls: std::sync::Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]
@@ -67,7 +67,7 @@ pub async fn route_gateway_and_stateless_domains(
     // single `commit_mutation` gateway — policy-driven authz, durability,
     // audit, CDC, and TMS in ONE call. Native stores use their own explicit
     // MutationBatch kernels. There is no second post-dispatch durability tail.
-    let method = match medulla_h_graph_gateway::graph_ops::try_handle_gateway(
+    let method = match medulla_handler_graph_gateway::graph_ops::try_handle_gateway(
         ctx.state,
         req_id,
         caller,
@@ -103,7 +103,7 @@ pub async fn route_gateway_and_stateless_domains(
     // refused before the pure kernel runs.
     #[cfg(feature = "finance")]
     if let Some(refusal) =
-        medulla_h_graph::graph_ops::finance_forecast_gate::refuse_probabilistic_input(
+        medulla_handler_graph::graph_ops::finance_forecast_gate::refuse_probabilistic_input(
             req_id,
             core,
             read_authority.as_ref(),
@@ -113,14 +113,14 @@ pub async fn route_gateway_and_stateless_domains(
         return Ok(refusal);
     }
     #[cfg(feature = "finance")]
-    let method = match medulla_h_compute::finance::try_handle(req_id, tenant_id, method) {
+    let method = match medulla_handler_compute::finance::try_handle(req_id, tenant_id, method) {
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
     // Numeric kernel evaluation (MEDULLA-FINANCE-PRIMITIVES-R002.2.5): pure compute, the
     // `evaluate` feature is implied by `finance`.
     #[cfg(feature = "finance")]
-    let method = match medulla_h_compute::numeric::try_handle(req_id, method) {
+    let method = match medulla_handler_compute::numeric::try_handle(req_id, method) {
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
@@ -145,7 +145,7 @@ pub async fn route_graph_scoped_domains(
     #[cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]
     let tsdb_store = &ctx.tsdb_store;
     #[cfg(feature = "datascience")]
-    let method = match medulla_h_compute::datascience::try_handle(req_id, method) {
+    let method = match medulla_handler_compute::datascience::try_handle(req_id, method) {
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
@@ -155,7 +155,7 @@ pub async fn route_graph_scoped_domains(
     // `:AssociationRule` nodes into it. A method whose feature is off falls through
     // to the graph_ops not-available catch-all.
     #[cfg(feature = "mining")]
-    let method = match medulla_h_mining::mining::try_handle(
+    let method = match medulla_handler_mining::mining::try_handle(
         req_id,
         core.clone(),
         read_authority.as_ref(),
@@ -203,7 +203,7 @@ pub async fn route_graph_scoped_domains(
     // GATEWAY_ROUTED (writeback) and never reach this fallback. A build without
     // `ml-pipeline` omits this line.
     #[cfg(feature = "ml-pipeline")]
-    let method = match medulla_h_graph_gateway::pipeline::try_handle(
+    let method = match medulla_handler_graph_gateway::pipeline::try_handle(
         req_id,
         core.clone(),
         read_authority.as_ref(),
@@ -368,7 +368,7 @@ pub async fn route_process_global_domains(
     // `state` for the owner-scoped UdfCatalog, keyed by the VERIFIED carrier's
     // tenant+principal (EH-374). A method whose feature is off falls through.
     #[cfg(feature = "wasm-udf")]
-    let method = match medulla_h_compute::wasm_udf::try_handle(owner_call, method).await {
+    let method = match medulla_handler_compute::wasm_udf::try_handle(owner_call, method).await {
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
@@ -379,10 +379,10 @@ pub async fn route_process_global_domains(
     // method whose feature is off falls through to the graph_ops not-available
     // catch-all.
     #[cfg(feature = "federation")]
-    let method = match medulla_h_sparql::foreign_source_handlers::try_handle(
+    let method = match medulla_handler_sparql::foreign_source_handlers::try_handle(
         owner_call,
         method,
-        &medulla_h_sparql::foreign_source_handlers::ContractWriteTarget {
+        &medulla_handler_sparql::foreign_source_handlers::ContractWriteTarget {
             core: &ctx.core,
             persistence: ctx.persistence.as_ref(),
             graph: ctx.graph_name,
@@ -401,7 +401,7 @@ pub async fn route_process_global_domains(
     // DistributedCompute + the matview lifecycle. Cross-shard, so it takes
     // `state` (it gathers each shard graph's snapshot from the registry).
     #[cfg(any(feature = "compute-dist", feature = "matview"))]
-    let method = match medulla_h_txn::dist_compute::try_handle(
+    let method = match medulla_handler_txn::dist_compute::try_handle(
         state,
         req_id,
         caller,
@@ -463,7 +463,7 @@ pub async fn run_dispatch_pipeline(ctx: DispatchPipelineCtx<'_>, method: Method)
             "mutation escaped the universal mutation gateway before terminal dispatch",
         );
     };
-    medulla_h_graph::graph_ops::terminal::try_handle(
+    medulla_handler_graph::graph_ops::terminal::try_handle(
         ctx.state,
         ctx.req_id,
         ctx.caller,

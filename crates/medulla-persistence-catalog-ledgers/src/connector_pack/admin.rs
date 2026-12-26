@@ -19,11 +19,11 @@ use medulla_agent_types::{
 use medulla_catalog_types::{
     connector_pack::ConnectorPackBindingResult, connector_pack::PackRetireResult,
 };
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::commit::{
     apply_catalog_rows, component_effects, ConnectorPackComponentCommit,
@@ -511,7 +511,7 @@ fn apply_binding(
         bound_by: context.caller_principal.clone(),
         bound_at_ms: context.created_at_ms,
     };
-    let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "connector pack binding")?;
+    let bytes = medulla_storage_layout::codec::encode_bounded(&row, "connector pack binding")?;
     bindings
         .insert(key, bytes.as_slice())
         .map_err(|error| error.to_string())?;
@@ -592,7 +592,7 @@ mod tests {
         };
         store
             .commit_pack_write(context, identity, effects, |write, _| {
-                let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "binding")?;
+                let bytes = medulla_storage_layout::codec::encode_bounded(&row, "binding")?;
                 write
                     .open_table(medulla_storage::CONNECTOR_PACK_BINDINGS)?
                     .insert(

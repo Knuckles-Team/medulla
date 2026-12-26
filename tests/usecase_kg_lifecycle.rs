@@ -32,14 +32,14 @@ use crate::test_support;
 
 use serde_json::json;
 
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 const SECRET: &str = "usecase-lifecycle-secret";
 
 /// A fully-featured state with a real redb persistence backend. The multi-op
 /// `BeginTxn`..`Commit` path in this test seals its transaction recovery plan
-/// (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES
+/// (`medulla_handler_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES
 /// `MEDULLA_ENCRYPTION_KEY` at the backend's `open()` call -- the same
 /// requirement `redb_backend::tests::cm_dir` / `advanced_crossmodal_roundtrip.rs::state`
 /// provision. Encryption is symmetric and transparent to this test's assertions;

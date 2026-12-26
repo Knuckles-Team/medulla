@@ -9,7 +9,7 @@
 //! machine, the current state and the event, and changes nothing. The ontology description is
 //! `AgentLibraryMachine` in `state-machines-v1.ttl`.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -263,7 +263,7 @@ mod tests {
             (
                 "import/planning.rs",
                 include_str!(
-                    "../../../medulla-h-admin-schema/src/admin/connector_pack/import/planning.rs"
+                    "../../../medulla-handler-admin-schema/src/admin/connector_pack/import/planning.rs"
                 ),
             ),
         ];

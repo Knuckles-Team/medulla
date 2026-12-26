@@ -1,8 +1,9 @@
 //! Native rollback, provider CAS, replay and exact source-cell fidelity.
 
 use super::*;
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
-use medulla_protocol_types_result_contract::{
+use medulla_method_contract::contract::{BoundedVec, Digest256, RecordBytes};
+use medulla_protocol_contracts::change_envelope::CursorPosition;
+use medulla_protocol_contracts::{
     storage_wire::SqlSourceCell, storage_wire::SqlSourceFloat, storage_wire::SqlSourceJson,
     storage_wire::SqlSourceText, storage_wire::SqlSourceVector,
 };
@@ -10,7 +11,6 @@ use medulla_tables::schema::Cell;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;
 use medulla_tables::schema::TableSchema;
-use medulla_types_contract::contract::{BoundedVec, Digest256, RecordBytes};
 use serde_json::json;
 
 mod support;
@@ -40,7 +40,7 @@ fn rows_provider_checkpoint_result_and_outbox_publish_at_the_exact_staged_epoch(
         terminal.authority_digest.as_bytes(),
         &store.authority.source_authority_digest()
     );
-    let checkpoint: checkpoint::Checkpoint = medulla_storage_recovery::codec::decode_ledger_record(
+    let checkpoint: checkpoint::Checkpoint = medulla_storage_layout::codec::decode_ledger_record(
         &checkpoint_bytes(store, &request).unwrap(),
     )
     .unwrap();
@@ -59,9 +59,9 @@ fn rows_provider_checkpoint_result_and_outbox_publish_at_the_exact_staged_epoch(
         .unwrap()
         .unwrap();
     assert_eq!(
-        medulla_storage_recovery::codec::encode_bounded(&persisted, "persisted batch record")
+        medulla_storage_layout::codec::encode_bounded(&persisted, "persisted batch record")
             .unwrap(),
-        medulla_storage_recovery::codec::encode_bounded(&commit.record, "committed batch record")
+        medulla_storage_layout::codec::encode_bounded(&commit.record, "committed batch record")
             .unwrap()
     );
 }
@@ -82,9 +82,9 @@ fn fresh_nonce_replay_after_later_batches_keeps_original_epoch_and_has_no_duplic
     let replayed = store.commit_source_batch(&retry, 103).unwrap();
     assert!(replayed.replayed);
     assert_eq!(
-        medulla_storage_recovery::codec::encode_bounded(&replayed.record, "replayed batch record")
+        medulla_storage_layout::codec::encode_bounded(&replayed.record, "replayed batch record")
             .unwrap(),
-        medulla_storage_recovery::codec::encode_bounded(&original.record, "original batch record")
+        medulla_storage_layout::codec::encode_bounded(&original.record, "original batch record")
             .unwrap()
     );
     assert_eq!(epoch(store), before_epoch);
@@ -536,7 +536,7 @@ fn terminal_receipt_tampering_and_wrong_operation_shapes_fail_closed() {
         }
         if case != 3 {
             changed.record.result_msgpack = Some(
-                medulla_storage_recovery::codec::encode_bounded(&report, "changed report").unwrap(),
+                medulla_storage_layout::codec::encode_bounded(&report, "changed report").unwrap(),
             );
         }
         assert!(
@@ -582,8 +582,7 @@ fn missing_previous_and_corrupted_checkpoint_key_bindings_cannot_reset_a_stream(
             _ => image["schema_version"] = json!(99),
         }
         let encoded =
-            medulla_storage_recovery::codec::encode_bounded(&image, "corrupted checkpoint")
-                .unwrap();
+            medulla_storage_layout::codec::encode_bounded(&image, "corrupted checkpoint").unwrap();
         store
             .authority
             .maintain("checkpoint-fixture", "jira", |write| {
@@ -701,7 +700,8 @@ fn aggregate_materialization_reservation_accepts_its_boundary_and_rejects_one_by
     // enum/length allowance. The default content occupies the remaining bound.
     let rows = 1024;
     let maximum_default =
-        medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES / rows - 69;
+        medulla_protocol_contracts::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES / rows
+            - 69;
     for (extra, succeeds) in [(0, true), (1, false)] {
         let schema = omitted_default_schema(maximum_default + extra);
         let fixture = Fixture::new(&schema);
@@ -737,7 +737,7 @@ fn aggregate_materialization_reservation_accepts_its_boundary_and_rejects_one_by
 /// estimate over the byte cap and silently invalidate this test's premise.
 const _: () = assert!(
     1024 * (5 + 32 + 1023 * 8)
-        < medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES
+        < medulla_protocol_contracts::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES
 );
 
 #[test]

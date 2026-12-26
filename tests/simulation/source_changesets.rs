@@ -28,8 +28,9 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use medulla_ingest_job_types::source_path_grant::SetPathGrantRequest;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
 use medulla_server_blob::blob::store::RedbChunkStore;
 use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
@@ -38,7 +39,6 @@ use medulla_source_types::source_changeset::{
     ReadTreeRequest, SubmitChangesetReceipt, SubmitChangesetRequest, SubmittedBlobRef,
     SubmittedPath, TreeEntry,
 };
-use medulla_source_types_machine::source_path_grant::SetPathGrantRequest;
 use {
     medulla_compute_assemble::line_merge::merge_lines,
     medulla_compute_assemble::line_merge::LineMerge,

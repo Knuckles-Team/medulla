@@ -28,8 +28,8 @@ use std::path::Path;
 use crate::owner::layout::OwnerLayout;
 use crate::owner::persisted_layout::LayoutPredecessor;
 use crate::physical::manifest::OwnerManifest;
-use medulla_storage_recovery::physical::format_mark::{admit_format, stored_format};
-use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_layout::physical::format_mark::{admit_format, stored_format};
+use medulla_storage_layout::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use medulla_storage_schema::predecessors::{
     AGENT_LIBRARY_TABLES_BEFORE_RETRY_ALLOWANCES, GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS,
     GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS, GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES,

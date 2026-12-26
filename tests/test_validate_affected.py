@@ -17,7 +17,7 @@ pytestmark = pytest.mark.no_engine
 
 # A fixture workspace in the shape `cargo metadata` reports: a leaf crate
 # (`medulla-types`) under a core crate (`medulla-kernel`) under a handler
-# crate (`medulla-h-graph`), a dependent of the leaf (`medulla-geo`), and the
+# crate (`medulla-handler-graph`), a dependent of the leaf (`medulla-geo`), and the
 # root package. `medulla-orphan` depends on nothing and nothing depends on
 # it: it is the crate no selection may reach through these changes.
 METADATA = {
@@ -42,9 +42,9 @@ METADATA = {
             "deps": [{"pkg": "types"}],
         },
         {
-            "name": "medulla-h-graph",
+            "name": "medulla-handler-graph",
             "package_id": "h-graph",
-            "manifest_path": "/repo/crates/medulla-h-graph/Cargo.toml",
+            "manifest_path": "/repo/crates/medulla-handler-graph/Cargo.toml",
             "deps": [{"pkg": "kernel"}, {"pkg": "types"}],
         },
         {
@@ -72,7 +72,7 @@ FRESH_MAP = {
         "tests/test_orphan.py::test_orphan": ["OrphanMethod"],
     },
     "method_crates": {
-        "CreateGraph": ["medulla-h-graph"],
+        "CreateGraph": ["medulla-handler-graph"],
         "GeoThing": ["medulla-geo"],
         "OrphanMethod": ["medulla-orphan"],
     },
@@ -93,7 +93,7 @@ def test_a_leaf_change_selects_its_reverse_dependencies_and_no_other_crate():
     assert plan["packages"] == [
         "medulla",
         "medulla-geo",
-        "medulla-h-graph",
+        "medulla-handler-graph",
         "medulla-kernel",
         "medulla-types",
     ]
@@ -118,14 +118,14 @@ def test_a_core_crate_change_selects_every_crate_that_depends_on_it():
         "tree-1",
     )
     assert plan["mode"] == "affected"
-    assert plan["packages"] == ["medulla", "medulla-h-graph", "medulla-kernel"]
+    assert plan["packages"] == ["medulla", "medulla-handler-graph", "medulla-kernel"]
     # The orphan crate stays out of every closure built from these changes.
     assert "medulla-orphan" not in plan["packages"]
     # A change in the leaf still reaches the handler crate through the core.
     plan = validate.plan_affected(
         ["crates/medulla-types/src/lib.rs"], METADATA, {**FRESH_MAP}, "tree-1"
     )
-    assert set(plan["packages"]) >= {"medulla-kernel", "medulla-h-graph", "medulla-geo"}
+    assert set(plan["packages"]) >= {"medulla-kernel", "medulla-handler-graph", "medulla-geo"}
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R083.3")

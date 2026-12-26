@@ -12,11 +12,11 @@ use crate::common;
 use crate::test_support;
 
 use medulla_decision_statistical_types::claims::ObserverRef;
+use medulla_method_contract::contract::{ResourceId, TenantId};
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::ingest::jobs_seam;
-use medulla_types_contract::contract::{ResourceId, TenantId};
+use medulla_server_request_context::knob_config;
 use medulla_work_types::memory::{
     MemoryKind, MemoryRecord, MemoryRememberRequest, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,
 };
@@ -26,8 +26,8 @@ use {
     medulla_decision_stats_records::decision::participant_derive::DerivePayload,
 };
 use {
-    medulla_h_graph_gateway::graph_ops::participant_derive::payload_node_id,
-    medulla_h_graph_gateway::graph_ops::participant_derive::read_payload,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::payload_node_id,
+    medulla_handler_graph_gateway::graph_ops::participant_derive::read_payload,
 };
 
 const SECRET: &str = "participant-derive-served-secret";
@@ -245,7 +245,7 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
     };
     assert!(
         core.get_node_properties(
-            &medulla_h_graph_gateway::graph_ops::memory_surface::node_id(tenant, "over")
+            &medulla_handler_graph_gateway::graph_ops::memory_surface::node_id(tenant, "over")
         )
         .is_some(),
         "the turn is stored"

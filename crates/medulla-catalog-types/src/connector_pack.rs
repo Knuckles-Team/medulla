@@ -69,7 +69,7 @@ pub const MAX_PACK_RECORD_BYTES: usize = 16 << 20;
 /// Why `part` of the pack of `connector` is refused for its size, or none when it is within
 /// `bound`.
 pub fn too_large(
-    connector: &medulla_types_contract::contract::ResourceId,
+    connector: &medulla_method_contract::contract::ResourceId,
     part: &str,
     size: u64,
     bound: u64,

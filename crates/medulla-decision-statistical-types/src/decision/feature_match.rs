@@ -11,9 +11,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -415,7 +415,7 @@ mod tests {
     fn no_writer_sets_status_outside_transition() {
         for source in [
             include_str!("../../../medulla-decision-stats-records/src/decision/feature_match.rs"),
-            include_str!("../../../medulla-h-decide/src/decide/feature_ledger.rs"),
+            include_str!("../../../medulla-handler-decide/src/decide/feature_ledger.rs"),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();
             let writes: Vec<&str> = production

@@ -48,8 +48,8 @@ Decision: `medulla-cypher` cannot depend on `medulla-virtual-graph` (the latter 
 (`name`, `dsn`, `table`) that mapping reads; the registered foreign-source catalog holds a query, not a table, so it cannot name
 the source table of a mapping. The view is owner-scoped in the same catalog partition as foreign sources, in memory only, and its
 `mapping_digest` must be the SHA-256 of the mapping text, so a view cannot name a mapping other than the one it runs. A read runs
-through `view_virtual` in `medulla-h-sparql`, which shares the SSRF gate, snapshot session and source driver of `SparqlVirtual`
-instead of duplicating them; `medulla-h-query` already depends on that crate. EXPLAIN is the leading keyword of the Cypher text, so
+through `view_virtual` in `medulla-handler-sparql`, which shares the SSRF gate, snapshot session and source driver of `SparqlVirtual`
+instead of duplicating them; `medulla-handler-query` already depends on that crate. EXPLAIN is the leading keyword of the Cypher text, so
 the wire gains exactly one field (`view`).
 
 Projection read decision (R026.4.1 to R026.4.3). A projection mapping revision is one graph node of the caller's tenant, so it is a graph fact written through the durable mutation path like every other write; the read handler writes nothing. The table is read by a typed scan of the caller-visible nodes of the mapped label rather than through an OBDA SPARQL rewrite: a projection answers a relational table read with typed columns and a primary-key digest, and the OBDA seam only carries lexical strings, so a rewrite would lose the column types the response must bind. Approval reuses the R005.1 state type, so there is one approval state. Staleness is a higher stored revision of the same mapping id. The session names its mapping in the startup parameter `medulla.mapping` (or `-c medulla.mapping=` in `options` for drivers that cannot send arbitrary startup parameters); while it is set, every non-read statement is refused with SQLSTATE `25006` before the access check, so a graph write grant never makes a projection a writer.
@@ -67,7 +67,7 @@ over the stored column edges, inside the same `lineage.impact_*` knobs, so no ne
 The answer always carries every part and the intent names the part the caller needs: a part that
 is unknowable for the table is refused for that intent (`SCHEMA_CONTEXT_UNMAPPED`,
 `SCHEMA_CONTEXT_CLASS_AMBIGUOUS`) rather than answered empty. The handler lives in
-`medulla-h-query-read` because it reads server state; `medulla-catalog-types` keeps the answer types
+`medulla-handler-query-read` because it reads server state; `medulla-catalog-types` keeps the answer types
 and the lookup that refuses an unknown table. Another owner's source of the same name resolves exactly like
 an unknown source (`SCHEMA_CONTEXT_SOURCE_UNKNOWN`), so the refusal never confirms existence.
 WIRE-REGEN needed: the new method and result type change the wire contract vectors.
@@ -79,7 +79,7 @@ The enum lives in its own module `medulla-work-types::work_item_kind`, beside ra
 A source's quota is one `SourceQuota` (concurrent requests, rows per query, wall time per request) stored with the registration and resolved to the knobs `foreign.default_quota.*` when the registration names none. The optimizer enforces it in `fetch_one`, the one place every foreign request passes: admission is bounded at one source wall so a source holding its own permits never holds another's, rows are metered per source fingerprint in the query session, and a request is measured against its wall. A request narrows the quota through the query budget and never widens it. An error from a source that carries no code becomes `SOURCE_UNAVAILABLE`; one that already carries a code keeps it.
 
 ## Decision: where discovery runs and where the contract is written (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1)
-Discovery runs before the catalog insert, so a source whose catalog cannot be read refuses with `DISCOVERY_UNREACHABLE` and leaves no catalog entry. PostgreSQL-wire and MySQL-family sources read their live catalog through the readers the probe job uses and hash the canonical, sorted schema bytes with SHA-256; every other kind hashes the schema its registration declares, because it has no catalog to read at registration. The contract is one `AddNode` through the durable internal commit path (DE-R174.9.8), written from the handler that owns the registration: `medulla-h-sparql` depends on `medulla-server-mutation` and receives the request graph, persistence and verified principal as a `ContractWriteTarget`. If the durable write fails the previous catalog entry (or none) is restored, so catalog and contract never disagree. `schema_version` is read from the stored contract: unchanged hash keeps it and writes nothing, a changed hash adds one.
+Discovery runs before the catalog insert, so a source whose catalog cannot be read refuses with `DISCOVERY_UNREACHABLE` and leaves no catalog entry. PostgreSQL-wire and MySQL-family sources read their live catalog through the readers the probe job uses and hash the canonical, sorted schema bytes with SHA-256; every other kind hashes the schema its registration declares, because it has no catalog to read at registration. The contract is one `AddNode` through the durable internal commit path (DE-R174.9.8), written from the handler that owns the registration: `medulla-handler-sparql` depends on `medulla-server-mutation` and receives the request graph, persistence and verified principal as a `ContractWriteTarget`. If the durable write fails the previous catalog entry (or none) is restored, so catalog and contract never disagree. `schema_version` is read from the stored contract: unchanged hash keeps it and writes nothing, a changed hash adds one.
 
 ## Metastore sources: `hive()` resolution and discovery (R038.4.3)
 
@@ -91,7 +91,7 @@ Discovery runs before the catalog insert, so a source whose catalog cannot be re
 ## Profile and quality jobs (R761.3, R762.3)
 
 - Decision: profile and quality jobs write their graph nodes in one engine-internal batch keyed by the job id (`data_plane_write.rs`), so a retried attempt replays instead of writing twice. Rejected: a seam call per node.
-- Decision: incidents opened by a failing rule streak are correlated with `IncidentAuthority` and written in the job's own batch through the shared `medulla_stream::telemetry::incident_nodes` module (moved from the router so one shape serves both). Rejected: a `DecideApi` seam to `medulla-h-decide`.
+- Decision: incidents opened by a failing rule streak are correlated with `IncidentAuthority` and written in the job's own batch through the shared `medulla_stream::telemetry::incident_nodes` module (moved from the router so one shape serves both). Rejected: a `DecideApi` seam to `medulla-handler-decide`.
 - Decision: the verified plain tenant and agent are stamped into the `JobKind` at submit (client values replaced), because the worker claim has no request carrier.
 - Decision: R761.3 no longer depends on R803. R803.3 adds the sensitive scan to the profile executor; the old edge made a cycle.
 - Decision: SQL-source datasets are named `<source>.<table>` and need named columns; native tables profile through DataFusion.
@@ -102,7 +102,7 @@ Discovery runs before the catalog insert, so a source whose catalog cannot be re
 ## Tenant isolation proof of the profile and quality jobs (R761.3, R762.3)
 
 Decision: the two-tenant proof is one served-tests case
-(`medulla_h_jobs_data_plane_tenant_tests.rs`): one state, one graph store, one job store and one table
+(`medulla_handler_jobs_data_plane_tenant_tests.rs`): one state, one graph store, one job store and one table
 root, with TENANT and OTHER_TENANT dispatched through `dispatch_verified_request`. Both rows are proven in
 one test because the analytics job store and the colocated worker pool are process-wide: the worker the
 first submit starts runs on that test's runtime against that test's state. The Python served tests prove
@@ -119,7 +119,7 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 
 ## Decision: extracted mentions resolve against the graph, and a merge is a link (R030.5 to R030.12)
 
-- Decision: three candidate generators feed one scorer: the blocking key of `entity_resolution.rs`, `Discover` full-text hits and embedding neighbours of the `resolve_entity` decision family (`crates/medulla-h-decide-runlog/src/decide/family/resolve_entity.rs`). The scorer is the family's Fellegi-Sunter head; no second scorer is added.
+- Decision: three candidate generators feed one scorer: the blocking key of `entity_resolution.rs`, `Discover` full-text hits and embedding neighbours of the `resolve_entity` decision family (`crates/medulla-handler-decide-admission/src/decide/family/resolve_entity.rs`). The scorer is the family's Fellegi-Sunter head; no second scorer is added.
 - Decision: a merge is an `owl:sameAs` link written by the one writer `write_same_as`, which `handle_approve` also calls. The held node and its values stay; a conflicting offered value becomes a `ConflictingValue` node. A source that `select_sources` ranks higher for the class and facet replaces the held value, and the old value moves to a `ConflictingValue` node (MEDULLA-SRC-AUTH-R004).
 - Decision: `RevokeEntityLink` removes the link and its entailments through DRed (MEDULLA-INCREMENTAL-VIEWS-R011.5) and records the pair, so a resent batch never re-links it.
 - Alternative: rewrite the mention's triples onto the held node. Rejected: not revertible and loses the evidence.
@@ -129,16 +129,16 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 
 - Entry point: `crates/medulla-server-router/src/dispatch/request_boundary.rs:20` (`dispatch_verified_request`) admits every served method of this spec.
 - Registration: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:324` (`register`) stores an owner-scoped source, rows MEDULLA-UNIFIED-DATA-PLANE-R002.1 and MEDULLA-UNIFIED-DATA-PLANE-R765.
-- Saga boundary: `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/saga.rs` routes `Method::RegisterForeignSource`.
+- Saga boundary: `crates/medulla-server-router-boundary/src/dispatch/request_boundary/saga.rs` routes `Method::RegisterForeignSource`.
 - Catalog model: `crates/medulla-catalog-source-types/src/attached_catalog.rs:111` (`AttachedCatalogGraph`), row MEDULLA-UNIFIED-DATA-PLANE-R003.1.
 - Probe machine: `crates/medulla-catalog-source-types/src/probe_machine.rs:16` (`ProbeState`), row MEDULLA-UNIFIED-DATA-PLANE-R014.2.3.
 - Catalog read: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:939` (`catalog_read`) serves the baselined catalog.
 - Federation chokepoint: `crates/medulla-federation/src/federation_opt/run.rs:678` (`fetch_one`) meters each source quota, row MEDULLA-UNIFIED-DATA-PLANE-R031.2.
-- Quota knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `foreign.default_quota.max_concurrent`.
+- Quota knobs: `crates/medulla-server-request-context/src/knob_config.rs` declares `foreign.default_quota.max_concurrent`.
 - Warehouse transport: `crates/medulla-plan/src/warehouse_pushdown.rs:63` (`plan_pushdown`), row MEDULLA-UNIFIED-DATA-PLANE-R020.2.1.
 - Graph views: `crates/medulla-virtual-graph/src/obda/view_join.rs:87` (`apply_view_joins`), row MEDULLA-UNIFIED-DATA-PLANE-R038.6.2.
-- Lineage drain: `crates/medulla-h-ingest-served/src/lineage.rs` (`handle_lineage_ingest`), rows MEDULLA-UNIFIED-DATA-PLANE-R702.3 and MEDULLA-UNIFIED-DATA-PLANE-R763.3.
-- Schema context: `crates/medulla-h-query-read/src/query/schema_context.rs:65` (`handle_schema_context`), row MEDULLA-UNIFIED-DATA-PLANE-R029.2.
+- Lineage drain: `crates/medulla-handler-ingest-changeset/src/lineage.rs` (`handle_lineage_ingest`), rows MEDULLA-UNIFIED-DATA-PLANE-R702.3 and MEDULLA-UNIFIED-DATA-PLANE-R763.3.
+- Schema context: `crates/medulla-handler-query-read/src/query/schema_context.rs:65` (`handle_schema_context`), row MEDULLA-UNIFIED-DATA-PLANE-R029.2.
 - Schema context lookup: `crates/medulla-catalog-types/src/schema_context.rs:97`, row MEDULLA-UNIFIED-DATA-PLANE-R029.1.
 - Work item kinds: `crates/medulla-work-types/src/work_item_kind.rs:11` (`WorkItemKind`), row MEDULLA-UNIFIED-DATA-PLANE-R766.
 - Work item status: `crates/medulla-work-store/src/redb_store/work_item/submit.rs:349` (`submit_work_item_status`).
@@ -173,13 +173,13 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - constitution: C-4
 - ecosystem-boundaries: C-5
 - C-1: This file said `CatalogProbeMachine` sits in `medulla-catalog-types`. The code holds `ProbeState` in `medulla-catalog-source-types` (`crates/medulla-catalog-source-types/src/probe_machine.rs:16`). Resolution: resolved `crates/medulla-catalog-source-types/src/probe_machine.rs:16`; the decision text now names the real module.
-- C-2: This file placed the schema context handler in `medulla-h-query`. The handler is in `medulla-h-query-read`. Resolution: resolved `crates/medulla-h-query-read/src/query/schema_context.rs:65`; the decision text now names the real crate.
+- C-2: This file placed the schema context handler in `medulla-handler-query`. The handler is in `medulla-handler-query-read`. Resolution: resolved `crates/medulla-handler-query-read/src/query/schema_context.rs:65`; the decision text now names the real crate.
 - C-3: ARBORA-OPS-R855 names `CatalogSearch` (R764.3) as an engine method, but R764.3 is retired here. Resolution: decided D-2.
 - C-4: Article R-III asks every row for latency and memory budgets, but most rows of this spec state none. Resolution: decided D-3.
 - C-5: Medulla does not own connector transports, but R038.7.9 reaches connector tools. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R038.7.9; the engine calls the gateway port and holds no connector client.
 - C-6: R024.2.1 says the runner refuses to record retirement while the connector writes. `retire_connector` moves the stage to `ConnectorRetired` before it returns `ConnectorStillWriting` (`crates/medulla-identity-types/src/platform_admission.rs:145`). Resolution: decided D-4.
-- C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-h-jobs/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
-- C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-h-jobs-executor-quality/src/quality_rule.rs`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
+- C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-handler-jobs/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
+- C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-handler-jobs-workers/src/quality_rule.rs`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
 - C-9: R760.3 lists `INCIDENT_STATUS_SKIP`, which no code emits. An illegal status edge refuses `TRANSITION_REFUSED` under `MEDULLA-ORCH-VOCAB-R815.6`, as R760.4 states (`crates/medulla-stream/src/telemetry/incident_authority.rs:37`). Resolution: decided D-6.
 - C-10: R651.1 says `index_pending` goes away. `OrphanReport` still carries it (`crates/medulla-document/src/cascade.rs:130`), and `DocumentDeleteRequest` also carries `tenant` and `max_nodes` (`crates/medulla-query-types/src/document_ops.rs`). Resolution: decided D-5.
 - C-11: R793 to R796 name no refusal code for an integrity rejection. The guard returns an uncoded `GuardRejection` text (`crates/medulla-rdf/src/guard.rs:50`, `crates/medulla-server-mutation/src/mutation/commit_paths.rs:249`). Resolution: decided D-6.
@@ -237,8 +237,8 @@ Our engine closes edges that way for contradicted facts, but the re-extraction p
 ## Grounding
 
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs` (the `SourceIngest` route) for `MEDULLA-UNIFIED-DATA-PLANE-R651.7.8` and `MEDULLA-UNIFIED-DATA-PLANE-R030.13`.
-- Caller: `admit_facts` in `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs` and `admit_against_ontology` in `crates/medulla-h-ingest-repository/src/source_ingestion/ontology_admission.rs`.
-- Existing code: `supersede_claim`, `supersede_chunk_claims` and `supersede_removed_chunks` emit removals; `resolve_mentions` and `apply_resolution` in `crates/medulla-h-ingest-repository/src/source_ingestion/entity_resolve.rs` score and act on candidate pairs; `InvalidateEdge` in `crates/medulla-graph-core/src/graph/txn_edges.rs` closes an edge.
+- Caller: `admit_facts` in `crates/medulla-handler-ingest-repository/src/source_ingestion/facts.rs` and `admit_against_ontology` in `crates/medulla-handler-ingest-repository/src/source_ingestion/ontology_admission.rs`.
+- Existing code: `supersede_claim`, `supersede_chunk_claims` and `supersede_removed_chunks` emit removals; `resolve_mentions` and `apply_resolution` in `crates/medulla-handler-ingest-repository/src/source_ingestion/entity_resolve.rs` score and act on candidate pairs; `InvalidateEdge` in `crates/medulla-graph-core/src/graph/txn_edges.rs` closes an edge.
 - Existing rows: `MEDULLA-UNIFIED-DATA-PLANE-R651.7.7` (extraction and supersession), `MEDULLA-UNIFIED-DATA-PLANE-R030.9`, `MEDULLA-UNIFIED-DATA-PLANE-R030.11` and `MEDULLA-UNIFIED-DATA-PLANE-R030.12` (resolution), `MEDULLA-DURABLE-KERNEL-R078.1` and `MEDULLA-DURABLE-KERNEL-R079` (stamps and `AS OF`).
 - Cross-repo rows: `SCION-SOURCE-INGEST-R931` (coreference before extraction) and `SCION-SOURCE-INGEST-R932` (the verifier helper).
 

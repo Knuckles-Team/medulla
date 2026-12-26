@@ -5,7 +5,7 @@ use medulla_persistence_shardops::backup::*;
 #[allow(unused_imports)]
 use medulla_persistence_shardops::shard_migrate;
 #[allow(unused_imports)]
-use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_contracts::storage_wire::RecoveryStoreCounts;
 #[allow(unused_imports)]
 use medulla_store::redb_store::shard::Shard;
 #[allow(unused_imports)]
@@ -31,8 +31,8 @@ use crate::shard_migrate_tests::seed_at_k_under;
 use medulla_persistence::redb_backend::RedbBackend;
 #[cfg(feature = "security")]
 use medulla_persistence_shardops::shard_layout::ENCRYPTION_CANARY;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::{
     GraphShardOwner, OwnerLayout, PhysicalStoreIdentity, StorageKernel, StrictRecoveryEvidence,
@@ -361,7 +361,7 @@ async fn non_shard_stores_survive(root: &Path, prepare: impl Fn(&Path) -> PathBu
     let manifest = read_manifest(&bundle).expect("manifest validates");
     assert_eq!(manifest.bundled_stores, report.bundled_stores);
     // Every store has a state, and one that is not in the bundle says why.
-    use medulla_protocol_types_result_contract::storage_wire::StoreState;
+    use medulla_protocol_contracts::storage_wire::StoreState;
     for (name, entry) in &manifest.stores {
         let in_bundle = matches!(entry.state, StoreState::Contained | StoreState::Empty);
         assert_eq!(in_bundle, entry.reason.is_none(), "{name}: {entry:?}");

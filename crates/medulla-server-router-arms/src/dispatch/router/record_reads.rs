@@ -2,7 +2,7 @@
 //!
 //! The records are graph nodes of an ontology class that a writer committed through
 //! `SourceIngest`. Each handler reads the caller's projected core once, keeps the visible nodes of
-//! the classes it needs as text properties, and hands them to the pure reads of `medulla-h-retrieve`.
+//! the classes it needs as text properties, and hands them to the pure reads of `medulla-handler-retrieve`.
 //! A node the caller cannot see is never passed in, so it reads as absent.
 
 use super::*;
@@ -10,13 +10,13 @@ use super::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_h_retrieve::design_read::Props;
+use medulla_handler_retrieve::design_read::Props;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 use tokio::sync::RwLock;
 
 /// One node property as text: strings as they are, everything else in its JSON form.
@@ -31,7 +31,7 @@ fn as_text(value: &serde_json::Value) -> String {
 struct Visible {
     classes: BTreeMap<&'static str, Vec<Props>>,
     core: Arc<medulla_graph_core::graph::GraphCore>,
-    read: medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    read: medulla_server_request_context::carrier::GraphReadAuthority,
 }
 
 impl Visible {
@@ -120,7 +120,7 @@ pub async fn handle_code_explanation_read(
             &[CODE_EXPLANATION_CLASS, CODE_EXPLANATION_NOTE_CLASS],
         )
         .await?;
-        medulla_h_retrieve::code_explanation::read_explanation(
+        medulla_handler_retrieve::code_explanation::read_explanation(
             &request,
             held.of(CODE_EXPLANATION_CLASS),
             held.of(CODE_EXPLANATION_NOTE_CLASS),
@@ -150,7 +150,7 @@ pub async fn handle_code_explanation_notes(
             &[CODE_EXPLANATION_CLASS, CODE_EXPLANATION_NOTE_CLASS],
         )
         .await?;
-        medulla_h_retrieve::code_explanation::read_notes(
+        medulla_handler_retrieve::code_explanation::read_notes(
             &request,
             held.of(CODE_EXPLANATION_CLASS),
             held.of(CODE_EXPLANATION_NOTE_CLASS),
@@ -173,7 +173,10 @@ pub async fn handle_design_skill_sequence_read(
     use medulla_types::design_read::SKILL_SEQUENCE_CLASS;
     let result = async {
         let held = visible_records(state, graph, verified, &[SKILL_SEQUENCE_CLASS]).await?;
-        medulla_h_retrieve::design_read::read_sequence(&request, held.of(SKILL_SEQUENCE_CLASS))
+        medulla_handler_retrieve::design_read::read_sequence(
+            &request,
+            held.of(SKILL_SEQUENCE_CLASS),
+        )
     }
     .await;
     typed_response::<medulla_protocol_types::result_contract::query::DesignSkillSequenceRead>(
@@ -192,7 +195,10 @@ pub async fn handle_design_artifact_read(
     use medulla_types::design_read::DESIGN_ARTIFACT_CLASS;
     let result = async {
         let held = visible_records(state, graph, verified, &[DESIGN_ARTIFACT_CLASS]).await?;
-        medulla_h_retrieve::design_read::read_artifact(&request, held.of(DESIGN_ARTIFACT_CLASS))
+        medulla_handler_retrieve::design_read::read_artifact(
+            &request,
+            held.of(DESIGN_ARTIFACT_CLASS),
+        )
     }
     .await;
     typed_response::<medulla_protocol_types::result_contract::query::DesignArtifactRead>(

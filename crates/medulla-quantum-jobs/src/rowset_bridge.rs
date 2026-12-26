@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
 use medulla_jobs::JobStore;
 
 use crate::job::join_quantum_result_rows;

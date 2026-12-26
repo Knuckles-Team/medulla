@@ -437,7 +437,7 @@ pub struct GraphTxnState {
     pub plan_writeback: Vec<Method>,
     /// The ids that stand for the rows the caller cannot read, so a refusal names what it sent
     /// (MEDULLA-IDENTITY-R760.9).
-    pub replaced: medulla_server_api_knob_config::caller_rows::ReplacedEnds,
+    pub replaced: medulla_server_request_context::caller_rows::ReplacedEnds,
 }
 
 /// One staged time-series measurement batch (CONCEPT:MEDULLA-KG.backend.cross-modal-atomic-commit). Carries the decoded points
@@ -698,7 +698,7 @@ impl TxnIdGen {
     /// from the identity of the entry, so the later entries that name it find it everywhere.
     pub fn of_entry(
         entry_id: &str,
-        nonce: Option<medulla_types_contract::contract::Nonce>,
+        nonce: Option<medulla_method_contract::contract::Nonce>,
     ) -> String {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();

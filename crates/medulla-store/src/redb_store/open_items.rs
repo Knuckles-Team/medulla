@@ -28,10 +28,10 @@
 //! that nothing marks is passed over and logged as undecided.
 
 use super::*;
+use medulla_method_contract::transition_refused::MachineState;
 use medulla_mutation_types::open_entries::{OpenEntriesEvent, OpenEntriesState};
 use medulla_storage::{ScopedOwnerTable, ScopedOwnerTableMut};
 use medulla_types::keyset_page::ListScope;
-use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types_orchestration::{
     control_lease::CONTROL_LEASE_NODE_TYPE,
     work_item_read::{submitter_of_row, WorkItemStatus},
@@ -265,7 +265,7 @@ fn refuse_damaged(graph: &str, node_id: &str, row_type: usize, opens: bool) -> S
     format!(
         "{}: the stored row of a {what} in graph '{graph}' can not be read, and whether it is \
          open is not known; the log of the server names it; {way_out}",
-        medulla_types_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str()
+        medulla_method_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str()
     )
 }
 
@@ -474,7 +474,7 @@ fn require_type(
 pub fn still_building(graph: &str) -> String {
     format!(
         "{}: graph '{graph}' is still opening, its list entries are being written; retry",
-        medulla_types_contract::contract::ServerErrorCode::PartialMaterialization.as_str()
+        medulla_method_contract::contract::ServerErrorCode::PartialMaterialization.as_str()
     )
 }
 

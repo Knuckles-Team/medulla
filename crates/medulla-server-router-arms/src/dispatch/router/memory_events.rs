@@ -1,7 +1,7 @@
 //! Publishing memory events after the change commits (MEDULLA-DECISION-ENGINE-R073.6).
 //!
 //! The claim store commits a lifecycle transition together with its own outbox row. After that
-//! commit the router asks the memory event publisher (`medulla_h_jobs::memory_event_publisher`),
+//! commit the router asks the memory event publisher (`medulla_handler_jobs::memory_event_publisher`),
 //! the one reader of those rows, to write them to the graph outbox. The publisher acknowledges a
 //! row only after its graph write, and the leader tick runs it too, so a row whose publish was
 //! interrupted by a crash is published by the next tick. An event is never sent before the claim
@@ -18,7 +18,7 @@ pub async fn serve_claims_and_publish(
     verified: &VerifiedRequestContext,
     op: medulla_decision_statistical_types::claims::ClaimOp,
 ) -> Response {
-    let served = medulla_h_decide_commit::decide::claims::handle_claims_planned(
+    let served = medulla_handler_decide_commit::decide::claims::handle_claims_planned(
         state, req_id, graph, verified, op,
     )
     .await;
@@ -26,7 +26,7 @@ pub async fn serve_claims_and_publish(
         #[cfg(feature = "statechart")]
         if !served.events.is_empty() {
             if let Err(error) =
-                medulla_h_jobs::memory_event_publisher::publish_claim_events(state).await
+                medulla_handler_jobs::memory_event_publisher::publish_claim_events(state).await
             {
                 tracing::error!(code = "MEMORY_EVENT_PUBLISH_FAILED", %error, "memory event publish failed after the claim committed");
             }
@@ -57,7 +57,7 @@ async fn refresh_cards(
         if !seen.insert((changed.subject.clone(), changed.observer.clone())) {
             continue;
         }
-        let planned = medulla_h_decide_commit::decide::participant_card::plan_card_refresh(
+        let planned = medulla_handler_decide_commit::decide::participant_card::plan_card_refresh(
             state,
             graph,
             verified,

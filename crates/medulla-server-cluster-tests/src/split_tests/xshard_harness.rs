@@ -28,8 +28,8 @@ use std::time::Duration;
 use openraft::async_runtime::watch::WatchReceiver;
 use tokio::sync::RwLock;
 
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft_xshard::cross_shard_txn::CrossShardCoordinator;
 use medulla_raft_xshard::cross_shard_txn::CrossShardTxn;
@@ -591,12 +591,12 @@ async fn recovery_aborts_in_doubt_txn_with_no_decision_record() {
 //    driven through the BeginTxn→stage→Commit HANDLER, is atomic.
 // ─────────────────────────────────────────────────────────────────────────
 
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 
 const XSHARD_HARNESS_TEST_AGENT: &str = "xshard-harness-agent";
 
-/// Thin wrapper over `medulla_h_txn::txn::try_handle` binding the harness's fixed test
+/// Thin wrapper over `medulla_handler_txn::txn::try_handle` binding the harness's fixed test
 /// identity to a `VerifiedRequestContext` (CONCEPT:MEDULLA-KG.txn.routes-cross-shard-txn drift fix
 /// cbde3e3: `try_handle` gained a mandatory `caller`/`verified_context` pair that this
 /// harness's call sites never picked up). Mirrors the identical pattern in
@@ -614,7 +614,7 @@ async fn txn_handle(
     // transaction-lifecycle saga key and the second was refused with
     // `IDEMPOTENCY_CONFLICT`. See `verified_for_test_with_idempotency_key`.
     let context =
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
+        medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
             XSHARD_HARNESS_TEST_AGENT,
             &format!("xshard-harness:{req_id}"),
         );
@@ -1410,7 +1410,7 @@ async fn write_node(
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
+        mutation: medulla_server_request_context::RaftMutationContext::internal(
             "raft-xshard-harness",
             graph,
             &format!("{node}:{props}"),

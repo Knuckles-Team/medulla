@@ -10,14 +10,14 @@ use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::{
+use medulla_federation_foreign_sources::federation::{
     ForeignSource, ForeignSourceRegistry, SharedForeignSource,
 };
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation_opt::capability::{
     KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
 };
-use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
-use medulla_federation_engine::federation_opt::stats::{fingerprint, short, Fingerprint};
+use medulla_federation_foreign_sources::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
+use medulla_federation_foreign_sources::federation_opt::stats::{fingerprint, short, Fingerprint};
 
 /// A foreign source that can answer a [`RemoteRequest`]. `fetch` must return a SUPERSET of
 /// the rows the request selects: every row whose id is in `keys` (when keys are given), the
@@ -37,7 +37,8 @@ pub trait RemoteFetch {
     /// pushes into it (MEDULLA-FEDERATED-QUERY-R073.2). `None` when the spec names none.
     fn protocol(
         &self,
-    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    ) -> Option<medulla_federation_foreign_sources::federation_opt::capability::ConnectionProtocol>
+    {
         None
     }
     /// The quota this source was registered under (MEDULLA-UNIFIED-DATA-PLANE-R031.2);
@@ -101,7 +102,7 @@ impl Identity {
             | ForeignSourceSpec::SparkBatch { .. }
             | ForeignSourceSpec::Metastore { .. }
             | ForeignSourceSpec::BrainGuarded { .. } => {
-                medulla_federation_engine::federation_opt::kind(spec).unwrap()
+                medulla_federation_foreign_sources::federation_opt::kind(spec).unwrap()
             }
             ForeignSourceSpec::Named { .. } => "named",
             ForeignSourceSpec::Api { .. } => "api",
@@ -179,7 +180,7 @@ impl RemoteFetch for Opaque<'_> {
 pub(crate) fn resolve<'a>(
     spec: &'a ForeignSourceSpec,
     registry: Option<&'a ForeignSourceRegistry>,
-    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Option<Box<dyn RemoteFetch + 'a>> {
     match spec {
         ForeignSourceSpec::Named { name } => resolve_named(name, registry?),
@@ -193,7 +194,7 @@ pub(crate) fn resolve<'a>(
 pub(crate) fn resolve_search<'a>(
     spec: &'a ForeignSourceSpec,
     registry: Option<&'a ForeignSourceRegistry>,
-    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Option<Box<dyn super::search::SearchRemote + 'a>> {
     let (spec, name) = match spec {
         ForeignSourceSpec::Named { name } => (registry?.spec(name)?, Some(name.as_str())),
@@ -236,7 +237,8 @@ impl RemoteFetch for Quoted<'_> {
     }
     fn protocol(
         &self,
-    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    ) -> Option<medulla_federation_foreign_sources::federation_opt::capability::ConnectionProtocol>
+    {
         self.inner.protocol()
     }
     fn quota(&self) -> Option<SourceQuota> {
@@ -272,7 +274,7 @@ pub(crate) fn resolve_filtered<'a>(
     source: &'a ForeignSourceSpec,
     filter: &[medulla_query_types::wire::Pred],
     registry: Option<&'a ForeignSourceRegistry>,
-    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<Box<dyn RemoteFetch + 'a>, String> {
     let named = match source {
         ForeignSourceSpec::Named { name } => registry.map(|registry| (name.as_str(), registry)),
@@ -381,7 +383,7 @@ fn from_spec<'a>(
     spec: &'a ForeignSourceSpec,
     name: Option<&'a str>,
     quota: Option<SourceQuota>,
-    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Box<dyn RemoteFetch + 'a> {
     let identity = Identity::of_spec(spec, name);
     match spec {
@@ -440,7 +442,7 @@ fn from_spec<'a>(
             .with_quota(quota),
         ),
         other => Box::new(Opaque {
-            source: OpaqueSource::Spec(medulla_federation_engine::federation::source_for(
+            source: OpaqueSource::Spec(medulla_federation_foreign_sources::federation::source_for(
                 other, allow,
             )),
             identity,
@@ -453,7 +455,7 @@ fn from_spec<'a>(
 mod bound_driver_tests {
     use super::{resolve_named, Identity, RemoteRequest};
     use medulla_exec_incremental::rowset::RowSet;
-    use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
+    use medulla_federation_foreign_sources::federation::{ForeignSource, ForeignSourceRegistry};
     use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
     use std::sync::Arc;
 
@@ -490,7 +492,7 @@ mod bound_driver_tests {
         assert_eq!(remote.identity().fingerprint, expected.fingerprint);
         assert_eq!(
             remote.capabilities(),
-            medulla_federation_engine::federation_opt::capability::SourceCapabilities::fetch_only(),
+            medulla_federation_foreign_sources::federation_opt::capability::SourceCapabilities::fetch_only(),
             "a bound callback must not advertise pushdown before it has effective capabilities"
         );
         assert_eq!(

@@ -1,6 +1,6 @@
+use medulla_method_contract::transition_refused::TransitionRefusalReason;
+use medulla_method_contract::transition_refused::{MachineEvent, MachineState};
 use medulla_protocol_types::mutation_batch::{MutationBatchStatus, MUTATION_BATCH_MACHINE};
-use medulla_types_contract::transition_refused::TransitionRefusalReason;
-use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
 
 // spec: MEDULLA-DURABLE-KERNEL-R874.10
 #[test]

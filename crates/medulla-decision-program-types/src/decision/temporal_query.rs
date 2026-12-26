@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

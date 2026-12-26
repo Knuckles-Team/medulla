@@ -1,9 +1,9 @@
-//! Graph-handler commit gateway shared by crates below `medulla-h-graph`.
+//! Graph-handler commit gateway shared by crates below `medulla-handler-graph`.
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_mutation::mutation;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
@@ -28,7 +28,7 @@ where
 /// lane it still holds.
 pub async fn commit_gateway_under_lane<F>(
     ctx: &MutationCtx<'_>,
-    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    lane: &medulla_server_request_context::routed_write_coalescer::GraphLockGuard,
     plan: &MutationPlan,
     method: &Method,
     apply: F,
@@ -67,7 +67,7 @@ mod tests {
     async fn a_read_gateway_call_does_not_wait_for_the_graph_write_lock() {
         let core = GraphCore::new();
         let _writer =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph("read-gateway-g")
+            medulla_server_request_context::routed_write_coalescer::lock_graph("read-gateway-g")
                 .await;
         let answered = read_gateway(1, &core, |_| Ok(ResultPayload::Bool(true)));
         assert!(answered.error.is_none(), "{:?}", answered.error);

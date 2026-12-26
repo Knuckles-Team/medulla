@@ -19,7 +19,7 @@ use datafusion::execution::context::SessionContext;
 use datafusion::prelude::SessionConfig;
 use medulla_graph_core::graph::GraphView;
 // The wire DTO lives at the bottom of the DAG (medulla-types); the algorithm stays here.
-use medulla_protocol_types_result_contract::support_01::QueryResult;
+use medulla_protocol_contracts::support_01::QueryResult;
 
 use super::ann_pushdown::{
     ann_pushdown_decision, ann_pushdown_may_apply, maintained_top_k, AnnPushdown,
@@ -596,7 +596,7 @@ struct SqlContextEpoch {
     /// contexts are NEVER interchangeable even at an otherwise-identical
     /// graph/catalog epoch — omitting this field would let one agent's
     /// row-filtered `nodes` table leak to a different agent through a shared cache
-    /// entry. Mirrors `medulla_h_query::query::rls_cache_hash`'s identical
+    /// entry. Mirrors `medulla_handler_query::query::rls_cache_hash`'s identical
     /// salting discipline for the served `UnifiedQuery` result cache. The key is the caller's name
     /// joined with what the view says about its reader (`GraphView::owned_name`: the rights, the
     /// tenant and the markings it was narrowed by, and the time until which it may be kept), so a

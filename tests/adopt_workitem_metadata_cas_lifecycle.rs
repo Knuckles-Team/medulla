@@ -55,8 +55,8 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     ClaimWorkItemResultReason,

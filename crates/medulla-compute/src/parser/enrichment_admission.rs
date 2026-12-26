@@ -577,11 +577,11 @@ fn candidate_fingerprint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_method_contract::contract::BoundedVec;
     use medulla_result_types::{
         epistemic_operations::RequestContextAuthenticationMethod,
         epistemic_operations::RequestContextSchemaVersion,
     };
-    use medulla_types_contract::contract::BoundedVec;
 
     fn outcome(digest: &str, status: IndexFileVerdict) -> IndexFileOutcome {
         IndexFileOutcome {

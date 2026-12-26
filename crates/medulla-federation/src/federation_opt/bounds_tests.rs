@@ -10,10 +10,10 @@ use super::run::Fragment;
 use super::{FederationSession, BUDGET_EXCEEDED};
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation_opt::capability::{
     RemoteRequest, SourceCapabilities, SourceRate,
 };
-use medulla_federation_engine::federation_opt::stats::fingerprint;
+use medulla_federation_foreign_sources::federation_opt::stats::fingerprint;
 
 fn identity(tag: &str) -> Identity {
     Identity {

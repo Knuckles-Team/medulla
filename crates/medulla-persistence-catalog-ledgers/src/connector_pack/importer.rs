@@ -3,8 +3,8 @@
 //! The import, the statement of a host and the reads of the catalog ask the same question here:
 //! a pack stands as long as somebody may import it.
 
+use medulla_method_contract::contract::ResourceId;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_types_contract::contract::ResourceId;
 
 use super::admin::PERSISTENCE_ID_PREFIX;
 use super::ConnectorPackCatalogExt;

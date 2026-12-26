@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use medulla_plan::modality::PlanModality;
-use medulla_protocol_types_result_contract::storage_wire::{StoreEntry, StoreState};
+use medulla_protocol_contracts::storage_wire::{StoreEntry, StoreState};
 
 #[cfg(feature = "security")]
 use medulla_server_api::api::persistence::BundledStoreSource;

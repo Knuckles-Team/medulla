@@ -15,7 +15,7 @@ use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::{
     ConnectorPackStatus, PackImportReceipt, PackMemberCounts, PackWarning, PackWarningCode,
 };
-use medulla_types_contract::contract::{BoundedVec, ResourceId};
+use medulla_method_contract::contract::{BoundedVec, ResourceId};
 
 use super::{ConnectorPackBindingRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -425,7 +425,7 @@ mod tests {
             assert!(error.contains("'webarchiver-mcp'"), "{error}");
             assert!(error.contains("does not decode: "), "{error}");
             assert!(
-                medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                medulla_protocol_contracts::error_registry::declared_error_code(
                     PACK_RECORD_UNDECODABLE
                 ),
                 "the refusal code must be registered"

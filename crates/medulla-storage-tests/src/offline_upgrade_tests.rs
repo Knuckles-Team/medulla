@@ -239,7 +239,7 @@ fn every_registered_upgrade_runs_once_and_reaches_the_current_layout() {
 // spec: MEDULLA-DECISION-ENGINE-R036.105.1
 #[test]
 fn graph_shard_upgrade_creates_empty_decision_certificate_table() {
-    use medulla_storage_recovery::shard_tables::{
+    use medulla_storage_layout::shard_tables::{
         NODES, XSHARD_DECISION, XSHARD_DECISION_CERTIFICATE,
     };
     use redb::{ReadableDatabase, ReadableTableMetadata};
@@ -324,7 +324,7 @@ fn graph_shard_upgrade_creates_empty_decision_certificate_table() {
 // spec: MEDULLA-IDENTITY-R700.7
 #[test]
 fn graph_shard_upgrade_creates_empty_write_ledger_tables() {
-    use medulla_storage_recovery::shard_tables::{GRAPH_CREATOR, NODES, WRITE_DAYS};
+    use medulla_storage_layout::shard_tables::{GRAPH_CREATOR, NODES, WRITE_DAYS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_WRITE_LEDGER;
@@ -367,7 +367,7 @@ fn graph_shard_upgrade_creates_empty_write_ledger_tables() {
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.1
 #[test]
 fn graph_shard_upgrade_creates_empty_work_item_transitions_table() {
-    use medulla_storage_recovery::shard_tables::{NODES, WORK_ITEM_TRANSITIONS};
+    use medulla_storage_layout::shard_tables::{NODES, WORK_ITEM_TRANSITIONS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS;
@@ -416,7 +416,7 @@ fn graph_shard_upgrade_creates_empty_work_item_transitions_table() {
 // spec: MEDULLA-IDENTITY-R023.16
 #[test]
 fn graph_shard_upgrade_creates_empty_observer_events_table() {
-    use medulla_storage_recovery::shard_tables::{NODES, OBSERVER_EVENTS};
+    use medulla_storage_layout::shard_tables::{NODES, OBSERVER_EVENTS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_OBSERVER_EVENTS;

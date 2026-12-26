@@ -2,7 +2,7 @@
 //! (MEDULLA-DECISION-ENGINE-R174.9.3.1).
 //!
 //! `medulla-server` is the one crate that sees both `medulla-federation` and
-//! `medulla-h-decide`, so the adapter lives here. The search source of a graph is
+//! `medulla-handler-decide`, so the adapter lives here. The search source of a graph is
 //! the foreign source its tenant registered under [`SEARCH_SOURCE_NAME`]; the
 //! lookup is tenant-checked and, among several principals of the tenant, takes the
 //! lowest owner scope. A source that is not a web metasearch source binds nothing.
@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_federation::federation_opt::{web_entry_ttl_ms, web_read};
-use medulla_federation_engine::federation_opt::FederationSession;
-use medulla_h_decide_commit::decide::stat_freshness::{
+use medulla_federation_foreign_sources::federation_opt::FederationSession;
+use medulla_handler_decide_commit::decide::stat_freshness::{
     SearchHit, SearchHits, SearchSourceBinding, SearchSourcePort, SEARCH_SOURCE_NAME,
 };
 use medulla_server_ops::api::query_txn::foreign_catalog::ForeignSourceCatalog;

@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_catalog_source_types::stewardship::ChangeRequest;
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::transition_refused::TransitionRefused;
+use medulla_method_contract::contract::Digest256;
+use medulla_method_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 use super::release_machine::{ReleaseEvent, ReleaseStatus, PACK_RELEASE_MACHINE};

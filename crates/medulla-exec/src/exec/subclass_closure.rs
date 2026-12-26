@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use parking_lot::Mutex;
 
 /// Transitive ancestors of a class, keyed by the class's local name.

@@ -51,13 +51,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::http1;
-use medulla_server_api_knob_config::http1::HttpMessage;
-use medulla_server_api_knob_config::http1::RequestLimits;
-use medulla_server_api_knob_config::oidc::JwtValidator;
-use medulla_server_api_knob_config::oidc::VerifiedTokenClaims;
 use medulla_server_blob::blob::store::ChunkStore;
+use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_context::http1;
+use medulla_server_request_context::http1::HttpMessage;
+use medulla_server_request_context::http1::RequestLimits;
+use medulla_server_request_context::oidc::JwtValidator;
+use medulla_server_request_context::oidc::VerifiedTokenClaims;
 
 use super::{LakeManager, LakeVisibility};
 
@@ -109,11 +109,11 @@ pub async fn serve_with_security(
 struct IcebergCredential {
     validator: JwtValidator,
     /// The server context whose policy names this deployment's tenant.
-    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+    server: Arc<medulla_server_request_context::server_context::ServerContext>,
 }
 
 fn resolve_iceberg_credential(
-    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+    server: Arc<medulla_server_request_context::server_context::ServerContext>,
 ) -> Result<Option<IcebergCredential>, String> {
     Ok(JwtValidator::from_env_iceberg()?.map(|validator| IcebergCredential { validator, server }))
 }
@@ -173,7 +173,7 @@ fn resolve_carrier(
     let verified = verify_bearer(Some(credential), headers);
     let carrier =
         medulla_server_auth::auth::mint_iceberg_carrier(&credential.server, verified.as_ref());
-    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_request_context::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         Err(())
     } else {
         Ok(carrier)
@@ -1469,7 +1469,7 @@ mod tests {
 
     fn carrier_for_scopes(agent: &str, tenant: &str, scopes: &[&str]) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            &medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 agent, tenant, scopes,
             ),
         )
@@ -2011,7 +2011,7 @@ mod tests {
             IcebergCredential {
                 validator: JwtValidator::from_parts(ISSUER, AUDIENCE, keys),
                 server: Arc::new(
-                    medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                    medulla_server_request_context::server_context::ServerContext::fixture(),
                 ),
             }
         }
@@ -2056,7 +2056,7 @@ mod tests {
             let verified = verify_bearer(Some(&credential), &headers_with_bearer(&token));
             let minted = verified.as_ref().and_then(|v| {
                 medulla_server_auth::auth::mint_iceberg_carrier(
-                    &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                    &medulla_server_request_context::server_context::ServerContext::fixture(),
                     Some(v),
                 )
             });
@@ -2132,7 +2132,7 @@ mod tests {
             let verified_matching =
                 verify_bearer(Some(&credential), &headers_with_bearer(&matching)).unwrap();
             assert!(medulla_server_auth::auth::mint_iceberg_carrier(
-                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                &medulla_server_request_context::server_context::ServerContext::fixture(),
                 Some(&verified_matching)
             )
             .is_some());
@@ -2141,7 +2141,7 @@ mod tests {
             let verified_other =
                 verify_bearer(Some(&credential), &headers_with_bearer(&other_tenant)).unwrap();
             assert!(medulla_server_auth::auth::mint_iceberg_carrier(
-                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                &medulla_server_request_context::server_context::ServerContext::fixture(),
                 Some(&verified_other)
             )
             .is_none());

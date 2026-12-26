@@ -16,7 +16,7 @@ use medulla_protocol_types::{
     mutation_batch::MUTATION_BATCH_MACHINE,
 };
 use medulla_storage::{ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain};
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 
 pub(crate) fn prepare_saga<D: OwnerDomain>(
     authority: &MutationOwnerAuthority,

@@ -11,11 +11,11 @@ use crate::owner::{copy_declared_owner_tables, prove_declared_owner_rows, valida
 use crate::physical::binding::ScopeBinding;
 use crate::physical::root::PhysicalStore;
 use crate::{OwnerLayout, PhysicalStoreIdentity};
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
-use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
-use medulla_storage_recovery::physical::read_only::open_read_only;
-use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
-use medulla_storage_recovery::visit_ledger_content_tables;
+use medulla_storage_layout::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_layout::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
+use medulla_storage_layout::physical::read_only::open_read_only;
+use medulla_storage_layout::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
+use medulla_storage_layout::visit_ledger_content_tables;
 use redb::{
     Key, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition, TableHandle, Value,
     WriteTransaction,

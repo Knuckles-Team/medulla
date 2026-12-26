@@ -42,7 +42,7 @@ use medulla_storage_schema::graph_shard::GRAPH_SHARD_TABLES;
 /// Visit every declared graph-shard table exactly once, in census order.
 macro_rules! visit_graph_shard_tables {
     ($visit:ident) => {{
-        use medulla_storage_recovery::shard_tables as shard;
+        use medulla_storage_layout::shard_tables as shard;
         $visit!(shard::NODES);
         $visit!(shard::EDGES);
         $visit!(shard::SEMANTIC_STORE);

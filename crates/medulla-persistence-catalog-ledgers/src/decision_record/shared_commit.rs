@@ -209,7 +209,7 @@ impl TopologyDecisionCommitExt for AgentLibraryStore {
                     replay_context.created_at_ms,
                     replay_context.created_at_ms,
                 )?;
-                let bytes = medulla_storage_recovery::codec::encode_bounded(
+                let bytes = medulla_storage_layout::codec::encode_bounded(
                     &graph_entry,
                     "agent graph revision",
                 )?;

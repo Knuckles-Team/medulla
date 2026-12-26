@@ -7,10 +7,10 @@ use medulla_agent_types::agent_component::{
     AgentComponentKind, AgentComponentPublishRequest, ComponentDependency,
 };
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::{mutation_context, open_agent_store};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_types_contract::contract::BoundedVec;
 
 /// Ninety tools that provide nothing the question asks for, with ids before those of the library.
 fn add_others(store: &AgentLibraryStore) {

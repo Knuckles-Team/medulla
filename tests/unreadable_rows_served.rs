@@ -6,8 +6,8 @@
 use crate::common;
 use crate::test_support;
 
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_result_types::argument_map::{AifNode, ArgumentMap};
 
 const SECRET: &str = "unreadable-rows-secret"; // sanitizer:ignore

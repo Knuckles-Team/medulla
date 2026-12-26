@@ -12,10 +12,10 @@ use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence_auxiliary_stores::read_through::{
     BackendGraphMaterializer, BackendReadThroughFactory,
 };
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{CypherMode, Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
@@ -523,12 +523,12 @@ async fn count_query_and_export_are_the_same_after_an_eviction() {
             view: None,
         };
         let rows = match accept(&state, ROOT, GRAPH, cypher).await.result {
-            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-                medulla_protocol_types_result_contract::support_01::QueryResult,
-            >(&bytes)
-            .unwrap()
-            .rows
-            .len(),
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice::<medulla_protocol_contracts::support_01::QueryResult>(&bytes)
+                    .unwrap()
+                    .rows
+                    .len()
+            }
             other => panic!("not rows: {other:?}"),
         };
         let export = match accept(&state, ROOT, GRAPH, Method::ToMsgpack).await.result {
@@ -734,7 +734,7 @@ async fn a_sparql_update_judges_a_named_graph_that_is_not_in_memory() {
 // spec: MEDULLA-DURABLE-KERNEL-R086.11, MEDULLA-BRANCH-MERGE-R009
 #[tokio::test(flavor = "multi_thread")]
 async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
-    use medulla_h_graph::graph_ops::branch::landing_policy;
+    use medulla_handler_graph::graph_ops::branch::landing_policy;
     use medulla_source_types::gate_verdict::{
         landing_policy_node_id, LandingPolicy, LANDING_POLICY_RECORD_PROPERTY,
     };
@@ -789,7 +789,7 @@ async fn a_merge_is_refused_while_its_landing_policy_can_not_be_read() {
 // spec: MEDULLA-DURABLE-KERNEL-R086.11
 #[tokio::test(flavor = "multi_thread")]
 async fn a_conflict_is_not_shown_while_a_graph_that_judges_it_is_half_open() {
-    use medulla_h_graph::graph_ops::branch::time_travel::withhold_conflicts;
+    use medulla_handler_graph::graph_ops::branch::time_travel::withhold_conflicts;
     let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = seeded().await;
     let receipt = || -> medulla_mutation_types::branch::BranchMergeReceipt {

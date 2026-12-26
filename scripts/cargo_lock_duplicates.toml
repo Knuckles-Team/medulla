@@ -101,7 +101,7 @@ reason = "Older release is requested only by third-party releases (hashbrown) th
 
 [fs4]
 versions = ["0.13.1", "1.1.0"]
-pinned_by = ["medulla-engine", "medulla-h-query", "medulla-h-retrieve", "tantivy"]
+pinned_by = ["medulla-engine", "medulla-handler-query", "medulla-handler-retrieve", "tantivy"]
 reason = "Older release is requested only by third-party releases (tantivy) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [getrandom]
@@ -132,7 +132,7 @@ reason = "Older release is requested only by third-party releases (ouroboros_mac
 [hmac]
 versions = ["0.12.1", "0.13.0"]
 pinned_by = ["aws-sigv4", "hkdf", "jsonwebtoken", "medulla-core", "medulla-engine", "postgres-protocol", "reqsign-core"]
-reason = "Older release is requested by workspace crates (medulla-core, medulla-engine, medulla-federation, medulla-h-graph, ...) together with third-party crates; moving the workspace requirements is a source change outside this row, and the entry leaves the list when they move."
+reason = "Older release is requested by workspace crates (medulla-core, medulla-engine, medulla-federation, medulla-handler-graph, ...) together with third-party crates; moving the workspace requirements is a source change outside this row, and the entry leaves the list when they move."
 
 [indexmap]
 versions = ["1.9.3", "2.14.2"]
@@ -266,7 +266,7 @@ reason = "Older release is requested only by third-party releases (bindgen) that
 
 [rustix]
 versions = ["0.38.44", "1.1.6"]
-pinned_by = ["crossterm", "fs4", "medulla-direct-state", "medulla-engine", "medulla-h-txn", "which"]
+pinned_by = ["crossterm", "fs4", "medulla-direct-state", "medulla-engine", "medulla-handler-txn", "which"]
 reason = "Older release is requested only by third-party releases (crossterm, which) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [schemars]

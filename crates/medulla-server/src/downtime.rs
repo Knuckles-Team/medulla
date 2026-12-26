@@ -120,7 +120,7 @@ pub struct TickKnobs {
 impl TickKnobs {
     /// The knob values installed at startup.
     pub fn installed() -> Self {
-        let knobs = medulla_server_api_knob_config::knob_config::knobs();
+        let knobs = medulla_server_request_context::knob_config::knobs();
         Self {
             idle_max_rps: knobs.downtime_idle_max_rps,
             idle_quiet_secs: knobs.downtime_idle_quiet_secs,
@@ -367,10 +367,10 @@ pub fn lease_request(job_type: &DowntimeJobType, now_ms: i64) -> CapacityAcquire
     let key = idempotency_key(&job_type.iri, now_ms);
     CapacityAcquireRequest {
         schema_version: NativeControlSchemaVersion::V1,
-        tenant_ref: medulla_server_api_knob_config::RaftMutationContext::internal_tenant_scope(),
+        tenant_ref: medulla_server_request_context::RaftMutationContext::internal_tenant_scope(),
         work_item_id: job_type.iri.clone(),
         owner_digest:
-            medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint(),
+            medulla_server_request_context::RaftMutationContext::internal_principal_fingerprint(),
         idempotency_key: key,
         priority: LeasePriority::BackgroundIngestion,
         demands: vec![
@@ -604,7 +604,7 @@ async fn record_selection(
         &record.at_ms.to_string(),
     );
     let principal =
-        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_request_context::RaftMutationContext::internal_principal_fingerprint();
     medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             Some(backend),
@@ -619,7 +619,7 @@ async fn record_selection(
             },
             &batch_id,
             methods,
-            &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
+            &medulla_protocol_contracts::support_04::ResultPayload::Bool(true),
         ),
     )
     .await
@@ -651,7 +651,7 @@ impl TickEffects for StateEffects {
             let retry = || {
                 format!(
                     "{}: the capacity ledger did not answer within {}s; retry the lease",
-                    medulla_types_contract::contract::EngineErrorCode::EngineUnavailable.as_str(),
+                    medulla_method_contract::contract::EngineErrorCode::EngineUnavailable.as_str(),
                     bound.as_secs()
                 )
             };
@@ -691,7 +691,7 @@ impl TickEffects for StateEffects {
                 .ok_or_else(|| "INTERNAL: jobs surface unavailable".to_string())?;
             // The worker pool starts on the first job request otherwise, so a quiet engine
             // would hold the job Submitted for ever.
-            medulla_h_jobs::jobs::ensure_colocated_workers(&self.state).await?;
+            medulla_handler_jobs::jobs::ensure_colocated_workers(&self.state).await?;
             jobs.submit_downtime_job(&self.persist_dir, &request)
         })
     }
@@ -1151,8 +1151,7 @@ mod tests {
         record_selection(&core, &backend, &first, &catalog)
             .await
             .expect("the first tick is recorded");
-        let page =
-            medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
+        let page = medulla_handler_jobs_workers::scheduler_config::selection_page(&core, None, 1);
         assert_eq!(page.next_after, None);
         assert_eq!(page.selections.len(), 1);
         let selection = &page.selections[0];

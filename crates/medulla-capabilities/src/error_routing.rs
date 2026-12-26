@@ -9,7 +9,7 @@ use medulla_decision_policy_types::solve::SolveErrorCode;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
-use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
+use medulla_method_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
 use medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode;
 
 use crate::MethodDescriptor;
@@ -731,7 +731,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
-    // (`medulla_h_jobs::jobs::job_refusal`).
+    // (`medulla_handler_jobs::jobs::job_refusal`).
     (
         "AnalyticsJob",
         &[
@@ -3986,7 +3986,7 @@ mod tests {
         }
         assert_eq!(
             super::TRANSITION_REFUSED,
-            medulla_types_contract::transition_refused::TRANSITION_REFUSED
+            medulla_method_contract::transition_refused::TRANSITION_REFUSED
         );
     }
 
@@ -3997,9 +3997,7 @@ mod tests {
         let mut undeclared = std::collections::BTreeSet::new();
         for descriptor in crate::method_descriptors() {
             for code in super::method_error_set(&descriptor) {
-                if !medulla_protocol_types_result_contract::error_registry::declared_error_code(
-                    code,
-                ) {
+                if !medulla_protocol_contracts::error_registry::declared_error_code(code) {
                     undeclared.insert(code);
                 }
             }
@@ -4313,7 +4311,7 @@ mod tests {
     // spec: MEDULLA-CONTRACT-R014
     #[test]
     fn governed_refusals_are_only_routed_to_governed_changes() {
-        for code in medulla_types_contract::contract::ServerErrorCode::ALL
+        for code in medulla_method_contract::contract::ServerErrorCode::ALL
             .iter()
             .map(|code| code.as_str())
             .filter(|code| code.starts_with("GOVERNED_"))
@@ -4493,7 +4491,7 @@ mod tests {
     #[test]
     fn an_unrecognized_stored_work_item_status_is_declared_where_it_is_decoded() {
         assert!(
-            medulla_protocol_types_result_contract::error_registry::declared_error_code(
+            medulla_protocol_contracts::error_registry::declared_error_code(
                 "WORK_ITEM_STATUS_UNKNOWN"
             )
         );
@@ -4564,9 +4562,9 @@ mod tests {
         const CATALOG: &[&str] = &["medulla-persistence-catalog-ledgers/src/connector_pack.rs"];
         const PACK: &[&str] = &[
             "medulla-persistence-catalog-ledgers/src/connector_pack",
-            "medulla-h-admin-schema/src/admin/connector_pack",
-            "medulla-h-admin/src/admin/connector_pack.rs",
-            "medulla-h-admin/src/admin/connector_pack",
+            "medulla-handler-admin-schema/src/admin/connector_pack",
+            "medulla-handler-admin/src/admin/connector_pack.rs",
+            "medulla-handler-admin/src/admin/connector_pack",
         ];
         const NOT_AN_ANSWER: &[(&str, &str)] = &[
             (

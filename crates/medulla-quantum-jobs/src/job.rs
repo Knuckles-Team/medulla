@@ -575,7 +575,7 @@ pub fn join_quantum_result_rows(
     if !matches!(&job.state, JobState::Succeeded { .. }) {
         return Err(QuantumJobError::Job(JobError::InvalidTransition {
             job_id: job_id.to_string(),
-            state: medulla_types_contract::transition_refused::MachineState::stored(
+            state: medulla_method_contract::transition_refused::MachineState::stored(
                 job.state.stage(),
             ),
             reason: "join requires a Succeeded job",

@@ -33,9 +33,9 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome, SparqlResult};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::http1;
-use medulla_server_api_knob_config::http1::HttpMessage;
-use medulla_server_api_knob_config::http1::RequestLimits;
+use medulla_server_request_context::http1;
+use medulla_server_request_context::http1::HttpMessage;
+use medulla_server_request_context::http1::RequestLimits;
 
 mod graph_store;
 mod negotiation;
@@ -96,7 +96,7 @@ const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15
 /// crash the listener that also serves SPARQL UPDATE / Graph Store traffic.
 fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::BearerCredential>, String>
 {
-    match medulla_server_api_knob_config::oidc::JwtValidator::from_env_sparql() {
+    match medulla_server_request_context::oidc::JwtValidator::from_env_sparql() {
         Ok(Some(validator)) => {
             return Ok(Some(medulla_server_auth::auth::BearerCredential::Jwt(
                 std::sync::Arc::new(validator),
@@ -270,7 +270,7 @@ async fn handle_nl(
     // (real, not the old blanket stub) rather than silently widen this fixed,
     // read-only adapter to every local caller now that the stub is gone
     // elsewhere in this file.
-    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) {
+    if medulla_server_request_context::carrier::unauthenticated_carrier_denied(None) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -343,7 +343,7 @@ async fn handle_nl(
         );
     }
     let rows = match resp.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(&bytes)
                 .unwrap_or_default()
         }
@@ -462,13 +462,13 @@ async fn query_graphs(
             names.remove(0);
         }
     }
-    let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
+    let limit = medulla_server_request_context::knob_config::knobs().sparql_dataset_max_graphs;
     let count = names.iter().filter(|name| *name != default_graph).count();
     if u64::try_from(count).unwrap_or(u64::MAX) > limit {
         return Err(QueryRefusal::Request(format!(
             "{}: the query reads {count} graphs and sparql.dataset_max_graphs allows {limit}; name the \
              graphs it needs with FROM NAMED",
-            medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
+            medulla_method_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
         )));
     }
     let open = medulla_server_api::api::reentry::open_graphs(state, names)
@@ -589,7 +589,7 @@ pub fn check_load_sources(query: &str) -> Result<(), String> {
 #[cfg(feature = "sparql-service")]
 impl medulla_rdf::sparql::RemoteSparql for ServiceClient {
     fn select(&self, endpoint: &str, query: &str) -> Result<SparqlResult, String> {
-        use medulla_federation_engine::{
+        use medulla_federation_foreign_sources::{
             federation_ssrf::pinned_agent, federation_ssrf::validate_outbound_http_target,
             federation_ssrf::OutboundAllowPolicy,
         };
@@ -992,13 +992,13 @@ mod tests {
         let mut server =
             ServerState::new_for_test("test", medulla_isolation::isolation::IsolationLayer::new());
         let limit =
-            medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs as usize;
+            medulla_server_request_context::knob_config::knobs().sparql_dataset_max_graphs as usize;
         for n in 0..=limit + 1 {
             server
                 .registry
                 .create_graph(
                     &format!("urn:g{n}"),
-                    medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                    medulla_protocol_contracts::support_04::GraphType::Global,
                     None,
                 )
                 .unwrap();
@@ -1494,7 +1494,7 @@ mod tests {
     #[cfg(feature = "sparql-service")]
     #[test]
     fn service_destination_uses_single_federation_gate() {
-        use medulla_federation_engine::{
+        use medulla_federation_foreign_sources::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
         let allow = vec!["127.0.0.1".to_string()];

@@ -10,7 +10,7 @@
 //! stored one. Every write is a compare-and-set on the item's row revision.
 
 use super::*;
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_work_types_orchestration::work_item_read::{
     AdmittedRequestRecord, EffectPhase, EffectReceipt, EffectRecordKey, EffectWriteResult,
     MarkWorkItemEffectStartedRequest, RecordEffectReceiptRequest, SubmitAdmittedRequestRequest,
@@ -207,7 +207,7 @@ fn tenant_row(
     .ok_or_else(|| {
         format!(
             "{}: WorkItem unavailable",
-            medulla_types_contract::contract::EngineErrorCode::AccessDenied
+            medulla_method_contract::contract::EngineErrorCode::AccessDenied
         )
     })
 }
@@ -396,7 +396,7 @@ pub fn apply_submit_admitted_request_row(
         Some(_) => {
             return Err(format!(
                 "{}: a different request is admitted for this attempt",
-                medulla_types_contract::contract::EngineErrorCode::Conflict
+                medulla_method_contract::contract::EngineErrorCode::Conflict
             ))
         }
         None => {

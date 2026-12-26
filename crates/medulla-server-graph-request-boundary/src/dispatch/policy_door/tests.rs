@@ -114,8 +114,7 @@ fn part(file: &str, start: &str, end: &str) -> String {
 #[test]
 fn nothing_reads_proposes_or_writes_before_the_door() {
     const ENTRY: &str = "medulla-server-router/src/dispatch/request_boundary.rs";
-    const PREAMBLE: &str =
-        "medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs";
+    const PREAMBLE: &str = "medulla-server-router-boundary/src/dispatch/request_boundary.rs";
     for (file, start, end, steps) in [
         (ENTRY, "async fn dispatch_inner(", "\n}\n", &INNER_STEPS[..]),
         (

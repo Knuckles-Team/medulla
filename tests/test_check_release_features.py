@@ -20,7 +20,7 @@ gate = importlib.util.module_from_spec(_SPEC)
 sys.modules["check_release_features"] = gate
 _SPEC.loader.exec_module(gate)
 
-SPLIT = "medulla-server-api-knob-config"
+SPLIT = "medulla-server-request-context"
 
 
 @pytest.fixture

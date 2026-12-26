@@ -8,7 +8,7 @@ use medulla_decision_statistical_types::decision::knob_families::task_plan::{
 };
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowStep,
 };
@@ -269,7 +269,7 @@ pub fn check_startable(entry: &WorkflowRegistrationEntry) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::plan_step::StepAgent;
+    use medulla_method_contract::plan_step::StepAgent;
 
     fn step(id: &str, depends_on: &[&str]) -> WorkflowStep {
         WorkflowStep {

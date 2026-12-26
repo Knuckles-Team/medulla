@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
+use medulla_method_contract::contract::Digest256;
 use medulla_modality::artifact::ModalityKind;
-use medulla_types_contract::contract::Digest256;
 
 use crate::fragment::{Fragment, ReaderError, ReaderRegistry};
 use crate::processing::ChunkSpan;

@@ -1,13 +1,13 @@
 use crate::owner::validate_manifest_write;
 use crate::physical::binding::decode_binding;
 use crate::physical::manifest::OwnerManifest;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use medulla_storage_recovery::physical::read_only::opened;
-use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT};
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::physical::read_only::opened;
+use medulla_storage_layout::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT};
 use redb::{ReadableDatabase, ReadableTable, WriteTransaction};
 use std::ops::Bound;
 use std::path::Path;
@@ -158,7 +158,7 @@ pub fn store_open_skips_the_scan(path: &Path) -> bool {
 /// already rebound, answers `true`.
 pub fn store_root_is_current(path: &Path) -> Result<bool, String> {
     let (derived, _) = StoreIncarnation::derive(path)?;
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = rtx
         .open_table(STORE_ROOT)
@@ -239,7 +239,7 @@ pub fn verify_copied_store(
         return Err("it was not closed cleanly".to_string());
     }
     super::copy_check::pages_match_their_checksums(path)?;
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let rtx = database.begin_read().map_err(|error| error.to_string())?;
     let root = require_persisted_root(
         &rtx.open_table(STORE_ROOT)
@@ -259,7 +259,7 @@ fn rebind(
     admit: impl FnOnce(&StoreIncarnation) -> Result<(), String>,
 ) -> Result<(), String> {
     let database =
-        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+        medulla_storage_layout::physical::read_only::opened(|| redb::Database::open(path))?
             .map_err(|error| error.to_string())?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
     wtx.set_durability(redb::Durability::Immediate)

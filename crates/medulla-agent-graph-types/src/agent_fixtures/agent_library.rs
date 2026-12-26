@@ -1,8 +1,8 @@
 //! Agent-library write fixtures shared by the contract-wave samples.
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_types_contract::contract::Nonce;
-use medulla_types_contract::test_support::wave::digest_text;
+use medulla_method_contract::contract::Nonce;
+use medulla_method_contract::test_support::wave::digest_text;
 
 /// The mutation context every agent-library write carries.
 pub fn mutation_context() -> AgentLibraryMutationContext {

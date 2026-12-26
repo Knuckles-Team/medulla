@@ -37,7 +37,7 @@ cp:FeatureShape a sh:NodeShape ;
 
 # --- Contract shapes (MEDULLA-TYPED-PACKS-R101.2) --------------------------------
 # One node shape per contract class. The data graph is built by `contract_graph`
-# (medulla-h-admin, import/contract_rdf.rs): a missing required key leaves its
+# (medulla-handler-admin, import/contract_rdf.rs): a missing required key leaves its
 # triple out, and the shape below refuses it.
 
 cp:IngestContractShape a sh:NodeShape ;

@@ -229,7 +229,7 @@ def test_real_tree_dispatcher_with_a_trailing_catch_all_is_not_exempt():
     `other => Err(other)` arm were missed.
     """
     module = _module()
-    path = ROOT / "crates" / "medulla-h-query" / "src" / "streaming.rs"
+    path = ROOT / "crates" / "medulla-handler-query" / "src" / "streaming.rs"
     line = _function_line(path, "try_handle")
     source = path.read_text(encoding="utf-8")
 

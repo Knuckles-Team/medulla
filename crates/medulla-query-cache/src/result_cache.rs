@@ -109,9 +109,9 @@ pub fn cache_result(
     query_hash: u128,
     version: u64,
     until_ms: Option<u64>,
-    payload: &medulla_protocol_types_result_contract::support_04::ResultPayload,
+    payload: &medulla_protocol_contracts::support_04::ResultPayload,
 ) {
-    if let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload {
+    if let medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) = payload {
         cache.put_scoped_until(query_hash, version, 0, until_ms, bytes.clone());
     }
 }
@@ -126,9 +126,9 @@ pub fn cache_dep_result(
     computed_at: u64,
     deps: DepSet,
     admission: DepAdmission<'_>,
-    payload: &medulla_protocol_types_result_contract::support_04::ResultPayload,
+    payload: &medulla_protocol_contracts::support_04::ResultPayload,
 ) {
-    if let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload {
+    if let medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) = payload {
         if cache
             .admit_dep(query_hash, actor_scope_hash, &admission, bytes.len() as u64)
             .is_err()

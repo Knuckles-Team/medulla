@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
-use medulla_federation_engine::sqlite_foreign;
+use medulla_federation_foreign_sources::sqlite_foreign;
 use medulla_plan_uql::sqlite_capture::{poll_watermark, CaptureRefusal};
 
 const BUSY: Duration = Duration::from_secs(5);
@@ -206,10 +206,10 @@ mod served_roots {
     use std::os::unix::fs::symlink;
 
     use crate::{common, test_support};
+    use medulla_protocol_contracts::support_04::{Response, ResultPayload};
     use medulla_protocol_types::protocol::Method;
-    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
     use medulla_query_types::wire::{ForeignColumnRow, ForeignSourceSpec};
-    use medulla_server_api_knob_config::knob_config::{
+    use medulla_server_request_context::knob_config::{
         install_allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS,
     };
 

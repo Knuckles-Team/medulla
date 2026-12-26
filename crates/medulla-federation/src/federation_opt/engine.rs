@@ -5,8 +5,8 @@ use medulla_query_types::wire::{ForeignSourceSpec, Op, Plan, Pred, PredLiteral};
 
 use super::remote::{Identity, RemoteFetch};
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::{ForeignSource, RemoteEngineSource};
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation::{ForeignSource, RemoteEngineSource};
+use medulla_federation_foreign_sources::federation_opt::capability::{
     KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
 };
 

@@ -8,25 +8,25 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use medulla_exec_incremental::exec::TextEmbedder;
-use medulla_h_retrieve::semantic_index::search::search_live;
-use medulla_h_retrieve::semantic_index_runtime::{
+use medulla_handler_retrieve::semantic_index::search::search_live;
+use medulla_handler_retrieve::semantic_index_runtime::{
     existing_semantic_service, graph_source::graph_source_entity_id,
 };
 use medulla_kernel::kernel::dispatch_support::{
     authoritative_now_ms, with_engine_clock_frozen_at, with_engine_clock_offset,
 };
 use medulla_kernel::metrics::semantic_worker::{refused_count, snapshot};
+use medulla_method_contract::bookmark_query::{
+    BookmarkQueryLimitPolicy, BookmarkSearchResult, BookmarkSemanticSearchRequest,
+};
+use medulla_method_contract::introspect::{IntrospectPage, IntrospectSection};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::TextEmbedderOverride;
-use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::query_txn::query_support::{
     pin_embedding_space, state_text_encoder_identity, HASH_ENCODER_ID, TEXT_ENCODER_REVISION,
 };
+use medulla_server_request_context::knob_config;
 use medulla_types::tenant_identity::tenant_scope_of;
-use medulla_types_contract::bookmark_query::{
-    BookmarkQueryLimitPolicy, BookmarkSearchResult, BookmarkSemanticSearchRequest,
-};
-use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -178,7 +178,7 @@ async fn search(
     served: &Served,
     text: &str,
     max_hits: u32,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     served
         .verified(
             TENANT,

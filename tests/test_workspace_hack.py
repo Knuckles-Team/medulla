@@ -349,7 +349,7 @@ def _features(
 @pytest.mark.spec("MEDULLA-CONTRACT-R069.3")
 def test_single_crate_build_uses_the_workspace_feature_set() -> None:
     _need_hakari()
-    closures = [("-p", "medulla-types"), ("-p", "medulla-h-graph"), ("--workspace",)]
+    closures = [("-p", "medulla-types"), ("-p", "medulla-handler-graph"), ("--workspace",)]
     low, high, workspace = (_features(*closure) for closure in closures)
     # The build script of tree-sitter has its own `serde_json` with `preserve_order`,
     # which is never unified (`.config/hakari.toml`), so this one crate is compared on

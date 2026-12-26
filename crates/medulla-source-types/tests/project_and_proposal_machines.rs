@@ -1,12 +1,12 @@
 //! The machines of a proposal, a project mode and an assignment: every edge and every refusal.
 
+use medulla_method_contract::transition_refused::{
+    MachineDef, MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
+};
 use medulla_source_types::delivery::DELIVERY_ASSIGNMENT_MACHINE;
 use medulla_source_types::lifecycle::{ProjectMode, ProposalState};
 use medulla_source_types::project_mode_machine::{ProjectModeEvent, PROJECT_MODE_MACHINE};
 use medulla_source_types::proposal_machine::PROPOSAL_MACHINE;
-use medulla_types_contract::transition_refused::{
-    MachineDef, MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
-};
 
 /// Fires every event from every state. An edge enters its state; any other pair is refused by name.
 fn every_pair<S, E>(

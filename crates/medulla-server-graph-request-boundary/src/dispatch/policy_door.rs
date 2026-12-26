@@ -10,11 +10,11 @@ use std::sync::Arc;
 use medulla_exec_incremental::policy_doors::{stored_policies, UNSUPPORTED};
 use medulla_graph_core::graph::{GraphCore, ANY_POLICY};
 use medulla_isolation::isolation::{access_clock_ms, AccessLevel, AccessQuery};
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::{CarrierAuthority, GraphReadAuthority};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::{CarrierAuthority, GraphReadAuthority};
 use tokio::sync::RwLock;
 
 /// The reads that apply the policies of their graph themselves, or refuse.
@@ -263,7 +263,7 @@ enum Door {
 fn unknown(graph: &str) -> String {
     format!(
         "{}: the query policies of graph '{graph}' are not in memory yet; retry",
-        medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
+        medulla_method_contract::contract::ServerErrorCode::PartialMaterialization
     )
 }
 

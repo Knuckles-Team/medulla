@@ -10,8 +10,8 @@ use super::*;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::ledger_scope_key;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::tables::ScopeFence;
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::tables::ScopeFence;
 use medulla_transaction::AdmittedMutation;
 use medulla_transaction::{outbox_cursor, outbox_status, OutboxClaimBudget};
 use medulla_transaction::{read_batches, read_class, read_fences};
@@ -60,7 +60,7 @@ fn event_batch(identity: &MutationScopeIdentity, batch_id: &str, version: u64) -
     }]
     .into();
     value
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a graft fixture batch reseals its final outbox");

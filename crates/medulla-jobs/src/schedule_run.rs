@@ -8,7 +8,7 @@
 //! budget usage of the current period). [`ScheduleState`] is the explicit pause machine; its
 //! transition function [`ScheduleState::apply`] is the only writer of the state.
 
-use medulla_types_contract::schedule_machine::ScheduleState;
+use medulla_method_contract::schedule_machine::ScheduleState;
 use serde::{Deserialize, Serialize};
 
 use crate::model::AnalyticsJob;
@@ -310,10 +310,10 @@ pub fn validate_group(group: Option<&str>, min_spacing_s: u64) -> Result<(), Sch
 
 #[cfg(test)]
 mod tests {
-    use medulla_types_contract::schedule_machine::{
+    use medulla_method_contract::schedule_machine::{
         ScheduleGuard, ScheduleState, SCHEDULE_MACHINE,
     };
-    use medulla_types_contract::transition_refused::{
+    use medulla_method_contract::transition_refused::{
         MachineEvent, MachineState, TransitionRefusalReason,
     };
 
@@ -388,7 +388,7 @@ mod tests {
         let handler = root
             .parent()
             .expect("crates dir")
-            .join("medulla-h-jobs/src/jobs/schedules.rs");
+            .join("medulla-handler-jobs/src/jobs/schedules.rs");
         // The needle is split so this test's own source does not match it.
         let needle = [".state", " = "].concat();
         let mut sites = Vec::new();

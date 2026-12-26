@@ -12,12 +12,12 @@
 //! transition that writes it. The ontology description is `AdmissionMachine` in
 //! `state-machines-v1.ttl`.
 
-use medulla_protocol_types::mutation_batch::MutationBatchRecord;
-use medulla_storage::OwnerLayout;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
+use medulla_protocol_types::mutation_batch::MutationBatchRecord;
+use medulla_storage::OwnerLayout;
 
 use crate::admission::AdmissionState;
 

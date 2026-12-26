@@ -1,5 +1,5 @@
 use super::{AccessLevel, IsolationLayer};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
 };
@@ -148,7 +148,7 @@ fn lease_decision_and_freshness_use_only_atomic_authority_snapshots() {
 fn server_binding_keeps_originating_and_effective_identities_separate() {
     let source = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../medulla-h-query/src/knowledge_stream/mod.rs"
+        "/../medulla-handler-query/src/knowledge_stream/mod.rs"
     ));
     assert!(source.contains("lease.originating_principal() == claims.principal.as_str()"));
     assert!(source.contains("lease.effective_actor() == claims.agent_id.as_str()"));

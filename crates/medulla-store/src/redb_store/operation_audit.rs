@@ -75,12 +75,12 @@ pub fn audit_error_on_wire(error: String) -> String {
 /// reader's next write, whose version claim came from that read, would meet
 /// `STALE_VERSION`. The chain therefore lives in a scope of its own, with its
 /// own sequence and version. Graph creation refuses the
-/// [`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
+/// [`medulla_method_contract::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
 /// durable key is this one.
 pub fn read_audit_chain_scope(tenant: &str, graph_fname: &str) -> ReadAuditChain {
     ReadAuditChain(super::sanitize(&format!(
         "{}{tenant}/{graph_fname}",
-        medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
+        medulla_method_contract::contract::READ_AUDIT_CHAIN_PREFIX
     )))
 }
 
@@ -522,10 +522,7 @@ pub fn operation_audit_append(
     tail: &mut AuditTailCache,
     scope: impl Into<AuditScope>,
     event: &OperationAuditEvent,
-) -> Result<
-    medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
-    String,
-> {
+) -> Result<medulla_protocol_contracts::result_contract::security::AuditAppendReceipt, String> {
     event.validate()?;
     let AuditScope { key, kind } = scope.into();
     let graph = key.as_str();
@@ -553,7 +550,7 @@ pub fn operation_audit_append(
     shard.commit_drain_with(group, &batches, 0, DrainCommit::of(kind))?;
     *tail = staged_tail;
     Ok(
-        medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt {
+        medulla_protocol_contracts::result_contract::security::AuditAppendReceipt {
             graph: graph.to_string(),
             seq: applied.record.seq,
             entry_sha256: hex::encode(applied.record.entry_hash),
@@ -576,11 +573,8 @@ pub fn operation_audit_list(
     request_id: Option<&str>,
     after_seq: Option<u64>,
     limit: usize,
-) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditListPage, String>
-{
-    use medulla_protocol_types_result_contract::result_contract::security::{
-        AuditListPage, AuditListRecord,
-    };
+) -> Result<medulla_protocol_contracts::result_contract::security::AuditListPage, String> {
+    use medulla_protocol_contracts::result_contract::security::{AuditListPage, AuditListRecord};
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -642,10 +636,7 @@ pub fn operation_audit_read(
     graph: &str,
     verified_tenant: &str,
     seq: u64,
-) -> Result<
-    medulla_protocol_types_result_contract::result_contract::security::AuditEventProof,
-    String,
-> {
+) -> Result<medulla_protocol_contracts::result_contract::security::AuditEventProof, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -661,22 +652,21 @@ pub fn operation_audit_read(
     {
         return Err("AUDIT_EVENT_NOT_FOUND".to_string());
     }
-    let proof =
-        medulla_protocol_types_result_contract::result_contract::security::AuditEventProof {
-            graph: graph.to_string(),
-            seq,
-            entry_sha256: hex::encode(hash),
-            previous_sha256: hex::encode(previous),
-            event_line: event_line.to_string(),
-            chain_verified: false,
-            chain_entries: 0,
-        };
+    let proof = medulla_protocol_contracts::result_contract::security::AuditEventProof {
+        graph: graph.to_string(),
+        seq,
+        entry_sha256: hex::encode(hash),
+        previous_sha256: hex::encode(previous),
+        event_line: event_line.to_string(),
+        chain_verified: false,
+        chain_entries: 0,
+    };
     drop(entry);
     drop(audit);
     drop(read);
     let report = verify_audit(shard, graph)?;
     Ok(
-        medulla_protocol_types_result_contract::result_contract::security::AuditEventProof {
+        medulla_protocol_contracts::result_contract::security::AuditEventProof {
             chain_verified: report.ok,
             chain_entries: report.entries,
             ..proof

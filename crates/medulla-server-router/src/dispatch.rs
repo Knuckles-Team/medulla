@@ -7,7 +7,10 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::info;
 
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::auth::verify_multisig_mutation_signatures;
+use medulla_server_auth::auth::verify_register_identity_signature;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 #[cfg(any(
     feature = "redb",
     feature = "blob",
@@ -16,11 +19,8 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     feature = "streaming",
     all(feature = "knowledge-batch", feature = "security"),
 ))]
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_auth::access::check_graph_access;
-use medulla_server_auth::auth::verify_multisig_mutation_signatures;
-use medulla_server_auth::auth::verify_register_identity_signature;
+use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::GraphReadAuthority;
 // Only the ast-gated ParseFiles handler offloads to the blocking pool here; the
 // graph-op off-lock sites live in handlers/graph_ops.rs.
 // NOT `#[cfg(feature = "redb")]`: `server::persistence` is an unconditional module
@@ -30,10 +30,10 @@ use medulla_server_auth::auth::verify_register_identity_signature;
 // (`--no-default-features --features server`) with E0405 while the default full build,
 // which enables `redb`, stayed green. See plans/complex/lane-reports/WD10-R-DISPATCH.md.
 use medulla_isolation::isolation::AccessLevel;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::{timed_write, ServerState};
 
 #[cfg(test)]

@@ -37,7 +37,7 @@ crates/medulla-ann/benches/datasets.json       new       pinned public datasets 
 crates/medulla-ann/src/simd.rs                 new       explicit SIMD kernels (R010)
 crates/medulla-ann/src/hnsw/disk.rs            new       on-disk graph image (R011)
 crates/medulla-semantic-index/src/semantic_ann_query.rs   existing  filtered path planner (R008, R009)
-crates/medulla-h-retrieve/src/secondary_indexes.rs        existing  index handle cache (R012)
+crates/medulla-handler-retrieve/src/secondary_indexes.rs        existing  index handle cache (R012)
 ```
 
 ## Phase 0: Research
@@ -81,17 +81,17 @@ None.
 - `MEDULLA-ANN-INDEX-QUALITY-R009`: `python3 -m pytest tests/test_bench_helix_compare.py -k prefilter_served_gates` and `cargo test -p medulla-semantic-index --lib`.`
 - `MEDULLA-ANN-INDEX-QUALITY-R010`: `cargo test -p medulla-ann --lib simd_and_scalar_orders_are_identical` and `cargo bench -p medulla-ann --bench recall_qps -- quantized`.`
 - `MEDULLA-ANN-INDEX-QUALITY-R011`: `cargo test -p medulla-ann --features disk-index --lib crash_during_build_keeps_previous_generation` and `cargo bench -p medulla-ann --features disk-index --bench disk_index`.`
-- `MEDULLA-ANN-INDEX-QUALITY-R012`: `cargo test -p medulla-h-retrieve --lib hibernated_graphs_hold_no_index_memory`.`
+- `MEDULLA-ANN-INDEX-QUALITY-R012`: `cargo test -p medulla-handler-retrieve --lib hibernated_graphs_hold_no_index_memory`.`
 
 ## Production caller chain
 
 - `R002`: `HnswIndex::search` (`crates/medulla-ann/src/hnsw.rs`) → `search_layer` (`crates/medulla-ann/src/hnsw/search.rs`); served traversal → `expand_hops` (`crates/medulla-graph-core/src/graph/core_expand.rs`). The per-query allocation is removed, not wrapped.
 - `R003`: `SemanticIndexService::open` (`crates/medulla-ann-codes/src/semantic_index_service.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
 - `MEDULLA-ANN-INDEX-QUALITY-R008`: release bench group → `crates/medulla-ann/benches/recall_qps.rs` (new) → `HnswIndex::search_filtered` (`crates/medulla-ann/src/hnsw.rs`) and `IvfPq::search_filtered` (`crates/medulla-ann/src/ivfpq.rs`); served filtered kNN → `crates/medulla-semantic-index/src/semantic_ann_query.rs` → the new `choose_filtered_path`.
-- `MEDULLA-ANN-INDEX-QUALITY-R009`: served `UnifiedQuery` → `crates/medulla-exec/src/exec.rs` rank operation → `crates/medulla-semantic-index/src/semantic_hnsw_query.rs` → `HnswIndex::search_filtered`; full-text rank with filter → `crates/medulla-h-retrieve/src/secondary_indexes.rs` → `TextIndex::search_within` (`crates/medulla-text/src/index.rs`); restart → graph open → lazy index open in `secondary_indexes.rs`.
+- `MEDULLA-ANN-INDEX-QUALITY-R009`: served `UnifiedQuery` → `crates/medulla-exec/src/exec.rs` rank operation → `crates/medulla-semantic-index/src/semantic_hnsw_query.rs` → `HnswIndex::search_filtered`; full-text rank with filter → `crates/medulla-handler-retrieve/src/secondary_indexes.rs` → `TextIndex::search_within` (`crates/medulla-text/src/index.rs`); restart → graph open → lazy index open in `secondary_indexes.rs`.
 - `MEDULLA-ANN-INDEX-QUALITY-R010`: `HnswIndex::insert` and `HnswIndex::search` (`crates/medulla-ann/src/hnsw.rs`) → the distance seam `crates/medulla-ann/src/distance.rs` → the new kernel module; artifact load → `crates/medulla-ann/src/hnsw/artifact.rs`.
 - `MEDULLA-ANN-INDEX-QUALITY-R011`: `SemanticIndexService::open` (`crates/medulla-ann-codes/src/semantic_index_service.rs`) → generation open → `CompactHnswIndex` (`crates/medulla-ann/src/hnsw/compact.rs`) over the new disk vector provider; offline build → the rebuild path of MEDULLA-ANN-INDEX-QUALITY-R003.
-- `MEDULLA-ANN-INDEX-QUALITY-R012`: the idle sweep `offload_cold_tenants` (`crates/medulla-persistence/src/cold_offload.rs`) → `GraphCore::hibernate` (`crates/medulla-graph-core/src/graph/core_ledger.rs`) → the new index close hook in `crates/medulla-h-retrieve/src/secondary_indexes.rs`; first search → the same module's lazy open → `crates/medulla-ann-codes/src/semantic_index_service.rs`.
+- `MEDULLA-ANN-INDEX-QUALITY-R012`: the idle sweep `offload_cold_tenants` (`crates/medulla-persistence/src/cold_offload.rs`) → `GraphCore::hibernate` (`crates/medulla-graph-core/src/graph/core_ledger.rs`) → the new index close hook in `crates/medulla-handler-retrieve/src/secondary_indexes.rs`; first search → the same module's lazy open → `crates/medulla-ann-codes/src/semantic_index_service.rs`.
 - `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → the existing rebuild of the same service.
 - `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
 

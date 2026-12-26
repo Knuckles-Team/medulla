@@ -18,7 +18,7 @@ use medulla_agent_types::agent_library::{
 };
 use medulla_agent_types::agent_template::AgentTemplateEntry;
 use medulla_catalog_types::connector_pack::PACK_COMPONENT_ID_PREFIX;
-use medulla_types_contract::plan_step::{
+use medulla_method_contract::plan_step::{
     StepAgent, AGENT_AMBIGUOUS, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, AGENT_UNKNOWN,
 };
 

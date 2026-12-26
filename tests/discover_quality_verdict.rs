@@ -12,8 +12,8 @@ use serde_json::json;
 
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::drift::DriftThresholds;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_router::dispatch::request_boundary::dispatch;
 
 const SECRET: &str = "discover-quality-verdict-secret";
@@ -125,7 +125,7 @@ async fn policy_node_overrides_defaults() {
 
     let default = verdict_under(&state, 600, None).await;
     assert_eq!(default["policy_revision"], "default", "{default}");
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     assert_eq!(
         default["thresholds"]["min_composite_quality_q16"],
         (knobs.discover_min_composite_quality.clamp(0.0, 1.0) * 65_535.0).round()
@@ -176,7 +176,7 @@ async fn drift_mode_names_adapter_and_shard_generations() {
     }
     let tenant = medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT);
     let thresholds = DriftThresholds::from_policy(&DecisionPolicy::engine_default());
-    let registry = medulla_h_decide_base::decide::drift_registry::registry();
+    let registry = medulla_handler_decide_ladder::decide::drift_registry::registry();
     for _ in 0..2 {
         registry.evaluate(&tenant, GRAPH, &thresholds);
     }
@@ -196,7 +196,7 @@ async fn discover_raw(
     state: &test_support::SharedState,
     id: u64,
     policy: Option<&str>,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     let request = common::signed_request(
         SECRET,
         id,

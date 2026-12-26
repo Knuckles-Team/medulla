@@ -46,7 +46,7 @@ use super::sql_checkpoint_upgrade::{
 };
 use crate::physical::manifest::OwnerManifest;
 use crate::StorageKernel;
-use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -442,7 +442,7 @@ pub struct RecoveredFormat {
 /// Its last commit is durable, so the recovery loses nothing and is the one its ordinary open
 /// starts with. The caller holds the lock of the data directory.
 pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFormat, UnreadStore> {
-    use medulla_storage_recovery::physical::{format_mark::unopened, read_only::opened};
+    use medulla_storage_layout::physical::{format_mark::unopened, read_only::opened};
     let looked = opened(|| redb::ReadOnlyDatabase::open(path)).map_err(UnreadStore::Damaged)?;
     let recovered = match looked {
         Ok(_) => false,
@@ -471,10 +471,10 @@ pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFor
 pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
     use redb::{ReadableDatabase as _, ReadableTableMetadata as _};
 
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let nodes = read
-        .open_table(medulla_storage_recovery::shard_tables::NODES)
+        .open_table(medulla_storage_layout::shard_tables::NODES)
         .map_err(|error| error.to_string())?;
     nodes
         .is_empty()

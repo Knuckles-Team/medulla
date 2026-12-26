@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::index::{ChangeSet, NodeChange, SecondaryIndex};
-use medulla_h_retrieve::{
+use medulla_handler_retrieve::{
     secondary_indexes::DerivedOwlIndex, secondary_indexes::GraphTemporalIndex,
     secondary_indexes::GraphTextIndex,
 };

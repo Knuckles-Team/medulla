@@ -308,7 +308,7 @@ macro_rules! __eg_method_chunk_11 {
     /// tokens are per solved run; a population that solved nothing answers `abstained` with no
     /// groups, never a zero. Reads only, through the caller's graph view.
     RunMetrics {
-        request: Box<medulla_types_contract::run_metrics::RunMetricsRequest>,
+        request: Box<medulla_method_contract::run_metrics::RunMetricsRequest>,
     },
 
     /// The engine's own usage query limit: the p95 of one `RunMetrics` query, the run-trace
@@ -383,7 +383,7 @@ macro_rules! __eg_method_chunk_11 {
     /// resource for which operation, with what outcome and under which binding digest. The
     /// receipt carries no secret. Scope `security:audit-write`.
     CredentialReceipt {
-        op: Box<medulla_identity_core_types_relations::credential_receipt::CredentialReceiptOp>,
+        op: Box<medulla_identity_relations::credential_receipt::CredentialReceiptOp>,
     },
 
     // ── Stewardship (MEDULLA-TYPED-PACKS-R802.3) ───────────────────────────
@@ -401,7 +401,7 @@ macro_rules! __eg_method_chunk_11 {
     /// Refusals: `DASHBOARD_REVISION_CONFLICT`, `DASHBOARD_NOT_GRANTED`,
     /// `DASHBOARD_BODY_INVALID`, `DASHBOARD_PURGED`.
     DashboardAsset {
-        op: Box<medulla_types_contract::dashboard::DashboardAssetOp>,
+        op: Box<medulla_method_contract::dashboard::DashboardAssetOp>,
     },
 
     // ── Governed actions (MEDULLA-UNIFIED-DATA-PLANE-R700.3) ───────────────
@@ -481,7 +481,7 @@ macro_rules! __eg_method_chunk_11 {
     /// Document's content digest; a new digest supersedes the earlier chunks.
     /// See [`crate::source_ingestion::web_document`].
     EnrichDocument {
-        request: Box<medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest>,
+        request: Box<medulla_ingest_job_types::source_ingestion::web_document::EnrichDocumentRequest>,
     },
     /// Export chosen graphs of the caller's tenant as one knowledge bundle
     /// (MEDULLA-DURABLE-KERNEL-R877.2): triples, embeddings, provenance rows and
@@ -663,7 +663,7 @@ macro_rules! __eg_method_chunk_11 {
     /// `INGEST_JOB_INVALID`, `INGEST_TENANT_MISMATCH`, `INGEST_QUEUE_FULL`,
     /// `UNAVAILABLE` without the `jobs` feature.
     IngestEnqueue {
-        envelope: Box<medulla_source_types_machine::ingest_job::IngestJobEnvelope>,
+        envelope: Box<medulla_ingest_job_types::ingest_job::IngestJobEnvelope>,
     },
 
     /// The queued and claimed task count and the oldest age of the verified tenant's ingest
@@ -690,7 +690,7 @@ macro_rules! __eg_method_chunk_11 {
     /// matching prefix decides. `read` and `write` both false stores an explicit
     /// deny that is never deleted. Refusal: `PATH_GRANT_INVALID`. Needs `graph:admin`.
     SetPathGrant {
-        request: Box<medulla_source_types_machine::source_path_grant::SetPathGrantRequest>,
+        request: Box<medulla_ingest_job_types::source_path_grant::SetPathGrantRequest>,
     },
 
     /// Read the path grants of one principal in the verified tenant
@@ -698,7 +698,7 @@ macro_rules! __eg_method_chunk_11 {
     /// grants need `graph:read`; another principal's need `graph:admin`. A principal with
     /// no grants answers an empty list. Refusal: `PATH_GRANT_INVALID`. Reads only.
     ListPathGrants {
-        request: Box<medulla_source_types_machine::source_path_grant::ListPathGrantsRequest>,
+        request: Box<medulla_ingest_job_types::source_path_grant::ListPathGrantsRequest>,
     },
 
     /// Read the history of one path (MEDULLA-SCM-R005.1): the changesets that
@@ -724,7 +724,7 @@ macro_rules! __eg_method_chunk_11 {
     /// Refusals: `BISECT_VERDICT_COVERAGE`, `REVISION_NOT_ON_CHAIN`,
     /// `INVALID_ARGUMENT`, plus the branch refusals of `ReadTree`. Reads only.
     BisectStep {
-        request: Box<medulla_source_types_machine::source_bisect::BisectStepRequest>,
+        request: Box<medulla_ingest_job_types::source_bisect::BisectStepRequest>,
     },
 
     // ── Context facts (MEDULLA-DECISION-ENGINE-R152) ──
@@ -806,30 +806,30 @@ macro_rules! __eg_method_chunk_11 {
     /// and commit its `TranscriptSegment` nodes and revision node as one
     /// ChangeEnvelope. An exact replay answers the stored revision.
     MeetingTranscriptRevision {
-        request: Box<medulla_source_types_machine::meeting_transcript::MeetingTranscriptRevision>,
+        request: Box<medulla_ingest_job_types::meeting_transcript::MeetingTranscriptRevision>,
     },
     /// Cut a bounded summary context from the current finalized transcript and
     /// record one `SummaryContext` node keyed by its digest.
     MeetingSummaryContext {
-        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryContextRequest>,
+        request: Box<medulla_ingest_job_types::meeting_transcript::MeetingSummaryContextRequest>,
     },
     /// Commit a produced summary: the receipt must match its stored context and
     /// every citation must lie inside a context span.
     MeetingSummaryCommit {
-        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryCommitRequest>,
+        request: Box<medulla_ingest_job_types::meeting_transcript::MeetingSummaryCommitRequest>,
     },
     /// Read the revision events of one meeting transcript after a sequence
     /// cursor, with each event's revision and the seal state
     /// (MEDULLA-MEDIA-VOCAB-R001.101.7). Reads only; an unknown meeting and a
     /// meeting the caller cannot see answer the same empty transcript.
     MeetingTranscriptRead {
-        request: Box<medulla_source_types_machine::meeting_transcript::MeetingTranscriptReadRequest>,
+        request: Box<medulla_ingest_job_types::meeting_transcript::MeetingTranscriptReadRequest>,
     },
     /// Read one stored meeting summary (the named one, else the latest) with
     /// its claims and receipt digests (MEDULLA-MEDIA-VOCAB-R001.101.7). Reads
     /// only; an unknown or unseen summary answers `summary: null`.
     MeetingSummaryGet {
-        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryGetRequest>,
+        request: Box<medulla_ingest_job_types::meeting_transcript::MeetingSummaryGetRequest>,
     },
 
     // ── Document delete (MEDULLA-UNIFIED-DATA-PLANE-R651.3..R651.5) ─────────
@@ -862,8 +862,8 @@ macro_rules! __eg_method_chunk_11 {
     /// concept links and provenance) of the verified tenant. Needs the stored policy action
     /// `source:transcript:read`, held exactly. Tenant and graph come from verified context only.
     TranscriptRead {
-        connector: medulla_types_contract::contract::ResourceId,
-        stream: medulla_types_contract::contract::ResourceId,
+        connector: medulla_method_contract::contract::ResourceId,
+        stream: medulla_method_contract::contract::ResourceId,
         session_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after_sequence: Option<u64>,
@@ -906,8 +906,8 @@ macro_rules! __eg_method_chunk_11 {
     /// the stored policy action `source:quarantine:read`, held exactly, whatever the caller's
     /// tenant membership.
     QuarantineRead {
-        connector: medulla_types_contract::contract::ResourceId,
-        stream: medulla_types_contract::contract::ResourceId,
+        connector: medulla_method_contract::contract::ResourceId,
+        stream: medulla_method_contract::contract::ResourceId,
         batch_id: String,
     },
 
@@ -1007,7 +1007,7 @@ macro_rules! __eg_method_chunk_11 {
     /// Refuses `INTROSPECT_LIMIT_INVALID` and `INTROSPECT_CURSOR_INVALID`; an unknown
     /// section is refused at decode.
     Introspect {
-        section: medulla_types_contract::introspect::IntrospectSection,
+        section: medulla_method_contract::introspect::IntrospectSection,
         #[serde(default)]
         limit: Option<u16>,
         #[serde(default)]
@@ -1019,7 +1019,7 @@ macro_rules! __eg_method_chunk_11 {
     /// requests, locks and last events. Scope `observe:profile` (admin class); audited. Refuses
     /// `PROFILE_BUSY`, `PROFILE_DURATION_INVALID` and `PROFILE_UNAVAILABLE`.
     Profile {
-        kind: medulla_types_contract::introspect::ProfileKind,
+        kind: medulla_method_contract::introspect::ProfileKind,
         #[serde(default)]
         seconds: u16,
     },
@@ -1135,7 +1135,7 @@ macro_rules! __eg_method_chunk_11 {
     /// (`POLICY_SOURCE_UNREVIEWED`, `POLICY_SOURCE_STALE`,
     /// `POLICY_SOURCE_DIGEST_MISMATCH`) leaves the active policy unchanged.
     PolicySourceBind {
-        request: medulla_types_contract::policy_source::PolicySourceBind,
+        request: medulla_method_contract::policy_source::PolicySourceBind,
     },
     /// Replace the scheduler policy (MEDULLA-DURABLE-KERNEL-R076.2). Scope
     /// `scheduler:admin`. A setting that fails `SchedulerConfig::validate`
@@ -1181,7 +1181,7 @@ macro_rules! __eg_method_chunk_11 {
     /// One semantic search over the caller's bookmarks, on one pinned index and graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.2). A read; nothing is committed.
     BookmarkSemanticSearch {
-        request: Box<medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest>,
+        request: Box<medulla_method_contract::bookmark_query::BookmarkSemanticSearchRequest>,
     },
     /// The stored explanation of one code symbol at one repository revision
     /// (MEDULLA-MEDIA-VOCAB-R001.103). A read of `CodeExplanation` records; nothing is committed.
@@ -1204,7 +1204,7 @@ macro_rules! __eg_method_chunk_11 {
     /// The authorized relations among bookmark nodes, read at one pinned graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.3). A read; nothing is committed.
     BookmarkRelations {
-        request: Box<medulla_types_contract::bookmark_query::BookmarkRelationsRequest>,
+        request: Box<medulla_method_contract::bookmark_query::BookmarkRelationsRequest>,
     },
         ] }
     };

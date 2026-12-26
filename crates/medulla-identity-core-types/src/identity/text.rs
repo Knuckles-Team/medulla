@@ -1,7 +1,7 @@
 //! Field validation shared by every identity record.
 
 use super::{IdentityRefusal, MIN_TOKEN_CHARS};
-use medulla_types_contract::contract::bounded_text_or;
+use medulla_method_contract::contract::bounded_text_or;
 use sha2::{Digest, Sha256};
 
 /// A domain-separated SHA-256 hex digest.

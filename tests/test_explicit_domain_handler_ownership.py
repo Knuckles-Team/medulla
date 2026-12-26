@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-HANDLERS = ROOT / "crates" / "medulla-h-jobs" / "src"
-DEVELOPMENT_LANE_HANDLERS = ROOT / "crates" / "medulla-h-jobs-executor-quality" / "src"
+HANDLERS = ROOT / "crates" / "medulla-handler-jobs" / "src"
+DEVELOPMENT_LANE_HANDLERS = ROOT / "crates" / "medulla-handler-jobs-workers" / "src"
 
 pytestmark = pytest.mark.no_engine
 
@@ -98,8 +98,8 @@ def test_dispatch_routes_to_handlers_without_domain_classifiers() -> None:
     handler_modules = (HANDLERS / "lib.rs").read_text()
     development_lane_modules = (DEVELOPMENT_LANE_HANDLERS / "lib.rs").read_text()
 
-    assert "medulla_h_jobs::work_item::try_handle" in dispatch
-    assert "medulla_h_jobs_executor_quality::development_lane::try_handle" in dispatch
+    assert "medulla_handler_jobs::work_item::try_handle" in dispatch
+    assert "medulla_handler_jobs_workers::development_lane::try_handle" in dispatch
     assert "is_work_item_mutation_method(&method)" not in dispatch
     assert "is_development_lane_method" not in dispatch
     assert "dispatch_op_workitem_mutation" not in routing_sources

@@ -60,7 +60,7 @@
 /// says yes) but "does THIS SUBMISSION's `JobKind` read a graph row
 /// server-side" — a question this method-granularity table cannot express.
 /// That finer axis is ratcheted separately, at job-KIND granularity, by
-/// `medulla_h_jobs::jobs::reads_graph_rows_server_side` (an exhaustive, no-wildcard
+/// `medulla_handler_jobs::jobs::reads_graph_rows_server_side` (an exhaustive, no-wildcard
 /// match a new `JobKind` variant cannot silently skip) plus the architecture
 /// test in `handlers::jobs_read_rls_architecture` (declared from
 /// `handlers::jobs`'s own test module), which independently cross-checks that
@@ -292,7 +292,7 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "ParticipantRead",
     "ProcessConformance",
     "MineTopology",
-    // t1-grounding-0802 follow-up audit: `medulla_h_graph::pipeline::try_handle` (module doc,
+    // t1-grounding-0802 follow-up audit: `medulla_handler_graph::pipeline::try_handle` (module doc,
     // `src/server/handlers/pipeline.rs`) receives the SAME `core.clone()` the mining/
     // graphlearn handlers ahead of it in dispatch.rs's `'dispatch` block do -- the
     // already-`project_core`-projected core built once at the top of
@@ -358,7 +358,7 @@ pub(super) const REASON_SERVER_LIFECYCLE: &str =
 pub(super) const REASON_AUDIT_CHAIN_ADMIN_GATED: &str =
     "AuditVerify/AuditReadEvent/AuditProveInclusion walk the hash-chained audit log under security:audit and graph ACL; audit events are control records, not graph rows";
 // BUG A1 (2026-08-12): GetLedger was previously (wrongly) RLS_ROUTED. Its handler
-// (`medulla_h_graph::graph_ops::try_handle`, `Method::GetLedger` arm) reads the mutation
+// (`medulla_handler_graph::graph_ops::try_handle`, `Method::GetLedger` arm) reads the mutation
 // ledger off `raw_core` (captured before `read_authority.project_core` shadows
 // `core`), the SAME raw-core pattern `raw_ledger_len` uses just above in that file
 // for `Metrics.total_mutations` -- the ledger is process-observability (an
@@ -402,7 +402,7 @@ pub(super) const REASON_BLOB_OWNER_SCOPED: &str =
 pub(super) const REASON_TENANT_KEY_SCOPED_KV: &str =
     "src/server/kv.rs namespaces every key via CarrierAuthority::namespace(\"kv-namespace\", ...) -- the identical tenant+actor-scoped-key pattern as timeseries; never constructs a GraphView";
 pub(super) const REASON_BRANCH_CHAIN_TENANT_SCOPED: &str =
-    "crates/medulla-h-graph/src/graph_ops/branch/time_travel.rs reads the branch commit chain from the branch registry after `resolve_target`, which refuses any branch whose tenant is not the verified tenant (BRANCH_TENANT_DENIED); the answer is folded from that chain's recorded mutations, never from a GraphView of another tenant's rows";
+    "crates/medulla-handler-graph/src/graph_ops/branch/time_travel.rs reads the branch commit chain from the branch registry after `resolve_target`, which refuses any branch whose tenant is not the verified tenant (BRANCH_TENANT_DENIED); the answer is folded from that chain's recorded mutations, never from a GraphView of another tenant's rows";
 pub(super) const REASON_ADMIN_ONLY_CEP: &str =
     "src/server/cep.rs gates CEP subscription management, including polling one, behind CarrierAuthority::require_admin -- stricter than row RLS, not row-scoped at all";
 // L-RLS-1 follow-up audit (CONCEPT:EPI-P3-3/P3-6): the 5 formerly-`NOT_YET_AUDITED` epistemic
@@ -416,7 +416,7 @@ pub(super) const REASON_EPISTEMIC_CAUSAL_PURE_COMPUTE: &str =
 // MEDULLA-LEAN-JUSTIFICATION-R002/R003: JustifyClaim joins the pure-compute
 // bucket, traced to its handler arm.
 pub(super) const REASON_LEAN_JUSTIFICATION_PURE_COMPUTE: &str =
-    "crates/medulla-h-sparql/src/rdf/justification.rs's handle_justify_claim (Method::JustifyClaim) dispatches only the REQUEST's own claim_id/content fields through medulla_prover::dispatch to the out-of-band prover backend and reads exactly one scalar from the engine -- GraphCore::version(), the OCC write-version the read paths already bind scopes to (uql_statement.rs, dispatch.rs) -- as the proof's serving generation; it never calls core.analysis_snapshot(), never constructs a GraphView and reads no node/edge rows, so there is no tenant-owned row in play to RLS-scope (confirmed by reading the arm and the handler body)";
+    "crates/medulla-handler-sparql/src/rdf/justification.rs's handle_justify_claim (Method::JustifyClaim) dispatches only the REQUEST's own claim_id/content fields through medulla_prover::dispatch to the out-of-band prover backend and reads exactly one scalar from the engine -- GraphCore::version(), the OCC write-version the read paths already bind scopes to (uql_statement.rs, dispatch.rs) -- as the proof's serving generation; it never calls core.analysis_snapshot(), never constructs a GraphView and reads no node/edge rows, so there is no tenant-owned row in play to RLS-scope (confirmed by reading the arm and the handler body)";
 // t1-grounding-0802 follow-up audit: `ClusterMembers` was added (ADR-1/W1.1
 // engine-authoritative cluster-topology discovery) without a classification here.
 // Auth-unification wave 1 (Workstream C): `GetIdentity` is the identity READ-BACK that
@@ -429,7 +429,7 @@ pub(super) const REASON_IDENTITY_STORE_ADMIN_GATED: &str =
 pub(super) const REASON_OWNERSHIP_PLAN_ADMIN_GATED: &str =
     "GraphOwnershipPlan answers from the durable write ledger and creator of one graph's shard file (crates/medulla-store/src/redb_store/write_ledger.rs) and the identity store's ownership records, never from node or edge rows: it reads per-principal write counts, not graph content, so there is no per-node RLS to filter on; authority is the exact identity:admin scope";
 pub(super) const REASON_DELEGATION_RECORD_TENANT_SCOPED: &str =
-    "GetDelegationRecord answers from the engine identity store's delegation table (crates/medulla-identity-core-types-store/src/store/delegation.rs), a point read keyed by WorkItem id under the verified request tenant: another tenant's record resolves as absent. It is control-plane identity metadata, not one resolved graph's rows, so there is no per-node RLS to filter on; authority is the exact identity:read scope";
+    "GetDelegationRecord answers from the engine identity store's delegation table (crates/medulla-identity-store/src/store/delegation.rs), a point read keyed by WorkItem id under the verified request tenant: another tenant's record resolves as absent. It is control-plane identity metadata, not one resolved graph's rows, so there is no per-node RLS to filter on; authority is the exact identity:read scope";
 pub(super) const REASON_OBSERVER_LOG_TENANT_SCOPED: &str = "ObserverList answers from the verified tenant's own observer log (crates/medulla-store/src/redb_store/observer_log.rs), a redb table keyed by the tenant's log scope that no other tenant's verified context can name, never from node or edge rows: there is no per-node RLS to filter on; authority is the verified tenant plus the exact events:read scope";
 pub(super) const REASON_TELEMETRY_TENANT_SCOPED: &str =
     "GetTelemetrySnapshot reads the in-process observability series store (crates/medulla-server-obs/src/obs/telemetry_snapshot.rs), never a GraphView/GraphCore: it keeps only series whose `medulla_tenant` label equals the verified request tenant and refuses a tenant argument that differs, so authority is the verified tenant plus the exact telemetry:read scope rather than per-node _owner/_visibility/_grants";
@@ -460,7 +460,7 @@ pub(super) const REASON_NATIVE_RESERVATION_READ: &str =
 pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
     "dispatch.rs's dedicated WorkItem-claim-capability block routes VerifyWorkItemClaimCapability to redb_store::work_item_capability::verify_work_item_claim_capability against its own private ledger, keyed by an AuthenticatedAuthority derived from the verified request context -- never enters MutationBatch/result/outbox/CDC projections or a GraphView, same posture as MintWorkItemClaimCapability's write-side native ledger";
 // RMDD-28 dispatch wiring (fix/medulla-devlane-dispatch): `DevelopmentLaneStatus`/
-// `QueryDevelopmentLane` now route through `medulla_h_jobs_executor_quality::development_lane::try_handle` to
+// `QueryDevelopmentLane` now route through `medulla_handler_jobs_workers::development_lane::try_handle` to
 // `PersistenceBackend::read_development_lane[_status]`, which call
 // `redb_store::development_lane::read_development_lane[_status]` directly against the native
 // `development_lane_*` redb tables -- never a `GraphView`/`core.analysis_snapshot()`. Gated by
@@ -469,7 +469,7 @@ pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
 // redacts `worktree_locator`/`host_ref`/`host_target_alias` on every row returned, so no
 // additional per-caller redaction is needed here the way `ResourceReservationStatus` needs one.
 pub(super) const REASON_NATIVE_DEVELOPMENT_LANE_READ: &str =
-    "medulla_h_jobs_executor_quality::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
+    "medulla_handler_jobs_workers::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
 
 // RF-ADR-010 A1: an assembly reads ONE tenant-bound agent_library.redb snapshot
 // through the same tenant-scoped accessors the four agent layers use. The
@@ -528,18 +528,18 @@ pub(super) const REASON_SOURCE_INGESTION_MARKER: &str =
 // `medulla_capabilities` catalog; no durable substrates are read, so it serves
 // in every build, including non-`redb`.
 pub(super) const REASON_CONTRACT_CATALOG_METADATA: &str =
-    "DescribeContract answers from the static medulla_capabilities catalog (medulla_h_admin_content::admin::describe_contract, routed by the control-plane admin arm in dispatch/router/control_plane.rs): one bounded page of method descriptors, the scope registry on the first page and the contract catalog digest on every page -- no durable substrates are read and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the contract:read scope";
+    "DescribeContract answers from the static medulla_capabilities catalog (medulla_handler_admin_content::admin::describe_contract, routed by the control-plane admin arm in dispatch/router/control_plane.rs): one bounded page of method descriptors, the scope registry on the first page and the contract catalog digest on every page -- no durable substrates are read and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the contract:read scope";
 
 // MEDULLA-OBSERVE-R006.1: `Introspect` reads the process's own runtime registries (tasks,
 // per-graph readiness and the sections that follow); the rows describe the engine, not
 // graph content, and carry no payload and no token, so there is no row for RLS to filter.
 pub(super) const REASON_RUNTIME_INTROSPECTION: &str =
-    "Introspect answers from the process-wide runtime registries of medulla_observe (medulla_h_admin_content::admin::introspect, routed by the control-plane admin arm in dispatch/router/control_plane.rs): rows describe the engine's own tasks, readiness and runtime, carry no payload and no token, and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the observe:read scope";
+    "Introspect answers from the process-wide runtime registries of medulla_observe (medulla_handler_admin_content::admin::introspect, routed by the control-plane admin arm in dispatch/router/control_plane.rs): rows describe the engine's own tasks, readiness and runtime, carry no payload and no token, and no GraphView/core.analysis_snapshot() is ever constructed, so there is no row for RLS to filter; gated by the observe:read scope";
 
 // MEDULLA-OBSERVE-R010.1: `Profile` samples the process's own threads or snapshots the same
 // runtime registries as `Introspect`; frames and rows describe the engine, never graph content.
 pub(super) const REASON_RUNTIME_PROFILE: &str =
-    "Profile answers from the process itself (medulla_h_admin_content::admin::profile, routed by the control-plane admin arm in dispatch/router/control_plane.rs): folded stacks of the engine's own threads, or a snapshot of the runtime registries; it holds no graph content and no token, so there is no row for RLS to filter.";
+    "Profile answers from the process itself (medulla_handler_admin_content::admin::profile, routed by the control-plane admin arm in dispatch/router/control_plane.rs): folded stacks of the engine's own threads, or a snapshot of the runtime registries; it holds no graph content and no token, so there is no row for RLS to filter.";
 
 // RF-ADR-010 DL-4: `Decide` reads its candidates from ONE tenant-bound
 // agent_library.redb snapshot through `AgentComponent.Search`'s accessor, and
@@ -572,7 +572,7 @@ pub(super) const REASON_SOURCE_DRAIN_STATUS: &str =
     "source_ingest::source_drain_status reads the one source_drain:<id> node of the verified tenant through the graph client under the caller's own graph read authority -- the drain record of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:enqueue in allows_method";
 // MEDULLA-REPO-INGEST-R002.651.3: the dead-letter list is the verified tenant's own parked tasks.
 pub(super) const REASON_DEAD_LETTER_LIST: &str =
-    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_h_jobs_executor_quality::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
+    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_handler_jobs_workers::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
 // MEDULLA-DURABLE-KERNEL-R101.5: the recorded downtime selections are engine-owned commons facts.
 // MEDULLA-DURABLE-KERNEL-R074.2: the worker registry is in-memory process state.
 pub(super) const REASON_WORKER_REGISTRY: &str =
@@ -605,7 +605,7 @@ pub(super) const REASON_CLAIMS_TENANT_STATE: &str =
 // and foreign-source watermark nodes -- the only instance rows it reads -- are filtered through
 // the caller's `IsolationLayer::can_see_row` before they are reported.
 pub(super) const REASON_FRESHNESS_METADATA: &str =
-    "medulla_h_query_read::query::freshness_feed reads the DepClock invalidation log (versions + class/edge-type names, no row ids or content) and schema-class volatility annotations; the only instance rows it reports, ForeignSourceWatermark nodes, pass IsolationLayer::can_see_row for the caller first";
+    "medulla_handler_query_read::query::freshness_feed reads the DepClock invalidation log (versions + class/edge-type names, no row ids or content) and schema-class volatility annotations; the only instance rows it reports, ForeignSourceWatermark nodes, pass IsolationLayer::can_see_row for the caller first";
 
 // EH-572: `QueryForeignColumns` resolves a named source from the caller's OWN owner-scoped
 // (tenant+principal) ForeignSourceCatalog and fetches rows from the external source; it never
@@ -935,9 +935,9 @@ pub(super) const NOT_YET_AUDITED: &[(&str, &str)] = &[
     // MEDULLA-REPO-INGEST-R006.1: `MeasureIngestThroughput` is declared in the
     // policy table (medulla_capabilities::domains::ingestion, `source:ingest`,
     // mutates false) but its serving handler is not wired yet: the row's
-    // caller chain (router source_ingest.rs -> medulla_h_ingest::
+    // caller chain (router source_ingest.rs -> medulla_handler_ingest::
     // ingest_throughput::measure) has not landed, so today a request reaches
-    // the terminal catch-all in medulla_h_graph::graph_ops::terminal::try_handle
+    // the terminal catch-all in medulla_handler_graph::graph_ops::terminal::try_handle
     // and is refused METHOD_NOT_YET_SERVED -- nothing is read at all yet, which
     // is why there is no handler to trace either way. When it IS served, the
     // row's intent is to read :StageReceipt graph rows, so burn this down by
@@ -967,7 +967,7 @@ pub(super) const NOT_YET_AUDITED: &[(&str, &str)] = &[
 mod read_only_ops_tests {
     use super::READ_ONLY_OPS;
     use medulla_catalog_types::graph_schema::{DiffTarget, GraphSchemaOp};
-    use medulla_types_contract::contract::ResourceId;
+    use medulla_method_contract::contract::ResourceId;
 
     // spec: MEDULLA-TYPED-PACKS-R804.3
     #[test]

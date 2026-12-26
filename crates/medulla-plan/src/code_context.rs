@@ -13,7 +13,7 @@ use medulla_graph_algos::graph_algos::betweenness_centrality;
 use medulla_graph_community::graph::AdjacencyGraph;
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::code_context::{
+use medulla_method_contract::code_context::{
     CausalLink, CodeContextAnswer, CodeContextRequest, CodeContextStatus, CodeNode, CodeQuestion,
     OpsCausalStage, RankedHub, SymptomDiagnosis,
 };

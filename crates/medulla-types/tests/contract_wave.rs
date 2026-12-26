@@ -192,11 +192,11 @@ fn a_bounded_collection_refuses_one_item_past_its_maximum() {
     let mut request = decision::assembly_request();
     let too_many: Vec<String> = (0..=32).map(|index| format!("eg:task/{index}")).collect();
     assert!(
-        medulla_types_contract::contract::BoundedVec::<String, 32>::new(too_many.clone()).is_err(),
+        medulla_method_contract::contract::BoundedVec::<String, 32>::new(too_many.clone()).is_err(),
         "33 tasks must be refused by the bound"
     );
     request.requirements.tasks =
-        medulla_types_contract::contract::BoundedVec::new(too_many[..32].to_vec())
+        medulla_method_contract::contract::BoundedVec::new(too_many[..32].to_vec())
             .expect("32 tasks fit");
     let mut encoded = serde_json::to_value(&request).expect("the request encodes");
     encoded["requirements"]["tasks"]
@@ -347,7 +347,7 @@ fn the_pack_digest_layout_depends_on_every_rule_it_states() {
     );
     index.catalog.catalog_generation -= 1;
     index.catalog.snapshot_digest =
-        medulla_types_contract::contract::Digest256::from_bytes([0x5a; 32]);
+        medulla_method_contract::contract::Digest256::from_bytes([0x5a; 32]);
     assert_ne!(
         original,
         pack_digests::pack_digest(&index).expect("digests"),
@@ -499,7 +499,7 @@ fn sample_entry() -> AgentComponentEntry {
 }
 
 fn digest_text(seed: u8) -> String {
-    medulla_types_contract::test_support::wave::digest_text(seed)
+    medulla_method_contract::test_support::wave::digest_text(seed)
 }
 
 /// Unused imports would be a compile error, so these keep the sample modules

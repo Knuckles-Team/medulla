@@ -27,10 +27,9 @@ use {
     medulla_identity_core_types::identity::IdentityStamp,
     medulla_identity_core_types::identity::ScopeClassifier,
     medulla_identity_core_types::identity::RBAC_ROLE_PREFIX,
-    medulla_identity_core_types_relations::denials::DenialSample,
-    medulla_identity_core_types_store::store::authority::AdmittedBy,
-    medulla_identity_core_types_store::store::ApplyContext,
-    medulla_identity_core_types_store::store::IdentityStore,
+    medulla_identity_relations::denials::DenialSample,
+    medulla_identity_store::store::authority::AdmittedBy,
+    medulla_identity_store::store::ApplyContext, medulla_identity_store::store::IdentityStore,
 };
 
 use super::IsolationLayer;

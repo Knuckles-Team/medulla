@@ -2,12 +2,12 @@
 //!
 //! Pure serde types plus the pure compare-and-set core [`decide`]
 //! (MEDULLA-DURABLE-KERNEL-R085.3). The served handlers live in
-//! `medulla-h-graph` (`graph_ops/memory_snapshot.rs`); nothing here reads a
+//! `medulla-handler-graph` (`graph_ops/memory_snapshot.rs`); nothing here reads a
 //! clock, a store or a request context.
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::{Digest256, ServerErrorCode};
+use medulla_method_contract::contract::{Digest256, ServerErrorCode};
 
 /// The largest `doc_id`, in bytes.
 pub const MAX_DOC_ID_BYTES: usize = 256;

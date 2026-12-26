@@ -48,8 +48,8 @@ pub struct CypherKeyInvalid;
 
 impl CypherKeyInvalid {
     /// The registered `ServerErrorCode` wire token.
-    pub const fn code(self) -> medulla_types_contract::contract::ServerErrorCode {
-        medulla_types_contract::contract::ServerErrorCode::CypherKeyInvalid
+    pub const fn code(self) -> medulla_method_contract::contract::ServerErrorCode {
+        medulla_method_contract::contract::ServerErrorCode::CypherKeyInvalid
     }
 }
 

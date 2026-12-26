@@ -192,7 +192,7 @@ def protocol_source() -> str:
     """The complete compiler-declared protocol family (production view).
 
     The result-contract wire bodies (observer / security clusters) are a
-    split sibling crate -- medulla-protocol-types-result-contract -- so the
+    split sibling crate -- medulla-protocol-contracts -- so the
     family is the union of both compiler trees. The inventory proof sees the
     whole protocol surface, and every item it pins is declared exactly once
     across the union.
@@ -204,7 +204,7 @@ def protocol_source() -> str:
                 "crates/medulla-protocol-types/src/protocol.rs", ROOT
             ).production,
             read_compiler_family(
-                "crates/medulla-protocol-types-result-contract/src/lib.rs", ROOT
+                "crates/medulla-protocol-contracts/src/lib.rs", ROOT
             ).production,
         )
     )
@@ -702,7 +702,7 @@ def main() -> None:
     check_method_policies(load_capability_sources(ROOT))
     check_read_authority(
         read("crates/medulla-raft-xshard/src/pregel.rs"),
-        tree("crates/medulla-h-retrieve/src/secondary_indexes.rs"),
+        tree("crates/medulla-handler-retrieve/src/secondary_indexes.rs"),
     )
     check_rdf(
         read("crates/medulla-shacl/src/policy.rs"),

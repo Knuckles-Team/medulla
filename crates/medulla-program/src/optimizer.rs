@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 use medulla_decision_outcome_types::decision::promotion::{RevisionEvent, RevisionStage};
+use medulla_method_contract::transition_refused::TransitionRefused;
 use medulla_modality::{OpaqueRef, PolicyEnvelope};
-use medulla_types_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

@@ -5,14 +5,14 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_identity_core_types::acl::{AccessCheck, RequestContextClaims};
 use medulla_isolation::isolation::{AccessLevel, IsolationLayer};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_api_knob_config::oidc::VerifiedTokenClaims;
-use medulla_server_api_knob_config::server_context::ServerContext;
 use medulla_server_auth::access::{check_graph_access, importing, principal_may_access};
 use medulla_server_auth::auth::BearerCredential;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_context::oidc::VerifiedTokenClaims;
+use medulla_server_request_context::server_context::ServerContext;
 
 /// The verified sender of a read over HTTP.
 pub(super) struct Reader {

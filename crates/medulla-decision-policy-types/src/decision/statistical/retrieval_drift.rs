@@ -6,9 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Format identity of a drift signal and a refresh plan.
 pub const RETRIEVAL_DRIFT_SCHEMA_VERSION: u16 = 1;

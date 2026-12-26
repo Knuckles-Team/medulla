@@ -24,7 +24,7 @@ def _tree(tmp_path: Path, caller: str) -> Path:
     )
     for scan in gate.SCAN_ROOTS[1:]:
         (tmp_path / scan).mkdir(parents=True, exist_ok=True)
-    server = tmp_path / "crates/medulla-h-decide/src"
+    server = tmp_path / "crates/medulla-handler-decide/src"
     server.mkdir(parents=True)
     (server / "lib.rs").write_text(caller, encoding="utf-8")
     return tmp_path

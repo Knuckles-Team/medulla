@@ -12,7 +12,7 @@
 //!
 //! A certifier also records a correction (MEDULLA-FEDERATED-QUERY-R058.7): the
 //! question, the rejected UQL and the approved UQL, stored as one `NlCorrection`
-//! node by the served `NlQueryCorrect` (`medulla-h-graph`). [`matching_corrections`] feeds the approved pairs of the same question
+//! node by the served `NlQueryCorrect` (`medulla-handler-graph`). [`matching_corrections`] feeds the approved pairs of the same question
 //! into later planning context; a correction never changes a certified term.
 
 use std::collections::BTreeSet;

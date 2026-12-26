@@ -382,7 +382,7 @@ fn default_staging_root(data_dir: &Path) -> Result<PathBuf, String> {
 fn default_staging_root(_data_dir: &Path) -> Result<PathBuf, String> {
     Err(format!(
         "{}: offline store inspection is unsupported on this platform",
-        medulla_types_contract::contract::ServerErrorCode::StoreUpgradeStagingUnavailable.as_str()
+        medulla_method_contract::contract::ServerErrorCode::StoreUpgradeStagingUnavailable.as_str()
     ))
 }
 

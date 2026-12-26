@@ -20,8 +20,8 @@ use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::GraphSchemaSources;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const INTERFACE_TYPE: &str = medulla_types::ontology_iri!("core#Interface");
@@ -93,7 +93,7 @@ pub async fn handle_classes(
         Ok(view) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaClasses,
+                medulla_protocol_contracts::result_contract::reasoning::GraphSchemaClasses,
             >(view),
         ),
         Err(error) => Response::err(req_id, error),
@@ -140,7 +140,7 @@ fn with_node_counts(
         }
         term.node_count = Some(count);
     }
-    view.terms = medulla_types_contract::contract::BoundedVec::new(terms)?;
+    view.terms = medulla_method_contract::contract::BoundedVec::new(terms)?;
     Ok(view)
 }
 
@@ -185,7 +185,7 @@ fn classes_page(
         graph: graph_name.to_string(),
         composed_digest: sources.composed_digest().to_hex(),
         total_terms,
-        terms: medulla_types_contract::contract::BoundedVec::new(page)?,
+        terms: medulla_method_contract::contract::BoundedVec::new(page)?,
         interfaces: interface_reports(&model)?,
         next_cursor,
     })

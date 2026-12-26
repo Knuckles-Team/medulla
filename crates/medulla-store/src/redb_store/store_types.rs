@@ -32,7 +32,7 @@ pub fn decode_stored_row<T: serde::de::DeserializeOwned>(
 
 /// The refusal of a private row that can not be read.
 pub fn unreadable_row(noun: &str, graph: &str, id: &str) -> String {
-    let code = medulla_types_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str();
+    let code = medulla_method_contract::contract::ServerErrorCode::StoredRowUnreadable.as_str();
     // The parts of a stored key are joined by a zero byte.
     let id = id.replace('\0', "/");
     format!("{code}: the stored row of {noun} '{id}' in graph '{graph}' can not be read")

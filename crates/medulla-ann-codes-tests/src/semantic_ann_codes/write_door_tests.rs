@@ -33,9 +33,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use medulla_index_types::{semantic_index::SemanticBindingState, semantic_index::SemanticDigest};
+use medulla_method_contract::contract::Nonce;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
-use medulla_types_contract::contract::Nonce;
 
 use super::tests::{binding_for_generation, open_store, pending_binding, tmp_dir, BINDING, TENANT};
 use super::MetadataMutation;

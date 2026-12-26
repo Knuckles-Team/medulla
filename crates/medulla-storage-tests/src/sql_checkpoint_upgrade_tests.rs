@@ -19,7 +19,7 @@ use medulla_storage::owner::sql_checkpoint_upgrade::*;
 use medulla_storage::physical::root::store_handle;
 use medulla_storage::recovery::evidence::strict_recovery_evidence;
 use medulla_storage::StorageKernel;
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use medulla_storage_layout::physical::incarnation::StoreIncarnation;
 use redb::Database;
 use redb::{ReadableDatabase, ReadableTable, TableDefinition, TableHandle};
 use sha2::{Digest, Sha256};

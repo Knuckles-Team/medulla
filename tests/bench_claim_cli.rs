@@ -2,7 +2,7 @@
 //! or invalid measurement field with its stable code, through the real binary.
 
 use crate::test_support::server_bin;
-use medulla_mutation_types_harness_metrics::benchmark_claim::{
+use medulla_harness_records::benchmark_claim::{
     sha256_hex, BenchmarkMeasurement, ResourceKind, MEASUREMENT_CURRENCY_EXPONENT_INVALID,
     MEASUREMENT_ELAPSED_NOT_POSITIVE, MEASUREMENT_PRICE_TABLE_MISSING,
     MEASUREMENT_PROFILE_INCOMPARABLE, MEASUREMENT_SCHEMA_VERSION, MEASUREMENT_TOKENIZER_MISSING,

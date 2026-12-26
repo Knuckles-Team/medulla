@@ -45,7 +45,7 @@ connector (CONN-ADB-MANAGER-R002).
 - 2D transforms only: `crates/medulla-geo/src/registry.rs:35` (`Affine`); no 3D rigid transform or quaternion type exists in `crates/medulla-geo`.
 - Time-series store: `crates/medulla-tsdb/src/store.rs:908` (`SeriesStore`); joins: `crates/medulla-tsdb/src/query.rs:187` (`asof_join_backward`).
 - ROS 2 transport: `crates/medulla-wire-msg/src/ros2_bridge.rs:1` and the features at root `Cargo.toml:1101` (`ros2-bridge`) and `:1113` (`ros2-dds`).
-- Records surface: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:520` (`route_source_ingestion_or_resources`, the served `SourceIngest` route; `crates/medulla-server-api-knob-config/src/batch_compile/canonical.rs:797` only lists the method in a lowering match); row MEDULLA-UNIFIED-DATA-PLANE-R711.
+- Records surface: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:520` (`route_source_ingestion_or_resources`, the served `SourceIngest` route; `crates/medulla-server-request-context/src/batch_compile/canonical.rs:797` only lists the method in a lowering match); row MEDULLA-UNIFIED-DATA-PLANE-R711.
 - Write guard: `crates/medulla-server-api/src/icv_guard.rs:286` (`CoreIcvGuard::check_graph`) and `:1084` (`compiled_policy`).
 - Vocabulary pattern: `crates/medulla-core/ontology/geospatial-v1.ttl:1` and the catalog import; row MEDULLA-GEOSPATIAL-R001.
 - Modality rows this family extends: MEDULLA-FEDERATED-QUERY-R721.
@@ -171,7 +171,7 @@ for the class; a measurement on this platform replaces each of them.
 - Series, change points: `crates/medulla-tsdb/src/store.rs:908`, `crates/medulla-tsdb/src/changepoint.rs:34`.
 - Lake snapshots and table log: `crates/medulla-lake/src/snapshot.rs:115`, `crates/medulla-lake/src/iceberg.rs`.
 - Sandboxed functions: `crates/medulla-wasm/src/lib.rs:167` and `:305`.
-- Decisions: `crates/medulla-h-decide/src/decide/stat_decide.rs:87`.
+- Decisions: `crates/medulla-handler-decide/src/decide/stat_decide.rs:87`.
 - Change stream and ROS 2 transport: `crates/medulla-server-cdc/src/cdc.rs`, `crates/medulla-wire-msg/src/ros2_bridge.rs:1`.
 
 ## Assumptions
@@ -248,7 +248,7 @@ for the class; a measurement on this platform replaces each of them.
 - R-1: The first draft placed the frame tree in `medulla-modality`; the rigid-transform types it needs live in `medulla-geo`. The location holds, but the premise does not: `medulla-geo` holds only the 2D `Affine` and CRS transforms (`registry.rs:35`), no 3D rigid or quaternion type. R006 and D-1 now say the type is new. Closed by: MEDULLA-ROBOTICS-MODALITIES-R006 and decided D-1
 - R-2: The first draft made recordings (R004) depend on clock alignment (R008); alignment reads the series recordings produce, so the pair would form a cycle. Closed by: MEDULLA-ROBOTICS-MODALITIES-R008
 - R-3: The first draft cited the two nonexistent connector repos in `Depends:` clauses, which cannot resolve. Closed by: decided D-3
-- R-4: Stale cites. R009 and Grounding put the Records route at `crates/medulla-server-api/src/batch_compile/canonical.rs:797`; that file does not exist (the match listing lives in `medulla-server-api-knob-config`, and the route is `route_source_ingestion_or_resources`, `native_routes.rs:520`). R007 cited `icv_guard.rs:273` and `:914`, which are a constructor line and a closing brace (`check_graph` is at 286, `compiled_policy` at 1084). The ROS 2 features sit at `Cargo.toml:1101` and `:1113`, not 1083 (`sparql-service`) and 1095; `SeriesStore` is at `store.rs:908`. All corrected. Closed by: MEDULLA-ROBOTICS-MODALITIES-R009
+- R-4: Stale cites. R009 and Grounding put the Records route at `crates/medulla-server-api/src/batch_compile/canonical.rs:797`; that file does not exist (the match listing lives in `medulla-server-request-context`, and the route is `route_source_ingestion_or_resources`, `native_routes.rs:520`). R007 cited `icv_guard.rs:273` and `:914`, which are a constructor line and a closing brace (`check_graph` is at 286, `compiled_policy` at 1084). The ROS 2 features sit at `Cargo.toml:1101` and `:1113`, not 1083 (`sparql-service`) and 1095; `SeriesStore` is at `store.rs:908`. All corrected. Closed by: MEDULLA-ROBOTICS-MODALITIES-R009
 - R-5: R008 specified clock alignment as a new capability, but `sensor_fuse` (`crates/medulla-tsdb/src/query.rs:387`) already aligns heterogeneous multi-rate streams, blob references included, to one clock with a tolerance and a gap rule. The row now reuses it and scopes the new work to offset, drift and the uncertainty stamp. Closed by: MEDULLA-ROBOTICS-MODALITIES-R008
 - R-6: R008 listed CLOCK_ALIGNMENT_UNBOUNDED and CLOCK_SKEW_EXCEEDS_BOUND for the same event, "uncertainty above the bound", and the matrix omitted the second. The row now defines each code and the matrix names both. Closed by: MEDULLA-ROBOTICS-MODALITIES-R008
 - R-7: R002 said every admitted scan carries an index, while R001 budgets 2000 ms for a 10 M-point ingest and R002 budgets 30 s for the index build; both cannot hold at admission, and POINT_SCAN_NOT_INDEXED would be unreachable. The index now builds after admission and an early query refuses. Closed by: MEDULLA-ROBOTICS-MODALITIES-R002

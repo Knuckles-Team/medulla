@@ -107,7 +107,7 @@ pub async fn sweep(state: &Arc<RwLock<ServerState>>) -> u64 {
         // with ordinary graph writes. The captured entry may have been retired
         // while this sweep waited for the lane.
         let _mutation_guard =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&name).await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph(&name).await;
         if !state
             .read()
             .await

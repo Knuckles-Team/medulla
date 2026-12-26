@@ -8,13 +8,13 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::compute_result::algorithms::{
     AlgorithmScopeView, CommunityDetectionView, PageRankView, ShortestPathView,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 const SECRET: &str = "algorithm-scope-secret"; // sanitizer:ignore

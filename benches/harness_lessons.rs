@@ -21,8 +21,8 @@
 mod harness_bench;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::improvement::HarnessLesson;
 use medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun;
 use medulla_work_types_orchestration::orchestration::HarnessComponentKind;

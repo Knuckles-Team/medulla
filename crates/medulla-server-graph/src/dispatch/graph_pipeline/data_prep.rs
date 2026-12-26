@@ -9,11 +9,11 @@
 
 use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest_served::data_prep_declaration as prep;
+use medulla_handler_ingest_changeset::data_prep_declaration as prep;
 use medulla_ingestion_types::data_prep_declaration::{
     DataPrepDeclarationReadRequest, DataPrepDeclareReceipt, DataPrepDeclareRequest,
 };
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 
 /// Route the data-prep declaration methods; hand any other method back (boxed —
 /// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
@@ -59,7 +59,7 @@ fn handle_read(ctx: GraphOpRouting<'_>, request: DataPrepDeclarationReadRequest)
         Ok(found) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclarationRead,
+                medulla_protocol_contracts::result_contract::ingestion::DataPrepDeclarationRead,
             >(found),
         ),
         Err(refusal) => Response::err(req_id, refusal.to_string()),
@@ -112,21 +112,21 @@ async fn handle_declare(ctx: GraphOpRouting<'_>, request: DataPrepDeclareRequest
 
 fn declare_ok(
     id: u64,
-    content_digest: medulla_types_contract::contract::Digest256,
+    content_digest: medulla_method_contract::contract::Digest256,
     written: u64,
     unchanged: u64,
 ) -> Response {
     Response::ok(
         id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclare,
-        >(DataPrepDeclareReceipt {
-            content_digest: Some(content_digest),
-            written,
-            unchanged,
-            refused: 0,
-            refusal_code: None,
-        }),
+        ResultPayload::of::<medulla_protocol_contracts::result_contract::ingestion::DataPrepDeclare>(
+            DataPrepDeclareReceipt {
+                content_digest: Some(content_digest),
+                written,
+                unchanged,
+                refused: 0,
+                refusal_code: None,
+            },
+        ),
     )
 }
 
@@ -135,14 +135,14 @@ fn declare_ok(
 fn declare_refused(id: u64, refusal: &prep::DataPrepRefusal) -> Response {
     Response::ok(
         id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclare,
-        >(DataPrepDeclareReceipt {
-            content_digest: None,
-            written: 0,
-            unchanged: 0,
-            refused: 1,
-            refusal_code: Some(refusal.code.to_string()),
-        }),
+        ResultPayload::of::<medulla_protocol_contracts::result_contract::ingestion::DataPrepDeclare>(
+            DataPrepDeclareReceipt {
+                content_digest: None,
+                written: 0,
+                unchanged: 0,
+                refused: 1,
+                refusal_code: Some(refusal.code.to_string()),
+            },
+        ),
     )
 }

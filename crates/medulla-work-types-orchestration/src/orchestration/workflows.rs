@@ -3,9 +3,9 @@
 //! This is the serializable type-level registry state. Engine initialization and
 //! served invocation are owned by the runtime layer.
 
-use medulla_types_contract::plan_step::StepAgent;
-use medulla_types_contract::reasoning::StepReasoning;
-use medulla_types_contract::start_order::{
+use medulla_method_contract::plan_step::StepAgent;
+use medulla_method_contract::reasoning::StepReasoning;
+use medulla_method_contract::start_order::{
     start_order, timetable, OrderedStep, StepTimetable, MAX_PLAN_STEPS,
 };
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ impl WorkflowIdentity {
             .content_digest
             .strip_prefix("sha256:")
             .ok_or(WorkflowRegistryError::ContentDigestInvalid)?;
-        medulla_types_contract::contract::Digest256::parse(digest)
+        medulla_method_contract::contract::Digest256::parse(digest)
             .map_err(|_| WorkflowRegistryError::ContentDigestInvalid)?;
         Ok(())
     }
@@ -58,7 +58,7 @@ impl WorkflowRegistryError {
     /// The registered `ServerErrorCode` token this refusal is reported under
     /// (MEDULLA-DECISION-ENGINE-R166.4).
     pub fn code(self) -> &'static str {
-        use medulla_types_contract::contract::ServerErrorCode as Code;
+        use medulla_method_contract::contract::ServerErrorCode as Code;
         match self {
             Self::WorkflowIdMissing => Code::WorkflowIdMissing,
             Self::VersionMissing => Code::WorkflowVersionMissing,

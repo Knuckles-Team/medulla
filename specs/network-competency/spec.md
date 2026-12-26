@@ -8,7 +8,7 @@ Component: Network competency
 Part: eg.network.competency — Network competency questions
 Depends-on: [MEDULLA-NETWORK-DESIGN-R001.9](https://github.com/Knuckles-Team/medulla/blob/main/specs/network-design/requirements.md)
 References: [Network design](../network-design/spec.md)
-Code: `../../crates/medulla-h-sparql/src/rdf/network_design.rs`
+Code: `../../crates/medulla-handler-sparql/src/rdf/network_design.rs`
 
 ## Outcome and scope
 

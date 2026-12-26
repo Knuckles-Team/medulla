@@ -3,13 +3,13 @@
 //! with a first position and bounded descriptor and mapping content.
 
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result contract.
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
-use medulla_protocol_types_result_contract::storage_wire::{
+use medulla_method_contract::{
+    contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId,
+};
+use medulla_protocol_contracts::change_envelope::CursorPosition;
+use medulla_protocol_contracts::storage_wire::{
     SqlSourceBatch, SqlSourceBatchRequest, SqlSourceCell, SqlSourceDescriptor, SqlSourceJson,
     SqlSourceMappingDescriptor, SqlSourceText,
-};
-use medulla_types_contract::{
-    contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId,
 };
 
 pub fn id(value: &str) -> ResourceId {

@@ -7,7 +7,7 @@
 //! `Committed`, which is terminal. No production code writes any other status, so the
 //! machine has no edge into another state.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

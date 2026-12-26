@@ -13,7 +13,7 @@ name = "medulla_uql"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-exec-incremental = { path = "../medulla-exec-incremental", features = ["query"] }
 medulla-types = { path = "../medulla-types" }

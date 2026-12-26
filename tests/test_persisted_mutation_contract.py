@@ -99,8 +99,8 @@ def test_graph_ops_facade_declares_complete_non_orphan_module_tree() -> None:
     # The graph-ops tree is split across the gateway crate and the graph crate;
     # both facades only declare and re-export.
     for facade_path in (
-        "crates/medulla-h-graph-gateway/src/graph_ops.rs",
-        "crates/medulla-h-graph/src/graph_ops.rs",
+        "crates/medulla-handler-graph-gateway/src/graph_ops.rs",
+        "crates/medulla-handler-graph/src/graph_ops.rs",
     ):
         facade = module.read(facade_path)
         family = module.read_compiler_family(facade_path)
@@ -111,7 +111,7 @@ def test_graph_ops_facade_declares_complete_non_orphan_module_tree() -> None:
         families[facade_path] = family
 
     # The node handlers and their response-cap test live in the graph crate.
-    nodes = families["crates/medulla-h-graph/src/graph_ops.rs"]
+    nodes = families["crates/medulla-handler-graph/src/graph_ops.rs"]
     assert "under_cap_returns_no_error_so_data_is_served" not in nodes.production
     assert "under_cap_returns_no_error_so_data_is_served" in nodes.with_tests
 
@@ -124,7 +124,7 @@ def test_graph_ops_gateway_families_contribute_real_method_arms() -> None:
             "commit_gateway_coalescable",
         ),
         "gateway_broker.rs": ("Method::Publish", "commit_gateway"),
-        "../../../medulla-h-mining/src/mining/gateway.rs": (
+        "../../../medulla-handler-mining/src/mining/gateway.rs": (
             "Method::MineAssociate",
             "commit_conditional_mutation",
         ),
@@ -137,7 +137,7 @@ def test_graph_ops_gateway_families_contribute_real_method_arms() -> None:
         source = module._rust_code_mask(
             module.read(
                 os.path.normpath(
-                    f"crates/medulla-h-graph-gateway/src/graph_ops/{filename}"
+                    f"crates/medulla-handler-graph-gateway/src/graph_ops/{filename}"
                 )
             )
         )
@@ -147,7 +147,7 @@ def test_graph_ops_gateway_families_contribute_real_method_arms() -> None:
 def test_graph_ops_domain_router_order_is_pinned() -> None:
     module = _gate_module()
     gateway = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs")
+        module.read("crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs")
     )
     gateway_order = (
         "gateway_graph_routes::try_handle",
@@ -160,7 +160,7 @@ def test_graph_ops_domain_router_order_is_pinned() -> None:
     )
 
     terminal = module._rust_code_mask(
-        module.read("crates/medulla-h-graph/src/graph_ops/terminal.rs")
+        module.read("crates/medulla-handler-graph/src/graph_ops/terminal.rs")
     )
     terminal_order = (
         "try_handle_node_gateway_writes",
@@ -207,21 +207,21 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
         "memory.rs": ("try_handle_memory_maintenance",),
     }
     for filename, functions in guarded.items():
-        source = module.read(f"crates/medulla-h-graph/src/graph_ops/{filename}")
+        source = module.read(f"crates/medulla-handler-graph/src/graph_ops/{filename}")
         for function in functions:
             body = module._rust_code_mask(module._function(source, function))
             assert "ControlFlow::Break(match" not in body
             assert "other => ControlFlow::Continue(other)" in body
 
     broker = module._rust_code_mask(
-        module.read("crates/medulla-h-graph/src/graph_ops/broker.rs")
+        module.read("crates/medulla-handler-graph/src/graph_ops/broker.rs")
     )
     assert "ControlFlow::Break(match $method" not in broker
     assert "match $method" in broker
     assert (
         "allow(unreachable_code)"
         not in module.read_compiler_family(
-            "crates/medulla-h-graph-gateway/src/graph_ops.rs"
+            "crates/medulla-handler-graph-gateway/src/graph_ops.rs"
         ).with_tests
     )
 
@@ -229,14 +229,14 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
 def test_decode_json_object_has_one_owner_and_every_consumer_calls_it() -> None:
     """One JSON-object decoder exists, in the graph-ops crate's graph module.
 
-    The crate split moved the owner to medulla-h-graph-ops; the gateway's route
+    The crate split moved the owner to medulla-handler-graph-operations; the gateway's route
     module now sits in another crate, so it names the owner by path like every
     consumer outside the owner's own module, and no second decoder can appear
     beside it.
     """
     module = _gate_module()
-    owner = "crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs"
-    routes = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
+    owner = "crates/medulla-handler-graph-operations/src/graph_ops/gateway_graph.rs"
+    routes = "crates/medulla-handler-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
     root = Path(__file__).resolve().parents[1]
     definitions = []
     consumers = {}
@@ -253,8 +253,8 @@ def test_decode_json_object_has_one_owner_and_every_consumer_calls_it() -> None:
     owner_code = module._rust_code_mask(module.read(owner))
     assert "pub fn decode_json_object(" in owner_code
     assert routes in consumers
-    assert "crates/medulla-h-graph-ops/src/graph_ops/semantic.rs" in consumers
-    assert any(name.startswith("crates/medulla-h-graph/") for name in consumers)
+    assert "crates/medulla-handler-graph-operations/src/graph_ops/semantic.rs" in consumers
+    assert any(name.startswith("crates/medulla-handler-graph/") for name in consumers)
     for consumer, code in consumers.items():
         if consumer == owner:
             continue
@@ -1714,8 +1714,8 @@ def test_balanced_span_rejects_unterminated_rust_block() -> None:
         ),
         (
             "graph_pipeline",
-            "medulla_h_graph_gateway::graph_ops::try_handle_gateway(",
-            "medulla_h_graph_gateway::graph_ops::removed_gateway(",
+            "medulla_handler_graph_gateway::graph_ops::try_handle_gateway(",
+            "medulla_handler_graph_gateway::graph_ops::removed_gateway(",
             "dispatch no longer routes graph/query/RDF gateways before the terminal "
             "handler",
         ),

@@ -9,7 +9,7 @@ An operator runs one or many ingest worker processes that drain queued ingestion
 
 ## Scope
 
-Owner: `medulla` (native Rust). The queue, lanes, retry and dead-letter policy, depth read and metrics live in `crates/medulla-h-ingest`, with types in `crates/medulla-source-types` and `crates/medulla-types`. The runner process belongs to the connector SDK (`SCION-SOURCE-INGEST-R010`). Arbora hosts and supervises it. Durable queue primitives belong to `MEDULLA-DURABLE-KERNEL-R072`.
+Owner: `medulla` (native Rust). The queue, lanes, retry and dead-letter policy, depth read and metrics live in `crates/medulla-handler-ingest`, with types in `crates/medulla-source-types` and `crates/medulla-types`. The runner process belongs to the connector SDK (`SCION-SOURCE-INGEST-R010`). Arbora hosts and supervises it. Durable queue primitives belong to `MEDULLA-DURABLE-KERNEL-R072`.
 
 Non-goals: the engine runs no source effect, holds no source credential and calls no language model. Kafka is not used. The in-process Python worker pool and the analytics worker are out of scope.
 

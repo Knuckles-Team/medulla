@@ -9,8 +9,8 @@ use medulla_document::structured::{
     fragments_of_markdown, readdress, split_structured, ChunkKind, ContextRole, StructuredChunk,
     StructuredChunking, CHUNK_UNIT_TOO_LARGE,
 };
+use medulla_method_contract::contract::Digest256;
 use medulla_modality::artifact::ModalityKind;
-use medulla_types_contract::contract::Digest256;
 
 fn fixture(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

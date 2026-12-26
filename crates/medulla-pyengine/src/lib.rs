@@ -148,7 +148,7 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use parking_lot::RwLock;
 
 /// A shared, cheaply-cloneable handle to one in-process engine's graph
@@ -272,10 +272,10 @@ mod py {
     use super::errors::map_engine_error;
     use super::{create_graph, new_registry, resolve_core, SharedRegistry};
     use medulla_protocol_types::protocol::Method;
-    use medulla_server_api_knob_config::mutation_batch::node_stamp::{
+    use medulla_server_request_context::mutation_batch::node_stamp::{
         stamp_one, NodeWriter, OwnerStamp,
     };
-    use medulla_server_api_knob_config::mutation_batch::node_transaction_time::admit_local_node_write;
+    use medulla_server_request_context::mutation_batch::node_transaction_time::admit_local_node_write;
     use medulla_types::tenant_identity::tenant_scope_of;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;

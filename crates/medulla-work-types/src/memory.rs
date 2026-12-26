@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::participant::ParticipantId;
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::{contract::Digest256, contract::ResourceId, contract::TenantId};
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::{contract::Digest256, contract::ResourceId, contract::TenantId};
 
 /// A blob above `knob media.max_blob_bytes` (MEDULLA-MEDIA-VOCAB-R650.4).
 pub const MEDIA_TOO_LARGE: RefusalCode = RefusalCode::new("MEDIA_TOO_LARGE");
@@ -990,7 +990,7 @@ pub struct SearchStateEnvelope {
 /// items are caller-opaque `serde_json::Value`s that keep insertion order.
 fn array_digest(values: &[serde_json::Value]) -> Digest256 {
     let array = serde_json::Value::Array(values.to_vec());
-    let bytes = medulla_types_contract::contract::canonical_json_bytes(&array);
+    let bytes = medulla_method_contract::contract::canonical_json_bytes(&array);
     Digest256::from_bytes(Sha256::digest(bytes).into())
 }
 
@@ -1280,7 +1280,7 @@ impl Episode {
             "record_ids": record_ids,
             "schema_version": schema_version,
         });
-        let bytes = medulla_types_contract::contract::canonical_json_bytes(&body);
+        let bytes = medulla_method_contract::contract::canonical_json_bytes(&body);
         Digest256::from_bytes(Sha256::digest(bytes).into()).to_hex()
     }
 }

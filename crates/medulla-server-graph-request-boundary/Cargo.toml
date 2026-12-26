@@ -13,7 +13,7 @@ name = "medulla_server_graph_request_boundary"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-kernel = { path = "../medulla-kernel" }
@@ -35,8 +35,8 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts", features = ["security"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

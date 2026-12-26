@@ -4,7 +4,7 @@ A ten-revision chain is submitted through ``SubmitChangeset``; a subtree read
 at every revision equals the replay of the submitted changesets computed here
 from the receipts. The checkpoint path (a stored snapshot every
 ``tree_checkpoint_interval`` changesets) is bound by the Rust tests of
-``medulla-compute`` and ``medulla-h-ingest``, which write checkpoints at an
+``medulla-compute`` and ``medulla-handler-ingest``, which write checkpoints at an
 interval of four and ten and assert identical answers.
 """
 

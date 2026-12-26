@@ -25,8 +25,8 @@ use crate::owner::registry::{
     renamed_owner_table_names, ANALYTICS_JOBS_BEFORE_JOB_MACHINE, GRAPH_SHARD_LEDGER, KV_COLD,
 };
 use crate::physical::manifest::{OwnerManifest, TableOwnership};
-use medulla_storage_recovery::physical::read_only::open_read_only;
-use medulla_storage_recovery::tables::OWNER_MANIFEST;
+use medulla_storage_layout::physical::read_only::open_read_only;
+use medulla_storage_layout::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
 use std::path::Path;
 
@@ -140,7 +140,7 @@ pub fn write_fixture_rows(
     rows: &[(&str, &[u8])],
 ) -> Result<(), String> {
     let database =
-        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+        medulla_storage_layout::physical::read_only::opened(|| redb::Database::open(path))?
             .map_err(|error| error.to_string())?;
     let write = database.begin_write().map_err(|error| error.to_string())?;
     {
@@ -179,7 +179,7 @@ pub fn create_predecessor_owner_file(
 #[doc(hidden)]
 pub fn reduce_to_predecessor(path: &Path, predecessor: &LayoutPredecessor) -> Result<(), String> {
     let database =
-        medulla_storage_recovery::physical::read_only::opened(|| redb::Database::open(path))?
+        medulla_storage_layout::physical::read_only::opened(|| redb::Database::open(path))?
             .map_err(|error| error.to_string())?;
     let write = database.begin_write().map_err(|error| error.to_string())?;
     let mut manifest = {

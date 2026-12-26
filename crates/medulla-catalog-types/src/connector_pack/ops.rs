@@ -20,7 +20,7 @@ use super::describe::ConnectorPackDescribeRequest;
 use super::index::ConnectorPackIndex;
 use super::self_served_catalog::McpSelfServedCatalogAttestRequest;
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 
 /// The head a caller believes is current, for a compare-and-set import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

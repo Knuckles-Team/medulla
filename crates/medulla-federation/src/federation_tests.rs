@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use medulla_federation_engine::federation_ssrf::OutboundAllow;
+use medulla_federation_foreign_sources::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
 use medulla_exec::exec::execute;
@@ -55,11 +55,14 @@ fn an_http_json_source_with_an_empty_injected_list_refuses_a_private_target() {
             columns: Default::default(),
         },
     };
-    let err = medulla_federation_engine::federation::source_for(&spec, &OutboundAllow::default())
-        .fetch()
-        .unwrap_err();
+    let err = medulla_federation_foreign_sources::federation::source_for(
+        &spec,
+        &OutboundAllow::default(),
+    )
+    .fetch()
+    .unwrap_err();
     assert!(err.contains("not allowed"), "{err}");
-    let mut registry = medulla_federation_engine::federation::ForeignSourceRegistry::new();
+    let mut registry = medulla_federation_foreign_sources::federation::ForeignSourceRegistry::new();
     registry.register_spec("private", spec);
     let err = registry.resolve("private").unwrap_err();
     assert!(err.contains("not allowed"), "{err}");
@@ -79,7 +82,7 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
             columns: Default::default(),
         },
     };
-    let rs = medulla_federation_engine::federation::source_for(&spec, &allow)
+    let rs = medulla_federation_foreign_sources::federation::source_for(&spec, &allow)
         .fetch()
         .unwrap();
     assert_eq!(
@@ -93,8 +96,8 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
 
 #[test]
 fn mapped_http_columns_filter_and_project_after_fetch() {
-    use medulla_federation_engine::federation::ForeignSourceRegistry;
-    use medulla_federation_engine::federation_opt::{
+    use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
+    use medulla_federation_foreign_sources::federation_opt::{
         ColumnPredicate, Comparison, FederationSession,
     };
     use std::collections::BTreeMap;
@@ -195,11 +198,12 @@ fn foreign_join_with_local_equals_manual_join() {
         },
         Op::Limit { k: 10 },
     ]);
-    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
-        "test-administrator",
-        &["federation:admin"],
-    )
-    .expect("an administrator");
+    let administrator =
+        medulla_federation_foreign_sources::inline_source::InlineSourceGrant::for_scopes(
+            "test-administrator",
+            &["federation:admin"],
+        )
+        .expect("an administrator");
     let federated = crate::federation_opt::FederatedExec::default()
         .with_allow(&allow)
         .with_inline_sources(&administrator);
@@ -263,11 +267,12 @@ fn foreign_scan_as_a_pure_source_replaces_the_input() {
         },
         Op::Limit { k: 10 },
     ]);
-    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
-        "test-administrator",
-        &["federation:admin"],
-    )
-    .expect("an administrator");
+    let administrator =
+        medulla_federation_foreign_sources::inline_source::InlineSourceGrant::for_scopes(
+            "test-administrator",
+            &["federation:admin"],
+        )
+        .expect("an administrator");
     let federated = crate::federation_opt::FederatedExec::default()
         .with_allow(&allow)
         .with_inline_sources(&administrator);

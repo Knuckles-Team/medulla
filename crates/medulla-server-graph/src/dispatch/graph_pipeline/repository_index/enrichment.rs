@@ -448,9 +448,9 @@ mod tests {
         let body = b"source bytes";
         let other = b"different source bytes";
         let source_digest =
-            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
+            medulla_method_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let other_digest =
-            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(other).into());
+            medulla_method_contract::contract::Digest256::from_bytes(Sha256::digest(other).into());
         let stored = store
             .put_repository_bodies(
                 "tenant",

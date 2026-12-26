@@ -310,8 +310,8 @@ impl<'a> GraphTxn<'a> {
             return;
         }
         let canonical = serde_json::json!({"candidate_ids": candidates, "threshold": threshold});
-        let body = medulla_types_contract::contract::canonical_json_bytes(&canonical);
-        let Ok(digest) = medulla_types_contract::contract::Digest256::framed(
+        let body = medulla_method_contract::contract::canonical_json_bytes(&canonical);
+        let Ok(digest) = medulla_method_contract::contract::Digest256::framed(
             PRUNE_REPORT_DOMAIN,
             &[body.as_slice()],
         ) else {

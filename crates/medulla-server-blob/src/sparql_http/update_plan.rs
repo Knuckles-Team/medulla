@@ -11,7 +11,7 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::caller_rows::StatementWriter;
+use medulla_server_request_context::caller_rows::StatementWriter;
 
 /// A snapshot of the caller-authorized graphs at plan time: each entry's
 /// `(type, core, owner)` if the graph already exists live in the registry, or `None`
@@ -20,7 +20,7 @@ use medulla_server_api_knob_config::caller_rows::StatementWriter;
 type LiveGraphSnapshot = Vec<(
     String,
     Option<(
-        medulla_protocol_types_result_contract::support_04::GraphType,
+        medulla_protocol_contracts::support_04::GraphType,
         Arc<GraphCore>,
         Option<String>,
     )>,
@@ -31,9 +31,9 @@ type LiveGraphSnapshot = Vec<(
 struct StagedGraph<'a> {
     before_msgpack: Vec<u8>,
     before_ids: std::collections::HashSet<String>,
-    rows: medulla_server_api_knob_config::caller_rows::CallerRows<'a>,
+    rows: medulla_server_request_context::caller_rows::CallerRows<'a>,
     existed_before: bool,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     base_version: u64,
 }
 
@@ -41,7 +41,7 @@ struct StagedGraph<'a> {
 #[serde(deny_unknown_fields)]
 pub struct PlannedGraphUpdate {
     pub graph: String,
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     pub existed_before: bool,
     /// The graph version the update was planned on (`core.version()` at staging; 0 for a graph
     /// the update creates). The commit refuses `SPARQL_UPDATE_BASE_STALE` when the graph moved
@@ -197,18 +197,18 @@ fn plan_detached_update(
 fn stage_graph<'a>(
     name: &'a str,
     existing: Option<&'a (
-        medulla_protocol_types_result_contract::support_04::GraphType,
+        medulla_protocol_contracts::support_04::GraphType,
         Arc<GraphCore>,
         Option<String>,
     )>,
     writer: &'a StatementWriter,
 ) -> Result<StagedGraph<'a>, String> {
-    use medulla_server_api_knob_config::caller_rows::{AccessKeys, CallerRows};
+    use medulla_server_request_context::caller_rows::{AccessKeys, CallerRows};
     let owner = existing.and_then(|(_, _, owner)| owner.as_deref());
     let (graph_type, core) = match existing {
         Some((graph_type, core, _)) => (*graph_type, Arc::clone(core)),
         None => (
-            medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            medulla_protocol_contracts::support_04::GraphType::Global,
             Arc::new(GraphCore::new()),
         ),
     };
@@ -236,7 +236,7 @@ fn settle_graph(
     staged: StagedGraph<'_>,
     writer: &StatementWriter,
 ) -> Result<Option<PlannedGraphUpdate>, String> {
-    use medulla_server_api_knob_config::mutation_batch::node_stamp::{
+    use medulla_server_request_context::mutation_batch::node_stamp::{
         stamp_staged_nodes, NodeWriter, OwnerStamp,
     };
     let StagedGraph {

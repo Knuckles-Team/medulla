@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{
@@ -100,7 +100,7 @@ where
     )
 }
 
-// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-handler-compute).
 #[allow(clippy::result_large_err)]
 async fn commit_prepublish_durable_batch(
     ctx: &MutationCtx<'_>,
@@ -144,7 +144,7 @@ async fn commit_prepublish_durable_batch(
         .map_err(|error| {
             Response::err(
                 ctx.req_id,
-                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                medulla_protocol_contracts::error_registry::classify_refusal(
                     "INTERNAL",
                     "MutationBatch durable commit failed: ",
                     &error,
@@ -220,7 +220,7 @@ where
 /// the authoritative base image, apply the mutation against an isolated staged
 /// core, enforce the native-write integrity policy, and diff staged-vs-base into a
 /// row delta + its serialized/size-checked state blob.
-// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-handler-compute).
 #[allow(clippy::result_large_err)]
 pub(super) async fn commit_mutation_body_stage_and_diff<F>(
     ctx: &MutationCtx<'_>,
@@ -300,10 +300,10 @@ where
         .iter()
         .map(|(node_id, _)| node_id.clone())
         .collect();
-    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes_keeping(
+    medulla_server_request_context::mutation_batch::node_stamp::stamp_staged_nodes_keeping(
         &staged,
         &base_ids,
-        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+        &medulla_server_request_context::mutation_batch::node_stamp::NodeWriter {
             principal: ctx.caller,
             tenant: ctx.tenant_scope,
             owner: super::row_write_guard::staged_owner(ctx, method),
@@ -330,7 +330,7 @@ where
 /// projection's snapshot at its authoritative version. Shared by
 /// [`commit_mutation_body_stage_and_diff`] and
 /// [`super::conditional::commit_conditional_stage_and_diff`].
-// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-handler-compute).
 #[allow(clippy::result_large_err)]
 pub(super) async fn resolve_authoritative_base_snapshot(
     ctx: &MutationCtx<'_>,

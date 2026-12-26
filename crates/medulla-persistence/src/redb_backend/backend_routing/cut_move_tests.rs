@@ -16,7 +16,7 @@ async fn write(backend: &RedbBackend, name: &str) -> Result<bool, String> {
     batch.version_expectation = VersionExpectation::Graph(version);
     batch.operations.truncate(1);
     batch.operations[0].method = mutation_fixtures::node(name, 1);
-    batch.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+    batch.reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
         [1_u8; 32],
     ))?;
     backend
@@ -50,7 +50,7 @@ async fn a_repeated_move_finishes_one_that_was_cut_after_its_route_change() {
         .register_graph(
             GRAPH,
             GRAPH,
-            medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            medulla_protocol_contracts::support_04::GraphType::Global,
         )
         .await
         .expect("register");

@@ -15,12 +15,12 @@ use medulla_catalog_types::{
     connector_pack::PackProjectionState, connector_pack::CONNECTOR_PACK_IMPORT_TOPIC,
     connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID, connector_pack::MAX_PACK_ARCHIVE_BYTES,
 };
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 
 use super::{ConnectorPackHeadRow, ConnectorPackMemberRow, ConnectorPackReleaseRow};
@@ -317,7 +317,7 @@ fn pack_effects(
 /// to date.
 pub(super) fn import_event(record: &PackImportRecord) -> Result<MutationOutboxIntent, String> {
     let payload =
-        medulla_storage_recovery::codec::encode_bounded(record, "connector pack import record")?;
+        medulla_storage_layout::codec::encode_bounded(record, "connector pack import record")?;
     Ok(MutationOutboxIntent {
         topic: CONNECTOR_PACK_IMPORT_TOPIC.to_string(),
         key: format!(
@@ -482,7 +482,7 @@ pub(super) fn apply_catalog_rows(
     rows: &PackCatalogRows<'_>,
 ) -> Result<(), String> {
     for component in rows.components {
-        let bytes = medulla_storage_recovery::codec::encode_bounded(
+        let bytes = medulla_storage_layout::codec::encode_bounded(
             &component.entry,
             "agent component revision",
         )?;
@@ -496,7 +496,7 @@ pub(super) fn apply_catalog_rows(
         )?;
     }
     for template in rows.templates {
-        let bytes = medulla_storage_recovery::codec::encode_bounded(
+        let bytes = medulla_storage_layout::codec::encode_bounded(
             &template.entry,
             "agent template revision",
         )?;
@@ -512,8 +512,7 @@ pub(super) fn apply_catalog_rows(
     let tenant = rows.context.tenant_id.as_str();
     let mut members = write.open_table(medulla_storage::CONNECTOR_PACK_MEMBERS)?;
     for member in rows.members {
-        let bytes =
-            medulla_storage_recovery::codec::encode_bounded(member, "connector pack member")?;
+        let bytes = medulla_storage_layout::codec::encode_bounded(member, "connector pack member")?;
         members
             .insert(
                 (tenant, rows.connector, member.uri.as_str()),
@@ -531,7 +530,7 @@ fn apply_import_record(
     let tenant = plan.record.tenant_id.as_str();
     let connector = plan.record.connector.as_str();
     let mut imports = write.open_table(medulla_storage::CONNECTOR_PACK_IMPORTS)?;
-    let record_bytes = medulla_storage_recovery::codec::encode_bounded(
+    let record_bytes = medulla_storage_layout::codec::encode_bounded(
         &plan.record,
         "connector pack import record",
     )?;
@@ -604,7 +603,7 @@ fn apply_head(
         ended_releases,
         catalog,
     };
-    let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+    let bytes = medulla_storage_layout::codec::encode_bounded(&head, "connector pack head")?;
     write
         .open_table(medulla_storage::CONNECTOR_PACK_HEADS)?
         .insert((tenant, connector), bytes.as_slice())
@@ -675,10 +674,10 @@ fn compare_head(
 #[cfg(test)]
 mod tests {
     use super::matching_body_holders;
+    use medulla_method_contract::contract::Digest256;
     use medulla_persistence_records::connector_pack_rows::{
         ConnectorPackBodyHolderRow, ConnectorPackHolderCommit,
     };
-    use medulla_types_contract::contract::Digest256;
 
     // spec: MEDULLA-TYPED-PACKS-R023.2
     #[test]

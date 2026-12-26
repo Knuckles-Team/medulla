@@ -7,8 +7,8 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_persistence_shardops::catalog_rebuild::{open_for_start, GraphPlaces, CATALOG_FILE};
 use medulla_persistence_shardops::shard_layout::shard_index;
 use medulla_persistence_shardops::tenant_catalog::TenantCatalog;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::tests::data_dir;

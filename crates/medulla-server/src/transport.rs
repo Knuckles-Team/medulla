@@ -26,9 +26,9 @@ use tokio::sync::{Notify, RwLock, Semaphore};
 use tracing::{error, info};
 
 use super::ServerState;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::opening_wait::{self, OpeningWait};
 use medulla_server_api::request_scope::{self, RequestCancel};
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
@@ -374,7 +374,7 @@ impl AdmissionPools {
 
 #[derive(Default)]
 struct QosAdmission {
-    context: Option<medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
+    context: Option<medulla_server_request_context::authority_context::VerifiedRequestContext>,
     permit: Option<medulla_server_obs::qos::QosPermit>,
 }
 

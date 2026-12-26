@@ -13,11 +13,11 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
+use medulla_types::tenant_cursor::CursorFamily;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -87,7 +87,7 @@ impl RunRefusal {
             Self::Invalid(_) => CONNECTOR_RUN_INVALID,
             Self::ConnectionNotFound(_) => CONNECTION_NOT_FOUND,
             Self::RunNotFound(_) => CONNECTOR_RUN_NOT_FOUND,
-            Self::Transition(_) => medulla_types_contract::transition_refused::TRANSITION_REFUSED,
+            Self::Transition(_) => medulla_method_contract::transition_refused::TRANSITION_REFUSED,
         }
     }
 

@@ -44,7 +44,7 @@ pub async fn verify_held_blobs(
         return Ok(());
     }
     let carrier =
-        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
+        medulla_server_request_context::carrier::CarrierAuthority::from_verified(verified)
             .map_err(PolicyRefusal::InvalidRecord)?;
     let owner_scope = carrier.owner_scope().to_string();
     let store = timed_read(state)

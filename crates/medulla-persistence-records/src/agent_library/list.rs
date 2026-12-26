@@ -123,7 +123,7 @@ mod tests {
             request_id: 200_000 + u64::from(number),
             principal: store.owner_principal().to_string(),
             caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(nonce),
+            attempt_nonce: medulla_method_contract::contract::Nonce::from_bytes(nonce),
             tenant_id: "tenant-a".to_string(),
             actor_scope: "action-scope:agent-seed".to_string(),
             purpose_id: "agent-library:publish".to_string(),

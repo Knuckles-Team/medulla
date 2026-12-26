@@ -7,7 +7,7 @@
 //! `Missing`: it gets its entries piece by piece while it opens, before it is served, and a kill
 //! goes on at the piece it had reached.
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

@@ -30,7 +30,7 @@ async fn commit_planned_write(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    plan: medulla_h_decide_base::decide::planned_write::PlannedWrite,
+    plan: medulla_handler_decide_ladder::decide::planned_write::PlannedWrite,
 ) -> Response {
     if !plan.operations.is_empty() {
         let operations_msgpack = match rmp_serde::to_vec_named(&plan.operations) {
@@ -70,7 +70,7 @@ async fn dispatch_write_back_method(
     {
         ControlFlow::Break(
             dispatch_boxed(async {
-                medulla_h_graph::write_back::handle_write_back(
+                medulla_handler_graph::write_back::handle_write_back(
                     ctx.state,
                     ctx.req.id,
                     ctx.verified_context,
@@ -195,8 +195,8 @@ async fn queue_outbound(
     response: Response,
 ) -> Response {
     use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
-    use medulla_protocol_types_result_contract::result_contract::graph::SourceSync;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_contracts::result_contract::graph::SourceSync;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_source_types::source_sync::SyncReport;
     use {
         medulla_decision_program_types::decision::statistical::writeback::ProposalInput,
@@ -234,7 +234,7 @@ async fn queue_outbound(
         framed.extend_from_slice(part.as_bytes());
         framed.push(0);
     }
-    let queue_id = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
+    let queue_id = medulla_method_contract::contract::Digest256::sha256(&framed).to_hex();
     let prefix = &queue_id[..16];
     let as_of_ms = i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
         .unwrap_or(i64::MAX);
@@ -257,7 +257,7 @@ async fn queue_outbound(
         .iter()
         .map(|queued| queued.proposal.id.clone())
         .collect();
-    let queued = medulla_h_decide::decide::log::handle_decision_log(
+    let queued = medulla_handler_decide::decide::log::handle_decision_log(
         state,
         req_id,
         verified,
@@ -299,7 +299,7 @@ async fn dispatch_decision_methods(
     ControlFlow::Break(match method {
         Method::AgentAssemble { request } => {
             dispatch_boxed(async {
-                medulla_h_decide_runlog::decide::assemble::handle_agent_assemble(
+                medulla_handler_decide_admission::decide::assemble::handle_agent_assemble(
                     state,
                     req.id,
                     (&req.graph, verified_context),
@@ -311,7 +311,7 @@ async fn dispatch_decision_methods(
         }
         Method::CapabilityCoverage { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::coverage::handle_capability_coverage(
+                medulla_handler_decide::decide::coverage::handle_capability_coverage(
                     state,
                     req.id,
                     verified_context,
@@ -323,7 +323,7 @@ async fn dispatch_decision_methods(
         }
         Method::AgentExecutionAnswer { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::execution_answer::handle_agent_execution_answer(
+                medulla_handler_decide::decide::execution_answer::handle_agent_execution_answer(
                     state,
                     req.id,
                     (&req.graph, verified_context),
@@ -335,7 +335,7 @@ async fn dispatch_decision_methods(
         }
         Method::RevisionProposalList { request } => {
             dispatch_boxed(async {
-                medulla_h_decide_base::decide::handle_revision_proposal_list(
+                medulla_handler_decide_ladder::decide::handle_revision_proposal_list(
                     state,
                     req.id,
                     &req.graph,
@@ -348,7 +348,7 @@ async fn dispatch_decision_methods(
         }
         Method::GuardrailEntailment { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::guardrail::handle_guardrail_entailment(
+                medulla_handler_decide::decide::guardrail::handle_guardrail_entailment(
                     state,
                     req.id,
                     verified_context,
@@ -360,7 +360,7 @@ async fn dispatch_decision_methods(
         }
         Method::DecisionCommit { request } => {
             dispatch_boxed(async {
-                medulla_h_decide_commit::decide::commit::handle_decision_commit(
+                medulla_handler_decide_commit::decide::commit::handle_decision_commit(
                     state,
                     req.id,
                     verified_context,
@@ -372,7 +372,7 @@ async fn dispatch_decision_methods(
         }
         Method::Decide { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::statistical::handle_decide(
+                medulla_handler_decide::decide::statistical::handle_decide(
                     state,
                     req.id,
                     verified_context,
@@ -394,7 +394,7 @@ async fn dispatch_decision_methods(
         }
         Method::DecisionFit { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::jobs::handle_decision_fit(
+                medulla_handler_decide::decide::jobs::handle_decision_fit(
                     state,
                     req.id,
                     verified_context,
@@ -412,7 +412,7 @@ async fn dispatch_decision_methods(
                     medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEval {
                         request,
                     } => {
-                        match medulla_h_decide::decide::jobs::handle_skill_eval(
+                        match medulla_handler_decide::decide::jobs::handle_skill_eval(
                             state,
                             verified_context,
                             &req.graph,
@@ -430,7 +430,7 @@ async fn dispatch_decision_methods(
                     medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
                         request,
                     } => {
-                        match medulla_h_decide::decide::jobs::handle_skill_eval_case_add(
+                        match medulla_handler_decide::decide::jobs::handle_skill_eval_case_add(
                             verified_context,
                             &req.graph,
                             *request,
@@ -447,7 +447,7 @@ async fn dispatch_decision_methods(
                     medulla_decision_run_types::decision::jobs::DecisionEvalOp::HeldItemCritique {
                         request,
                     } => {
-                        match medulla_h_decide::decide::jobs::handle_held_item_critique(
+                        match medulla_handler_decide::decide::jobs::handle_held_item_critique(
                             state,
                             verified_context,
                             request,
@@ -461,7 +461,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     op => {
-                        medulla_h_decide::decide::jobs::handle_decision_eval(
+                        medulla_handler_decide::decide::jobs::handle_decision_eval(
                             state,
                             req.id,
                             verified_context,
@@ -475,7 +475,7 @@ async fn dispatch_decision_methods(
         }
         Method::DecisionLog { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::log::handle_decision_log(
+                medulla_handler_decide::decide::log::handle_decision_log(
                     state,
                     req.id,
                     verified_context,
@@ -487,7 +487,7 @@ async fn dispatch_decision_methods(
         }
         Method::CorrectionRecord { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record(
+                match medulla_handler_decide_learning_signals::decide::correction::handle_correction_record(
                     state,
                     verified_context,
                     &req.graph,
@@ -503,7 +503,7 @@ async fn dispatch_decision_methods(
         }
         Method::FailureIngest { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide::decide::failure_ingest::handle_failure_ingest(
+                match medulla_handler_decide::decide::failure_ingest::handle_failure_ingest(
                     state,
                     verified_context,
                     *op,
@@ -518,7 +518,7 @@ async fn dispatch_decision_methods(
         }
         Method::KnowledgeFlag { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide_learning::decide::knowledge_flag::handle_knowledge_flag(
+                match medulla_handler_decide_learning::decide::knowledge_flag::handle_knowledge_flag(
                     state,
                     verified_context,
                     *op,
@@ -533,7 +533,7 @@ async fn dispatch_decision_methods(
         }
         Method::KnowledgeCuration { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide_commit::decide::knowledge_curation::handle_knowledge_curation(
+                match medulla_handler_decide_commit::decide::knowledge_curation::handle_knowledge_curation(
                     state,
                     verified_context,
                     *op,
@@ -548,7 +548,7 @@ async fn dispatch_decision_methods(
         }
         Method::FrictionReport { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide::decide::friction::handle_friction_report(
+                match medulla_handler_decide::decide::friction::handle_friction_report(
                     state,
                     verified_context,
                     *op,
@@ -563,7 +563,7 @@ async fn dispatch_decision_methods(
         }
         Method::SkillTelemetry { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide::decide::skill_telemetry::handle_skill_telemetry(
+                match medulla_handler_decide::decide::skill_telemetry::handle_skill_telemetry(
                     state,
                     verified_context,
                     *op,
@@ -578,13 +578,13 @@ async fn dispatch_decision_methods(
         }
         Method::Usage { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::usage::handle_usage(state, req.id, verified_context, *op).await
+                medulla_handler_decide::usage::handle_usage(state, req.id, verified_context, *op).await
             })
             .await
         }
         Method::FeatureLedger { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::feature_ledger::handle_feature_ledger(
+                medulla_handler_decide::decide::feature_ledger::handle_feature_ledger(
                     state,
                     req.id,
                     verified_context,
@@ -596,7 +596,7 @@ async fn dispatch_decision_methods(
         }
         Method::BeliefRevise { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::belief_revise::handle_belief_revise(
+                medulla_handler_decide::decide::belief_revise::handle_belief_revise(
                     state,
                     req.id,
                     verified_context,
@@ -624,7 +624,7 @@ async fn dispatch_decision_methods(
         Method::ParticipantRead { op } => match *op {
             medulla_decision_run_types::participant_memory::ParticipantReadOp::Ask { question } => {
                 dispatch_boxed(async {
-                    medulla_h_decide::decide::participant_ask::handle_participant_ask(
+                    medulla_handler_decide::decide::participant_ask::handle_participant_ask(
                         state,
                         req.id,
                         &req.graph,
@@ -641,7 +641,7 @@ async fn dispatch_decision_methods(
                 observer,
             } => {
                 dispatch_boxed(async {
-                    medulla_h_decide_commit::decide::participant_card::handle_participant_card(
+                    medulla_handler_decide_commit::decide::participant_card::handle_participant_card(
                         state,
                         req.id,
                         &req.graph,
@@ -667,7 +667,7 @@ async fn dispatch_decision_methods(
                 claims_written,
             } => {
                 if let Err(error) =
-                    medulla_h_decide_commit::decide::participant_derivation::check_derivation_count(
+                    medulla_handler_decide_commit::decide::participant_derivation::check_derivation_count(
                         state,
                         &req.graph,
                         verified_context,
@@ -695,14 +695,14 @@ async fn dispatch_decision_methods(
         },
         Method::Loops { op } => {
             dispatch_boxed(async {
-                medulla_h_decide_commit::decide::loops::handle_loops(state, req.id, verified_context, *op)
+                medulla_handler_decide_commit::decide::loops::handle_loops(state, req.id, verified_context, *op)
                     .await
             })
             .await
         }
         Method::Solve { request } => {
             dispatch_boxed(async {
-                medulla_h_decide_base::solve::handle_solve(req.id, *request).await
+                medulla_handler_decide_ladder::solve::handle_solve(req.id, *request).await
             })
             .await
         }
@@ -734,7 +734,7 @@ async fn dispatch_catalog_admin_methods(
                 _ => None,
             };
             let response = dispatch_boxed(async {
-                medulla_h_admin::admin::handle_connector_pack(state, req.id, verified_context, *op)
+                medulla_handler_admin::admin::handle_connector_pack(state, req.id, verified_context, *op)
                     .await
             })
             .await;
@@ -757,7 +757,7 @@ async fn dispatch_catalog_admin_methods(
         // nothing; `Run` continues to the mutation gateway (`Route::DomainPack`).
         Method::DomainPack { op } if !op.is_mutation() => {
             dispatch_boxed(async {
-                medulla_h_graph_ops::graph_ops::domain_pack::handle_domain_pack(
+                medulla_handler_graph_operations::graph_ops::domain_pack::handle_domain_pack(
                     state,
                     req.id,
                     &req.graph,
@@ -772,7 +772,7 @@ async fn dispatch_catalog_admin_methods(
         // holds no write; `Register` continues to the mutation gateway.
         Method::WorkflowRegistry { op } if !op.is_mutation() => {
             dispatch_boxed(async {
-                medulla_h_admin_content::admin::handle_workflow_registry_query(
+                medulla_handler_admin_content::admin::handle_workflow_registry_query(
                     state,
                     req.id,
                     &req.graph,
@@ -984,7 +984,7 @@ async fn dispatch_catalog_admin_methods(
         }
         Method::PublishSkillPackage { request } => {
             dispatch_boxed(async {
-                medulla_h_admin_content::admin::handle_publish_skill_package(
+                medulla_handler_admin_content::admin::handle_publish_skill_package(
                     state,
                     req.id,
                     verified_context,
@@ -996,7 +996,7 @@ async fn dispatch_catalog_admin_methods(
         }
         Method::MutationOutbox { op } => {
             dispatch_boxed(async {
-                medulla_h_jobs_executor_quality::mutation_outbox::handle_mutation_outbox(
+                medulla_handler_jobs_workers::mutation_outbox::handle_mutation_outbox(
                     state,
                     req.id,
                     verified_context,
@@ -1039,7 +1039,7 @@ async fn unregistered_workflow(
 ) -> Option<Response> {
     for identity in identities {
         let response = dispatch_boxed(async {
-            medulla_h_admin_content::admin::handle_workflow_registry_read(
+            medulla_handler_admin_content::admin::handle_workflow_registry_read(
                 ctx.state,
                 ctx.req.id,
                 &ctx.req.graph,
@@ -1068,10 +1068,10 @@ async fn triage_defect(
     request: medulla_decision_statistical_types::decision::defect_triage::TriageDefectRequest,
 ) -> Response {
     use medulla_decision_statistical_types::decision::defect_triage::TriageDefectReceipt;
-    use medulla_protocol_types_result_contract::result_contract::ingestion::TriageDefect as TriageDefectResult;
+    use medulla_protocol_contracts::result_contract::ingestion::TriageDefect as TriageDefectResult;
     let graph = request.graph.clone();
     let result = async {
-        let outcome = medulla_h_decide::decide::triage::handle_triage_defect(
+        let outcome = medulla_handler_decide::decide::triage::handle_triage_defect(
             state, req_id, verified, request,
         )
         .await?;

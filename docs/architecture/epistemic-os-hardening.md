@@ -365,7 +365,7 @@ RLS context so a filtered result cannot cross an authority boundary.
   Rust (tests/harnesses) — there was no way for an external caller, on a real
   multi-node cluster, to trigger a placement decision or drive an online move. It is
   a thin RPC entry point over the SAME already-proven `MultiRaft`/`TenantManager` API
-  (`crates/medulla-h-graph/src/placement.rs`), admin-scoped (`"admin:cluster"`, the same
+  (`crates/medulla-handler-graph/src/placement.rs`), admin-scoped (`"admin:cluster"`, the same
   tier as `Reshard`/`CatalogAssign`), returning a typed "not available" error on a
   non-`raft` build, and classified `ClusterMutationRoute::VolatileControl` (not
   `ConsensusNative`) since it replicates via its own internal `commit_placement`
@@ -458,7 +458,7 @@ RLS context so a filtered result cannot cross an authority boundary.
 ### Durable analytics-job plane (`medulla-jobs`, INT-P2-1)
 
 - **What it is:** `Method::AnalyticsJob { op }` (async submit/status/cancel/resume,
-  `crates/medulla-h-jobs/src/jobs.rs`) over a redb-backed `AnalyticsJob` state machine
+  `crates/medulla-handler-jobs/src/jobs.rs`) over a redb-backed `AnalyticsJob` state machine
   (`crates/medulla-jobs/src/model.rs`):
   ```rust
   pub struct AnalyticsJob {
@@ -569,7 +569,7 @@ outbox records incrementally and advances a durable projection cursor.
   model/ontology retirement proportional to the affected closure rather than the
   complete materialization registry.
 - **The served authority (`crates/medulla-epistemic/src/incremental.rs` and
-  `crates/medulla-h-retrieve/src/reasoning_projection.rs`):** one compact, per-graph projection consumes
+  `crates/medulla-handler-retrieve/src/reasoning_projection.rs`):** one compact, per-graph projection consumes
   authoritative MutationBatch outbox records in graph-version order. It indexes
   epistemic/causal edges, provenance dependencies, generators, stale/retracted state,
   and recompute fence epochs. State-backed batches carry a digest-bound, privacy-safe
@@ -613,7 +613,7 @@ outbox records incrementally and advances a durable projection cursor.
     implementation.
   - The **facade** feature `epistemic-causal = ["epistemic", "medulla-epistemic/epistemic-causal"]`
     turns on the wire `Method::CausalEstimate`/`Method::RankByProvenance` handler arms
-    (`#[cfg(feature = "epistemic-causal")]` in `crates/medulla-h-query-read/src/query.rs`).
+    (`#[cfg(feature = "epistemic-causal")]` in `crates/medulla-handler-query-read/src/query.rs`).
 
 ### Provenance-aware retrieval ranking (`ranking.rs`)
 
@@ -622,7 +622,7 @@ outbox records incrementally and advances a durable projection cursor.
   `evidence_quality` (reliability, corroboration, calibration precision, freshness) in
   addition to similarity, not similarity alone.
 - **Wire exposure:** `Method::RankByProvenance` (handler `rank_by_provenance_wire`,
-  `crates/medulla-h-query-read/src/query.rs`), a pure function over request-carried candidates — no
+  `crates/medulla-handler-query-read/src/query.rs`), a pure function over request-carried candidates — no
   graph snapshot needed.
 - **Default-on or opt-in:** same composable facade `epistemic-causal` feature as
   `CausalEstimate`; included in `full`.
@@ -638,7 +638,7 @@ outbox records incrementally and advances a durable projection cursor.
   `RowVisibility`/`can_see_row` check (`crates/medulla-isolation/src/isolation.rs`) every other
   RLS-aware read path enforces — masking (never silently dropping) an evidence node the
   caller's RLS context cannot see.
-- **The dual-arm handler (`crates/medulla-h-query-read/src/query.rs`, both checked by direct
+- **The dual-arm handler (`crates/medulla-handler-query-read/src/query.rs`, both checked by direct
   read):**
   - `#[cfg(feature = "epistemic-redaction")]` arm: `disclosure_level: None` takes the
     byte-for-byte classic `explain_belief` path; `Some(cap)` routes through
@@ -683,7 +683,7 @@ outbox records incrementally and advances a durable projection cursor.
   returns every transitively-cited node's `EvidenceLocus` plus its
   `AssetOccurrence`/`Blob` identity chain.
 - **Wire exposure:** `Method::ExplainEvidence { node_id }` (handler
-  `explain_evidence_wire`, `crates/medulla-h-query-read/src/query.rs`).
+  `explain_evidence_wire`, `crates/medulla-handler-query-read/src/query.rs`).
 - **Feature gating and resolution:**
   - The wire `Method::ExplainEvidence` variant itself is gated only by the base
     `epistemic` feature (already in `full`).

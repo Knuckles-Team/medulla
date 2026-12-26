@@ -25,10 +25,10 @@ CLOSED = (
     "keeps to itself: its result outlives the request"
 )
 PLACES: dict[str, str] = {
-    "crates/medulla-server-api-knob-config/src/carrier.rs": "the one authority",
-    "crates/medulla-server-api-knob-config/src/row_sight.rs": "without an authority",
-    "crates/medulla-h-jobs-executor-quality/src/jobs/executor_quality.rs": CLOSED,
-    "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/"
+    "crates/medulla-server-request-context/src/carrier.rs": "the one authority",
+    "crates/medulla-server-request-context/src/row_sight.rs": "without an authority",
+    "crates/medulla-handler-jobs-workers/src/jobs/executor_quality.rs": CLOSED,
+    "crates/medulla-server-router-boundary/src/dispatch/router/"
     "submit_changeset.rs": CLOSED,
     "crates/medulla-pyengine/src/authority.rs": "a marked row is withheld",
 }
@@ -37,7 +37,7 @@ PLACES: dict[str, str] = {
 #: of a decision goes through `topology_read::rows_core`.
 WHOLE_GRAPH = re.compile(r"\btopology_read::graph_core\(")
 WHOLE: dict[str, str] = {
-    f"crates/medulla-h-decide-{path}.rs": reason
+    f"crates/medulla-handler-decide-{path}.rs": reason
     for path, reason in {
         "learning/src/decide/stat_memory_change": "the head of a memory record",
         "runlog/src/decide/assemble": "the schema and the version",

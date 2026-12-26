@@ -5,7 +5,7 @@
 //! branch registry. Inside one blocking read the handler walks each branch chain, checks the
 //! caller's read grants on every path of every chain (one denied path refuses the whole
 //! request with `PATH_READ_DENIED`, the check `GitExportPack` makes) and hashes the head
-//! commit with `medulla_h_ingest_served::source_changeset::git::head_commit_id`, the same commit
+//! commit with `medulla_handler_ingest_changeset::source_changeset::git::head_commit_id`, the same commit
 //! bytes the export builds. A branch with no changeset has no head object and is not listed.
 //! Reads only.
 
@@ -20,8 +20,9 @@ pub struct GitRefsListFields {
 mod served {
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
-    use medulla_h_ingest_served::source_changeset::git::head_commit_id;
-    use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
+    use medulla_handler_ingest_changeset::source_changeset::git::head_commit_id;
+    use medulla_handler_ingest_changeset::source_changeset::ChunkStoreBlobs;
+    use medulla_ingest_job_types::source_path_grant::{PathAccess, PathGrant};
     use medulla_mutation_types::branch::BranchRef;
     use medulla_persistence_auxiliary_stores::branch_registry_store::{
         shared_branch_registry, BranchRegistry,
@@ -29,9 +30,8 @@ mod served {
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;
-    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
+    use medulla_server_router_boundary::dispatch::router::read_tree::RegistryTree;
     use medulla_source_types::source_changeset::{git_ref_name, GitRef, GitRefsListRequest};
-    use medulla_source_types_machine::source_path_grant::{PathAccess, PathGrant};
 
     /// Every path the branch chain from `head` back to the root changed.
     fn chain_paths(tree: &RegistryTree<'_>, head: &str) -> Result<Vec<String>, String> {
@@ -91,10 +91,9 @@ mod served {
     }
 
     fn refs_response(req_id: u64, refs: Vec<GitRef>) -> Response {
-        match ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::cluster::GitRefsList,
-        >(refs)
-        {
+        match ResultPayload::of::<medulla_protocol_contracts::result_contract::cluster::GitRefsList>(
+            refs,
+        ) {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }
@@ -128,7 +127,7 @@ mod served {
             verified.tenant().to_string(),
             verified.agent_id().to_string(),
         );
-        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        let owner = match medulla_server_request_context::carrier::CarrierAuthority::from_verified(
             verified,
         ) {
             Ok(authority) => authority.owner_scope().to_string(),

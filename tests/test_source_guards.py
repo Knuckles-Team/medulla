@@ -26,9 +26,9 @@ import unittest
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-_QUERY_HANDLER = _ROOT / "crates" / "medulla-h-query" / "src" / "query.rs"
+_QUERY_HANDLER = _ROOT / "crates" / "medulla-handler-query" / "src" / "query.rs"
 _QUERY_HANDLER_CHILDREN = _QUERY_HANDLER.with_suffix("")
-_RDF_HANDLER = _ROOT / "crates" / "medulla-h-sparql" / "src" / "rdf.rs"
+_RDF_HANDLER = _ROOT / "crates" / "medulla-handler-sparql" / "src" / "rdf.rs"
 _RDF_HANDLER_CHILDREN = _RDF_HANDLER.with_suffix("")
 _REDB_STORES = (
     _ROOT / "crates" / "medulla-store" / "src" / "redb_store.rs",

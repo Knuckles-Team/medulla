@@ -2,11 +2,11 @@ use medulla_mutation_types::mutation_scope::CommittedVersion;
 use std::path::Path;
 use std::sync::Arc;
 
+use medulla_method_contract::contract::Nonce;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::{GraphType, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::batch_compile::lifecycle_batch_id;
 use medulla_server_mutation::mutation_batch::commit_lifecycle;
@@ -190,8 +190,8 @@ async fn create_lifecycle_replay_keeps_one_stable_receipt() {
 #[cfg(feature = "redb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_changed_method_catalog_refuses_no_repeat() {
+    use medulla_method_contract::contract::Digest256;
     use medulla_server_api::batch_compile::{compile_methods, CompileBatch};
-    use medulla_types_contract::contract::Digest256;
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let dir = medulla_kernel::kernel::persistence::temp_dir("medulla-replay", "catalog");
     let graph = "catalog-moved";
@@ -643,7 +643,7 @@ async fn lifecycle_replay_compares_identity_not_recompiled_bytes() {
         &mut stored.batch.envelope
     {
         operation.authority.catalog_digest =
-            medulla_types_contract::contract::Digest256::from_bytes([9; 32]);
+            medulla_method_contract::contract::Digest256::from_bytes([9; 32]);
     }
     stored.result_msgpack = Some(vec![0xc0]);
     stored.batch.created_at_ms += 1;

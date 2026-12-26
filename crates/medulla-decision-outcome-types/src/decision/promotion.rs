@@ -8,9 +8,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::OpaqueId;
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::contract::OpaqueId;
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 use {
@@ -184,7 +184,7 @@ impl TryFrom<&crate::policy_evolution::PolicyEvaluation> for HeldOutEvidence {
         let record = serde_json::to_value(evaluation).map_err(|_| PROMOTION_UNEVALUATED)?;
         let compact = serde_json::to_string(&record).map_err(|_| PROMOTION_UNEVALUATED)?;
         let receipt_digest =
-            medulla_types_contract::contract::Digest256::sha256(compact.as_bytes()).to_hex();
+            medulla_method_contract::contract::Digest256::sha256(compact.as_bytes()).to_hex();
         let challenger = i64::from(evaluation.metrics.task_success_ppm);
         let champion = evaluation
             .champion_revision_ref
@@ -553,7 +553,7 @@ mod tests {
         use crate::policy_evolution::{
             EvaluationMetrics, EvaluationVerdict, PolicyEvaluation, SafetyOutcome,
         };
-        use medulla_types_contract::contract::{BoundedVec, Digest256};
+        use medulla_method_contract::contract::{BoundedVec, Digest256};
         let evaluation = PolicyEvaluation {
             subject: RevisionSubject::ModelPolicy {
                 family_ref: "family:policy".to_owned(),
@@ -710,9 +710,11 @@ mod tests {
     #[test]
     fn no_writer_sets_stage_outside_transition() {
         for source in [
-            include_str!("../../../medulla-h-decide-base/src/decide/stat_proposals.rs"),
-            include_str!("../../../medulla-h-decide-base/src/decide/stat_pointer.rs"),
-            include_str!("../../../medulla-h-decide-base/src/decide/stat_harness_adoption.rs"),
+            include_str!("../../../medulla-handler-decide-ladder/src/decide/stat_proposals.rs"),
+            include_str!("../../../medulla-handler-decide-ladder/src/decide/stat_pointer.rs"),
+            include_str!(
+                "../../../medulla-handler-decide-ladder/src/decide/stat_harness_adoption.rs"
+            ),
             include_str!("../../../medulla-program/src/optimizer.rs"),
             include_str!("revision_list.rs"),
         ] {

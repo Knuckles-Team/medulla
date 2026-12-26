@@ -40,19 +40,19 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
+use medulla_protocol_contracts::support_01::QueryResult;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_01::QueryResult;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::caller_rows::{seen_rows, StatementCaller};
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::caller_rows::{seen_rows, StatementCaller};
+use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::GraphReadAuthority;
 
 mod auth;
 pub mod packstream;
@@ -374,7 +374,7 @@ struct BoltGraphContext {
     core: Arc<GraphCore>,
     materialization_manifest:
         Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: medulla_isolation::isolation::IsolationLayer,
@@ -761,7 +761,7 @@ async fn begin_transaction(session: &BoltSession) -> Result<BoltTransaction, Bol
     })?;
     let (graph, context) = graph_context(session).await?;
     authorize_cypher(verified, &graph, &context, false)?;
-    let _guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
+    let _guard = medulla_server_request_context::routed_write_coalescer::lock_graph(&graph).await;
     Ok(BoltTransaction {
         base_snapshot: context.core.snapshot(),
         base_version: context.core.version(),
@@ -1079,7 +1079,7 @@ mod tests {
         Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     ) {
         use medulla_persistence::redb_backend::RedbBackend;
-        use medulla_protocol_types_result_contract::support_04::GraphType;
+        use medulla_protocol_contracts::support_04::GraphType;
 
         let backend = RedbBackend::open(dir.to_string_lossy().to_string(), 64)
             .expect("open Bolt test backend");
@@ -1563,7 +1563,7 @@ mod tests {
             session.request_seed = Some(seed);
 
             let lane =
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__")
+                medulla_server_request_context::routed_write_coalescer::lock_graph("__commons__")
                     .await;
             let mut held = Arc::clone(&state).write_owned().await;
             let sent = tokio::spawn(async move {

@@ -14,8 +14,8 @@ use medulla_storage::{
     OwnerDomain, OwnerLayout, OwnerReadTable, OwnerRowScope, PhysicalWriteCapability,
     ScopedOwnerTableMut, ScopedTableMut,
 };
-use medulla_storage_recovery::codec::decode_ledger_record;
-use medulla_storage_recovery::tables::LedgerRowScope;
+use medulla_storage_layout::codec::decode_ledger_record;
+use medulla_storage_layout::tables::LedgerRowScope;
 use redb::{Table, TableDefinition};
 use std::cell::RefCell;
 use std::marker::PhantomData;
@@ -193,8 +193,8 @@ impl<'a, D: OwnerDomain> AdmittedMutation<'a, D> {
     pub fn begin_with_replay_identity(
         &self,
         batch: &MutationBatch,
-        operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-        nonce: &medulla_identity_core_types_relations::authority::NonceReplayKey,
+        operation: &medulla_identity_relations::authority::OperationReplayIdentity,
+        nonce: &medulla_identity_relations::authority::NonceReplayKey,
     ) -> Result<crate::Begin, String> {
         crate::commit::begin_with_replay_identity(self, batch, operation, nonce)
     }

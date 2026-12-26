@@ -26,8 +26,8 @@ use tokio::sync::RwLock;
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::node::{self, StartedNode};
 use medulla_raft::raft::NodeId;
@@ -81,7 +81,7 @@ async fn serve_the_test_policy(state: &Shared, dir: &str) {
             .map(|(_, value)| value.clone())
     };
     let context =
-        medulla_server_api_knob_config::server_context::ServerContext::build(Some(dir), &lookup);
+        medulla_server_request_context::server_context::ServerContext::build(Some(dir), &lookup);
     state.write().await.context = Arc::new(context);
 }
 

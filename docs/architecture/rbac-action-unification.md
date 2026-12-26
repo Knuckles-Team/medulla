@@ -81,7 +81,7 @@ crates/medulla-wire/src/bolt_wire/mod.rs          (test-only)
 crates/medulla-server-router/src/dispatch.rs               (test-only)
 crates/medulla-wire-msg/src/stomp_wire/mod.rs         (test-only)
 crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs (test-only)
-crates/medulla-h-query-read/src/query.rs         (test-only)
+crates/medulla-handler-query-read/src/query.rs         (test-only)
 crates/medulla-isolation/src/rbac_persist.rs   (test-only)
 crates/medulla-isolation/src/isolation.rs      (2 production call sites + tests)
 crates/medulla-capabilities/src/lib.rs    (comment cross-reference only)
@@ -150,7 +150,7 @@ the SQL-ACL rewiring described in §1.2 and §4.
     (`:513,534,551`), `SqlPrivilege::Select` for reads (`:1527`),
     `SqlPrivilege::Insert` for writes (`:2294`), plus the admin `grant()` calls
     at `:5591-5940` (tests).
-  - `crates/medulla-h-sparql/src/rdf.rs:821` — one `SqlPrivilege::Select` check (RDF
+  - `crates/medulla-handler-sparql/src/rdf.rs:821` — one `SqlPrivilege::Select` check (RDF
     materialized-over-SQL read path).
 
 **This entire consumer surface (`sql_catalog_acl.rs`, `wire/mod.rs`,

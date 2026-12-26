@@ -13,7 +13,7 @@ This spec closes three engine-side design gaps so each keeps one decision author
 | Field | Value |
 |---|---|
 | Language/Version | Rust workspace (medulla 3.x) plus the Python client; served methods over the wire protocol. |
-| Primary Dependencies | medulla-decision-types, medulla-h-decide, medulla-jobs, medulla-resource, medulla-types, medulla-work-types, medulla-mining. No new external dependencies. |
+| Primary Dependencies | medulla-decision-types, medulla-handler-decide, medulla-jobs, medulla-resource, medulla-types, medulla-work-types, medulla-mining. No new external dependencies. |
 | Storage | Tenant graph (placement vocabulary and host capabilities), job store and job event log, capacity ledger read as premises only. |
 | Testing | Levels L1 to L6; crate unit tests, served journey tests under tests/, nightly bench groups that never gate a PR. |
 | Target Platform | The native engine (Linux); the Python client for the SDK runner. |
@@ -32,24 +32,24 @@ Single decision authority per concept: placement, worker policy and the analytic
 crates/medulla-decision-types/src/decision/statistical/placement.rs      existing  Placement types, place (R001.2 to R001.6, R004.1)
 crates/medulla-decision-types/src/decision/statistical/placement_plan.rs new       plan types (R700.1)
 crates/medulla-decision-policy/src/solve/placement.rs                    new       plan_services (R700.2)
-crates/medulla-h-decide-base/src/decide/stat_placement.rs                     new       placement_outcome, load_target_facts (R001.5 to R001.10)
-crates/medulla-h-decide-base/src/decide/stat_placement_plan.rs                new       question_of, load_host_budgets, with_read, placement_plan_outcome, premises (R700.3 to R700.5)
-crates/medulla-h-decide-families/src/decide/family/placement_plan.rs              new       PlacementPlanFamily (R700.3)
-crates/medulla-h-decide-base/src/decide/capacity_premise.rs                   existing  headroom premise (R001.8)
-crates/medulla-h-decide-runlog/src/decide/assemble.rs                           existing  AgentAssemble (R001.12, R001.13)
+crates/medulla-handler-decide-ladder/src/decide/stat_placement.rs                     new       placement_outcome, load_target_facts (R001.5 to R001.10)
+crates/medulla-handler-decide-ladder/src/decide/stat_placement_plan.rs                new       question_of, load_host_budgets, with_read, placement_plan_outcome, premises (R700.3 to R700.5)
+crates/medulla-handler-decide-families/src/decide/family/placement_plan.rs              new       PlacementPlanFamily (R700.3)
+crates/medulla-handler-decide-ladder/src/decide/capacity_premise.rs                   existing  headroom premise (R001.8)
+crates/medulla-handler-decide-admission/src/decide/assemble.rs                           existing  AgentAssemble (R001.12, R001.13)
 crates/medulla-core/ontology/placement.ttl, placement.shapes.ttl         existing  placement vocabulary and shapes; placement:Host node shape (R001.5, R004.3, R700.3)
 crates/medulla-work-types/src/worker_registry/grants.rs                  existing  granted_slots, admit_reserved_worker_task, WorkerGrant (R002.3, R002.4)
-crates/medulla-h-jobs-executor-quality/src/worker_registry.rs                             existing  served AdmitWorkerTask arm beside WorkerRegister (R002.4)
+crates/medulla-handler-jobs-workers/src/worker_registry.rs                             existing  served AdmitWorkerTask arm beside WorkerRegister (R002.4)
 crates/medulla-jobs/src/store/task_queue.rs                              existing  task_lane_counts: per-queue running and queued (R002.4)
 crates/medulla-work-types/src/scheduler_config.rs                             existing  engine-owned settings (R002.2, R002.14, R751.753)
-crates/medulla-h-jobs/src/jobs/submit.rs                                 existing  association bound (R003.1 to R003.6)
+crates/medulla-handler-jobs/src/jobs/submit.rs                                 existing  association bound (R003.1 to R003.6)
 crates/medulla-mining/src/mining/association.rs                          existing  kernel guard (R003.4)
-crates/medulla-h-jobs/src/jobs/host_capabilities.rs                      new       declared_for (R004.3, R004.4)
+crates/medulla-handler-jobs/src/jobs/host_capabilities.rs                      new       declared_for (R004.3, R004.4)
 crates/medulla-jobs/src/store.rs                                         existing  claim_next routing and pacing (R004, R750.753)
 crates/medulla-resource/src/admission.rs                                 existing  PriorityClass, ClaimPacer (R750)
 crates/medulla-jobs/src/schedule.rs                                      existing  schedule, tick ledger, leadership (R751)
 crates/medulla-jobs/src/schedule_run.rs                                  new       pause machine, budget, skip rules, exclusion group (R751.755 to R751.757, R751.760)
-crates/medulla-h-jobs/src/jobs/executor_loop.rs                          existing  worker pool and tick task (R002.14, R751.753)
+crates/medulla-handler-jobs/src/jobs/executor_loop.rs                          existing  worker pool and tick task (R002.14, R751.753)
 medulla/placement.py                                                     existing  tenant pool, breaker, route directory (R611)
 crates/medulla-persistence/src/hrw.rs                  new       weighted highest random weight (R792)
 crates/medulla-persistence/src/graph_move.rs           new       cross-node move driver (R793)
@@ -63,9 +63,9 @@ Unknown (see research.md): the production deployment template and fleet-tool com
 
 ### Problem and evidence
 
-- A. Arbora `ARBORA-DEPLOY-R017` (branch `land/train-1010h`, `specs/portable-deployment/requirements.md:27`) requires "a deployment-placement question kind under `MEDULLA-DECISION-ENGINE-R046`/`R111`" and says assemble is "a refusal stub". In code: `QuestionKind` (`crates/medulla-decision-types/src/decision/statistical.rs:56-95`) has no placement or topology kind. `R111.1` (`specs/decision-engine/requirements.md:163`) says the standalone topology question is not built and its proving test name `a_standalone_topology_decide_question_returns_a_typed_decision_record` appears nowhere in `src`. Topology is reachable only through `AgentAssemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:57`, `topology_read.rs:44`).
-- B. `specs/ingest-worker` (R001.2, .3, .10, .11, .15) asks the worker/Graft SDK to autosize (0.36 of cores, 3 GiB), hold a hydration floor and route partitions. `MEDULLA-DURABLE-KERNEL-R074`-`R077` (`specs/durable-graph-kernel/requirements.md:109-112`) give the engine the registry, admission, floors and shard-writer width. No code for either exists yet (`git grep AdmitWorkerTask|SchedulerConfig|WorkerRecord` finds nothing in `src`/`crates`). The overlap is still only in specs and is cheap to remove now. The only live autosize knob is `MEDULLA_ANALYTICS_WORKERS` (`crates/medulla-h-jobs/src/jobs/executor_loop.rs:22-25`, default 1, cap 32).
-- C. `MEDULLA-DURABLE-KERNEL-R082.3` says the cap's existence "was not determinable". It is: `crates/medulla-h-jobs/src/jobs/submit.rs:289` refuses `distinct_items > 31` (inside the same merged check as the threshold tests, one message at `:293`).
+- A. Arbora `ARBORA-DEPLOY-R017` (branch `land/train-1010h`, `specs/portable-deployment/requirements.md:27`) requires "a deployment-placement question kind under `MEDULLA-DECISION-ENGINE-R046`/`R111`" and says assemble is "a refusal stub". In code: `QuestionKind` (`crates/medulla-decision-types/src/decision/statistical.rs:56-95`) has no placement or topology kind. `R111.1` (`specs/decision-engine/requirements.md:163`) says the standalone topology question is not built and its proving test name `a_standalone_topology_decide_question_returns_a_typed_decision_record` appears nowhere in `src`. Topology is reachable only through `AgentAssemble` (`crates/medulla-handler-decide-admission/src/decide/assemble.rs:57`, `topology_read.rs:44`).
+- B. `specs/ingest-worker` (R001.2, .3, .10, .11, .15) asks the worker/Graft SDK to autosize (0.36 of cores, 3 GiB), hold a hydration floor and route partitions. `MEDULLA-DURABLE-KERNEL-R074`-`R077` (`specs/durable-graph-kernel/requirements.md:109-112`) give the engine the registry, admission, floors and shard-writer width. No code for either exists yet (`git grep AdmitWorkerTask|SchedulerConfig|WorkerRecord` finds nothing in `src`/`crates`). The overlap is still only in specs and is cheap to remove now. The only live autosize knob is `MEDULLA_ANALYTICS_WORKERS` (`crates/medulla-handler-jobs/src/jobs/executor_loop.rs:22-25`, default 1, cap 32).
+- C. `MEDULLA-DURABLE-KERNEL-R082.3` says the cap's existence "was not determinable". It is: `crates/medulla-handler-jobs/src/jobs/submit.rs:289` refuses `distinct_items > 31` (inside the same merged check as the threshold tests, one message at `:293`).
 
 ## Phase 1: Design
 
@@ -80,7 +80,7 @@ Design answers:
 
 - **Owner.** Medulla. The placement question, the worker policy and the association bound each keep one decision authority in the engine; callers ask and obey.
 - **Cohesion.** One decision vocabulary (question kind, typed body, typed refusal, why-not evidence) shared by placement, worker policy and the plan, so each concern reads the same records.
-- **Dependency direction.** Handlers in `medulla-h-decide` and `medulla-h-jobs` point down to `medulla-decision-types`, `medulla-decision-policy`, `medulla-work-types` and `medulla-resource`; no type crate points up to a handler.
+- **Dependency direction.** Handlers in `medulla-handler-decide` and `medulla-handler-jobs` point down to `medulla-decision-types`, `medulla-decision-policy`, `medulla-work-types` and `medulla-resource`; no type crate points up to a handler.
 - **Interface depth.** Few entry points: `Decide` with a question kind, the submit path and the claim path. A new concern adds a question kind or a knob, not a method.
 - **Special cases.** None per caller. A request may only tighten a policy cap; the engine applies the same feasibility function to every caller.
 - **State.** The tenant graph, the job store and the capacity ledger hold all state; decide is evaluate-only, takes no lease and keeps none between calls.
@@ -126,7 +126,7 @@ The worker holds NO policy. Sequence: `register(cores, mem_bytes, lanes_supporte
 
 | # | Item | Outcome | Evidence and reasoning |
 |---|---|---|---|
-| D1 | `AgentAssemble` is a refusal stub? | CONFIRMED NOT a stub | `crates/medulla-h-decide-runlog/src/decide/assemble.rs:28-55` reads the library snapshot, runs `medulla_compute::assemble`, returns `AssemblyResult`; routed at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:64`. It refuses only when built without the `decide` feature (`assemble.rs:134-140`; `decide` is in `full`, `Cargo.toml:1278`, which `default` enables, `Cargo.toml:168`). The Arbora "stub" claim is therefore stale or describes a build without `decide`; propose reword (R001.14). |
+| D1 | `AgentAssemble` is a refusal stub? | CONFIRMED NOT a stub | `crates/medulla-handler-decide-admission/src/decide/assemble.rs:28-55` reads the library snapshot, runs `medulla_compute::assemble`, returns `AssemblyResult`; routed at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:64`. It refuses only when built without the `decide` feature (`assemble.rs:134-140`; `decide` is in `full`, `Cargo.toml:1278`, which `default` enables, `Cargo.toml:168`). The Arbora "stub" claim is therefore stale or describes a build without `decide`; propose reword (R001.14). |
 | D2 | What does the topology decision path return today? | CONFIRMED | Only inside assembly: `TopologyPlan` (`topology/plan.rs:120`) when `request.requirements.topology` is set (`topology_read.rs:44-47`), else `None`. Standalone Decide topology question: absent (R111.1 open; test name not in tree). |
 | D3 | Placement ID/shape | DECIDED | New `QuestionKind::Placement` with declared candidates, modelled on `IngestionLane`/`ToolSubset`; alternative (encode targets as swarm templates in `TopologyRequirements`) rejected: targets are not slots/widths, and it would stretch the swarm model. Depends on R111.1 only for the shared standalone-dispatch pattern, not for its types. |
 | D4 | Assemble prerequisites | BLOCKED (owner: Arbora + typed packs) | Handler exists, but a `Solved` deployment graph needs published components: fleet-tool components and a deployment graph template in the tenant Agent Library. None exists for deployment; Arbora publishes them as a typed pack (`specs/typed-packs-and-catalog`). Medulla row R001.12 proves assembly with a fixture template. |
@@ -215,9 +215,9 @@ Focused `cargo test` on the named files per row; `spec-status` and `spec-decompo
 
 ## Production caller chain
 
-- Arbora `plan.deploy` (ARBORA-DEPLOY-R017) asks served `Decide` with `placement` (`Method::Decide` arm, `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` → `stat_decide::handle_decide`, `crates/medulla-h-decide/src/decide/stat_decide.rs:60` → `placement_outcome`), then `AgentAssemble` with the chosen template key (`handle_agent_assemble`, `crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`).
-- The worker runner (SCION-SOURCE-INGEST-R011.1) registers through served `RegisterWorker` (MEDULLA-DURABLE-KERNEL-R074), admits through `AdmitWorkerTask` (MEDULLA-DURABLE-KERNEL-R075) and claims through the engine claim path (`handle_worker_claim`, `crates/medulla-h-jobs/src/jobs/worker_requests.rs:92` → `JobStore::claim_next`, `crates/medulla-jobs/src/store.rs:742`).
-- A caller submits `MineAssociate` through served `SubmitJob`, handled in `crates/medulla-h-jobs/src/jobs/submit.rs`.
+- Arbora `plan.deploy` (ARBORA-DEPLOY-R017) asks served `Decide` with `placement` (`Method::Decide` arm, `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` → `stat_decide::handle_decide`, `crates/medulla-handler-decide/src/decide/stat_decide.rs:60` → `placement_outcome`), then `AgentAssemble` with the chosen template key (`handle_agent_assemble`, `crates/medulla-handler-decide-admission/src/decide/assemble.rs:25`).
+- The worker runner (SCION-SOURCE-INGEST-R011.1) registers through served `RegisterWorker` (MEDULLA-DURABLE-KERNEL-R074), admits through `AdmitWorkerTask` (MEDULLA-DURABLE-KERNEL-R075) and claims through the engine claim path (`handle_worker_claim`, `crates/medulla-handler-jobs/src/jobs/worker_requests.rs:92` → `JobStore::claim_next`, `crates/medulla-jobs/src/store.rs:742`).
+- A caller submits `MineAssociate` through served `SubmitJob`, handled in `crates/medulla-handler-jobs/src/jobs/submit.rs`.
 - The tenant client (`medulla/placement.py`) asks the engine for the route (`PlacementRouteRequest`) and the object store open check consumes it (MEDULLA-OBJECT-STORAGE-BACKEND-R004).
 
 ### Machine wiring
@@ -243,8 +243,8 @@ Pre-untangled design, one line per answer.
 - Environment. None.
 
 Order: R781.1, R781.3, R781.4. R781.4 is the offline GraphShard upgrade (a declared predecessor), not an open-time pass. The served wire type changes with R781.3, so the generated schema and clients rebuild at build.
-- `MEDULLA-PLACEMENT-R792`: `PlacementRoute` handler (`crates/medulla-h-graph/src/placement.rs`) → the new `hrw_node` (`crates/medulla-persistence/src/hrw.rs`) → `TenantCatalog::resolve_shard` (`crates/medulla-persistence/src/tenant_catalog.rs`) for a catalog override → `shard_index` (`crates/medulla-persistence/src/redb_backend/shard_writer.rs`) for the shard inside the chosen node.
-- `MEDULLA-PLACEMENT-R793`: `PlacementAdmin` move (`crates/medulla-h-graph/src/placement.rs`) → the new `GraphMove` driver (`crates/medulla-persistence/src/graph_move.rs`) → `bulk_copy` and `delta_flip_purge` (`crates/medulla-persistence/src/online_reshard.rs`) → `TenantCatalog::reassign` (`crates/medulla-persistence/src/tenant_catalog.rs`); a cold graph → `restore_into` on the target (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
+- `MEDULLA-PLACEMENT-R792`: `PlacementRoute` handler (`crates/medulla-handler-graph/src/placement.rs`) → the new `hrw_node` (`crates/medulla-persistence/src/hrw.rs`) → `TenantCatalog::resolve_shard` (`crates/medulla-persistence/src/tenant_catalog.rs`) for a catalog override → `shard_index` (`crates/medulla-persistence/src/redb_backend/shard_writer.rs`) for the shard inside the chosen node.
+- `MEDULLA-PLACEMENT-R793`: `PlacementAdmin` move (`crates/medulla-handler-graph/src/placement.rs`) → the new `GraphMove` driver (`crates/medulla-persistence/src/graph_move.rs`) → `bulk_copy` and `delta_flip_purge` (`crates/medulla-persistence/src/online_reshard.rs`) → `TenantCatalog::reassign` (`crates/medulla-persistence/src/tenant_catalog.rs`); a cold graph → `restore_into` on the target (`crates/medulla-persistence/src/object_store_backend/mod.rs`).
 
 ### 3.3.7 hardening decisions
 

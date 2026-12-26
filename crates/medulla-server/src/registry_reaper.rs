@@ -114,7 +114,7 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         // (the same per-graph lane every routed mutation takes) and re-check
         // under the lock: a heartbeat may have renewed the lease since the scan.
         let _guard =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph("__commons__").await;
         let still_expired = core
             .get_node_properties(&node_id)
             .and_then(|blob| is_expired_server_node(&blob, now_ms))
@@ -195,7 +195,7 @@ async fn remove_durably(
     let version = authoritative_graph_version(backend, fname, core).await?;
     let id = removal_id(method, version);
     let principal =
-        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_request_context::RaftMutationContext::internal_principal_fingerprint();
     let batch = compile_methods(
         CompileBatch {
             status_writer: medulla_types::edit_machine::StatusWriter::Caller,
@@ -760,7 +760,7 @@ mod tests {
                 4,
                 "__commons__",
                 Method::ListRegisteredServers {
-                    request: medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest {
+                    request: medulla_protocol_contracts::result_contract::cluster::RegisteredServerListRequest {
                         limit: None,
                         cursor: None,
                     },
@@ -769,7 +769,7 @@ mod tests {
         )
         .await;
         assert!(listed.error.is_none(), "{:?}", listed.error);
-        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(listed)) =
+        let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(listed)) =
             listed.result
         else {
             panic!("the registry answers a page: {:?}", listed.result);

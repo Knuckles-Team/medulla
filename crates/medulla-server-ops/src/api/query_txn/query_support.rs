@@ -446,7 +446,7 @@ pub fn overlay_staged_triples(
 }
 
 /// Replay a txn's staged durable-mutation `write_set` onto a cloned `GraphView` as an
-/// overlay (CONCEPT:MEDULLA-KG.query.txn-cross-modal-ryow — in-txn cross-modal RYOW). Mirrors `medulla_h_txn::txn::
+/// overlay (CONCEPT:MEDULLA-KG.query.txn-cross-modal-ryow — in-txn cross-modal RYOW). Mirrors `medulla_handler_txn::txn::
 /// apply_staged`, but against a view's overlay ops (no ledger/durability): so the
 /// Filter (node props) and Traverse (BFS over staged edges) legs of an in-txn unified
 /// query observe the txn's own uncommitted graph writes. Only the durable-mutation set
@@ -579,14 +579,14 @@ pub const STALE_PLAN_PIN: &str =
 #[cfg(feature = "query")]
 pub fn canonical_plan_digest(
     plan: &medulla_query_types::wire::Plan,
-) -> Result<medulla_types_contract::contract::Digest256, String> {
+) -> Result<medulla_method_contract::contract::Digest256, String> {
     // A scan predicate carries `serde_json::Value` literals; the canonical value sorts every
     // depth so the pin follows the plan, not the order its writer used.
-    let canonical = medulla_types_contract::contract::canonical_value_of(plan)
+    let canonical = medulla_method_contract::contract::canonical_value_of(plan)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
     let plan_bytes = rmp_serde::to_vec_named(&canonical)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
-    Ok(medulla_types_contract::contract::Digest256::sha256(
+    Ok(medulla_method_contract::contract::Digest256::sha256(
         &plan_bytes,
     ))
 }

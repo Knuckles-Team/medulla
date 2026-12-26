@@ -18,7 +18,7 @@ use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, ToolEntry, ToolRanking, ToolRankingKnobs,
     ToolRelevanceError, ToolRelevanceRefusal, MAX_REQUIRED_CAPABILITIES,
 };
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

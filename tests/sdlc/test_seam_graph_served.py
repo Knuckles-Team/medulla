@@ -6,7 +6,7 @@ the refusal codes and links the authoritative types and test vectors. Each row
 a contract names gets a `crossesSeam` edge to it, so a requirement resolves to
 the owning contract and both repositories. A contract row that no spec holds
 refuses `CONTRACT_ROW_UNRESOLVED`. The projection is `project_contracts` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`; this test
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`; this test
 drives it through the scoped crate test.
 """
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -45,7 +45,7 @@ def test_concept_resolves_to_owning_contract_and_both_repositories() -> None:
     assert "pub fn project_contracts" in source
     assert "CONTRACT_ROW_UNRESOLVED" in source
 
-    out = crate_unit_test("medulla-h-ingest", GRAPH_TEST)
+    out = crate_unit_test("medulla-handler-ingest", GRAPH_TEST)
     contract = re.search(r"^CONTRACT\t(\S+)\t(\S+)\t(\S+)$", out, flags=re.MULTILINE)
     assert contract is not None
     providers, consumers, codes = contract.groups()
@@ -64,4 +64,4 @@ def test_concept_resolves_to_owning_contract_and_both_repositories() -> None:
 
 def test_contract_with_unresolved_row_refuses() -> None:
     # spec: MEDULLA-SDLC-R014.4
-    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)
+    crate_unit_test("medulla-handler-ingest", REFUSAL_TEST)

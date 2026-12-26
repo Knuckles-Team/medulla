@@ -3,12 +3,12 @@
 //!
 //! They live below the protocol crate because `Method::EncodeDocument` and
 //! `Method::EncodedDocumentSearch` carry or return them. The recipe itself is
-//! `medulla_core_lifecycle::compute::chunk_windows`; the served handler in `medulla-h-query`
+//! `medulla_core_lifecycle::compute::chunk_windows`; the served handler in `medulla-handler-query`
 //! runs it.
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// The receipt of one document encoding: every chunk, the single stored vector and
 /// the policy and generation they were published under. It is stored beside the

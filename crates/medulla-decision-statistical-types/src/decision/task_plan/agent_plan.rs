@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 use super::super::knob_families::task_plan::{AGENT_BM25_SATURATION, AGENT_RELEVANCE_FLOOR};
 use super::super::knobs::KnobValue;
 use super::super::policy::DecisionPolicy;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::plan_step::StepAgent;
-use medulla_types_contract::reasoning::StepReasoning;
-use medulla_types_contract::start_order::MAX_PLAN_STEPS;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::plan_step::StepAgent;
+use medulla_method_contract::reasoning::StepReasoning;
+use medulla_method_contract::start_order::MAX_PLAN_STEPS;
 
 /// A part of the task has no agent at or above `agent_plan.relevance_floor`.
 pub const NO_AGENT_FOR_STEP: &str = "NO_AGENT_FOR_STEP";

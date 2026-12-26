@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
+use medulla_method_contract::contract::{Digest256, ServerErrorCode};
 use medulla_result_types::outcome_bundle::CodeWalkthrough;
-use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// Reads the pinned repository snapshot.
 pub trait RepositoryIndexReader: Send + Sync {

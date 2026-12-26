@@ -8,7 +8,7 @@
 //! caller supplies the manifest reading.
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use {

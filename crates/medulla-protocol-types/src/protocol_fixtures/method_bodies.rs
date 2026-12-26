@@ -23,7 +23,7 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
     samples.push((
         "SourceIngest",
         Method::SourceIngest {
-            request: Box::new(medulla_source_types_machine::source_ingestion::fixtures::request()),
+            request: Box::new(medulla_ingest_job_types::source_ingestion::fixtures::request()),
             full: true,
         },
     ));
@@ -96,7 +96,7 @@ fn audit_append_sample() -> Method {
 
 /// A typed harness question exercises the shared client codec's new enum value.
 fn harness_config_sample() -> Method {
-    use medulla_types_contract::contract::BoundedVec;
+    use medulla_method_contract::contract::BoundedVec;
     use {
         medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
         medulla_decision_types::decision::statistical::TypedParam,
@@ -139,10 +139,8 @@ fn harness_config_sample() -> Method {
 #[cfg(feature = "query")]
 fn sql_source_batch() -> Method {
     use super::sql_source::{batch, SqlSourceTarget};
-    use medulla_protocol_types_result_contract::storage_wire::{
-        SqlSourceBatchRequest, SqlSourceCell,
-    };
-    use medulla_types_contract::contract::Digest256;
+    use medulla_method_contract::contract::Digest256;
+    use medulla_protocol_contracts::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
 
     let target = SqlSourceTarget {
         table: "issues",

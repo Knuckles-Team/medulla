@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -789,7 +789,7 @@ impl std::error::Error for DrainError {}
 mod tests {
     // MEDULLA-PLACEMENT-R783.4 — the shard drain machine.
     use super::{DrainMachineEvent, DrainPhase, SHARD_DRAIN_MACHINE};
-    use medulla_types_contract::transition_refused::{
+    use medulla_method_contract::transition_refused::{
         MachineEvent, MachineState, TransitionRefusalReason,
     };
 

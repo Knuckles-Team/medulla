@@ -13,10 +13,10 @@ pub mod sample_repair;
 
 use std::collections::BTreeMap;
 
+use medulla_method_contract::contract::Digest256;
+use medulla_protocol_contracts::result_contract::{MethodResult, ResultVisitor};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::visit_all;
-use medulla_protocol_types_result_contract::result_contract::{MethodResult, ResultVisitor};
-use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 use crate::method_descriptors;
@@ -110,10 +110,8 @@ fn sample_hook(reference: &str) -> Option<Value> {
             .expect("a fixed sha256 receipt id"),
         ),
         "SqlSourceJson" => serde_json::to_value(
-            medulla_protocol_types_result_contract::storage_wire::source_batch::SqlSourceJson::new(
-                json!({}),
-            )
-            .expect("an empty JSON object"),
+            medulla_protocol_contracts::storage_wire::source_batch::SqlSourceJson::new(json!({}))
+                .expect("an empty JSON object"),
         ),
         _ => return None,
     };

@@ -6,7 +6,7 @@
 
 use medulla_decision_statistical_types::decision::codes::*;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The `REFUSALS` table of every registered family, keyed by its question
 /// kind. A family module joins this list in the change that declares its table.
@@ -304,9 +304,9 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
 /// table (MEDULLA-DECISION-ENGINE-R010.100.1).
 pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
-    use medulla_source_types_machine::meeting_transcript;
+    use medulla_ingest_job_types::meeting_transcript;
+    use medulla_method_contract::{bookmark_query, media_tag, paper_ingest, transition_refused};
     use medulla_types::{archimate_exchange, code_explanation, design_read, participant_refusals};
-    use medulla_types_contract::{bookmark_query, media_tag, paper_ingest, transition_refused};
     use {
         medulla_decision_statistical_types::belief_revision,
         medulla_decision_statistical_types::claims,

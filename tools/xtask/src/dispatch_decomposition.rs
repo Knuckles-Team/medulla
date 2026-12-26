@@ -100,11 +100,11 @@ const ROUTE_OWNERS: [(&str, &str); 16] = [
     ),
     (
         "dispatch_source_ingest_methods",
-        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs",
+        "crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs",
     ),
     (
         "dispatch_resource_cost_methods",
-        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/resource_cost.rs",
+        "crates/medulla-server-router-boundary/src/dispatch/router/resource_cost.rs",
     ),
     (
         "dispatch_graph_lifecycle_methods",
@@ -156,7 +156,7 @@ const ROUTE_OWNERS: [(&str, &str); 16] = [
     ),
     (
         "dispatch_telemetry_methods",
-        "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/telemetry.rs",
+        "crates/medulla-server-router-boundary/src/dispatch/router/telemetry.rs",
     ),
 ];
 
@@ -238,7 +238,7 @@ const LEGACY_COALESCER_METHODS: [&str; 5] = [
 const DISPATCH_ROOTS: [&str; 8] = [
     "crates/medulla-server-router/src/dispatch",
     "crates/medulla-server-router-arms/src/dispatch",
-    "crates/medulla-server-router-arms-request-boundary/src/dispatch",
+    "crates/medulla-server-router-boundary/src/dispatch",
     "crates/medulla-server-graph/src/dispatch",
     "crates/medulla-server-graph-request-boundary/src/dispatch",
     "crates/medulla-server-graph-served-methods/src/dispatch",
@@ -253,7 +253,8 @@ const NATIVE_ROUTES: &str =
 // the pin names the partition the router arms live in: the split kept the route
 // table in the upper crate (where the compiler declares it from graph_ops)
 // while the apply-helpers moved down to the graph-ops crate.
-const GATEWAY_GRAPH: &str = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
+const GATEWAY_GRAPH: &str =
+    "crates/medulla-handler-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
 const CONSENSUS_ROUTING: &str = "crates/medulla-server-consensus/src/dispatch/consensus/routing.rs";
 
@@ -387,20 +388,20 @@ fn check_route_order(graph: &str) -> Result<(), String> {
     let graph = code_mask(graph)?;
     let message = "graph gateway/terminal route order changed";
     let gateway_order = [
-        "medulla_h_graph_gateway::graph_ops::try_handle_gateway(",
-        "medulla_h_compute::finance::try_handle(",
+        "medulla_handler_graph_gateway::graph_ops::try_handle_gateway(",
+        "medulla_handler_compute::finance::try_handle(",
     ];
     let graph_order = [
-        "medulla_h_compute::datascience::try_handle(",
-        "medulla_h_mining::mining::try_handle(",
+        "medulla_handler_compute::datascience::try_handle(",
+        "medulla_handler_mining::mining::try_handle(",
         "medulla_server_api::handlers::graphlearn::try_handle(",
-        "medulla_h_graph_gateway::pipeline::try_handle(",
+        "medulla_handler_graph_gateway::pipeline::try_handle(",
     ];
     let query_order = ["route_query_gateway(", "route_rdf_gateway("];
     let global_order = [
-        "medulla_h_compute::wasm_udf::try_handle(",
-        "medulla_h_sparql::foreign_source_handlers::try_handle(",
-        "medulla_h_txn::dist_compute::try_handle(",
+        "medulla_handler_compute::wasm_udf::try_handle(",
+        "medulla_handler_sparql::foreign_source_handlers::try_handle(",
+        "medulla_handler_txn::dist_compute::try_handle(",
     ];
     for markers in [
         &gateway_order[..],
@@ -415,7 +416,7 @@ fn check_route_order(graph: &str) -> Result<(), String> {
         &[
             "route_pipeline_compute(&ctx, method)",
             "route_pipeline_surfaces(&ctx, method)",
-            "medulla_h_graph::graph_ops::terminal::try_handle(",
+            "medulla_handler_graph::graph_ops::terminal::try_handle(",
         ],
         message,
     )

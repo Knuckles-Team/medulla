@@ -15,7 +15,7 @@ use medulla_federation::federation_opt::plan_evolution::{
     self, Decision, EvolutionPolicy, EvolutionWork, KeptPlan, PlanEvolutionRefusal,
     PlanObservation, ReplayMeasure, RevertReason,
 };
-use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
 use medulla_server_api::downtime::{DowntimeBody, DowntimeStep, DowntimeStepInput};
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
@@ -56,7 +56,7 @@ pub struct PlanEvolutionReceipt {
 
 /// The evolution policy the registered `federation.*` knobs resolve to.
 fn policy() -> EvolutionPolicy {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     EvolutionPolicy {
         top_shapes: usize::try_from(knobs.federation_evolution_top_shapes).unwrap_or(usize::MAX),
         min_gain_percent: knobs.federation_min_gain,
@@ -109,10 +109,9 @@ impl DowntimeBody for PlanEvolutionBody {
         });
         let receipts = evolve(&tenant_registries, &policy(), &input.job.job_id);
         let output = serde_json::json!({ "receipts": receipts });
-        let result =
-            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
-                input.job, &output,
-            )?;
+        let result = medulla_handler_jobs_workers::jobs::downtime_complete::downtime_output_result(
+            input.job, &output,
+        )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,
@@ -337,7 +336,7 @@ impl PlannerEvolutionBody {
 impl DowntimeBody for PlannerEvolutionBody {
     fn step(&self, input: DowntimeStepInput<'_>) -> Result<DowntimeStep, String> {
         let min = usize::try_from(
-            medulla_server_api_knob_config::knob_config::knobs().query_planner_min_records,
+            medulla_server_request_context::knob_config::knobs().query_planner_min_records,
         )
         .unwrap_or(usize::MAX);
         let state = self
@@ -367,10 +366,9 @@ impl DowntimeBody for PlannerEvolutionBody {
                     &tenant,
                 ))?;
         let output = serde_json::json!({ "receipts": receipts, "promotion": promotion });
-        let result =
-            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
-                input.job, &output,
-            )?;
+        let result = medulla_handler_jobs_workers::jobs::downtime_complete::downtime_output_result(
+            input.job, &output,
+        )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,

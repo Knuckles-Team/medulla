@@ -11,7 +11,7 @@
 
 ## Grounding
 
-- Entry point: `crates/medulla-h-sparql/src/rdf/justification.rs:46` (`handle_justify_claim`).
+- Entry point: `crates/medulla-handler-sparql/src/rdf/justification.rs:46` (`handle_justify_claim`).
 - Caller: `crates/medulla-prover/src/dispatch.rs:154` (`dispatch`).
 - Caller: `crates/medulla-prover/src/proof_payload.rs:183` (`verify_proof_payloads`) on the pack import path.
 - Data store: `crates/medulla-epistemic/src/evidence.rs:132` (`verdict_evidence_class`) over `ResearchVerdict` at `:90`.
@@ -59,7 +59,7 @@
 - C-1: The engine posts to the arbora door, and arbora depends on medulla. Resolution: decided D-1; the dependency is run time only, with no import.
 - C-2: The old text said three predicates decide whether a receipt proves a claim. Only `proof_standing` exists in the code. Resolution: resolved `crates/medulla-epistemic/src/claims.rs:39`.
 - C-3: Constitution R-III asks each row for budgets and a benchmark, and these rows name none. The R004 knob bounds the meter but not the door wait. Resolution: decided D-4.
-- C-4: `MEDULLA-LEAN-JUSTIFICATION-R004` said exhaustion returns a partial proof. The handler returns the refusal only (`crates/medulla-h-sparql/src/rdf/justification.rs:134`). Resolution: resolved; R004 and the related text now say so.
+- C-4: `MEDULLA-LEAN-JUSTIFICATION-R004` said exhaustion returns a partial proof. The handler returns the refusal only (`crates/medulla-handler-sparql/src/rdf/justification.rs:134`). Resolution: resolved; R004 and the related text now say so.
 - C-5: R001 and the spec said a second registration is a build-time refusal. `crates/medulla-prover/src/port.rs:327` refuses at run time with `PROVER_BACKEND_ALREADY_REGISTERED`. Resolution: resolved; the text now says so.
 - C-6: R006 named a verdict import that calls the mapping. `verdict_evidence_class` has no production caller. Resolution: decided D-6.
 - C-7: R002 and R003 omitted `PROVER_UNAVAILABLE` and the matrix named no scope for the served method. Resolution: resolved; the rows list the codes and the matrix names `reasoning:run` (`crates/medulla-capabilities/src/domains/query.rs:78`).
@@ -94,13 +94,13 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Grounding
 
-- `Method::JustifyClaim` handler: `crates/medulla-h-sparql/src/rdf/justification.rs:46` (`handle_justify_claim`), routed from `crates/medulla-h-sparql/src/rdf/dispatch.rs:40`; capability row `crates/medulla-capabilities/src/domains/query.rs:78` (`reasoning:run`, non-mutating, `audited: false`).
+- `Method::JustifyClaim` handler: `crates/medulla-handler-sparql/src/rdf/justification.rs:46` (`handle_justify_claim`), routed from `crates/medulla-handler-sparql/src/rdf/dispatch.rs:40`; capability row `crates/medulla-capabilities/src/domains/query.rs:78` (`reasoning:run`, non-mutating, `audited: false`).
 - Outbound check path being removed: `crates/medulla-prover/src/lean_adapter.rs:123` (900 s door timeout), `:143` (`DoorTransport::new`), `:154` (unauthenticated POST), `:216` (`MEDULLA_LEAN_DOOR_URL` from the environment), `:304` (pin compared with a digest of the receipt's own string), `:313` (theorem digest taken from the request, never compared with the receipt).
 - The three disagreeing proof predicates: `crates/medulla-epistemic/src/claims.rs:52` (`receipt_standing`, checks axioms), `crates/medulla-prover/src/port.rs:270` (`bind_proof`, no axioms, no `check()`), `crates/medulla-prover/src/proof_payload.rs:264` (`check()`, no axioms).
 - The receipt type: `crates/medulla-types/src/proof.rs:92` (`ProofReceipt`), `:110` (`check`); re-exported by `crates/medulla-decision-statistical-types/src/claims.rs`.
-- The job plane reused: `crates/medulla-work-types/src/jobs.rs:24` (`JobOp`, including `WorkerClaim`, `WorkerStage`, `WorkerPublish`, `WorkerFail`), `:278` (`JobKind`); `crates/medulla-jobs/src/store.rs:699` (`submit`) and `submit_batch`; `crates/medulla-h-jobs/src/jobs/worker_requests.rs:102` (`handle_worker_claim`); `crates/medulla-h-jobs/src/jobs/host_capabilities.rs:39` (`declared_for`) and `registered_host_declaration`; `crates/medulla-server-api/src/authority_context.rs:361` (`allows_analytics_worker`); `crates/medulla-decision-types/src/decision/statistical/placement.rs:443` (`HeavyCapability`).
+- The job plane reused: `crates/medulla-work-types/src/jobs.rs:24` (`JobOp`, including `WorkerClaim`, `WorkerStage`, `WorkerPublish`, `WorkerFail`), `:278` (`JobKind`); `crates/medulla-jobs/src/store.rs:699` (`submit`) and `submit_batch`; `crates/medulla-handler-jobs/src/jobs/worker_requests.rs:102` (`handle_worker_claim`); `crates/medulla-handler-jobs/src/jobs/host_capabilities.rs:39` (`declared_for`) and `registered_host_declaration`; `crates/medulla-server-api/src/authority_context.rs:361` (`allows_analytics_worker`); `crates/medulla-decision-types/src/decision/statistical/placement.rs:443` (`HeavyCapability`).
 - The audit writer: `crates/medulla-store/src/redb_store/operation_audit.rs:398` (`operation_audit_append`).
-- Pack import: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs:886` (`verify_proof_payload_imports`), run on one blocking thread under the tenant pack lock (`crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:89`).
+- Pack import: `crates/medulla-handler-admin-schema/src/admin/connector_pack/import/validation.rs:886` (`verify_proof_payload_imports`), run on one blocking thread under the tenant pack lock (`crates/medulla-handler-admin-schema/src/admin/connector_pack/import.rs:89`).
 - Rows: MEDULLA-DECISION-ENGINE-R652.10, R652.11, R652.13; MEDULLA-PLACEMENT-R004.1, R004.3; MEDULLA-FEDERATED-QUERY-R006, R068; CONN-LEAN-MCP-R001; ARBORA-OPS-R897.7 (maps the engine's refusal codes).
 
 ## Assumptions

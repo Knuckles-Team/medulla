@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::outcome::RiskStatement;
 use super::scorer::OptionAttentionParams;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::numeric::QuantisedValue,
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,

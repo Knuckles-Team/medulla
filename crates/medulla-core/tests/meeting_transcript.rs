@@ -3,10 +3,10 @@
 use medulla_core::meeting_transcript::{
     apply_revision, get_final, Conflict, SummaryMark, TranscriptSnapshot,
 };
-use medulla_source_types_machine::meeting_transcript::{
+use medulla_ingest_job_types::meeting_transcript::{
     MeetingTranscriptRevision, TranscriptRevisionOp,
 };
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 fn event(
     op: TranscriptRevisionOp,

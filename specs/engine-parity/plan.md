@@ -10,7 +10,7 @@ The engine stays one library. That choice keeps five properties a second engine 
 outside SQL tool
   -> pgwire listener             crates/medulla-wire/src/pgwire/mod.rs
   -> classify                    crates/medulla-sql-lang/src/sql/classify.rs
-  -> sql_catalog / exec_sql      crates/medulla-h-query, crates/medulla-sql
+  -> sql_catalog / exec_sql      crates/medulla-handler-query, crates/medulla-sql
   -> TableStore::commit_txn_batch  crates/medulla-table-store/src/tables/store.rs
   -> RedbBackend writer thread   crates/medulla-persistence/src/redb_backend/
   -> CdcHub / archive            crates/medulla-server-cdc, crates/medulla-storage
@@ -63,7 +63,7 @@ crates/medulla-sql-system-catalog/src/catalog.rs          existing: new catalog 
 crates/medulla-wire-core/src/wire/sqlstate.rs  new: closed SQLSTATE table
 crates/medulla-identity-types/src/identity/    existing ops.rs; new wire_login.rs
 crates/medulla-server-cdc/src/cdc.rs           existing: emit_row_changes
-crates/medulla-storage-recovery/src/recovery/archive.rs existing: ReplayTarget, replay_to
+crates/medulla-storage-layout/src/recovery/archive.rs existing: ReplayTarget, replay_to
 crates/medulla-storage/src/recovery/archiver.rs new: ArchivePolicy, ArchiveSegment, archive_store_pass
 crates/medulla-persistence-auxiliary-stores/src/redb_backend/backend_archive.rs new: RedbBackend::archive_pass
 crates/medulla-wire/src/pgwire/plan_cache.rs   new: prepared read classification hit counter (R006.4)

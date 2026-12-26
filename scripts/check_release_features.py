@@ -51,7 +51,7 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
     "compute-dist": (
         frozenset(
             (
-                "medulla-h-admin medulla-h-txn medulla-persistence "
+                "medulla-handler-admin medulla-handler-txn medulla-persistence "
                 "medulla-raft-command medulla-raft-xshard medulla-server-api "
                 "medulla-server-graph medulla-server-ops medulla-store "
                 "medulla-store-apply"
@@ -72,14 +72,14 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
     "raft": (
         frozenset(
             (
-                "medulla-engine medulla-h-admin-content medulla-h-admin-schema "
-                "medulla-h-graph medulla-h-ingest-repository medulla-h-jobs "
-                "medulla-h-jobs-executor-quality "
-                "medulla-h-query-read-explain-handlers medulla-h-txn "
+                "medulla-engine medulla-handler-admin-content medulla-handler-admin-schema "
+                "medulla-handler-graph medulla-handler-ingest-repository medulla-handler-jobs "
+                "medulla-handler-jobs-workers "
+                "medulla-handler-query-sql medulla-handler-txn "
                 "medulla-server-consensus medulla-server-graph "
                 "medulla-server-graph-served-methods medulla-server-router "
                 "medulla-server-router-arms "
-                "medulla-server-router-arms-request-boundary"
+                "medulla-server-router-boundary"
             ).split()
         ),
         _CLUSTER,

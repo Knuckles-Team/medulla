@@ -16,7 +16,7 @@ use medulla_catalog_types::connector_pack::contract_version::{
     HeldPackRelease, HoldDecision, HoldRequest, PackRelease, PendingPackRelease,
 };
 use medulla_catalog_types::connector_pack::PackHeadRef;
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::undecodable::UndecodableRows;
@@ -259,7 +259,7 @@ fn change_release(
         let mut head: ConnectorPackHeadRow = decode_stored(current.value(), "connector pack head")?;
         drop(current);
         change(&mut head)?;
-        let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+        let bytes = medulla_storage_layout::codec::encode_bounded(&head, "connector pack head")?;
         heads
             .insert((tenant, connector.as_str()), bytes.as_slice())
             .map_err(|error| error.to_string())?;
@@ -378,7 +378,7 @@ pub(super) fn write_release_row(
     connector: &str,
     row: &ConnectorPackReleaseRow,
 ) -> Result<(), String> {
-    let bytes = medulla_storage_recovery::codec::encode_bounded(row, "connector pack release")?;
+    let bytes = medulla_storage_layout::codec::encode_bounded(row, "connector pack release")?;
     write
         .open_table(medulla_storage::CONNECTOR_PACK_RELEASES)?
         .insert((tenant, connector), bytes.as_slice())
@@ -415,7 +415,7 @@ mod tests {
         ContractBreak, ContractBreakKind, PackContractVersion,
     };
     use medulla_catalog_types::connector_pack::release_machine::ReleaseStatus;
-    use medulla_types_contract::transition_refused::MachineState;
+    use medulla_method_contract::transition_refused::MachineState;
 
     const TENANT: &str = "tenant-a";
 

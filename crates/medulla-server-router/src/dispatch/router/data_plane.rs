@@ -60,7 +60,7 @@ pub async fn dispatch_transaction_methods(
         | Method::Rollback { .. }) => dispatch_transaction_methods_arm_0(ctx, method).await,
 
         // Extended cross-modal STAGING (CONCEPT:MEDULLA-KG.compute.medulla-187, closing MEDULLA-360/361/362 at RPC) — the tsdb-measurement,
-        // OWL-axiom and SPARQL-CONSTRUCT stage methods. `medulla_h_txn::txn::try_handle` handles
+        // OWL-axiom and SPARQL-CONSTRUCT stage methods. `medulla_handler_txn::txn::try_handle` handles
         // them (feature-gated), but they carry their OWN `graph` (like `TxnAddEmbedding`),
         // so they route straight there — NO `BeginTxn` graph-default rewrite. Without these
         // arms the variants fell through to the graph-op "not available" catch-all, so an
@@ -181,7 +181,7 @@ pub async fn dispatch_sql_source_methods(
 ) -> ControlFlow<Response, Method> {
     ControlFlow::Break(match method {
         Method::SqlSourceBatch { batch } => {
-            dispatch_boxed(medulla_h_ingest_repository::source_batch::handle(
+            dispatch_boxed(medulla_handler_ingest_repository::source_batch::handle(
                 ctx.state,
                 ctx.req.id,
                 ctx.verified_context,
@@ -223,7 +223,7 @@ async fn dispatch_store_methods_arm_0(ctx: DispatchCtx<'_>, method: Method) -> R
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    match medulla_h_ingest_repository::blob::try_handle(
+                    match medulla_handler_ingest_repository::blob::try_handle(
                         state,
                         req_id,
                         &carrier,
@@ -319,7 +319,7 @@ async fn dispatch_store_methods_arm_2(ctx: DispatchCtx<'_>, method: Method) -> R
                         Ok(authority) => authority,
                         Err(denied) => return Response::err(req_id, denied),
                     };
-                    match medulla_h_txn::sqlite_file::try_handle(
+                    match medulla_handler_txn::sqlite_file::try_handle(
                         state,
                         req_id,
                         &carrier,
@@ -439,7 +439,7 @@ async fn dispatch_streaming_methods_arm_0(ctx: DispatchCtx<'_>, method: Method) 
                             Err(denied) => return Response::err(req_id, denied),
                         }
                     };
-                    match medulla_h_query::streaming::try_handle(
+                    match medulla_handler_query::streaming::try_handle(
                         state,
                         req_id,
                         &carrier,
@@ -547,7 +547,7 @@ async fn dispatch_served_modality_method(ctx: DispatchCtx<'_>, method: Method) -
                 {
                     let auth_secret = timed_read(state).await.auth_secret.clone();
                     let authority =
-                    match medulla_h_ingest_repository::modality::ModalityAuthority::from_verified(
+                    match medulla_handler_ingest_repository::modality::ModalityAuthority::from_verified(
                         &auth_secret,
                         verified_context.claims(),
                     ) {
@@ -641,7 +641,7 @@ async fn dispatch_knowledge_stream_method(ctx: DispatchCtx<'_>, method: Method) 
                             Box::new(Response::err(req_id, "ACCESS_DENIED"))
                         }
                     })?;
-                medulla_h_query::knowledge_stream::KnowledgeStreamAuthority::from_verified_with_lease(
+                medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority::from_verified_with_lease(
                     &auth_secret,
                     verified_context.claims(),
                     &req_graph,
@@ -662,7 +662,7 @@ async fn dispatch_knowledge_stream_method(ctx: DispatchCtx<'_>, method: Method) 
             #[cfg(not(feature = "security"))]
             let authority = {
                 let _ = &isolation;
-                match medulla_h_query::knowledge_stream::KnowledgeStreamAuthority::from_verified(
+                match medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority::from_verified(
                     &auth_secret,
                     verified_context.claims(),
                 ) {
@@ -798,7 +798,7 @@ pub async fn dispatch_method_scoped_graph_methods(
                             Err(denied) => return Response::err(req_id, denied),
                         }
                     };
-                    match medulla_h_sparql::rdf::try_handle_distributed(
+                    match medulla_handler_sparql::rdf::try_handle_distributed(
                         state,
                         req_id,
                         &read_authority,

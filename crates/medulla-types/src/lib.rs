@@ -1,8 +1,8 @@
 //! medulla-types — the wire protocol + graph data model. Bottom of the engine crate
 //! DAG. The shared contract surface (`contract/`, `transition_refused`,
 //! `run_metrics`, `refusal_code`, `modality`, the `*_fixtures` modules and the
-//! other small shared DTOs) lives in `medulla-types-contract`; this crate keeps
-//! the domain-specific machine/DTOs and relies on `medulla-types-contract` for
+//! other small shared DTOs) lives in `medulla-method-contract`; this crate keeps
+//! the domain-specific machine/DTOs and relies on `medulla-method-contract` for
 //! them. Everything else (`medulla-core`, `medulla-compute`, `medulla-server`,
 //! the `medulla` facade) depends on it, never the reverse.
 //!
@@ -17,7 +17,7 @@ pub mod semantic_enrichment;
 // MEDULLA-FINANCE-PRIMITIVES-R002.2.5 — served numeric kernel evaluation wire types.
 pub mod numeric_kernel;
 // MEDULLA-ORCH-VOCAB-R820 — the assistant-profile grant machine (state definition and
-// transition — the shared machine contract itself now lives in `medulla-types-contract`).
+// transition — the shared machine contract itself now lives in `medulla-method-contract`).
 pub mod profile_grant_machine;
 pub mod reservation_machine;
 // MEDULLA-INCREMENTAL-VIEWS-R016.1 — the materialization status as one explicit state machine.

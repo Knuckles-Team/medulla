@@ -48,24 +48,24 @@ fn worst_case_stream_result(items: usize) -> Vec<u8> {
 }
 
 const DOCUMENT_INGEST: (
-    medulla_types_contract::modality::ServedModalityKind,
+    medulla_method_contract::modality::ServedModalityKind,
     SanitizedModalityMutation,
 ) = (
-    medulla_types_contract::modality::ServedModalityKind::Document,
+    medulla_method_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::Ingest,
 );
 const DOCUMENT_INGEST_STREAM: (
-    medulla_types_contract::modality::ServedModalityKind,
+    medulla_method_contract::modality::ServedModalityKind,
     SanitizedModalityMutation,
 ) = (
-    medulla_types_contract::modality::ServedModalityKind::Document,
+    medulla_method_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::IngestStream,
 );
 const AUDIO_DELETE: (
-    medulla_types_contract::modality::ServedModalityKind,
+    medulla_method_contract::modality::ServedModalityKind,
     SanitizedModalityMutation,
 ) = (
-    medulla_types_contract::modality::ServedModalityKind::Audio,
+    medulla_method_contract::modality::ServedModalityKind::Audio,
     SanitizedModalityMutation::Delete,
 );
 
@@ -78,7 +78,7 @@ fn sealed_state(state: &[u8]) -> Vec<u8> {
 /// canonical partition node for its modality, and a fixture receipt.
 fn fixture_command(
     kind: (
-        medulla_types_contract::modality::ServedModalityKind,
+        medulla_method_contract::modality::ServedModalityKind,
         SanitizedModalityMutation,
     ),
     sealed_runtime_state: Vec<u8>,
@@ -191,10 +191,9 @@ fn assert_tamper_rejected(tamper: fn(&mut SanitizedModalityRaftCommand)) {
 
 #[test]
 fn malformed_result_type_length_version_and_digest_fail_closed() {
-    let wrong_type = rmp_serde::to_vec_named(
-        &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
-    )
-    .unwrap();
+    let wrong_type =
+        rmp_serde::to_vec_named(&medulla_protocol_contracts::support_04::ResultPayload::Bool(true))
+            .unwrap();
     let oversized = vec![0u8; MAX_REPLICATED_MODALITY_RESULT_BYTES + 1];
     [wrong_type, oversized]
         .into_iter()
@@ -214,7 +213,7 @@ fn unsealed_or_forged_replica_state_fails_closed() {
     assert!(fixture_command(AUDIO_DELETE, b"plaintext".to_vec(), result()).is_err());
 
     let video_restore = (
-        medulla_types_contract::modality::ServedModalityKind::Video,
+        medulla_method_contract::modality::ServedModalityKind::Video,
         SanitizedModalityMutation::Restore,
     );
     let command = fixture_command(video_restore, sealed_state(b"opaque state"), result()).unwrap();
@@ -282,7 +281,7 @@ fn mutation_batch_audit_and_outbox_retain_only_the_safe_receipt() {
     let source = b"ephemeral source excluded from durable coordination";
     let sealed = sealed_state(source);
     let image_move = (
-        medulla_types_contract::modality::ServedModalityKind::Image,
+        medulla_method_contract::modality::ServedModalityKind::Image,
         SanitizedModalityMutation::MoveToCold,
     );
     let command = fixture_command(image_move, sealed.clone(), result()).unwrap();

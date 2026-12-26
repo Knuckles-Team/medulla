@@ -14,7 +14,7 @@ path = "src/lib.rs"
 
 [dependencies]
 futures-util = { version = "0.3", default-features = false }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -28,14 +28,14 @@ hex = "0.4"
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-core = { path = "../medulla-core" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-plan = { path = "../medulla-plan" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-storage = { path = "../medulla-storage", optional = true }
-medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-storage-layout = { path = "../medulla-storage-layout", optional = true }
 medulla-store = { path = "../medulla-store" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
@@ -67,12 +67,12 @@ medulla-lane-store = { path = "../medulla-lane-store" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-source-types = { path = "../medulla-source-types" }
-medulla-source-types-machine = { path = "../medulla-source-types-machine" }
+medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 test-support = ["dep:tempfile", "medulla-server-auth/test-support", "medulla-protocol-types/test-support", "medulla-identity-types/test-support", "medulla-decision-program-types/test-support", "medulla-catalog-types/test-support", "medulla-agent-types/test-support", "medulla-compute/test-support", "medulla-kernel/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-direct-state/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-resource-store/test-support", "medulla-work-store/test-support", "medulla-server-blob/test-support"]
@@ -87,7 +87,7 @@ matview = ["query", "medulla-protocol-types/matview", "medulla-server-api/matvie
 metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-server-api/metrics", "medulla-store/metrics", "medulla-types/metrics"]
 query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-table-store/sql", "redb", "medulla-decision-program-types/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-store/query", "medulla-types/query", "medulla-query-types/query"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "server", "medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]
-redb = ["dep:redb", "server", "medulla-lane-store/server", "medulla-resource-store/server", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-store/redb"]
+redb = ["dep:redb", "server", "medulla-lane-store/server", "medulla-resource-store/server", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-layout", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-store/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-lane-store/security", "medulla-protocol-types/security", "medulla-resource-store/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security"]
 server = ["dep:tracing-subscriber", "medulla-kernel/server", "medulla-lane-store/server", "medulla-resource-store/server", "medulla-server-api/server", "medulla-store/server"]
 shacl = ["rdf", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "owl", "owl-dl", "sparql"]

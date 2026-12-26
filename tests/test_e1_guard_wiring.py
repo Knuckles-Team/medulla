@@ -71,8 +71,8 @@ def test_universal_read_cache_key_follows_query_children() -> None:
     query = "\n".join(
         module.read_module_tree(path, root_dir=ROOT)
         for path in (
-            "crates/medulla-h-query-read/src/query.rs",
-            "crates/medulla-h-query-read-explain-handlers/src/query.rs",
+            "crates/medulla-handler-query-read/src/query.rs",
+            "crates/medulla-handler-query-sql/src/query.rs",
         )
     )
     rdf = module.rdf_handler_source()

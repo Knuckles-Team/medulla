@@ -20,8 +20,8 @@ use std::pin::Pin;
 use medulla_catalog_source_types::attached_catalog::AttachedCatalogGraph;
 use medulla_lake::metastore::scan::{list_all_tables, ScanLimits};
 use medulla_lake::metastore::{MetastoreCatalogSpec, MetastoreError};
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 use {
     medulla_catalog_source_types::metadata_acceleration::MetadataContract,
@@ -58,7 +58,7 @@ pub trait SourceDiscoverer: Sync {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a>;
 }
 
@@ -70,7 +70,7 @@ impl SourceDiscoverer for DeclaredShape {
         &'a self,
         _name: &'a str,
         spec: &'a ForeignSourceSpec,
-        _allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+        _allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         let hash = hash_lines(&declared_shape(spec));
         Box::pin(async move { Ok(hash) })
@@ -85,7 +85,7 @@ impl SourceDiscoverer for LiveSqlCatalog {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         Box::pin(async move { live_catalog_hash(name, spec, allow).await })
     }
@@ -95,12 +95,12 @@ impl SourceDiscoverer for LiveSqlCatalog {
 async fn live_catalog_hash(
     name: &str,
     spec: &ForeignSourceSpec,
-    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     let ForeignSourceSpec::Sql { dsn, .. } = spec else {
         return Ok(hash_lines(&declared_shape(spec)));
     };
-    let pool = medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
+    let pool = medulla_server_request_context::knob_config::knobs().foreign_mysql_pool_size as u32;
     let read = if is_postgres(dsn) {
         medulla_plan::postgres_catalog::read_catalog(dsn, &[], pool, allow).await
     } else {
@@ -144,7 +144,7 @@ fn sql_refusal(name: &str, detail: &str) -> DiscoveryRefusal {
 async fn live_catalog_hash(
     _name: &str,
     spec: &ForeignSourceSpec,
-    _allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    _allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     Ok(hash_lines(&declared_shape(spec)))
 }
@@ -163,7 +163,7 @@ impl SourceDiscoverer for MetastoreDiscoverer {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         Box::pin(async move {
             let unreachable = |_| DiscoveryRefusal {
@@ -193,7 +193,7 @@ impl SourceDiscoverer for MetastoreDiscoverer {
                     }
                 })?;
             let page =
-                medulla_server_api_knob_config::knob_config::knobs().metastore_list_page_size;
+                medulla_server_request_context::knob_config::knobs().metastore_list_page_size;
             let limits = ScanLimits::new(page, u64::MAX);
             let lines = medulla_kernel::kernel::dispatch_support::spawn_blocking(
                 move || -> Result<Vec<String>, MetastoreError> {
@@ -273,7 +273,7 @@ pub async fn discover_source(
     name: &str,
     spec: &ForeignSourceSpec,
     prior: Option<&MetadataContract>,
-    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<MetadataContract, DiscoveryRefusal> {
     let category = category_of(spec);
     let content_hash = discoverer_for(category).discover(name, spec, allow).await?;

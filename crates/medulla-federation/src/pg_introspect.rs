@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use medulla_federation_engine::sql_target::SqlTarget;
+use medulla_federation_foreign_sources::sql_target::SqlTarget;
 use sqlx::{PgPool, Row};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -338,9 +338,10 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R013.1
     #[tokio::test]
     async fn an_unreachable_server_is_an_error_without_the_dsn() {
-        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
-            "127.0.0.1:1",
-        ]);
+        let allow =
+            medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::from_entries([
+                "127.0.0.1:1",
+            ]);
         let target = SqlTarget::check("postgres://user:secret@127.0.0.1:1/db", &allow) // sanitizer:ignore - test placeholder DSN
             .expect("an allowed address");
         let error = read_pg_catalog(&target, &[], 1).await.unwrap_err();

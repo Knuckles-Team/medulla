@@ -357,7 +357,7 @@ fn apply_native_submit_operation<'batch, 'crypto, M, ApplyRows>(
     apply_rows: ApplyRows,
 ) -> Result<(), String>
 where
-    M: medulla_protocol_types_result_contract::result_contract::MethodResult,
+    M: medulla_protocol_contracts::result_contract::MethodResult,
     ApplyRows: FnOnce(WorkItemCommitScope<'crypto, 'batch>) -> Result<M::Body, String>,
 {
     let NativeSubmitScope {
@@ -380,8 +380,7 @@ where
             M::METHOD
         ));
     }
-    let payload =
-        medulla_protocol_types_result_contract::support_04::ResultPayload::of::<M>(result)?;
+    let payload = medulla_protocol_contracts::support_04::ResultPayload::of::<M>(result)?;
     *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
     Ok(())
 }
@@ -413,8 +412,8 @@ fn apply_native_publication(
             crypto,
             committed_at_ms,
         )?;
-        let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::coordination::IssueHostStartGrant,
+        let payload = medulla_protocol_contracts::support_04::ResultPayload::of::<
+            medulla_protocol_contracts::result_contract::coordination::IssueHostStartGrant,
         >(result)?;
         *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
         return Ok(true);
@@ -436,8 +435,8 @@ fn apply_native_publication(
             crypto,
             committed_at_ms,
         )?;
-        let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::coordination::ApproveSourceQuery,
+        let payload = medulla_protocol_contracts::support_04::ResultPayload::of::<
+            medulla_protocol_contracts::result_contract::coordination::ApproveSourceQuery,
         >(result)?;
         *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
         return Ok(true);
@@ -458,8 +457,8 @@ fn apply_native_publication(
         if generated_result.is_some() || batch.operations.len() != 1 {
             return Err("checkpoint publication requires one operation".into());
         }
-        let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::coordination::PublishRunCheckpoint,
+        let payload = medulla_protocol_contracts::support_04::ResultPayload::of::<
+            medulla_protocol_contracts::result_contract::coordination::PublishRunCheckpoint,
         >(result)?;
         *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
         return Ok(true);
@@ -480,8 +479,8 @@ fn apply_native_publication(
         if generated_result.is_some() || batch.operations.len() != 1 {
             return Err("current-plan publication requires one operation".into());
         }
-        let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::coordination::PublishCurrentPlan,
+        let payload = medulla_protocol_contracts::support_04::ResultPayload::of::<
+            medulla_protocol_contracts::result_contract::coordination::PublishCurrentPlan,
         >(result)?;
         *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
         return Ok(true);
@@ -625,7 +624,7 @@ fn apply_one_native_operation_row(
         // The ledger lives in memory alone.
         Method::ClearLedger => Ok(()),
         Method::SubmitWorkItem { request } => apply_native_submit_operation::<
-            medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem,
+            medulla_protocol_contracts::result_contract::coordination::SubmitWorkItem,
             _,
         >(
             NativeSubmitScope {
@@ -647,7 +646,7 @@ fn apply_one_native_operation_row(
             },
         ),
         Method::SubmitWorkItems { request } => apply_native_submit_operation::<
-            medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItems,
+            medulla_protocol_contracts::result_contract::coordination::SubmitWorkItems,
             _,
         >(
             NativeSubmitScope {

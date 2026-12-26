@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use medulla_nlq::nl::context::{NlPlanStep, SchemaContext};
 use medulla_nlq::nl::NlQueryError;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::nl_query::NlDialect;
 
 const SECRET: &str = "nl-query-sparql-served-secret";
@@ -129,8 +129,8 @@ async fn direct_sparql(state: &test_support::SharedState, id: u64, query: &str) 
 // spec: MEDULLA-FEDERATED-QUERY-R058.4.11
 #[tokio::test]
 async fn sparql_dialect_plans_and_runs_a_select() {
-    medulla_h_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
-    medulla_h_query_read::nl::set_sparql_nl_planner(Arc::new(EchoSparql));
+    medulla_handler_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
+    medulla_handler_query_read::nl::set_sparql_nl_planner(Arc::new(EchoSparql));
     let state = state();
     let added = test_support::dispatch(
         &state,

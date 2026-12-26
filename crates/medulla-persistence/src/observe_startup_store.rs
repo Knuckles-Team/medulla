@@ -51,7 +51,7 @@ impl ObserveStartupStore {
     pub fn list(&self) -> Result<Vec<StoredBoot>, String> {
         let read = self.durable.read()?;
         let table = read.open_owner_table(
-            medulla_storage_recovery::owner::observe_startup::OBSERVE_STARTUP_REPORT,
+            medulla_storage_layout::owner::observe_startup::OBSERVE_STARTUP_REPORT,
         )?;
         let mut boots = Vec::new();
         for row in table.iter().map_err(|error| error.to_string())? {
@@ -69,7 +69,7 @@ impl ObserveStartupStore {
         let bytes = rmp_serde::to_vec_named(boot).map_err(|error| error.to_string())?;
         self.durable.maintain("observe_startup_put", |owner| {
             let mut table = owner.open_table(
-                medulla_storage_recovery::owner::observe_startup::OBSERVE_STARTUP_REPORT,
+                medulla_storage_layout::owner::observe_startup::OBSERVE_STARTUP_REPORT,
             )?;
             table
                 .insert(boot.boot_seq, bytes.as_slice())

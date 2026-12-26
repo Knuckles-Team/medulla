@@ -6,8 +6,8 @@
 - Existing row: `MEDULLA-DURABLE-KERNEL-R039.3` — the Fixed 64 KiB pending-call preimage bound this family's envelope bound reuses.
 - Existing row: `ARBORA-IDENTITY-R019.7` — the sibling door repository's approval state machine that emits the decisions the approval entry records.
 - Caller: `crates/medulla-server-router/src/dispatch/router.rs:383` — `dispatch_request_method_inner`, the served entry point the append method rides.
-- Caller: `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:34` — `try_handle_gateway`, the gateway the handler is routed through.
-- Pattern: `crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs:115` — the record-class admission pattern this family's handler follows.
+- Caller: `crates/medulla-handler-graph-gateway/src/graph_ops/gateway.rs:34` — `try_handle_gateway`, the gateway the handler is routed through.
+- Pattern: `crates/medulla-handler-graph-gateway/src/graph_ops/finance_records.rs:115` — the record-class admission pattern this family's handler follows.
 - Artifact: `specs/computer-use/research.md:1` — the measurement record below is the artifact the budget rows cite.
 - Row: `MEDULLA-COMPUTER-USE-R001.1` — the first budget row; the record holds its numbers.
 

@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::start_order::MAX_PLAN_STEPS;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::start_order::MAX_PLAN_STEPS;
 
 use super::{error, valid_id, AggregationOp, TaskPlanAggregation, TaskPlanProposal, TaskPlanTask};
 use medulla_decision_statistical_types::decision::knob_families::task_plan::SPECIALIST_MIN_SCORE;

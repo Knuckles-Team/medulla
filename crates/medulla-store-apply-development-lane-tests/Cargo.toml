@@ -22,7 +22,7 @@ medulla-storage = { path = "../medulla-storage" }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 default = ["security"]
@@ -31,7 +31,7 @@ security = ["medulla-store-apply/security", "medulla-store/security", "medulla-p
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-graph-core = { path = "../medulla-graph-core" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 redb = { workspace = true }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"

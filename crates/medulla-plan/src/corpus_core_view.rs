@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{edge_weight, expand_hops, GraphCore, HopScope};
+use medulla_method_contract::corpus_retrieval::LineageHop;
 use medulla_retrieval::candidate_rank::rank_blended;
-use medulla_types_contract::corpus_retrieval::LineageHop;
 
 use super::corpus_retrieval::{
     CorpusView, FactLink, RankedSeeds, TextNode, TurnRecord, WeightedNeighbour,

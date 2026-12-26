@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// A document of a source with the digest the source names for it.
 pub(crate) type Document<'a> = (Option<&'a Arc<str>>, Option<Digest256>);

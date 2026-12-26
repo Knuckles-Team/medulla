@@ -17,7 +17,7 @@ use medulla_identity_core_types::identity::ops::IdpOp;
 use medulla_identity_core_types::identity::provider_settings::{
     secret_field, secret_field_refusal,
 };
-use medulla_protocol_types_result_contract::result_contract::security::Identity as IdentityResult;
+use medulla_protocol_contracts::result_contract::security::Identity as IdentityResult;
 use tokio::sync::RwLock;
 use {
     medulla_identity_core_types::identity::IdentityOp,
@@ -26,12 +26,12 @@ use {
 };
 
 use super::elevation::ElevationStampAuthority;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::identity_view::identity_actor;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::identity_view::identity_actor;
 
 pub mod exposure;
 pub mod mfa_totp;

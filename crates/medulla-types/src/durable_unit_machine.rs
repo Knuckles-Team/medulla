@@ -6,7 +6,7 @@
 //! the current state and the event. The ontology description is `DurableUnitMachine` in `state-machines-v1.ttl`.
 
 use crate::durable_unit::DurableUnitStatus;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -99,7 +99,7 @@ impl DurableUnitStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     const MACHINES: &str = include_str!("../../medulla-core/ontology/state-machines-v1.ttl");
 

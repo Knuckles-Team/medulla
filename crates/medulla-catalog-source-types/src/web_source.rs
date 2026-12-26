@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 
 /// What one bound web metasearch tool accepts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

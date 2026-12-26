@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The one manifest revision the engine reads.
 pub const HARNESS_SESSION_MANIFEST_REVISION: u32 = 1;
@@ -41,7 +41,7 @@ pub fn run_trace_digest(properties: &Map<String, Value>) -> String {
         .filter(|(key, _)| !DIGEST_EXCLUDED.contains(&key.as_str()))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
-    let text = medulla_types_contract::contract::canonical_json(&Value::Object(kept));
+    let text = medulla_method_contract::contract::canonical_json(&Value::Object(kept));
     hex::encode(Sha256::digest(text.as_bytes()))
 }
 

@@ -44,7 +44,7 @@ fn commit_image(
         target_graph_version: version + 1,
     });
     mutation
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .unwrap();

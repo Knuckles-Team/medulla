@@ -9,9 +9,9 @@
 //! returns a partial plan: a configuration it cannot honour is a typed
 //! refusal naming the registered code.
 
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisPlan,
     medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisRequest,

@@ -1,7 +1,7 @@
 name: Nightly finance budgets
 
 # MEDULLA-FINANCE-PRIMITIVES-R900.6: run the finance kernel benchmark group `finance/shift_100k`
-# (`crates/medulla-h-compute/benches/finance_kernels.rs`) at 03:00 UTC on main, check its
+# (`crates/medulla-handler-compute/benches/finance_kernels.rs`) at 03:00 UTC on main, check its
 # report against the stored baseline with `cargo xtask decide-budgets`
 # (`benches/baselines/finance.json`), upload the report, and fail on a regression or a budget breach.
 
@@ -50,7 +50,7 @@ jobs:
       - name: Run the finance budget benchmark
         env:
           FINANCE_BUDGETS_REPORT: ${{ github.workspace }}/target-isolated/finance-budgets.json
-        run: cargo bench -p medulla-h-compute --features finance --bench finance_kernels -- finance/shift_100k
+        run: cargo bench -p medulla-handler-compute --features finance --bench finance_kernels -- finance/shift_100k
 
       - name: Check the report against the baseline
         run: cargo --locked xtask decide-budgets target-isolated/finance-budgets.json --baseline benches/baselines/finance.json

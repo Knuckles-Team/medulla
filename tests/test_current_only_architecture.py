@@ -262,7 +262,7 @@ def test_raft_snapshot_rejects_a_retired_plaintext_field(gate) -> None:
 
 def test_served_index_rejects_the_version_only_coverage_check(gate) -> None:
     pregel = gate.read("crates/medulla-raft-xshard/src/pregel.rs")
-    served = gate.tree("crates/medulla-h-retrieve/src/secondary_indexes.rs")
+    served = gate.tree("crates/medulla-handler-retrieve/src/secondary_indexes.rs")
     gate.check_read_authority(pregel, served)
     broken = served.replace("covers_source(", "covers_version(", 1)
     with pytest.raises(SystemExit, match="covers_version"):

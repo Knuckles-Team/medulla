@@ -299,7 +299,7 @@ pub async fn submit_events(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     events: &[Value],
 ) -> Result<(), String> {
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     if events.is_empty() {
         return Ok(());
     }
@@ -324,7 +324,7 @@ pub async fn submit_events(
         VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             session,
-            Some(medulla_types_contract::contract::Nonce::minted()),
+            Some(medulla_method_contract::contract::Nonce::minted()),
         )
     };
     debug_assert_eq!(LINEAGE_ACTOR, format!("service:{LINEAGE_SERVICE}"));

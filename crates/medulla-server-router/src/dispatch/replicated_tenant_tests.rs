@@ -14,17 +14,17 @@ use medulla_identity_core_types::acl::AgentRole;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft_command::command::NativeMutationCommand;
 use medulla_raft_command::command::ReplicatedMutation;
 use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::RaftMutationContext;
-use medulla_server_api_knob_config::RaftMutationTiming;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_context::RaftMutationContext;
+use medulla_server_request_context::RaftMutationTiming;
 
 const GRAPH: &str = "tenant__tenant-2dshared__default";
 /// The verified tenant of every context [`verified`] mints.
@@ -118,7 +118,7 @@ fn owner_scope() -> String {
 
 /// The engine's one role for the members of that tenant.
 fn member_role() -> String {
-    medulla_identity_core_types_store::store::tenant_role_id(&owner_scope())
+    medulla_identity_store::store::tenant_role_id(&owner_scope())
 }
 
 fn create_graph(graph_type: GraphType) -> Method {
@@ -248,7 +248,9 @@ async fn check_subjects(principal: &str, alias: Option<&str>, replicated: bool) 
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         context.claims().clone(),
         context.idempotency_key().to_string(),
-        Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
+        Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [7; 32],
+        )),
     );
     for subject in &principals {
         assert_access(&state.read().await.isolation, subject, false);

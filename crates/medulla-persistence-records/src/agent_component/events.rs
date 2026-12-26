@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use medulla_agent_types::agent_component::{
     AgentComponentKind, AgentComponentRevisionRef, MAX_EVENT_REVISIONS,
 };
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
-use medulla_types_contract::contract::Digest256;
 
 use super::*;
 
@@ -77,7 +77,7 @@ pub(super) fn encode(
         action_actor_scope: context.actor_scope.clone(),
     };
     event.validate()?;
-    medulla_storage_recovery::codec::encode_bounded(&event, "agent component outbox event")
+    medulla_storage_layout::codec::encode_bounded(&event, "agent component outbox event")
 }
 
 /// One page of the revisions of a commit: its event, and the digest that binds it to the commit.
@@ -145,7 +145,7 @@ impl AgentLibraryStore {
     ) -> Result<(AgentComponentOutboxEvent, EventComponents), EventFault> {
         let invalid = |error: String| EventFault::Invalid(error);
         let event: AgentComponentOutboxEvent =
-            medulla_storage_recovery::codec::decode_ledger_record(payload)
+            medulla_storage_layout::codec::decode_ledger_record(payload)
                 .map_err(|error| invalid(error.to_string()))?;
         event.validate().map_err(invalid)?;
         if event.tenant_id != tenant_id {
@@ -261,7 +261,7 @@ mod tests {
             .iter()
             .map(|page| {
                 let event: AgentComponentOutboxEvent =
-                    medulla_storage_recovery::codec::decode_ledger_record(&page.intent.payload)
+                    medulla_storage_layout::codec::decode_ledger_record(&page.intent.payload)
                         .unwrap();
                 event.validate().unwrap();
                 event

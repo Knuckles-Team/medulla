@@ -41,8 +41,8 @@ use dashmap::DashMap;
 use crate::materialization_machine::{MaterializationEvent, MaterializationFacts};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::mutation_batch::DURABLE_INCARNATION_PREFIX;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// Metadata for a registered graph.
 ///
@@ -546,7 +546,7 @@ pub fn unreadable_graph(graph_name: &str) -> String {
     format!(
         "{}: the stored rows of graph '{graph_name}' could not be loaded and are kept as they are; \
          do not delete the graph, a delete removes them; the server log names the cause",
-        medulla_types_contract::contract::ServerErrorCode::GraphUnreadable
+        medulla_method_contract::contract::ServerErrorCode::GraphUnreadable
     )
 }
 
@@ -1614,7 +1614,7 @@ impl GraphRegistry {
             None if self.unreadable(name).is_some() => Err(unreadable_graph(name)),
             None if self.exists(name) => Err(format!(
                 "{}: graph '{name}' is still opening; retry",
-                medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
+                medulla_method_contract::contract::ServerErrorCode::PartialMaterialization
             )),
             entry => Ok(entry),
         }

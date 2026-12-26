@@ -61,10 +61,10 @@ asked which of them it holds.
 
 ## Grounding
 
-- Entry point: `crates/medulla-h-sparql/src/rdf/dispatch.rs:29` holds the `CrossSourceQuestion` arm the new method sits beside.
-- Caller: `crates/medulla-h-sparql/src/cross_source_question.rs:182` (`handle`) is the handler the research handler is modelled on.
+- Entry point: `crates/medulla-handler-sparql/src/rdf/dispatch.rs:29` holds the `CrossSourceQuestion` arm the new method sits beside.
+- Caller: `crates/medulla-handler-sparql/src/cross_source_question.rs:182` (`handle`) is the handler the research handler is modelled on.
 - Data store: `crates/medulla-graph-schema-sources/src/lib.rs` loads the supply-chain module the research entry sits beside.
-- Reused types: `crates/medulla-source-types-machine/src/supply_chain_report.rs` (`SourceUsed`) and `:265` (`ReportAbstention`).
+- Reused types: `crates/medulla-ingest-job-types/src/supply_chain_report.rs` (`SourceUsed`) and `:265` (`ReportAbstention`).
 - Source selection: `crates/medulla-virtual-graph/src/source_selection.rs:675` (`select_sources_with`).
 - Existing code vocabulary: `crates/medulla-epistemic/src/evidence.rs:90` (`ResearchVerdict`, `MEDULLA-LEAN-JUSTIFICATION-R006`).
 - Existing rows: `MEDULLA-DECISION-ENGINE-R652.10`, `MEDULLA-DECISION-ENGINE-R652.11`, `MEDULLA-DECISION-ENGINE-R652.13`, `MEDULLA-SRC-AUTH-R003.4`, `MEDULLA-CQ-XSRC-R006`.
@@ -104,7 +104,7 @@ asked which of them it holds.
 
 - C-2: Constitution R-III asks each row for budgets and a benchmark, and these rows name none. Resolution: decided D-2.
 - C-3: `MEDULLA-CQ-RESEARCH-R011` cited a sync row whose meaning is error handling, not proposal. Resolution: resolved US-SECOND-BRAIN-SYNC-R004, the propose-only row, decided D-3.
-- C-4: `MEDULLA-CQ-RESEARCH-R003` and `plan.md` put the dispatch arm in `pipeline.rs`, but `CrossSourceQuestion` dispatches at `crates/medulla-h-sparql/src/rdf/dispatch.rs:29`. Resolution: resolved; both now name `rdf/dispatch.rs`.
+- C-4: `MEDULLA-CQ-RESEARCH-R003` and `plan.md` put the dispatch arm in `pipeline.rs`, but `CrossSourceQuestion` dispatches at `crates/medulla-handler-sparql/src/rdf/dispatch.rs:29`. Resolution: resolved; both now name `rdf/dispatch.rs`.
 
 ## Alternatives
 

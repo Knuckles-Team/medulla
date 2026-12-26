@@ -47,7 +47,7 @@ pub struct GraphWriteScope<'a> {
     pub request_id: u64,
     pub graph_name: &'a str,
     pub tenant_scope: &'a str,
-    pub verified: &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    pub verified: &'a medulla_server_request_context::authority_context::VerifiedRequestContext,
     pub graph_version: u64,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,

@@ -13,11 +13,11 @@ use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
-use medulla_types_contract::engine_hold_machine::{
+use medulla_method_contract::engine_hold_machine::{
     EngineHoldEvent, EngineHoldGuard, EngineHoldState, EngineWork,
 };
-use medulla_types_contract::readiness_report::note_engine_hold;
-use medulla_types_contract::transition_refused::TransitionRefused;
+use medulla_method_contract::readiness_report::note_engine_hold;
+use medulla_method_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 /// The file of the engine record in the data directory.

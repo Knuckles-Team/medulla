@@ -12,8 +12,8 @@
 use crate::common;
 use crate::test_support;
 
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 
 const SECRET: &str = "plan-scope-tenant-secret";
@@ -151,7 +151,7 @@ async fn unverified_tenant_refused_zero_reads() {
     // caller has no verified tenant, so the statement is refused before any
     // leg binds or any read runs — never answered by post-filtering rows.
     let rls = std::sync::Arc::new(common::current_isolation());
-    let response = medulla_h_query::query::try_handle(
+    let response = medulla_handler_query::query::try_handle(
         &state,
         TryHandleContext {
             req_id: 5,
@@ -293,7 +293,7 @@ async fn only_own_rows_return() {
             .registry
             .create_graph(
                 graph,
-                medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                medulla_protocol_contracts::support_04::GraphType::Global,
                 None,
             )
             .expect("create the tenant graph");

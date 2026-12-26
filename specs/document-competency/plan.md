@@ -81,12 +81,12 @@ None.
 
 ## Production caller chain
 
-- Q1, Q2: `Method::SourceIngest` → `route_source_ingestion_request` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692`) → `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs:70`) → `normalize_record` or `admit_derived_fragments`.
-- Q3 to Q7: `Method::SourceIngest` → `admit_facts` (`crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725`) → `admit_against_ontology`; reads through `Method::Sparql`, `Method::ExplainFact` and `Method::CorpusRetrieve`.
+- Q1, Q2: `Method::SourceIngest` → `route_source_ingestion_request` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692`) → `prepare` (`crates/medulla-handler-ingest/src/source_ingestion.rs:70`) → `normalize_record` or `admit_derived_fragments`.
+- Q3 to Q7: `Method::SourceIngest` → `admit_facts` (`crates/medulla-handler-ingest-source/src/source_ingestion/facts.rs:725`) → `admit_against_ontology`; reads through `Method::Sparql`, `Method::ExplainFact` and `Method::CorpusRetrieve`.
 - Q8: `Method::OntologySample`, `Method::ProposalRevise` and `Method::CompetencyCheck` through the `route_web_ingest` arms.
 - Q9: `Method::StartSourceDrain`, `Method::SourceDrainControl` and `Method::SourceDrainStatus` through `dispatch_source_ingest_methods`.
 - Q10: `Method::GraphSchema` `ImportOntology` and `GraphSchemaGet`.
-- Q11: `Method::SemanticSearch` and `Method::Discover` (`crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs`) after `SourceIngest` has chunked and embedded the corpus; citations from `verify_citation` (MEDULLA-INGEST-WORKER-R925).
+- Q11: `Method::SemanticSearch` and `Method::Discover` (`crates/medulla-handler-graph-gateway/src/graph_ops/semantic.rs`) after `SourceIngest` has chunked and embedded the corpus; citations from `verify_citation` (MEDULLA-INGEST-WORKER-R925).
 
 ## Cross-repo seams
 

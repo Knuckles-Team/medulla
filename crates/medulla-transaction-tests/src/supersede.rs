@@ -23,7 +23,7 @@ fn emit(fixture: &Fixture, owner: &OwnedStoreHandle<LedgerOnlyOwner>, count: u64
         }]
         .into();
         value
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .unwrap();
@@ -54,7 +54,7 @@ fn admit_probe<'a>(
         .admit_current(owner, |version| {
             let mut batch = batch(owner.identity().clone(), batch_id);
             batch.version_expectation = VersionExpectation::Native(version);
-            batch.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            batch.reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))?;
             Ok(batch)
@@ -162,7 +162,7 @@ fn replacement_claim_and_prune_retain_old_supersession_receipt() {
     }]
     .into();
     replacement
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .unwrap();

@@ -394,7 +394,7 @@ mod tests {
         let before = emit_failures();
         let ok = Response::ok(
             7,
-            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(Vec::new()),
+            medulla_protocol_contracts::support_04::ResultPayload::Raw(Vec::new()),
         );
         let answered = after_emit(ok, 7, Err("CATALOG_EMIT_FAILED: boom".to_string()));
         assert!(answered.error.is_none());

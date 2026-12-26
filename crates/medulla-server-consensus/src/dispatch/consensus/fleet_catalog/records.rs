@@ -10,7 +10,7 @@ use medulla_catalog_types::{
     fleet_catalog::FleetVisibility, fleet_catalog::SkillType, fleet_catalog::DISCOVERY_ID_PREFIX,
     fleet_catalog::OVERRIDE_ID_PREFIX,
 };
-use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 

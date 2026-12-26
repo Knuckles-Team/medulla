@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_direct_state::direct_state::GroupId;
-use medulla_server_api_knob_config::RaftMutationContext;
+use medulla_server_request_context::RaftMutationContext;
 
 use crate::command::{NativeMutationCommand, ReplicatedMutation};
 
@@ -19,7 +19,7 @@ pub struct RaftRequest {
     /// follower has never seen it). For `__commons__` both are the same.
     pub graph_name: String,
     /// The graph's type, used only when the follower must create the graph.
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     /// The typed deterministic state-machine command.
     pub command: ReplicatedMutation,
     /// Leader-selected commit time for operations whose atomic durable record
@@ -148,7 +148,7 @@ mod raft_authority_contract_tests {
     struct RequestWithoutAuthority {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+        graph_type: medulla_protocol_contracts::support_04::GraphType,
         command: ReplicatedMutation,
         committed_at_ms: u64,
     }
@@ -157,7 +157,7 @@ mod raft_authority_contract_tests {
     struct RequestWithoutCommitTime {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+        graph_type: medulla_protocol_contracts::support_04::GraphType,
         command: ReplicatedMutation,
         mutation: RaftMutationContext,
     }
@@ -166,7 +166,7 @@ mod raft_authority_contract_tests {
     struct RequestWithPublicMethodField {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+        graph_type: medulla_protocol_contracts::support_04::GraphType,
         method: Method,
         committed_at_ms: u64,
         mutation: RaftMutationContext,
@@ -196,7 +196,7 @@ mod raft_authority_contract_tests {
         let current = RaftRequest {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
             mutation: mutation.clone(),
@@ -219,7 +219,7 @@ mod raft_authority_contract_tests {
         let missing_authority = RequestWithoutAuthority {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
         };
@@ -229,7 +229,7 @@ mod raft_authority_contract_tests {
         let missing_commit_time = RequestWithoutCommitTime {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             mutation: mutation.clone(),
         };
@@ -239,7 +239,7 @@ mod raft_authority_contract_tests {
         let obsolete_shape = RequestWithPublicMethodField {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             method: method(),
             committed_at_ms: 1,
             mutation,
@@ -252,7 +252,7 @@ mod raft_authority_contract_tests {
         RaftRequest {
             graph_fname,
             graph_name: graph_name.to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
             mutation: RaftMutationContext::internal(

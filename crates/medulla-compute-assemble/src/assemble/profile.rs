@@ -9,8 +9,8 @@
 //! generic uncovered-capability reason.
 
 use medulla_agent_types::agent_ontology::is_a;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal,
     medulla_decision_types::decision::record::outcome::AbstainReason,

@@ -12,8 +12,8 @@ use crate::test_support;
 
 use std::collections::BTreeSet;
 
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_work_types::agent_bus::{BusParticipant, BusRoster, MAX_SESSION_REF_BYTES};
 
 const SECRET: &str = "agent-bus-served-secret";
@@ -127,7 +127,7 @@ async fn fresh() -> (
 #[tokio::test(flavor = "multi_thread")]
 async fn register_heartbeat_and_roster_mark_liveness() {
     let (_dir, _backend, state) = fresh().await;
-    let ttl_ms = medulla_h_graph_gateway::graph_ops::bus::participant_ttl_s() * 1000;
+    let ttl_ms = medulla_handler_graph_gateway::graph_ops::bus::participant_ttl_s() * 1000;
     assert!(send(&state, 2, register("s-old", NOW))
         .await
         .error

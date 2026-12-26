@@ -44,7 +44,7 @@ use medulla_types::row_change::{RowChange, RowChangeKind, RowChangeSink};
 /// an explicit "cursor behind retained window" error rather than silently
 /// skipping.
 fn ring_cap() -> usize {
-    medulla_server_api_knob_config::knob_config::knobs().cdc_ring_events as usize
+    medulla_server_request_context::knob_config::knobs().cdc_ring_events as usize
 }
 
 /// Per-graph CDC state: a monotonic seq, the retained event ring, the fired-trigger
@@ -1088,15 +1088,15 @@ pub use dispatch::emit_for_method;
 pub fn emit_served_modality(
     hub: &CdcHub,
     graph: &str,
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
 ) {
     let node_id = match modality {
-        medulla_types_contract::modality::ServedModalityKind::Document => {
+        medulla_method_contract::modality::ServedModalityKind::Document => {
             "__served_modality_document"
         }
-        medulla_types_contract::modality::ServedModalityKind::Image => "__served_modality_image",
-        medulla_types_contract::modality::ServedModalityKind::Audio => "__served_modality_audio",
-        medulla_types_contract::modality::ServedModalityKind::Video => "__served_modality_video",
+        medulla_method_contract::modality::ServedModalityKind::Image => "__served_modality_image",
+        medulla_method_contract::modality::ServedModalityKind::Audio => "__served_modality_audio",
+        medulla_method_contract::modality::ServedModalityKind::Video => "__served_modality_video",
     };
     hub.emit(
         graph,
@@ -1882,7 +1882,7 @@ mod state_ext_tests {
             "secret",
             IsolationLayer::new(),
             std::sync::Arc::new(
-                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                medulla_server_request_context::server_context::ServerContext::fixture(),
             ),
         );
         assert!(state.cdc_hub().is_some());

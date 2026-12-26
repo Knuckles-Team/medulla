@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::tables::store::dev_scope_grant;
+use medulla_method_contract::contract::{BoundedVec, Digest256, MethodId, Nonce};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationSurface;
@@ -14,7 +15,6 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS;
 use medulla_protocol_types::protocol_fixtures::sql_source;
-use medulla_types_contract::contract::{BoundedVec, Digest256, MethodId, Nonce};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -146,7 +146,7 @@ pub(super) fn commit_first(
 /// A single-row row set.
 pub(super) fn one_row(
     cells: Vec<SqlSourceCell>,
-) -> medulla_protocol_types_result_contract::storage_wire::SqlSourceRows {
+) -> medulla_protocol_contracts::storage_wire::SqlSourceRows {
     BoundedVec::new(vec![BoundedVec::new(cells).unwrap()]).unwrap()
 }
 
@@ -293,7 +293,7 @@ pub(super) fn batch_in_tenant(
 }
 
 pub(super) fn result(commit: &MutationBatchCommit) -> SqlSourceBatchResult {
-    medulla_storage_recovery::codec::decode_ledger_record(
+    medulla_storage_layout::codec::decode_ledger_record(
         commit.record.result_msgpack.as_ref().unwrap(),
     )
     .unwrap()

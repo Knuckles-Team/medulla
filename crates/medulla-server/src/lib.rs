@@ -63,7 +63,7 @@ pub mod planner_promotion;
 
 // ---- merged from the moved module root (src/server/mod.rs) ----
 #[cfg(feature = "ann-redb")]
-use medulla_h_retrieve::semantic_index_runtime::PendingRf019Activation;
+use medulla_handler_retrieve::semantic_index_runtime::PendingRf019Activation;
 // CONCEPT:MEDULLA-KG.query.tokio-service-server — Tokio Service Server
 //
 // Long-running Tokio server that holds the GraphRegistry in memory
@@ -139,7 +139,7 @@ pub fn join_engine_driver<T>(driver: std::thread::JoinHandle<T>) -> std::io::Res
 /// so Cargo's integration-test crates can share the assertion semantics.
 #[doc(hidden)]
 pub fn decode_unified_ids(
-    response: &medulla_protocol_types_result_contract::support_04::Response,
+    response: &medulla_protocol_contracts::support_04::Response,
 ) -> Vec<String> {
     // A row is a `UnifiedRow`: `[id, score]`, or `[id, score, {texts, values}]` when its
     // source attached field values (a `TsScan` point carries its values).
@@ -152,9 +152,7 @@ pub fn decode_unified_ids(
 /// result) — the `decode_unified_ids` of the one query-text surface (EH-434).
 #[cfg(feature = "query")]
 #[doc(hidden)]
-pub fn decode_uql_ids(
-    response: &medulla_protocol_types_result_contract::support_04::Response,
-) -> Vec<String> {
+pub fn decode_uql_ids(response: &medulla_protocol_contracts::support_04::Response) -> Vec<String> {
     use medulla_query_types::wire::UqlResult;
     let rows = match rmp_serde::from_slice(raw_result(response)).unwrap() {
         UqlResult::Rows { rows, .. } | UqlResult::Profile { rows, .. } => rows,
@@ -164,16 +162,14 @@ pub fn decode_uql_ids(
 }
 
 /// The raw payload of a successful query response.
-fn raw_result(response: &medulla_protocol_types_result_contract::support_04::Response) -> &[u8] {
+fn raw_result(response: &medulla_protocol_contracts::support_04::Response) -> &[u8] {
     assert!(
         response.error.is_none(),
         "query error: {:?}",
         response.error
     );
     match response.result.as_ref() {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
-            bytes
-        }
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw result, got {other:?}"),
     }
 }
@@ -205,7 +201,7 @@ mod direct_wire_security_tests {
 /// Validate secure request-context configuration and initialize its durable
 /// replay adapter before listeners are opened.
 pub fn validate_verified_request_context_startup(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     secret: &str,
 ) -> Result<(), String> {
     medulla_server_auth::auth::validate_verified_context_startup(server, secret)
@@ -222,7 +218,7 @@ pub mod cdc_sink;
 pub fn preflight_rf019_activation(
     persist_dir: &std::path::Path,
 ) -> Result<PendingRf019Activation, String> {
-    medulla_h_retrieve::semantic_index_runtime::preflight_rf019_activation(persist_dir)
+    medulla_handler_retrieve::semantic_index_runtime::preflight_rf019_activation(persist_dir)
 }
 
 /// Install the validated RF-019 semantic-index activation once the registry exists.
@@ -231,7 +227,7 @@ pub fn install_rf019_activation(
     pending: PendingRf019Activation,
     persist_dir: &std::path::Path,
 ) -> Result<(), String> {
-    medulla_h_retrieve::semantic_index_runtime::install_rf019_activation(pending, persist_dir)
+    medulla_handler_retrieve::semantic_index_runtime::install_rf019_activation(pending, persist_dir)
 }
 
 /// Rebuild the bound-source registry of graph-sourced semantic indexes from its owner table in
@@ -241,7 +237,7 @@ pub fn install_rf019_activation(
 pub fn rebuild_graph_source_registry(
     state: &medulla_server_api::state::ServerState,
 ) -> Result<usize, String> {
-    medulla_h_retrieve::semantic_index_runtime::rebuild_graph_source_registry(state)
+    medulla_handler_retrieve::semantic_index_runtime::rebuild_graph_source_registry(state)
 }
 
 /// Operator-only, offline RF-019 observation. The public server route remains
@@ -254,7 +250,7 @@ pub fn observe_rf019_tenant_owner(
     max_source_bytes: u64,
     max_owner_bytes: u64,
 ) -> Result<serde_json::Value, String> {
-    medulla_h_retrieve::semantic_index_runtime::observe_rf019_tenant_owner(
+    medulla_handler_retrieve::semantic_index_runtime::observe_rf019_tenant_owner(
         persist_dir,
         tenant,
         binding_ids,
@@ -472,10 +468,10 @@ mod ca17_feature_stub_contract {
                 "pub mod cdc_sink;",
             ),
             (
-                "crates/medulla-h-sparql/src/lib.rs",
+                "crates/medulla-handler-sparql/src/lib.rs",
                 include_str!(concat!(
                     env!("CARGO_MANIFEST_DIR"),
-                    "/../medulla-h-sparql/src/lib.rs"
+                    "/../medulla-handler-sparql/src/lib.rs"
                 )),
                 "sparql-fuseki",
                 "pub mod sparql_service;",
@@ -499,7 +495,7 @@ mod ca17_feature_stub_contract {
                 "src/server/federation/mod.rs",
                 include_str!(concat!(
                     env!("CARGO_MANIFEST_DIR"),
-                    "/../medulla-h-sparql/src/federation/mod.rs"
+                    "/../medulla-handler-sparql/src/federation/mod.rs"
                 )),
                 "federation-opensearch",
                 "pub mod opensearch;",

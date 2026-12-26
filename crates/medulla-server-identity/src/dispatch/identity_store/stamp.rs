@@ -25,7 +25,7 @@ use {
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
     medulla_identity_core_types::identity::DEFAULT_PASSWORD_MIN_CHARS,
-    medulla_identity_core_types_store::store::IdentityStore,
+    medulla_identity_store::store::IdentityStore,
 };
 
 use super::secrets;

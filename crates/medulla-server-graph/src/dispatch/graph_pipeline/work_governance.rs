@@ -94,7 +94,7 @@ pub async fn dispatch_op_resource_reservation_query(
                 Ok(result) => Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types_result_contract::result_contract::coordination::QueryWorkItemReservation,
+                        medulla_protocol_contracts::result_contract::coordination::QueryWorkItemReservation,
                     >(result),
                 ),
                 Err(error) => {
@@ -159,42 +159,42 @@ fn capacity_commit_result(method: &Method) -> fn(&[u8]) -> Result<ResultPayload,
     match method {
         Method::AcquireCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::AcquireCapacity,
+                medulla_protocol_contracts::result_contract::coordination::AcquireCapacity,
             >
         }
         Method::RenewCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::RenewCapacity,
+                medulla_protocol_contracts::result_contract::coordination::RenewCapacity,
             >
         }
         Method::ReleaseCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::ReleaseCapacity,
+                medulla_protocol_contracts::result_contract::coordination::ReleaseCapacity,
             >
         }
         Method::StartCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::StartCapacity,
+                medulla_protocol_contracts::result_contract::coordination::StartCapacity,
             >
         }
         Method::RevokeCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::RevokeCapacity,
+                medulla_protocol_contracts::result_contract::coordination::RevokeCapacity,
             >
         }
         Method::ReclaimExpiredCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::ReclaimExpiredCapacity,
+                medulla_protocol_contracts::result_contract::coordination::ReclaimExpiredCapacity,
             >
         }
         Method::UpdateCapacityCell { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::UpdateCapacityCell,
+                medulla_protocol_contracts::result_contract::coordination::UpdateCapacityCell,
             >
         }
         Method::ThrottleCapacityCell { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types_result_contract::result_contract::coordination::ThrottleCapacityCell,
+                medulla_protocol_contracts::result_contract::coordination::ThrottleCapacityCell,
             >
         }
         _ => |_| Err("capacity commit receipt for a non-capacity method".to_string()),
@@ -239,7 +239,7 @@ pub async fn dispatch_op_capacity_ops(
     }
     let fname = medulla_kernel::persist::sanitize(graph_name);
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     match method {
         Method::CapacityStatus { ref request } | Method::ReconcileCapacity { ref request } => {
             capacity_status_response(
@@ -271,7 +271,7 @@ pub async fn dispatch_op_capacity_ops(
 /// Fill what a capacity request left open from the registry knobs (MEDULLA-PLACEMENT-R786.4):
 /// the queue deadline of an acquire and the TTL of a renewal. A value the caller named wins.
 fn apply_capacity_knob_defaults(method: &mut Method) {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     match method {
         Method::AcquireCapacity { request } => {
             request
@@ -296,11 +296,13 @@ fn capacity_status_result(
     match method {
         Method::ReconcileCapacity { .. } => {
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::coordination::ReconcileCapacity,
+                medulla_protocol_contracts::result_contract::coordination::ReconcileCapacity,
             >
         }
         _ => {
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::CapacityStatus>
+            ResultPayload::of::<
+                medulla_protocol_contracts::result_contract::coordination::CapacityStatus,
+            >
         }
     }
 }
@@ -418,7 +420,7 @@ pub async fn dispatch_op_workitem_claim_capability(
             };
         let fname = medulla_kernel::persist::sanitize(graph_name);
         let _mutation_guard =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
         match method {
             Method::MintWorkItemClaimCapability { request } => redb
                 .mint_work_item_claim_capability(&fname, request, authority)
@@ -427,7 +429,7 @@ pub async fn dispatch_op_workitem_claim_capability(
                     Response::ok(
                         req_id,
                         ResultPayload::of::<
-                            medulla_protocol_types_result_contract::result_contract::coordination::MintWorkItemClaimCapability,
+                            medulla_protocol_contracts::result_contract::coordination::MintWorkItemClaimCapability,
                         >(result),
                     )
                 })
@@ -452,7 +454,7 @@ pub async fn dispatch_op_workitem_claim_capability(
                     Response::ok(
                         req_id,
                         ResultPayload::of::<
-                            medulla_protocol_types_result_contract::result_contract::coordination::VerifyWorkItemClaimCapability,
+                            medulla_protocol_contracts::result_contract::coordination::VerifyWorkItemClaimCapability,
                         >(result),
                     )
                 })
@@ -484,7 +486,7 @@ pub async fn dispatch_op_workitem_claim_capability(
 /// graph and placement context the WorkItem lifecycle handler receives.
 fn require_enrichment_budget_service_scope(
     has_budget_debit: bool,
-    verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    verified_context: &medulla_server_request_context::authority_context::VerifiedRequestContext,
 ) -> Result<(), &'static str> {
     if has_budget_debit && !verified_context.allows_action("repository:enrichment:submit") {
         return Err("ACCESS_DENIED: repository enrichment budget admission requires service scope");
@@ -493,10 +495,10 @@ fn require_enrichment_budget_service_scope(
 }
 
 pub async fn dispatch_op_workitem_submission_or_resources(
-    ctx: medulla_h_jobs::work_item::HandleContext<'_>,
+    ctx: medulla_handler_jobs::work_item::HandleContext<'_>,
     method: Method,
 ) -> Response {
-    let medulla_h_jobs::work_item::HandleContext {
+    let medulla_handler_jobs::work_item::HandleContext {
         req_id,
         graph_name,
         caller,
@@ -572,7 +574,7 @@ mod enrichment_budget_scope_tests {
     #[test]
     fn ordinary_work_submitter_cannot_debit_repository_enrichment_budget() {
         let ordinary =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "worker",
                 "tenant",
                 &["work:submit"],
@@ -582,7 +584,7 @@ mod enrichment_budget_scope_tests {
             .unwrap_err()
             .starts_with("ACCESS_DENIED:"));
         let service =
-            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_request_context::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "enrichment-service",
                 "tenant",
                 &["work:submit", "repository:enrichment:submit"],

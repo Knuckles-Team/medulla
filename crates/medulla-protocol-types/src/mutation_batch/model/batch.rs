@@ -4,7 +4,7 @@ use super::{
     BatchList, MutationCapability, MutationEnvelope, MutationOperation, MutationOutboxIntent,
     MutationOutboxRecord, MutationScope, MutationScopeIdentity,
 };
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// Reserved maintenance kind for one EH-557 replacement intent. Admission of
 /// this shape still requires the private, verified Raft top-up transition.
@@ -240,7 +240,7 @@ impl MutationBatch {
     /// A maintenance envelope covers no content and is left untouched.
     pub fn reseal_envelope(
         &mut self,
-        method_schema_digest: medulla_types_contract::contract::Digest256,
+        method_schema_digest: medulla_method_contract::contract::Digest256,
     ) -> Result<(), String> {
         let content = super::BatchContent {
             operations: &self.operations,
@@ -271,7 +271,7 @@ impl MutationBatch {
             .envelope
             .operation()
             .map(|operation| operation.authority.nonce);
-        let digest = medulla_types_contract::contract::Digest256::framed(
+        let digest = medulla_method_contract::contract::Digest256::framed(
             b"eg/graph-incarnation/v1",
             &[
                 self.batch_id.as_bytes(),

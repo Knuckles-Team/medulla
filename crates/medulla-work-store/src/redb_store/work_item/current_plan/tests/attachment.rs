@@ -14,7 +14,7 @@ fn attached_request(revision: u64) -> PublishCurrentPlanRequest {
 /// `publish` binds, not over the struct's field order.
 fn receipt_digest(request: &PublishCurrentPlanRequest) -> String {
     hex::encode(Sha256::digest(
-        medulla_types_contract::contract::canonical_json_bytes(
+        medulla_method_contract::contract::canonical_json_bytes(
             &serde_json::to_value(request).unwrap(),
         ),
     ))
@@ -84,7 +84,7 @@ fn current_plan_attachment_refusals_preserve_rows() {
     assert!(changed.validate().is_ok());
     let mut reordered = attached_request(1);
     let proposal = reordered.task_plan_proposal.as_mut().unwrap();
-    proposal.tasks = medulla_types_contract::contract::BoundedVec::new(
+    proposal.tasks = medulla_method_contract::contract::BoundedVec::new(
         proposal.tasks.iter().cloned().rev().collect(),
     )
     .unwrap();

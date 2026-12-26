@@ -44,7 +44,7 @@ pub async fn dispatch_identity_and_access_methods(
         // One graph's read-only ownership plan (MEDULLA-IDENTITY-R700.3), gated `identity:admin`.
         #[cfg(all(feature = "redb", feature = "security"))]
         Method::GraphOwnershipPlan { graph } => {
-            medulla_h_admin_content::admin::ownership::handle_plan(
+            medulla_handler_admin_content::admin::ownership::handle_plan(
                 state,
                 req.id,
                 &graph,
@@ -235,7 +235,7 @@ async fn dispatch_identity_and_access_methods_arm_0(
                     Response::ok(
                         req_id,
                         ResultPayload::scalar::<
-                            medulla_protocol_types_result_contract::result_contract::security::RegisterIdentity,
+                            medulla_protocol_contracts::result_contract::security::RegisterIdentity,
                         >("registered".to_string()),
                     )
                 }
@@ -287,9 +287,9 @@ async fn dispatch_check_access(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::security::CheckAccess,
-        >(decision),
+        ResultPayload::of::<medulla_protocol_contracts::result_contract::security::CheckAccess>(
+            decision,
+        ),
     )
 }
 
@@ -317,7 +317,7 @@ async fn dispatch_check_resource_access(
     Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::security::CheckResourceAccess,
+            medulla_protocol_contracts::result_contract::security::CheckResourceAccess,
         >(decision),
     )
 }
@@ -483,7 +483,7 @@ fn multisig_mutation_response(response: Response) -> Response {
     let Response { id, result, .. } = response;
     let report = match result {
         Some(ResultPayload::Json(value)) => serde_json::from_value::<
-            medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport,
+            medulla_protocol_contracts::result_contract::transactions::SparqlUpdateReport,
         >(value)
         .map_err(|error| {
             format!(
@@ -498,7 +498,7 @@ fn multisig_mutation_response(response: Response) -> Response {
         id,
         report.and_then(
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::transactions::ApplyMultisigMutation,
+                medulla_protocol_contracts::result_contract::transactions::ApplyMultisigMutation,
             >,
         ),
     )
@@ -538,7 +538,7 @@ async fn dispatch_get_delegation_record(
         Some(delegation) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::security::GetDelegationRecord,
+                medulla_protocol_contracts::result_contract::security::GetDelegationRecord,
             >(delegation),
         ),
         None => Response::err(

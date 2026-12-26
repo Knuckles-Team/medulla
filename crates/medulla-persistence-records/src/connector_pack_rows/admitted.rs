@@ -284,7 +284,7 @@ impl AgentLibraryStore {
             applied.ok_or_else(|| format!("{} owner rows produced no result", identity.noun))?;
         let mutation_result =
             crate::agent_row::domain_result(&result, identity.result_schema, identity.noun)?;
-        let result_bytes = medulla_storage_recovery::codec::encode_bounded(
+        let result_bytes = medulla_storage_layout::codec::encode_bounded(
             &mutation_result,
             &format!("{} domain result", identity.noun),
         )?;
@@ -335,8 +335,8 @@ enum Admitted<R> {
 
 /// The recorded result of a pack write and what consumes the nonce of its repeat.
 struct Recorded<R> {
-    operation: medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-    nonce: medulla_identity_core_types_relations::authority::NonceReplayKey,
+    operation: medulla_identity_relations::authority::OperationReplayIdentity,
+    nonce: medulla_identity_relations::authority::NonceReplayKey,
     result: R,
     receipt: MutationReceipt,
 }
@@ -345,8 +345,8 @@ struct Recorded<R> {
 struct PackAdmission<'a> {
     owner: &'a medulla_storage::OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
     context: &'a AgentLibraryMutationContext,
-    operation: &'a medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-    nonce: &'a medulla_identity_core_types_relations::authority::NonceReplayKey,
+    operation: &'a medulla_identity_relations::authority::OperationReplayIdentity,
+    nonce: &'a medulla_identity_relations::authority::NonceReplayKey,
 }
 
 /// Decode the typed result a replayed receipt recorded, refusing a receipt of
@@ -379,9 +379,9 @@ fn decode_recorded<R: DeserializeOwned>(
 /// the envelope's authority (the kernel refuses the begin). The method schema
 /// digest stays the envelope's `ApplyMutation` digest.
 fn bind_batch_method(
-    mut operation: medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    mut operation: medulla_identity_relations::authority::OperationReplayIdentity,
     operations: &[MutationOperation],
-) -> Result<medulla_identity_core_types_relations::authority::OperationReplayIdentity, String> {
+) -> Result<medulla_identity_relations::authority::OperationReplayIdentity, String> {
     let method = medulla_protocol_types::mutation_batch::batch_method_id(operations, false)?;
     operation.method_schema_id = medulla_protocol_types::mutation_batch::method_schema_id(&method)?;
     operation.method = method;

@@ -7,7 +7,7 @@
 // 4. Team scoping: Read for members, R/W for manager
 // 5. Global read-only: System-managed, agent-readable
 
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use std::collections::HashMap;
 
 #[cfg(feature = "security")]
@@ -178,9 +178,7 @@ pub struct IsolationLayer {
     /// (MEDULLA-SDLC-R023). Clones of one layer share it; two layers built
     /// apart share nothing.
     #[cfg(feature = "security")]
-    denials: std::sync::Arc<
-        std::sync::Mutex<medulla_identity_core_types_relations::denials::DenialSampler>,
-    >,
+    denials: std::sync::Arc<std::sync::Mutex<medulla_identity_relations::denials::DenialSampler>>,
     /// The R002 audit annotation (tenant + authorization digest change)
     /// staged to commit in this layer's next policy store save.
     #[cfg(feature = "security")]

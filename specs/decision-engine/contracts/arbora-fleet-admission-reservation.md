@@ -17,4 +17,4 @@ The decision parameters follow the `MEDULLA-DECISION-ENGINE-R825` capacity shape
 
 ## Test vectors
 
-`crates/medulla-h-decide-family-tests/src/decide/stat_tests/agent_admission_tests.rs::the_reserved_chat_share_is_never_spent_by_background_admissions` proves the reserve; the host proves the reservation transport in its fleet scaling tests.
+`crates/medulla-handler-decide-family-tests/src/decide/stat_tests/agent_admission_tests.rs::the_reserved_chat_share_is_never_spent_by_background_admissions` proves the reserve; the host proves the reservation transport in its fleet scaling tests.

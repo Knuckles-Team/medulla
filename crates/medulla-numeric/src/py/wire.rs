@@ -1,7 +1,7 @@
 //! Private wheel binding: medulla-types remains the sole SQL source codec authority.
 
-use medulla_protocol_types_result_contract::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
-use medulla_protocol_types_result_contract::{
+use medulla_protocol_contracts::storage_wire::source_batch::MAX_SQL_SOURCE_BATCH_BYTES;
+use medulla_protocol_contracts::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceJson,
 };
 use medulla_types::msgpack::{self, MsgpackLimits};
@@ -79,7 +79,7 @@ fn _canonical_sql_source_json(
     let bytes = py
         .detach(|| {
             let json = if raw_json {
-                SqlSourceJson::from_bytes(medulla_types_contract::contract::RecordBytes::new(
+                SqlSourceJson::from_bytes(medulla_method_contract::contract::RecordBytes::new(
                     input.to_vec(),
                 )?)?
             } else {

@@ -80,7 +80,7 @@ geosparql = ["sparql", "dep:medulla-rdf-geosparql"]
 # medulla-rdf --features contract` needs it too to build the crate's full test set.
 contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "medulla-rdf-geosparql?/contract", "medulla-graph-core/contract"]
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-core = { path = "../medulla-core" }
 medulla-core-exchange = { path = "../medulla-core-exchange" }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
@@ -137,11 +137,11 @@ path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-raft-membership = { path = "../medulla-raft-membership" }
-medulla-h-ingest-transcript = { path = "../medulla-h-ingest-transcript" }
+medulla-handler-ingest-documents = { path = "../medulla-handler-ingest-documents" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
-medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-harness-records = { path = "../medulla-harness-records" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 # Explicit state machines (MEDULLA-ORCH-VOCAB-R811): the ontology test compares the Turtle
 # edges with each machine's Rust edge table. Dev-dependency cycles (raft, h-retrieve, core
 # broker) affect only the medulla-rdf test build.
@@ -157,7 +157,7 @@ medulla-quantum-hardware = { path = "../medulla-quantum-hardware" }
 medulla-result-types = { path = "../medulla-result-types", features = ["finance"] }
 medulla-raft = { path = "../medulla-raft", features = ["raft", "statechart"] }
 medulla-raft-xshard = { path = "../medulla-raft-xshard", features = ["raft"] }
-medulla-h-retrieve = { path = "../medulla-h-retrieve", features = ["ann-redb"] }
+medulla-handler-retrieve = { path = "../medulla-handler-retrieve", features = ["ann-redb"] }
 medulla-core = { path = "../medulla-core", features = ["broker"] }
 medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-types = { path = "../medulla-types", features = ["test-support", "query"] }
@@ -172,11 +172,11 @@ medulla-agent-types = { path = "../medulla-agent-types", features = ["test-suppo
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
-medulla-source-types-machine = { path = "../medulla-source-types-machine" }
+medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
 # Ingest-worker machines (MEDULLA-INGEST-WORKER-R911, MEDULLA-INGEST-WORKER-R912.1): the ontology test compares their edge tables.
 medulla-compute = { path = "../medulla-compute", features = ["ast"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["ast"] }
-medulla-h-ingest = { path = "../medulla-h-ingest", features = ["redb", "blob", "query", "modality-serving"] }
+medulla-handler-ingest = { path = "../medulla-handler-ingest", features = ["redb", "blob", "query", "modality-serving"] }
 medulla-transaction = { path = "../medulla-transaction" }
 # ICV integration test (CONCEPT:MEDULLA-146). medulla-shacl sits ABOVE medulla-rdf in the DAG (it
 # depends on medulla-rdf `rdf`); using it as a DEV-dependency here is a dev-dep cycle, which
@@ -212,4 +212,4 @@ medulla-virtual-graph = { path = "../medulla-virtual-graph", features = ["rdf"] 
 medulla-server-ops = { path = "../medulla-server-ops" }
 # The served-modality lifecycle and TCK status machine edge tables (MEDULLA-UNIFIED-DATA-PLANE-R768.6, MEDULLA-UNIFIED-DATA-PLANE-R768.9).
 medulla-modality = { path = "../medulla-modality" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }

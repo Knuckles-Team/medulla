@@ -4,8 +4,8 @@
 // spec: MEDULLA-CONTRACT-R014
 #[test]
 fn governed_refusals_preserve_their_declared_wire_codes() {
-    use medulla_mutation_types_harness_metrics::governed_change::GovernedRefusal;
-    use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_harness_records::governed_change::GovernedRefusal;
+    use medulla_protocol_contracts::support_04::Response;
 
     for refusal in [
         GovernedRefusal::InvalidRequest,

@@ -11,7 +11,7 @@ use medulla_graph_core::graph::{ChangedRows, GraphCore, GraphSnapshot};
 use medulla_kernel::graph_delta::GraphRowDelta;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::caller_rows::{EngineRows, StatementCaller, StatementWriter};
+use medulla_server_request_context::caller_rows::{EngineRows, StatementCaller, StatementWriter};
 use tokio::sync::RwLock;
 
 /// Why a staged commit wrote nothing.
@@ -42,7 +42,7 @@ impl std::fmt::Display for StagedCommitError {
                 f,
                 "{}: the graph has changed since the import read it and nothing was written; read the \
                  graph again and import again",
-                medulla_types_contract::contract::ServerErrorCode::WriteConflict
+                medulla_method_contract::contract::ServerErrorCode::WriteConflict
             ),
             Self::Refused(refusal) => f.write_str(refusal),
         }
@@ -234,7 +234,7 @@ impl Standing {
     fn judge(
         &self,
         graph: &str,
-        rule: impl Fn(&medulla_server_api_knob_config::caller_rows::RowWriter<'_>) -> Result<(), String>,
+        rule: impl Fn(&medulla_server_request_context::caller_rows::RowWriter<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
         let Some(writer) = &self.writer else {
             return Ok(());

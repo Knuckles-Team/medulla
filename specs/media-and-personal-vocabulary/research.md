@@ -10,12 +10,12 @@
 - Mapping helpers: `crates/medulla-core/tests/media_vocab_a.rs:1323` (`apply_mapping`) and `crates/medulla-core/tests/media_vocab_a.rs:3732` (`assert_mapping_rows_resolve`).
 - Source authority: `crates/medulla-virtual-graph/src/source_selection/live.rs:293` (`connected_sources_from_turtle`) and `crates/medulla-graph-schema-sources/src/lib.rs` (`attach_dynamic`).
 - Ingest entry: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:313` (`SourceIngest`) carries tags, papers, bookmarks and media derivations.
-- Media tags: `crates/medulla-h-ingest-transcript/src/source_ingestion/media_tag.rs` (`materialize_media_tags`) for MEDULLA-MEDIA-VOCAB-R001.100.2.
+- Media tags: `crates/medulla-handler-ingest-documents/src/source_ingestion/media_tag.rs` (`materialize_media_tags`) for MEDULLA-MEDIA-VOCAB-R001.100.2.
 - Meeting transcripts: `crates/medulla-core/src/meeting_transcript.rs:95` (`apply_revision`) and `crates/medulla-server-graph/src/dispatch/graph_pipeline/meeting_transcript.rs:19` (`route_meeting_transcript`).
-- Bookmarks: `crates/medulla-h-retrieve/src/bookmark.rs:269` (`search`) and `crates/medulla-h-query/src/query/bookmark_relations.rs:77` (`relations`).
-- Papers: `crates/medulla-h-ingest/src/paper_ingest/validate.rs:119` (`validate_paper`) and `crates/medulla-h-ingest/src/paper_ingest/cites.rs:37` (`write_citations`).
-- Media memory: `crates/medulla-work-types/src/memory.rs:607` (`MediaAttachment`), `crates/medulla-modality/src/media_memory.rs:116` (`plan_media_write`) and `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs:565` (`admit_remember`).
-- Media store: `crates/medulla-h-ingest-repository/src/blob.rs:573` (`handle_media_tombstone`) and `crates/medulla-server-blob/src/blob/media.rs:21` (`media_holder`).
+- Bookmarks: `crates/medulla-handler-retrieve/src/bookmark.rs:269` (`search`) and `crates/medulla-handler-query/src/query/bookmark_relations.rs:77` (`relations`).
+- Papers: `crates/medulla-handler-ingest/src/paper_ingest/validate.rs:119` (`validate_paper`) and `crates/medulla-handler-ingest/src/paper_ingest/cites.rs:37` (`write_citations`).
+- Media memory: `crates/medulla-work-types/src/memory.rs:607` (`MediaAttachment`), `crates/medulla-modality/src/media_memory.rs:116` (`plan_media_write`) and `crates/medulla-handler-graph-gateway/src/graph_ops/memory_surface.rs:565` (`admit_remember`).
+- Media store: `crates/medulla-handler-ingest-repository/src/blob.rs:573` (`handle_media_tombstone`) and `crates/medulla-server-blob/src/blob/media.rs:21` (`media_holder`).
 - Refusal registry: `crates/medulla-decision-types/src/decision/code_registry.rs:305` (`module_tables`), owned by MEDULLA-DECISION-ENGINE-R010.100.
 - Existing rows: MEDULLA-TYPED-PACKS-R105.8 (media module in the parent catalog) and MEDULLA-TYPED-PACKS-R105.10.4 (content module registration).
 - Cross-repo rows: SCION-SOURCE-INGEST-R005.8, ARBORA-OPS-R065.4, OVERSTORY-APPS-R001.6, MERISTEM-HARNESS-CYCLE-R068 and CONN-POSTIZ-AGENT-R009; each has a document in `contracts/`, except the post-to-stream link.
@@ -24,7 +24,7 @@
 
 - A-1: The `mv:` and `cv:` prefixes are documentation prefixes only. Status: resolved-by-fact `crates/medulla-core/ontology/media-v1.ttl:1`. Decision: every term stays in the one core namespace.
 - A-2: Production loads `content-v1.ttl`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1510`. Decision: rows cite the registered entry, and its shapes stay test-only.
-- A-3: Citation edges need the cited paper ids from the connector side. Status: resolved-by-fact `crates/medulla-h-ingest/src/paper_ingest/cites.rs:37`. Decision: Medulla reads `citation_edges` from the paper payload and adds no second path.
+- A-3: Citation edges need the cited paper ids from the connector side. Status: resolved-by-fact `crates/medulla-handler-ingest/src/paper_ingest/cites.rs:37`. Decision: Medulla reads `citation_edges` from the paper payload and adds no second path.
 - A-4: The vision producer of media tags stays with its owner. Status: decided D-1. Decision: no row names the producer, and a tag carries only a producer id.
 - A-5: A row whose cited code differs from its text keeps its target. Status: decided D-2. Decision: the clauses state the current code, and the gap is listed under Contradictions.
 

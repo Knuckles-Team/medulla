@@ -11,10 +11,10 @@ const JOB_CRATES: [&str; 1] = ["medulla-persistence"];
 /// spawns work that is not a job (a connection handler, a request task): the file is scanned, the
 /// crate is not. Code after the first `#[cfg(test)]` of a file is test code and is not scanned.
 const JOB_FILES: [&str; 6] = [
-    "medulla-h-admin-content/src/agent_library_projection.rs",
-    "medulla-h-admin/src/boot_maintenance.rs",
-    "medulla-h-admin/src/connector_pack_projection.rs",
-    "medulla-h-retrieve/src/reasoning_projection.rs",
+    "medulla-handler-admin-content/src/agent_library_projection.rs",
+    "medulla-handler-admin/src/boot_maintenance.rs",
+    "medulla-handler-admin/src/connector_pack_projection.rs",
+    "medulla-handler-retrieve/src/reasoning_projection.rs",
     "medulla-server-graph/src/semantic_activation.rs",
     "medulla-server/src/server_startup.rs",
 ];

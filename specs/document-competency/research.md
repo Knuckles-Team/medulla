@@ -5,15 +5,15 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 ## Grounding
 
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692` routes `SourceIngest`.
-- Entry point: `crates/medulla-h-ingest/src/source_ingestion.rs:70` (`prepare`) normalizes document records.
-- Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`) chunks and decomposes document text.
-- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725` (`admit_facts`) writes admitted facts.
+- Entry point: `crates/medulla-handler-ingest/src/source_ingestion.rs:70` (`prepare`) normalizes document records.
+- Caller: `crates/medulla-handler-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`) chunks and decomposes document text.
+- Data store: `crates/medulla-handler-ingest-source/src/source_ingestion/facts.rs:725` (`admit_facts`) writes admitted facts.
 - Existing row: `MEDULLA-TYPED-PACKS-R103` imports the fixture ontology.
 - Existing row: `MEDULLA-INGEST-WORKER-R920`, `MEDULLA-INGEST-WORKER-R921`, `MEDULLA-INGEST-WORKER-R922`, `MEDULLA-INGEST-WORKER-R002`, `MEDULLA-INGEST-WORKER-R605` are the capabilities under test.
 - Existing row: `MEDULLA-UNIFIED-DATA-PLANE-R030` and `MEDULLA-FEDERATED-QUERY-R653` are the identity and retrieval capabilities under test.
 - Contract: `contracts/scion-recorded-batches.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R921.6` records the worker batches; `SCION-CONNECTOR-CONTROL-R936.7` records the codec output.
-- Existing code for `MEDULLA-CQ-DOC-R012`: `Discover` and `SemanticSearch` in `crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs` are the served arms; `rrf_fuse` in `crates/medulla-text/src/lib.rs` is the rank fusion the engine already carries.
+- Existing code for `MEDULLA-CQ-DOC-R012`: `Discover` and `SemanticSearch` in `crates/medulla-handler-graph-gateway/src/graph_ops/semantic.rs` are the served arms; `rrf_fuse` in `crates/medulla-text/src/lib.rs` is the rank fusion the engine already carries.
 
 ## Assumptions
 

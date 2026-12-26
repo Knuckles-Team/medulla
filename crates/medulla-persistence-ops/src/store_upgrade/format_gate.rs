@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use medulla_direct_state::hold::ENGINE_RECORD_FILE;
-use medulla_storage_recovery::physical::format_mark::{admit_format, stored_format};
+use medulla_storage_layout::physical::format_mark::{admit_format, stored_format};
 
 use super::discover::{discover, StoreFile};
 

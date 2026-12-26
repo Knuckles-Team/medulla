@@ -15,11 +15,11 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_program_types::decision::statistical::body::encode_body;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::process_exchange::{ProcessDocument, ProcessDocumentFormat};
 use medulla_types::process_import::{CanonicalWorkflow, ProcessCompiled, ProcessModelImported};
-use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -70,7 +70,7 @@ fn payload<T: serde::de::DeserializeOwned>(response: Response) -> T {
 async fn feature_schema(
     state: &test_support::SharedState,
 ) -> medulla_agent_types::agent_component::ComponentDependency {
-    use medulla_h_decide::decide::stat_test_support::Harness;
+    use medulla_handler_decide::decide::stat_test_support::Harness;
     use medulla_persistence_records::agent_component::test_component_draft;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 

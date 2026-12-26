@@ -55,7 +55,7 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::ScopedRead;
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 use medulla_transaction::{AdmittedOwnerWrite, ReplayResolution};
 
 use super::agent_library::{
@@ -493,7 +493,7 @@ pub(super) fn domain_result<L: RevisionLayer>(
 pub(super) fn encode_domain_result<L: RevisionLayer>(
     result: &L::Committed,
 ) -> Result<Vec<u8>, String> {
-    medulla_storage_recovery::codec::encode_bounded(
+    medulla_storage_layout::codec::encode_bounded(
         &domain_result::<L>(result)?,
         &format!("{} domain result", L::NOUN),
     )

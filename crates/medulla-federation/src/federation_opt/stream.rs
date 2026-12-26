@@ -1,7 +1,7 @@
 //! Event-stream sources (MEDULLA-FEDERATED-QUERY-R073.2).
 //!
 //! The matrix row of an event stream permits a time range and nothing else
-//! ([`PushdownKind::TimeRange`](medulla_federation_engine::federation_opt::capability::PushdownKind)). [`StreamRemote`] therefore
+//! ([`PushdownKind::TimeRange`](medulla_federation_foreign_sources::federation_opt::capability::PushdownKind)). [`StreamRemote`] therefore
 //! sends the source's window `[from_ms, to_ms)` as the only arguments of its tool, whatever the
 //! request carries: a key lookup, a limit or a filter is never pushed, and its capabilities say
 //! so, so the planner keeps all of those as the local residual. The call itself goes through
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use super::mcp::{McpRemote, SharedPort};
 use super::remote::{Identity, RemoteFetch};
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation_opt::capability::{
     ConnectionProtocol, KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
 };
 
@@ -81,7 +81,7 @@ impl RemoteFetch for StreamRemote {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_federation_engine::federation_opt::capability::{in_matrix, PushdownKind};
+    use medulla_federation_foreign_sources::federation_opt::capability::{in_matrix, PushdownKind};
 
     fn remote(from_ms: Option<u64>, to_ms: Option<u64>) -> StreamRemote {
         let spec = medulla_query_types::wire::ForeignSourceSpec::EventStream {

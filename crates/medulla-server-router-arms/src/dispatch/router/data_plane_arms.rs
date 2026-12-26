@@ -37,7 +37,7 @@ pub async fn dispatch_transaction_methods_arm_0(ctx: DispatchCtx<'_>, method: Me
                         },
                         m => m,
                     };
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -73,7 +73,7 @@ pub async fn dispatch_transaction_methods_arm_1(ctx: DispatchCtx<'_>, method: Me
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -108,7 +108,7 @@ pub async fn dispatch_transaction_methods_arm_2(ctx: DispatchCtx<'_>, method: Me
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -143,7 +143,7 @@ pub async fn dispatch_transaction_methods_arm_3(ctx: DispatchCtx<'_>, method: Me
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -178,7 +178,7 @@ pub async fn dispatch_transaction_methods_arm_4(ctx: DispatchCtx<'_>, method: Me
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -213,7 +213,7 @@ pub async fn dispatch_transaction_methods_arm_5(ctx: DispatchCtx<'_>, method: Me
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_txn::txn::try_handle(
+                    match medulla_handler_txn::txn::try_handle(
                         state,
                         req_id,
                         verified_context.agent_id(),
@@ -245,7 +245,7 @@ fn envelope_context_mismatch(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     graph: &str,
     req_id: u64,
-    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_request_context::authority_context::VerifiedRequestContext,
 ) -> Option<&'static str> {
     let identity = &envelope.mutation.identity;
     if identity

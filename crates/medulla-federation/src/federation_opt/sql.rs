@@ -21,11 +21,11 @@ use medulla_exec_incremental::rowset::RowSet;
 use medulla_exec_incremental::sql_text::{
     quote_identifier, render_literal, validate_identifier, SqlDialect,
 };
-use medulla_federation_engine::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
-use medulla_federation_engine::federation_opt::capability::{
+use medulla_federation_foreign_sources::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
+use medulla_federation_foreign_sources::federation_opt::capability::{
     KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
 };
-use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
+use medulla_federation_foreign_sources::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
 
 /// Keys per `IN` list (well under every driver's bind/statement limits).
 const MAX_SQL_KEYS: usize = 1000;
@@ -39,7 +39,7 @@ pub(crate) struct SqlSpec<'a> {
     pub(crate) id_field: &'a str,
     pub(crate) score_field: Option<&'a str>,
     /// The destinations the source may dial beyond public HTTPS.
-    pub(crate) allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+    pub(crate) allow: &'a medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 }
 
 /// A SQL foreign source the optimizer can push keys and limits into.
@@ -80,7 +80,8 @@ impl<'a> SqlRemote<'a> {
             score_field: self.spec.score_field.map(str::to_string),
             columns: Vec::new(),
         };
-        let source = medulla_federation_engine::federation::source_for(&spec, self.spec.allow);
+        let source =
+            medulla_federation_foreign_sources::federation::source_for(&spec, self.spec.allow);
         source.fetch()
     }
 
@@ -131,7 +132,7 @@ impl RemoteFetch for SqlRemote<'_> {
         #[cfg(feature = "federation-sql")]
         if self.dialect == Some(SqlDialect::Postgres) {
             use medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation;
-            let (conn, token) = medulla_federation_engine::federation::PgSnapshot::open(
+            let (conn, token) = medulla_federation_foreign_sources::federation::PgSnapshot::open(
                 self.spec.dsn,
                 self.spec.id_field,
                 self.spec.score_field,
@@ -163,8 +164,11 @@ impl RemoteFetch for SqlRemote<'_> {
 
     fn protocol(
         &self,
-    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
-        Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::Sql)
+    ) -> Option<medulla_federation_foreign_sources::federation_opt::capability::ConnectionProtocol>
+    {
+        Some(
+            medulla_federation_foreign_sources::federation_opt::capability::ConnectionProtocol::Sql,
+        )
     }
 
     fn identity(&self) -> &Identity {
@@ -444,7 +448,7 @@ mod tests {
             query: "SELECT id FROM t".into(),
             id_field,
             score_field: None,
-            allow: medulla_federation_engine::federation_ssrf::deny_all(),
+            allow: medulla_federation_foreign_sources::federation_ssrf::deny_all(),
         };
         let pg = SqlRemote::new(spec("postgres://h/db", "id"), identity());
         assert_eq!(pg.capabilities().max_keys(), Some(MAX_SQL_KEYS));

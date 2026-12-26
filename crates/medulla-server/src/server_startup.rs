@@ -18,12 +18,12 @@ use std::sync::Arc;
 use tracing::info;
 
 use medulla_direct_state::hold::EngineHold;
-use medulla_server_api::state::ServerState;
 #[cfg(any(
     all(feature = "redb", feature = "object-store"),
     all(feature = "streaming", feature = "cdc-kafka")
 ))]
-use medulla_types_contract::engine_hold_machine::EngineWork;
+use medulla_method_contract::engine_hold_machine::EngineWork;
+use medulla_server_api::state::ServerState;
 
 /// Service configuration read by the startup steps (the binary flattens this into its CLI).
 #[derive(clap::Args, Debug)]
@@ -260,7 +260,8 @@ pub fn socket_mode_or_exit(raw: &str) -> u32 {
     feature = "redb"
 ))]
 pub fn bus_participant_ttl_or_exit(ttl_s: u64) {
-    if let Err(reason) = medulla_h_graph_gateway::graph_ops::bus::set_participant_ttl_s(ttl_s) {
+    if let Err(reason) = medulla_handler_graph_gateway::graph_ops::bus::set_participant_ttl_s(ttl_s)
+    {
         exit_with(format_args!("invalid --bus-participant-ttl-s: {reason}"), 2);
     }
 }
@@ -317,9 +318,9 @@ pub fn detect_capacity_and_log_startup(
     tcp_tls: bool,
 ) -> medulla_resource::Capacity {
     info!("Starting medulla-server");
-    if medulla_types_contract::readiness_report::certification_posture_set() {
+    if medulla_method_contract::readiness_report::certification_posture_set() {
         tracing::warn!(
-            posture = medulla_types_contract::readiness_report::CERTIFICATION_POSTURE_ENV,
+            posture = medulla_method_contract::readiness_report::CERTIFICATION_POSTURE_ENV,
             "CERTIFICATION POSTURE ACTIVE: this is a test engine whose certification fault may be armed; a production deploy must never carry it"
         );
     }
@@ -366,7 +367,7 @@ const CLOSE_PROGRESS: std::time::Duration = std::time::Duration::from_secs(10);
 /// Commit the writer work that is not answered yet and close every store, once the accept loop has
 /// exited. It waits as long as the stores need.
 pub fn flush_durable_state(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     persistence: Persistence,
     persist_dir: Option<&str>,
 ) {
@@ -690,7 +691,7 @@ pub fn open_persistence(
     open_configured_object_store();
     info!("Persistence: authoritative redb (queue {})", queue);
     let cache_bytes = usize::try_from(
-        medulla_server_api_knob_config::knob_config::knobs().store_redb_cache_bytes,
+        medulla_server_request_context::knob_config::knobs().store_redb_cache_bytes,
     )
     .unwrap_or(usize::MAX);
     let store_options = medulla_storage::StoreOpenOptions::default()
@@ -775,12 +776,12 @@ fn open_configured_object_store() {
 pub fn run_fuseki_startup_health_check() {
     #[cfg(feature = "sparql-fuseki")]
     {
-        let outcome = medulla_h_sparql::sparql_service::startup_health_check();
+        let outcome = medulla_handler_sparql::sparql_service::startup_health_check();
         match outcome {
-            medulla_h_sparql::sparql_service::HealthCheckOutcome::Reachable { .. } => {
+            medulla_handler_sparql::sparql_service::HealthCheckOutcome::Reachable { .. } => {
                 info!("{}", outcome.summary());
             }
-            medulla_h_sparql::sparql_service::HealthCheckOutcome::NotConfigured => {
+            medulla_handler_sparql::sparql_service::HealthCheckOutcome::NotConfigured => {
                 tracing::debug!("{}", outcome.summary());
             }
             _ => tracing::warn!("{}", outcome.summary()),
@@ -1062,7 +1063,7 @@ fn report_undecided_governed_changes(isolation: &medulla_isolation::isolation::I
 /// before any row is exposed.
 #[cfg(feature = "security")]
 pub fn open_isolation_layer(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     auth_secret: &str,
     persist_dir: Option<&str>,
     anonymous: bool,
@@ -1191,7 +1192,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
         feature = "security",
         feature = "redb"
     ))]
-    medulla_h_admin_content::admin::introspect::log_build_identity();
+    medulla_handler_admin_content::admin::introspect::log_build_identity();
     // MEDULLA-OBSERVE-R005.2: the stall watchdog is a registered task of the process.
     medulla_observe::watchdog::spawn_watchdog();
     #[cfg(any(
@@ -1200,7 +1201,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
         feature = "security",
         feature = "redb"
     ))]
-    medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(state.clone()).await;
+    medulla_handler_admin::boot_maintenance::spawn_post_bind_maintenance(state.clone()).await;
     // MEDULLA-SDLC-R019.13: an assignment that lost its lease while the engine was down is
     // recovered once, now, and not only when a feedback event reaches its delivery.
     crate::delivery_recovery::spawn(state.clone());
@@ -1212,7 +1213,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
     #[cfg(feature = "owl")]
     spawn_owl_core_fill(&state).await;
     #[cfg(all(feature = "decide", feature = "redb"))]
-    medulla_h_decide::decide::capability_feed::spawn(state);
+    medulla_handler_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]
     let _ = state;
 }
@@ -1225,7 +1226,7 @@ const OWL_CORE_WARMUP: &str = "owl_core";
 #[cfg(feature = "owl")]
 fn owl_core_warmup(
     status: medulla_reasoner::owl::CoreFillStatus,
-) -> medulla_types_contract::readiness_report::Warmup {
+) -> medulla_method_contract::readiness_report::Warmup {
     use medulla_reasoner::owl::CoreFillState;
     let (state, since_unix_ms, took_ms, reason) = match status.state {
         CoreFillState::Idle => ("idle", 0, None, None),
@@ -1233,7 +1234,7 @@ fn owl_core_warmup(
         CoreFillState::Ready { took_ms } => ("ready", 0, Some(took_ms), None),
         CoreFillState::Failed { reason } => ("failed", 0, None, Some(reason)),
     };
-    medulla_types_contract::readiness_report::Warmup {
+    medulla_method_contract::readiness_report::Warmup {
         name: OWL_CORE_WARMUP.to_string(),
         state_text: state.to_string(),
         since_unix_ms,
@@ -1284,8 +1285,8 @@ fn spawn_archiver(state: SharedState) {
         Ok(Some(archive)) => archive,
         Err(error) => exit_with(format_args!("invalid archive backend: {error}"), 1),
     };
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    let policy = medulla_storage_recovery::object::archive::ArchivePolicy {
+    let knobs = medulla_server_request_context::knob_config::knobs();
+    let policy = medulla_storage_layout::object::archive::ArchivePolicy {
         segment_bytes: knobs.archive_segment_bytes,
         retain_s: knobs.archive_retain_s,
         interval_s: knobs.archive_interval_s,
@@ -1312,8 +1313,8 @@ fn spawn_archiver(state: SharedState) {
 #[cfg(all(feature = "redb", feature = "object-store"))]
 async fn archive_loop(
     state: SharedState,
-    archive: medulla_storage_recovery::object::archive::ObjectArchive,
-    policy: medulla_storage_recovery::object::archive::ArchivePolicy,
+    archive: medulla_storage_layout::object::archive::ObjectArchive,
+    policy: medulla_storage_layout::object::archive::ArchivePolicy,
 ) {
     use medulla_persistence::AsRedb;
     loop {
@@ -1346,8 +1347,8 @@ async fn archive_loop(
 /// interval.
 #[cfg(all(feature = "redb", feature = "object-store"))]
 async fn expire_archive(
-    archive: &medulla_storage_recovery::object::archive::ObjectArchive,
-    policy: &medulla_storage_recovery::object::archive::ArchivePolicy,
+    archive: &medulla_storage_layout::object::archive::ObjectArchive,
+    policy: &medulla_storage_layout::object::archive::ArchivePolicy,
 ) {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1605,7 +1606,7 @@ pub async fn resume_job_workers(state: SharedState) {
     if !has_earlier_work {
         return;
     }
-    if let Err(error) = medulla_h_jobs::jobs::ensure_colocated_workers(&state).await {
+    if let Err(error) = medulla_handler_jobs::jobs::ensure_colocated_workers(&state).await {
         tracing::error!(%error, "Schedules and job workers did not start");
     }
 }
@@ -1692,7 +1693,7 @@ mod paper_intake_registration_tests {
         let after_bootstrap = writes.load(Ordering::SeqCst);
         assert!(after_bootstrap >= 1, "the bootstrap request registers");
         // Two full schedule intervals pass on the test clock; nothing registers again.
-        let interval = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
+        let interval = medulla_server_request_context::knob_config::knobs().paper_intake_interval;
         tokio::time::advance(std::time::Duration::from_secs(interval.saturating_mul(2))).await;
         tokio::task::yield_now().await;
         assert_eq!(writes.load(Ordering::SeqCst), after_bootstrap);
@@ -1753,7 +1754,7 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         // held across the commit so no stamped write's window overlaps a
         // maintenance batch.
         let _lane =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph(&graph).await;
         // Bounded: a hung writer must not stall the sweep of the other graphs.
         match tokio::time::timeout(
             std::time::Duration::from_secs(10),
@@ -1839,7 +1840,7 @@ pub fn validate_deployment_profile(args: &ServerArgs) -> Result<(), BoxError> {
         DeploymentProfile::Served => Ok(()),
         DeploymentProfile::Embedded => Err(format!(
             "{}: the server binary serves the served profile; the embedded profile is the in-process library",
-            medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
+            medulla_method_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
         )
         .into()),
     }
@@ -2396,7 +2397,7 @@ mod sweep_lane_tests {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                medulla_protocol_contracts::support_04::GraphType::Team,
                 None,
             )
             .expect("create the resident graph");
@@ -2479,7 +2480,7 @@ mod sweep_lane_tests {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                medulla_protocol_contracts::support_04::GraphType::Team,
                 None,
             )
             .expect("create the resident graph");
@@ -2509,7 +2510,7 @@ mod sweep_lane_tests {
         let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
         let holder = tokio::spawn(async move {
             let _lane =
-                medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+                medulla_server_request_context::routed_write_coalescer::lock_graph(GRAPH).await;
             let _ = held_tx.send(());
             tokio::time::sleep(std::time::Duration::from_millis(600)).await;
         });

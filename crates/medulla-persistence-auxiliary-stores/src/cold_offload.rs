@@ -414,7 +414,7 @@ async fn offload_one_cold_tenant(
     // a delete/recreate or concurrent write from changing the durable
     // authority between the presence check and hibernation.
     let _lifecycle_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(name).await;
     if handle.core.node_count() == 0 {
         return false; // nothing resident to drop
     }
@@ -555,7 +555,7 @@ pub async fn lazy_open(
     // lifecycle work without serializing unrelated graphs. Durable page reads run
     // outside the server-wide state lock.
     let _lifecycle_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     let ticket = {
         let s = state.read().await;
         if s.registry.is_resident(graph_name) {
@@ -658,7 +658,7 @@ async fn page_in_remaining(
     let mut guard = medulla_observe::progress::ProgressGuard::new("page_in_remaining");
     loop {
         let _lifecycle_guard =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ticket.name()).await;
+            medulla_server_request_context::routed_write_coalescer::lock_graph(ticket.name()).await;
         if ticket.is_cancelled() {
             return Ok(());
         }
@@ -801,7 +801,7 @@ fn paging_failed(graph: &str, detail: &str) -> String {
     );
     format!(
         "{}: graph {graph}: {detail}",
-        medulla_types_contract::contract::ServerErrorCode::PartialMaterialization.as_str()
+        medulla_method_contract::contract::ServerErrorCode::PartialMaterialization.as_str()
     )
 }
 
@@ -857,7 +857,7 @@ mod tests {
             .registry
             .create_graph(
                 "g",
-                medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                medulla_protocol_contracts::support_04::GraphType::Global,
                 None,
             )
             .unwrap();

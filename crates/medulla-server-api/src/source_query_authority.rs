@@ -2,9 +2,9 @@
 //! One function derives it for issue and for verification, from the verified request context
 //! only; a wire value is never read.
 
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 /// The identity and digests the admission of a source query binds.
 #[derive(Debug, Clone, PartialEq, Eq)]

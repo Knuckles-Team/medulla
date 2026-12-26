@@ -4,7 +4,7 @@ The shortest served proof submits a changeset, reads the tree and the blob back,
 
 ## Scenario
 
-1. Start the served harness of `crates/medulla-h-ingest` with one tenant, one principal and a path grant on the repository prefix.
+1. Start the served harness of `crates/medulla-handler-ingest` with one tenant, one principal and a path grant on the repository prefix.
 2. Send `SubmitChangeset` with two changed files, then `ReadTree` at the new head and a blob read by digest.
 3. Send `ReadPathHistory` and `ReadBlame` for one changed path and check that each answer names the changeset.
 4. Send two `SubmitChangeset` requests on one path from the same base and check that one lands and one returns `SOURCE_CONFLICT`.

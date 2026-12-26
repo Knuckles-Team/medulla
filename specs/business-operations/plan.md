@@ -9,7 +9,7 @@ One ontology file, `crates/medulla-core/ontology/business_ops-v1.ttl`, and its s
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Turtle ontology files.
-- **Primary Dependencies**: `crates/medulla-core`, `crates/medulla-numeric`, `crates/medulla-h-query`, `crates/medulla-exec`, `crates/medulla-h-ingest`. No new third-party dependency.
+- **Primary Dependencies**: `crates/medulla-core`, `crates/medulla-numeric`, `crates/medulla-handler-query`, `crates/medulla-exec`, `crates/medulla-handler-ingest`. No new third-party dependency.
 - **Storage**: the engine graph store through the existing `SourceIngest` commit; no second store.
 - **Testing**: ontology tests in `crates/medulla-core/tests/business_ops_vocab.rs` (L2), kernel tests in `crates/medulla-numeric` (L1) and served tests in `crates/medulla-server-served-tests` (L3).
 - **Target Platform**: Linux x86_64 and aarch64.
@@ -45,7 +45,7 @@ One unknown remained after the reuse search; [research.md](research.md) resolves
 
 Design answers:
 
-- **Owner.** Medulla. The vocabulary lives in `medulla-core`, the rule kinds in `medulla-numeric` and the stages in `medulla-h-query` and `medulla-exec`.
+- **Owner.** Medulla. The vocabulary lives in `medulla-core`, the rule kinds in `medulla-numeric` and the stages in `medulla-handler-query` and `medulla-exec`.
 - **Cohesion.** One pack, one rule record, one result shape and one registry, so every kind shares the as-of rule and the input list.
 - **Dependency direction.** The UQL stage points down to the registry in `medulla-numeric`; the numeric crate reads no handler and no store.
 - **Interface depth.** One `EVALUATE RULE` stage over one rule registry; a new rule kind is a new `RuleKind` variant and match arm, not a new method.
@@ -134,9 +134,9 @@ none
 
 ## Production caller chain
 
-- `Method::Uql` to `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs`) to the UQL `EVALUATE RULE` stage to `registry::evaluate_rule` to `crates/medulla-numeric-business/src/business/`.
-- `Method::SourceIngest` to `crates/medulla-h-ingest/src/source_ingestion.rs` for pack facts.
-- `Method::StoredQueryPut` and `Method::StoredQueryCall` to `crates/medulla-h-query/src/query/stored_query.rs` for the digest queries.
+- `Method::Uql` to `dispatch_query_family` (`crates/medulla-handler-query/src/query/dispatch.rs`) to the UQL `EVALUATE RULE` stage to `registry::evaluate_rule` to `crates/medulla-numeric-business/src/business/`.
+- `Method::SourceIngest` to `crates/medulla-handler-ingest/src/source_ingestion.rs` for pack facts.
+- `Method::StoredQueryPut` and `Method::StoredQueryCall` to `crates/medulla-handler-query/src/query/stored_query.rs` for the digest queries.
 - `GraphSchemaSources::default()` to `current_core_catalog` to the `business_ops` module for the vocabulary.
 - Obsolete paths to delete: the field properties of `:RecurrenceRule` and `:ReorderPolicy` named in `R002.7`.
 

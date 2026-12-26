@@ -15,8 +15,8 @@ A connector pack holds its vocabulary in `ontology` and `shapes` entries and eve
 
 ## Authoritative types
 
-`first_schema_individual` in `crates/medulla-h-admin-schema/src/admin/connector_pack/schema_individuals.rs` and `scion_sdk/artifacts/schema_individuals.py`.
+`first_schema_individual` in `crates/medulla-handler-admin-schema/src/admin/connector_pack/schema_individuals.rs` and `scion_sdk/artifacts/schema_individuals.py`.
 
 ## Test vectors
 
-`crates/medulla-h-admin-schema/src/admin/connector_pack/schema_individuals.rs::tests::the_individual_rule_matches_its_table` and `tests/test_schema_individuals.py::test_the_rule_matches_the_engine_table` run the same table of cases.
+`crates/medulla-handler-admin-schema/src/admin/connector_pack/schema_individuals.rs::tests::the_individual_rule_matches_its_table` and `tests/test_schema_individuals.py::test_the_rule_matches_the_engine_table` run the same table of cases.

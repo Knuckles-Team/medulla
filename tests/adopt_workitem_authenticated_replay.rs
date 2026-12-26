@@ -21,8 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use medulla_core::registry::GraphRegistry;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, RequestContext,
     RequestContextAuthenticationMethod, RequestContextSchemaVersion,
@@ -48,7 +48,7 @@ fn state_with(backend: Arc<dyn PersistenceBackend>, dir: String) -> test_support
     registry
         .create_graph(
             GRAPH,
-            medulla_protocol_types_result_contract::support_04::GraphType::Commons,
+            medulla_protocol_contracts::support_04::GraphType::Commons,
             None,
         )
         .expect("create graph");
@@ -2095,7 +2095,7 @@ async fn lease_consumption_expiry_through_signed_dispatch() {
 #[tokio::test]
 async fn served_profile_keeps_declared_class_and_refuses_mismatch() {
     use clap::Parser;
-    use medulla_protocol_types_result_contract::storage_wire::{KvEntry, KvNamespaceClass};
+    use medulla_protocol_contracts::storage_wire::{KvEntry, KvNamespaceClass};
     use medulla_server::server_startup::{validate_deployment_profile, ServerArgs};
     use medulla_server_blob::kv::KvStateExt;
 

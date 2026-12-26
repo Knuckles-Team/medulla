@@ -49,15 +49,15 @@ mod tests;
 // modules resolve the federation_opt root's columns items through this private
 // import (MEDULLA-SDLC-R021.8).
 // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
-// snapshot, stats and trace moved down into medulla-federation-engine; the stay
+// snapshot, stats and trace moved down into medulla-federation-foreign-sources; the stay
 // modules resolve them through these private imports and external callers name
 // the engine crate directly (MEDULLA-SDLC-R021.8).
 #[cfg(test)]
-use medulla_federation_engine::federation_opt::budget::BUDGET_EXCEEDED;
+use medulla_federation_foreign_sources::federation_opt::budget::BUDGET_EXCEEDED;
 #[cfg(test)]
-use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_foreign_sources::federation_opt::session::FederationSession;
 #[cfg(test)]
-use medulla_federation_engine::federation_opt::trace::EstimateProvenance;
+use medulla_federation_foreign_sources::federation_opt::trace::EstimateProvenance;
 #[cfg(feature = "federation-sql")]
 pub use obda_snapshot::ObdaSnapshotReader;
 pub use search::{
@@ -69,7 +69,7 @@ mod federated;
 pub use federated::FederatedExec;
 
 use medulla_exec_incremental::rowset::RowSet;
-use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 /// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
@@ -92,18 +92,18 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
         }
         _ => return None,
     };
-    Some(medulla_federation_engine::federation_opt::trace::redacted_label(&identity.label))
+    Some(medulla_federation_foreign_sources::federation_opt::trace::redacted_label(&identity.label))
 }
 
 /// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source
 /// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
 /// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
 /// attached); every self-describing spec resolves via
-/// [`medulla_federation_engine::federation::source_for`].
+/// [`medulla_federation_foreign_sources::federation::source_for`].
 pub fn foreign_source_rows(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     match spec {
         ForeignSourceSpec::Named { name } => {
@@ -116,7 +116,7 @@ pub fn foreign_source_rows(
             })?;
             registry.resolve(name)
         }
-        other => medulla_federation_engine::federation::source_for(other, allow).fetch(),
+        other => medulla_federation_foreign_sources::federation::source_for(other, allow).fetch(),
     }
 }
 

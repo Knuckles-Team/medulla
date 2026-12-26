@@ -148,9 +148,9 @@ fn sql_source_real_dsn_path_errors_cleanly_when_unreachable() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = medulla_federation_engine::federation::source_for(
+    let err = medulla_federation_foreign_sources::federation::source_for(
         &spec,
-        &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
+        &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::default(),
     )
     .fetch()
     .expect_err("an unreachable SQL DSN must error, not yield rows");
@@ -170,9 +170,9 @@ fn sql_source_unsupported_scheme_errors() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = medulla_federation_engine::federation::source_for(
+    let err = medulla_federation_foreign_sources::federation::source_for(
         &spec,
-        &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
+        &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::default(),
     )
     .fetch()
     .unwrap_err();
@@ -198,9 +198,9 @@ fn sql_source_rejects_mutation_stacking_and_locking_before_connect() {
             score_field: None,
             columns: Vec::new(),
         };
-        let err = medulla_federation_engine::federation::source_for(
+        let err = medulla_federation_foreign_sources::federation::source_for(
             &spec,
-            &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
+            &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::default(),
         )
         .fetch()
         .unwrap_err();
@@ -222,9 +222,9 @@ fn sql_source_errors_never_reflect_connection_secrets_or_query_text() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = medulla_federation_engine::federation::source_for(
+    let err = medulla_federation_foreign_sources::federation::source_for(
         &spec,
-        &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
+        &medulla_federation_foreign_sources::federation_ssrf::OutboundAllow::default(),
     )
     .fetch()
     .unwrap_err();
@@ -235,7 +235,7 @@ fn sql_source_errors_never_reflect_connection_secrets_or_query_text() {
 // spec: MEDULLA-FEDERATED-QUERY-R085.4
 #[test]
 fn approved_source_query_has_no_write_effects() {
-    use medulla_federation_engine::federation::{
+    use medulla_federation_foreign_sources::federation::{
         validate_source_query_sql, READ_ONLY_SQL_FUNCTIONS,
     };
     use medulla_result_types::source_query::{SourceQueryDialect, SourceQueryError};

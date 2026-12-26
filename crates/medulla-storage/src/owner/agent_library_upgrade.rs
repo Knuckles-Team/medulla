@@ -29,12 +29,12 @@ use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership};
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;
 use crate::{StorageKernel, StoreOpenOptions};
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::physical::incarnation::{
     StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use medulla_storage_recovery::row_upgrade::problems::Problems;
-use medulla_storage_recovery::row_upgrade::{capacity_lease_state, reservation_tombstone};
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::row_upgrade::problems::Problems;
+use medulla_storage_layout::row_upgrade::{capacity_lease_state, reservation_tombstone};
 use redb::{Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle};
 use std::collections::BTreeSet;
 use std::fs::File;

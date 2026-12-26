@@ -9,7 +9,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::OnceLock;
 
 use medulla_graph_schema_sources::{GraphSchemaSources, MAX_SCHEMA_DOCUMENT_TRIPLES};
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use parking_lot::Mutex;
 
 const DOMAIN: &[u8] = b"medulla/entering-schema-accepted/v1";

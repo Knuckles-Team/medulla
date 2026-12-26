@@ -117,7 +117,7 @@ fn foreign_nodes_and_finished_items_do_not_count() {
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.3
 #[test]
 fn every_edge_of_the_item_machine_leaves_the_entry_at_the_new_state() {
-    use medulla_types_contract::transition_refused::MachineState;
+    use medulla_method_contract::transition_refused::MachineState;
     use medulla_work_types_orchestration::work_item_machine::WORK_ITEM_MACHINE;
     let temp = open("open-items-edges");
     let id = submit(&temp.shard, "item", 4_096).unwrap();

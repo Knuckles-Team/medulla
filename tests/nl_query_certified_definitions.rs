@@ -19,8 +19,8 @@ use crate::test_support;
 
 use std::sync::Arc;
 
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::nl_query::{NlCorrection, NlQueryExplainResult};
 
 const SECRET: &str = "nl-query-certified-definitions-secret";
@@ -70,7 +70,7 @@ impl medulla_nlq::nl::NlPlanner for DefinitionPlanner {
 
 fn state() -> test_support::SharedState {
     common::configure_authority();
-    medulla_h_query_read::nl::set_nl_planner(Arc::new(DefinitionPlanner));
+    medulla_handler_query_read::nl::set_nl_planner(Arc::new(DefinitionPlanner));
     test_support::durable_state(SECRET, common::current_isolation())
 }
 

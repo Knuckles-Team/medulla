@@ -1,6 +1,6 @@
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
-use medulla_protocol_types_result_contract::storage_wire::source_batch::*;
-use medulla_types_contract::contract::{BoundedVec, Digest256, RecordBytes};
+use medulla_method_contract::contract::{BoundedVec, Digest256, RecordBytes};
+use medulla_protocol_contracts::change_envelope::CursorPosition;
+use medulla_protocol_contracts::storage_wire::source_batch::*;
 use serde::Serialize;
 use serde_json::json;
 use std::num::NonZeroU64;
@@ -211,12 +211,13 @@ fn sql_source_collection_and_aggregate_byte_bounds_are_enforced() {
     );
     let row = BoundedVec::new(vec![SqlSourceCell::Null]).unwrap();
     assert!(SqlSourceRows::new(vec![row; MAX_SQL_SOURCE_ROWS + 1]).is_err());
-    assert!(
-        SqlSourceText::new("x".repeat(medulla_types_contract::contract::MAX_RECORD_BYTES + 1))
-            .is_err()
-    );
+    assert!(SqlSourceText::new(
+        "x".repeat(medulla_method_contract::contract::MAX_RECORD_BYTES + 1)
+    )
+    .is_err());
     let mut input = batch(vec![SqlSourceCell::Text(
-        SqlSourceText::new("x".repeat(medulla_types_contract::contract::MAX_RECORD_BYTES)).unwrap(),
+        SqlSourceText::new("x".repeat(medulla_method_contract::contract::MAX_RECORD_BYTES))
+            .unwrap(),
     )]);
     input.rows = BoundedVec::new(vec![input.rows.as_slice()[0].clone(); 17]).unwrap();
     assert!(SqlSourceBatchRequest::new(input).is_err());

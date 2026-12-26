@@ -36,19 +36,19 @@ use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
     MutationStateDescriptor,
 };
-use medulla_mutation_types::governance_record::RecordWrites;
-use medulla_types_contract::{
+use medulla_method_contract::{
     contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
     contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce,
     contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId,
     contract::PurposeKind, contract::ResourceId, contract::SchemaId, contract::ScopeKind,
     contract::TenantId, contract::UtcUnixNanos,
 };
+use medulla_mutation_types::governance_record::RecordWrites;
 use {
-    medulla_identity_core_types_relations::authority::AuthorityContext,
-    medulla_identity_core_types_relations::authority::AuthorityScope,
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::AuthorityContext,
+    medulla_identity_relations::authority::AuthorityScope,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
 };
 
 /// The engine has one policy generation per deployment.
@@ -523,9 +523,9 @@ pub fn outbox_digest(outbox: &BatchList<MutationOutboxIntent>) -> Result<Digest2
 pub fn canonical_method_bytes_for_test(
     method: &crate::protocol::Method,
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let tree = medulla_types_contract::contract::canonical_value_of(method)?;
+    let tree = medulla_method_contract::contract::canonical_value_of(method)?;
     Ok((
-        medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(method)?,
+        medulla_protocol_contracts::canonical_msgpack::canonical_msgpack(method)?,
         rmp_serde::to_vec_named(&tree).map_err(|error| error.to_string())?,
     ))
 }
@@ -649,7 +649,7 @@ fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, Stri
         // A method embeds `serde_json::Value` fields. The canonical form sorts them itself,
         // whatever the build, so a retry whose client wrote nested keys in another order is a
         // replay, not a conflict.
-        let method = medulla_protocol_types_result_contract::canonical_msgpack::canonical_msgpack(
+        let method = medulla_protocol_contracts::canonical_msgpack::canonical_msgpack(
             identity_normalized_method(&operation.method)?.as_ref(),
         )?;
         let ordinal = operation.ordinal.to_be_bytes();
@@ -780,10 +780,10 @@ impl MutationEnvelope {
         let purpose_resource = authority_scope.scope_id.clone();
         let mut authority = AuthorityContext {
             schema_version: ResourceId::new(
-                medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+                medulla_identity_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
             )?,
             protocol_id: ProtocolId::new(
-                medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
+                medulla_identity_relations::authority::AUTHORITY_PROTOCOL_V1,
             )?,
             catalog_digest: parts.catalog_digest,
             request_id: OpaqueId::new(parts.request_id.as_str())?,

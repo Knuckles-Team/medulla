@@ -36,11 +36,11 @@ mod imp {
         ProjectionRule, HOLDOUT_BP_DEFAULT,
     };
     use medulla_enrich::{EnrichError, Id};
-    use medulla_h_ingest_repository::repository_index::IndexWriteSet;
-    use medulla_h_ingest_repository::semantic_enrichment as lower;
+    use medulla_handler_ingest_repository::repository_index::IndexWriteSet;
+    use medulla_handler_ingest_repository::semantic_enrichment as lower;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, record_key};
-    use medulla_server_api_knob_config::knob_config::knobs;
+    use medulla_server_request_context::knob_config::knobs;
     use medulla_types::semantic_enrichment::{
         FittedTopicWire, SemanticEnrichOp, SemanticEnrichReceipt, ENRICHMENT_NOT_SCHEDULED,
     };
@@ -506,7 +506,7 @@ mod imp {
         Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::SemanticEnrich,
+                medulla_protocol_contracts::result_contract::ingestion::SemanticEnrich,
             >(receipt),
         )
     }

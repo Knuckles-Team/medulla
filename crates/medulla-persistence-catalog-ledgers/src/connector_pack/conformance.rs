@@ -10,11 +10,11 @@ use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_catalog_types::connector_pack::conformance_evidence::{
     ConformanceEvidence, ConformanceEvidenceEvent,
 };
+use medulla_method_contract::contract::{Digest256, ResourceId, ServerErrorCode};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::{Digest256, ResourceId, ServerErrorCode};
 use redb::ReadableTable;
 
 use super::release::{committed_release, release_row, write_release_row};

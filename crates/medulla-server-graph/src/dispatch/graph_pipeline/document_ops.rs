@@ -161,7 +161,7 @@ async fn apply_cascade(
     plan: medulla_document::cascade::CascadePlan,
     (placement_epoch, fencing_token): (u64, Option<u64>),
 ) -> Response {
-    use medulla_h_ingest_transcript::document_delete as delete;
+    use medulla_handler_ingest_documents::document_delete as delete;
     let deleted_at = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let core = ctx.core.clone();
     let (record, mut receipt) = delete::deletion_record(&plan, deleted_at, ctx.verified_actor);
@@ -201,7 +201,7 @@ async fn apply_cascade(
             Response::ok(
                 committed.id,
                 ResultPayload::of::<
-                    medulla_protocol_types_result_contract::result_contract::ingestion::DocumentDelete,
+                    medulla_protocol_contracts::result_contract::ingestion::DocumentDelete,
                 >(receipt),
             )
         }

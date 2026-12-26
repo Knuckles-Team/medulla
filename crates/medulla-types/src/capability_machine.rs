@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -97,7 +97,7 @@ impl CapabilityStatusKind {
                 machine: CAPABILITY_MACHINE.name.to_string(),
                 from: self.stored().to_string(),
                 event: format!("to:{}", to.stored()),
-                reason: medulla_types_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
+                reason: medulla_method_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
             }),
         }
     }
@@ -111,7 +111,7 @@ impl CapabilityStatusKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     // proves R738.1: CapabilityEntry/CapabilityStatus is one explicit state machine, and every ...
     // spec: MEDULLA-FEDERATED-QUERY-R738.1
@@ -162,7 +162,7 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R738.1
     #[test]
     fn no_writer_sets_status_outside_apply() {
-        let source = include_str!("../../medulla-h-compute/src/viz.rs");
+        let source = include_str!("../../medulla-handler-compute/src/viz.rs");
         assert!(
             source.contains("CapabilityStatusKind::from_stored"),
             "the writer routes through the machine"

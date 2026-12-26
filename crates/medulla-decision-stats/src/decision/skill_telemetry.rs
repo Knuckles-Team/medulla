@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::skill_telemetry::InvocationOutcome,
     medulla_decision_statistical_types::skill_telemetry::PeerSkill,

@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::context_package::is_sha256_hex;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

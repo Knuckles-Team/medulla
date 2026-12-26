@@ -5,7 +5,7 @@
 //! telemetry stays fresh. [`ThroughputState::apply`] is the one transition function.
 
 use crate::ingest_throughput::ThroughputState;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -87,7 +87,7 @@ impl ThroughputState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types_contract::transition_refused::TransitionRefusalReason;
+    use medulla_method_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-INGEST-WORKER-R911.4
     #[test]

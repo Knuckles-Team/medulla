@@ -1,13 +1,13 @@
 //! Transaction helpers moved below the handler crates so wire can reach them (MEDULLA-CONTRACT-R056.8).
 
+#[cfg(feature = "graphql")]
+use medulla_protocol_contracts::support_04::ResultPayload;
 #[cfg(feature = "sparql")]
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "graphql")]
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
-#[cfg(feature = "graphql")]
 use medulla_server_api::state::ServerState;
 #[cfg(feature = "graphql")]
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::carrier::CarrierAuthority;
 #[cfg(feature = "graphql")]
 use std::sync::Arc;
 #[cfg(feature = "graphql")]

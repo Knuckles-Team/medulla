@@ -15,29 +15,29 @@ use std::sync::Arc;
 use medulla_catalog_types::graph_schema::approval::approved_candidate_digest;
 use medulla_catalog_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{
+use medulla_ingest_job_types::schema_drift_methods::{
+    SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
+    SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
+};
+use medulla_protocol_contracts::result_contract::ingestion::{
     SchemaDriftGet as SchemaDriftGetResult, SchemaDriftList as SchemaDriftListResult,
     SchemaRepairApprove as SchemaRepairApproveResult,
     SchemaRepairPropose as SchemaRepairProposeResult,
 };
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_source_types_machine::schema_drift_methods::{
-    SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
-    SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
-};
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use {
-    medulla_h_ingest_source::source_ingestion::drift_methods::approved_proposal,
-    medulla_h_ingest_source::source_ingestion::drift_methods::get,
-    medulla_h_ingest_source::source_ingestion::drift_methods::list,
-    medulla_h_ingest_source::source_ingestion::drift_methods::repair_proposal,
-    medulla_h_ingest_source::source_ingestion::drift_methods::source_id_of,
-    medulla_h_ingest_source::source_ingestion::drift_methods::QuarantineRow,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::approved_proposal,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::get,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::list,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::repair_proposal,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::source_id_of,
+    medulla_handler_ingest_source::source_ingestion::drift_methods::QuarantineRow,
 };
 
 const MAX_QUARANTINES_READ: usize = 100_000;
@@ -61,7 +61,7 @@ async fn read_graph(
 ) -> Result<
     (
         Arc<GraphCore>,
-        medulla_server_api_knob_config::carrier::GraphReadAuthority,
+        medulla_server_request_context::carrier::GraphReadAuthority,
     ),
     String,
 > {
@@ -78,7 +78,7 @@ async fn read_graph(
 /// Every quarantine row the caller can see, with its decoded properties.
 fn quarantine_rows(
     core: &GraphCore,
-    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    authority: &medulla_server_request_context::carrier::GraphReadAuthority,
 ) -> Vec<QuarantineRow> {
     core.get_nodes_by_label(SOURCE_QUARANTINE_TYPE, MAX_QUARANTINES_READ)
         .into_iter()
@@ -129,7 +129,7 @@ pub async fn drift_get(
 /// contract declares `Raw<GraphSchemaCommitted>` (MEDULLA-CONTRACT-R076.3), so the Raw arm
 /// decodes the msgpack answer; a Json answer still reads.
 fn composed_digest_of(response: &Response) -> Result<String, String> {
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_contracts::support_04::ResultPayload;
     match &response.result {
         Some(ResultPayload::Raw(bytes)) => {
             let committed = rmp_serde::from_slice::<
@@ -200,7 +200,7 @@ pub async fn repair_propose(
         // The shadow check stored its report on the graph in its own commit: read its counts.
         let shadow_check = {
             let (core, _) = read_graph(state, req, verified).await?;
-            medulla_h_admin_schema::graph_schema::shadow_check_summary(
+            medulla_handler_admin_schema::graph_schema::shadow_check_summary(
                 &core,
                 &proposal.candidate_digest,
             )

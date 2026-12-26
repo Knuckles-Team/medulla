@@ -7,7 +7,7 @@ One named question family reads the design record graph. It answers three parts 
 ## Technical Context
 
 - **Language/Version**: Rust 2021; Python 3.14 for served tests.
-- **Primary Dependencies**: `medulla-h-sparql`, `medulla-epistemic`.
+- **Primary Dependencies**: `medulla-handler-sparql`, `medulla-epistemic`.
 - **Storage**: None new.
 - **Testing**: Served Python tests over a real engine.
 - **Target Platform**: Linux server hosts.
@@ -26,7 +26,7 @@ One named question family reads the design record graph. It answers three parts 
 
 ## Project Structure
 
-- `crates/medulla-h-sparql/src/rdf/network_design.rs` (planned read arm)
+- `crates/medulla-handler-sparql/src/rdf/network_design.rs` (planned read arm)
 - `tests/network/test_network_cq_served.py` (planned)
 
 ## Phase 0: Research
@@ -57,7 +57,7 @@ Each question meets its budget in the thresholds file (planned).
 
 ## Production caller chain
 
-- Entry: served `UnifiedQuery` -> the read arm in `crates/medulla-h-sparql/src/rdf/network_design.rs` (planned).
+- Entry: served `UnifiedQuery` -> the read arm in `crates/medulla-handler-sparql/src/rdf/network_design.rs` (planned).
 
 ## Cross-repo seams
 

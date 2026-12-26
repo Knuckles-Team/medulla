@@ -137,7 +137,7 @@ async fn ontology_retraction_updates_closure_incrementally() {
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_reloads_plan_view_in_incremental_mode() {
     use medulla_persistence::AsRedb;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::support_04::GraphType;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_server_cdc::matview::{encode_def, manager, Mode, PlanMatView};
 
@@ -226,7 +226,7 @@ async fn send(
     state: &Arc<RwLock<ServerState>>,
     id: u64,
     method: Method,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     let reply = crate::tests::dispatch_on_heap(state, request(id, COMMONS, method)).await;
     assert!(
         reply.error.is_none(),
@@ -241,8 +241,7 @@ async fn send(
 #[cfg(all(feature = "matview", feature = "redb"))]
 async fn served_rows(state: &Arc<RwLock<ServerState>>, id: u64) -> Vec<(String, Option<f32>)> {
     let reply = send(state, id, Method::PlanMatViewGet { name: VIEW.into() }).await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
-        reply.result
+    let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) = reply.result
     else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
@@ -381,7 +380,7 @@ async fn send_in(
     graph: &str,
     id: u64,
     method: Method,
-) -> medulla_protocol_types_result_contract::support_04::Response {
+) -> medulla_protocol_contracts::support_04::Response {
     let reply = crate::tests::dispatch_on_heap(state, request(id, graph, method)).await;
     assert!(
         reply.error.is_none(),
@@ -407,8 +406,7 @@ async fn served_and_recomputed(
         Method::PlanMatViewGet { name: view.into() },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
-        reply.result
+    let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) = reply.result
     else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
@@ -448,8 +446,8 @@ async fn served_and_recomputed(
 #[tokio::test(flavor = "multi_thread")]
 async fn state_budget_spills_then_demotes_and_answers_stay_correct() {
     use medulla_core::view_status::{snapshot, ViewMode};
-    use medulla_server_api_knob_config::knob_config;
     use medulla_server_cdc::matview::{manager, Mode};
+    use medulla_server_request_context::knob_config;
 
     // The knobs are read once per process, so they are installed before the first
     // manager call; this test runs in its own process.
@@ -586,8 +584,7 @@ async fn read_feed(
         },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
-        reply.result
+    let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) = reply.result
     else {
         panic!("CdcRead returned a non-raw payload");
     };
@@ -642,8 +639,7 @@ async fn view_feed_gap_then_snapshot_resume() {
         },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
-        snapshot.result
+    let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) = snapshot.result
     else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
@@ -767,7 +763,7 @@ async fn view_delta_feed_matches_result_difference() {
             },
         )
         .await;
-        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        let Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) =
             snapshot.result
         else {
             panic!("PlanMatViewGet returned a non-raw payload");
@@ -801,8 +797,8 @@ async fn view_delta_feed_matches_result_difference() {
 #[cfg(all(feature = "matview", feature = "redb"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn corrupted_state_is_caught_and_demoted() {
-    use medulla_server_api_knob_config::knob_config;
     use medulla_server_cdc::matview::{manager, Mode};
+    use medulla_server_request_context::knob_config;
 
     // The knobs are read once per process, so they are installed before the first manager
     // call; this test runs in its own process.

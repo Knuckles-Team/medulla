@@ -19,10 +19,10 @@ use medulla_protocol_types::protocol::Method;
 
 use super::digest::principal_fingerprint;
 use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
-use medulla_server_api_knob_config::batch_compile::canonical::{
+use medulla_server_request_context::batch_compile::canonical::{
     domain_for, lower_canonical_operation, surface_for,
 };
-use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
+use medulla_server_request_context::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
 mod engine_events;
 mod finish_helpers;
@@ -63,7 +63,7 @@ pub async fn locked_authoritative_graph_version(
     graph: &str,
     core: &GraphCore,
 ) -> Result<u64, String> {
-    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let _lane = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
     authoritative_graph_version(persistence, &medulla_kernel::persist::sanitize(graph), core).await
 }
 
@@ -104,7 +104,7 @@ pub async fn publish_unnamed_write(
     let _lane = if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
         None
     } else {
-        Some(medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await)
+        Some(medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await)
     };
     let fname = medulla_kernel::persist::sanitize(graph);
     if let Ok(Some(version)) = persistence.read_mutation_graph_version(&fname).await {
@@ -141,7 +141,7 @@ pub async fn commit_capacity_lease_publishing(
     method: medulla_protocol_types::protocol::Method,
 ) -> Result<Vec<u8>, String> {
     let fname = medulla_kernel::persist::sanitize(graph);
-    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let _lane = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
     let receipt = persistence.commit_capacity_lease(&fname, method).await?;
     if let Some(core) = core {
         publish_committed_version(persistence, &fname, core).await;
@@ -173,7 +173,7 @@ pub async fn authoritative_graph_version(
         }
         Some(version) => Err(format!(
             "{}: authoritative graph version {version} does not match the serving projection {projected_version}",
-            medulla_types_contract::contract::ServerErrorCode::ServingProjectionAhead.as_str()
+            medulla_method_contract::contract::ServerErrorCode::ServingProjectionAhead.as_str()
         )),
         None if projected_version == 0 => Ok(0),
         None => Err(format!(
@@ -235,7 +235,7 @@ pub struct CompileBatch<'a> {
     /// `mutation_replay_nonces` rows be the SINGLE anti-replay authority for a
     /// mutation, instead of the per-node `RedbReplayLedger` deciding the same
     /// question a second time.
-    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
     /// The verified caller. Never written to a durable row raw: it is
     /// fingerprinted into the outbox `actor` header and into the envelope's
     /// `authority.actor`, which is what the stable replay identity compares.
@@ -293,15 +293,15 @@ pub fn compile_methods_with_source_dirty(
 ) -> Result<MutationBatch, String> {
     // MEDULLA-DECISION-ENGINE-R173.8: a caller's write of `editStatus` is refused before
     // any operation is compiled.
-    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(
+    medulla_server_request_context::mutation_batch::edit_status::refuse_direct_edit_status_all(
         &methods,
         ctx.status_writer,
     )?;
     // MEDULLA-IDENTITY-R023.9: typed principal metadata is admitted, owner-stamped and
     // refused here, before any operation is compiled or committed.
-    let methods = medulla_server_api_knob_config::mutation_batch::identity_metadata::admit_all(
+    let methods = medulla_server_request_context::mutation_batch::identity_metadata::admit_all(
         methods,
-        &medulla_server_api_knob_config::mutation_batch::identity_metadata::MetadataCaller {
+        &medulla_server_request_context::mutation_batch::identity_metadata::MetadataCaller {
             principal: ctx.principal,
             tenant: ctx.tenant,
         },
@@ -309,12 +309,12 @@ pub fn compile_methods_with_source_dirty(
     .map_err(|refusal| refusal.to_string())?;
     // MEDULLA-IDENTITY-R760.6: a node of a batch carries the writer's tenant. A writer that
     // owns its rows has named itself on them before they are compiled.
-    let methods = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_all(
+    let methods = medulla_server_request_context::mutation_batch::node_stamp::stamp_all(
         methods,
-        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+        &medulla_server_request_context::mutation_batch::node_stamp::NodeWriter {
             principal: ctx.principal,
             tenant: ctx.tenant,
-            owner: medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Never,
+            owner: medulla_server_request_context::mutation_batch::node_stamp::OwnerStamp::Never,
         },
     );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
@@ -482,7 +482,7 @@ pub fn compile_opaque_method_in_scope(
 #[cfg(feature = "query")]
 pub fn compile_sql_source_batch(
     ctx: CompileBatch<'_>,
-    request: medulla_protocol_types_result_contract::storage_wire::SqlSourceBatchRequest,
+    request: medulla_protocol_contracts::storage_wire::SqlSourceBatchRequest,
 ) -> Result<MutationBatch, String> {
     if ctx.authoritative_state.is_some() {
         return Err("SQL source append cannot use authoritative graph state".into());
@@ -687,7 +687,7 @@ pub(crate) struct CompiledOutbox {
 /// process-wide native store -- `medulla_jobs::JobStore` is the one such caller --
 /// whose owner scope is bound once at `open()` to `analytics_job_scope_identity()`
 /// and whose `PhysicalWriteCapability::verify_scope` refuses any batch naming a
-/// different identity. See `medulla_h_jobs::jobs::compile_job_batch`.
+/// different identity. See `medulla_handler_jobs::jobs::compile_job_batch`.
 fn finish_batch(
     ctx: CompileBatch<'_>,
     operations: Vec<MutationOperation>,
@@ -841,7 +841,7 @@ fn compiled_envelope(
             idempotency_key: ctx.idempotency_key,
             nonce: ctx
                 .attempt_nonce
-                .unwrap_or_else(medulla_types_contract::contract::Nonce::minted),
+                .unwrap_or_else(medulla_method_contract::contract::Nonce::minted),
             now_ms: ctx.created_at_ms,
         },
         operation,
@@ -861,10 +861,10 @@ fn compiled_envelope(
 /// `medulla_protocol_types::mutation_batch::method_schema_id`, which the computed catalog also
 /// follows, so the two cannot disagree.
 fn method_schema_digest(
-    method: &medulla_types_contract::contract::MethodId,
-) -> Result<medulla_types_contract::contract::Digest256, String> {
+    method: &medulla_method_contract::contract::MethodId,
+) -> Result<medulla_method_contract::contract::Digest256, String> {
     match medulla_capabilities::method_schema(method.as_str()) {
-        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(
+        Some((_, digest)) => Ok(medulla_method_contract::contract::Digest256::from_bytes(
             digest,
         )),
         None => medulla_protocol_types::mutation_batch::reserved_method_schema_digest(method),
@@ -872,8 +872,8 @@ fn method_schema_digest(
 }
 
 /// The contract catalog digest every identity minted by this engine binds.
-fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest256, String> {
-    medulla_types_contract::contract::Digest256::parse(
+fn contract_catalog_digest() -> Result<medulla_method_contract::contract::Digest256, String> {
+    medulla_method_contract::contract::Digest256::parse(
         medulla_capabilities::contract_catalog_digest(),
     )
     .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
@@ -886,16 +886,16 @@ fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest2
 /// -- so a policy change moves the identity and conflicts a reused idempotency
 /// key, which is what RF-RULING-004 means by "a changed policy conflicts".
 pub fn effective_policy_digest(
-    method: &medulla_types_contract::contract::MethodId,
+    method: &medulla_method_contract::contract::MethodId,
     operations: &[MutationOperation],
-) -> Result<medulla_types_contract::contract::Digest256, String> {
-    let mut folded = medulla_types_contract::contract::Digest256::framed(
+) -> Result<medulla_method_contract::contract::Digest256, String> {
+    let mut folded = medulla_method_contract::contract::Digest256::framed(
         b"eg/effective-policy-methods/v1",
         &[method.as_str().as_bytes()],
     )?;
     for operation in operations {
         let policy = medulla_capabilities::policy(&operation.method);
-        folded = medulla_types_contract::contract::Digest256::framed(
+        folded = medulla_method_contract::contract::Digest256::framed(
             b"eg/effective-policy-method/v1",
             &[
                 folded.as_bytes(),
@@ -904,7 +904,7 @@ pub fn effective_policy_digest(
             ],
         )?;
     }
-    medulla_types_contract::contract::Digest256::framed(
+    medulla_method_contract::contract::Digest256::framed(
         b"eg/effective-policy/v1",
         &[
             policy_revision().as_bytes(),
@@ -988,7 +988,7 @@ pub fn recorded_state_operation(
     principal: Option<&str>,
     tenant: &str,
 ) -> Result<Method, String> {
-    use medulla_server_api_knob_config::mutation_batch::node_stamp;
+    use medulla_server_request_context::mutation_batch::node_stamp;
     opaque_state_operation(&node_stamp::stamp_one(
         method.clone(),
         &node_stamp::NodeWriter {
@@ -1317,7 +1317,7 @@ mod tests {
             let envelope = batch.envelope.operation().unwrap();
             envelope.operation_identity().unwrap()
         };
-        let schema = medulla_types_contract::contract::Digest256::from_bytes([1; 32]);
+        let schema = medulla_method_contract::contract::Digest256::from_bytes([1; 32]);
         let send = |outbox| {
             compile_methods_with_outbox(source_context(), vec![source_method()], outbox).unwrap()
         };
@@ -1476,7 +1476,7 @@ mod interleaving_tests {
             let (persistence, core) = (persistence.clone(), core.clone());
             tokio::spawn(async move {
                 let _lane =
-                    medulla_server_api_knob_config::routed_write_coalescer::lock_graph("g").await;
+                    medulla_server_request_context::routed_write_coalescer::lock_graph("g").await;
                 authoritative_graph_version(&persistence, "g", &core).await
             })
         };

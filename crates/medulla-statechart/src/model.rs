@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
@@ -253,10 +253,10 @@ impl StatechartDef {
     /// SAME id and its store write is idempotent (mirroring `medulla-jobs`' `result_ref`
     /// determinism). Determinism note: the digest
     /// sorts every `meta` value first, whatever map the build of `serde_json` uses
-    /// (`medulla_types_contract::contract::sorted_value`); struct fields keep their
+    /// (`medulla_method_contract::contract::sorted_value`); struct fields keep their
     /// declared order and list order is preserved.
     pub fn def_id(&self) -> DefId {
-        use medulla_types_contract::contract::sorted_value;
+        use medulla_method_contract::contract::sorted_value;
         let mut canonical = self.clone();
         for value in canonical.meta.values_mut() {
             *value = sorted_value(value);

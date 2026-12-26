@@ -25,8 +25,8 @@ use medulla_catalog_types::{
     fleet_catalog::ResourceKind, fleet_catalog::SkillType, fleet_catalog::SkillTypeSource,
     fleet_catalog::ToolMode, fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION,
 };
-use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_protocol_contracts::result_contract::cluster::ServerDesiredState;
 
 use super::records::{discovery_record_id, DiscoveryBody, StoredRecord};
 use super::rendered::render_skill_package;

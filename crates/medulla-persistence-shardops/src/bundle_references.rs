@@ -7,8 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
-use medulla_protocol_types_result_contract::storage_wire::{StoreEntry, StoreState};
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use medulla_protocol_contracts::storage_wire::{StoreEntry, StoreState};
+use medulla_storage_layout::physical::integrity::StoredRowCipher;
 use redb::{ReadableDatabase as _, ReadableTable as _, TableDefinition};
 use sha2::{Digest as _, Sha256};
 
@@ -72,7 +72,7 @@ fn table<K: redb::Key + 'static, V: redb::Value + 'static>(
     path: &Path,
     definition: TableDefinition<'static, K, V>,
 ) -> Result<Option<redb::ReadOnlyTable<K, V>>, String> {
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(text)?;
     match read.open_table(definition) {
         Ok(table) => Ok(Some(table)),

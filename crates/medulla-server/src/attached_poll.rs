@@ -22,21 +22,21 @@ use std::time::Duration;
 use medulla_durable::change_envelope::ChangeEnvelope as CaptureEnvelope;
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
 use medulla_plan_uql::sqlite_capture::poll_watermark;
+use medulla_protocol_contracts::change_envelope::{
+    ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
+    PolicyRecord, PrivacyAttestation,
+};
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::change_envelope::{
     ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::change_envelope::{
-    ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
-    PolicyRecord, PrivacyAttestation,
-};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::knob_config::{allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS};
 use medulla_server_ops::api::query_txn::foreign_catalog::SqliteCaptureSource;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::knob_config::{allowed_roots, FOREIGN_SQLITE_ALLOWED_ROOTS};
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
@@ -115,7 +115,7 @@ pub fn draft_for_poll(
             "position": position,
         });
         digest.update(node.as_bytes());
-        digest.update(medulla_types_contract::contract::canonical_json(&properties).as_bytes());
+        digest.update(medulla_method_contract::contract::canonical_json(&properties).as_bytes());
         operations.push(MutationOperation {
             ordinal: ordinal as u32,
             surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
@@ -193,7 +193,7 @@ pub fn draft_for_poll(
 /// so nothing is emitted twice.
 #[cfg(feature = "jobs")]
 fn originator_context(
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     originator: &str,
 ) -> Result<VerifiedRequestContext, String> {
     if originator.trim().is_empty() {
@@ -221,7 +221,7 @@ fn originator_context(
 /// every commit is refused with a typed code.
 #[cfg(not(feature = "jobs"))]
 fn originator_context(
-    _server: &medulla_server_api_knob_config::server_context::ServerContext,
+    _server: &medulla_server_request_context::server_context::ServerContext,
     _originator: &str,
 ) -> Result<VerifiedRequestContext, String> {
     Err(
@@ -235,7 +235,7 @@ fn originator_context(
 /// principal's captured record.
 fn service_context(
     state_anonymous: bool,
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    server: &medulla_server_request_context::server_context::ServerContext,
     originator: &str,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
@@ -375,7 +375,7 @@ pub async fn poll_source(
 pub async fn run(state: &Arc<RwLock<ServerState>>) -> Vec<Result<PollReport, (String, String)>> {
     let catalog = state.read().await.foreign_sources();
     let busy = Duration::from_millis(
-        medulla_server_api_knob_config::knob_config::knobs().foreign_sqlite_busy_timeout_ms,
+        medulla_server_request_context::knob_config::knobs().foreign_sqlite_busy_timeout_ms,
     );
     let mut reports = Vec::new();
     for source in catalog.capture_sources() {

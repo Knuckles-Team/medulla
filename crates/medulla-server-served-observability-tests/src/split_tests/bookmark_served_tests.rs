@@ -10,15 +10,15 @@ use std::sync::Arc;
 
 use medulla_exec::exec::HashEmbedder;
 use medulla_index_types::semantic_index::SemanticSourceSelector;
-use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api::state::TextEmbedderOverride;
-use medulla_server_api_knob_config::knob_config;
-use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
-use medulla_types_contract::bookmark_query::{
+use medulla_method_contract::bookmark_query::{
     BookmarkEdge, BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkRelationsResult,
     BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_types::protocol::Method;
+use medulla_server_api::state::TextEmbedderOverride;
+use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
+use medulla_server_request_context::knob_config;
 use serde_json::{json, Value};
 
 use medulla_served_test_harness::connector_pack_harness::{ok, Served, OTHER_TENANT, TENANT};
@@ -171,7 +171,7 @@ impl Journey {
         };
         assert_eq!(selector.graph_id, graph);
         let node_ids: Vec<String> = bookmarks.iter().map(node_id_of).collect();
-        let entities = medulla_h_retrieve::bookmark::entity_node_map(
+        let entities = medulla_handler_retrieve::bookmark::entity_node_map(
             selector,
             &binding.tenant_id,
             node_ids.clone(),

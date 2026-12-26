@@ -51,7 +51,7 @@ Producer first: the corpus and recorded batches, then the harness, then one case
   - Accept: `pytest tests/doc_competency/test_competency_served.py -q -k every_question` against the engine of `start_medulla_server`.
 - [ ] T004 [US1] MEDULLA-CQ-DOC-R001 The document competency corpus and its served harness (rollup).
 - [ ] T005 [US2] MEDULLA-CQ-DOC-R002 Q1: table passages hold whole rows and re-extract.
-  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `crates/medulla-h-ingest/src/source_ingestion/documents.rs`
+  - Files: `tests/doc_competency/test_competency_served.py` (new: `tests/doc_competency/test_competency_served.py`), `tests/doc_competency/conftest.py` (new: `tests/doc_competency/conftest.py`), `tests/doc_competency` (new: `tests/doc_competency`), `tests/fixtures/doc_competency` (new: `tests/fixtures/doc_competency`), `medulla/client.py`, `tests/conftest.py`, `crates/medulla-handler-ingest/src/source_ingestion/documents.rs`
   - Types: n/a: the case adds no public type; it is one function `def test_case(...) -> None` per row, written in the form named under Tests.
   - Wire: n/a: the case calls served methods and adds none. Wire change: no.
   - Refusal triggers: none. The row declares no refusal code; a failed assertion fails the test.

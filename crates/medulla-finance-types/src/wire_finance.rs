@@ -303,7 +303,7 @@ mod order_refusal_tests {
     // spec: MEDULLA-FINANCE-PRIMITIVES-R015.1.1
     #[test]
     fn order_refusals_are_registered_server_error_codes() {
-        use medulla_types_contract::contract::ServerErrorCode;
+        use medulla_method_contract::contract::ServerErrorCode;
         for code in crate::finance_order::ORDER_REFUSALS {
             assert!(
                 ServerErrorCode::ALL
@@ -321,7 +321,7 @@ mod finance_record_version_tests {
 
     #[test]
     fn record_refusals_are_registered_server_error_codes() {
-        use medulla_types_contract::contract::ServerErrorCode;
+        use medulla_method_contract::contract::ServerErrorCode;
         for code in [
             finance_record_refusal::VERSION_UNKNOWN,
             finance_record_refusal::DERIVED_READONLY,

@@ -97,7 +97,7 @@ use crate::shard_layout::{shard_index, RAFT_META};
 use crate::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use crate::tenant_catalog::TenantCatalog;
 use medulla_storage::{GraphShardOwner, ScopedRead, ShardContents};
-use medulla_storage_recovery::shard_tables::{
+use medulla_storage_layout::shard_tables::{
     MATVIEWS, MATVIEW_OPERATOR_STATE, PLAN_MATVIEWS, SERIES_CHUNKS, SERIES_META,
     SERIES_PROJECTION_STATE,
 };

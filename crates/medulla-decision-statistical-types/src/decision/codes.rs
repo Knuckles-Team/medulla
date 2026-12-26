@@ -4,7 +4,7 @@
 //! must not repeat one of these, nor another family's code, so one code names
 //! one refusal across the whole decision surface.
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// The caller may not read or act on what the request names.
 pub const ACCESS_DENIED: RefusalCode = RefusalCode::new("ACCESS_DENIED");
@@ -494,10 +494,10 @@ pub const PREFERENCE_NOT_LEGAL: RefusalCode = RefusalCode::new("PREFERENCE_NOT_L
 
 /// No option has the reasoning value that was asked for (MEDULLA-DECISION-ENGINE-R039.4).
 pub const REASONING_VALUE_UNKNOWN: RefusalCode =
-    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_UNKNOWN);
+    RefusalCode::new(medulla_method_contract::reasoning::REASONING_VALUE_UNKNOWN);
 /// The policy forbids the reasoning value that was asked for (MEDULLA-DECISION-ENGINE-R039.4).
 pub const REASONING_VALUE_FORBIDDEN: RefusalCode =
-    RefusalCode::new(medulla_types_contract::reasoning::REASONING_VALUE_FORBIDDEN);
+    RefusalCode::new(medulla_method_contract::reasoning::REASONING_VALUE_FORBIDDEN);
 
 /// Every `route` family code, in declaration order.
 pub const ROUTE: &[RefusalCode] = &[

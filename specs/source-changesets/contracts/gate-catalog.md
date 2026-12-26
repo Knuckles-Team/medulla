@@ -19,4 +19,4 @@ The gate catalog and release rows that extend `PIPE-GATES-R004` are listed in re
 
 ## Test vectors
 
-`crates/medulla-h-ingest/src/source_ingestion/gate_projection.rs::tests::hook_config_projects_one_definition_per_gate` (planned) is the vector; pipelines proves its catalog against the same fields and refusal codes.
+`crates/medulla-handler-ingest/src/source_ingestion/gate_projection.rs::tests::hook_config_projects_one_definition_per_gate` (planned) is the vector; pipelines proves its catalog against the same fields and refusal codes.

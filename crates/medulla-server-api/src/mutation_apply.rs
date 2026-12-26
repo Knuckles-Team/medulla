@@ -29,7 +29,7 @@
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api_knob_config::mutation_batch::node_transaction_time::stamp_node_transaction_time;
+use medulla_server_request_context::mutation_batch::node_transaction_time::stamp_node_transaction_time;
 
 /// True for the methods whose effect must survive a crash in the authoritative store.
 ///
@@ -181,7 +181,7 @@ fn stamp_edge_blob(
         if valid_until < valid_from {
             return Err(format!(
                 "{}: valid_until {valid_until} precedes valid_from {valid_from}",
-                medulla_types_contract::contract::ServerErrorCode::ValidityInverted
+                medulla_method_contract::contract::ServerErrorCode::ValidityInverted
             ));
         }
     }
@@ -370,7 +370,7 @@ mod eh323_slim_profile_tests {
 #[cfg(test)]
 mod node_transaction_time_tests {
     use super::*;
-    use medulla_server_api_knob_config::mutation_batch::node_transaction_time::refuse_caller_transaction_time;
+    use medulla_server_request_context::mutation_batch::node_transaction_time::refuse_caller_transaction_time;
     use serde_json::{json, Value};
 
     fn blob(value: Value) -> Vec<u8> {

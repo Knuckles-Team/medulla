@@ -45,6 +45,7 @@ use std::sync::{Arc, RwLock};
 #[cfg(all(any(test, feature = "test-support"), feature = "server"))]
 use std::sync::{Barrier, OnceLock};
 
+use medulla_method_contract::object_root_machine::ObjectRootEvent;
 use medulla_mutation_types::governance_record::RecordWrites;
 #[cfg(feature = "raft")]
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
@@ -64,7 +65,6 @@ use medulla_transaction::{
 };
 #[cfg(feature = "server")]
 use medulla_transaction::{GraftDestination, GraftedScope};
-use medulla_types_contract::object_root_machine::ObjectRootEvent;
 
 pub mod batch;
 pub use batch::bind_caller_batch;
@@ -1128,7 +1128,7 @@ impl Shard {
         .ok_or_else(|| {
             format!(
                 "{}: graph {graph} has no durable identity row to publish under",
-                medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
+                medulla_method_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
                     .as_str()
             )
         })?;
@@ -1792,7 +1792,7 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .unwrap();
@@ -1853,7 +1853,7 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .unwrap();

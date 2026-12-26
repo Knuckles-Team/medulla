@@ -508,7 +508,7 @@ impl PersistenceBackend for RecordingBackend {
         Ok(())
     }
     // Wire graph-node writes now route through the universal cross-modal
-    // MutationBatch kernel (`medulla_h_txn::txn::commit_cross_modal_txn`), not
+    // MutationBatch kernel (`medulla_handler_txn::txn::commit_cross_modal_txn`), not
     // a bare `record_durable` call — the trait's default `commit_mutation_batch_crossmodal`
     // fails closed ("persistence backend does not support atomic cross-modal
     // MutationBatch commits"), which would defeat this backend's whole purpose
@@ -802,14 +802,14 @@ fn scram_state(secret: &str) -> Arc<RwLock<ServerState>> {
     registry
         .create_graph(
             "agent:worker",
-            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+            medulla_protocol_contracts::support_04::GraphType::Agent,
             Some("worker".to_string()),
         )
         .unwrap();
     registry
         .create_graph(
             "agent:peer",
-            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+            medulla_protocol_contracts::support_04::GraphType::Agent,
             Some("peer".to_string()),
         )
         .unwrap();
@@ -3829,7 +3829,7 @@ async fn wire_txn_create_and_drop_trigger_follow_the_transaction() {
     // The machine lives in the engine's own statechart store, which is where
     // the served `CREATE TRIGGER` reads it.
     let persist_dir = sql_test_persist_dir();
-    let machine_id = medulla_h_jobs::statechart::statechart_store(Some(&persist_dir))
+    let machine_id = medulla_handler_jobs::statechart::statechart_store(Some(&persist_dir))
         .expect("statechart store")
         .define(&machine)
         .expect("define the trigger machine");
@@ -4234,7 +4234,7 @@ async fn after_insert_trigger_runs_once_per_row() {
         meta: Default::default(),
     };
     let persist_dir = sql_test_persist_dir();
-    let machine_id = medulla_h_jobs::statechart::statechart_store(Some(&persist_dir))
+    let machine_id = medulla_handler_jobs::statechart::statechart_store(Some(&persist_dir))
         .expect("statechart store")
         .define(&machine)
         .expect("define the trigger machine");
@@ -4776,9 +4776,9 @@ fn introspection_statements() -> Vec<&'static str> {
 /// `intro-reader`. Returns the listener address and the grantee's client
 /// (MEDULLA-ENGINE-PARITY-R008.2, R008.3).
 async fn introspection_reader() -> (String, tokio_postgres::Client) {
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::carrier::CarrierAuthority;
 
     let state = login_state(&["intro-owner", "intro-reader"]);
     let persist_dir = state.read().await.persist_dir.clone().expect("persist dir");
@@ -4905,9 +4905,9 @@ async fn introspection_fixture_total_latency() {
 // spec: MEDULLA-ENGINE-PARITY-R009.4
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::carrier::CarrierAuthority;
 
     let persist_dir = sql_test_persist_dir();
     let state = test_support::seeded_wire_state_with_admin(
@@ -5021,9 +5021,7 @@ fn stamp_before_insert_machine() -> medulla_statechart::StatechartDef {
 async fn compat_matrix_entries_replay_over_pgwire() {
     use bytes::Bytes;
     use futures_util::{SinkExt, TryStreamExt};
-    use medulla_mutation_types_harness_metrics::pg_operational_surface::{
-        PgCompatibilityMatrix, SqlFormState,
-    };
+    use medulla_harness_records::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
     /// The forms of catalog-wide DDL (`kg:admin`): the replay runs them as an administrator.
@@ -5122,7 +5120,7 @@ async fn compat_matrix_entries_replay_over_pgwire() {
             "after_insert",
             "idle",
         ));
-    let machine_id = medulla_h_jobs::statechart::statechart_store(Some(&persist_dir))
+    let machine_id = medulla_handler_jobs::statechart::statechart_store(Some(&persist_dir))
         .expect("statechart store")
         .define(&trigger_machine)
         .expect("define the trigger machine");

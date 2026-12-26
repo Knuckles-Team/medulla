@@ -13,11 +13,11 @@ use crate::mutation_batch::MutationBatch;
 // MEDULLA-CONTRACT-R076.3 row 8: the self-contained leaf items moved down; the
 // envelope aggregate, its validation, drafts and material class stay and reach
 // the leaves through the dependency edge.
-use medulla_protocol_types_result_contract::change_envelope::{
+use medulla_protocol_contracts::change_envelope::{
     BlobReference, ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition,
     EvidenceRecord, FeatureRecord, LineageRecord, PolicyRecord, PrivacyAttestation,
 };
-use medulla_protocol_types_result_contract::error_registry;
+use medulla_protocol_contracts::error_registry;
 
 mod draft;
 mod material;
@@ -303,7 +303,7 @@ mod validation {
         if envelope.content_version.object_id.trim().is_empty() {
             return Err(format!(
                 "{}: change content object_id must not be empty",
-                medulla_types_contract::contract::ServerErrorCode::EnvelopeSourceMissing.as_str()
+                medulla_method_contract::contract::ServerErrorCode::EnvelopeSourceMissing.as_str()
             ));
         }
         validate_safe_text(&envelope.content_version.object_id)?;

@@ -352,7 +352,7 @@ pub fn answer(
         | SpecQuestion::SeamRouting
         | SpecQuestion::PlanToGoalPhase => {}
         SpecQuestion::PlanUnknowns => plan_unknowns(view, &mut out),
-        // The tools come from the contract read of `medulla-h-decide`, not from this view.
+        // The tools come from the contract read of `medulla-handler-decide`, not from this view.
         SpecQuestion::ResearchTools => {}
     }
     Ok(out.finish())

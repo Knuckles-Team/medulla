@@ -16,7 +16,7 @@ The gate scans non-test Rust under `crates/`. In each function that feeds a hash
 serialization of a value the function itself names as a `Value`, a `Map`, a collection
 of `Value`, or a `json!` literal, when that serialization is inside the sink arguments
 or bound to a variable the sink uses. A function that routes through `canonical_json`,
-`canonical_value_of` or `sorted_value` (medulla_types_contract::contract) is clean.
+`canonical_value_of` or `sorted_value` (medulla_method_contract::contract) is clean.
 There is no allowlist: a typed struct that holds no `Value` is never named as one, so
 it never matches.
 
@@ -199,7 +199,7 @@ def main() -> int:
     for path, line, what in findings:
         print(
             f"{path}:{line}: digest over unsorted JSON ({what}); hash "
-            "medulla_types_contract::contract::canonical_json instead"
+            "medulla_method_contract::contract::canonical_json instead"
         )
     return 1 if findings else 0
 

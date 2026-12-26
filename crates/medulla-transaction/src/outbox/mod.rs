@@ -53,7 +53,7 @@ use crate::admitted::AdmittedMutation;
 use crate::tables::FENCES;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage::ledger_scope_key;
-use medulla_storage_recovery::codec::decode_ledger_record;
+use medulla_storage_layout::codec::decode_ledger_record;
 
 // Read/write scoped table guards are different types, but both outbox cursor
 // advancement and queue status must decode the same delivery row key.
@@ -166,7 +166,7 @@ pub(crate) fn graft_fenced_in_read<D: OwnerDomain>(
 
 /// Whether one stored fence row holds the graft marker.
 fn graft_fenced(row: &[u8], identity: &MutationScopeIdentity) -> Result<bool, String> {
-    let fence = decode_ledger_record::<medulla_storage_recovery::tables::ScopeFence>(row)?;
+    let fence = decode_ledger_record::<medulla_storage_layout::tables::ScopeFence>(row)?;
     if fence.identity != *identity {
         return Err("mutation fence row is not stamped with this scope identity".to_string());
     }

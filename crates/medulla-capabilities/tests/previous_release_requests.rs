@@ -7,8 +7,8 @@
 
 use std::collections::BTreeSet;
 
+use medulla_method_contract::contract::Digest256;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 
 const REQUESTS: &str = include_str!("../../../tests/fixtures/previous_release/requests.json");

@@ -1,6 +1,6 @@
 use super::envelope::MutationRequestEnvelope;
 use crate::outbox::OutboxIntent;
-use medulla_types_contract::{
+use medulla_method_contract::{
     contract::Digest256, contract::OpaqueId, contract::RequestedMutationResult,
 };
 

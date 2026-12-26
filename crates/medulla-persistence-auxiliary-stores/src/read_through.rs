@@ -11,7 +11,7 @@
 //! `GraphRegistry::set_read_through_factory`. On a RAM miss, `GraphCore` calls
 //! `ReadThrough::read_node_blob`, which routes to the backend's SYNC point-read.
 
-use medulla_types_contract::readiness_report;
+use medulla_method_contract::readiness_report;
 use std::sync::Arc;
 
 use medulla_graph_durable_tier::read_through::NodeReadOutcome;

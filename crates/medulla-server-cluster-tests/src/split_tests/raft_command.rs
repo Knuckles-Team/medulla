@@ -19,7 +19,7 @@ fn sealed_repository_budget_is_bound_to_exact_source_intent() {
         ..Default::default()
     };
     let mut envelope =
-        medulla_h_ingest_repository::repository_index::repository_envelope(&result).unwrap();
+        medulla_handler_ingest_repository::repository_index::repository_envelope(&result).unwrap();
     let snapshot = EligibleSnapshot {
         schema_version: 1,
         tenant_id: "tenant-a".into(),
@@ -109,7 +109,7 @@ fn native_command_excludes_plaintext_environment_values() {
     let command = NativeMutationCommand::from_public_method(
         Method::CreateGraph {
             graph_name: marker.to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         },
         "cluster-test-key",
     )
@@ -153,7 +153,7 @@ fn graph_request(
     medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(graph_name),
         graph_name: graph_name.to_string(),
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
         command: ReplicatedMutation::caller_graph(
             Method::RemoveNode {
                 node_id: "node".to_string(),
@@ -162,14 +162,16 @@ fn graph_request(
         )
         .unwrap(),
         committed_at_ms: 19,
-        mutation: medulla_server_api_knob_config::RaftMutationContext {
+        mutation: medulla_server_request_context::RaftMutationContext {
             batch_id: medulla_server_api::batch_compile::opaque_coordinator_key(
                 "raft-graph-test",
                 graph_name,
                 "batch",
             ),
             request_id: 7,
-            attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
+            attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+                [3; 32],
+            )),
             tenant_scope: medulla_server_api::batch_compile::opaque_coordinator_key(
                 "carrier-tenant",
                 "verified",
@@ -278,8 +280,9 @@ fn ordinary_graph_command_is_bound_to_request_group_and_authenticated_authority(
     wrong_nonce
         .bind_graph_command("cluster-test-key", 2)
         .unwrap();
-    wrong_nonce.mutation.attempt_nonce =
-        Some(medulla_types_contract::contract::Nonce::from_bytes([4; 32]));
+    wrong_nonce.mutation.attempt_nonce = Some(
+        medulla_method_contract::contract::Nonce::from_bytes([4; 32]),
+    );
     assert!(wrong_nonce
         .validate_graph_command("cluster-test-key", 2)
         .is_err());
@@ -325,7 +328,7 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
         .validate_graph_command("cluster-test-key", 0)
         .is_err());
 
-    request.mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
+    request.mutation = medulla_server_request_context::RaftMutationContext::internal(
         "raft-placement",
         "__placement_catalog__",
         "internal-node",
@@ -336,14 +339,16 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
         .validate_graph_command("cluster-test-key", 0)
         .expect("typed internal command accepts only engine-owned authority");
 
-    let claimed = medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let claimed = medulla_server_request_context::RaftMutationContext::from_verified_request(
         "caller-batch".to_string(),
         1,
-        Some(medulla_types_contract::contract::Nonce::from_bytes([8; 32])),
+        Some(medulla_method_contract::contract::Nonce::from_bytes(
+            [8; 32],
+        )),
         &request.mutation.tenant_scope,
         request.mutation.principal_fingerprint.clone(),
         false,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: 0,
             fencing_token: None,
             created_at_ms: 1,

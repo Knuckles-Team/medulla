@@ -17,8 +17,8 @@ use super::super::registry::{
 };
 use crate::physical::binding::decode_binding;
 use medulla_mutation_types::mutation_scope::MutationScope;
-use medulla_storage_recovery::row_upgrade::problems::Problems;
-use medulla_storage_recovery::tables::SCOPE_BINDINGS;
+use medulla_storage_layout::row_upgrade::problems::Problems;
+use medulla_storage_layout::tables::SCOPE_BINDINGS;
 use medulla_storage_schema::sql_names::{sequence_row_key, serial_sequence_name};
 use redb::{ReadableTable, WriteTransaction};
 use serde::Deserialize;

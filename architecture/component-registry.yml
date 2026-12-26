@@ -126,7 +126,7 @@ reverifications:
          merely renamed, and identifies the deleting commit"
       - "git show --stat <commit> for db5ff7f3 and 427b1f77 (the two deleting commits)"
       - "grep -n 'struct SemanticIndexServerAdapter|impl SemanticIndexServerAdapter'
-         crates/medulla-h-retrieve/src/semantic_index_runtime.rs -- confirms the type still exists; only the one
+         crates/medulla-handler-retrieve/src/semantic_index_runtime.rs -- confirms the type still exists; only the one
          method was deleted"
       - "python3 -c invocation of
          plans/refactor/scripts/architecture_component_registry.py's
@@ -413,7 +413,7 @@ reverifications:
       SUPERSEDED, not relocated -- the function was deleted by commit 064f2d04 (confirmed an
       ancestor of this lane's HEAD) before the crate rename even happened, replaced by
       `crates/medulla-transaction/src/replay.rs`'s two-identity design, and its proposed
-      compensation deletions have also already happened (`crates/medulla-h-admin-schema/src/admin.rs:1301`
+      compensation deletions have also already happened (`crates/medulla-handler-admin-schema/src/admin.rs:1301`
       literally reads `// `admin_saga_request_stamp` is DELETED, not moved.`, citing
       `OperationReplayIdentity` as the replacement). NEITHER decision's `status` was changed
       (`proposed` stays `proposed`) -- matching a fix's SHAPE by reading source is not the
@@ -1009,13 +1009,13 @@ components:
       - "crates/medulla-agent-types/src/agent_template.rs"
       - "crates/medulla-types/src/asr_wire.rs"
       - "crates/medulla-types/src/authority"
-      - "crates/medulla-identity-core-types-relations/src/authority.rs"
+      - "crates/medulla-identity-relations/src/authority.rs"
       - "crates/medulla-mutation-types/src/capacity_lease.rs"
       - "crates/medulla-protocol-types/src/change_envelope.rs"
       - "crates/medulla-mutation-types/src/commit_descriptor.rs"
-      - "crates/medulla-mutation-types-harness-metrics/src/consensus.rs"
-      - "crates/medulla-types-contract/src/contract"
-      - "crates/medulla-types-contract/src/contract.rs"
+      - "crates/medulla-harness-records/src/consensus.rs"
+      - "crates/medulla-method-contract/src/contract"
+      - "crates/medulla-method-contract/src/contract.rs"
       - "crates/medulla-agent-graph-types/src/delegation.rs"
       - "crates/medulla-catalog-source-types/src/distribution.rs"
       - "crates/medulla-index-types/src/embedding.rs"
@@ -1025,7 +1025,7 @@ components:
       - "crates/medulla-work-types/src/jobs.rs"
       - "crates/medulla-ingestion-types/src/knowledge_stream.rs"
       - "crates/medulla-catalog-source-types/src/lake_catalog.rs"
-      - "crates/medulla-types-contract/src/modality.rs"
+      - "crates/medulla-method-contract/src/modality.rs"
       - "crates/medulla-types/src/msgpack.rs"
       - "crates/medulla-types/src/mutation"
       - "crates/medulla-mutation-types/src/mutation.rs"
@@ -1183,16 +1183,16 @@ components:
       - "crates/medulla-transaction/src/tables.rs"
       - "crates/medulla-transaction/src/test_access.rs"
       - "crates/medulla-storage/src/capability.rs"
-      - "crates/medulla-storage-recovery/src/codec.rs"
+      - "crates/medulla-storage-layout/src/codec.rs"
       - "crates/medulla-storage/src/direct_state"
       - "crates/medulla-storage/src/kernel.rs"
       - "crates/medulla-storage/src/owner"
-      - "crates/medulla-storage-recovery/src/payload.rs"
+      - "crates/medulla-storage-layout/src/payload.rs"
       - "crates/medulla-storage/src/physical"
       - "crates/medulla-storage/src/recovery"
       - "crates/medulla-storage/src/scoped.rs"
       - "crates/medulla-storage/src/test_access.rs"
-      - "crates/medulla-storage-recovery/src/tables.rs"
+      - "crates/medulla-storage-layout/src/tables.rs"
       - "crates/medulla-storage-schema/src"
       - "crates/medulla-storage-backend-spec/src"
     public_contract_roots:
@@ -2168,7 +2168,7 @@ components:
       - "crates/medulla-statechart/src/transition.rs"
       - "crates/medulla-store/src/work_item_statechart.rs"
       - "crates/medulla-store/src/loop_statechart.rs"
-      - "crates/medulla-h-jobs/src/agent_lifecycle_statechart.rs"
+      - "crates/medulla-handler-jobs/src/agent_lifecycle_statechart.rs"
     public_contract_roots:
       - "crates/medulla-jobs/src/lib.rs"
       - "crates/medulla-statechart/src/lib.rs"
@@ -2791,10 +2791,10 @@ components:
       - "crates/medulla-plan-uql/src/embedder_tests.rs"
       - "crates/medulla-plan-uql/src/epistemic_tests.rs"
       - "crates/medulla-exec/src/exec.rs"
-      - - "crates/medulla-federation-engine/src/federation.rs"
-      - - "crates/medulla-federation-engine/src/federation_registry_tests.rs"
-      - - "crates/medulla-federation-engine/src/federation_sql_tests.rs"
-      - - "crates/medulla-federation-engine/src/federation_tests.rs"
+      - - "crates/medulla-federation-foreign-sources/src/federation.rs"
+      - - "crates/medulla-federation-foreign-sources/src/federation_registry_tests.rs"
+      - - "crates/medulla-federation-foreign-sources/src/federation_sql_tests.rs"
+      - - "crates/medulla-federation-foreign-sources/src/federation_tests.rs"
       - "crates/medulla-exec/src/fixture.rs"
       - "crates/medulla-plan-uql/src/geo_tests.rs"
       - "crates/medulla-plan/src/incremental"
@@ -3105,7 +3105,7 @@ components:
       - "crates/medulla-epistemic/src/redact.rs"
       - "crates/medulla-epistemic/src/tms.rs"
       - "crates/medulla-server-cdc/src/reasoning_cascade.rs"
-      - "crates/medulla-h-retrieve/src/reasoning_projection.rs"
+      - "crates/medulla-handler-retrieve/src/reasoning_projection.rs"
     public_contract_roots:
       - "crates/medulla-epistemic/src/lib.rs"
     test_roots:
@@ -3132,7 +3132,7 @@ components:
       owned_errors: 50
       measured_at_head: "3243c3e222b133396010cb573b803d9298a717aa"
       top_files:
-        - "crates/medulla-h-retrieve/src/reasoning_projection.rs (50)"
+        - "crates/medulla-handler-retrieve/src/reasoning_projection.rs (50)"
       measurement_note: >-
         RE-MEASURED 2026-09-12 (F5/F6 follow-up) with `arch-lint check --format json`
         (0.5.0, same tool/version as the 2026-09-04 baseline), attributed against this
@@ -3369,11 +3369,11 @@ components:
       - "crates/medulla-viz-export/src/render.rs"
       - "crates/medulla-viz-export/src/svg_writer.rs"
       - "crates/medulla-server-api/src/viz_engine.rs"
-      - "crates/medulla-h-compute/src/viz_interactive.rs"
+      - "crates/medulla-handler-compute/src/viz_interactive.rs"
       - "src/server/viz_interactive_client.html"
       - "crates/medulla-server-api/src/viz_provenance.rs"
-      - "crates/medulla-h-compute/src/graph_tile_server.rs"
-      - "crates/medulla-h-compute/src/graph_tile_source.rs"
+      - "crates/medulla-handler-compute/src/graph_tile_server.rs"
+      - "crates/medulla-handler-compute/src/graph_tile_source.rs"
     public_contract_roots:
       - "crates/medulla-viz-core/src/lib.rs"
       - "crates/medulla-viz-columnstore/src/lib.rs"
@@ -3479,7 +3479,7 @@ components:
       - "crates/medulla-server-auth/src/access.rs"
       - "src/server/amqp_wire"
       - "crates/medulla-server-auth/src/auth.rs"
-      - - "crates/medulla-server-api-knob-config/src/authority_context.rs"
+      - - "crates/medulla-server-request-context/src/authority_context.rs"
       - "src/server/blob"
       - "src/server/bolt_wire"
       - "crates/medulla-wire-core/src/broker_wire.rs"
@@ -3494,7 +3494,7 @@ components:
       - "src/server/federation"
       - "crates/medulla-server-lake/src/graphql_sub.rs"
       - "src/server/handlers"
-      - - "crates/medulla-server-api-knob-config/src/http1.rs"
+      - - "crates/medulla-server-request-context/src/http1.rs"
       - "crates/medulla-server-api/src/icv_guard.rs"
       - "src/server/kv"
       - "crates/medulla-server-blob/src/kv.rs"
@@ -3508,23 +3508,23 @@ components:
       - "src/server/mutation_batch"
       - "crates/medulla-server-mutation/src/mutation_batch.rs"
       - "src/server/mysql_wire"
-      - "crates/medulla-h-query-read/src/nl.rs"
+      - "crates/medulla-handler-query-read/src/nl.rs"
       - "src/server/obda"
-      - - "crates/medulla-server-api-knob-config/src/oidc.rs"
+      - - "crates/medulla-server-request-context/src/oidc.rs"
       - "src/server/pgwire"
       - "src/server/policy_export"
       - "crates/medulla-server-obs/src/qos.rs"
       - "src/server/redis_wire"
       - "crates/medulla-server/src/registry_reaper.rs"
       - "crates/medulla-server/src/replica.rs"
-      - "crates/medulla-h-query-read-explain-handlers/src/request_cancel.rs"
-      - - "crates/medulla-server-api-knob-config/src/request_replay.rs"
+      - "crates/medulla-handler-query-sql/src/request_cancel.rs"
+      - - "crates/medulla-server-request-context/src/request_replay.rs"
       - "crates/medulla-wire-msg/src/ros2_bridge.rs"
-      - - "crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs"
+      - - "crates/medulla-server-request-context/src/routed_write_coalescer.rs"
       - "src/server/s3"
-      - "crates/medulla-h-retrieve/src/secondary_indexes.rs"
+      - "crates/medulla-handler-retrieve/src/secondary_indexes.rs"
       - "crates/medulla-server-graph/src/semantic_activation.rs"
-      - "crates/medulla-h-retrieve/src/semantic_index_runtime.rs"
+      - "crates/medulla-handler-retrieve/src/semantic_index_runtime.rs"
       - "src/server/sparql_http"
       - "crates/medulla-server-blob/src/sparql_http.rs"
       - "src/server/sparql_service"
@@ -3559,11 +3559,11 @@ components:
       owned_errors: 132
       measured_at_head: "3243c3e222b133396010cb573b803d9298a717aa"
       top_files:
-        - "crates/medulla-h-admin-schema/src/admin.rs (18)"
+        - "crates/medulla-handler-admin-schema/src/admin.rs (18)"
         - "crates/medulla-server-ops/src/api/query_txn/txn_intent.rs (15)"
         - "crates/medulla-server/src/registry_reaper.rs (12)"
         - "crates/medulla-server/src/transport.rs (11)"
-        - "crates/medulla-h-query-read/src/nl.rs (9)"
+        - "crates/medulla-handler-query-read/src/nl.rs (9)"
         - "crates/medulla-server-auth/src/sql_tables.rs (8)"
       measurement_note: >-
         RE-MEASURED 2026-09-12 (F5/F6 follow-up) with `arch-lint check --format json`
@@ -3593,7 +3593,7 @@ components:
     migration_lineage:
       - "DELETED 2026-09-12 (commit 427b1f77, already on this lane's base 3243c3e2, NOT
          speculative): `SemanticIndexServerAdapter::read_sql_source_page`
-         (crates/medulla-h-retrieve/src/semantic_index_runtime.rs) -- a superseded page-read wrapper. The two
+         (crates/medulla-handler-retrieve/src/semantic_index_runtime.rs) -- a superseded page-read wrapper. The two
          properties it added over calling the read port directly (`compute_off_lock`
          and an opaque logged refusal) are already supplied at a coarser, mandatory
          boundary: every op needing a page read (AdmitSourceRecord, AdmitSourcePage,
@@ -3601,7 +3601,7 @@ components:
          `blocking()` -- the same `spawn_blocking` -- and the service maps the read
          port's error in `read_reconciliation_page` before `blocking` renders it. No
          `SemanticIndexOp` returns a source page by design. `SemanticIndexServerAdapter`
-         ITSELF still exists (crates/medulla-h-retrieve/src/semantic_index_runtime.rs:208/212/690, confirmed at
+         ITSELF still exists (crates/medulla-handler-retrieve/src/semantic_index_runtime.rs:208/212/690, confirmed at
          HEAD) -- only this one method was deleted, not the type. Zero grep hits for
          `read_sql_source_page` anywhere in src/ or crates/ at HEAD. Needs no
          replacement component or capability entry."
@@ -5200,9 +5200,9 @@ wiring_decisions:
         - "crates/medulla-persistence/src/backup.rs (37) -- medulla.persistence"
         - "crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs (37) -- medulla.cluster-replication"
         - "crates/medulla-server-cluster-tests/src/split_tests/xshard_harness.rs (21) -- medulla.cluster-replication"
-        - "crates/medulla-h-retrieve/src/reasoning_projection.rs (21) -- medulla.epistemic (counted under its owner)"
-        - "crates/medulla-h-admin-schema/src/admin.rs (19) -- medulla.server-dispatch"
-        - "crates/medulla-h-txn/src/sqlite_file.rs (18) -- medulla.server-dispatch"
+        - "crates/medulla-handler-retrieve/src/reasoning_projection.rs (21) -- medulla.epistemic (counted under its owner)"
+        - "crates/medulla-handler-admin-schema/src/admin.rs (19) -- medulla.server-dispatch"
+        - "crates/medulla-handler-txn/src/sqlite_file.rs (18) -- medulla.server-dispatch"
       note_on_eg_binary_composition: >-
         41 = 37 in tests/, benches/ and examples/ plus 4 in src/lib.rs, src/main.rs,
         crates/medulla-server-api/src/test_support.rs and src/bin/. The 37 in test and bench harnesses are the cheapest
@@ -5321,7 +5321,7 @@ wiring_decisions:
       - "`grep -c invalidate_filtered_view_cache crates/medulla-isolation/src/isolation.rs` = 0. CONFIRMED
          on the current tree."
       - "Six live read sites, all confirmed at the cited lines: crates/medulla-server-auth/src/access.rs:301;
-         crates/medulla-h-sparql/src/rdf.rs:131, :162, :462; crates/medulla-h-query-read/src/query.rs:5627, :5684."
+         crates/medulla-handler-sparql/src/rdf.rs:131, :162, :462; crates/medulla-handler-query-read/src/query.rs:5627, :5684."
     finding_understated_the_problem: >-
       The finding names three uninvalidating mutators (try_add_grant, try_remove_grant,
       try_register_agent). There are at least THIRTEEN, all in crates/medulla-isolation/src/isolation.rs
@@ -5384,7 +5384,7 @@ wiring_decisions:
          `IDEMPOTENCY_CONFLICT: key was already used by a different mutation`."
       - "Four call sites inside the crate: apply.rs:12, apply.rs:51, saga.rs:49, saga.rs:110.
          Re-exported at lib.rs:120."
-      - "Compensation 1 (production): crates/medulla-h-admin-schema/src/admin.rs:607-635. `admin_saga_request_stamp`
+      - "Compensation 1 (production): crates/medulla-handler-admin-schema/src/admin.rs:607-635. `admin_saga_request_stamp`
          reuses the ORIGINAL attempt's expected_graph_version / request_id / created_at_ms when a
          record already exists, and only a genuine first attempt reads live state. Its own doc
          says re-deriving them live 'makes a legitimate replay's freshly-compiled batch
@@ -5426,7 +5426,7 @@ wiring_decisions:
          version_expectation equals the stored one, with its own distinct error message, so a
          caller that re-derived the OCC value gets told exactly that instead of a generic
          IDEMPOTENCY_CONFLICT."
-      - "Delete crates/medulla-h-admin-schema/src/admin.rs's `admin_saga_request_stamp` (:628+) and its callers'
+      - "Delete crates/medulla-handler-admin-schema/src/admin.rs's `admin_saga_request_stamp` (:628+) and its callers'
          use of it; delete the equivalent block at crates/medulla-lane-store/src/redb_store/development_lane.rs:6553-6570."
       - "Add a store-level test: prepare a saga, then replay it with a DIFFERENT req_id and a
          later created_at_ms, and assert it REPLAYS rather than conflicting. No such test exists
@@ -5446,7 +5446,7 @@ wiring_decisions:
       verify_replay_identity` across the whole tree today finds it ONLY inside a comment
       in `crates/medulla-store-apply-tests/src/development_lane_tests/test_fixture.rs:137` -- zero live call sites.
       SUBSTANTIVELY, this decision's finding and fix APPEAR ALREADY LANDED, verified by
-      direct reading, not inference: `crates/medulla-h-admin-schema/src/admin.rs:1301` now reads
+      direct reading, not inference: `crates/medulla-handler-admin-schema/src/admin.rs:1301` now reads
       literally `// `admin_saga_request_stamp` is DELETED, not moved.`, with a comment
       explaining the replacement is `OperationReplayIdentity`, which 'structurally
       excludes' timestamp/request-id/OCC-expectation -- the exact shape this decision's

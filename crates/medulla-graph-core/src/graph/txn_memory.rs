@@ -74,7 +74,7 @@ impl<'a> GraphTxn<'a> {
         format!(
             "summary:L{}:{}",
             level,
-            medulla_types_contract::contract::Digest256::short_id(b"eg/summary-id/v1", &fields)
+            medulla_method_contract::contract::Digest256::short_id(b"eg/summary-id/v1", &fields)
         )
     }
 
@@ -84,7 +84,7 @@ impl<'a> GraphTxn<'a> {
         let fields: Vec<&[u8]> = sorted_cluster.iter().map(String::as_bytes).collect();
         format!(
             "semantic:{}",
-            medulla_types_contract::contract::Digest256::short_id(b"eg/semantic-id/v1", &fields)
+            medulla_method_contract::contract::Digest256::short_id(b"eg/semantic-id/v1", &fields)
         )
     }
 

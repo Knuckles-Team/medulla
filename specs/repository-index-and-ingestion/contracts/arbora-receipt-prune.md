@@ -15,12 +15,12 @@ None. A failed prune is logged as `ingest_throughput.receipts_prune_failed`, nev
 
 ## Authoritative types
 
-- `crates/medulla-h-ingest/src/ingest_throughput.rs` (`prune_receipts`, `PruneReport`)
+- `crates/medulla-handler-ingest/src/ingest_throughput.rs` (`prune_receipts`, `PruneReport`)
 - the knob table of `specs/public-engine-contract-and-release/contracts/knob-table.md` (`ingest.receipt_retention`)
 
 ## Test vectors
 
-- `crates/medulla-h-ingest/src/ingest_throughput.rs::tests::prune_removes_only_receipts_older_than_retention` (planned)
+- `crates/medulla-handler-ingest/src/ingest_throughput.rs::tests::prune_removes_only_receipts_older_than_retention` (planned)
 - `tests/test_ingest_throughput_served.py::test_receipts_older_than_retention_are_pruned_and_the_window_is_unchanged` (planned)
 
 ## Owner rows

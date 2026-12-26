@@ -3,7 +3,7 @@
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, OnceLock};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The operations or the outbox of one batch, with the digest of exactly this content

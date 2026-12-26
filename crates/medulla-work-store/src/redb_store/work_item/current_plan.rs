@@ -4,7 +4,7 @@ use medulla_decision_outcome_types::{
     current_plan::CurrentPlanPublished, current_plan::CurrentPlanSnapshot,
     current_plan::PublishCurrentPlanRequest,
 };
-use medulla_types_contract::contract::canonical_json_bytes;
+use medulla_method_contract::contract::canonical_json_bytes;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 pub const CURRENT_PLANS: redb::TableDefinition<(&str, &str), &[u8]> =

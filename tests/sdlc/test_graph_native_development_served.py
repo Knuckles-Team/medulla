@@ -4,7 +4,7 @@ L4: the engine projects each requirements row of a spec directory into one
 requirement node (ID, owner repository, title, derived state) and derives the
 `dependsOn`, `implementedBy` and `provedBy` edges from the row text. The
 projection is `project_requirements` in
-`crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs`; it writes
+`crates/medulla-handler-ingest/src/source_ingestion/spec_projection.rs`; it writes
 through the mutation gateway as one batch. This test drives the engine
 projection through the scoped crate test and asserts the nodes and edges it
 reports for the fixture rows.
@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTION_RS = (
     ROOT
     / "crates"
-    / "medulla-h-ingest"
+    / "medulla-handler-ingest"
     / "src"
     / "source_ingestion"
     / "spec_projection.rs"
@@ -59,7 +59,7 @@ def test_spec_rows_become_requirement_nodes_with_edges() -> None:
     assert "pub fn project_requirements" in source
     assert "REQUIREMENT_UNRESOLVED" in source
 
-    out = crate_unit_test("medulla-h-ingest", PROJECT_TEST)
+    out = crate_unit_test("medulla-handler-ingest", PROJECT_TEST)
     nodes = {
         row_id: (repo, title, state)
         for row_id, repo, title, state in re.findall(
@@ -87,7 +87,7 @@ def test_spec_rows_become_requirement_nodes_with_edges() -> None:
 @pytest.mark.no_engine
 def test_unresolved_requirement_id_refuses() -> None:
     # spec: MEDULLA-SDLC-R012.2
-    crate_unit_test("medulla-h-ingest", REFUSAL_TEST)
+    crate_unit_test("medulla-handler-ingest", REFUSAL_TEST)
 
 
 _GIT_ENV = {

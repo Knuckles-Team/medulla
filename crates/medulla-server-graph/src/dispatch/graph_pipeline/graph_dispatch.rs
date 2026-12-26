@@ -23,13 +23,13 @@ struct GraphDispatchCapture<'a> {
     #[cfg(feature = "streaming")]
     cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     routed_write_coalescer:
-        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        Arc<medulla_server_request_context::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     #[cfg(feature = "raft")]
     placement_authority: medulla_server_api::state::PlacementAuthorityKind,
     #[cfg(feature = "raft")]
     multi_raft: Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "raft")]
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     #[cfg(feature = "redb")]
     graph_incarnation_id: String,
     #[cfg(feature = "redb")]
@@ -53,9 +53,7 @@ async fn capture_graph_dispatch<'a>(
         verified_context,
     } = ctx;
     #[cfg(feature = "cypher")]
-    if let Err(error) =
-        medulla_h_query_read_explain_handlers::query::base::validate_cypher_mode(method)
-    {
+    if let Err(error) = medulla_handler_query_sql::query::base::validate_cypher_mode(method) {
         return Err(Box::new(Response::err(req_id, error)));
     }
     #[cfg(feature = "redb")]
@@ -146,7 +144,7 @@ async fn capture_graph_dispatch<'a>(
 
 /// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
-    medulla_server_api_knob_config::client_session::admit_node_write(
+    medulla_server_request_context::client_session::admit_node_write(
         method,
         capture.verified_context,
     )
@@ -170,7 +168,7 @@ pub async fn work_item_for_engine(
         include_submitter: false,
         include_lease_expiry: false,
     };
-    let read = medulla_h_jobs::work_item_read::WorkItemRead::Get {
+    let read = medulla_handler_jobs::work_item_read::WorkItemRead::Get {
         tenant: tenant.to_string(),
         work_item_id: work_item_id.to_string(),
         extras: Default::default(),
@@ -190,7 +188,7 @@ pub async fn current_plan_for_engine(
         tenant: tenant.to_string(),
         run_id: run_id.to_string(),
     };
-    let read = medulla_h_jobs::work_item_read::WorkItemRead::CurrentPlan {
+    let read = medulla_handler_jobs::work_item_read::WorkItemRead::CurrentPlan {
         tenant: tenant.to_string(),
         run_id: run_id.to_string(),
         actor: ctx.verified_context.principal().to_string(),
@@ -203,7 +201,7 @@ async fn read_for_engine<T: serde::de::DeserializeOwned>(
     state: &Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'_>,
     method: &Method,
-    read: medulla_h_jobs::work_item_read::WorkItemRead,
+    read: medulla_handler_jobs::work_item_read::WorkItemRead,
 ) -> Option<T> {
     let capture = capture_graph_dispatch(state, ctx, method).await.ok()?;
     #[cfg(feature = "raft")]
@@ -227,12 +225,12 @@ async fn read_for_engine<T: serde::de::DeserializeOwned>(
         .ok()?;
     }
     let reader = medulla_work_types_orchestration::work_item_read::WorkItemReader {
-        submitter: medulla_server_api_knob_config::work_item_submitter::submitter_of(
+        submitter: medulla_server_request_context::work_item_submitter::submitter_of(
             capture.verified_context,
         ),
         all_items: true,
     };
-    let response = medulla_h_jobs::work_item_read::answer(
+    let response = medulla_handler_jobs::work_item_read::answer(
         capture.req_id,
         capture.graph_name,
         &reader,
@@ -241,7 +239,7 @@ async fn read_for_engine<T: serde::de::DeserializeOwned>(
     )
     .await;
     match response.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Option<T>>(&bytes).ok().flatten()
         }
         _ => None,
@@ -257,7 +255,7 @@ async fn evict_graph(capture: GraphDispatchCapture<'_>, max_nodes: usize) -> Res
     let (state, graph_name, req_id) = (capture.state, capture.graph_name, capture.req_id);
     drop(capture);
     let _lane =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     let handle = state.read().await.registry.handle(graph_name);
     let Some(handle) = handle.filter(|handle| handle.core.node_count() > max_nodes) else {
         return Response::ok(req_id, ResultPayload::Json(serde_json::json!(0)));
@@ -271,7 +269,7 @@ async fn evict_graph(capture: GraphDispatchCapture<'_>, max_nodes: usize) -> Res
     );
     if left.is_none() {
         response.error_detail = Some(
-            medulla_types_contract::contract::ServerErrorCode::EvictionUnconfirmed
+            medulla_method_contract::contract::ServerErrorCode::EvictionUnconfirmed
                 .as_str()
                 .to_string(),
         );
@@ -283,10 +281,10 @@ pub async fn dispatch_graph_op_inner(
     ctx: GraphOpContext<'_>,
     mut method: Method,
     #[cfg(feature = "modality-serving")] modality_authority: Option<
-        medulla_h_ingest_repository::modality::ModalityAuthority,
+        medulla_handler_ingest_repository::modality::ModalityAuthority,
     >,
     #[cfg(feature = "knowledge-batch")] knowledge_stream_authority: Option<
-        medulla_h_query::knowledge_stream::KnowledgeStreamAuthority,
+        medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority,
     >,
 ) -> Response {
     let capture = match capture_graph_dispatch(state, ctx, &method).await {
@@ -428,14 +426,15 @@ pub struct GraphOpRouting<'a> {
     #[cfg(feature = "raft")]
     pub routed_raft: &'a Option<medulla_raft::raft::multi::RoutedRaftHandle>,
     #[cfg(feature = "raft")]
-    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    pub graph_type: medulla_protocol_contracts::support_04::GraphType,
     #[cfg(feature = "raft")]
     pub multi_raft: &'a Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "redb")]
     pub graph_incarnation_id: &'a String,
     #[cfg(feature = "modality-serving")]
-    pub modality_authority: &'a Option<medulla_h_ingest_repository::modality::ModalityAuthority>,
+    pub modality_authority:
+        &'a Option<medulla_handler_ingest_repository::modality::ModalityAuthority>,
     #[cfg(feature = "knowledge-batch")]
     pub knowledge_stream_authority:
-        &'a Option<medulla_h_query::knowledge_stream::KnowledgeStreamAuthority>,
+        &'a Option<medulla_handler_query::knowledge_stream::KnowledgeStreamAuthority>,
 }

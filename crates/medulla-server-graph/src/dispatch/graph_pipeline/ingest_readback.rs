@@ -7,7 +7,7 @@
 
 use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest_served::ingest_readback as readback;
+use medulla_handler_ingest_changeset::ingest_readback as readback;
 use medulla_types::node_body::observe;
 
 /// Route `VerifyIngestReadback`; hand any other method back (boxed —
@@ -109,7 +109,7 @@ pub async fn handle_verify_ingest_readback(
         None => Response::ok(
             committed.id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::VerifyIngestReadback,
+                medulla_protocol_contracts::result_contract::ingestion::VerifyIngestReadback,
             >(receipt),
         ),
     }

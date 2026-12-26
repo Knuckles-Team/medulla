@@ -284,7 +284,7 @@ impl std::error::Error for PolicyLoadError {}
 
 fn invalid(record: &str, field: &'static str) -> PolicyLoadError {
     PolicyLoadError {
-        code: medulla_types_contract::contract::ServerErrorCode::PolicyRecordInvalid.as_str(),
+        code: medulla_method_contract::contract::ServerErrorCode::PolicyRecordInvalid.as_str(),
         record: record.to_string(),
         field,
     }
@@ -343,7 +343,7 @@ fn shape_policy(id: &str, object: &serde_json::Value) -> Result<ShapePolicy, Pol
     };
     if shape_turtle.len() > SHAPE_TURTLE_MAX_BYTES || shapes_graph(&shape_turtle).is_err() {
         return Err(PolicyLoadError {
-            code: medulla_types_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str(),
+            code: medulla_method_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str(),
             record: id.to_string(),
             field: "shape_turtle",
         });
@@ -460,7 +460,7 @@ pub fn load_policy_set(
     }
     if let Some((record, _)) = policy_tags.iter().find(|(_, tag)| !markings.contains(tag)) {
         return Err(PolicyLoadError {
-            code: medulla_types_contract::contract::ServerErrorCode::PolicyTagUnknown.as_str(),
+            code: medulla_method_contract::contract::ServerErrorCode::PolicyTagUnknown.as_str(),
             record: record.clone(),
             field: "tag",
         });
@@ -530,7 +530,7 @@ pub struct ShapeEvaluation {
 pub fn violation_refusal(policy_id: &str) -> String {
     format!(
         "{}: policy {policy_id} rejects a result node",
-        medulla_types_contract::contract::ServerErrorCode::PolicyViolation.as_str()
+        medulla_method_contract::contract::ServerErrorCode::PolicyViolation.as_str()
     )
 }
 
@@ -739,7 +739,7 @@ pub fn apply_shape_policies(
 }
 
 fn shape_invalid_code() -> &'static str {
-    medulla_types_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
+    medulla_method_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
 }
 
 /// The digest of a loaded policy set: lowercase SHA-256 hex over its canonical

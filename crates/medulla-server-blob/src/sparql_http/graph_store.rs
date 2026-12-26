@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_request_context::http1::HttpMessage;
 
 use super::reader::{ReadableGraph, Reader};
 use super::{choose_ct, parse_form, percent_decode, signed_request, DEFAULT_GRAPH_ENV};
@@ -248,7 +248,7 @@ pub enum RdfBodyRefusal {
 impl RdfBodyRefusal {
     /// The wire code of the refusal.
     pub fn code(&self) -> &'static str {
-        use medulla_types_contract::contract::ServerErrorCode as Code;
+        use medulla_method_contract::contract::ServerErrorCode as Code;
         match self {
             Self::MediaTypeUnsupported { .. } => Code::RdfMediaTypeUnsupported,
             Self::ParseFailed { .. } => Code::RdfParseFailed,

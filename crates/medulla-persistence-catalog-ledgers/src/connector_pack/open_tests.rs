@@ -1,7 +1,7 @@
 //! Production owner-open acceptance for the ConnectorPack catalog.
 
+use medulla_method_contract::contract::ResourceId;
 use medulla_persistence_records::agent_library::{AgentLibraryStore, AGENT_LIBRARY_FILE};
-use medulla_types_contract::contract::ResourceId;
 use redb::ReadableTableMetadata;
 
 use super::ConnectorPackCatalogExt;

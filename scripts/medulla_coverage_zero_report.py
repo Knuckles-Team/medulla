@@ -284,7 +284,7 @@ def is_orphaned(file_path: Path) -> bool:
     workspace: `crates/medulla-types/src/lib.rs` declares `pub mod
     semantic_index;` for MEDULLA-TYPES' OWN `semantic_index/` directory, which a
     stem-only grep would wrongly count as "declaring" the unrelated,
-    actually-orphaned `crates/medulla-h-retrieve/src/semantic_index_runtime.rs`.
+    actually-orphaned `crates/medulla-handler-retrieve/src/semantic_index_runtime.rs`.
     """
     stem = file_path.stem
     # A file named mod.rs or lib.rs/main.rs is never itself "mod-declared"
@@ -557,7 +557,7 @@ def render_absent_files_intro() -> list[str]:
         "defect, one level worse -- the code isn't even reachable, let "
         "alone tested. Confirmed examples in this workspace: "
         "`crates/medulla-semantic-index-service/src/lib.rs` and "
-        "`crates/medulla-h-retrieve/src/semantic_index_runtime.rs` (neither has a `mod` declaration "
+        "`crates/medulla-handler-retrieve/src/semantic_index_runtime.rs` (neither has a `mod` declaration "
         "anywhere; `semantic_index.rs` imports from the other orphan, so "
         "the pair references each other while both sit outside every "
         "crate's module tree).\n"

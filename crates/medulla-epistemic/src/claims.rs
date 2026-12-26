@@ -1,15 +1,15 @@
 //! Claim lifecycle and evidence kernels (MEDULLA-DECISION-ENGINE-R652.2, .7, .8).
 //!
 //! Pure functions only: no store, no clock, no float. The `Claims` handler in
-//! `medulla-h-decide` is the single writer of claim state and calls these to
+//! `medulla-handler-decide` is the single writer of claim state and calls these to
 //! decide a transition, combine evidence into signed log-odds, arbitrate
 //! perspectives, grade a feed item and seal a research artifact.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_method_contract::contract::ServerErrorCode;
 use medulla_query_types::solve_scalar::{digest_text, DIGEST_TEXT_PREFIX};
 use medulla_types::proof::{ProofReceipt, ProofVerdict};
-use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_decision_statistical_types::claims::ArtifactSeal,
     medulla_decision_statistical_types::claims::ClaimRecord,

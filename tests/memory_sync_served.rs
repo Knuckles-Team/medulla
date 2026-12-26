@@ -9,13 +9,13 @@ use crate::common;
 mod failable_blob;
 use crate::test_support;
 
+use medulla_method_contract::contract::Digest256;
 use medulla_mutation_types::memory_sync::{
     DocId, MemorySnapshotRead, RequestId, Resolution, SyncAction, SyncOutcome, SyncReceipt,
     SyncRequest, SyncStanding,
 };
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_types_contract::contract::Digest256;
 
 const SECRET: &str = "memory-sync-served-secret";
 const ENCRYPTION_KEY: &str = "memory-sync-served-encryption-key-0123456789";
@@ -96,7 +96,7 @@ async fn admitted(
         .await
         .ensure_agent_library()
         .expect("the agent library store");
-    let digests = medulla_h_decide::decide::stat_test_support::store_admit_receipts(
+    let digests = medulla_handler_decide::decide::stat_test_support::store_admit_receipts(
         &store,
         common::TEST_TENANT,
         GRAPH,
@@ -1391,7 +1391,7 @@ async fn conflicts_without_author(state: &test_support::SharedState, id: u64) ->
     let Some(ResultPayload::Raw(bytes)) = answer.result else {
         panic!("not rows: {answer:?}");
     };
-    let rows: medulla_protocol_types_result_contract::support_01::QueryResult =
+    let rows: medulla_protocol_contracts::support_01::QueryResult =
         rmp_serde::from_slice(&bytes).unwrap();
     let cells: Vec<serde_json::Value> = rmp_serde::from_slice(&rows.rows[0]).unwrap();
     cells[0].as_i64().expect("a count")
@@ -1814,7 +1814,7 @@ async fn state_evidence_lists_four_digests() {
     let value: serde_json::Value = serde_json::from_str(&body).unwrap();
     let digest = |field: &str| {
         // The engine digests the canonical JSON: object keys sorted at every depth.
-        let bytes = medulla_types_contract::contract::canonical_json_bytes(&value[field]);
+        let bytes = medulla_method_contract::contract::canonical_json_bytes(&value[field]);
         Digest256::sha256(&bytes).to_hex()
     };
     assert_eq!(evidence.state_revision, 1);
@@ -1935,14 +1935,14 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
         .expect("the agent library store");
     let receipt = medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt {
         run_id: run.to_string(),
-        decision_ids: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+        decision_ids: medulla_method_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         outcome_digest: "ab".repeat(32),
         positive_count: u32::from(success),
         // A run that did not succeed counts neither (MEDULLA-DECISION-ENGINE-R100.102.5).
         negative_count: 0,
         success,
-        steps: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
-        premises: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+        steps: medulla_method_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+        premises: medulla_method_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         receipt_digest: format!("receipt-{run}"),
     };
     store

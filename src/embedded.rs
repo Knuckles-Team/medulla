@@ -72,8 +72,8 @@ use parking_lot::{Mutex, RwLock};
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::{GraphCore, GraphView};
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 
 #[cfg(feature = "redb")]
 mod replay;
@@ -247,7 +247,7 @@ impl EmbeddedEngine {
             Ok(None | Some(DeploymentProfile::Embedded)) => Ok(()),
             Ok(Some(DeploymentProfile::Served)) => Err(format!(
                 "{}: an in-process engine serves the embedded profile",
-                medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown
+                medulla_method_contract::contract::ServerErrorCode::DeploymentProfileUnknown
                     .as_str()
             )),
             Err(unknown) => Err(unknown.to_string()),
@@ -648,7 +648,7 @@ impl EmbeddedEngine {
         &self,
         graph: &str,
         sql: &str,
-    ) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
+    ) -> Result<medulla_protocol_contracts::support_01::QueryResult, String> {
         let snap = self.core(graph, false)?.analysis_snapshot();
         medulla_sql::sql::exec_sql(&snap, sql, &medulla_sql::sql::CancellationToken::new())
     }
@@ -661,7 +661,7 @@ impl EmbeddedEngine {
         &self,
         graph: &str,
         cypher: &str,
-    ) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
+    ) -> Result<medulla_protocol_contracts::support_01::QueryResult, String> {
         let snap = self.core(graph, false)?.analysis_snapshot();
         medulla_cypher::cypher::exec_cypher(&snap, cypher)
     }

@@ -58,6 +58,8 @@ pub use program::{
 #[cfg(test)]
 use medulla_graph_core::graph::GraphCore;
 #[cfg(test)]
+use medulla_method_contract::contract::Nonce;
+#[cfg(test)]
 use medulla_mutation_types::mutation_scope::MutationSurface;
 #[cfg(test)]
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
@@ -67,8 +69,6 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::batch_compile::compile::compile_methods;
 #[cfg(test)]
 use medulla_server_api::batch_compile::compile::CompileBatch;
-#[cfg(test)]
-use medulla_types_contract::contract::Nonce;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 

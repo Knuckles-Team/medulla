@@ -4,12 +4,12 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-Medulla indexes a repository snapshot and ingests governed source observations through one writer. `Method::IndexRepository` and `Method::SourceIngest` enter at the dispatch boundary of `crates/medulla-server-router`, pass the graph ACL in `crates/medulla-server-graph`, and lower in `crates/medulla-h-ingest` to one `ChangeEnvelope` that commits in one durable transaction. Native parsing and resolution commit first. Heavy enrichment runs afterwards as durable, budgeted work through `crates/medulla-enrich`. The reuse candidates are the branch parser in `crates/medulla-compute/src/parser/`, the mutation outbox and the enrichment worker in `crates/medulla-h-ingest-repository/src/repository_enrichment_worker.rs`.
+Medulla indexes a repository snapshot and ingests governed source observations through one writer. `Method::IndexRepository` and `Method::SourceIngest` enter at the dispatch boundary of `crates/medulla-server-router`, pass the graph ACL in `crates/medulla-server-graph`, and lower in `crates/medulla-handler-ingest` to one `ChangeEnvelope` that commits in one durable transaction. Native parsing and resolution commit first. Heavy enrichment runs afterwards as durable, budgeted work through `crates/medulla-enrich`. The reuse candidates are the branch parser in `crates/medulla-compute/src/parser/`, the mutation outbox and the enrichment worker in `crates/medulla-handler-ingest-repository/src/repository_enrichment_worker.rs`.
 
 ## Technical Context
 
 - **Language/Version**: Rust 2021 edition on the toolchain pinned by `rust-toolchain.toml`; Python 3.14 (floor 3.12) for served tests.
-- **Primary Dependencies**: the workspace crates `medulla-h-ingest`, `medulla-server-graph`, `medulla-compute`, `medulla-document`, `medulla-enrich`, `medulla-durable`, `medulla-jobs` and the standard library. No model service is required.
+- **Primary Dependencies**: the workspace crates `medulla-handler-ingest`, `medulla-server-graph`, `medulla-compute`, `medulla-document`, `medulla-enrich`, `medulla-durable`, `medulla-jobs` and the standard library. No model service is required.
 - **Storage**: the durable graph store through the mutation gateway, the blob store for source bytes and the job store of `medulla-jobs`.
 - **Testing**: crate unit tests, served tests under `crates/medulla-server-served-tests/src/split_tests/`, served Python tests under `tests/` and nightly benches.
 - **Target Platform**: Linux x86_64 and aarch64 without AVX2 assumptions.
@@ -29,18 +29,18 @@ Medulla indexes a repository snapshot and ingests governed source observations t
 ## Project Structure
 
 ```text
-crates/medulla-h-ingest-repository/src/repository_index.rs        existing: lowering, commit budget, envelope build
-crates/medulla-h-ingest/src/source_ingestion.rs                   existing: SourceIngest prepare
-crates/medulla-h-ingest-transcript/src/source_ingestion.rs        existing: SourceIngest finish
-crates/medulla-h-ingest-served/src/web_ingest.rs              existing: document chunks
-crates/medulla-h-ingest/src/repository_index/          new: enrich.rs (run_after_commit)
-crates/medulla-h-ingest/src/                           new: ingest_throughput.rs, ingest_readback.rs, dead_letter.rs, source_ingestion/skill_document.rs, repository_index/enrich/fingerprint.rs
+crates/medulla-handler-ingest-repository/src/repository_index.rs        existing: lowering, commit budget, envelope build
+crates/medulla-handler-ingest/src/source_ingestion.rs                   existing: SourceIngest prepare
+crates/medulla-handler-ingest-documents/src/source_ingestion.rs        existing: SourceIngest finish
+crates/medulla-handler-ingest-changeset/src/web_ingest.rs              existing: document chunks
+crates/medulla-handler-ingest/src/repository_index/          new: enrich.rs (run_after_commit)
+crates/medulla-handler-ingest/src/                           new: ingest_throughput.rs, ingest_readback.rs, dead_letter.rs, source_ingestion/skill_document.rs, repository_index/enrich/fingerprint.rs
 crates/medulla-server-graph/src/dispatch/              existing: change_envelope.rs, graph_pipeline/repository_index.rs
 crates/medulla-enrich/src/                             existing: code, history, links, fingerprint
 crates/medulla-document/src/                           existing: processing.rs, transcript.rs; new: skill_plan.rs, semantic_support.rs
-crates/medulla-h-mining/src/mining/                    existing: process.rs (adds handle_conformance)
-crates/medulla-h-graph/src/                            new: supersession_admission.rs
-crates/medulla-h-query/src/query/                      existing: code_context.rs (adds handle_code_health_sweep)
+crates/medulla-handler-mining/src/mining/                    existing: process.rs (adds handle_conformance)
+crates/medulla-handler-graph/src/                            new: supersession_admission.rs
+crates/medulla-handler-query/src/query/                      existing: code_context.rs (adds handle_code_health_sweep)
 crates/medulla-types/src/                              existing: code_health.rs; new: skill_plan.rs, ingest_throughput.rs, ingest_readback.rs, code_map.rs, ingest_capabilities.rs
 ```
 
@@ -55,7 +55,7 @@ The unknowns below were open when the rows were written. Each is decided in [res
 
 ## Phase 1: Design
 
-- **Owner.** Medulla's ingest handlers: `crates/medulla-h-ingest` lowers `IndexRepository` and `SourceIngest` to one `ChangeEnvelope`, and `crates/medulla-server-graph` commits it. The provider adapter is transport only.
+- **Owner.** Medulla's ingest handlers: `crates/medulla-handler-ingest` lowers `IndexRepository` and `SourceIngest` to one `ChangeEnvelope`, and `crates/medulla-server-graph` commits it. The provider adapter is transport only.
 - **Cohesion.** One writer commits every repository and source observation through the mutation gateway. A row extends the index path or the source-ingestion path; none adds a second writer.
 - **Dependency direction.** The request boundary and graph ACL sit above the ingest handler, which sits above the parser, document and enrichment crates. No handler crate calls a sibling handler crate (R-IV).
 - **Interface depth.** A provider sends a snapshot or a governed source batch and reads the receipt. The served methods each row names are the whole surface.
@@ -152,7 +152,7 @@ not a guessed remote HEAD. Verified caller must match the admitted publisher;
 source binding and provenance must validate against the submitted revision.
 Output = `{binding_id, binding_revision, inventory_revision, source_revision, inventory_digest, graph_revision, source_event_id}`. The proposed operation
 extends the existing SourceIngest preparation and ChangeEnvelope commit path
-in `crates/medulla-h-ingest/src/source_ingestion.rs`. It atomically compares expected
+in `crates/medulla-handler-ingest/src/source_ingestion.rs`. It atomically compares expected
 inventory revision, increments it, stores the complete manifest and receipt,
 and invalidates the prior current-map binding. No partial inventory is current.
 Identical source event/payload replays the receipt; conflicting replay, stale
@@ -204,9 +204,9 @@ Shapes: lowering stays in `repository_index.rs`; a new write path reuses `Change
 
 ## Production caller chain
 
-A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
+A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-handler-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
 
-Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Method::Uql`. `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` (`:66`) routes them to `crates/medulla-h-query-read/src/query/code_context.rs` (`handle_code_context` `:361`, `handle_code_navigation` `:257`). The code index cache of `MEDULLA-REPO-INGEST-R809` replaces the `code_sites` scan (`:145`). `Method::ImpactOfChange` (`MEDULLA-REPO-INGEST-R804.2`) joins this chain through `code_impact.rs`. Post-commit enrichment adds symbol embeddings (`MEDULLA-REPO-INGEST-R803.1`), seam links (`MEDULLA-REPO-INGEST-R806.3`) and symbol history (`MEDULLA-REPO-INGEST-R808`) inside `run_after_commit` (`crates/medulla-h-ingest-repository/src/repository_index/enrich.rs:579`). Healing and the Verified rung attach in `route_repository_index` (`MEDULLA-REPO-INGEST-R805.1`, `MEDULLA-REPO-INGEST-R807`).
+Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Method::Uql`. `crates/medulla-handler-query/src/query/dispatch.rs::dispatch_query_family` (`:66`) routes them to `crates/medulla-handler-query-read/src/query/code_context.rs` (`handle_code_context` `:361`, `handle_code_navigation` `:257`). The code index cache of `MEDULLA-REPO-INGEST-R809` replaces the `code_sites` scan (`:145`). `Method::ImpactOfChange` (`MEDULLA-REPO-INGEST-R804.2`) joins this chain through `code_impact.rs`. Post-commit enrichment adds symbol embeddings (`MEDULLA-REPO-INGEST-R803.1`), seam links (`MEDULLA-REPO-INGEST-R806.3`) and symbol history (`MEDULLA-REPO-INGEST-R808`) inside `run_after_commit` (`crates/medulla-handler-ingest-repository/src/repository_index/enrich.rs:579`). Healing and the Verified rung attach in `route_repository_index` (`MEDULLA-REPO-INGEST-R805.1`, `MEDULLA-REPO-INGEST-R807`).
 
 ### 3.3.7 hardening decisions (implementation-ready rows)
 
@@ -256,11 +256,11 @@ unchanged; the R002.1.3 row carries the clarified comparison.
 
 R002.100 writes the `:ReadbackReceipt` node owned (`_owner_id`) by the reading
 principal, and R002.101 gives the bound `:HydrationRun` the same stamp. The
-write site in `crates/medulla-h-ingest-served/src/ingest_readback.rs` named
+write site in `crates/medulla-handler-ingest-changeset/src/ingest_readback.rs` named
 `medulla_graph_core::rls::RLS_OWNER_ID_KEY` ungated, but that constant sits
 behind graph-core's `security` feature (as every RLS key has since the 3.0.0
 split), so every feature-less build of the crate failed E0425 — and the scoped
-`cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc compile the engine
+`cargo test -p medulla-handler-ingest --lib` proofs in tests/sdlc compile the engine
 feature-less, so all ten of them failed at the build. The stamp now rides the
 crate's `security` feature, the one that turns graph-core's RLS on: a
 security build (the served engine, every spec proof) stamps the receipt and

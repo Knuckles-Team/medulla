@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_release_features as release
 
 TABLE = Path("src/ignored_settings.rs")
-KNOBS = Path("crates/medulla-server-api-knob-config/src/knob_config.rs")
+KNOBS = Path("crates/medulla-server-request-context/src/knob_config.rs")
 NAME = re.compile(r'"(MEDULLA_[A-Z0-9_]+)"')
 CONSTANT = re.compile(r'const\s+(\w+)\s*:\s*&(?:\'static\s+)?str\s*=\s*"(MEDULLA_\w+)"')
 KNOB = re.compile(r'(\w+)\s*:\s*\w+\s*=\s*"([a-z0-9_]+\.[a-z0-9_.]+)"')

@@ -8,7 +8,7 @@
 //! (MEDULLA-DECISION-ENGINE-R810.1), carried as its identity text so this
 //! vocabulary crate stays below the program crate.
 
-use medulla_types_contract::closed_error_codes;
+use medulla_method_contract::closed_error_codes;
 use serde::{Deserialize, Serialize};
 
 use super::workflows::WorkflowIdentity;
@@ -16,7 +16,7 @@ use super::workflows::WorkflowIdentity;
 closed_error_codes! {
     /// The three definition faults (MEDULLA-ORCH-VOCAB-R800.4). Each refusal writes
     /// nothing. The set is registered in
-    /// `medulla_protocol_types_result_contract::error_registry::declared_error_code`.
+    /// `medulla_protocol_contracts::error_registry::declared_error_code`.
     pub enum DefinitionRefusal {
         /// A declared slot (or a body placeholder) that has no value.
         TemplateSlotUnfilled => "TEMPLATE_SLOT_UNFILLED",
@@ -148,7 +148,7 @@ pub fn render_digest(template_digest: &str, values: &[(String, SlotValue)]) -> S
     framed.extend_from_slice(template_digest.as_bytes());
     framed.push(b'\n');
     framed.extend_from_slice(canonical.as_bytes());
-    medulla_types_contract::contract::Digest256::sha256(&framed).to_hex()
+    medulla_method_contract::contract::Digest256::sha256(&framed).to_hex()
 }
 
 /// Fill the `{{name}}` placeholders of `body`, the template text read from the blob of

@@ -46,7 +46,7 @@ The class-only question fixtures (`MEDULLA-CQ-RESEARCH-R006`) and the abstention
 (`MEDULLA-CQ-RESEARCH-R004`):
 
 ```
-cargo test -p medulla-rdf --test research_query_fixtures && cargo test -p medulla-h-sparql --test research_abstentions
+cargo test -p medulla-rdf --test research_query_fixtures && cargo test -p medulla-handler-sparql --test research_abstentions
 ```
 
 ## Served proofs

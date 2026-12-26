@@ -20,4 +20,4 @@ The action is `MEDULLA-ORCH-VOCAB-R821.4`; the playbook and its test binding are
 
 ## Test vectors
 
-`crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_an_approved_action` proves the split; the host proves its side in its own served suite.
+`crates/medulla-handler-decide-served-stat-tests/src/decide/stat_tests/playbook_triage_tests.rs::a_tested_approved_playbook_runs_and_a_destructive_step_needs_an_approved_action` proves the split; the host proves its side in its own served suite.

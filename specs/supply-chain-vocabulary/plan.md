@@ -9,9 +9,9 @@ The cross-source question "how does the supply chain affect our services?" needs
 ## Technical Context
 
 - **Language/Version**: Turtle ontology and shapes files; Rust 2021 edition on the pinned toolchain for the tests and the propagation function.
-- **Primary Dependencies**: `medulla-core`, `medulla-graph-core`, `medulla-rdf`, `medulla-shacl`, `medulla-h-mining`, `medulla-result-types`.
+- **Primary Dependencies**: `medulla-core`, `medulla-graph-core`, `medulla-rdf`, `medulla-shacl`, `medulla-handler-mining`, `medulla-result-types`.
 - **Storage**: Core schema sources compiled into the binary; no store.
-- **Testing**: Parser, reasoner and shape tests in `crates/medulla-core/tests/` and `crates/medulla-rdf/tests/`; a served test in `crates/medulla-h-mining`.
+- **Testing**: Parser, reasoner and shape tests in `crates/medulla-core/tests/` and `crates/medulla-rdf/tests/`; a served test in `crates/medulla-handler-mining`.
 - **Target Platform**: Linux x86_64 and aarch64 hosts.
 - **Project Type**: Ontology files plus library crates.
 - **Performance Goals**: `propagate_package_risk` finishes a 10000-package chain at p99 50 ms (`MEDULLA-SUPPLY-VOCAB-R009.6`).
@@ -23,7 +23,7 @@ The cross-source question "how does the supply chain affect our services?" needs
 - **R-I. The engine is native Rust and the only fact store**: pass. Terms live in core sources; mappings stay virtual.
 - **R-II. Every wait has a deadline**: pass. Traversal is depth-bounded.
 - **R-III. Every row sets budgets and names a benchmark**: pass. `MEDULLA-SUPPLY-VOCAB-R009.6` holds the budget and the nightly group.
-- **R-IV. Crates are small, layered and cut over hard**: pass. Rows name post-split crates; `medulla-h-mining` adds one `medulla-core` dependency.
+- **R-IV. Crates are small, layered and cut over hard**: pass. Rows name post-split crates; `medulla-handler-mining` adds one `medulla-core` dependency.
 - **Organization standards**: pass. Rows follow the spec standard and the wording standard.
 
 ## Project Structure
@@ -39,7 +39,7 @@ crates/medulla-graph-schema-sources/src/lib.rs      existing: CoreSpec entries
 crates/medulla-core-vocabulary/src/ecosystem.rs                       existing: propagate_package_risk
 crates/medulla-core/tests/                                 existing: vocabulary, fixtures, blocking keys
 crates/medulla-rdf/tests/                                  existing: declaration and reasoner tests
-crates/medulla-h-mining/src/mining/impact.rs               existing: ecosystem branch added
+crates/medulla-handler-mining/src/mining/impact.rs               existing: ecosystem branch added
 crates/medulla-result-types/src/compute_result/mining/impact.rs  existing: EcosystemQuery added
 ```
 
@@ -53,7 +53,7 @@ Design answers:
 
 - **Owner.** Medulla, in `crates/medulla-core/ontology/`. Each source keeps its data and maps its native entities to these classes.
 - **Cohesion.** One core module constrains each property; physical, commercial, software and host-limit terms share one vocabulary and one propagation function.
-- **Dependency direction.** The ontology files sit at the bottom; `medulla-core` holds the propagation function, and `medulla-h-mining` adds one dependency on `medulla-core`; no ontology file names a connector.
+- **Dependency direction.** The ontology files sit at the bottom; `medulla-core` holds the propagation function, and `medulla-handler-mining` adds one dependency on `medulla-core`; no ontology file names a connector.
 - **Interface depth.** One report question and one propagation query over the vocabulary; a new source adds a mapping, not a method.
 - **Special cases.** None per source. Joins cross only approved `owl:sameAs` links, and an unmapped class abstains instead of guessing.
 - **State.** The terms are compiled into the binary as core sources and no store is added; traversal is depth-bounded and keeps no state between calls.
@@ -258,7 +258,7 @@ Live competency tests must abstain when required source fields or approved mappi
 
 ### Ecosystem package risk propagation (R009)
 
-Data flow: served impact operation → `handle_impact` (`crates/medulla-h-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core-vocabulary/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-h-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
+Data flow: served impact operation → `handle_impact` (`crates/medulla-handler-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core-vocabulary/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-handler-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
 
 Types: `:EcosystemPackage`, `:affectsPackage`, `PackageImpact { dependent, path, severity }` and `PackageRefusal::UnknownPackage`.
 
@@ -292,7 +292,7 @@ none
 
 - Ontology terms: `crates/medulla-graph-schema-sources/src/lib.rs` (`CoreSpec` `supply_chain` at line 1162, `commercial` at line 1155, `infrastructure` at line 893) → `GraphSchemaSources::default()` → the composed schema of every graph → `validate_entering_schema` (`crates/medulla-server-api/src/schema_compose.rs:84`).
 - Mapping fixtures: attached as operator schema sources → `fixture_from_schema_sources` (`crates/medulla-virtual-graph/src/source_selection/live.rs:198`) → `select_sources_with` for `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
-- Ecosystem risk: `Method::MineRiskPropagation` → `crates/medulla-h-mining/src/mining/gateway_derived.rs:281` → `insight.rs::handle_risk_propagation` (line 205) → `impact.rs::handle_impact` (line 268) → `medulla_core::ecosystem::propagate_package_risk_with`.
+- Ecosystem risk: `Method::MineRiskPropagation` → `crates/medulla-handler-mining/src/mining/gateway_derived.rs:281` → `insight.rs::handle_risk_propagation` (line 205) → `impact.rs::handle_impact` (line 268) → `medulla_core::ecosystem::propagate_package_risk_with`.
 - Obsolete path to delete: none.
 
 ## Cross-repo seams

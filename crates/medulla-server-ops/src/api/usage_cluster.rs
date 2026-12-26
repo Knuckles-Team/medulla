@@ -53,7 +53,7 @@ pub fn request_for(proposal: &ProductProposal) -> Result<ChangeRequest, String> 
         let encoded = serde_json::to_vec(proposal).map_err(|error| error.to_string())?;
         format!(
             "sha256:{}",
-            medulla_types_contract::contract::Digest256::sha256(&encoded).to_hex()
+            medulla_method_contract::contract::Digest256::sha256(&encoded).to_hex()
         )
     };
     let owner = StewardshipAssignment {
@@ -147,7 +147,7 @@ pub async fn run_usage_cluster(
         })
         .collect();
     let min =
-        medulla_server_api_knob_config::knob_config::knobs().data_product_cluster_min_principals;
+        medulla_server_request_context::knob_config::knobs().data_product_cluster_min_principals;
     proposals_from_usage(
         &rows,
         &run.term_bindings,

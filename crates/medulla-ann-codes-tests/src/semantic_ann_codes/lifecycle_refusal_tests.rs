@@ -15,8 +15,8 @@ use medulla_index_types::{
     semantic_index::SemanticSqlSourceIdentity, semantic_index::SemanticSqlSourceManifest,
     semantic_index::SemanticSqlSourceManifestDraft,
 };
+use medulla_method_contract::contract::Nonce;
 use medulla_storage::{OwnerLayout, SEMANTIC_BINDINGS, SEMANTIC_HEADS};
-use medulla_types_contract::contract::Nonce;
 
 use super::live_transition;
 use super::stage_pipeline_tests::REVISION;

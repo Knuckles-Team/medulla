@@ -23,7 +23,7 @@ impl medulla_server_ops::api::query_txn::WireApi for WireSeam {
     fn committed_sql_replay_receipt(
         &self,
         store: &TableStore,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
         batch: &medulla_protocol_types::mutation_batch::MutationBatch,
     ) -> Result<Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>, String> {
         super::committed_sql_replay_receipt(store, authority, batch)

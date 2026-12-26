@@ -4,7 +4,7 @@
 //! tenant.
 
 use super::*;
-use medulla_server_api_knob_config::client_session::{
+use medulla_server_request_context::client_session::{
     client_session_node_id, CLIENT_SESSION_LABEL,
 };
 

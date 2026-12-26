@@ -322,7 +322,7 @@ fn compose_beside<'a>(
             reject_remote_sparql_service(source_id, parsed)?;
         }
         let scope = hex::encode(
-            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
+            medulla_method_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
         );
         for triple in parsed {
             let triple = scope_blank_nodes(triple.clone(), &scope[..16])?;

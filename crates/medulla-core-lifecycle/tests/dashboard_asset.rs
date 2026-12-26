@@ -4,7 +4,7 @@ use medulla_core_lifecycle::dashboard::{
     access_of, delete, grant, links_of, purge_due, restore, revoke, save, share, view, Access,
     Caller, DashboardRefusal, DashboardState,
 };
-use medulla_types_contract::dashboard::{
+use medulla_method_contract::dashboard::{
     DashboardBody, DashboardGrant, DashboardPanel, DashboardRole, DASHBOARD_RETENTION_DAYS_DEFAULT,
 };
 

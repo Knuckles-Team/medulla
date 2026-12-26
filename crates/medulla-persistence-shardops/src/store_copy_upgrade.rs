@@ -15,7 +15,7 @@ use medulla_storage::{
     classify_owner_store_format, rebind_verified_copy, OfflineUpgradeInspectionOptions,
     OwnerLayout, OwnerStoreFormat, PhysicalStoreIdentity,
 };
-use medulla_storage_recovery::physical::integrity::{PrivatePayloadIntegrity, StoredRowCipher};
+use medulla_storage_layout::physical::integrity::{PrivatePayloadIntegrity, StoredRowCipher};
 
 /// Room an inspection's scratch copy may use beyond the store's own size.
 const SCRATCH_HEADROOM_BYTES: u64 = 64 * 1024 * 1024;

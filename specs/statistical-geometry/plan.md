@@ -56,7 +56,7 @@ The unknowns and their resolutions are in [research.md](research.md).
 - **Owner.** medulla; the family owns the statistical-geometry modality, the insertion kernel, the alignment registration, the shape sweep and the ledger record type.
 - **Cohesion.** One capability: the geometry of the served text is measured, extended, aligned, checked and falsified in one place.
 - **Dependency direction.** The new modules sit above medulla-text and beside the semantic index; nothing in the engine depends on them until a row lands.
-- **Interface depth.** New abstractions: the builder, the extension kernel, the alignment registration and the shape sweep. Call sites named by file: `crates/medulla-semantic-index/src/semantic_ann_mutation.rs:59`, `crates/medulla-ann-codes/src/semantic_ann_codes/promotion.rs`, `crates/medulla-h-retrieve/src/semantic_index/worker.rs`.
+- **Interface depth.** New abstractions: the builder, the extension kernel, the alignment registration and the shape sweep. Call sites named by file: `crates/medulla-semantic-index/src/semantic_ann_mutation.rs:59`, `crates/medulla-ann-codes/src/semantic_ann_codes/promotion.rs`, `crates/medulla-handler-retrieve/src/semantic_index/worker.rs`.
 - **Special cases.** Tiny corpora refuse; a nondeterministic build refuses; an insert during a build waits for the build; a dimension mismatch refuses; a shape the checker does not implement refuses.
 - **State.** Coordinates, alignment records, shape measurements and ledger records live in the graph and the semantic index; no new runtime state and no background daemon.
 - **Environment.** No new environment variable: the modality flag and the thresholds keys ride the existing knob and benchmark config (`crates/medulla-server-api/src/knob_config.rs:175`).

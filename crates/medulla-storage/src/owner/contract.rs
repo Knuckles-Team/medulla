@@ -14,7 +14,7 @@ use medulla_storage_schema::graph_shard::is_derived_index;
 use medulla_storage_schema::{key_type_id, logical_codec_id, table_capabilities, value_type_id};
 
 pub fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
-    medulla_storage_recovery::tables::ledger_table_names()
+    medulla_storage_layout::tables::ledger_table_names()
         .into_iter()
         .map(|name| table_contract(name, None))
         .chain(

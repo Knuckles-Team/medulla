@@ -22,7 +22,7 @@ use medulla_work_types_orchestration::{
 
 use super::super::test_shard::{apply, open, GRAPH};
 use super::*;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_contracts::support_04::ResultPayload;
 
 const GAP: &str = "gap:failure:timeout";
 

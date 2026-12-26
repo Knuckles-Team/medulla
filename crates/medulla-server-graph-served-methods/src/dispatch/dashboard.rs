@@ -27,19 +27,19 @@ use medulla_core_lifecycle::dashboard::{
     delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
     state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };
-use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{
-    DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
-    DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
-};
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api::state::ServerState;
-use medulla_types::tenant_identity::{tenant_scope_of, NODE_TENANT_PROPERTY};
-use medulla_types_contract::contract::ServerErrorCode;
-use medulla_types_contract::dashboard::{
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_method_contract::dashboard::{
     dashboard_node_id, dashboard_retention_days, dashboard_revision_node_id, DashboardAssetOp,
     DashboardGrant, DashboardReceipt, DASHBOARD_REVISION_LABEL,
 };
+use medulla_protocol_contracts::result_contract::ingestion::{
+    DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
+    DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
+};
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_types::protocol::Method;
+use medulla_server_api::state::ServerState;
+use medulla_types::tenant_identity::{tenant_scope_of, NODE_TENANT_PROPERTY};
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
@@ -337,7 +337,7 @@ async fn save_dashboard(
     target: &GraphTarget<'_>,
     caller: &Caller<'_>,
     id: &str,
-    body: medulla_types_contract::dashboard::DashboardBody,
+    body: medulla_method_contract::dashboard::DashboardBody,
     read_revision: u64,
     now_ms: u64,
 ) -> Result<DashboardReceipt, String> {

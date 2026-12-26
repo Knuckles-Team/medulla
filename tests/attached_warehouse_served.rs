@@ -23,15 +23,15 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use medulla_federation_engine::federation::source_for;
-use medulla_federation_engine::federation_ssrf::OutboundAllow;
+use medulla_federation_foreign_sources::federation::source_for;
+use medulla_federation_foreign_sources::federation_ssrf::OutboundAllow;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::warehouse_federation::{WarehouseSourceConfig, WarehouseSourceKind};
 use medulla_query_types::wire::{
     ForeignColumnComparison, ForeignColumnPredicate, ForeignColumnRow, ForeignSourceSpec,
 };
-use medulla_server_api_knob_config::knob_config::{
+use medulla_server_request_context::knob_config::{
     install_allowed_roots, FOREIGN_DUCKDB_ALLOWED_ROOTS,
 };
 use medulla_sql::sql::{

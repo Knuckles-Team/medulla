@@ -43,7 +43,7 @@ A member of an approver group changes with an action of the kind `identity.appro
 ## Authoritative types
 
 - `SCOPES` and `APPROVER_GROUPS` in `crates/medulla-capabilities/src/scopes.rs`.
-- `BUILTIN_GROUPS` and `BUILTIN_ROLES` in `crates/medulla-identity-core-types-store/src/store/modes.rs`.
+- `BUILTIN_GROUPS` and `BUILTIN_ROLES` in `crates/medulla-identity-store/src/store/modes.rs`.
 
 ## Test vectors
 

@@ -8,7 +8,7 @@
 use super::*;
 use medulla_catalog_source_types::stewardship::{StewardshipOp, PACK_TARGET_PREFIX};
 use medulla_catalog_types::connector_pack::contract_version::{HoldDecision, HoldRequest};
-use medulla_h_admin::admin;
+use medulla_handler_admin::admin;
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph_served_methods::dispatch::stewardship::{self, dispatch_stewardship};
 use medulla_types::change_request_machine::ChangeRequestState;

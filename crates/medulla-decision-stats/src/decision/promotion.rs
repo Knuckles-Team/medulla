@@ -19,7 +19,7 @@ use medulla_decision_run_types::{
     decision::jobs::PromotionMetrics,
 };
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::StatisticalPolicy,
     medulla_decision_statistical_types::decision::UnitRationalWire,
@@ -34,7 +34,7 @@ use medulla_decision_policy_types::decision::knob_families::retrieval::adopt_mar
 use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::decision::held_out::HeldOutEvidence,
     medulla_decision_policy_types::decision::held_out::ReceiptKind,
@@ -806,7 +806,7 @@ mod gate_tests {
 
 #[cfg(test)]
 mod class_metric_tests {
-    use medulla_types_contract::contract::BoundedVec;
+    use medulla_method_contract::contract::BoundedVec;
     use {
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,
@@ -915,7 +915,7 @@ mod tests {
     };
     use medulla_decision_statistical_types::decision::knobs::KnobValue;
     use medulla_decision_statistical_types::decision::DecisionPolicy;
-    use medulla_types_contract::contract::OpaqueId;
+    use medulla_method_contract::contract::OpaqueId;
     use {
         medulla_decision_policy_types::decision::held_out::GraderKind,
         medulla_decision_policy_types::decision::held_out::HeldOutEvidence,
@@ -1066,7 +1066,8 @@ mod tests {
             program_ref: "program-a".to_owned(),
             challenger_ref: "revision-2".to_owned(),
             champion_ref: Some("revision-1".to_owned()),
-            rollouts: medulla_types_contract::contract::BoundedVec::new(rollouts).expect("bounded"),
+            rollouts: medulla_method_contract::contract::BoundedVec::new(rollouts)
+                .expect("bounded"),
         };
         let policy = DecisionPolicy::engine_default();
         let first = super::paired_rollout_evidence(&set, &policy);

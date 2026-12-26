@@ -77,7 +77,7 @@ motif = ["dep:rustfft"]
 evaluate = []
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 # The cores the pool may use.
 medulla-resource = { path = "../medulla-resource" }
 # The one engine release version (`KERNEL_REVISION` reports it).
@@ -139,7 +139,7 @@ num-complex = { version = "0.4", default-features = false, optional = true }
 # lockfile (num-complex / num-integer / strength_reduce are already there).
 rustfft = { version = "6.4", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
@@ -166,7 +166,7 @@ medulla-decision-run-types = { path = "../medulla-decision-run-types", features 
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types" }
 libc = "0.2"
-# Shared Decide-layer fixtures (`medulla_types_contract::test_support::decision`).
+# Shared Decide-layer fixtures (`medulla_method_contract::test_support::decision`).
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 # The offline scorer-training example reads an FX-SYNTH gold corpus exported as
 # JSON (`examples/decision_scorer_train.rs`), and the pandas reference goldens

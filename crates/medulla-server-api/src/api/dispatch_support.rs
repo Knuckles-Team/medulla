@@ -11,7 +11,7 @@ pub fn reserved_cpus() -> usize {
 /// Asked where a large piece of work ends and in a sweep. The step runs on a blocking thread, and
 /// nobody has to wait for it.
 pub fn give_back_freed_memory() -> tokio::task::JoinHandle<()> {
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let knobs = medulla_server_request_context::knob_config::knobs();
     let limit = medulla_observe::memory::Limit {
         bytes: knobs.memory_give_back_bytes,
         percent: knobs.memory_give_back_percent,
@@ -142,7 +142,7 @@ pub fn require_loopback_listener(listener: &tokio::net::TcpListener) -> std::io:
 /// hit. The monotonic counter removes the race rather than narrowing it.
 ///
 /// Gated on `redb` (not `blob`): every current caller (this module's
-/// `test_state`, `medulla_h_ingest::blob::store`, `medulla_server::lake::rest`) needs a durable
+/// `test_state`, `medulla_handler_ingest::blob::store`, `medulla_server::lake::rest`) needs a durable
 /// redb-backed temp dir, and `blob`/`lake` both imply `redb` transitively, so
 /// this is the widest feature that still keeps the fn used (never dead code)
 /// in every build that calls it.

@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 pub mod approvals;
 mod parsed;
@@ -781,7 +781,7 @@ fn validate_core_source<'a>(
 fn over_schema_bound(detail: String) -> String {
     format!(
         "{}: {detail}",
-        medulla_types_contract::contract::ServerErrorCode::AttachPackSchemaTooLarge.as_str()
+        medulla_method_contract::contract::ServerErrorCode::AttachPackSchemaTooLarge.as_str()
     )
 }
 

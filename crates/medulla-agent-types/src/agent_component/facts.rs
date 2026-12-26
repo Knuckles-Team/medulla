@@ -343,7 +343,7 @@ pub enum AgentComponentFacts {
         /// How the model takes its reasoning setting
         /// (MEDULLA-DECISION-ENGINE-R815.1). Missing is unknown.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        reasoning_controls: Option<Box<medulla_types_contract::reasoning::ReasoningControls>>,
+        reasoning_controls: Option<Box<medulla_method_contract::reasoning::ReasoningControls>>,
         #[serde(default)]
         modalities: ModalityFacts,
         #[serde(default)]

@@ -4,11 +4,11 @@
 //! [`ReadinessReport`] the `Health` call and the `/readyz` probe serve. The registry is read on
 //! its own: no server state lock is taken, so the report answers while the state lock is held.
 
-use medulla_types_contract::readiness_report::{
+use medulla_method_contract::readiness_report::{
     Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
 };
-use medulla_types_contract::storage_faults::{storage_faults, STORAGE_FAULT_LATCHED};
-use medulla_types_contract::transition_refused::MachineState;
+use medulla_method_contract::storage_faults::{storage_faults, STORAGE_FAULT_LATCHED};
+use medulla_method_contract::transition_refused::MachineState;
 
 use crate::machine::readiness::{ReadinessEvent, ReadinessState, STATE_LOCK_BUSY};
 use crate::registry::readiness::GraphReadinessRow;
@@ -92,7 +92,7 @@ pub fn report_of(
 pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     let mut report = report_of(crate::readiness().snapshot(), lock_busy, storage_faults());
     report.warmups = crate::warmups().snapshot();
-    use medulla_types_contract::readiness_report::{
+    use medulla_method_contract::readiness_report::{
         closed_graphs_entry, cores_entry, damaged_records_entry, engine_hold_entry,
         ignored_settings_entry, refused_sources_entry, unwritten_audits_entry,
     };
@@ -108,7 +108,7 @@ pub fn readiness_report(lock_busy: Option<Option<String>>) -> ReadinessReport {
     report.warmups.extend(entries.into_iter().flatten());
     report.warmups.sort_by(|a, b| a.name.cmp(&b.name));
     report.certification_posture =
-        medulla_types_contract::readiness_report::certification_posture_set();
+        medulla_method_contract::readiness_report::certification_posture_set();
     report
 }
 
@@ -119,7 +119,7 @@ mod certification_posture_tests {
     // spec: MEDULLA-FEDERATED-QUERY-R043.1
     #[test]
     fn a_refused_source_is_counted_and_the_engine_stays_ready() {
-        use medulla_types_contract::readiness_report::{
+        use medulla_method_contract::readiness_report::{
             note_source_refused, source_registered, source_removed, REFUSED_SOURCES_NAME,
         };
         const ADDRESS: &str = "postgres://u@db.example:5432/sales";

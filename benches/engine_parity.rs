@@ -79,6 +79,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use medulla_method_contract::contract::Digest256;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -87,7 +88,6 @@ use medulla_table_catalog::{TableTxn, TxnOp};
 use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use medulla_transaction_occ::occ::{KeyRange, TxnFootprint};
-use medulla_types_contract::contract::Digest256;
 use medulla_wire_core::sql_wire_auth::{
     resolve_wire_login, CachedWireLogins, WireLoginSource, WireProof,
 };
@@ -681,9 +681,9 @@ fn pgwire_prepared_read(rt: &tokio::runtime::Runtime) -> Record {
 /// replayed by a grantee over loopback; one replay is the total of the 40 statements, at most
 /// 200 ms. The grantee holds `SqlPrivilege::Select` on one of two tables of another principal.
 fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::carrier::CarrierAuthority;
 
     const QUERIES: &str = include_str!("../tests/fixtures/pg_introspection/queries.sql");
     const PASSWORD: &str = "bench-introspection-pass"; // sanitizer:ignore
@@ -1090,8 +1090,8 @@ fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
     use medulla_persistence::backup_replay::replay_archive;
     use medulla_persistence_shardops::backup::restore_bundle;
     use medulla_storage::ledger_scope_key;
-    use medulla_storage_recovery::object::archive::ArchivePolicy;
-    use medulla_storage_recovery::recovery::archive::ReplayTarget;
+    use medulla_storage_layout::object::archive::ArchivePolicy;
+    use medulla_storage_layout::recovery::archive::ReplayTarget;
 
     let dir = temp_dir("pitr");
     let source_dir = dir.join("source");
@@ -1182,7 +1182,7 @@ fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
 fn external_join(rt: &tokio::runtime::Runtime) -> Record {
     use medulla_exec_incremental::exec::PlanCtx;
     use medulla_federation::federation_opt::FederatedExec;
-    use medulla_federation_engine::federation::ForeignSourceRegistry;
+    use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
     use medulla_graph_core::graph::GraphCore;
     use medulla_plan_uql::uql::serve::run_statement;
     use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};

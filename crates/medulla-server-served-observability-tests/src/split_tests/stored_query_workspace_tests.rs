@@ -3,9 +3,9 @@
 // all answer the same refusal, the list is cursor-paged and bound to its tenant, and a retired
 // name keeps its versions but is never served or published again.
 
-use medulla_identity_core_types_relations::segment::ShareScope;
+use medulla_identity_relations::segment::ShareScope;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_source_types::stored_query::{
     RefreshPolicy, StoredParamType, StoredQuery, StoredQueryLanguage, StoredQueryPage,
     StoredQueryRetireReason, StoredQueryRetired, StoredQueryView,

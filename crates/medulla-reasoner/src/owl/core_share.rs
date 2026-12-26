@@ -78,7 +78,7 @@ pub(super) struct Precomputed {
 }
 
 fn digest_hex(text: &str) -> String {
-    medulla_types_contract::contract::Digest256::sha256(text.as_bytes()).to_hex()
+    medulla_method_contract::contract::Digest256::sha256(text.as_bytes()).to_hex()
 }
 
 /// The documents of `sources` in order, each digest once across `seen`.

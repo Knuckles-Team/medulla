@@ -72,7 +72,7 @@ cold-tier = ["medulla-graph-core/cold-tier"]
 contract = ["medulla-graph-core/contract", "medulla-ann/contract"]
 [dependencies]
 medulla-direct-state = { path = "../medulla-direct-state" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -126,7 +126,7 @@ medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-relations = { path = "../medulla-identity-relations" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
@@ -135,12 +135,12 @@ medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-source-types = { path = "../medulla-source-types" }
-medulla-source-types-machine = { path = "../medulla-source-types-machine" }
+medulla-ingest-job-types = { path = "../medulla-ingest-job-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 # Sensitive column scan over 10,000 values and 20 pattern detectors (MEDULLA-TYPED-PACKS-R803.6): nightly budget.
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [[test]]
 name = "integration"

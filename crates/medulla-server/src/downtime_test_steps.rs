@@ -30,7 +30,7 @@ impl DowntimeBody for TestStepsBody {
         let after = before.saturating_add(1);
         if after >= TOTAL_STEPS {
             let result =
-                medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                medulla_handler_jobs_workers::jobs::downtime_complete::downtime_output_result(
                     input.job,
                     &serde_json::json!({ "steps": after }),
                 )?;

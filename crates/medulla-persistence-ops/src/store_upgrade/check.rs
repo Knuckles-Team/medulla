@@ -13,8 +13,8 @@ use medulla_storage::{
     OfflineStoreUpgrade, OwnerLayout, OwnerStoreFormat,
 };
 
-use medulla_storage_recovery::physical::format_mark::{admit_format, stored_format, unopened};
-use medulla_storage_recovery::physical::read_only::opened;
+use medulla_storage_layout::physical::format_mark::{admit_format, stored_format, unopened};
+use medulla_storage_layout::physical::read_only::opened;
 
 use super::auto_migrate::{refuse_emptied, AutoMigration, AutoMigrationError};
 use super::discover::StoreFile;

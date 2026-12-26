@@ -3,7 +3,7 @@
 //! Pure functions over the `medulla_decision_types::loops` records: the fenced lease,
 //! the loop queue order, gap settlement, the offer rate, the failure-sequence
 //! miner and the capability ratchet. Time arrives as an argument and nothing
-//! here reads a store or a clock; the `Loops` handler in `medulla-h-decide`
+//! here reads a store or a clock; the `Loops` handler in `medulla-handler-decide`
 //! is the single writer of loop state and calls these kernels.
 
 use std::cmp::Ordering;

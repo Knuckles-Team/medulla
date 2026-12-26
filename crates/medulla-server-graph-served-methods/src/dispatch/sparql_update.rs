@@ -220,7 +220,7 @@ fn validated_idempotency_key(key: Option<&str>) -> Result<Option<&str>, String> 
 /// The retention window of an idempotency key (`sparql_update.idempotency_retention_ms`).
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn idempotency_retention_ms() -> u64 {
-    medulla_server_api_knob_config::knob_config::knobs().sparql_update_idempotency_retention_ms
+    medulla_server_request_context::knob_config::knobs().sparql_update_idempotency_retention_ms
 }
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -524,7 +524,7 @@ fn begin_sealed_sparql_saga(
     plan: &SparqlRecoveryPlan,
     batch_id: &str,
     event_type: &str,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    attempt_nonce: Option<medulla_method_contract::contract::Nonce>,
 ) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, Box<Response>> {
     let (digest, encrypted) = match seal_private_coordinator_plan(coord.redb, plan) {
         Ok(value) => value,
@@ -640,8 +640,8 @@ async fn build_sparql_update_plan(
     sync_projection_to_authority(coord, &graphs).await?;
     let writer = {
         let current = timed_read(coord.state).await;
-        medulla_server_api_knob_config::caller_rows::StatementWriter {
-            authority: medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+        medulla_server_request_context::caller_rows::StatementWriter {
+            authority: medulla_server_request_context::carrier::GraphReadAuthority::from_verified(
                 coord.verified_context,
                 &current.isolation,
             )
@@ -782,7 +782,7 @@ async fn create_missing_sparql_graphs(
 /// absolute-IRI graph name is not a tenant identifier (MEDULLA-FEDERATED-QUERY-R750).
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn sparql_tenant_scope(coord: &SparqlUpdateCoordination<'_>) -> Result<String, Box<Response>> {
-    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(coord.verified_context)
+    medulla_server_request_context::carrier::CarrierAuthority::from_verified(coord.verified_context)
         .map(|carrier| carrier.tenant_scope().to_string())
         .map_err(|error| Box::new(Response::err(coord.req_id, error)))
 }
@@ -790,10 +790,10 @@ fn sparql_tenant_scope(coord: &SparqlUpdateCoordination<'_>) -> Result<String, B
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn sparql_forward_methods(
     plan: &SparqlRecoveryPlan,
-) -> Vec<medulla_h_txn::txn::CoordinatedGraphWrite> {
+) -> Vec<medulla_handler_txn::txn::CoordinatedGraphWrite> {
     plan.graphs
         .iter()
-        .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+        .map(|update| medulla_handler_txn::txn::CoordinatedGraphWrite {
             graph_name: update.graph.clone(),
             graph_type: update.graph_type,
             methods: vec![Method::FromMsgpack {
@@ -810,11 +810,11 @@ fn sparql_forward_methods(
 fn sparql_rollback_methods(
     plan: &SparqlRecoveryPlan,
     expected_version: Option<u64>,
-) -> Vec<medulla_h_txn::txn::CoordinatedGraphWrite> {
+) -> Vec<medulla_handler_txn::txn::CoordinatedGraphWrite> {
     plan.graphs
         .iter()
         .filter(|update| update.existed_before)
-        .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+        .map(|update| medulla_handler_txn::txn::CoordinatedGraphWrite {
             graph_name: update.graph.clone(),
             graph_type: update.graph_type,
             methods: vec![Method::FromMsgpack {
@@ -857,23 +857,22 @@ fn finish_sparql_parent_saga(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
     plan: &SparqlRecoveryPlan,
 ) -> Result<ResultPayload, String> {
-    let report =
-        medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
-            operations: plan.counts.operations as u64,
-            inserted: plan.counts.inserted as u64,
-            deleted: plan.counts.deleted as u64,
-            updated_graphs: plan.graphs.len() as u64,
-            created_graphs: plan
-                .graphs
-                .iter()
-                .filter(|graph| !graph.existed_before)
-                .count() as u64,
-            request_sha256: plan.request_sha256.clone(),
-            batch_id: saga.batch.batch_id.clone(),
-            replayed: false,
-        };
+    let report = medulla_protocol_contracts::result_contract::transactions::SparqlUpdateReport {
+        operations: plan.counts.operations as u64,
+        inserted: plan.counts.inserted as u64,
+        deleted: plan.counts.deleted as u64,
+        updated_graphs: plan.graphs.len() as u64,
+        created_graphs: plan
+            .graphs
+            .iter()
+            .filter(|graph| !graph.existed_before)
+            .count() as u64,
+        request_sha256: plan.request_sha256.clone(),
+        batch_id: saga.batch.batch_id.clone(),
+        replayed: false,
+    };
     let result = ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
+        medulla_protocol_contracts::result_contract::graph::ApplyMutation,
     >(report)?;
     medulla_server_ops::api::admin::saga::finish_admin_saga(
         redb,
@@ -948,7 +947,7 @@ async fn try_sparql_forward_commit(
         Ok(scope) => scope,
         Err(response) => return SparqlForwardOutcome::Settled(response),
     };
-    let forward = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
+    let forward = medulla_handler_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
         coord.req_id,
         Some(coord.verified_actor),
@@ -984,7 +983,7 @@ async fn try_sparql_forward_commit(
         &marker_plan,
         coord.compensation_id,
         SPARQL_COMPENSATION_EVENT,
-        Some(medulla_types_contract::contract::Nonce::minted()),
+        Some(medulla_method_contract::contract::Nonce::minted()),
     ) {
         Ok(marker) => SparqlForwardOutcome::Compensate(Box::new((saga, marker))),
         Err(response) => SparqlForwardOutcome::Settled(response),
@@ -1055,7 +1054,7 @@ async fn written_version(
     medulla_server_api::api::persistence::PersistenceBackend::read_mutation_batch(
         coord.redb,
         &medulla_kernel::persist::sanitize(graph),
-        &medulla_h_txn::txn::child_batch_id(coordinator_id, graph),
+        &medulla_handler_txn::txn::child_batch_id(coordinator_id, graph),
     )
     .await
     .map(|record| record.and_then(|record| record.committed_version.graph_target()))
@@ -1186,7 +1185,7 @@ async fn apply_sparql_rollback(
     let attempt = coord
         .verified_context
         .with_derived_attempt("sparql-update-restore");
-    let rollback = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
+    let rollback = medulla_handler_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
         coord.req_id,
         Some(coord.verified_actor),
@@ -1470,7 +1469,7 @@ pub async fn coordinated_rdf_graph_write(
                 req_id,
                 format!(
                     "{}: no such graph",
-                    medulla_types_contract::contract::ServerErrorCode::GraphNotFound.as_str()
+                    medulla_method_contract::contract::ServerErrorCode::GraphNotFound.as_str()
                 ),
             );
         }
@@ -1506,8 +1505,8 @@ pub async fn coordinated_dataset_add_triples(
     texts: [&str; 4],
     replace_named: bool,
 ) -> Option<Response> {
+    use medulla_method_contract::contract::ServerErrorCode as Code;
     use medulla_rdf::oxrdf::{GraphName, Triple};
-    use medulla_types_contract::contract::ServerErrorCode as Code;
     let [_, _, nquads, trig] = texts;
     let given = texts.iter().filter(|text| !text.trim().is_empty()).count();
     if given != 1 || (nquads.trim().is_empty() && trig.trim().is_empty()) {
@@ -1600,7 +1599,7 @@ pub async fn coordinated_dataset_add_triples(
     {
         let current = timed_read(state).await;
         let authority =
-            match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+            match medulla_server_request_context::carrier::GraphReadAuthority::from_verified(
                 verified_context,
                 &current.isolation,
             ) {
@@ -1614,7 +1613,7 @@ pub async fn coordinated_dataset_add_triples(
                 None => std::sync::Arc::new(medulla_graph_core::graph::GraphCore::new()),
             };
             if let Err(refusal) =
-                medulla_h_sparql::rdf::guard_graph_write(triples, &core, Some(&authority))
+                medulla_handler_sparql::rdf::guard_graph_write(triples, &core, Some(&authority))
             {
                 return Some(Response::err(req_id, refusal));
             }
@@ -1657,9 +1656,9 @@ pub async fn coordinated_dataset_add_triples(
     };
     Some(Response::ok(
         req_id,
-        ResultPayload::of_ref::<
-            medulla_protocol_types_result_contract::result_contract::graph::AddTriples,
-        >(&report),
+        ResultPayload::of_ref::<medulla_protocol_contracts::result_contract::graph::AddTriples>(
+            &report,
+        ),
     ))
 }
 
@@ -1700,7 +1699,7 @@ mod coordinator_restart_tests {
     const TEST_PRINCIPAL: &str = "principal:epistemic-graph:sparql-coordinator-test";
     const TEST_PROOF: &[u8] = b"sparql-coordinator-test-scope-grant";
 
-    /// Test-local [`medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity`], mirroring
+    /// Test-local [`medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity`], mirroring
     /// `persistence::redb_backend::TxnRecoveryPrivateIntegrity` exactly (same
     /// unseal-then-compare-SHA-256 check) but keyed off the test's own in-memory
     /// cipher. These tests seal and read real private (encrypted) coordinator
@@ -1709,9 +1708,7 @@ mod coordinator_restart_tests {
     /// authentication these tests exist to exercise.
     struct TestPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
 
-    impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
-        for TestPrivateIntegrity
-    {
+    impl medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity for TestPrivateIntegrity {
         fn authenticate(
             &self,
             sealed: &[u8],
@@ -1766,7 +1763,7 @@ mod coordinator_restart_tests {
     ) {
         let physical = medulla_storage::PhysicalStoreIdentity::new(TEST_PHYSICAL_STORE).unwrap();
         let integrity: Option<
-            Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
+            Arc<dyn medulla_storage_layout::physical::integrity::PrivatePayloadIntegrity>,
         > = Some(Arc::new(TestPrivateIntegrity(cipher.clone())));
         let kernel = if path.exists() {
             medulla_storage::StorageKernel::open_owner::<Owner>(path, physical, integrity)
@@ -1828,7 +1825,7 @@ mod coordinator_restart_tests {
             schema_version: 1,
             graphs: vec![medulla_server_blob::sparql_http::PlannedGraphUpdate {
                 graph: "graph-opaque".to_string(),
-                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
                 existed_before: true,
                 base_version: 0,
                 before_msgpack: vec![0x91, 0x01],
@@ -1927,19 +1924,19 @@ mod coordinator_restart_tests {
 mod tests {
     use super::*;
     use medulla_persistence::AsRedb;
-    use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_contracts::result_contract::transactions::SparqlUpdateReport;
+    use medulla_protocol_contracts::support_04::GraphType;
 
     fn first_report(text: &str) -> ResultPayload {
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
-        >(SparqlUpdateReport {
-            operations: 1,
-            inserted: 2,
-            request_sha256: sparql_request_sha256(text),
-            batch_id: "first".to_string(),
-            ..SparqlUpdateReport::default()
-        })
+        ResultPayload::of::<medulla_protocol_contracts::result_contract::graph::ApplyMutation>(
+            SparqlUpdateReport {
+                operations: 1,
+                inserted: 2,
+                request_sha256: sparql_request_sha256(text),
+                batch_id: "first".to_string(),
+                ..SparqlUpdateReport::default()
+            },
+        )
         .unwrap()
     }
 
@@ -2230,7 +2227,7 @@ mod tests {
             .graphs
             .iter()
             .filter(|update| update.graph != GRAPH)
-            .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+            .map(|update| medulla_handler_txn::txn::CoordinatedGraphWrite {
                 graph_name: update.graph.clone(),
                 graph_type: update.graph_type,
                 methods: vec![Method::FromMsgpack {
@@ -2239,7 +2236,7 @@ mod tests {
                 expected_version: Some(update.base_version),
             })
             .collect();
-        let answer = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
+        let answer = medulla_handler_txn::txn::commit_coordinated_graph_methods_with_nonce(
             coord.state,
             coord.req_id,
             Some(ACTOR),
@@ -2314,7 +2311,9 @@ mod tests {
         let context = VerifiedRequestContext::from_verified_claims_with_nonce(
             context.claims().clone(),
             "cut-update".to_string(),
-            Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
+            Some(medulla_method_contract::contract::Nonce::from_bytes(
+                [7; 32],
+            )),
         );
         let backend = state.read().await.persistence.clone().unwrap();
         let redb = backend.as_redb().unwrap();
@@ -2475,7 +2474,7 @@ mod tests {
             &marker,
             update.compensation_id,
             SPARQL_COMPENSATION_EVENT,
-            Some(medulla_types_contract::contract::Nonce::minted()),
+            Some(medulla_method_contract::contract::Nonce::minted()),
         )
         .map_err(|r| r.error)
         .unwrap();

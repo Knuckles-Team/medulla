@@ -15,11 +15,11 @@ use std::time::{Duration, Instant};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
-use medulla_h_ingest_source::source_ingestion::facts::{
+use medulla_handler_ingest_source::source_ingestion::facts::{
     admission_radius, admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs,
     DecodedFacts, GroundingInputs, OntologyAdmit,
 };
-use medulla_h_ingest_source::source_ingestion::ontology_admission::OntologyContext;
+use medulla_handler_ingest_source::source_ingestion::ontology_admission::OntologyContext;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, ExtractedFact, ExtractionProvenance, FactBatch,
 };

@@ -2,7 +2,7 @@ use crate::dispatch::*;
 use medulla_server_api::handlers::{DispatchCtx, DispatchHeader};
 use medulla_server_graph::dispatch::change_envelope::dispatch_change_envelopes;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_router_arms_request_boundary::dispatch::request_boundary::{
+use medulla_server_router_boundary::dispatch::request_boundary::{
     append_native_capacity_ops, append_native_resource_ops, append_native_work_item_ops,
     dispatch_boxed,
 };
@@ -27,7 +27,7 @@ pub mod read_blame;
 // read-path-history through this private import, and external callers name the
 // boundary crate directly (MEDULLA-SDLC-R021.8).
 #[cfg(all(feature = "redb", feature = "blob"))]
-use medulla_server_router_arms_request_boundary::dispatch::router::read_path_history;
+use medulla_server_router_boundary::dispatch::router::read_path_history;
 pub mod record_reads;
 pub mod schema_drift;
 pub mod service_control;

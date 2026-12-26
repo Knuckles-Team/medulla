@@ -11,7 +11,7 @@ pub fn check_work_item_kind(
     medulla_work_types::work_item_kind::WorkItemKind::from_wire(kind).ok_or_else(|| {
         format!(
             "{}: work item kind '{}' is not in the registry",
-            medulla_types_contract::contract::ServerErrorCode::WorkItemKindUnknown,
+            medulla_method_contract::contract::ServerErrorCode::WorkItemKindUnknown,
             kind.chars().take(64).collect::<String>()
         )
     })
@@ -1002,8 +1002,8 @@ mod tests {
     use crate::redb_store::work_item::test_shard::{
         apply, open, run_request, submit_run_rows, with_write, GRAPH,
     };
+    use medulla_protocol_contracts::support_04::ResultPayload;
     use medulla_protocol_types::protocol::Method;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };

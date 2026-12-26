@@ -3,7 +3,7 @@ use medulla_storage::owner::layout::OwnerLayout;
 use medulla_storage::recovery::evidence::*;
 use medulla_storage::SemanticIndexOwner;
 use medulla_storage::StorageKernel;
-use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_storage_layout::physical::read_only::open_read_only;
 
 #[test]
 fn semantic_read_only_census_matches_live_census_without_touching_source_bytes() {

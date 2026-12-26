@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }

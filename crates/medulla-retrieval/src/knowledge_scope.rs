@@ -56,7 +56,8 @@ pub fn scope_digest(scope: Option<&KnowledgeScope>) -> String {
         record.insert("time_floor".into(), floor.into());
     }
     // The canonical form sorts the keys whatever map the build of `serde_json` uses.
-    let text = medulla_types_contract::contract::canonical_json(&serde_json::Value::Object(record));
+    let text =
+        medulla_method_contract::contract::canonical_json(&serde_json::Value::Object(record));
     medulla_types::retrieval::sha256_hex(text.as_bytes())
 }
 

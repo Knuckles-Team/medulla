@@ -8,7 +8,7 @@
 //! `tests/test_ignored_settings.py` derives the variables of the release build from the sources
 //! and fails when this table differs from them.
 
-use medulla_server_api_knob_config::knob_config::KnobConfig;
+use medulla_server_request_context::knob_config::KnobConfig;
 
 /// The settings one missing feature leaves without effect.
 struct Ignored {
@@ -196,7 +196,7 @@ pub(crate) fn check(env: impl Fn(&str) -> Option<String>, knobs: &KnobConfig) ->
 #[cfg(test)]
 mod tests {
     use super::{check, Findings, IGNORED};
-    use medulla_server_api_knob_config::knob_config::KnobConfig;
+    use medulla_server_request_context::knob_config::KnobConfig;
 
     #[test]
     fn nothing_set_is_nothing_found() {
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn an_archive_knob_on_the_command_line_refuses() {
         let option = ["archive.retain_s=3600".to_string()];
-        let moved = medulla_server_api_knob_config::knob_config::load_knobs(&option, |_| None)
+        let moved = medulla_server_request_context::knob_config::load_knobs(&option, |_| None)
             .expect("loads");
         let refusal = check(|_| None, &moved)
             .refusal

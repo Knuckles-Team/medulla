@@ -1,4 +1,4 @@
-use medulla_types_contract::contract::is_absolute_iri;
+use medulla_method_contract::contract::is_absolute_iri;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 

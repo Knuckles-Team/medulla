@@ -53,7 +53,7 @@ fn graph_batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch
     batch.version_expectation = VersionExpectation::Graph(0);
     batch.operations[0].domain = DurabilityDomain::GraphRows;
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");
@@ -824,7 +824,7 @@ fn current_graph_batch(graph: &str, batch_id: &str, version: u64) -> MutationBat
     batch.version_expectation = VersionExpectation::Graph(version);
     batch.operations[0].domain = DurabilityDomain::GraphRows;
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a current graph fixture batch reseals its final body");
@@ -848,7 +848,7 @@ fn current_graph_batch_with_stable_outbox(
         },
     );
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a current graph fixture batch reseals its outbox content");
@@ -1077,7 +1077,7 @@ fn a_retried_member_of_a_current_group_replays_while_fresh_members_commit() {
         assert_eq!(outbox[0].intent.topic, "scope-group.replay");
         assert_eq!(outbox[0].intent.key, "graph-a-stable");
         (
-            medulla_storage_recovery::codec::encode_bounded(&receipt, "replay receipt").unwrap(),
+            medulla_storage_layout::codec::encode_bounded(&receipt, "replay receipt").unwrap(),
             outbox,
             version(&read).unwrap(),
         )
@@ -1133,7 +1133,7 @@ fn a_retried_member_of_a_current_group_replays_while_fresh_members_commit() {
     let read_a = shard.fixture.kernel.read_scope(&shard.graphs[0]).unwrap();
     let receipt_a = read_ledger(&read_a, "graph-a-1").unwrap().unwrap();
     assert_eq!(
-        medulla_storage_recovery::codec::encode_bounded(&receipt_a, "replay receipt").unwrap(),
+        medulla_storage_layout::codec::encode_bounded(&receipt_a, "replay receipt").unwrap(),
         before_a.0
     );
     assert_eq!(read_outbox(&read_a, "graph-a-1").unwrap(), before_a.1);

@@ -93,9 +93,9 @@ impl SanitizedModalityMutation {
     /// The sanitized category and modality of a served mutation; `None` for a
     /// served operation that is not a mutation.
     pub fn from_served(
-        op: &medulla_types_contract::modality::ServedModalityOp,
-    ) -> Option<(Self, medulla_types_contract::modality::ServedModalityKind)> {
-        use medulla_types_contract::modality::ServedModalityOp;
+        op: &medulla_method_contract::modality::ServedModalityOp,
+    ) -> Option<(Self, medulla_method_contract::modality::ServedModalityKind)> {
+        use medulla_method_contract::modality::ServedModalityOp;
         match op {
             ServedModalityOp::Ingest { modality, .. } => Some((Self::Ingest, *modality)),
             ServedModalityOp::IngestStream { modality, .. } => {
@@ -142,7 +142,7 @@ pub(crate) enum SanitizedModalityResultKind {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) struct SanitizedModalityResult {
     pub(crate) schema_version: u16,
-    pub(crate) modality: medulla_types_contract::modality::ServedModalityKind,
+    pub(crate) modality: medulla_method_contract::modality::ServedModalityKind,
     pub(crate) operation: SanitizedModalityMutation,
     pub(crate) kind: SanitizedModalityResultKind,
     #[serde(deserialize_with = "deserialize_bounded_modality_outcomes")]
@@ -175,7 +175,7 @@ impl SanitizedModalityResult {
     }
 
     fn from_wire(
-        modality: medulla_types_contract::modality::ServedModalityKind,
+        modality: medulla_method_contract::modality::ServedModalityKind,
         operation: SanitizedModalityMutation,
         result_msgpack: &[u8],
     ) -> Result<Self, String> {
@@ -183,7 +183,7 @@ impl SanitizedModalityResult {
         {
             return Err("sanitized modality Raft result is invalid".to_string());
         }
-        let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        let payload: medulla_protocol_contracts::support_04::ResultPayload =
             medulla_types::msgpack::decode_bounded(
                 result_msgpack,
                 medulla_types::msgpack::MsgpackLimits::new(
@@ -197,7 +197,7 @@ impl SanitizedModalityResult {
         // contract is the bounded inner outcome schema below; all non-byte
         // payloads remain invalid.
         let outcome_bytes = match payload {
-            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => bytes,
+            medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes) => bytes,
             _ => {
                 return Err("sanitized modality Raft result has the wrong payload type".to_string())
             }
@@ -250,7 +250,7 @@ impl SanitizedModalityResult {
 
     fn response_payload(
         &self,
-    ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    ) -> Result<medulla_protocol_contracts::support_04::ResultPayload, String> {
         match self.kind {
             SanitizedModalityResultKind::Single => {
                 encode_sanitized_modality_payload(&self.outcomes[0])
@@ -278,9 +278,9 @@ impl SanitizedModalityResult {
 #[cfg(feature = "modality-serving")]
 fn encode_sanitized_modality_payload<T: Serialize + ?Sized>(
     value: &T,
-) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+) -> Result<medulla_protocol_contracts::support_04::ResultPayload, String> {
     rmp_serde::to_vec_named(value)
-        .map(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw)
+        .map(medulla_protocol_contracts::support_04::ResultPayload::Raw)
         .map_err(|error| format!("INTERNAL: result serialization failed: {error}"))
 }
 
@@ -290,10 +290,10 @@ fn encode_sanitized_modality_payload<T: Serialize + ?Sized>(
 /// reimplement the untagged `ResultPayload` or stream-cardinality checks.
 #[cfg(feature = "modality-serving")]
 pub fn decode_sanitized_modality_result(
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
     operation: SanitizedModalityMutation,
     result_msgpack: &[u8],
-) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+) -> Result<medulla_protocol_contracts::support_04::ResultPayload, String> {
     let result = SanitizedModalityResult::from_wire(modality, operation, result_msgpack)?;
     result.response_payload()
 }
@@ -343,7 +343,7 @@ impl SanitizedModalityAuthorityBinding {
 pub struct SanitizedModalityRaftCommand {
     pub(crate) schema_version: u16,
     authority: SanitizedModalityAuthorityBinding,
-    pub(crate) modality: medulla_types_contract::modality::ServedModalityKind,
+    pub(crate) modality: medulla_method_contract::modality::ServedModalityKind,
     pub(crate) operation: SanitizedModalityMutation,
     /// The opaque partition node the runtime state is stored under.
     pub node_id: String,
@@ -368,7 +368,7 @@ impl SanitizedModalityRaftCommand {
         server_secret: &str,
         authority: (&str, &str, &str),
         kind: (
-            medulla_types_contract::modality::ServedModalityKind,
+            medulla_method_contract::modality::ServedModalityKind,
             SanitizedModalityMutation,
         ),
         node_id: String,
@@ -416,7 +416,7 @@ impl SanitizedModalityRaftCommand {
     }
 
     /// The served modality this command mutates; the change feed names it on apply.
-    pub fn modality(&self) -> medulla_types_contract::modality::ServedModalityKind {
+    pub fn modality(&self) -> medulla_method_contract::modality::ServedModalityKind {
         self.modality
     }
 
@@ -589,13 +589,13 @@ impl SanitizedModalityRaftCommand {
 
 #[cfg(feature = "modality-serving")]
 fn sanitized_modality_name(
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
 ) -> &'static str {
     match modality {
-        medulla_types_contract::modality::ServedModalityKind::Document => "document",
-        medulla_types_contract::modality::ServedModalityKind::Image => "image",
-        medulla_types_contract::modality::ServedModalityKind::Audio => "audio",
-        medulla_types_contract::modality::ServedModalityKind::Video => "video",
+        medulla_method_contract::modality::ServedModalityKind::Document => "document",
+        medulla_method_contract::modality::ServedModalityKind::Image => "image",
+        medulla_method_contract::modality::ServedModalityKind::Audio => "audio",
+        medulla_method_contract::modality::ServedModalityKind::Video => "video",
     }
 }
 
@@ -606,7 +606,7 @@ struct SanitizedModalityTagInput<'a> {
     tenant_scope: &'a str,
     graph_name: &'a str,
     graph_fname: &'a str,
-    modality: medulla_types_contract::modality::ServedModalityKind,
+    modality: medulla_method_contract::modality::ServedModalityKind,
     operation: SanitizedModalityMutation,
     node_id: &'a str,
     state_sha256: &'a str,

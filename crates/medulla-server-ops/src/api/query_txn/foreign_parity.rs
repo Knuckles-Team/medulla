@@ -13,8 +13,8 @@
 
 use std::collections::BTreeMap;
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
-use medulla_types_contract::contract::Digest256;
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
+use medulla_method_contract::contract::Digest256;
 use {
     medulla_source_types::foreign_source_catalog::ForeignSourceParityAnswer,
     medulla_source_types::foreign_source_catalog::MAX_PARITY_SAMPLE,

@@ -1,9 +1,9 @@
 //! MEDULLA-PLACEMENT-R781.1 — the resource reservation machine: one test per edge and refusal.
 
+use medulla_method_contract::transition_refused::{MachineState, TransitionRefusalReason};
 use medulla_result_types::epistemic_operations::{
     ReservationEvent, ResourceReservationRecordState, RESOURCE_RESERVATION_MACHINE,
 };
-use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(
     id: &str,

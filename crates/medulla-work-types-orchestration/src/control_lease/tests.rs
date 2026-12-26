@@ -179,7 +179,7 @@ fn the_elevation_kind_cannot_be_issued_as_a_generic_control_lease() {
 #[test]
 fn a_governed_kind_cannot_be_issued_as_a_generic_control_lease() {
     for kind in [
-        medulla_mutation_types_harness_metrics::governed_change::SCHEMA_REPAIR_KIND,
+        medulla_harness_records::governed_change::SCHEMA_REPAIR_KIND,
         "governed.anything-new",
     ] {
         let mut request = issue();
@@ -264,7 +264,7 @@ fn paired_plan_preimage_is_bounded_and_cannot_name_another_pending_lease() {
 
 // MEDULLA-PLACEMENT-R782.3 — the control lease machine.
 use super::{ControlLeaseEvent, ControlLeaseStatus, CONTROL_LEASE_MACHINE};
-use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_method_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(id: &str, from: ControlLeaseStatus, event: ControlLeaseEvent, to: ControlLeaseStatus) {
     let edge = CONTROL_LEASE_MACHINE

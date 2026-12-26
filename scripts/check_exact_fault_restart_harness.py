@@ -292,7 +292,7 @@ def _check_fault_seam_contract() -> list[str]:
             {
                 'const FAULT_ENV: &str = "MEDULLA_CERTIFICATION_FAULT"',
                 (
-                    "const POSTURE_ENV: &str = medulla_types_contract::readiness_report"
+                    "const POSTURE_ENV: &str = medulla_method_contract::readiness_report"
                     "::CERTIFICATION_POSTURE_ENV;"
                 ),
             },

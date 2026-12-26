@@ -10,10 +10,10 @@
 //! neither: a lost publish fence is never acked, and no version bump goes
 //! unpublished.
 
+use medulla_method_contract::object_root_machine::ObjectRootEvent;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchRecord};
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::object_root_machine::ObjectRootEvent;
 use serde::{Deserialize, Serialize};
 
 use crate::redb_store::store_read::GraphMetaRecord;

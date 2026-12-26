@@ -1,13 +1,13 @@
 use super::*;
 
 // ── Time-series STARTUP RECONCILIATION (CONCEPT:MEDULLA-KG.backend.ts-startup-reconcile, L16) ──────────────
-// MEDULLA-P0-4 (see `medulla_h_txn::txn::commit_cross_modal_txn`'s doc comment) replays a
+// MEDULLA-P0-4 (see `medulla_handler_txn::txn::commit_cross_modal_txn`'s doc comment) replays a
 // cross-modal-committed measurement into the served `series.redb` immediately after the
 // the authoritative-shard commit succeeds, but documents one residual: a crash strictly
 // BETWEEN those two commits leaves the measurement durable + authoritative in
 // after its SERIES-table commit may not be reflected in the served store.
 // The pass below closes that window: run ONCE at boot, after both stores are open —
-// as POST-BIND background maintenance (`medulla_h_admin::boot_maintenance::
+// as POST-BIND background maintenance (`medulla_handler_admin::boot_maintenance::
 // spawn_post_bind_maintenance`, MEDULLA-DURABLE-KERNEL-R006.4), never on the
 // pre-listener critical path — so a prior crash's residual never lingers.
 #[cfg(feature = "tsdb")]

@@ -9,8 +9,8 @@
 //! digest is the same on every host. Nothing here reads a clock or a store.
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Deserializer, Serialize};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,

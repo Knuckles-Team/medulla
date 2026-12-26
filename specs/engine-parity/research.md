@@ -169,11 +169,11 @@ Sources — the lane's five records, cited here only:
 - Data store: `crates/medulla-transaction-occ/src/occ.rs` (`TxnFootprint::validate`) checks the footprint of a transaction.
 - Data store: `crates/medulla-persistence/src/redb_backend.rs:542` (`RedbGroupCommitConfig`) holds the group-commit bounds.
 - Classifier: `crates/medulla-sql-lang/src/sql/classify.rs:671` (`classify`) and `:712` (`refuse_form`).
-- Matrix: `crates/medulla-mutation-types-harness-metrics/src/pg_operational_surface.rs` (`PgCompatibilityMatrix`).
+- Matrix: `crates/medulla-harness-records/src/pg_operational_surface.rs` (`PgCompatibilityMatrix`).
 - Change feed: `crates/medulla-server-cdc/src/cdc.rs:163` (`CdcHub`).
 - Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_bundle`) and `crates/medulla-persistence/src/backup_replay.rs:219` (the native-scope refusal).
 - Capability report: `crates/medulla-catalog-source-types/src/engine_capabilities.rs:69` (`for_build`).
-- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
+- Knobs: `crates/medulla-server-request-context/src/knob_config.rs` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
 - Contract: `contracts/arbora-wire-logins.md:1` names `MEDULLA-ENGINE-PARITY-R007.4` and `ARBORA-OPS-R858.1`.
 - Existing rows: `MEDULLA-DURABLE-KERNEL-R035`, `MEDULLA-DURABLE-KERNEL-R099`, `MEDULLA-FEDERATED-QUERY-R706`, `MEDULLA-UNIFIED-DATA-PLANE-R013`.
 - Caller: `Cell::coerce` (`crates/medulla-tables/src/schema.rs:1845`) routes a vector value to `coerce_vector` (`:1877`), the one dimension check at write.

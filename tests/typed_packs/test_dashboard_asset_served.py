@@ -184,7 +184,7 @@ def test_stale_revision_missing_grant_invalid_body_and_purged_asset_refuse(serve
         _dash(owner, graph, {"op": "save", "id": DASH, "body": huge, "revision": 2})
     assert _node(owner, graph, f"dashboard:{DASH}")["revision"] == 2
     # The purged read is proved on the real tick: `dashboard_purge_tick_tests` in
-    # `crates/medulla-h-jobs/src/jobs/schedule_tick.rs` drives `tick_pass` over a
+    # `crates/medulla-handler-jobs/src/jobs/schedule_tick.rs` drives `tick_pass` over a
     # served state.
 
 

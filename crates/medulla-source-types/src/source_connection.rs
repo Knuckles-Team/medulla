@@ -12,11 +12,11 @@
 //! Pure data and decisions; the served handler reads the stored nodes the caller can see, calls
 //! the `handle_*` functions below and writes the nodes.
 
-use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::transition_refused::{
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
+use medulla_types::tenant_cursor::CursorFamily;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -88,7 +88,7 @@ impl ConnectionRefusal {
             Self::NotFound(_) => CONNECTION_NOT_FOUND,
             Self::MappingNotFound(_) => MAPPING_NOT_FOUND,
             Self::MappingChanged(_) => MAPPING_CHANGED,
-            Self::Transition(_) => medulla_types_contract::transition_refused::TRANSITION_REFUSED,
+            Self::Transition(_) => medulla_method_contract::transition_refused::TRANSITION_REFUSED,
         }
     }
 
@@ -503,11 +503,11 @@ impl SourceMapping {
 }
 
 /// The digest of a mapping: `sha256:` over its canonical JSON (object keys sorted at every
-/// depth, `medulla_types_contract::contract::canonical_json`). The mapping is a parsed
+/// depth, `medulla_method_contract::contract::canonical_json`). The mapping is a parsed
 /// structure, so the digest does not depend on the order a client wrote its keys.
 pub fn mapping_digest(mapping: &Map<String, Value>) -> String {
     let canonical =
-        medulla_types_contract::contract::canonical_json(&Value::Object(mapping.clone()));
+        medulla_method_contract::contract::canonical_json(&Value::Object(mapping.clone()));
     format!("sha256:{}", sha256_hex(canonical.as_bytes()))
 }
 

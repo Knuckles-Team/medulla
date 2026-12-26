@@ -9,9 +9,9 @@
 
 use std::sync::{Arc, Weak};
 
+use medulla_method_contract::contract::Digest256;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::walkthrough_readers::{BlobReader, RepositoryIndexReader};
-use medulla_types_contract::contract::Digest256;
 use tokio::sync::RwLock;
 
 /// The largest walkthrough artifact a reader loads into memory.

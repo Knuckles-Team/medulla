@@ -58,7 +58,7 @@ Given a hot graph of 100,000 nodes, when it moves to another node, then the writ
 
 ## Scope and interfaces
 
-Owned: `QuestionKind::Placement`, placement vocabulary, `stat_placement.rs`, proposed edits to durable-kernel R074-R076 and ingest-worker rows, and the distinct-item bound in `crates/medulla-h-jobs/src/jobs/submit.rs`. Not owned: manifests and fleet-tool components (Arbora), the worker runner (connector Graft SDK), R111.1 (decision-engine spec).
+Owned: `QuestionKind::Placement`, placement vocabulary, `stat_placement.rs`, proposed edits to durable-kernel R074-R076 and ingest-worker rows, and the distinct-item bound in `crates/medulla-handler-jobs/src/jobs/submit.rs`. Not owned: manifests and fleet-tool components (Arbora), the worker runner (connector Graft SDK), R111.1 (decision-engine spec).
 
 ## Edge Cases
 

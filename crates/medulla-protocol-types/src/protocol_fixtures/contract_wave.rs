@@ -145,9 +145,9 @@ pub fn contract_wave_samples() -> Vec<(&'static str, Method)> {
 /// One valid `DashboardAsset` op per op (MEDULLA-TYPED-PACKS-R109.3).
 fn dashboard_ops() -> Vec<(
     &'static str,
-    medulla_types_contract::dashboard::DashboardAssetOp,
+    medulla_method_contract::dashboard::DashboardAssetOp,
 )> {
-    use medulla_types_contract::dashboard::{
+    use medulla_method_contract::dashboard::{
         DashboardAssetOp, DashboardBody, DashboardGrant, DashboardPanel, DashboardRole,
     };
     let body = DashboardBody {
@@ -374,7 +374,7 @@ fn classification_claim_ops() -> Vec<(
     &'static str,
     medulla_identity_types::classification::ClassificationClaimOp,
 )> {
-    use medulla_identity_core_types_relations::tenancy::Marking;
+    use medulla_identity_relations::tenancy::Marking;
     use medulla_identity_types::classification::{
         ClaimKind, ClaimProvenance, ClaimState, ClassificationClaim, ClassificationClaimOp,
     };

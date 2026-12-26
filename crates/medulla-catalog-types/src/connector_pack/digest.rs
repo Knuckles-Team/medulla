@@ -23,7 +23,7 @@ use super::index::{
 use medulla_agent_types::{
     agent_component::DeclaredLatency, agent_component::ModelInputCapabilities,
 };
-use medulla_types_contract::contract::Digest256;
+use medulla_method_contract::contract::Digest256;
 
 /// Framing domain of one pack entry.
 pub const ENTRY_DIGEST_DOMAIN: &[u8] = b"eg/connector-pack-entry/v1";
@@ -172,7 +172,7 @@ fn append_input_capabilities(
 /// Keep the reasoning controls after the input capabilities and omit them entirely when unknown.
 fn append_reasoning_controls(
     fields: &mut Vec<Vec<u8>>,
-    controls: Option<&medulla_types_contract::reasoning::ReasoningControls>,
+    controls: Option<&medulla_method_contract::reasoning::ReasoningControls>,
 ) -> Result<(), String> {
     let Some(controls) = controls else {
         return Ok(());

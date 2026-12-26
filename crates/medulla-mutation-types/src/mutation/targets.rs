@@ -4,9 +4,9 @@ use super::budget::{
     deserialize_and_charge, MutationBudgetCharge, MutationBudgetDeserialize, StructuralBudget,
     PRECONDITION_FIXED_BUDGET,
 };
-use medulla_identity_core_types_relations::authority::AuthorityScope;
-use medulla_types_contract::contract::MutationDomain;
-use medulla_types_contract::{
+use medulla_identity_relations::authority::AuthorityScope;
+use medulla_method_contract::contract::MutationDomain;
+use medulla_method_contract::{
     contract::Digest256, contract::ResourceId, contract::SchemaId, contract::TenantId,
 };
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

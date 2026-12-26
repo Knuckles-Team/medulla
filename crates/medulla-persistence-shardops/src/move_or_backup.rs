@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use medulla_kernel::lock_recovery::LockRecovery;
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 
 /// The moves and backups that run in this process.
 #[derive(Debug, Default)]

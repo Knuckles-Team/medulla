@@ -27,10 +27,10 @@ use medulla_storage::recovery::validate::{
     validate_live_recovery_store, validate_recovery_store_read_only,
 };
 use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
-use medulla_storage_recovery::physical::read_only::open_read_only;
-use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_layout::physical::read_only::open_read_only;
+use medulla_storage_layout::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{
     Database, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition, TableHandle,
@@ -863,7 +863,7 @@ fn an_aborted_write_keeps_the_marker_valid() {
     let store = reopen_store(&path).unwrap();
     store.begin_write().unwrap().abort().unwrap();
     let (incarnation, _) =
-        medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
+        medulla_storage_layout::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
     let name = PhysicalStoreIdentity::new(TEST_PHYSICAL)
         .unwrap()
         .name()
@@ -918,9 +918,9 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
         let write = store.begin_write().unwrap();
         {
             let mut fences = write
-                .open_table(medulla_storage_recovery::tables::FENCES)
+                .open_table(medulla_storage_layout::tables::FENCES)
                 .unwrap();
-            let forged = medulla_storage_recovery::tables::ScopeFence {
+            let forged = medulla_storage_layout::tables::ScopeFence {
                 identity: foreign,
                 placement_epoch: 0,
                 fencing_token: 0,
@@ -938,7 +938,7 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
     // Forge a marker that matches the file, as if the close had vouched for it:
     // the skipped open must still run the identity, binding and fence checks.
     let (incarnation, _) =
-        medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
+        medulla_storage_layout::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
     let name = PhysicalStoreIdentity::new(TEST_PHYSICAL)
         .unwrap()
         .name()

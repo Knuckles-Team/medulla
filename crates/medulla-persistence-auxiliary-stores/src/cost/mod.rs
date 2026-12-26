@@ -34,7 +34,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-use medulla_protocol_types_result_contract::result_contract::coordination::{
+use medulla_protocol_contracts::result_contract::coordination::{
     GraphResourceStats, ResourceSnapshot,
 };
 use medulla_server_api::state::ServerState;
@@ -410,7 +410,7 @@ struct TenantMatcher {
 impl TenantMatcher {
     pub fn new(tenant: &str) -> Self {
         let tenant = tenant.trim().to_string();
-        let part = medulla_identity_core_types_relations::tenancy::tenant_name_part(&tenant);
+        let part = medulla_identity_relations::tenancy::tenant_name_part(&tenant);
         Self {
             prefix: format!("tenant__{part}__"),
             tenant,
@@ -447,7 +447,7 @@ pub fn graph_matches_tenant(graph_name: &str, verified_tenant: &str) -> bool {
 /// the served RPC always uses this authority-bearing path.
 pub async fn collect_resource_stats_authorized(
     state: &Arc<RwLock<ServerState>>,
-    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    authority: &medulla_server_request_context::carrier::GraphReadAuthority,
     verified_tenant: &str,
     request: ResourceStatsRequest,
 ) -> Result<ResourceSnapshot, String> {

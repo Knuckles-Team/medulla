@@ -1,12 +1,10 @@
 //! Provider stream continuity and terminal publication inside one SQL owner gate.
 
 use super::{Invocation, MutationBatch, SqlWrite};
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
-use medulla_protocol_types_result_contract::{
-    storage_wire::SqlSourceBatchResult, storage_wire::SqlSourceText,
-};
+use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_protocol_contracts::change_envelope::CursorPosition;
+use medulla_protocol_contracts::{storage_wire::SqlSourceBatchResult, storage_wire::SqlSourceText};
 use medulla_storage::SQL_SOURCE_CHECKPOINTS;
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
@@ -49,8 +47,7 @@ pub(super) fn validate_previous(
         }
         return Ok(());
     };
-    let previous: Checkpoint =
-        medulla_storage_recovery::codec::decode_ledger_record(value.value())?;
+    let previous: Checkpoint = medulla_storage_layout::codec::decode_ledger_record(value.value())?;
     validate_binding(&previous, invocation)?;
     validate_cursor_cas(
         &previous.result.accepted_position,
@@ -130,7 +127,7 @@ pub(super) fn finalize(
         result: result.clone(),
     };
     let encoded =
-        medulla_storage_recovery::codec::encode_bounded(&checkpoint, "SQL source checkpoint")?;
+        medulla_storage_layout::codec::encode_bounded(&checkpoint, "SQL source checkpoint")?;
     write
         .open_table(SQL_SOURCE_CHECKPOINTS)?
         .insert(
@@ -142,5 +139,5 @@ pub(super) fn finalize(
             encoded.as_slice(),
         )
         .map_err(|error| error.to_string())?;
-    medulla_storage_recovery::codec::encode_bounded(&result, "SQL source terminal result")
+    medulla_storage_layout::codec::encode_bounded(&result, "SQL source terminal result")
 }

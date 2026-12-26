@@ -28,11 +28,11 @@ On `main` (rows `MEDULLA-CONTRACT-R067.2` to `.13`; see `specs/public-engine-con
 | `medulla-identity-types` | `medulla-identity-core-types`, `medulla-identity-types` |
 | `medulla-decision-stats` | `medulla-decision-stats-records`, `medulla-decision-stats` |
 | `medulla-compute` | `medulla-compute-assemble`, `medulla-compute` |
-| `medulla-h-decide` | `medulla-h-decide-base`, `-runlog`, `-learning`, `medulla-h-decide`, and the test crates `-stat-tests`, `-family-tests`, `-served-tests` |
-| `medulla-h-admin` | `medulla-h-admin-schema`, `medulla-h-admin` |
-| `medulla-h-ingest` | `medulla-h-ingest-repository`, `medulla-h-ingest` |
-| `medulla-h-graph` | `medulla-h-graph-gateway`, `medulla-h-graph` |
-| `medulla-h-query` | `medulla-h-query-read`, `medulla-h-query` |
+| `medulla-handler-decide` | `medulla-handler-decide-ladder`, `-runlog`, `-learning`, `medulla-handler-decide`, and the test crates `-stat-tests`, `-family-tests`, `-served-tests` |
+| `medulla-handler-admin` | `medulla-handler-admin-schema`, `medulla-handler-admin` |
+| `medulla-handler-ingest` | `medulla-handler-ingest-repository`, `medulla-handler-ingest` |
+| `medulla-handler-graph` | `medulla-handler-graph-gateway`, `medulla-handler-graph` |
+| `medulla-handler-query` | `medulla-handler-query-read`, `medulla-handler-query` |
 | `medulla-server-router` | `medulla-server-router-arms`, `medulla-server-router` |
 | served tests | `medulla-served-test-harness`, `medulla-server-served-handler-tests`, `medulla-server-served-tests` |
 
@@ -46,7 +46,7 @@ On this branch (absorbed from `split/compile-budget`, seven more first-level spl
 | `medulla-result-types` | `medulla-result-freshness` | 457 |
 | `medulla-cypher` | `medulla-edge-index` | 1,849 |
 | `medulla-graph-algos` | `medulla-graph-community` (graph, components, Louvain, Leiden; the facade re-exports the public names) | 3,745 |
-| `medulla-h-ingest-repository` | `medulla-h-ingest-source` | 4,121 |
+| `medulla-handler-ingest-repository` | `medulla-handler-ingest-source` | 4,121 |
 
 Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows MEDULLA-CONTRACT-R073 and MEDULLA-CONTRACT-R077.
 
@@ -71,15 +71,15 @@ Read the proposals as starting points:
 
 | # | Wave | Crate | Lines | New crate (provisional) | Moves | Stays | New crate is | Upward refs | Layer depth | Dependents |
 |---|---|---|---:|---|---:|---:|---|---:|---:|---:|
-| 1 | 1 | `medulla-types` | 19,078 | `medulla-types-contract` | 5,661 | 13,417 | below | 4 | 2 | 138 |
-| 2 | 1 | `medulla-identity-core-types` | 22,228 | `medulla-identity-core-types-relations` | 9,186 | 13,042 | above | 6 | 3 | 53 |
-| 3 | 1 | `medulla-mutation-types` | 19,607 | `medulla-mutation-types-harness-metrics` | 6,170 | 13,437 | below | 8 | 5 | 66 |
+| 1 | 1 | `medulla-types` | 19,078 | `medulla-method-contract` | 5,661 | 13,417 | below | 4 | 2 | 138 |
+| 2 | 1 | `medulla-identity-core-types` | 22,228 | `medulla-identity-relations` | 9,186 | 13,042 | above | 6 | 3 | 53 |
+| 3 | 1 | `medulla-mutation-types` | 19,607 | `medulla-harness-records` | 6,170 | 13,437 | below | 8 | 5 | 66 |
 | 4 | 1 | `medulla-work-types` | 19,788 | `medulla-work-types-orchestration` | 8,702 | 11,086 | below | 4 | 7 | 62 |
 | 5 | 1 | `medulla-agent-types` | 17,369 | `medulla-agent-graph-types` | 8,517 | 8,852 | above | 3 | 8 | 55 |
-| 6 | 1 | `medulla-source-types` | 21,070 | `medulla-source-types-machine` | 8,461 | 12,609 | below | 6 | 11 | 40 |
+| 6 | 1 | `medulla-source-types` | 21,070 | `medulla-ingest-job-types` | 8,461 | 12,609 | below | 6 | 11 | 40 |
 | 7 | 1 | `medulla-decision-types` | 19,388 | `medulla-decision-run-types` | 5,931 | 13,457 | above | 5 | 15 | 38 |
-| 8 | 2 | `medulla-protocol-types` | 23,755 | `medulla-protocol-types-result-contract` | 11,782 | 11,973 | below | 5 | 17 | 79 |
-| 9 | 2 | `medulla-storage` | 23,900 | `medulla-storage-recovery` | 10,940 | 12,960 | below | 27 | 18 | 47 |
+| 8 | 2 | `medulla-protocol-types` | 23,755 | `medulla-protocol-contracts` | 11,782 | 11,973 | below | 5 | 17 | 79 |
+| 9 | 2 | `medulla-storage` | 23,900 | `medulla-storage-layout` | 10,940 | 12,960 | below | 27 | 18 | 47 |
 | 10 | 2 | `medulla-numeric` | 20,122 | `medulla-numeric-business` | 8,135 | 11,987 | below | 1 | 18 | 31 |
 | 11 | 2 | `medulla-transaction` | 21,913 | `medulla-transaction-graft` | 8,504 | 13,409 | below | 13 | 19 | 49 |
 | 12 | 2 | `medulla-ann-codes` | 22,265 | `medulla-ann-codes-semantic-index-service` | 9,547 | 12,718 | below | 7 | 21 | 8 |
@@ -87,28 +87,28 @@ Read the proposals as starting points:
 | 14 | 2 | `medulla-core` | 19,928 | `medulla-core-lifecycle` | 6,466 | 13,462 | below | 2 | 23 | 54 |
 | 15 | 2 | `medulla-table-store` | 24,539 | `medulla-table-store-property-graph` | 11,044 | 13,495 | below | 11 | 24 | 24 |
 | 16 | 3 | `medulla-exec` | 24,514 | `medulla-exec-incremental` | 11,088 | 13,426 | below | 29 | 27 | 32 |
-| 17 | 3 | `medulla-federation` | 20,248 | `medulla-federation-engine` | 6,798 | 13,450 | below | 6 | 29 | 14 |
+| 17 | 3 | `medulla-federation` | 20,248 | `medulla-federation-foreign-sources` | 6,798 | 13,450 | below | 6 | 29 | 14 |
 | 18 | 3 | `medulla-plan` | 23,749 | `medulla-plan-uql` | 10,329 | 13,420 | below | 1 | 31 | 35 |
-| 19 | 3 | `medulla-server-api` | 22,490 | `medulla-server-api-knob-config` | 9,056 | 13,434 | below | 9 | 33 | 49 |
+| 19 | 3 | `medulla-server-api` | 22,490 | `medulla-server-request-context` | 9,056 | 13,434 | below | 9 | 33 | 49 |
 | 20 | 3 | `medulla-persistence` | 23,195 | `medulla-persistence-auxiliary-stores` | 9,695 | 13,500 | below | 7 | 37 | 32 |
 | 21 | 3 | `medulla-persistence-records` | 23,679 | `medulla-persistence-records-decision-record` | 11,006 | 12,673 | above | 16 | 38 | 25 |
-| 22 | 4 | `medulla-h-decide-base` | 17,712 | `medulla-h-decide-base-candidates` | 8,850 | 8,862 | above | 4 | 39 | 9 |
+| 22 | 4 | `medulla-handler-decide-ladder` | 17,712 | `medulla-handler-decide-base-candidates` | 8,850 | 8,862 | above | 4 | 39 | 9 |
 | 23 | 4 | `medulla-raft` | 17,796 | `medulla-raft-membership` | 5,239 | 12,557 | below | 2 | 40 | 13 |
-| 24 | 4 | `medulla-h-query-read` | 16,997 | `medulla-h-query-read-explain-handlers` | 6,855 | 10,142 | below | 0 | 40 | 8 |
-| 25 | 4 | `medulla-h-jobs` | 22,745 | `medulla-h-jobs-executor-quality` | 9,526 | 13,219 | below | 4 | 41 | 9 |
-| 26 | 4 | `medulla-h-admin-schema` | 21,801 | `medulla-h-admin-schema-agent-library-projection` | 10,125 | 11,676 | above | 0 | 41 | 6 |
-| 27 | 4 | `medulla-h-graph-gateway` | 23,874 | `medulla-h-graph-ops` | 10,594 | 13,280 | below | 2 | 42 | 9 |
-| 28 | 4 | `medulla-h-ingest` | 21,950 | `medulla-h-ingest-transcript` | 8,473 | 13,477 | below | 3 | 42 | 5 |
-| 29 | 4 | `medulla-h-admin` | 19,622 | `medulla-h-admin-boot-maintenance` | 8,436 | 11,186 | below | 1 | 42 | 5 |
-| 30 | 4 | `medulla-h-decide-runlog` | 16,676 | `medulla-h-decide-runlog-policy-activation` | 6,604 | 10,072 | below | 0 | 43 | 6 |
+| 24 | 4 | `medulla-handler-query-read` | 16,997 | `medulla-handler-query-sql` | 6,855 | 10,142 | below | 0 | 40 | 8 |
+| 25 | 4 | `medulla-handler-jobs` | 22,745 | `medulla-handler-jobs-workers` | 9,526 | 13,219 | below | 4 | 41 | 9 |
+| 26 | 4 | `medulla-handler-admin-schema` | 21,801 | `medulla-handler-admin-schema-agent-library-projection` | 10,125 | 11,676 | above | 0 | 41 | 6 |
+| 27 | 4 | `medulla-handler-graph-gateway` | 23,874 | `medulla-handler-graph-operations` | 10,594 | 13,280 | below | 2 | 42 | 9 |
+| 28 | 4 | `medulla-handler-ingest` | 21,950 | `medulla-handler-ingest-documents` | 8,473 | 13,477 | below | 3 | 42 | 5 |
+| 29 | 4 | `medulla-handler-admin` | 19,622 | `medulla-handler-admin-boot-maintenance` | 8,436 | 11,186 | below | 1 | 42 | 5 |
+| 30 | 4 | `medulla-handler-decide-admission` | 16,676 | `medulla-handler-decide-policy` | 6,604 | 10,072 | below | 0 | 43 | 6 |
 | 31 | 4 | `medulla-server-graph` | 20,054 | `medulla-server-graph-graph-pipeline` | 8,784 | 11,270 | above | 2 | 44 | 6 |
-| 32 | 4 | `medulla-h-decide-learning` | 18,242 | `medulla-h-decide-learning-stat-adapter` | 5,225 | 13,017 | below | 1 | 44 | 6 |
-| 33 | 4 | `medulla-h-decide` | 19,672 | `medulla-h-decide-commit` | 7,648 | 12,024 | below | 1 | 45 | 7 |
+| 32 | 4 | `medulla-handler-decide-learning` | 18,242 | `medulla-handler-decide-learning-signals` | 5,225 | 13,017 | below | 1 | 44 | 6 |
+| 33 | 4 | `medulla-handler-decide` | 19,672 | `medulla-handler-decide-commit` | 7,648 | 12,024 | below | 1 | 45 | 7 |
 | 34 | 5 | `medulla-store-apply-tests` | 15,862 | `medulla-store-apply-development-lane-tests` | 3,992 | 11,870 | below | 0 | 33 | 0 |
-| 35 | 5 | `medulla-h-decide-stat-tests` | 22,706 | `medulla-h-decide-execution-answer-tests` | 11,231 | 11,475 | below | 0 | 46 | 2 |
-| 36 | 5 | `medulla-server-router-arms` | 16,018 | `medulla-server-router-arms-request-boundary` | 7,999 | 8,019 | below | 0 | 46 | 3 |
-| 37 | 5 | `medulla-h-decide-served-tests` | 23,189 | `medulla-h-decide-served-stat-tests` | 11,511 | 11,678 | above | 0 | 47 | 0 |
-| 38 | 5 | `medulla-h-decide-family-tests` | 22,910 | `medulla-h-decide-family-served-tests` | 10,932 | 11,978 | below | 0 | 47 | 0 |
+| 35 | 5 | `medulla-handler-decide-stat-tests` | 22,706 | `medulla-handler-decide-execution-answer-tests` | 11,231 | 11,475 | below | 0 | 46 | 2 |
+| 36 | 5 | `medulla-server-router-arms` | 16,018 | `medulla-server-router-boundary` | 7,999 | 8,019 | below | 0 | 46 | 3 |
+| 37 | 5 | `medulla-handler-decide-served-tests` | 23,189 | `medulla-handler-decide-served-stat-tests` | 11,511 | 11,678 | above | 0 | 47 | 0 |
+| 38 | 5 | `medulla-handler-decide-family-tests` | 22,910 | `medulla-handler-decide-family-served-tests` | 10,932 | 11,978 | below | 0 | 47 | 0 |
 | 39 | 5 | `medulla-server-served-tests` | 18,742 | `medulla-server-served-observability-tests` | 5,980 | 12,762 | below | 1 | 50 | 0 |
 | 40 | 5 | `medulla-rdf` | 15,143 | `medulla-rdf-sparql` | 12,506 | 2,637 | below | 0 | — | 51 |
 
@@ -120,14 +120,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 1. `medulla-types`: 19,078 lines
 
 - Workspace layer depth 2; 138 crates depend on it, 128 as a dev-dependency.
-- Proposed cut: move 5,661 lines to a new crate `medulla-types-contract` (provisional name) that sits **below** `medulla-types` (`medulla-types` depends on it). `medulla-types` keeps its name, its `lib.rs` and the remaining 13,417 lines.
+- Proposed cut: move 5,661 lines to a new crate `medulla-method-contract` (provisional name) that sits **below** `medulla-types` (`medulla-types` depends on it). `medulla-types` keeps its name, its `lib.rs` and the remaining 13,417 lines.
 - Moves: `contract` 2,686, `run_metrics` 498, `transition_refused` 455, `dashboard` 275, `regime_forecast` 218, `modality` 204, `bookmark_query` 183, `corpus_retrieval` 173, `code_context` 172, `introspect` 143, `finance_accounting` 117, `schedule_machine` 96, `policy_source` 95, `contract_catalog` 78, and 7 smaller.
 - Stays: `knowledge_bundle` 731, `process_import` 592, `numeric_kernel` 576, `viewport` 536, `types` 508, `msgpack` 429, `concept_id` 420, `retrieval` 414, and 48 smaller.
-- Public API `medulla-types-contract` must expose to the upper crate (what the upper side imports today; make these `pub`): `transition_refused`, `contract`, `refusal_code`.
+- Public API `medulla-method-contract` must expose to the upper crate (what the upper side imports today; make these `pub`): `transition_refused`, `contract`, `refusal_code`.
 - Upward references to resolve first (4 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `contract` uses lib.rs items (x4); `transition_refused` uses lib.rs items (x1); `run_metrics` uses lib.rs items (x1); `refusal_code` uses lib.rs items (x1).
 - Blast radius: up to 1425 import sites of the moved top-level modules outside the crate, in 125 crates (`benches`, `medulla-agent-types`, `medulla-ann-codes`, `medulla-capabilities`, `medulla-catalog-source-types`, `medulla-catalog-types`, `medulla-compute`, `medulla-compute-assemble`, `medulla-core`, `medulla-decision-adapter`, ...).
 
-<details><summary>Every node that moves to `medulla-types-contract` (21 nodes, 5,661 lines)</summary>
+<details><summary>Every node that moves to `medulla-method-contract` (21 nodes, 5,661 lines)</summary>
 
 `contract` 2,686, `run_metrics` 498, `transition_refused` 455, `dashboard` 275, `regime_forecast` 218, `modality` 204, `bookmark_query` 183, `corpus_retrieval` 173, `code_context` 172, `introspect` 143, `finance_accounting` 117, `schedule_machine` 96, `policy_source` 95, `contract_catalog` 78, `refusal_code` 66, `readiness_report` 57, `paper_ingest` 50, `media_tag` 38, `test_support` 26, `media_derivation` 16, `runtime_limit` 15
 
@@ -136,14 +136,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 2. `medulla-identity-core-types`: 22,228 lines
 
 - Workspace layer depth 3; 53 crates depend on it, 40 as a dev-dependency.
-- Proposed cut: move 9,186 lines to a new crate `medulla-identity-core-types-relations` (provisional name) that sits **above** `medulla-identity-core-types` (it depends on `medulla-identity-core-types`). `medulla-identity-core-types` keeps its name, its `lib.rs` and the remaining 13,042 lines.
+- Proposed cut: move 9,186 lines to a new crate `medulla-identity-relations` (provisional name) that sits **above** `medulla-identity-core-types` (it depends on `medulla-identity-core-types`). `medulla-identity-core-types` keeps its name, its `lib.rs` and the remaining 13,042 lines.
 - Moves: `identity::store` 4,439, `identity::tests` 2,290, `identity::relations` 524, `tenancy` 499, `authority_audit` 411, `identity::segment` 348, `identity::sql_dump` 209, `credential_receipt` 157, `source_coverage` 141, `identity::denials` 85, `identity_fixtures` 49, `lib.rs` 34.
 - Stays: `identity::tests` 3,962, `identity::store` 1,657, `authority` 1,509, `acl` 815, `identity::ops` 732, `identity::model` 521, `identity::views` 366, `identity::audit` 349, and 17 smaller.
 - Public API `medulla-identity-core-types` must expose to the upper crate (what the upper side imports today; make these `pub`): `identity`, `identity::store`, `identity::model`, `identity::views`, `identity::credentials`, `identity::text`, `identity::tests::auth`, `identity::requests_admin`, `identity::ops`, `identity::requests`, and 9 more.
 - Upward references to resolve first (6 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `identity::views` uses lib.rs items (x6); `identity::projection` uses lib.rs items (x4); `identity::text` uses lib.rs items (x3); `identity::store` uses lib.rs items (x3); `identity::approval_key` uses lib.rs items (x1); `acl` uses lib.rs items (x1).
-- Blast radius: up to 115 import sites of the moved top-level modules outside the crate, in 34 crates (`benches`, `medulla-capabilities`, `medulla-catalog`, `medulla-core`, `medulla-h-admin-schema`, `medulla-h-jobs`, `medulla-h-query`, `medulla-h-query-read`, `medulla-h-sparql`, `medulla-identity-types`, ...).
+- Blast radius: up to 115 import sites of the moved top-level modules outside the crate, in 34 crates (`benches`, `medulla-capabilities`, `medulla-catalog`, `medulla-core`, `medulla-handler-admin-schema`, `medulla-handler-jobs`, `medulla-handler-query`, `medulla-handler-query-read`, `medulla-handler-sparql`, `medulla-identity-types`, ...).
 
-<details><summary>Every node that moves to `medulla-identity-core-types-relations` (36 nodes, 9,186 lines)</summary>
+<details><summary>Every node that moves to `medulla-identity-relations` (36 nodes, 9,186 lines)</summary>
 
 `identity::tests::tokens` 567, `identity::relations` 524, `identity::store::tokens` 523, `tenancy` 499, `identity::store::credentials` 475, `identity::store::modes` 417, `authority_audit` 411, `identity::tests::modes` 401, `identity::store::access_ops` 396, `identity::tests::access` 373, `identity::store::auth` 355, `identity::segment` 348, `identity::store::sessions` 336, `identity::store::users` 328, `identity::store::import` 304, `identity::tests::factors` 298, `identity::store::mfa` 294, `identity::store::webauthn` 220, `identity::sql_dump` 209, `identity::store::approval_keys` 203, `identity::tests::delegation_agent_run` 184, `credential_receipt` 157, `identity::tests::mfa_totp` 150, `identity::tests::revocation` 147, `identity::store::session_reference` 145, `source_coverage` 141, `identity::tests::wire_logins` 122, `identity::store::throttle` 108, `identity::store::authority` 102, `identity::store::recovery` 88, `identity::denials` 85, `identity::store::tenant` 76, `identity::store::verdict` 69, `identity_fixtures` 49, `identity::tests::sql_dump` 48, `lib.rs` 34
 
@@ -152,14 +152,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 3. `medulla-mutation-types`: 19,607 lines
 
 - Workspace layer depth 5; 66 crates depend on it, 3 as a dev-dependency.
-- Proposed cut: move 6,170 lines to a new crate `medulla-mutation-types-harness-metrics` (provisional name) that sits **below** `medulla-mutation-types` (`medulla-mutation-types` depends on it). `medulla-mutation-types` keeps its name, its `lib.rs` and the remaining 13,437 lines.
+- Proposed cut: move 6,170 lines to a new crate `medulla-harness-records` (provisional name) that sits **below** `medulla-mutation-types` (`medulla-mutation-types` depends on it). `medulla-mutation-types` keeps its name, its `lib.rs` and the remaining 13,437 lines.
 - Moves: `harness_metrics` 1,313, `governed_change` 1,145, `evolution_metrics` 675, `harness_session_search` 667, `consensus` 544, `capacity_throttle` 499, `benchmark_claim` 425, `pg_operational_surface` 387, `participant_transaction_machine` 261, `parent_transaction_machine` 254.
 - Stays: `mutation` 2,982, `capacity_lease` 2,186, `mutation_scope` 835, `commit_descriptor` 832, `memory_sync` 745, `outbox` 745, `branch` 691, `mutation_outbox` 539, and 19 smaller.
-- Public API `medulla-mutation-types-harness-metrics` must expose to the upper crate (what the upper side imports today; make these `pub`): `capacity_throttle`, `pg_operational_surface`.
+- Public API `medulla-harness-records` must expose to the upper crate (what the upper side imports today; make these `pub`): `capacity_throttle`, `pg_operational_surface`.
 - Upward references to resolve first (8 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `benchmark_claim` uses lib.rs items (x3); `harness_metrics` uses lib.rs items (x2); `pg_operational_surface` uses lib.rs items (x1); `participant_transaction_machine` uses lib.rs items (x1); `parent_transaction_machine` uses lib.rs items (x1); `harness_session_search` uses lib.rs items (x1); and 2 more.
-- Blast radius: up to 31 import sites of the moved top-level modules outside the crate, in 18 crates (`benches`, `medulla-h-admin-schema`, `medulla-h-decide-family-tests`, `medulla-h-query`, `medulla-h-query-read`, `medulla-isolation`, `medulla-protocol-types`, `medulla-raft`, `medulla-rdf`, `medulla-resource-store`, ...).
+- Blast radius: up to 31 import sites of the moved top-level modules outside the crate, in 18 crates (`benches`, `medulla-handler-admin-schema`, `medulla-handler-decide-family-tests`, `medulla-handler-query`, `medulla-handler-query-read`, `medulla-isolation`, `medulla-protocol-types`, `medulla-raft`, `medulla-rdf`, `medulla-resource-store`, ...).
 
-<details><summary>Every node that moves to `medulla-mutation-types-harness-metrics` (10 nodes, 6,170 lines)</summary>
+<details><summary>Every node that moves to `medulla-harness-records` (10 nodes, 6,170 lines)</summary>
 
 `harness_metrics` 1,313, `governed_change` 1,145, `evolution_metrics` 675, `harness_session_search` 667, `consensus` 544, `capacity_throttle` 499, `benchmark_claim` 425, `pg_operational_surface` 387, `participant_transaction_machine` 261, `parent_transaction_machine` 254
 
@@ -200,14 +200,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 6. `medulla-source-types`: 21,070 lines
 
 - Workspace layer depth 11; 40 crates depend on it, 23 as a dev-dependency.
-- Proposed cut: move 8,461 lines to a new crate `medulla-source-types-machine` (provisional name) that sits **below** `medulla-source-types` (`medulla-source-types` depends on it). `medulla-source-types` keeps its name, its `lib.rs` and the remaining 12,609 lines.
+- Proposed cut: move 8,461 lines to a new crate `medulla-ingest-job-types` (provisional name) that sits **below** `medulla-source-types` (`medulla-source-types` depends on it). `medulla-source-types` keeps its name, its `lib.rs` and the remaining 12,609 lines.
 - Moves: `machine` 2,711, `source_ingestion` 2,446, `ingest_job` 713, `supply_chain_report` 662, `source_document` 468, `source_transcript` 452, `meeting_transcript` 432, `source_path_grant` 303, `schema_drift_methods` 191, `source_bisect` 83.
 - Stays: `lifecycle` 2,156, `source_connection` 1,003, `agent_goal` 976, `source_changeset` 931, `stored_query` 889, `delivery` 788, `connector_run` 729, `deploy_record` 627, and 19 smaller.
-- Public API `medulla-source-types-machine` must expose to the upper crate (what the upper side imports today; make these `pub`): `supply_chain_report`.
+- Public API `medulla-ingest-job-types` must expose to the upper crate (what the upper side imports today; make these `pub`): `supply_chain_report`.
 - Upward references to resolve first (6 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `machine` uses lib.rs items (x2); `supply_chain_report` uses lib.rs items (x1); `source_transcript` uses lib.rs items (x1); `source_path_grant` uses lib.rs items (x1); `source_document` uses lib.rs items (x1); `ingest_job` uses lib.rs items (x1).
-- Blast radius: up to 113 import sites of the moved top-level modules outside the crate, in 24 crates (`benches`, `medulla-compute-assemble`, `medulla-core`, `medulla-decision-types`, `medulla-document`, `medulla-h-admin`, `medulla-h-graph`, `medulla-h-ingest`, `medulla-h-ingest-repository`, `medulla-h-ingest-source`, ...).
+- Blast radius: up to 113 import sites of the moved top-level modules outside the crate, in 24 crates (`benches`, `medulla-compute-assemble`, `medulla-core`, `medulla-decision-types`, `medulla-document`, `medulla-handler-admin`, `medulla-handler-graph`, `medulla-handler-ingest`, `medulla-handler-ingest-repository`, `medulla-handler-ingest-source`, ...).
 
-<details><summary>Every node that moves to `medulla-source-types-machine` (10 nodes, 8,461 lines)</summary>
+<details><summary>Every node that moves to `medulla-ingest-job-types` (10 nodes, 8,461 lines)</summary>
 
 `machine` 2,711, `source_ingestion` 2,446, `ingest_job` 713, `supply_chain_report` 662, `source_document` 468, `source_transcript` 452, `meeting_transcript` 432, `source_path_grant` 303, `schema_drift_methods` 191, `source_bisect` 83
 
@@ -232,14 +232,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 8. `medulla-protocol-types`: 23,755 lines
 
 - Workspace layer depth 17; 79 crates depend on it, 81 as a dev-dependency.
-- Proposed cut: move 11,782 lines to a new crate `medulla-protocol-types-result-contract` (provisional name) that sits **below** `medulla-protocol-types` (`medulla-protocol-types` depends on it). `medulla-protocol-types` keeps its name, its `lib.rs` and the remaining 11,973 lines.
+- Proposed cut: move 11,782 lines to a new crate `medulla-protocol-contracts` (provisional name) that sits **below** `medulla-protocol-types` (`medulla-protocol-types` depends on it). `medulla-protocol-types` keeps its name, its `lib.rs` and the remaining 11,973 lines.
 - Moves: `result_contract` 4,413, `mutation_batch` 2,681, `change_envelope` 1,701, `storage_wire` 854, `protocol_fixtures` 771, `protocol::support_01` 603, `protocol` 363, `error_registry` 153, `messaging_wire` 107, `protocol::domain_scope` 66, `blob_contract` 41, `protocol::governed_wire_codes` 29.
 - Stays: `protocol::method` 8,927, `protocol::tests` 1,037, `debezium_bridge` 461, `protocol::support_00` 432, `protocol::support_04` 400, `protocol::support_02` 393, `protocol::support_03` 269, `lib.rs` 54.
-- Public API `medulla-protocol-types-result-contract` must expose to the upper crate (what the upper side imports today; make these `pub`): `protocol`, `change_envelope`, `protocol::support_01`, `error_registry`, `result_contract`, `mutation_batch`, `storage_wire`.
+- Public API `medulla-protocol-contracts` must expose to the upper crate (what the upper side imports today; make these `pub`): `protocol`, `change_envelope`, `protocol::support_01`, `error_registry`, `result_contract`, `mutation_batch`, `storage_wire`.
 - Upward references to resolve first (5 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `change_envelope` uses lib.rs items (x15); `mutation_batch` uses lib.rs items (x7); `result_contract` uses lib.rs items (x2); `error_registry` uses lib.rs items (x2); `protocol` uses lib.rs items (x1).
-- Blast radius: up to 1468 import sites of the moved top-level modules outside the crate, in 88 crates (`benches`, `examples`, `medulla-ann-codes`, `medulla-capabilities`, `medulla-core`, `medulla-cypher`, `medulla-epistemic`, `medulla-federation`, `medulla-graph-core`, `medulla-h-admin`, ...).
+- Blast radius: up to 1468 import sites of the moved top-level modules outside the crate, in 88 crates (`benches`, `examples`, `medulla-ann-codes`, `medulla-capabilities`, `medulla-core`, `medulla-cypher`, `medulla-epistemic`, `medulla-federation`, `medulla-graph-core`, `medulla-handler-admin`, ...).
 
-<details><summary>Every node that moves to `medulla-protocol-types-result-contract` (12 nodes, 11,782 lines)</summary>
+<details><summary>Every node that moves to `medulla-protocol-contracts` (12 nodes, 11,782 lines)</summary>
 
 `result_contract` 4,413, `mutation_batch` 2,681, `change_envelope` 1,701, `storage_wire` 854, `protocol_fixtures` 771, `protocol::support_01` 603, `protocol` 363, `error_registry` 153, `messaging_wire` 107, `protocol::domain_scope` 66, `blob_contract` 41, `protocol::governed_wire_codes` 29
 
@@ -248,14 +248,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 9. `medulla-storage`: 23,900 lines
 
 - Workspace layer depth 18; 47 crates depend on it, 2 as a dev-dependency.
-- Proposed cut: move 10,940 lines to a new crate `medulla-storage-recovery` (provisional name) that sits **below** `medulla-storage` (`medulla-storage` depends on it). `medulla-storage` keeps its name, its `lib.rs` and the remaining 12,960 lines.
+- Proposed cut: move 10,940 lines to a new crate `medulla-storage-layout` (provisional name) that sits **below** `medulla-storage` (`medulla-storage` depends on it). `medulla-storage` keeps its name, its `lib.rs` and the remaining 12,960 lines.
 - Moves: `recovery` 2,963, `physical` 2,667, `object` 1,460, `kernel` 848, `capability` 721, `owner::blob_shared` 467, `scoped` 412, `tables` 356, `owner::table_api` 234, `owner::row_key` 216, `owner::layout` 180, `codec` 98, `owner::identity` 61, `payload` 53, and 6 smaller.
 - Stays: `owner::sql_checkpoint_upgrade` 1,939, `owner::agent_library_upgrade` 1,506, `owner::tests` 1,324, `owner::offline_upgrade` 1,305, `owner::lineage` 1,173, `owner::registry` 1,095, `owner::contract` 862, `owner::lineage_tests` 696, and 13 smaller.
-- Public API `medulla-storage-recovery` must expose to the upper crate (what the upper side imports today; make these `pub`): `physical`, `owner`, `kernel`, `owner::layout`, `owner::domain`, `recovery`, `tables`, `owner::identity`, `owner::table_api`, `owner::blob_shared`, and 8 more.
+- Public API `medulla-storage-layout` must expose to the upper crate (what the upper side imports today; make these `pub`): `physical`, `owner`, `kernel`, `owner::layout`, `owner::domain`, `recovery`, `tables`, `owner::identity`, `owner::table_api`, `owner::blob_shared`, and 8 more.
 - Upward references to resolve first (27 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `physical` uses lib.rs items (x111); `owner` uses lib.rs items (x27); `recovery` uses lib.rs items (x25); `tables` uses lib.rs items (x22); `recovery` uses `owner::registry` (x4); `kernel` uses lib.rs items (x11); and 6 more.
-- Blast radius: up to 14 import sites of the moved top-level modules outside the crate, in 8 crates (`benches`, `medulla-h-txn`, `medulla-persistence`, `medulla-persistence-ops`, `medulla-server`, `medulla-server-store-tests`, `medulla-transaction`, `src`).
+- Blast radius: up to 14 import sites of the moved top-level modules outside the crate, in 8 crates (`benches`, `medulla-handler-txn`, `medulla-persistence`, `medulla-persistence-ops`, `medulla-server`, `medulla-server-store-tests`, `medulla-transaction`, `src`).
 
-<details><summary>Every node that moves to `medulla-storage-recovery` (20 nodes, 10,940 lines)</summary>
+<details><summary>Every node that moves to `medulla-storage-layout` (20 nodes, 10,940 lines)</summary>
 
 `recovery` 2,963, `physical` 2,667, `object` 1,460, `kernel` 848, `capability` 721, `owner::blob_shared` 467, `scoped` 412, `tables` 356, `owner::table_api` 234, `owner::row_key` 216, `owner::layout` 180, `codec` 98, `owner::identity` 61, `payload` 53, `owner::grant` 52, `owner::domain` 46, `owner` 43, `owner::handle` 40, `owner::branch_registry` 12, `owner::observe_startup` 11
 
@@ -269,7 +269,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `evaluation` 2,790, `cluster` 1,941, `risk` 1,772, `py` 1,467, `series::state_space` 1,179, `series::kalman` 735, `random` 426, `series::kernel` 334, and 8 smaller.
 - Public API `medulla-numeric-business` must expose to the upper crate (what the upper side imports today; make these `pub`): `error`, `detkernel`, `series`, `series::window`, `linalg`, `reductions`, `calibration`, `series::streaming`, `series::stampi`.
 - Upward references to resolve first (1 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `detkernel` uses lib.rs items (x1).
-- Blast radius: up to 61 import sites of the moved top-level modules outside the crate, in 22 crates (`medulla-ann`, `medulla-decision-stats`, `medulla-decision-stats-records`, `medulla-exec`, `medulla-finance`, `medulla-finance-market`, `medulla-finance-quant`, `medulla-graph-algos`, `medulla-h-decide-runlog`, `medulla-h-graph`, ...).
+- Blast radius: up to 61 import sites of the moved top-level modules outside the crate, in 22 crates (`medulla-ann`, `medulla-decision-stats`, `medulla-decision-stats-records`, `medulla-exec`, `medulla-finance`, `medulla-finance-market`, `medulla-finance-quant`, `medulla-graph-algos`, `medulla-handler-decide-admission`, `medulla-handler-graph`, ...).
 
 <details><summary>Every node that moves to `medulla-numeric-business` (17 nodes, 8,135 lines)</summary>
 
@@ -301,7 +301,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `semantic_ann_codes::tests` 4,098, `semantic_ann_codes::stage_pipeline_tests` 1,342, `semantic_ann_codes::stage_refusal_tests` 928, `semantic_ann_codes::write_door_tests` 907, `semantic_ann_codes::door` 718, `semantic_ann_codes::refresh` 558, `semantic_ann_codes::binding` 554, `semantic_ann_codes::completion` 515, and 14 smaller.
 - Public API `medulla-ann-codes-semantic-index-service` must expose to the upper crate (what the upper side imports today; make these `pub`): `semantic_ann_codes`, `semantic_ann_codes::batch`, `semantic_ann_codes::reconciliation`, `semantic_ann_codes::stage`, `semantic_ann_codes::record`, `semantic_ann_codes::persist`, `semantic_ann_codes::predecessor`, `semantic_ann_codes::reconciliation_codec`, `semantic_ann_codes::tombstone`, `semantic_ann_codes::checkpoint`, and 2 more.
 - Upward references to resolve first (7 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `semantic_ann_codes::reconciliation` uses lib.rs items (x17); `semantic_index_service` uses `test_scope_grant` (x2); `semantic_ann_codes::stage` uses lib.rs items (x8); `semantic_ann_codes` uses lib.rs items (x7); `semantic_ann_codes::batch` uses lib.rs items (x5); `semantic_index_service` uses lib.rs items (x2); and 1 more.
-- Blast radius: up to 24 import sites of the moved top-level modules outside the crate, in 7 crates (`medulla-h-jobs`, `medulla-h-retrieve`, `medulla-rdf`, `medulla-server`, `medulla-server-graph`, `medulla-server-ops`, `medulla-server-served-handler-tests`).
+- Blast radius: up to 24 import sites of the moved top-level modules outside the crate, in 7 crates (`medulla-handler-jobs`, `medulla-handler-retrieve`, `medulla-rdf`, `medulla-server`, `medulla-server-graph`, `medulla-server-ops`, `medulla-server-served-handler-tests`).
 
 <details><summary>Every node that moves to `medulla-ann-codes-semantic-index-service` (14 nodes, 9,547 lines)</summary>
 
@@ -333,7 +333,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `broker` 3,379, `process_exchange` 2,753, `registry` 2,707, `durable_apply` 1,036, `architecture_exchange` 853, `quality` 376, `domain_pack` 317, `batch_apply` 288, and 10 smaller.
 - The lower crate is imported by the upper only through the new manifest edge; no module path is shared (verify with the compiler).
 - Upward references to resolve first (2 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `process_compile` uses lib.rs items (x1); `persist_lock` uses lib.rs items (x1).
-- Blast radius: up to 58 import sites of the moved top-level modules outside the crate, in 28 crates (`benches`, `medulla-decision-plan`, `medulla-h-admin-schema`, `medulla-h-decide-base`, `medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`, `medulla-h-graph-gateway`, `medulla-h-ingest`, `medulla-h-ingest-repository`, `medulla-h-ingest-source`, ...).
+- Blast radius: up to 58 import sites of the moved top-level modules outside the crate, in 28 crates (`benches`, `medulla-decision-plan`, `medulla-handler-admin-schema`, `medulla-handler-decide-ladder`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-served-tests`, `medulla-handler-graph-gateway`, `medulla-handler-ingest`, `medulla-handler-ingest-repository`, `medulla-handler-ingest-source`, ...).
 
 <details><summary>Every node that moves to `medulla-core-lifecycle` (15 nodes, 6,466 lines)</summary>
 
@@ -349,7 +349,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `tables::store` 13,364, `tables::nearest` 75, `contract` 38, `lib.rs` 18.
 - Public API `medulla-table-store-property-graph` must expose to the upper crate (what the upper side imports today; make these `pub`): `tables::property_graph`, `tables::matview_incremental`, `tables::matview`, `tables`, `tables::ann_plan`, `tables::column_advice`, `tables::index_plan`, `tables::ann_authority`.
 - Upward references to resolve first (11 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `tables::store::source_batch` uses `tables::store` (x22); `tables::ann_authority` uses `tables::store` (x7); `tables::property_graph` uses lib.rs items (x23); `tables::matview` uses `tables::store` (x3); `tables::store::occ` uses `tables::store` (x2); `tables::property_graph` uses `tables::store` (x2); and 5 more.
-- Blast radius: up to 96 import sites of the moved top-level modules outside the crate, in 26 crates (`benches`, `medulla-ann-codes`, `medulla-edge-index`, `medulla-h-ingest-repository`, `medulla-h-jobs`, `medulla-h-query`, `medulla-h-query-read`, `medulla-h-retrieve`, `medulla-h-sparql`, `medulla-h-txn`, ...).
+- Blast radius: up to 96 import sites of the moved top-level modules outside the crate, in 26 crates (`benches`, `medulla-ann-codes`, `medulla-edge-index`, `medulla-handler-ingest-repository`, `medulla-handler-jobs`, `medulla-handler-query`, `medulla-handler-query-read`, `medulla-handler-retrieve`, `medulla-handler-sparql`, `medulla-handler-txn`, ...).
 
 <details><summary>Every node that moves to `medulla-table-store-property-graph` (13 nodes, 11,044 lines)</summary>
 
@@ -365,7 +365,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `exec` 3,690, `exec::dispatch` 2,235, `optimizer` 1,553, `cost` 1,474, `exec::propagate_history` 574, `runtime` 545, `exec::company_context` 403, `exec::usage` 363, and 18 smaller.
 - Public API `medulla-exec-incremental` must expose to the upper crate (what the upper side imports today; make these `pub`): `rowset`, `learned_cost`, `policy_mask`, `dag`, `budget`, `pred_eval`, `exec::tsscan`, `exec::derive`, `exec::evaluate`, `exec::evaluate_rule`.
 - Upward references to resolve first (29 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `exec::vector_rank` uses `exec` (x3); `exec::evaluate_rule` uses `exec` (x3); `exec::topic` uses `exec` (x2); `exec::derive` uses `exec` (x2); `exec::constraints` uses `exec::expand` (x2); `exec::vector_rank` uses lib.rs items (x7); and 6 more.
-- Blast radius: up to 235 import sites of the moved top-level modules outside the crate, in 32 crates (`benches`, `medulla-federation`, `medulla-graphql`, `medulla-h-admin`, `medulla-h-decide`, `medulla-h-decide-base`, `medulla-h-decide-learning`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-h-jobs`, ...).
+- Blast radius: up to 235 import sites of the moved top-level modules outside the crate, in 32 crates (`benches`, `medulla-federation`, `medulla-graphql`, `medulla-handler-admin`, `medulla-handler-decide`, `medulla-handler-decide-ladder`, `medulla-handler-decide-learning`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-handler-jobs`, ...).
 
 <details><summary>Every node that moves to `medulla-exec-incremental` (22 nodes, 11,088 lines)</summary>
 
@@ -376,14 +376,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 17. `medulla-federation`: 20,248 lines
 
 - Workspace layer depth 29; 14 crates depend on it, 12 as a dev-dependency.
-- Proposed cut: move 6,798 lines to a new crate `medulla-federation-engine` (provisional name) that sits **below** `medulla-federation` (`medulla-federation` depends on it). `medulla-federation` keeps its name, its `lib.rs` and the remaining 13,450 lines.
+- Proposed cut: move 6,798 lines to a new crate `medulla-federation-foreign-sources` (provisional name) that sits **below** `medulla-federation` (`medulla-federation` depends on it). `medulla-federation` keeps its name, its `lib.rs` and the remaining 13,450 lines.
 - Moves: `federation` 2,825, `federation_opt::capability` 690, `federation_ssrf` 536, `federation_opt::columns` 517, `federation_trino` 432, `federation_sql_tests` 294, `federation_registry_tests` 290, `federation_tests` 242, `federation_opt::accel` 181, `federation_opt::oq2` 168, `warehouse_foreign` 158, `federation_opt` 154, `clickhouse_foreign` 143, `sqlite_foreign` 116, and 1 smaller.
 - Stays: `federation_opt::tests` 1,869, `federation_opt::plan_evolution` 1,217, `federation_opt::run` 1,149, `column_lineage` 691, `source_query_log` 500, `federation_opt::remote` 449, `federation_opt::sql` 424, `federation_opt::mcp` 411, and 31 smaller.
-- Public API `medulla-federation-engine` must expose to the upper crate (what the upper side imports today; make these `pub`): `federation_opt`, `federation_opt::capability`, `federation`, `federation_opt::accel`, `test_guard`, `federation_ssrf`, `federation_opt::oq2`.
+- Public API `medulla-federation-foreign-sources` must expose to the upper crate (what the upper side imports today; make these `pub`): `federation_opt`, `federation_opt::capability`, `federation`, `federation_opt::accel`, `test_guard`, `federation_ssrf`, `federation_opt::oq2`.
 - Upward references to resolve first (6 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `federation` uses lib.rs items (x17); `federation_ssrf` uses lib.rs items (x7); `federation_opt::oq2` uses lib.rs items (x4); `federation_opt` uses lib.rs items (x3); `federation_trino` uses lib.rs items (x1); `federation_opt::columns` uses lib.rs items (x1).
-- Blast radius: up to 65 import sites of the moved top-level modules outside the crate, in 15 crates (`benches`, `medulla-h-admin`, `medulla-h-jobs`, `medulla-h-query-read`, `medulla-h-sparql`, `medulla-nlq`, `medulla-plan`, `medulla-quantum-jobs`, `medulla-server`, `medulla-server-api`, ...).
+- Blast radius: up to 65 import sites of the moved top-level modules outside the crate, in 15 crates (`benches`, `medulla-handler-admin`, `medulla-handler-jobs`, `medulla-handler-query-read`, `medulla-handler-sparql`, `medulla-nlq`, `medulla-plan`, `medulla-quantum-jobs`, `medulla-server`, `medulla-server-api`, ...).
 
-<details><summary>Every node that moves to `medulla-federation-engine` (15 nodes, 6,798 lines)</summary>
+<details><summary>Every node that moves to `medulla-federation-foreign-sources` (15 nodes, 6,798 lines)</summary>
 
 `federation` 2,825, `federation_opt::capability` 690, `federation_ssrf` 536, `federation_opt::columns` 517, `federation_trino` 432, `federation_sql_tests` 294, `federation_registry_tests` 290, `federation_tests` 242, `federation_opt::accel` 181, `federation_opt::oq2` 168, `warehouse_foreign` 158, `federation_opt` 154, `clickhouse_foreign` 143, `sqlite_foreign` 116, `test_guard` 52
 
@@ -397,7 +397,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `retrieval_round` 1,351, `tests` 1,325, `context_bundle` 775, `corpus_retrieval` 727, `search_task` 711, `rerank` 640, `retrieval_feedback` 638, `code_context` 618, and 21 smaller.
 - Public API `medulla-plan-uql` must expose to the upper crate (what the upper side imports today; make these `pub`): `hierarchy_source`, `uql`, `duckdb_foreign`.
 - Upward references to resolve first (1 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `uql` uses lib.rs items (x1).
-- Blast radius: up to 16 import sites of the moved top-level modules outside the crate, in 10 crates (`benches`, `medulla-graphql`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-h-graph-gateway`, `medulla-h-query`, `medulla-h-query-read`, `medulla-server`, `medulla-server-served-tests`, `tests`).
+- Blast radius: up to 16 import sites of the moved top-level modules outside the crate, in 10 crates (`benches`, `medulla-graphql`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-handler-graph-gateway`, `medulla-handler-query`, `medulla-handler-query-read`, `medulla-server`, `medulla-server-served-tests`, `tests`).
 
 <details><summary>Every node that moves to `medulla-plan-uql` (20 nodes, 10,329 lines)</summary>
 
@@ -408,14 +408,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 19. `medulla-server-api`: 22,490 lines
 
 - Workspace layer depth 33; 49 crates depend on it, 48 as a dev-dependency.
-- Proposed cut: move 9,056 lines to a new crate `medulla-server-api-knob-config` (provisional name) that sits **below** `medulla-server-api` (`medulla-server-api` depends on it). `medulla-server-api` keeps its name, its `lib.rs` and the remaining 13,434 lines.
+- Proposed cut: move 9,056 lines to a new crate `medulla-server-request-context` (provisional name) that sits **below** `medulla-server-api` (`medulla-server-api` depends on it). `medulla-server-api` keeps its name, its `lib.rs` and the remaining 13,434 lines.
 - Moves: `knob_config` 1,765, `batch_compile::canonical` 1,257, `oidc` 1,108, `authority_context` 921, `carrier` 771, `mutation_batch` 767, `routed_write_coalescer` 591, `request_replay` 579, `batch_compile::terminal_outcome` 490, `http1` 265, `server_context` 187, `batch_compile` 103, `client_session` 98, `service_grant` 80, and 2 smaller.
 - Stays: `api` 2,362, `batch_compile::compile` 2,152, `schema_compose` 1,649, `txn` 1,084, `handlers` 916, `icv_guard` 864, `state` 728, `batch_compile::digest` 554, and 16 smaller.
-- Public API `medulla-server-api-knob-config` must expose to the upper crate (what the upper side imports today; make these `pub`): `carrier`, `authority_context`, `batch_compile`, `mutation_batch`, `server_context`, `knob_config`, `batch_compile::canonical`, `routed_write_coalescer`, `identity_view`, `batch_compile::terminal_outcome`.
+- Public API `medulla-server-request-context` must expose to the upper crate (what the upper side imports today; make these `pub`): `carrier`, `authority_context`, `batch_compile`, `mutation_batch`, `server_context`, `knob_config`, `batch_compile::canonical`, `routed_write_coalescer`, `identity_view`, `batch_compile::terminal_outcome`.
 - Upward references to resolve first (9 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `request_replay` uses lib.rs items (x5); `oidc` uses `api` (x1); `authority_context` uses `api` (x1); `knob_config` uses lib.rs items (x3); `mutation_batch` uses lib.rs items (x2); `routed_write_coalescer` uses lib.rs items (x1); and 3 more.
-- Blast radius: up to 803 import sites of the moved top-level modules outside the crate, in 50 crates (`benches`, `medulla-h-admin`, `medulla-h-admin-schema`, `medulla-h-compute`, `medulla-h-decide`, `medulla-h-decide-base`, `medulla-h-decide-family-tests`, `medulla-h-decide-learning`, `medulla-h-decide-runlog`, `medulla-h-decide-served-tests`, ...).
+- Blast radius: up to 803 import sites of the moved top-level modules outside the crate, in 50 crates (`benches`, `medulla-handler-admin`, `medulla-handler-admin-schema`, `medulla-handler-compute`, `medulla-handler-decide`, `medulla-handler-decide-ladder`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-learning`, `medulla-handler-decide-admission`, `medulla-handler-decide-served-tests`, ...).
 
-<details><summary>Every node that moves to `medulla-server-api-knob-config` (16 nodes, 9,056 lines)</summary>
+<details><summary>Every node that moves to `medulla-server-request-context` (16 nodes, 9,056 lines)</summary>
 
 `knob_config` 1,765, `batch_compile::canonical` 1,257, `oidc` 1,108, `authority_context` 921, `carrier` 771, `mutation_batch` 767, `routed_write_coalescer` 591, `request_replay` 579, `batch_compile::terminal_outcome` 490, `http1` 265, `server_context` 187, `batch_compile` 103, `client_session` 98, `service_grant` 80, `identity_view` 69, `outbox_operator` 5
 
@@ -429,7 +429,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `online_reshard` 2,223, `shard_migrate` 1,760, `backup` 1,047, `durable_stores` 891, `redb_backend::writer_commands` 821, `redb_backend::commands` 609, `redb_backend::shard_writer` 568, `redb_backend::writer_thread` 528, and 30 smaller.
 - Public API `medulla-persistence-auxiliary-stores` must expose to the upper crate (what the upper side imports today; make these `pub`): `redb_backend`, `redb_backend::xshard_certificate`, `tenant_catalog`, `node_info_store`, `branch_registry_store`.
 - Upward references to resolve first (7 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `redb_backend` uses lib.rs items (x4); `object_store_backend` uses lib.rs items (x4); `node_info_store` uses lib.rs items (x3); `tenant_catalog` uses lib.rs items (x2); `read_through` uses lib.rs items (x2); `cluster_hierarchy_store` uses lib.rs items (x1); and 1 more.
-- Blast radius: up to 165 import sites of the moved top-level modules outside the crate, in 31 crates (`benches`, `medulla-h-admin`, `medulla-h-admin-schema`, `medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-h-graph`, `medulla-h-ingest-repository`, `medulla-h-jobs`, ...).
+- Blast radius: up to 165 import sites of the moved top-level modules outside the crate, in 31 crates (`benches`, `medulla-handler-admin`, `medulla-handler-admin-schema`, `medulla-handler-decide`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-handler-graph`, `medulla-handler-ingest-repository`, `medulla-handler-jobs`, ...).
 
 <details><summary>Every node that moves to `medulla-persistence-auxiliary-stores` (17 nodes, 9,695 lines)</summary>
 
@@ -445,7 +445,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `agent_component` 2,239, `agent_library` 2,088, `agent_graph` 1,471, `agent_revision` 1,317, `agent_template` 1,199, `connector_pack` 906, `agent_pin_resolution` 566, `decision_jobs` 520, and 12 smaller.
 - Public API `medulla-persistence-records` must expose to the upper crate (what the upper side imports today; make these `pub`): `agent_library`, `agent_revision`, `agent_fixtures`, `connector_pack::undecodable`, `connector_pack::admitted`, `agent_component`, `connector_pack`, `agent_row`, `agent_graph`, `agent_pin_resolution`, and 2 more.
 - Upward references to resolve first (16 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `agent_revision` uses lib.rs items (x61); `agent_library` uses lib.rs items (x28); `agent_component` uses lib.rs items (x13); `agent_pin_resolution` uses lib.rs items (x9); `connector_pack` uses lib.rs items (x6); `agent_revision` uses `agent_library::admission` (x1); and 6 more.
-- Blast radius: up to 206 import sites of the moved top-level modules outside the crate, in 26 crates (`medulla-h-admin`, `medulla-h-admin-schema`, `medulla-h-decide`, `medulla-h-decide-base`, `medulla-h-decide-family-tests`, `medulla-h-decide-learning`, `medulla-h-decide-runlog`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-h-graph`, ...).
+- Blast radius: up to 206 import sites of the moved top-level modules outside the crate, in 26 crates (`medulla-handler-admin`, `medulla-handler-admin-schema`, `medulla-handler-decide`, `medulla-handler-decide-ladder`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-learning`, `medulla-handler-decide-admission`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-handler-graph`, ...).
 
 <details><summary>Every node that moves to `medulla-persistence-records-decision-record` (24 nodes, 11,006 lines)</summary>
 
@@ -453,17 +453,17 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 </details>
 
-#### 22. `medulla-h-decide-base`: 17,712 lines
+#### 22. `medulla-handler-decide-ladder`: 17,712 lines
 
 - Workspace layer depth 39; 9 crates depend on it, 3 as a dev-dependency.
-- Proposed cut: move 8,850 lines to a new crate `medulla-h-decide-base-candidates` (provisional name) that sits **above** `medulla-h-decide-base` (it depends on `medulla-h-decide-base`). `medulla-h-decide-base` keeps its name, its `lib.rs` and the remaining 8,862 lines.
+- Proposed cut: move 8,850 lines to a new crate `medulla-handler-decide-base-candidates` (provisional name) that sits **above** `medulla-handler-decide-ladder` (it depends on `medulla-handler-decide-ladder`). `medulla-handler-decide-ladder` keeps its name, its `lib.rs` and the remaining 8,862 lines.
 - Moves: `decide::family` 3,670, `decide::candidates` 736, `decide::stat_promotion` 597, `decide::stat_tool_subset` 478, `decide::stat_harness_contrast` 431, `decide::features` 410, `decide::tool_index` 342, `decide::stat_skill_ablation` 321, `decide::stat_generation` 306, `decide::stat_thought_search` 275, `decide::stat_pointer` 219, `decide::stat_model_capacity` 184, `decide::safety_stage` 160, `decide::shape` 159, and 7 smaller.
 - Stays: `decide::stat_log` 1,081, `decide::run_record` 785, `decide::drift_registry` 589, `decide::stat_executor` 513, `decide::stat_usage_guidance` 457, `decide::stat_retention` 364, `decide::stat_placement` 357, `decide::telemetry` 335, and 27 smaller.
-- Public API `medulla-h-decide-base` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_executor`, `decide`, `decide::stat_support`, `decide::stat_vectors`, `decide::stat_placement`, `decide::stat_placement_plan`, `decide::stat_harness_adoption`, `decide::stat_log_reader`, `decide::stat_skill_tier`, `decide::stat_proposals`, and 3 more.
+- Public API `medulla-handler-decide-ladder` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_executor`, `decide`, `decide::stat_support`, `decide::stat_vectors`, `decide::stat_placement`, `decide::stat_placement_plan`, `decide::stat_harness_adoption`, `decide::stat_log_reader`, `decide::stat_skill_tier`, `decide::stat_proposals`, and 3 more.
 - Upward references to resolve first (4 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `decide::stat_recommend` uses `decide::family` (x1); `decide::topology_schema` uses lib.rs items (x3); `decide::served_adapter` uses lib.rs items (x1); `decide::assemble_shield` uses lib.rs items (x1).
-- Blast radius: up to 229 import sites of the moved top-level modules outside the crate, in 10 crates (`medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-learning`, `medulla-h-decide-runlog`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-server`, `medulla-server-router`, `medulla-server-served-handler-tests`, `tests`).
+- Blast radius: up to 229 import sites of the moved top-level modules outside the crate, in 10 crates (`medulla-handler-decide`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-learning`, `medulla-handler-decide-admission`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-server`, `medulla-server-router`, `medulla-server-served-handler-tests`, `tests`).
 
-<details><summary>Every node that moves to `medulla-h-decide-base-candidates` (21 nodes, 8,850 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-base-candidates` (21 nodes, 8,850 lines)</summary>
 
 `decide::family` 3,670, `decide::candidates` 736, `decide::stat_promotion` 597, `decide::stat_tool_subset` 478, `decide::stat_harness_contrast` 431, `decide::features` 410, `decide::tool_index` 342, `decide::stat_skill_ablation` 321, `decide::stat_generation` 306, `decide::stat_thought_search` 275, `decide::stat_pointer` 219, `decide::stat_model_capacity` 184, `decide::safety_stage` 160, `decide::shape` 159, `solve` 148, `decide::stat_capability_outcome` 125, `decide::stat_classes` 103, `decide::connector_points` 78, `decide::commit` 67, `decide::planned_write` 22, `lib.rs` 19
 
@@ -477,7 +477,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 - Stays: `raft::multi` 2,585, `raft::placement` 2,303, `raft::command` 2,191, `raft::network` 1,785, `raft::xread` 1,057, `raft::modality` 940, `raft::reshard` 696, `raft::config` 670, and 2 smaller.
 - Public API `medulla-raft-membership` must expose to the upper crate (what the upper side imports today; make these `pub`): `raft`, `raft::membership_shrink`, `raft::store`.
 - Upward references to resolve first (2 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `raft::store` uses `raft::network` (x1); `raft` uses lib.rs items (x2).
-- Blast radius: up to 52 import sites of the moved top-level modules outside the crate, in 15 crates (`medulla-h-admin-schema`, `medulla-h-graph`, `medulla-h-ingest-repository`, `medulla-h-jobs`, `medulla-h-txn`, `medulla-raft-xshard`, `medulla-rdf`, `medulla-server-cluster-tests`, `medulla-server-consensus`, `medulla-server-graph`, ...).
+- Blast radius: up to 52 import sites of the moved top-level modules outside the crate, in 15 crates (`medulla-handler-admin-schema`, `medulla-handler-graph`, `medulla-handler-ingest-repository`, `medulla-handler-jobs`, `medulla-handler-txn`, `medulla-raft-xshard`, `medulla-rdf`, `medulla-server-cluster-tests`, `medulla-server-consensus`, `medulla-server-graph`, ...).
 
 <details><summary>Every node that moves to `medulla-raft-membership` (3 nodes, 5,239 lines)</summary>
 
@@ -485,113 +485,113 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 </details>
 
-#### 24. `medulla-h-query-read`: 16,997 lines
+#### 24. `medulla-handler-query-read`: 16,997 lines
 
 - Workspace layer depth 40; 8 crates depend on it, 7 as a dev-dependency.
-- Proposed cut: move 6,855 lines to a new crate `medulla-h-query-read-explain-handlers` (provisional name) that sits **below** `medulla-h-query-read` (`medulla-h-query-read` depends on it). `medulla-h-query-read` keeps its name, its `lib.rs` and the remaining 10,142 lines.
+- Proposed cut: move 6,855 lines to a new crate `medulla-handler-query-sql` (provisional name) that sits **below** `medulla-handler-query-read` (`medulla-handler-query-read` depends on it). `medulla-handler-query-read` keeps its name, its `lib.rs` and the remaining 10,142 lines.
 - Moves: `query::explain_handlers` 740, `query::explain_wire_b` 673, `query::run_trace_export` 599, `query::sql_catalog` 571, `query::code_map` 537, `query::document_encoding` 524, `query::graphql` 391, `query::column_lineage` 386, `query::foreign_watermarks` 291, `query` 268, `query::standards` 264, `query::source_coverage` 259, `query::segment_filter` 233, `query::corpus_retrieve` 222, and 6 smaller.
 - Stays: `query::planning` 2,091, `query::explain_wire_a` 847, `query::sql_read` 837, `query::sql_dispatch` 758, `nl` 692, `query::code_context` 566, `query::harness_metrics` 535, `query::spec_intelligence` 462, and 17 smaller.
-- Public API `medulla-h-query-read-explain-handlers` must expose to the upper crate (what the upper side imports today; make these `pub`): `query`, `query::code_map`, `query::column_lineage`, `query::segment_filter`.
+- Public API `medulla-handler-query-sql` must expose to the upper crate (what the upper side imports today; make these `pub`): `query`, `query::code_map`, `query::column_lineage`, `query::segment_filter`.
 - Upward references: none found by the static scan. This is a clean cut.
-- Blast radius: up to 19 import sites of the moved top-level modules outside the crate, in 7 crates (`medulla-h-mining`, `medulla-h-query`, `medulla-server`, `medulla-server-auth`, `medulla-server-graph`, `medulla-server-router-arms`, `medulla-server-served-tests`).
+- Blast radius: up to 19 import sites of the moved top-level modules outside the crate, in 7 crates (`medulla-handler-mining`, `medulla-handler-query`, `medulla-server`, `medulla-server-auth`, `medulla-server-graph`, `medulla-server-router-arms`, `medulla-server-served-tests`).
 
-<details><summary>Every node that moves to `medulla-h-query-read-explain-handlers` (20 nodes, 6,855 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-query-sql` (20 nodes, 6,855 lines)</summary>
 
 `query::explain_handlers` 740, `query::explain_wire_b` 673, `query::run_trace_export` 599, `query::sql_catalog` 571, `query::code_map` 537, `query::document_encoding` 524, `query::graphql` 391, `query::column_lineage` 386, `query::foreign_watermarks` 291, `query` 268, `query::standards` 264, `query::source_coverage` 259, `query::segment_filter` 233, `query::corpus_retrieve` 222, `query::projection` 193, `query::run_metrics` 153, `query::entity_link` 149, `query::schema_projections` 141, `query::sql_matview` 138, `query::foreign_leg` 123
 
 </details>
 
-#### 25. `medulla-h-jobs`: 22,745 lines
+#### 25. `medulla-handler-jobs`: 22,745 lines
 
 - Workspace layer depth 41; 9 crates depend on it, 0 as a dev-dependency.
-- Proposed cut: move 9,526 lines to a new crate `medulla-h-jobs-executor-quality` (provisional name) that sits **below** `medulla-h-jobs` (`medulla-h-jobs` depends on it). `medulla-h-jobs` keeps its name, its `lib.rs` and the remaining 13,219 lines.
+- Proposed cut: move 9,526 lines to a new crate `medulla-handler-jobs-workers` (provisional name) that sits **below** `medulla-handler-jobs` (`medulla-handler-jobs` depends on it). `medulla-handler-jobs` keeps its name, its `lib.rs` and the remaining 13,219 lines.
 - Moves: `jobs::executor_quality` 1,290, `jobs` 1,187, `task_queue` 1,040, `jobs::executor_profile` 1,031, `mutation_outbox` 777, `jobs::program_validation` 590, `native_write_authority` 356, `jobs::executor_claim` 329, `jobs::executor_program` 304, `jobs::executor_analytical` 268, `jobs::score_source` 246, `worker_admission` 224, `jobs::worker_validation` 221, `worker_registry` 221, and 13 smaller.
 - Stays: `delegation` 1,719, `jobs::schedule_tick` 1,420, `work_item` 1,274, `jobs::graph_tests` 1,000, `work_item_tests` 815, `jobs::publication` 774, `jobs::submit` 763, `jobs::results_program` 588, and 19 smaller.
-- Public API `medulla-h-jobs-executor-quality` must expose to the upper crate (what the upper side imports today; make these `pub`): `jobs`, `jobs::prelude_jobs`, `jobs::prelude_std`, `jobs::prelude_server`, `native_write_authority`, `task_queue`, `jobs::score_source`, `jobs::executor_claim`, `jobs::helpers`, `scheduler_config`, and 1 more.
+- Public API `medulla-handler-jobs-workers` must expose to the upper crate (what the upper side imports today; make these `pub`): `jobs`, `jobs::prelude_jobs`, `jobs::prelude_std`, `jobs::prelude_server`, `native_write_authority`, `task_queue`, `jobs::score_source`, `jobs::executor_claim`, `jobs::helpers`, `scheduler_config`, and 1 more.
 - Upward references to resolve first (4 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `jobs` uses lib.rs items (x3); `task_queue` uses lib.rs items (x2); `quality_rule` uses lib.rs items (x1); `native_write_authority` uses lib.rs items (x1).
-- Blast radius: up to 41 import sites of the moved top-level modules outside the crate, in 13 crates (`benches`, `medulla-capabilities`, `medulla-h-ingest`, `medulla-server`, `medulla-server-api`, `medulla-server-auth`, `medulla-server-consensus`, `medulla-server-graph`, `medulla-server-mutation`, `medulla-server-router`, ...).
+- Blast radius: up to 41 import sites of the moved top-level modules outside the crate, in 13 crates (`benches`, `medulla-capabilities`, `medulla-handler-ingest`, `medulla-server`, `medulla-server-api`, `medulla-server-auth`, `medulla-server-consensus`, `medulla-server-graph`, `medulla-server-mutation`, `medulla-server-router`, ...).
 
-<details><summary>Every node that moves to `medulla-h-jobs-executor-quality` (27 nodes, 9,526 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-jobs-workers` (27 nodes, 9,526 lines)</summary>
 
 `jobs::executor_quality` 1,290, `jobs` 1,187, `task_queue` 1,040, `jobs::executor_profile` 1,031, `mutation_outbox` 777, `jobs::program_validation` 590, `native_write_authority` 356, `jobs::executor_claim` 329, `jobs::executor_program` 304, `jobs::executor_analytical` 268, `jobs::score_source` 246, `worker_admission` 224, `jobs::worker_validation` 221, `worker_registry` 221, `scheduler_config` 218, `development_lane` 194, `jobs::executor_usage_cluster` 175, `bundle_import_recovery` 162, `jobs::sensitive_claims` 157, `quality_rule` 153, `jobs::data_plane_write` 118, `jobs::dataset_profile` 93, `jobs::helpers` 79, `jobs::downtime_complete` 56, `jobs::prelude_server` 15, `jobs::prelude_jobs` 13, `jobs::prelude_std` 9
 
 </details>
 
-#### 26. `medulla-h-admin-schema`: 21,801 lines
+#### 26. `medulla-handler-admin-schema`: 21,801 lines
 
 - Workspace layer depth 41; 6 crates depend on it, 5 as a dev-dependency.
-- Proposed cut: move 10,125 lines to a new crate `medulla-h-admin-schema-agent-library-projection` (provisional name) that sits **above** `medulla-h-admin-schema` (it depends on `medulla-h-admin-schema`). `medulla-h-admin-schema` keeps its name, its `lib.rs` and the remaining 11,676 lines.
+- Proposed cut: move 10,125 lines to a new crate `medulla-handler-admin-schema-agent-library-projection` (provisional name) that sits **above** `medulla-handler-admin-schema` (it depends on `medulla-handler-admin-schema`). `medulla-handler-admin-schema` keeps its name, its `lib.rs` and the remaining 11,676 lines.
 - Moves: `admin::connector_pack` 2,716, `agent_library_projection` 1,562, `admin::agent` 1,279, `namespace_migration` 1,190, `knowledge_bundle` 975, `admin::component_content` 589, `admin::introspect` 570, `admin::skill_admission` 207, `admin::skill_source_edit` 185, `admin::backup` 178, `admin` 146, `admin::ownership` 136, `admin::prompt_receipt` 130, `admin::concept_lineage` 107, and 3 smaller.
 - Stays: `admin::connector_pack` 7,046, `graph_schema` 3,964, `admin::saga` 197, `connector_pack_projection` 160, `raft_admin` 124, `admin::describe_contract` 105, `admin::package_validation` 80.
-- Public API `medulla-h-admin-schema` must expose to the upper crate (what the upper side imports today; make these `pub`): `admin::connector_pack::import::validation`, `admin::connector_pack::seed`, `admin::connector_pack::import`, `admin::connector_pack::import::vocabulary`, `admin::connector_pack::contract_diff`, `admin::connector_pack::import::front_matter`, `admin::connector_pack::import::desired`, `graph_schema`, `admin::connector_pack::import::json`, `admin::connector_pack::import::crosswalk`, and 1 more.
+- Public API `medulla-handler-admin-schema` must expose to the upper crate (what the upper side imports today; make these `pub`): `admin::connector_pack::import::validation`, `admin::connector_pack::seed`, `admin::connector_pack::import`, `admin::connector_pack::import::vocabulary`, `admin::connector_pack::contract_diff`, `admin::connector_pack::import::front_matter`, `admin::connector_pack::import::desired`, `graph_schema`, `admin::connector_pack::import::json`, `admin::connector_pack::import::crosswalk`, and 1 more.
 - Upward references: none found by the static scan. This is a clean cut.
-- Blast radius: up to 24 import sites of the moved top-level modules outside the crate, in 8 crates (`medulla-h-admin`, `medulla-server`, `medulla-server-auth`, `medulla-server-router`, `medulla-server-router-arms`, `medulla-server-served-tests`, `medulla-server-store-tests`, `src`).
+- Blast radius: up to 24 import sites of the moved top-level modules outside the crate, in 8 crates (`medulla-handler-admin`, `medulla-server`, `medulla-server-auth`, `medulla-server-router`, `medulla-server-router-arms`, `medulla-server-served-tests`, `medulla-server-store-tests`, `src`).
 
-<details><summary>Every node that moves to `medulla-h-admin-schema-agent-library-projection` (22 nodes, 10,125 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-admin-schema-agent-library-projection` (22 nodes, 10,125 lines)</summary>
 
 `agent_library_projection` 1,562, `admin::agent` 1,279, `namespace_migration` 1,190, `knowledge_bundle` 975, `admin::connector_pack::import::planning` 842, `admin::connector_pack::import::release` 819, `admin::connector_pack::import::skill_graph` 634, `admin::component_content` 589, `admin::introspect` 570, `admin::skill_admission` 207, `admin::connector_pack::import::seed_entries` 195, `admin::skill_source_edit` 185, `admin::backup` 178, `admin` 146, `admin::ownership` 136, `admin::prompt_receipt` 130, `admin::connector_pack::import::modality_tests` 122, `admin::concept_lineage` 107, `admin::connector_pack::import::external_schema` 104, `admin::workflow_registry` 75, `admin::profile` 43, `lib.rs` 37
 
 </details>
 
-#### 27. `medulla-h-graph-gateway`: 23,874 lines
+#### 27. `medulla-handler-graph-gateway`: 23,874 lines
 
 - Workspace layer depth 42; 9 crates depend on it, 4 as a dev-dependency.
-- Proposed cut: move 10,594 lines to a new crate `medulla-h-graph-ops` (provisional name) that sits **below** `medulla-h-graph-gateway` (`medulla-h-graph-gateway` depends on it). `medulla-h-graph-gateway` keeps its name, its `lib.rs` and the remaining 13,280 lines.
+- Proposed cut: move 10,594 lines to a new crate `medulla-handler-graph-operations` (provisional name) that sits **below** `medulla-handler-graph-gateway` (`medulla-handler-graph-gateway` depends on it). `medulla-handler-graph-gateway` keeps its name, its `lib.rs` and the remaining 13,280 lines.
 - Moves: `graph_ops::gateway_graph` 1,919, `harness_admission` 1,587, `graph_ops::semantic` 999, `graph_ops::finance_performance` 695, `graph_ops::finance_accounting` 687, `graph_ops::process_compile` 584, `graph_ops::assistant_profile` 566, `graph_ops::domain_pack` 468, `graph_ops::discover_plan` 454, `graph_ops::policy_source` 401, `graph_ops::retrieval_feedback` 353, `graph_ops::discover_quality` 351, `graph_ops::finance_order_limit_check` 288, `graph_ops::run_failure_defect` 206, and 8 smaller.
 - Stays: `pipeline` 1,859, `graph_ops::memory_surface` 1,796, `graph_ops::gateway_graph_routes` 1,119, `graph_ops::finance_order_proposal` 865, `graph_ops::participant_surface` 745, `graph_ops::finance_records` 733, `graph_ops::retention_cleanup` 667, `graph_ops::memory_snapshot` 647, and 20 smaller.
-- Public API `medulla-h-graph-ops` must expose to the upper crate (what the upper side imports today; make these `pub`): `graph_ops`, `graph_ops::gateway_graph`, `graph_ops::ops_context`, `graph_ops::finance_order_limit_check`, `graph_ops::process_compile`, `graph_ops::assistant_profile`, `harness_admission`, `graph_ops::run_failure_defect`, `graph_ops::finance_alerts`, `graph_ops::policy_source`.
+- Public API `medulla-handler-graph-operations` must expose to the upper crate (what the upper side imports today; make these `pub`): `graph_ops`, `graph_ops::gateway_graph`, `graph_ops::ops_context`, `graph_ops::finance_order_limit_check`, `graph_ops::process_compile`, `graph_ops::assistant_profile`, `harness_admission`, `graph_ops::run_failure_defect`, `graph_ops::finance_alerts`, `graph_ops::policy_source`.
 - Upward references to resolve first (2 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `harness_admission` uses lib.rs items (x10); `graph_ops::assistant_profile` uses `graph_ops::gateway` (x1).
-- Blast radius: up to 45 import sites of the moved top-level modules outside the crate, in 12 crates (`benches`, `medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-runlog`, `medulla-h-decide-served-tests`, `medulla-h-graph`, `medulla-server`, `medulla-server-graph`, `medulla-server-router`, `medulla-server-router-arms`, ...).
+- Blast radius: up to 45 import sites of the moved top-level modules outside the crate, in 12 crates (`benches`, `medulla-handler-decide`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-admission`, `medulla-handler-decide-served-tests`, `medulla-handler-graph`, `medulla-server`, `medulla-server-graph`, `medulla-server-router`, `medulla-server-router-arms`, ...).
 
-<details><summary>Every node that moves to `medulla-h-graph-ops` (22 nodes, 10,594 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-graph-operations` (22 nodes, 10,594 lines)</summary>
 
 `graph_ops::gateway_graph` 1,919, `harness_admission` 1,587, `graph_ops::semantic` 999, `graph_ops::finance_performance` 695, `graph_ops::finance_accounting` 687, `graph_ops::process_compile` 584, `graph_ops::assistant_profile` 566, `graph_ops::domain_pack` 468, `graph_ops::discover_plan` 454, `graph_ops::policy_source` 401, `graph_ops::retrieval_feedback` 353, `graph_ops::discover_quality` 351, `graph_ops::finance_order_limit_check` 288, `graph_ops::run_failure_defect` 206, `graph_ops::architecture_exchange` 205, `graph_ops::discover_seed_tests` 202, `graph_ops::finance_alerts` 170, `graph_ops::discover_generation_tests` 128, `graph_ops` 124, `graph_ops::argument_map` 119, `graph_ops::harness_session` 68, `graph_ops::ops_context` 20
 
 </details>
 
-#### 28. `medulla-h-ingest`: 21,950 lines
+#### 28. `medulla-handler-ingest`: 21,950 lines
 
 - Workspace layer depth 42; 5 crates depend on it, 7 as a dev-dependency.
-- Proposed cut: move 8,473 lines to a new crate `medulla-h-ingest-transcript` (provisional name) that sits **below** `medulla-h-ingest` (`medulla-h-ingest` depends on it). `medulla-h-ingest` keeps its name, its `lib.rs` and the remaining 13,477 lines.
+- Proposed cut: move 8,473 lines to a new crate `medulla-handler-ingest-documents` (provisional name) that sits **below** `medulla-handler-ingest` (`medulla-handler-ingest` depends on it). `medulla-handler-ingest` keeps its name, its `lib.rs` and the remaining 13,477 lines.
 - Moves: `source_ingestion` 5,452, `source_ingestion::transcript` 1,062, `source_ingestion::sweep` 896, `source_ingestion::quality` 513, `source_ingestion::proposals` 320, `source_ingestion::media_tag` 143, `document_delete` 87.
 - Stays: `source_ingestion::spec_projection` 3,564, `source_changeset` 2,590, `source_ingestion::documents` 1,452, `web_ingest` 1,296, `meeting_transcript` 917, `ingest_readback` 513, `paper_ingest` 499, `data_prep_declaration` 483, and 9 smaller.
-- Public API `medulla-h-ingest-transcript` must expose to the upper crate (what the upper side imports today; make these `pub`): `source_ingestion`.
+- Public API `medulla-handler-ingest-documents` must expose to the upper crate (what the upper side imports today; make these `pub`): `source_ingestion`.
 - Upward references to resolve first (3 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `source_ingestion` uses lib.rs items (x8); `source_ingestion` uses `paper_ingest` (x1); `source_ingestion::sweep` uses lib.rs items (x1).
-- Blast radius: up to 13 import sites of the moved top-level modules outside the crate, in 8 crates (`benches`, `medulla-h-admin`, `medulla-rdf`, `medulla-server-graph`, `medulla-server-router-arms`, `medulla-server-served-handler-tests`, `src`, `tests`).
+- Blast radius: up to 13 import sites of the moved top-level modules outside the crate, in 8 crates (`benches`, `medulla-handler-admin`, `medulla-rdf`, `medulla-server-graph`, `medulla-server-router-arms`, `medulla-server-served-handler-tests`, `src`, `tests`).
 
-<details><summary>Every node that moves to `medulla-h-ingest-transcript` (7 nodes, 8,473 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-ingest-documents` (7 nodes, 8,473 lines)</summary>
 
 `source_ingestion` 5,452, `source_ingestion::transcript` 1,062, `source_ingestion::sweep` 896, `source_ingestion::quality` 513, `source_ingestion::proposals` 320, `source_ingestion::media_tag` 143, `document_delete` 87
 
 </details>
 
-#### 29. `medulla-h-admin`: 19,622 lines
+#### 29. `medulla-handler-admin`: 19,622 lines
 
 - Workspace layer depth 42; 5 crates depend on it, 5 as a dev-dependency.
-- Proposed cut: move 8,436 lines to a new crate `medulla-h-admin-boot-maintenance` (provisional name) that sits **below** `medulla-h-admin` (`medulla-h-admin` depends on it). `medulla-h-admin` keeps its name, its `lib.rs` and the remaining 11,186 lines.
+- Proposed cut: move 8,436 lines to a new crate `medulla-handler-admin-boot-maintenance` (provisional name) that sits **below** `medulla-handler-admin` (`medulla-handler-admin` depends on it). `medulla-handler-admin` keeps its name, its `lib.rs` and the remaining 11,186 lines.
 - Moves: `admin::connector_pack` 7,859, `boot_maintenance` 254, `admin::package_validation_tests` 246, `admin::workflow_registry_tests` 60, `admin` 17.
 - Stays: `admin::connector_pack` 4,807, `graph_schema` 4,172, `connector_pack_projection` 1,416, `admin::cluster` 556, `admin::component_content_tests` 209, `lib.rs` 26.
-- Public API `medulla-h-admin-boot-maintenance` must expose to the upper crate (what the upper side imports today; make these `pub`): `admin::connector_pack::tests`, `admin::connector_pack`, `admin::connector_pack::tests::sync_harness`.
+- Public API `medulla-handler-admin-boot-maintenance` must expose to the upper crate (what the upper side imports today; make these `pub`): `admin::connector_pack::tests`, `admin::connector_pack`, `admin::connector_pack::tests::sync_harness`.
 - Upward references to resolve first (1 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `admin::connector_pack` uses lib.rs items (x2).
 - Blast radius: up to 8 import sites of the moved top-level modules outside the crate, in 7 crates (`medulla-persistence`, `medulla-server`, `medulla-server-mutation`, `medulla-server-router`, `medulla-server-served-handler-tests`, `medulla-server-served-tests`, `src`).
 
-<details><summary>Every node that moves to `medulla-h-admin-boot-maintenance` (20 nodes, 8,436 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-admin-boot-maintenance` (20 nodes, 8,436 lines)</summary>
 
 `admin::connector_pack::tests::source_approval` 1,760, `admin::connector_pack::tests::admin` 897, `admin::connector_pack::tests` 826, `admin::connector_pack::tests::storage_acceptance` 747, `admin::connector_pack::tests::content_model` 746, `admin::connector_pack` 564, `admin::connector_pack::tests::source_sync` 534, `admin::connector_pack::tests::sync_harness` 373, `admin::connector_pack::tests::scale` 345, `admin::connector_pack::tests::pack_source` 338, `boot_maintenance` 254, `admin::package_validation_tests` 246, `admin::connector_pack::tests::concept_lineage` 174, `admin::connector_pack::tests::external_schema` 133, `admin::connector_pack::tests::sql_columns` 122, `admin::connector_pack::release_approval` 113, `admin::connector_pack::self_served_catalog` 98, `admin::connector_pack::tests::embedding_set` 89, `admin::workflow_registry_tests` 60, `admin` 17
 
 </details>
 
-#### 30. `medulla-h-decide-runlog`: 16,676 lines
+#### 30. `medulla-handler-decide-admission`: 16,676 lines
 
 - Workspace layer depth 43; 6 crates depend on it, 1 as a dev-dependency.
-- Proposed cut: move 6,604 lines to a new crate `medulla-h-decide-runlog-policy-activation` (provisional name) that sits **below** `medulla-h-decide-runlog` (`medulla-h-decide-runlog` depends on it). `medulla-h-decide-runlog` keeps its name, its `lib.rs` and the remaining 10,072 lines.
+- Proposed cut: move 6,604 lines to a new crate `medulla-handler-decide-policy` (provisional name) that sits **below** `medulla-handler-decide-admission` (`medulla-handler-decide-admission` depends on it). `medulla-handler-decide-admission` keeps its name, its `lib.rs` and the remaining 10,072 lines.
 - Moves: `decide::family` 3,363, `decide::policy_activation` 863, `decide::stat_task_plan` 859, `decide::stat_generation_cycle` 442, `decide::stat_reputation` 433, `decide::stat_generation_space` 193, `decide::steps_read` 169, `decide::stat_retrieval` 159, `decide::stat_generation_hi` 70, `decide` 46, `decide::stat_view_lo` 7.
 - Stays: `decide::family` 8,055, `decide::assemble` 671, `decide::stat_writeback` 495, `decide::stat_decision_reads` 493, `decide::definitions_read` 238, `decide::stat_topology` 105, `lib.rs` 15.
-- Public API `medulla-h-decide-runlog-policy-activation` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::steps_read`, `decide::stat_task_plan`.
+- Public API `medulla-handler-decide-policy` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::steps_read`, `decide::stat_task_plan`.
 - Upward references: none found by the static scan. This is a clean cut.
-- Blast radius: up to 31 import sites of the moved top-level modules outside the crate, in 6 crates (`medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-learning`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-server-router`).
+- Blast radius: up to 31 import sites of the moved top-level modules outside the crate, in 6 crates (`medulla-handler-decide`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-learning`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-server-router`).
 
-<details><summary>Every node that moves to `medulla-h-decide-runlog-policy-activation` (29 nodes, 6,604 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-policy` (29 nodes, 6,604 lines)</summary>
 
 `decide::policy_activation` 863, `decide::stat_task_plan` 859, `decide::stat_generation_cycle` 442, `decide::stat_reputation` 433, `decide::family::held_item_admission` 307, `decide::family::runtime_quota` 288, `decide::family::probe_verdict` 283, `decide::family::resolve_conflict` 215, `decide::family::trajectory_ladder` 212, `decide::family::recruit` 201, `decide::stat_generation_space` 193, `decide::family::autonomy` 188, `decide::family::analyst_synthesis` 177, `decide::family::insight_selection` 176, `decide::family::branch_outcome` 173, `decide::steps_read` 169, `decide::stat_retrieval` 159, `decide::family::step_verification` 146, `decide::family::answer_ranking` 144, `decide::family::population_drift` 141, `decide::family::context_replacement` 141, `decide::family::reward_decomposition` 138, `decide::family::fanout_width` 134, `decide::family::serving_technique` 111, `decide::family::task_plan` 94, `decide::family::capacity_proposal` 94, `decide::stat_generation_hi` 70, `decide` 46, `decide::stat_view_lo` 7
 
@@ -613,33 +613,33 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 </details>
 
-#### 32. `medulla-h-decide-learning`: 18,242 lines
+#### 32. `medulla-handler-decide-learning`: 18,242 lines
 
 - Workspace layer depth 44; 6 crates depend on it, 2 as a dev-dependency.
-- Proposed cut: move 5,225 lines to a new crate `medulla-h-decide-learning-stat-adapter` (provisional name) that sits **below** `medulla-h-decide-learning` (`medulla-h-decide-learning` depends on it). `medulla-h-decide-learning` keeps its name, its `lib.rs` and the remaining 13,017 lines.
+- Proposed cut: move 5,225 lines to a new crate `medulla-handler-decide-learning-signals` (provisional name) that sits **below** `medulla-handler-decide-learning` (`medulla-handler-decide-learning` depends on it). `medulla-handler-decide-learning` keeps its name, its `lib.rs` and the remaining 13,017 lines.
 - Moves: `decide::family` 2,294, `decide::stat_adapter` 668, `decide::stat_rule_promotion` 634, `decide::correction` 558, `decide::stat_belief` 235, `decide::windows_read` 173, `decide::stat_penalty` 165, `decide::stat_promotion_hi` 130, `decide::stat_held_item_critique` 94, `decide::stat_verdict_dataset` 86, `decide::stat_delegation` 78, `decide` 68, `decide::stat_log_corrections` 42.
 - Stays: `decide::family` 8,100, `decide::stat_jobs` 1,409, `decide::knowledge_flag` 629, `decide::stat_walk_forward` 475, `decide::stat_skill_eval` 472, `decide::stat_replay` 437, `decide::stat_memory_change` 371, `decide::stat_view` 297, and 8 smaller.
-- Public API `medulla-h-decide-learning-stat-adapter` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::stat_penalty`, `decide::family::merge_arming`, `decide::stat_verdict_dataset`, `decide::stat_delegation`, `decide::stat_held_item_critique`, `decide::stat_promotion_hi`, `decide::family::tool_relevance`.
+- Public API `medulla-handler-decide-learning-signals` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::stat_penalty`, `decide::family::merge_arming`, `decide::stat_verdict_dataset`, `decide::stat_delegation`, `decide::stat_held_item_critique`, `decide::stat_promotion_hi`, `decide::family::tool_relevance`.
 - Upward references to resolve first (1 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `decide` uses lib.rs items (x1).
-- Blast radius: up to 35 import sites of the moved top-level modules outside the crate, in 6 crates (`medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-server-router`, `medulla-server-router-arms`).
+- Blast radius: up to 35 import sites of the moved top-level modules outside the crate, in 6 crates (`medulla-handler-decide`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-server-router`, `medulla-server-router-arms`).
 
-<details><summary>Every node that moves to `medulla-h-decide-learning-stat-adapter` (19 nodes, 5,225 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-learning-signals` (19 nodes, 5,225 lines)</summary>
 
 `decide::stat_adapter` 668, `decide::stat_rule_promotion` 634, `decide::correction` 558, `decide::family::route` 486, `decide::family::run_adjustment` 359, `decide::family::merge_arming` 359, `decide::family::command_config` 329, `decide::family::tool_relevance` 278, `decide::family::defect_triage` 271, `decide::stat_belief` 235, `decide::family::probe_selection` 212, `decide::windows_read` 173, `decide::stat_penalty` 165, `decide::stat_promotion_hi` 130, `decide::stat_held_item_critique` 94, `decide::stat_verdict_dataset` 86, `decide::stat_delegation` 78, `decide` 68, `decide::stat_log_corrections` 42
 
 </details>
 
-#### 33. `medulla-h-decide`: 19,672 lines
+#### 33. `medulla-handler-decide`: 19,672 lines
 
 - Workspace layer depth 45; 7 crates depend on it, 7 as a dev-dependency.
-- Proposed cut: move 7,648 lines to a new crate `medulla-h-decide-commit` (provisional name) that sits **below** `medulla-h-decide` (`medulla-h-decide` depends on it). `medulla-h-decide` keeps its name, its `lib.rs` and the remaining 12,024 lines.
+- Proposed cut: move 7,648 lines to a new crate `medulla-handler-decide-commit` (provisional name) that sits **below** `medulla-handler-decide` (`medulla-handler-decide` depends on it). `medulla-handler-decide` keeps its name, its `lib.rs` and the remaining 12,024 lines.
 - Moves: `decide::commit` 1,605, `decide::stat_tests` 1,045, `decide::claims` 1,004, `decide::knowledge_curation` 807, `decide::loops` 704, `decide::stat_freshness` 563, `decide::stat_distilled` 440, `decide::stat_concentration` 366, `decide::entry_stage` 201, `decide::stat_trajectory` 192, `decide::participant_card` 189, `decide::stat_feedback` 137, `decide::limit_stage` 111, `decide` 104, and 3 smaller.
 - Stays: `decide::stat_decide` 1,670, `decide::stat_learning` 1,158, `decide::execution_answer` 929, `decide::family` 757, `decide::stat_test_support` 743, `usage` 691, `decide::skill_telemetry` 681, `decide::belief_revise` 649, and 22 smaller.
-- Public API `medulla-h-decide-commit` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::stat_concentration`, `decide::stat_trajectory`, `decide::stat_distilled`, `decide::stat_freshness`, `decide::claims`, `decide::limit_stage`, `decide::entry_stage`, `decide::stat_feedback`, `decide::stat_package_run`.
+- Public API `medulla-handler-decide-commit` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide`, `decide::stat_concentration`, `decide::stat_trajectory`, `decide::stat_distilled`, `decide::stat_freshness`, `decide::claims`, `decide::limit_stage`, `decide::entry_stage`, `decide::stat_feedback`, `decide::stat_package_run`.
 - Upward references to resolve first (1 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `decide` uses lib.rs items (x3).
-- Blast radius: up to 113 import sites of the moved top-level modules outside the crate, in 9 crates (`benches`, `medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-server`, `medulla-server-router`, `medulla-server-router-arms`, `medulla-server-served-handler-tests`, `tests`).
+- Blast radius: up to 113 import sites of the moved top-level modules outside the crate, in 9 crates (`benches`, `medulla-handler-decide-family-tests`, `medulla-handler-decide-served-tests`, `medulla-handler-decide-stat-tests`, `medulla-server`, `medulla-server-router`, `medulla-server-router-arms`, `medulla-server-served-handler-tests`, `tests`).
 
-<details><summary>Every node that moves to `medulla-h-decide-commit` (17 nodes, 7,648 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-commit` (17 nodes, 7,648 lines)</summary>
 
 `decide::commit` 1,605, `decide::stat_tests` 1,045, `decide::claims` 1,004, `decide::knowledge_curation` 807, `decide::loops` 704, `decide::stat_freshness` 563, `decide::stat_distilled` 440, `decide::stat_concentration` 366, `decide::entry_stage` 201, `decide::stat_trajectory` 192, `decide::participant_card` 189, `decide::stat_feedback` 137, `decide::limit_stage` 111, `decide` 104, `decide::seam` 79, `decide::participant_derivation` 74, `decide::stat_package_run` 27
 
@@ -661,17 +661,17 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 </details>
 
-#### 35. `medulla-h-decide-stat-tests`: 22,706 lines
+#### 35. `medulla-handler-decide-stat-tests`: 22,706 lines
 
 - Workspace layer depth 46; 2 crates depend on it, 1 as a dev-dependency.
-- Proposed cut: move 11,231 lines to a new crate `medulla-h-decide-execution-answer-tests` (provisional name) that sits **below** `medulla-h-decide-stat-tests` (`medulla-h-decide-stat-tests` depends on it). `medulla-h-decide-stat-tests` keeps its name, its `lib.rs` and the remaining 11,475 lines.
+- Proposed cut: move 11,231 lines to a new crate `medulla-handler-decide-execution-answer-tests` (provisional name) that sits **below** `medulla-handler-decide-stat-tests` (`medulla-handler-decide-stat-tests` depends on it). `medulla-handler-decide-stat-tests` keeps its name, its `lib.rs` and the remaining 11,475 lines.
 - Moves: `decide::stat_tests` 10,644, `decide::execution_answer_tests` 318, `decide::coverage_tests` 262, `decide` 7.
 - Stays: `decide::stat_tests` 11,460, `lib.rs` 15.
-- Public API `medulla-h-decide-execution-answer-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`, `decide::stat_tests::retrieval_tests`, `decide::stat_tests::learning_tests`, `decide::stat_tests::assemble_tests`, `decide::stat_tests::log_tests`, `decide::stat_tests::harness_contrast_tests`, `decide::stat_tests::kernel_family_support`, `decide::stat_tests::consumer_tests`, `decide`, `decide::stat_tests::scorer_tests`.
+- Public API `medulla-handler-decide-execution-answer-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`, `decide::stat_tests::retrieval_tests`, `decide::stat_tests::learning_tests`, `decide::stat_tests::assemble_tests`, `decide::stat_tests::log_tests`, `decide::stat_tests::harness_contrast_tests`, `decide::stat_tests::kernel_family_support`, `decide::stat_tests::consumer_tests`, `decide`, `decide::stat_tests::scorer_tests`.
 - Upward references: none found by the static scan. This is a clean cut.
-- Blast radius: up to 120 import sites of the moved top-level modules outside the crate, in 2 crates (`medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`).
+- Blast radius: up to 120 import sites of the moved top-level modules outside the crate, in 2 crates (`medulla-handler-decide-family-tests`, `medulla-handler-decide-served-tests`).
 
-<details><summary>Every node that moves to `medulla-h-decide-execution-answer-tests` (18 nodes, 11,231 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-execution-answer-tests` (18 nodes, 11,231 lines)</summary>
 
 `decide::stat_tests::task_plan_tests` 1,848, `decide::stat_tests` 1,219, `decide::stat_tests::assemble_tests` 1,068, `decide::stat_tests::consumer_tests` 976, `decide::stat_tests::placement_tests` 920, `decide::stat_tests::harness_contrast_tests` 722, `decide::stat_tests::resolve_entity_tests` 699, `decide::stat_tests::retrieval_tests` 697, `decide::stat_tests::log_tests` 592, `decide::stat_tests::learning_tests` 471, `decide::stat_tests::belief_revision_tests` 467, `decide::stat_tests::scorer_tests` 378, `decide::execution_answer_tests` 318, `decide::stat_tests::certification_tests` 317, `decide::coverage_tests` 262, `decide::stat_tests::belief_tests` 188, `decide::stat_tests::kernel_family_support` 82, `decide` 7
 
@@ -680,46 +680,46 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 36. `medulla-server-router-arms`: 16,018 lines
 
 - Workspace layer depth 46; 3 crates depend on it, 0 as a dev-dependency.
-- Proposed cut: move 7,999 lines to a new crate `medulla-server-router-arms-request-boundary` (provisional name) that sits **below** `medulla-server-router-arms` (`medulla-server-router-arms` depends on it). `medulla-server-router-arms` keeps its name, its `lib.rs` and the remaining 8,019 lines.
+- Proposed cut: move 7,999 lines to a new crate `medulla-server-router-boundary` (provisional name) that sits **below** `medulla-server-router-arms` (`medulla-server-router-arms` depends on it). `medulla-server-router-arms` keeps its name, its `lib.rs` and the remaining 8,019 lines.
 - Moves: `dispatch::router` 4,343, `dispatch::request_boundary` 1,862, `dispatch::telemetry` 1,285, `dispatch::incident` 389, `dispatch::quality` 72, `dispatch` 48.
 - Stays: `dispatch::router` 8,004, `lib.rs` 15.
-- Public API `medulla-server-router-arms-request-boundary` must expose to the upper crate (what the upper side imports today; make these `pub`): `dispatch::router`, `dispatch`, `dispatch::incident`, `dispatch::quality`, `dispatch::router::read_tree`.
+- Public API `medulla-server-router-boundary` must expose to the upper crate (what the upper side imports today; make these `pub`): `dispatch::router`, `dispatch`, `dispatch::incident`, `dispatch::quality`, `dispatch::router::read_tree`.
 - Upward references: none found by the static scan. This is a clean cut.
 - Blast radius: up to 7 import sites of the moved top-level modules outside the crate, in 3 crates (`medulla-server`, `medulla-server-router`, `medulla-server-served-tests`).
 
-<details><summary>Every node that moves to `medulla-server-router-arms-request-boundary` (21 nodes, 7,999 lines)</summary>
+<details><summary>Every node that moves to `medulla-server-router-boundary` (21 nodes, 7,999 lines)</summary>
 
 `dispatch::request_boundary` 1,862, `dispatch::telemetry` 1,285, `dispatch::router::source_ingest` 648, `dispatch::router::memory_change` 636, `dispatch::router::submit_changeset` 533, `dispatch::router::share` 516, `dispatch::router::changeset_index` 411, `dispatch::incident` 389, `dispatch::router::knowledge_bundle` 313, `dispatch::router::import_git_history` 301, `dispatch::router::git_export_pack` 221, `dispatch::router::revert_changeset` 183, `dispatch::router::read_tree` 120, `dispatch::router::telemetry` 102, `dispatch::router::graph_source` 87, `dispatch::router::set_path_grant` 79, `dispatch::quality` 72, `dispatch::router::bookmark_binding` 72, `dispatch::router` 64, `dispatch::router::resource_cost` 57, `dispatch` 48
 
 </details>
 
-#### 37. `medulla-h-decide-served-tests`: 23,189 lines
+#### 37. `medulla-handler-decide-served-tests`: 23,189 lines
 
 - Workspace layer depth 47; 0 crates depend on it, 0 as a dev-dependency.
-- Proposed cut: move 11,511 lines to a new crate `medulla-h-decide-served-stat-tests` (provisional name) that sits **above** `medulla-h-decide-served-tests` (it depends on `medulla-h-decide-served-tests`). `medulla-h-decide-served-tests` keeps its name, its `lib.rs` and the remaining 11,678 lines.
+- Proposed cut: move 11,511 lines to a new crate `medulla-handler-decide-served-stat-tests` (provisional name) that sits **above** `medulla-handler-decide-served-tests` (it depends on `medulla-handler-decide-served-tests`). `medulla-handler-decide-served-tests` keeps its name, its `lib.rs` and the remaining 11,678 lines.
 - Moves: `decide::stat_tests` 11,496, `lib.rs` 15.
 - Stays: `decide::stat_tests` 11,675, `decide` 3.
-- Public API `medulla-h-decide-served-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`.
+- Public API `medulla-handler-decide-served-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`.
 - Upward references: none found by the static scan. This is a clean cut.
 - Blast radius: no import site outside the crate names a moved top-level module by path (check re-exports in `lib.rs` and the facade).
 
-<details><summary>Every node that moves to `medulla-h-decide-served-stat-tests` (33 nodes, 11,511 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-served-stat-tests` (33 nodes, 11,511 lines)</summary>
 
 `decide::stat_tests::skill_telemetry_tests` 930, `decide::stat_tests::route_tests` 785, `decide::stat_tests::skill_evolution_tests` 783, `decide::stat_tests::writeback_queue_tests` 659, `decide::stat_tests::trajectory_ladder_tests` 564, `decide::stat_tests::run_adjustment_tests` 510, `decide::stat_tests::step_verification_tests` 493, `decide::stat_tests::probe_verdict_tests` 489, `decide::stat_tests::reputation_tests` 482, `decide::stat_tests::policy_activation_tests` 473, `decide::stat_tests::usage_guidance_tests` 464, `decide::stat_tests::playbook_triage_tests` 401, `decide::stat_tests::reward_decomposition_tests` 373, `decide::stat_tests::skill_workflow_tests` 363, `decide::stat_tests::placement_plan_tests` 354, `decide::stat_tests::process_decision_tests` 318, `decide::stat_tests::temporal_basis_tests` 316, `decide::stat_tests::retention_tests` 303, `decide::stat_tests::recursion_mode_tests` 280, `decide::stat_tests::retrieval_eval_tests` 272, `decide::stat_tests::topology_tests` 223, `decide::stat_tests::retrieval_adoption_tests` 203, `decide::stat_tests::probe_selection_tests` 199, `decide::stat_tests::resolve_conflict_tests` 198, `decide::stat_tests::scale_intent_tests` 185, `decide::stat_tests::tool_action_admission_tests` 165, `decide::stat_tests::revert_family_tests` 145, `decide::stat_tests::reasoning_paradigm_tests` 138, `decide::stat_tests::serving_technique_tests` 132, `decide::stat_tests::run_observation_tests` 119, `decide::stat_tests::process_remediation_tests` 108, `decide::stat_tests::pretool_risk_tests` 69, `lib.rs` 15
 
 </details>
 
-#### 38. `medulla-h-decide-family-tests`: 22,910 lines
+#### 38. `medulla-handler-decide-family-tests`: 22,910 lines
 
 - Workspace layer depth 47; 0 crates depend on it, 0 as a dev-dependency.
-- Proposed cut: move 10,932 lines to a new crate `medulla-h-decide-family-served-tests` (provisional name) that sits **below** `medulla-h-decide-family-tests` (`medulla-h-decide-family-tests` depends on it). `medulla-h-decide-family-tests` keeps its name, its `lib.rs` and the remaining 11,978 lines.
+- Proposed cut: move 10,932 lines to a new crate `medulla-handler-decide-family-served-tests` (provisional name) that sits **below** `medulla-handler-decide-family-tests` (`medulla-handler-decide-family-tests` depends on it). `medulla-handler-decide-family-tests` keeps its name, its `lib.rs` and the remaining 11,978 lines.
 - Moves: `decide::stat_tests` 10,929, `decide` 3.
 - Stays: `decide::stat_tests` 11,963, `lib.rs` 15.
-- Public API `medulla-h-decide-family-served-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`.
+- Public API `medulla-handler-decide-family-served-tests` must expose to the upper crate (what the upper side imports today; make these `pub`): `decide::stat_tests`.
 - Upward references: none found by the static scan. This is a clean cut.
 - Blast radius: no import site outside the crate names a moved top-level module by path (check re-exports in `lib.rs` and the facade).
 
-<details><summary>Every node that moves to `medulla-h-decide-family-served-tests` (31 nodes, 10,932 lines)</summary>
+<details><summary>Every node that moves to `medulla-handler-decide-family-served-tests` (31 nodes, 10,932 lines)</summary>
 
 `decide::stat_tests::instruction_disclosure_tests` 985, `decide::stat_tests::fanout_tests` 883, `decide::stat_tests::friction_report_tests` 616, `decide::stat_tests::drift_refresh_tests` 543, `decide::stat_tests::comparative_analysis_tests` 496, `decide::stat_tests::held_item_admission_tests` 451, `decide::stat_tests::paper_admission_tests` 435, `decide::stat_tests::commit_tests` 405, `decide::stat_tests::feedback_loop_tests` 393, `decide::stat_tests::entry_trust_tests` 374, `decide::stat_tests::generated_code_admission_tests` 352, `decide::stat_tests::harness_adoption_tests` 338, `decide::stat_tests::freshness_refresh_tests` 336, `decide::stat_tests::field_shielding_tests` 335, `decide::stat_tests::org_runtime_tests` 333, `decide::stat_tests::memory_change_tests` 331, `decide::stat_tests::insight_tests` 325, `decide::stat_tests::failure_patterns_tests` 315, `decide::stat_tests::knob_tests` 304, `decide::stat_tests::item_recommendation_tests` 293, `decide::stat_tests::limit_guard_tests` 288, `decide::stat_tests::evaluator_tests` 270, `decide::stat_tests::feedback_tests` 267, `decide::stat_tests::council_tests` 223, `decide::stat_tests::nl_tests` 222, `decide::stat_tests::context_replacement_tests` 222, `decide::stat_tests::lifecycle_record_tests` 206, `decide::stat_tests::review_tests` 206, `decide::stat_tests` 100, `decide::stat_tests::connector_triage_tests` 82, `decide` 3
 
@@ -760,15 +760,15 @@ Sizes re-measured after the `origin/main` merge and the first cuts; the filing-t
 |---|---|---|---:|---|---|---:|---:|---|
 | 41 | 6 | `medulla-table-store` | 24,267 | `medulla-table-scope` | `medulla-table-store-property-graph` (row 15's name, absorbing the ann + matview clusters) + an item-level carve from `store.rs` | ~9,600 | ~14,650 | many — invert |
 | 42 | 6 | `medulla-transaction` | 21,747 | `medulla-transaction-occ` | `medulla-transaction-graft` (row 11) + `medulla-transaction-outbox` | 7,576 | 14,171 | 0 |
-| 43 | 6 | `medulla-storage` | 21,938 | `medulla-storage-recovery` | `medulla-storage-upgrades` + `medulla-storage-lineage` | 7,398 | 14,540 | 0 |
+| 43 | 6 | `medulla-storage` | 21,938 | `medulla-storage-layout` | `medulla-storage-upgrades` + `medulla-storage-lineage` | 7,398 | 14,540 | 0 |
 | 44 | 6 | `medulla-graph-core` | 21,661 | `medulla-graph-neighborhood` | `medulla-graph-core-schema-sources` (row 13) + `medulla-graph-core-index` | 7,400 | 14,261 | 6 module pairs |
 | 45 | 6 | `medulla-core` | 19,034 | `medulla-core-vocabulary` | `medulla-core-lifecycle` (row 14) + `medulla-core-process` | 5,113 | 13,921 | 0 |
 | 46 | 6 | `medulla-numeric` | 16,346 | `medulla-numeric-business` (row 10) | `medulla-numeric-risk` | 1,772 | 14,574 | 0 |
-| 47 | 6 | `medulla-protocol-types` | 17,867 | `medulla-protocol-types-result-contract` (row 8) | `medulla-protocol-types-mutation-batch` | 4,161 | 13,706 | 0 (test-only fixture ref) |
-| 48 | 6 | `medulla-identity-core-types` | 19,089 | `medulla-identity-core-types-relations` (row 2) | `medulla-identity-core-types-store` | 6,124 | 12,965 | 4 refs — move down |
+| 47 | 6 | `medulla-protocol-types` | 17,867 | `medulla-protocol-contracts` (row 8) | `medulla-protocol-types-mutation-batch` | 4,161 | 13,706 | 0 (test-only fixture ref) |
+| 48 | 6 | `medulla-identity-core-types` | 19,089 | `medulla-identity-relations` (row 2) | `medulla-identity-store` | 6,124 | 12,965 | 4 refs — move down |
 | 49 | 6 | `medulla-raft` | 16,374 | `medulla-raft-membership` (row 23) | `medulla-raft-command` | 2,191 | 14,183 | 4+ refs — invert |
 | 50 | gap | `medulla-persistence` | 19,744 | `medulla-persistence-auxiliary-stores` (row 20) | `medulla-persistence-shardops` | ~6,933 | ~12,811 | 6 module pairs — 5 move down, 1 inverts |
-| 51 | gap | `medulla-h-ingest` | 19,540 | `medulla-h-ingest-transcript` (row 28) | `medulla-h-ingest-served` | 7,262 | 12,286 | 0 — closed component |
+| 51 | gap | `medulla-handler-ingest` | 19,540 | `medulla-handler-ingest-documents` (row 28) | `medulla-handler-ingest-changeset` | 7,262 | 12,286 | 0 — closed component |
 | 52 | gap | `medulla-reasoner` | 16,199 | — | `medulla-reasoner-datalog` | 5,125 | ~11,074 | 0 stay→moved; child→origin 5 pairs + 1 widening |
 
 Rows 50–52 are boundaries filed by the gap audit (re-measured on the merged tree) and run ahead of the wave-6 queue; row 51 has landed. The wave-6 rows stay queued behind the section-3.1 rows of the same crate.
@@ -782,10 +782,10 @@ Per-crate boundaries:
 - **45. `medulla-core`**: `medulla-core-lifecycle` (row 14's cut, 1,319) and `medulla-core-process` (`process_exchange.rs` 2,753 + `process_import.rs` 643 + `process_compile.rs` 398). Zero outward references — a clean cut.
 - **46. `medulla-numeric`**: `medulla-numeric-risk` (1,772). Zero outward references. `cluster.rs` (1,941) stays with the `[profile.test.package.medulla-numeric]` `opt-level = 3` override — the override follows the k-means code (review item 3).
 - **47. `medulla-protocol-types`**: `medulla-protocol-types-mutation-batch` takes `mutation_batch` (2,609) and `change_envelope` (1,552) together: they are bidirectionally coupled (`change_envelope` uses `MutationBatch`/`MutationOperation`; `mutation_batch`'s test module uses `protocol_fixtures::change_envelope`), so one child holds both. Zero production upward references; the child's inline tests need the fixture helper — move that helper down or build it in-crate.
-- **48. `medulla-identity-core-types`**: `medulla-identity-core-types-store` takes `identity/store` (6,124). `IdentityStore` and its inherent children move together (impls stay with their type). Four outward references (`identity::MAX_THROTTLE_KEYS` and three `crate::identity::` uses): move the items down. `identity/tests` (6,253) stays unless a module tests moved code — check per module at execution time.
+- **48. `medulla-identity-core-types`**: `medulla-identity-store` takes `identity/store` (6,124). `IdentityStore` and its inherent children move together (impls stay with their type). Four outward references (`identity::MAX_THROTTLE_KEYS` and three `crate::identity::` uses): move the items down. `identity/tests` (6,253) stays unless a module tests moved code — check per module at execution time.
 - **49. `medulla-raft`**: `medulla-raft-command` takes `raft/command` (2,191: `native/` catalog/sealed + the enrichment tests). It references `RaftRequest`, `GroupId`, `ReplicatedMutation` and `network` from the origin — invert through traits in the child or move those items down. `raft/store` (2,992) stays: `medulla-raft-membership` already took the self-contained `membership_shrink` subset (row 23's honest partial).
 - **50. `medulla-persistence`**: `medulla-persistence-shardops` (BELOW) takes `online_reshard` (2,139 + its `diff/` 84), `shard_migrate` (630 + `inplace`/`payload`/`readiness`/`swap`), `backup` (1,033), `durable_stores` (891), `rebalance` (492), `tenant_catalog` (370) and `writer_reply` (63) — 6,832 — plus seven items extracted from stay files (~101: the private-integrity block and its two cfg-gated helpers, `ADMIN_MUTATIONS_STORE`, `RAFT_META`, `ENCRYPTION_CANARY`, `ENCRYPTION_KEY_BINDING_KEY`, `shard_index`, `NODE_INFO_PHYSICAL_STORE`). Five of the six upward module pairs resolve by moving those items down; the sixth (`Cmd` inside `online_reshard`) cannot move down — its variants carry a decision-certificate type pinned to the origin tree — so it inverts through a three-method `RawGraphChannel` trait in the child, with the origin owning all `Cmd` construction. The `redb_backend/` tree (9,009 — inherent impls stay with their type), `object_store_backend/`, `backup_replay`, `node_info_store`, `provenance_anchor` and `lib.rs`'s `AsRedb` stay. Post-cut: child ≈6,958 · origin ≈12,811.
-- **51. `medulla-h-ingest`** (landed): `medulla-h-ingest-served` (BELOW) takes the served method-handler surface — `source_changeset` (+ `git`/`provenance`), `source_history`, `source_symbol_edit`, `source_tree`, `source_revert`, `web_ingest` (+ its tests), `meeting_transcript`, `ingest_readback`, `data_prep_declaration` and `lineage` — 7,262 incl. its `lib.rs`. A closed component: zero origin↔moved edges in either direction; the moved modules' sibling refs to the existing repository/source children follow the established same-layer pattern. `source_ingestion` (11,287), `paper_ingest` (499) and `lifecycle_status` (480) stay — their edges into `source_ingestion` internals would become child→origin. Post-cut: origin 12,286.
+- **51. `medulla-handler-ingest`** (landed): `medulla-handler-ingest-changeset` (BELOW) takes the served method-handler surface — `source_changeset` (+ `git`/`provenance`), `source_history`, `source_symbol_edit`, `source_tree`, `source_revert`, `web_ingest` (+ its tests), `meeting_transcript`, `ingest_readback`, `data_prep_declaration` and `lineage` — 7,262 incl. its `lib.rs`. A closed component: zero origin↔moved edges in either direction; the moved modules' sibling refs to the existing repository/source children follow the established same-layer pattern. `source_ingestion` (11,287), `paper_ingest` (499) and `lifecycle_status` (480) stay — their edges into `source_ingestion` internals would become child→origin. Post-cut: origin 12,286.
 - **52. `medulla-reasoner`**: `medulla-reasoner-datalog` (ABOVE — the child depends on the origin) takes `rules` (3,044: engine, capability, syntax, owl_rules, builtins, proof, tests), `reasoning` (998) and `reasoning_closure` (1,083, incl. its cuda backend) — 5,125. Zero stay→moved pairs; the child→origin surface is five module pairs, all landing on `owl.rs`, plus exactly one visibility widening (`term_key` pub(crate)→pub). `owl` and `tableau` stay: they are bidirectionally coupled (owl calls the tableau entry points; tableau uses owl's shared items), so neither side cuts alone; `contract.rs` stays because its orphan-rule impls require a local `ProofNode`. Post-cut: origin ≈11,074.
 
 ## 4. Order of work, and why
@@ -795,7 +795,7 @@ Work bottom-up by layer depth, in the waves of the table, on one branch:
 1. **Wave 1, the type crates** (`medulla-types` to `medulla-decision-types`). They are imported by almost everything above them; `medulla-types` alone has 138 dependent crates. Splitting them first means every higher crate is edited once, against final import paths, instead of being rewritten again each time a lower crate changes. Compile errors also propagate upward, so the lower layers need to be stable before their dependents are touched. This is the largest blast radius and the largest part of the mechanical edit work.
 2. **Wave 2, storage and graph core** (`medulla-protocol-types`, `medulla-storage`, `medulla-numeric`, `medulla-transaction`, `medulla-ann-codes`, `medulla-graph-core`, `medulla-core`, `medulla-table-store`). Storage and the table store have dense internal cycles (see `medulla-storage`, 27 module pairs that point upward, and `medulla-table-store`, 11): spend the design effort here first, while the rest of the tree is still stable.
 3. **Wave 3, engine** (`medulla-exec`, `medulla-federation`, `medulla-plan`, `medulla-server-api`, `medulla-persistence`, `medulla-persistence-records`). Persistence and its records crate carry the largest upward-reference counts of the wave.
-4. **Wave 4, handlers** (`medulla-h-*`, `medulla-raft`, `medulla-server-graph`). These sit near the top, have few dependents, and mostly cut along family or feature boundaries already visible in their module names.
+4. **Wave 4, handlers** (`medulla-handler-*`, `medulla-raft`, `medulla-server-graph`). These sit near the top, have few dependents, and mostly cut along family or feature boundaries already visible in their module names.
 5. **Wave 5, test crates and the router arms.** They have no dependents, the cuts are by file, and none has an upward reference. Do them last because they depend on everything and change whenever a code crate moves.
 
 Within a wave, do the clean cuts (0 upward references) first and the crates with the most upward references (`medulla-storage`, `medulla-table-store`, `medulla-persistence-records`, `medulla-exec`, `medulla-transaction`) with the most care and the most review time.
@@ -842,7 +842,7 @@ The final flip, one change after every crate is under the cap (`MEDULLA-CONTRACT
 ## 7. Known traps
 
 - **Do not split one crate at a time and merge.** A per-crate pull request cannot go green while the other crates are large (cold builds of the big crates take tens of minutes), and each step conflicts with the next. Keep one integration branch, check as you go, test once at the end.
-- **Cut at item level when a module cut cascades.** The first draft of the `medulla-h-decide` map cut at module level and listed 15 upward module pairs; resolving them by moving whole modules down pulled about 58,000 lines into the base crate. The cut that worked moved individual items into new sibling modules (`*_lo`, `*_hi`) of the crate that must hold them. If a cut grows the lower side past the cap, go to item level instead of moving more modules.
+- **Cut at item level when a module cut cascades.** The first draft of the `medulla-handler-decide` map cut at module level and listed 15 upward module pairs; resolving them by moving whole modules down pulled about 58,000 lines into the base crate. The cut that worked moved individual items into new sibling modules (`*_lo`, `*_hi`) of the crate that must hold them. If a cut grows the lower side past the cap, go to item level instead of moving more modules.
 - **Inherent impls stay with their type.** An `impl Type { ... }` must be in the crate that defines `Type`, so a type and its `impl` blocks (for example every `identity::store` child of `IdentityStore`) move together. Trait impls follow the orphan rule.
 - **Visibility widens.** Items another crate names go from `pub(super)`, `pub(crate)` or private to `pub`. Do it deliberately and keep the public surface of the crate documented; the `public-surface` hook reports changes.
 - **Extraction manufactures clone-gate findings.** Moving or extracting code can make a duplicate-function finding out of code that was never copied, because a literal that was inline becomes a function that is structurally identical to an unrelated one. Fix it by removing the repetition, for example by driving the code from a table, not by renaming to defeat the matcher.

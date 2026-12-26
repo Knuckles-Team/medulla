@@ -41,9 +41,9 @@ mod worker {
     use super::*;
     use medulla_core::memory_snapshot as store;
     use medulla_mutation_types::memory_sync::{DocId, SyncRequest};
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::{ChunkStore, HolderChange, HolderId};
     use medulla_server_blob::blob::BlobStateExt;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     use std::time::Duration;
 
     const IDLE: Duration = Duration::from_millis(500);
@@ -147,7 +147,7 @@ mod worker {
     /// The service context the consumer reads and holds under.
     fn service_context(
         anonymous: bool,
-        server: &medulla_server_api_knob_config::server_context::ServerContext,
+        server: &medulla_server_request_context::server_context::ServerContext,
         key: String,
     ) -> Result<VerifiedRequestContext, String> {
         if anonymous {
@@ -161,7 +161,7 @@ mod worker {
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             key,
-            Some(medulla_types_contract::contract::Nonce::minted()),
+            Some(medulla_method_contract::contract::Nonce::minted()),
         ))
     }
 
@@ -232,10 +232,10 @@ mod worker {
         let context =
             service_context(anonymous, &server, format!("memory-snapshot:{graph}:{key}"))?;
         let authority =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)?;
+            medulla_server_request_context::carrier::CarrierAuthority::from_verified(&context)?;
         // The holder is registered under the document owner's scope, the row the
         // router registered, never under the service actor's own scope.
-        let owner_scope = medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(
+        let owner_scope = medulla_server_request_context::carrier::memory_snapshot_owner_scope(
             context.tenant(),
             doc.as_str(),
         );
@@ -271,7 +271,7 @@ mod worker {
     /// One set-like holder change, retried on an engine-owned scope-version conflict.
     fn hold_one(
         blob: &dyn ChunkStore,
-        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
+        authority: &medulla_server_request_context::carrier::CarrierAuthority,
         holder: &HolderChange,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<(), String> {

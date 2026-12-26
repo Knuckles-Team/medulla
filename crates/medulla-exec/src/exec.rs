@@ -318,7 +318,7 @@ fn apply_result_shapes(ctx: &PlanCtx, rows: RowSet) -> Result<RowSet, String> {
     match ctx.policies.filter(|set| set.has_shapes()) {
         Some(_) => Err(format!(
             "{}: this build has no SHACL engine",
-            medulla_types_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
+            medulla_method_contract::contract::ServerErrorCode::PolicyShapeInvalid.as_str()
         )),
         None => Ok(rows),
     }

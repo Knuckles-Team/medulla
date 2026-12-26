@@ -48,8 +48,8 @@
 
 use std::sync::atomic::AtomicU64;
 
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::derive_password as derive_amqp_password_impl;
@@ -778,7 +778,7 @@ async fn pump_consumers(
 fn decode_confirmed(result: &ResultPayload) -> bool {
     if let ResultPayload::Raw(bytes) = result {
         if let Some(ip) = decode_broker_result::<
-            medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish,
+            medulla_protocol_contracts::messaging_wire::IdempotentPublish,
         >(bytes)
         {
             return ip.confirmed;
@@ -987,9 +987,9 @@ mod tests {
     #[test]
     fn eg314_decode_confirmed_reads_idempotent_publish_flag() {
         let confirmed = ResultPayload::of_ref::<
-            medulla_protocol_types_result_contract::result_contract::messaging::PublishIdempotent,
+            medulla_protocol_contracts::result_contract::messaging::PublishIdempotent,
         >(
-            &medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
+            &medulla_protocol_contracts::messaging_wire::IdempotentPublish {
                 confirmed: true,
                 duplicate: false,
                 delivered: 1,
@@ -998,9 +998,9 @@ mod tests {
         .unwrap();
         assert!(decode_confirmed(&confirmed));
         let nacked = ResultPayload::of_ref::<
-            medulla_protocol_types_result_contract::result_contract::messaging::PublishIdempotent,
+            medulla_protocol_contracts::result_contract::messaging::PublishIdempotent,
         >(
-            &medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
+            &medulla_protocol_contracts::messaging_wire::IdempotentPublish {
                 confirmed: false,
                 duplicate: false,
                 delivered: 0,

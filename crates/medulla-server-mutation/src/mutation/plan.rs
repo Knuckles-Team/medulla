@@ -1,7 +1,7 @@
 use medulla_capabilities::DurabilityDomain;
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// The pre-authz identity/placement context a gateway call needs, captured by the
 /// caller (`dispatch_graph_op`) from the graph registry BEFORE its read lock is
@@ -660,7 +660,7 @@ pub fn method_variant_name(m: &Method) -> &'static str {
 }
 
 /// Is `method` one of [`GATEWAY_ROUTED`]? `dispatch_graph_op` routes this set to
-/// `medulla_h_graph::graph_ops::try_handle_gateway`, where one kernel owns apply,
+/// `medulla_handler_graph::graph_ops::try_handle_gateway`, where one kernel owns apply,
 /// durability, audit, and CDC.
 pub fn is_gateway_routed(m: &Method) -> bool {
     // MEDULLA-FEDERATED-QUERY-R724: a `SchemaProjections` list is a read and is
@@ -706,8 +706,8 @@ pub enum ClusterMutationRoute {
     ConsensusFanout,
     /// Cluster-wide, non-graph-scoped admin mutation with its OWN dedicated
     /// handler that resolves `MultiRaft` and performs the leader check /
-    /// `OPERATION_REDIRECTED` routing itself (`medulla_h_admin::raft_admin::try_handle`,
-    /// the same shape `medulla_h_graph::placement::try_handle` uses for reads) — it
+    /// `OPERATION_REDIRECTED` routing itself (`medulla_handler_admin::raft_admin::try_handle`,
+    /// the same shape `medulla_handler_graph::placement::try_handle` uses for reads) — it
     /// does NOT go through [`propose_native_mutation`](medulla_server::dispatch)'s
     /// generic `NativeMutationCommand` proposal/replication path, so it must
     /// never be classified `ConsensusNative` (see [`SELF_ROUTED_ADMIN_METHODS`]).
@@ -729,7 +729,7 @@ pub const CONSENSUS_FANOUT_METHODS: &[&str] = &["MultiGraphBatchUpdate", "ApplyC
 /// in the command catalog; THIS list is every mutating method that instead owns
 /// a dedicated, self-routing handler (resolves `MultiRaft`,
 /// performs the leader check, and answers `OPERATION_REDIRECTED` itself — exactly
-/// like `medulla_h_graph::placement::try_handle` does for the read-only `PlacementRoute`,
+/// like `medulla_handler_graph::placement::try_handle` does for the read-only `PlacementRoute`,
 /// just for a method that also mutates). Routing a `SelfRoutedAdmin` method
 /// through `propose_native_mutation` instead would hit
 /// `NativeMutationCommand::from_public_method`'s `Err` arm (no bounded native
@@ -1026,10 +1026,10 @@ pub fn cluster_mutation_route(method: &Method) -> ClusterMutationRoute {
         };
     }
     if medulla_server_api::mutation_apply::is_durable_mutation(method)
-        && !medulla_server_api_knob_config::batch_compile::canonical::is_work_item_mutation_method(
+        && !medulla_server_request_context::batch_compile::canonical::is_work_item_mutation_method(
             method,
         )
-        && !medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(method)
+        && !medulla_server_request_context::batch_compile::canonical::is_capacity_method(method)
     {
         ClusterMutationRoute::ConsensusGraph
     } else {
@@ -1095,9 +1095,9 @@ fn cluster_mutation_route_admin(method: &Method) -> Option<ClusterMutationRoute>
         // `RaftAddLearner`/`RaftChangeMembership` apart is that they have NO
         // bounded `NativeMutationCommand` at all — see
         // `SELF_ROUTED_ADMIN_METHODS`'s doc comment — and are handled entirely by
-        // `medulla_h_admin::raft_admin::try_handle`, which resolves `MultiRaft` and does
+        // `medulla_handler_admin::raft_admin::try_handle`, which resolves `MultiRaft` and does
         // its own leader check/`OPERATION_REDIRECTED` redirect, exactly like
-        // `medulla_h_graph::placement::try_handle` does for `PlacementRoute`.
+        // `medulla_handler_graph::placement::try_handle` does for `PlacementRoute`.
         debug_assert!(
             SELF_ROUTED_ADMIN_METHODS.contains(&method_variant_name(method)),
             "SELF_ROUTED_ADMIN_METHODS drifted from this match arm"
@@ -1112,7 +1112,7 @@ fn cluster_mutation_route_admin(method: &Method) -> Option<ClusterMutationRoute>
     // `ConsensusNative`'s generic `propose_native_mutation` wrapper (as `Reshard`/
     // `CatalogAssign` correctly do — they have no self-contained commit of their
     // own) would propose a SECOND, redundant raft entry and, worse, re-enter
-    // `medulla_h_graph::placement::try_handle` -> another `commit_placement` proposal from
+    // `medulla_handler_graph::placement::try_handle` -> another `commit_placement` proposal from
     // INSIDE that second entry's own apply callback. `VolatileControl` is the
     // existing bucket for "this method's own mechanism handles durability; the
     // generic cluster-routing layer does nothing extra" (see `Shutdown` above) --

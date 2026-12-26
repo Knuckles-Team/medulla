@@ -14,10 +14,10 @@ use medulla_catalog_types::{
     fleet_catalog::FleetCatalogRow, fleet_catalog::SkillType,
     fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION,
 };
-use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogList;
-use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogLookupRows;
-use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_method_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_protocol_contracts::result_contract::cluster::FleetCatalogList;
+use medulla_protocol_contracts::result_contract::cluster::FleetCatalogLookupRows;
+use medulla_protocol_contracts::result_contract::cluster::ServerDesiredState;
 
 use super::super::registry::{live_desired_states, REGISTRY_GRAPH};
 use super::project::{
@@ -123,7 +123,7 @@ async fn load_commons(
     )
     .await;
     let _registry_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
     let (core, authority) = {
         let current = timed_read(state).await;
         medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(

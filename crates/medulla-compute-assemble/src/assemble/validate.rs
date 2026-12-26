@@ -132,7 +132,7 @@ fn check_digests(inputs: &DecisionInputs) -> Result<(), AssembleError> {
 /// then refuses by name).
 fn check_candidates(
     candidates: &[CandidateFacts],
-    kinds: &medulla_types_contract::contract::BoundedVec<AgentComponentKind, 16>,
+    kinds: &medulla_method_contract::contract::BoundedVec<AgentComponentKind, 16>,
 ) -> Result<(), AssembleError> {
     if candidates.len() > MAX_ASSEMBLY_CANDIDATES {
         return Err(AssembleError::new(

@@ -9,15 +9,15 @@
 
 use std::sync::Arc;
 
+use medulla_protocol_contracts::result_contract::ingestion::CredentialReceipt as CredentialReceiptResult;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::result_contract::ingestion::CredentialReceipt as CredentialReceiptResult;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 use {
-    medulla_identity_core_types_relations::credential_receipt::CredentialReceiptOp,
-    medulla_identity_core_types_relations::credential_receipt::CredentialReceiptRecorded,
-    medulla_identity_core_types_relations::credential_receipt::RECEIPT_NODE_TYPE,
+    medulla_identity_relations::credential_receipt::CredentialReceiptOp,
+    medulla_identity_relations::credential_receipt::CredentialReceiptRecorded,
+    medulla_identity_relations::credential_receipt::RECEIPT_NODE_TYPE,
 };
 
 use medulla_server_graph::dispatch::graph_client::{

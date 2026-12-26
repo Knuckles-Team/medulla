@@ -4,15 +4,15 @@ use super::outbox_decode::ProvenanceBinding;
 use super::targets::MutationPrecondition;
 use super::{MAX_MUTATION_PRECONDITIONS, MAX_PROVENANCE_REFS};
 use crate::outbox::OutboxIntent;
-use medulla_types_contract::{
+use medulla_method_contract::{
     contract::BoundedVec, contract::OpaqueId, contract::ResourceId, contract::MAX_MUTATION_EFFECTS,
     contract::MAX_OUTBOX_INTENTS,
 };
 use {
-    medulla_identity_core_types_relations::authority::AuthorityScope,
-    medulla_identity_core_types_relations::authority::NonceReplayKey,
-    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
-    medulla_identity_core_types_relations::authority::VerifiedAuthority,
+    medulla_identity_relations::authority::AuthorityScope,
+    medulla_identity_relations::authority::NonceReplayKey,
+    medulla_identity_relations::authority::OperationReplayIdentity,
+    medulla_identity_relations::authority::VerifiedAuthority,
 };
 
 impl MutationRequestEnvelope {

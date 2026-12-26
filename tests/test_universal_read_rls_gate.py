@@ -99,9 +99,9 @@ def test_the_gate_refuses_a_transaction_open_to_whoever_knows_its_id(
 ) -> None:
     gate = _gate_module()
     sources = {
-        "txn": gate.read_module_tree("crates/medulla-h-txn/src/txn.rs", root_dir=ROOT),
+        "txn": gate.read_module_tree("crates/medulla-handler-txn/src/txn.rs", root_dir=ROOT),
         "query": gate.read(
-            "crates/medulla-h-query-read-explain-handlers/src/query/overlay.rs"
+            "crates/medulla-handler-query-sql/src/query/overlay.rs"
         ),
         "access": gate.read("crates/medulla-server-auth/src/access.rs"),
     }

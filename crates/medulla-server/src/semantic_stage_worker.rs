@@ -22,10 +22,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_h_retrieve::semantic_index_runtime::graph_source::{
+use medulla_handler_retrieve::semantic_index_runtime::graph_source::{
     graph_source_entity_id, GraphSourceSnapshot,
 };
-use medulla_h_retrieve::semantic_index_runtime::{
+use medulla_handler_retrieve::semantic_index_runtime::{
     existing_semantic_service, semantic_cursor_secret, AuthorizedSqlSourceReadPort,
     SemanticIndexServerAdapter, SqlSourceStageCompletion,
 };
@@ -38,9 +38,9 @@ use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_semantic_index_service::{EngineStageArtifact, EngineStageInput, SemanticIndexService};
 use medulla_server_api::state::{SemanticWake, ServerState};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::knob_config::knobs;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
+use medulla_server_request_context::knob_config::knobs;
 use medulla_transaction::OutboxClaimBudget;
 use sha2::{Digest, Sha256};
 use tokio::sync::{RwLock, Semaphore};
@@ -215,7 +215,7 @@ async fn run_pass(state: &SharedState, wake: &SemanticWake) -> PassReport {
         let space = bound_space(state).await;
         for service in handoffs {
             let space = space.clone();
-            medulla_h_retrieve::semantic_index::run_s6_worker(
+            medulla_handler_retrieve::semantic_index::run_s6_worker(
                 &service,
                 &move || space.clone(),
                 medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
@@ -378,7 +378,7 @@ fn binding_authority(
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         claims,
         format!("{SERVICE_ACTOR}-session"),
-        Some(medulla_types_contract::contract::Nonce::minted()),
+        Some(medulla_method_contract::contract::Nonce::minted()),
     );
     CarrierAuthority::from_verified(&context)
 }
@@ -500,7 +500,7 @@ async fn begin_build(
                 now_ms(),
                 SERVICE_ACTOR,
                 &key,
-                medulla_types_contract::contract::Nonce::minted(),
+                medulla_method_contract::contract::Nonce::minted(),
             )
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -583,7 +583,7 @@ async fn prepare_binding(
         let pinned_binding = binding.clone();
         let epoch = snapshot.epoch();
         if let Some(head) = blocking(move || {
-            medulla_h_retrieve::semantic_index_runtime::graph_source::pin_pending_graph_binding(
+            medulla_handler_retrieve::semantic_index_runtime::graph_source::pin_pending_graph_binding(
                 &owner,
                 &pinned_binding,
                 epoch,
@@ -662,7 +662,7 @@ async fn read_snapshot(
         .get(&selector.graph_id)
         .map(|entry| entry.core.clone())
         .ok_or_else(|| "graph_not_found".to_string())?;
-    medulla_server_router_arms_request_boundary::dispatch::router::graph_source::scan_graph_source(
+    medulla_server_router_boundary::dispatch::router::graph_source::scan_graph_source(
         &core,
         selector,
         |_, _| true,

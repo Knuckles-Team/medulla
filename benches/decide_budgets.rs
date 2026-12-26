@@ -2,7 +2,7 @@
 //! question family (MEDULLA-DECISION-ENGINE-R178.1).
 //!
 //! Every group builds its `Decide` request through the served-test kit
-//! fixtures (`medulla_h_decide::decide::stat_test_support`) and drives it
+//! fixtures (`medulla_handler_decide::decide::stat_test_support`) and drives it
 //! through the verified dispatch boundary, so a group times the served path
 //! (admission, the family hooks, the executor and the sealed record), and a
 //! family that refuses the fixture request times its refusal path.
@@ -56,18 +56,18 @@ use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::harness_config::{
     HarnessConfigEvaluationEvidence, HarnessEvidenceLimits,
 };
-use medulla_h_decide::decide::stat_test_support::{
+use medulla_handler_decide::decide::stat_test_support::{
     declared_request, decode, publish_route_schema, request, Harness, TENANT,
 };
+use medulla_method_contract::contract::BoundedVec;
 use medulla_mutation_types::capacity_lease::LeasePriority;
 use medulla_persistence_records::decision_jobs::encode_artifact;
+use medulla_protocol_contracts::support_04::Response;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
 use medulla_types::edit_machine::EditStatus;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types_contract::contract::BoundedVec;
 use std::hint::black_box;
 use tokio::runtime::{Builder, Runtime};
 use {
@@ -585,7 +585,7 @@ fn bench_merge_arming(
             .registry
             .create_graph(
                 ARMING_GRAPH,
-                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                medulla_protocol_contracts::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -731,7 +731,7 @@ fn bench_defect_triage(
             .registry
             .create_graph(
                 TRIAGE_GRAPH,
-                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                medulla_protocol_contracts::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -811,9 +811,11 @@ const CLAIM_EVIDENCE_ITEMS: usize = 50;
 /// One claim operation through the served handler.
 fn claims(rt: &Runtime, h: &Harness, op: ClaimOp) -> Response {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("bench", TENANT);
-    rt.block_on(medulla_h_decide_commit::decide::claims::handle_claims(
-        &h.state, 1, "default", &verified, op,
-    ))
+    rt.block_on(
+        medulla_handler_decide_commit::decide::claims::handle_claims(
+            &h.state, 1, "default", &verified, op,
+        ),
+    )
 }
 
 /// The `decide/claims` group (MEDULLA-DECISION-ENGINE-R652.6): a claim holding
@@ -909,7 +911,7 @@ fn bench_claims(c: &mut Criterion, rt: &Runtime, report: &mut BTreeMap<String, s
 /// One write-back operation through the served `DecisionLog` handler.
 fn writeback(rt: &Runtime, h: &Harness, computation: WritebackOp) -> Response {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("bench", TENANT);
-    rt.block_on(medulla_h_decide::decide::log::handle_decision_log(
+    rt.block_on(medulla_handler_decide::decide::log::handle_decision_log(
         &h.state,
         1,
         &verified,
@@ -1270,7 +1272,7 @@ fn bench_distilled_rank(
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                medulla_protocol_contracts::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -1311,7 +1313,7 @@ fn bench_distilled_rank(
             fidelity_hi_q16: 65_536,
         })
         .collect();
-    let uploaded = rt.block_on(medulla_h_decide::decide::log::handle_decision_log(
+    let uploaded = rt.block_on(medulla_handler_decide::decide::log::handle_decision_log(
         &h.state,
         9,
         &VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT),
@@ -1562,7 +1564,7 @@ fn loop_blob(value: serde_json::Value) -> Vec<u8> {
 fn agent_loop_batch(round: u64) -> Method {
     use medulla_query_types::wire::BatchOperation;
     let mut operations = Vec::with_capacity(
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().batch_max_operations)
+        usize::try_from(medulla_server_request_context::knob_config::knobs().batch_max_operations)
             .expect("the batch cap fits usize"),
     );
     for slot in 0..32u64 {
@@ -1765,7 +1767,7 @@ const DESIGNATION_QUERIES: usize = 200;
 const RARE_CAPABILITY: &str = "cap:rare";
 
 fn designation_record(
-    tenant: &medulla_types_contract::contract::TenantId,
+    tenant: &medulla_method_contract::contract::TenantId,
     index: usize,
 ) -> medulla_decision_policy_types::decision::capability_designation::CapabilityRecord {
     use {
@@ -1786,7 +1788,7 @@ fn designation_record(
     }
     CapabilityRecord {
         tenant_id: Some(tenant.clone()),
-        entity_id: medulla_types_contract::contract::OpaqueId::new(format!("agent-{index}"))
+        entity_id: medulla_method_contract::contract::OpaqueId::new(format!("agent-{index}"))
             .unwrap(),
         entity_kind: EntityKind::Agent,
         capabilities,
@@ -1821,7 +1823,7 @@ fn bench_capability_designation(
     use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
     let knobs = DesignationKnobs::from_policy(&DecisionPolicy::engine_default());
-    let tenant = medulla_types_contract::contract::TenantId::new(TENANT).unwrap();
+    let tenant = medulla_method_contract::contract::TenantId::new(TENANT).unwrap();
     let index = CapabilityIndex::new(ShardLimits {
         max_records: records + 1_024,
         compact_ratio_q32: knobs.tombstone_compact_ratio_q32,
@@ -1972,7 +1974,7 @@ fn bench_retrieval_learning(
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
     use medulla_exec_incremental::exec::TextEmbedder;
-    use medulla_h_decide::decide::stat_test_support::{
+    use medulla_handler_decide::decide::stat_test_support::{
         generation_cycle_fixture, submit_generation_cycle, CYCLE_DIMS,
     };
     use {
@@ -2129,7 +2131,7 @@ fn bench_load_set(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
+    use medulla_handler_decide_ladder::decide::stat_designation::shared_capability_index;
     use {
         medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
         medulla_decision_policy_types::decision::capability_designation::EntityKind,
@@ -2141,7 +2143,7 @@ fn bench_load_set(
     };
 
     let (h, asked) = rt.block_on(fixture(QuestionKind::LoadSet));
-    let tenant = medulla_types_contract::contract::TenantId::new(TENANT).unwrap();
+    let tenant = medulla_method_contract::contract::TenantId::new(TENANT).unwrap();
     let index = rt.block_on(async { shared_capability_index(&*h.state.read().await) });
     let mut rng = Xorshift(0x0176_0006_5eed_cafe);
     for pack in 0..LOAD_SET_PACKS {
@@ -2150,7 +2152,7 @@ fn bench_load_set(
             let ordinal = pack * LOAD_SET_TOOLS_PER_PACK + slot;
             let record = CapabilityRecord {
                 tenant_id: Some(tenant.clone()),
-                entity_id: medulla_types_contract::contract::OpaqueId::new(format!(
+                entity_id: medulla_method_contract::contract::OpaqueId::new(format!(
                     "mcp:{connector}/tool/t{slot}"
                 ))
                 .unwrap(),
@@ -2625,7 +2627,7 @@ fn bench_memory_consolidate(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use medulla_types_contract::contract::{ResourceId, TenantId};
+    use medulla_method_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         MemoryKind, MemoryRecallRequest, MemoryRecord, MemoryRememberRequest, MemoryTier,
         MEMORY_RECORD_SCHEMA_VERSION,
@@ -2944,7 +2946,7 @@ fn bench_belief_revision(
     };
     let pass = |ids: Vec<String>| {
         let response = rt.block_on(
-            medulla_h_decide::decide::belief_revise::handle_belief_revise(
+            medulla_handler_decide::decide::belief_revise::handle_belief_revise(
                 &h.state,
                 2,
                 &verified,
@@ -3122,12 +3124,10 @@ async fn dispatch_policy_json(h: &Harness, method: serde_json::Value) -> serde_j
         "policy bench refused: {response:?}"
     );
     match response.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice(&bytes).expect("a msgpack result")
         }
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
-            value
-        }
+        Some(medulla_protocol_contracts::support_04::ResultPayload::Json(value)) => value,
         other => panic!("policy bench answered {other:?}"),
     }
 }
@@ -3318,8 +3318,9 @@ fn bench_memory_scaling(
     let remember = |n: usize| {
         let needle = n.is_multiple_of(1000);
         let record = MemoryRecord {
-            memory_id: medulla_types_contract::contract::ResourceId::new(format!("m:{n}")).unwrap(),
-            tenant: medulla_types_contract::contract::TenantId::new(TENANT).unwrap(),
+            memory_id: medulla_method_contract::contract::ResourceId::new(format!("m:{n}"))
+                .unwrap(),
+            tenant: medulla_method_contract::contract::TenantId::new(TENANT).unwrap(),
             kind: MemoryKind::Fact,
             tier: MemoryTier::Semantic,
             text: if needle {
@@ -3807,7 +3808,7 @@ async fn harness_config_record() -> (Harness, StatisticalDecisionRecord) {
 /// A changed record with its ids and digests recomputed.
 fn reseal(mut record: StatisticalDecisionRecord) -> StatisticalDecisionRecord {
     record.inputs_digest = medulla_query_types::solve_scalar::digest_text(
-        medulla_h_decide::decide::stat_decide::STATISTICAL_INPUTS_DOMAIN,
+        medulla_handler_decide::decide::stat_decide::STATISTICAL_INPUTS_DOMAIN,
         &(&record.question, &record.inputs),
     );
     record.record_id = format!(

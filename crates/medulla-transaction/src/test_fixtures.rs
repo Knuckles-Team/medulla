@@ -36,7 +36,7 @@ pub fn operation_envelope(
     identity: &MutationScopeIdentity,
     batch_id: &str,
 ) -> medulla_protocol_types::mutation_batch::MutationEnvelope {
-    let method = medulla_types_contract::contract::MethodId::new(
+    let method = medulla_method_contract::contract::MethodId::new(
         medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS,
     )
     .unwrap();
@@ -47,20 +47,20 @@ pub fn operation_envelope(
             serving_principal: PRINCIPAL,
             request_id: 1,
             idempotency_key: &format!("retry-{batch_id}"),
-            nonce: medulla_types_contract::contract::Nonce::minted(),
+            nonce: medulla_method_contract::contract::Nonce::minted(),
             now_ms: 1,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            method_schema_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            canonical_payload_digest: medulla_method_contract::contract::Digest256::from_bytes(
                 [2_u8; 32],
             ),
-            outbox_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
+            outbox_digest: medulla_method_contract::contract::Digest256::from_bytes([2_u8; 32]),
         },
     )
     .unwrap()
@@ -99,7 +99,7 @@ pub fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
         created_at_ms: 1,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("a fixture batch reseals its envelope over its final body");

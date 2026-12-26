@@ -107,7 +107,7 @@ so they are not specified. Each needs these answers before a row is filed.
   holds the coverage-volume `estimateKind` shape.
 - Contract: `contracts/connector-geospatial-mapping.md:1`.
 - Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
-- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs:1` (the closed enum of codes; `FORMAL_CHECK_FAILED` is declared at `crates/medulla-prover/src/proof_check.rs` per MEDULLA-FORMAL-VERIFICATION)
+- Refusal code: `crates/medulla-method-contract/src/contract/server_error_code.rs:1` (the closed enum of codes; `FORMAL_CHECK_FAILED` is declared at `crates/medulla-prover/src/proof_check.rs` per MEDULLA-FORMAL-VERIFICATION)
   (`SHACL_VIOLATION`).
 - Guard: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
 - Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,
@@ -117,7 +117,7 @@ so they are not specified. Each needs these answers before a row is filed.
 ## Assumptions
 
 - A-1: Core-foundation already names `:Place`, `:Event` and `:Observation`. Status: resolved-by-fact `tests/test_core_ontology_closed.py:100`. Decision: extend them; declare no parallel class.
-- A-2: Shape failures surface as one typed refusal on the RDF write methods. Status: resolved-by-fact `crates/medulla-h-sparql/src/rdf/triples.rs:87`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION` on `AddTriples`, `RemoveTriples` and `DropNamedGraph`, where the write guard's rejection is prefixed with the code (`triples.rs:87`, `:165`, `:212`; routed in `crates/medulla-capabilities/src/error_routing.rs:3103`); the code is registered at `crates/medulla-types-contract/src/contract/server_error_code.rs:937`.
+- A-2: Shape failures surface as one typed refusal on the RDF write methods. Status: resolved-by-fact `crates/medulla-handler-sparql/src/rdf/triples.rs:87`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION` on `AddTriples`, `RemoveTriples` and `DropNamedGraph`, where the write guard's rejection is prefixed with the code (`triples.rs:87`, `:165`, `:212`; routed in `crates/medulla-capabilities/src/error_routing.rs:3103`); the code is registered at `crates/medulla-method-contract/src/contract/server_error_code.rs:937`.
 
 ## Gap sweep
 

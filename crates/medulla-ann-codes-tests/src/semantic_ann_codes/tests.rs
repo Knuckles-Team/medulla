@@ -53,6 +53,7 @@ use medulla_index_types::{
     semantic_index::SemanticStageTransition, semantic_index::SemanticVectorMetric,
     semantic_index::SqlColumnRef, semantic_index::SEMANTIC_SQL_CATALOG_ID,
 };
+use medulla_method_contract::contract::Nonce;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_semantic_index::semantic::SemanticStore;
 use medulla_storage::{
@@ -61,7 +62,6 @@ use medulla_storage::{
     SEMANTIC_HEADS, SEMANTIC_LEXICAL, SEMANTIC_POINTERS, SEMANTIC_SOURCE_PROGRESS,
     SEMANTIC_SQL_SOURCES, SEMANTIC_STAGES, SEMANTIC_STATES,
 };
-use medulla_types_contract::contract::Nonce;
 // `ReadableTable` only: it is the trait that puts `.get()` on the kernel's own
 // returned table handles, and `semantic_arch_gate` deliberately excludes
 // `redb::Table`/`redb::ReadOnlyTable` from its forbidden set for exactly that
@@ -532,7 +532,7 @@ fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
         let physical =
             PhysicalStoreIdentity::new(format!("eg-core:semantic-index:v2:{name}")).unwrap();
         let source =
-            medulla_storage_recovery::physical::read_only::open_read_only(&path, None).unwrap();
+            medulla_storage_layout::physical::read_only::open_read_only(&path, None).unwrap();
         let evidence =
             strict_recovery_evidence_read_only(&source, &physical, OwnerLayout::SemanticIndex)
                 .unwrap();

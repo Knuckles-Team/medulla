@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 /// Current record version of the exchange types.
 pub const ARCHIMATE_EXCHANGE_SCHEMA_VERSION: u16 = 1;

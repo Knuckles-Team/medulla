@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 use {
@@ -259,7 +259,7 @@ mod tests {
         );
         let mut forged_history = with_history(base.clone(), &[9_900]);
         forged_history.history.entries =
-            medulla_types_contract::contract::BoundedVec::new(vec![HistoryEntry {
+            medulla_method_contract::contract::BoundedVec::new(vec![HistoryEntry {
                 revision: 0,
                 fidelity_q4: 10_000,
             }])

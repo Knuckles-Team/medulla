@@ -1,10 +1,10 @@
 //! Who may give a new graph a name that is kept (MEDULLA-IDENTITY-R765.13).
 
 use medulla_identity_core_types::acl::RbacAction;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::CarrierAuthority;
 
 use medulla_isolation::isolation::AccessLevel;
 

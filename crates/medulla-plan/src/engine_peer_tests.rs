@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
+use medulla_protocol_contracts::support_04::Response;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::{protocol::Method, protocol::Request};
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
 
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
-use medulla_federation_engine::federation_opt::{FederationSession, BUDGET_EXCEEDED};
+use medulla_federation_foreign_sources::federation_opt::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_foreign_sources::federation_opt::{FederationSession, BUDGET_EXCEEDED};
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -266,11 +266,12 @@ fn run(
             Op::Limit { k },
         ],
     };
-    let administrator = medulla_federation_engine::inline_source::InlineSourceGrant::for_scopes(
-        "test-administrator",
-        &["federation:admin"],
-    )
-    .expect("an administrator");
+    let administrator =
+        medulla_federation_foreign_sources::inline_source::InlineSourceGrant::for_scopes(
+            "test-administrator",
+            &["federation:admin"],
+        )
+        .expect("an administrator");
     let federated = medulla_federation::federation_opt::FederatedExec::with_session(&session)
         .with_inline_sources(&administrator);
     let ctx = PlanCtx::new(&fixture.view, &fixture.semantic).with_foreign_executor(&federated);
@@ -471,7 +472,7 @@ mod engine_remote_tests {
     use medulla_federation::federation_opt::engine::EngineRemote;
     use medulla_federation::federation_opt::remote::Identity;
     use medulla_federation::federation_opt::remote::RemoteFetch;
-    use medulla_federation_engine::federation_opt::capability::RemoteRequest;
+    use medulla_federation_foreign_sources::federation_opt::capability::RemoteRequest;
 
     fn remote(query: &str) -> ForeignSourceSpec {
         ForeignSourceSpec::RemoteEngine {
@@ -546,9 +547,9 @@ mod engine_remote_tests {
 
     #[test]
     fn framed_peer_serves_equivalent_rows_with_less_transfer() {
+        use medulla_protocol_contracts::support_04::Response;
+        use medulla_protocol_contracts::support_04::ResultPayload;
         use medulla_protocol_types::{protocol::Method, protocol::Request};
-        use medulla_protocol_types_result_contract::support_04::Response;
-        use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         super::allow_port_of(&listener);

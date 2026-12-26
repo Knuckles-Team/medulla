@@ -22,8 +22,8 @@
 //! pure spatial accelerator a caller rebuilds (or persists, via the STR R-tree's serde) as
 //! tasks change.
 
+use medulla_method_contract::transition_refused::TransitionRefused;
 use medulla_types::geo_task_machine::{TaskEvent, TaskStatusKind};
-use medulla_types_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Bbox, Geometry, Point, Polygon};

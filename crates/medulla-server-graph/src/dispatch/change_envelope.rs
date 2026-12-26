@@ -2,13 +2,13 @@
 use super::graph_pipeline::dispatch_graph_op;
 use super::graph_pipeline::GraphOpRouting;
 use crate::dispatch::*;
-use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
-use medulla_server_api_knob_config::caller_rows::{ReplacedEnds, RowWriter};
-#[cfg(feature = "shacl")]
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_protocol_contracts::result_contract::transactions as txn_results;
 #[cfg(feature = "raft")]
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use medulla_server_mutation::mutation_batch::PreparedEnvelopes;
+use medulla_server_request_context::caller_rows::{ReplacedEnds, RowWriter};
+#[cfg(feature = "shacl")]
+use medulla_server_request_context::carrier::GraphReadAuthority;
 
 /// Batch envelope coordinator (CONCEPT:MEDULLA-KG.ingest.batched-change-envelopes). Validates
 /// each envelope's context against the verified request authority, groups envelopes
@@ -268,7 +268,7 @@ pub(in crate::dispatch) use multi_graph::decode_multi_graph_batches;
 pub use multi_graph::multi_graph_batch_update;
 
 fn change_envelope_result(
-    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_contracts::change_envelope::ChangeEnvelopeCommit,
     projection_pending: bool,
 ) -> txn_results::ChangeEnvelopeApplied {
     txn_results::ChangeEnvelopeApplied {
@@ -345,7 +345,7 @@ struct ChangeEnvelopeReplicaCtx<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     req_id: u64,
     graph_name: &'a str,
-    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    graph_type: medulla_protocol_contracts::support_04::GraphType,
     tenant_scope: &'a str,
     fname: &'a str,
     routed_raft: Option<&'a medulla_raft::raft::multi::RoutedRaftHandle>,
@@ -380,7 +380,7 @@ async fn try_replicate_change_envelope(
         .operation()
         .and_then(|operation| operation.nonce_replay_key().ok())
         .map(|key| key.nonce);
-    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+    let mutation = match medulla_server_request_context::RaftMutationContext::from_verified_request(
         envelope.mutation.batch_id.clone(),
         // The dispatch request number the batch was compiled for, read back
         // through the one encoder rather than from a second field.
@@ -395,7 +395,7 @@ async fn try_replicate_change_envelope(
             .unwrap_or_default()
             .to_string(),
         false,
-        medulla_server_api_knob_config::RaftMutationTiming {
+        medulla_server_request_context::RaftMutationTiming {
             placement_epoch: envelope.mutation.placement_epoch,
             fencing_token: envelope.mutation.fencing_token,
             created_at_ms: envelope.mutation.created_at_ms,
@@ -519,7 +519,7 @@ async fn commit_and_prepare<T>(
 fn publish_committed(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
-    commits: &[medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit],
+    commits: &[medulla_protocol_contracts::change_envelope::ChangeEnvelopeCommit],
     prepared: Option<PreparedEnvelopes>,
     shard: u32,
 ) -> Option<String> {
@@ -587,7 +587,7 @@ async fn commit_change_envelope_batch_results(
 /// a projection failure is surfaced as `projection_pending` rather than
 /// pretending the durable commit did not happen.
 fn change_envelope_applied_entry(
-    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_contracts::change_envelope::ChangeEnvelopeCommit,
     projection_error: Option<String>,
 ) -> txn_results::ChangeEnvelopeOutcome {
     let entry = change_envelope_result(committed, projection_error.is_some());
@@ -657,7 +657,8 @@ fn harness_boundary_envelope(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
 ) -> Result<(), String> {
-    let mut state = medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
+    let mut state =
+        medulla_handler_graph_operations::harness_admission::HarnessBoundaryState::default();
     state.check_envelope(envelope, core)
 }
 
@@ -749,7 +750,7 @@ async fn admit_envelope_rows(
             replace_unreadable_ends(writer, core, envelope, &mut ends)?;
         }
         for operation in &envelope.mutation.operations {
-            medulla_server_api_knob_config::media_rows::refuse_named_media_rows(&operation.method)?;
+            medulla_server_request_context::media_rows::refuse_named_media_rows(&operation.method)?;
             medulla_row_guards::governance_guard::refuse_governance_write(
                 &operation.method,
                 core.as_ref(),
@@ -777,7 +778,7 @@ async fn admit_envelope_rows(
 
 /// The verified scopes of a request; none without a verified authority.
 fn scopes_of(
-    authority: &Option<medulla_server_api_knob_config::carrier::GraphReadAuthority>,
+    authority: &Option<medulla_server_request_context::carrier::GraphReadAuthority>,
 ) -> &[String] {
     authority
         .as_ref()
@@ -809,7 +810,7 @@ fn keep_envelope_markings(
         .operations
         .iter()
         .map(|operation| {
-            medulla_server_api_knob_config::caller_rows::keep_markings(
+            medulla_server_request_context::caller_rows::keep_markings(
                 core,
                 writer,
                 operation.method.clone(),
@@ -870,11 +871,11 @@ pub async fn apply_repository_change_envelope(
 /// advance the graph in between, and the envelope then meets a
 /// `WRITE_CONFLICT` the caller never chose and cannot correct. Its route takes
 /// this guard first, reads the version under it, and hands it to the apply.
-pub type GraphWriteGuard = medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard;
+pub type GraphWriteGuard = medulla_server_request_context::routed_write_coalescer::GraphLockGuard;
 
 /// Take the write lock of `graph_name` for an engine-lowered envelope.
 pub async fn lock_graph_for_lowering(graph_name: &str) -> GraphWriteGuard {
-    medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
+    medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await
 }
 
 /// Apply an engine-lowered envelope whose version was read under `held`.
@@ -946,7 +947,7 @@ async fn apply_one_change_envelope_inner(
     let _mutation_guard = match held {
         Some(guard) => guard,
         None => {
-            use medulla_server_api_knob_config::routed_write_coalescer as lanes;
+            use medulla_server_request_context::routed_write_coalescer as lanes;
             if let Err(error) = lanes::ready_for_the_lane().await {
                 return Response::err(req_id, error);
             }
@@ -989,7 +990,7 @@ async fn apply_one_change_envelope_inner(
     // MEDULLA-REPO-INGEST-R002.651.2: a supersession edge and its mark come as a
     // pair and name known facts; a refusal returns before any durable work.
     if let Err(error) =
-        medulla_h_graph::supersession_admission::check_supersessions(&envelope, core)
+        medulla_handler_graph::supersession_admission::check_supersessions(&envelope, core)
     {
         return Response::err(req_id, error);
     }
@@ -1073,7 +1074,7 @@ async fn apply_one_change_envelope_inner(
             // detail, not as an unclassified refusal (spec: MEDULLA-DURABLE-KERNEL-R043.8).
             return Response::err(
                 req_id,
-                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                medulla_protocol_contracts::error_registry::classify_refusal(
                     "INTERNAL",
                     "ApplyChangeEnvelope atomic commit failed: ",
                     &ends.restore(&error),
@@ -1365,7 +1366,7 @@ async fn lower_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &mut [medulla_protocol_types::change_envelope::ChangeEnvelope],
     refuse_stale: bool,
-    ahead: Option<medulla_h_sparql::rdf::Evaluated>,
+    ahead: Option<medulla_handler_sparql::rdf::Evaluated>,
 ) -> Result<LoweredEnvelopes, (usize, String)> {
     let Some(persistence) = ctx.persistence.as_ref() else {
         return Ok(LoweredEnvelopes::new());
@@ -1375,7 +1376,7 @@ async fn lower_rdf_envelopes(
         return Ok(LoweredEnvelopes::new());
     };
     let mut version = ctx.core.version();
-    if medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+    if medulla_server_request_context::routed_write_coalescer::is_before_the_lane() {
         // The version these envelopes were compiled at was a guess: others may have written
         // before the lock was taken. They follow the version the graph has now, which is the
         // durable one (MEDULLA-DURABLE-KERNEL-R031.2).
@@ -1393,7 +1394,8 @@ async fn lower_rdf_envelopes(
                 );
         }
     }
-    medulla_h_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead).await
+    medulla_handler_sparql::rdf::lower_envelopes(write, envelopes, version, refuse_stale, ahead)
+        .await
 }
 
 /// Evaluate the RDF operations of `envelopes` before the graph lock is taken, for a writer that
@@ -1403,15 +1405,15 @@ async fn lower_rdf_envelopes(
 async fn evaluate_rdf_envelopes(
     ctx: &GraphOpRouting<'_>,
     envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
-) -> Option<medulla_h_sparql::rdf::Evaluated> {
-    if !medulla_server_api_knob_config::routed_write_coalescer::is_before_the_lane() {
+) -> Option<medulla_handler_sparql::rdf::Evaluated> {
+    if !medulla_server_request_context::routed_write_coalescer::is_before_the_lane() {
         return None;
     }
     // The rights are read before any row.
     let authority = present_authority(ctx).await.ok()?;
     let write = rdf_write(ctx, authority.as_ref())?;
     let began = std::time::Instant::now();
-    let found = medulla_h_sparql::rdf::evaluate_envelopes(write, envelopes).await;
+    let found = medulla_handler_sparql::rdf::evaluate_envelopes(write, envelopes).await;
     medulla_kernel::commit_clock::note(
         medulla_kernel::commit_clock::Stage::Evaluate,
         began.elapsed(),
@@ -1437,8 +1439,8 @@ async fn present_authority(ctx: &GraphOpRouting<'_>) -> Result<Option<GraphReadA
 fn rdf_write<'a>(
     ctx: &'a GraphOpRouting<'_>,
     read_authority: Option<&'a GraphReadAuthority>,
-) -> Option<medulla_h_sparql::rdf::EnvelopeRdfWrite<'a>> {
-    Some(medulla_h_sparql::rdf::EnvelopeRdfWrite {
+) -> Option<medulla_handler_sparql::rdf::EnvelopeRdfWrite<'a>> {
+    Some(medulla_handler_sparql::rdf::EnvelopeRdfWrite {
         state: ctx.state,
         graph: ctx.graph_name,
         core: ctx.core,
@@ -1468,12 +1470,12 @@ async fn apply_change_envelope_batch(
     #[cfg(feature = "shacl")]
     let ahead = evaluate_rdf_envelopes(&ctx, &envelopes).await;
     if let Err(error) =
-        medulla_server_api_knob_config::routed_write_coalescer::ready_for_the_lane().await
+        medulla_server_request_context::routed_write_coalescer::ready_for_the_lane().await
     {
         return Response::err(req_id, error);
     }
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
             return Response::err(
@@ -1504,7 +1506,8 @@ async fn apply_change_envelope_batch(
     // atomic commit. ONE boundary state spans the batch, in envelope order,
     // so a supersession may name a version written by an earlier envelope of
     // the same write.
-    let mut harness = medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
+    let mut harness =
+        medulla_handler_graph_operations::harness_admission::HarnessBoundaryState::default();
     for (index, envelope) in envelopes.iter().enumerate() {
         if let Err(error) = harness.check_envelope(envelope, &core) {
             // The check error already carries its declared refusal code

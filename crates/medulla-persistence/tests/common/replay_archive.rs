@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_storage_recovery::object::archive::ObjectArchive;
+use medulla_storage_layout::object::archive::ObjectArchive;
 
 pub const TENANT: &str = "engine";
 

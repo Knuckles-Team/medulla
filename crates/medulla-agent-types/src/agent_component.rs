@@ -999,7 +999,7 @@ fn put_input_capabilities(hasher: &mut Sha256, capabilities: Option<&ModelInputC
 /// Absent controls add no bytes to either component digest version.
 fn put_reasoning_controls(
     hasher: &mut Sha256,
-    controls: Option<&medulla_types_contract::reasoning::ReasoningControls>,
+    controls: Option<&medulla_method_contract::reasoning::ReasoningControls>,
 ) {
     let Some(controls) = controls else {
         return;
@@ -3581,7 +3581,7 @@ mod tests {
             request_id: 1,
             principal: format!("principal:sha256:{}", "a".repeat(64)),
             caller_principal: format!("principal:sha256:{}", "b".repeat(64)),
-            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([9; 32]),
+            attempt_nonce: medulla_method_contract::contract::Nonce::from_bytes([9; 32]),
             tenant_id: "tenant-a".into(),
             actor_scope: "agent-builder".into(),
             purpose_id: "agent-construction".into(),

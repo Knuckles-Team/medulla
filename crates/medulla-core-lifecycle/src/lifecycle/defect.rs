@@ -2,12 +2,12 @@
 //! and deduplication. An open defect with the same signature absorbs a new
 //! symptom; a closed one reopens.
 
+use medulla_method_contract::transition_refused::TransitionRefused;
 use medulla_source_types::defect_machine::{DefectEvent, DefectFacts};
 use medulla_source_types::{
     lifecycle::defect_id, lifecycle::sha256_hex, lifecycle::Defect, lifecycle::DefectIntake,
     lifecycle::DefectStatus, lifecycle::Severity, lifecycle::Symptom,
 };
-use medulla_types_contract::transition_refused::TransitionRefused;
 
 fn is_hex_address(token: &str) -> bool {
     token

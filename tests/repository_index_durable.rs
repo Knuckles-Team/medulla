@@ -21,10 +21,10 @@ use crate::test_support;
 use medulla_ingestion_types::ingestion_wire::{
     IndexFileVersion, IndexRepositoryScope, IndexTombstone,
 };
+use medulla_method_contract::contract::BoundedVec;
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types_contract::contract::BoundedVec;
 use sha2::{Digest, Sha256};
 
 const SECRET: &str = "repository-index-durable-secret";

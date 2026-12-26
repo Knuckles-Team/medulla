@@ -10,8 +10,8 @@ use medulla_graph_core::graph::GraphCore;
 use serde_json::json;
 use tokio::sync::RwLock;
 
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_cdc::impact_watch::*;
 
@@ -307,7 +307,7 @@ async fn without_sign_in_a_watch_acts_as_the_program_that_declared_it() {
     use medulla_identity_core_types::acl::{
         AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector,
     };
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_request_context::authority_context::VerifiedRequestContext;
     let state = persisted_state();
     {
         let mut state = state.write().await;

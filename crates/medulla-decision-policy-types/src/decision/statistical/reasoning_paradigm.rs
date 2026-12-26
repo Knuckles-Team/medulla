@@ -6,7 +6,7 @@
 //! whose tag the task does not offer is illegal; the scorer ranks only the
 //! legal set, and an empty legal set abstains `PARADIGM_NONE_ADMISSIBLE`.
 
-use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_method_contract::refusal_code::RefusalCode;
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 

@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_ingest_repository::competency_check::check_competency;
+use medulla_handler_ingest_repository::competency_check::check_competency;
 use medulla_ingestion_types::competency_check::{
     CompetencyCheckRequest, CompetencyQuestion, CqExpect,
 };

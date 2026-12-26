@@ -18,8 +18,8 @@ use medulla_decision_run_types::{
 };
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
+use medulla_method_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
 use medulla_numeric_risk::{

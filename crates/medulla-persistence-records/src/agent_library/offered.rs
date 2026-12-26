@@ -14,7 +14,7 @@ use std::sync::Arc;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::agent_template::{AgentTemplateEntry, TemplateOrigin};
-use medulla_types_contract::plan_step::StepAgent;
+use medulla_method_contract::plan_step::StepAgent;
 use sha2::{Digest, Sha256};
 
 use super::super::agent_component::{component_tables, scan_tenant_heads, ComponentLayer};

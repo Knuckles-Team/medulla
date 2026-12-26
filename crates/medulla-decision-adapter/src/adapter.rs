@@ -16,7 +16,7 @@ use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     UNIT_SCALE_BITS,
 };
 use medulla_decision_types::decision::statistical::feedback::{FeedbackEvent, FeedbackOutcome};
-use medulla_types_contract::contract::BoundedVec;
+use medulla_method_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 
 /// Power-iteration steps per direction.

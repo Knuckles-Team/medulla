@@ -117,7 +117,7 @@ when no such index is registered). `apply_delta` reads content ONLY from that ca
 blob — NEVER by calling back into `core` under the held topology lock — so it can't
 deadlock. `full_rebuild`, which does re-read every live node, is available only as
 an explicit out-of-lock operator repair action; served writes always maintain deltas.
-The adapters live in `crates/medulla-h-retrieve/src/secondary_indexes.rs`.
+The adapters live in `crates/medulla-handler-retrieve/src/secondary_indexes.rs`.
 
 The text (`CONCEPT:MEDULLA-KG.storage.incremental-text`), temporal
 (`CONCEPT:MEDULLA-KG.storage.incremental-temporal`), and derived-OWL

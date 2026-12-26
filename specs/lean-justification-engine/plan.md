@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-A claim in the epistemic layer whose content is a reviewed formalization can carry machine-checked justification. Proof checking is a worker job: `Method::JustifyClaim` and pack import enqueue a `ProofCheck` job on the one analytics job store and return at once; a checker worker registered on a host that declares `proof_check` pulls it, runs the connector's check (`CONN-LEAN-MCP-R001`) and submits a receipt. The engine accepts the receipt only from that admitted worker and only when it binds to the job's statement digest, declaration, elaborated type digest and the engine's own pinned toolchain. The engine never calls out: arbora depends on medulla, never the reverse. One predicate, `ProofReceipt::is_proven`, decides proof binding and standing. Every request and every receipt is audited. Reused owners: the job plane (`crates/medulla-jobs`, `crates/medulla-h-jobs`: lease, fencing, stage, publish, worker registry and host capability declaration), the R006 proof contract (`crates/medulla-types/src/proof.rs`), `WITH PROOF` (`MEDULLA-FEDERATED-QUERY-R068`), the derivation budget family (`StepMeter`), the receipt surface (`MEDULLA-DECISION-ENGINE-R652.10`) and the single-writer claim state (`MEDULLA-DECISION-ENGINE-R652.3`).
+A claim in the epistemic layer whose content is a reviewed formalization can carry machine-checked justification. Proof checking is a worker job: `Method::JustifyClaim` and pack import enqueue a `ProofCheck` job on the one analytics job store and return at once; a checker worker registered on a host that declares `proof_check` pulls it, runs the connector's check (`CONN-LEAN-MCP-R001`) and submits a receipt. The engine accepts the receipt only from that admitted worker and only when it binds to the job's statement digest, declaration, elaborated type digest and the engine's own pinned toolchain. The engine never calls out: arbora depends on medulla, never the reverse. One predicate, `ProofReceipt::is_proven`, decides proof binding and standing. Every request and every receipt is audited. Reused owners: the job plane (`crates/medulla-jobs`, `crates/medulla-handler-jobs`: lease, fencing, stage, publish, worker registry and host capability declaration), the R006 proof contract (`crates/medulla-types/src/proof.rs`), `WITH PROOF` (`MEDULLA-FEDERATED-QUERY-R068`), the derivation budget family (`StepMeter`), the receipt surface (`MEDULLA-DECISION-ENGINE-R652.10`) and the single-writer claim state (`MEDULLA-DECISION-ENGINE-R652.3`).
 
 ## Technical Context
 
@@ -37,11 +37,11 @@ crates/medulla-prover/src/dispatch.rs                              existing: pur
 crates/medulla-prover/src/proof_payload.rs                         existing: pack proof-payload digest verification
 crates/medulla-work-types/src/jobs.rs                              existing: JobKind::ProofCheck, JobOp::WorkerProofReceipt
 crates/medulla-decision-types/src/decision/statistical/placement.rs existing: HeavyCapability::ProofCheck
-crates/medulla-h-jobs/src/jobs/proof_check.rs                      new: JustifyClaim enqueue, receipt admission, audit
+crates/medulla-handler-jobs/src/jobs/proof_check.rs                      new: JustifyClaim enqueue, receipt admission, audit
 crates/medulla-epistemic/src/claims.rs                             existing: standing delegates to is_proven
 crates/medulla-query-types/src/justify_wire.rs                     existing: JustifyClaimResult {claim_id, job_id, statement_digest}
-crates/medulla-h-sparql/src/rdf/justification.rs                   deleted: the arm moves to the jobs router arm
-crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs  existing: payload verification and enqueue
+crates/medulla-handler-sparql/src/rdf/justification.rs                   deleted: the arm moves to the jobs router arm
+crates/medulla-handler-admin-schema/src/admin/connector_pack/import/validation.rs  existing: payload verification and enqueue
 crates/medulla-capabilities/src/domains/query.rs                   existing: JustifyClaim mutates, JobsRedb, audited
 crates/medulla-capabilities/src/error_routing.rs                   existing: the PROOF_ families
 tests/reasoning/test_lean_justification_served.py                  existing: served journey with a test worker
@@ -65,7 +65,7 @@ No unknowns remain in the engine: the direction (the engine never calls out; a w
 Design answers:
 
 - **Owner.** Medulla owns the job, the admission, the predicate and the audit; the connector owns the checker worker (`CONN-LEAN-MCP`).
-- **Cohesion.** `medulla-prover` holds the pure parts (dispatch, the job spec, receipt admission, payload verification); `medulla-h-jobs` holds the served parts on the existing job plane.
+- **Cohesion.** `medulla-prover` holds the pure parts (dispatch, the job spec, receipt admission, payload verification); `medulla-handler-jobs` holds the served parts on the existing job plane.
 - **Dependency direction.** The engine depends on no connector and no door; the worker depends on the engine's job surface.
 - **Interface depth.** One request method, one job kind, one worker op, one landing field (`proof_job`).
 - **Special cases.** A failing or `sorry` receipt that binds is accepted and publishes with no proof; a refused receipt changes no job state; a pack payload is never a justification at import.
@@ -93,15 +93,15 @@ none
 
 ## Production caller chain
 
-- Served justification: the `Method::JustifyClaim` arm (registered beside the R608 reasoning methods in `crates/medulla-protocol-types/src/protocol/method/method_05.rs`) → `try_handle` (`crates/medulla-h-sparql/src/rdf/dispatch.rs`) → `handle_justify_claim` (`crates/medulla-h-sparql/src/rdf/justification.rs`, new) → `dispatch` (`crates/medulla-prover/src/dispatch.rs`, new) → `ProverBackend::check` → the lean-mcp client adapter → `LeanCheckTransport` → `lean_check` through the arbora door (`CONN-LEAN-MCP-R001`) → receipt → `JustifyClaimResult`.
-- Landing: consumer → `Method::Claims` `RecordEvidence` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs`) → `handle_claims` (`crates/medulla-h-decide-commit/src/decide/claims.rs`) → `Evidence::check` (`crates/medulla-decision-statistical-types/src/claims.rs`, the `R652.10` validation with the `R007` pin) → the `record_evidence` statechart event → `proof_standing` on every read (`crates/medulla-epistemic/src/claims.rs`).
-- Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` (`crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs`) → `medulla_prover::verify_proof_payloads` (`crates/medulla-prover/src/proof_payload.rs`, new) → `ProverBackend::check_batch` → the same adapter and door.
+- Served justification: the `Method::JustifyClaim` arm (registered beside the R608 reasoning methods in `crates/medulla-protocol-types/src/protocol/method/method_05.rs`) → `try_handle` (`crates/medulla-handler-sparql/src/rdf/dispatch.rs`) → `handle_justify_claim` (`crates/medulla-handler-sparql/src/rdf/justification.rs`, new) → `dispatch` (`crates/medulla-prover/src/dispatch.rs`, new) → `ProverBackend::check` → the lean-mcp client adapter → `LeanCheckTransport` → `lean_check` through the arbora door (`CONN-LEAN-MCP-R001`) → receipt → `JustifyClaimResult`.
+- Landing: consumer → `Method::Claims` `RecordEvidence` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs`) → `handle_claims` (`crates/medulla-handler-decide-commit/src/decide/claims.rs`) → `Evidence::check` (`crates/medulla-decision-statistical-types/src/claims.rs`, the `R652.10` validation with the `R007` pin) → the `record_evidence` statechart event → `proof_standing` on every read (`crates/medulla-epistemic/src/claims.rs`).
+- Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` (`crates/medulla-handler-admin-schema/src/admin/connector_pack/import/validation.rs`) → `medulla_prover::verify_proof_payloads` (`crates/medulla-prover/src/proof_payload.rs`, new) → `ProverBackend::check_batch` → the same adapter and door.
 - Obsolete paths to delete: the elan toolchain probe and the batched kernel invocation of the first-cut adapter in `crates/medulla-prover/src/lean_adapter.rs` (the spawn path that runs `lean` as a child process); the reshape removes them and nothing else calls them.
 - Request: `Method::JustifyClaim` → the jobs router arm (`crates/medulla-server-router/src/dispatch/router/control_plane.rs`) → `proof_check::handle_justify_claim` → `dispatch` → `proof_check_job` → `JobStore::submit_batch` → audit.
-- Receipt: `AnalyticsJob{WorkerProofReceipt}` → `medulla_h_jobs::jobs::handle` → `proof_check::handle_worker_proof_receipt` → `registered_host_declaration` → `admit_receipt` → stage and publish → audit.
+- Receipt: `AnalyticsJob{WorkerProofReceipt}` → `medulla_handler_jobs::jobs::handle` → `proof_check::handle_worker_proof_receipt` → `registered_host_declaration` → `admit_receipt` → stage and publish → audit.
 - Landing: consumer → `Method::Claims` `RecordEvidence{proof_job}` → `handle_claims` → the succeeded job's receipt → `record_evidence` → `proof_standing` → `is_proven`.
 - Pack import: `ConnectorPack.Import` → `verify_proof_payload_imports` → `verify_proof_payloads` → `proof_check_job` → `JobStore::submit_batch`.
-- Obsolete paths to delete: `crates/medulla-prover/src/lean_adapter.rs`, the `ProverBackend` port, `ProverRegistry`, `production_backend`, `LEAN_DOOR_URL_ENV`, the `ureq` dependency of `medulla-prover`, and `crates/medulla-h-sparql/src/rdf/justification.rs`.
+- Obsolete paths to delete: `crates/medulla-prover/src/lean_adapter.rs`, the `ProverBackend` port, `ProverRegistry`, `production_backend`, `LEAN_DOOR_URL_ENV`, the `ureq` dependency of `medulla-prover`, and `crates/medulla-handler-sparql/src/rdf/justification.rs`.
 
 ### 3.3.7 hardening decisions
 

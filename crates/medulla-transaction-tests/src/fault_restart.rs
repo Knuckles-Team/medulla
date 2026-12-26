@@ -6,7 +6,7 @@
 //! never half.
 
 use super::*;
-use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_storage_layout::tables::RecordedOperation;
 use medulla_transaction::test_access::BATCHES;
 use medulla_transaction::AdmittedMutation;
 use medulla_transaction::ReplayResolution;
@@ -171,11 +171,9 @@ fn a_committed_typed_receipt_reopens_and_replays_by_fresh_nonce() {
             Begin::Apply { source_version } => source_version,
             Begin::Replay(_) => panic!("unexpected replay"),
         };
-        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
-            &recorded.result,
-            "typed replay result",
-        )
-        .unwrap();
+        let result_msgpack =
+            medulla_storage_layout::codec::encode_bounded(&recorded.result, "typed replay result")
+                .unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -269,11 +267,9 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
             Begin::Apply { source_version } => source_version,
             Begin::Replay(_) => panic!("unexpected replay"),
         };
-        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
-            &recorded.result,
-            "typed replay result",
-        )
-        .unwrap();
+        let result_msgpack =
+            medulla_storage_layout::codec::encode_bounded(&recorded.result, "typed replay result")
+                .unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -297,10 +293,10 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
         .expect("typed replay batch")
         .value()
         .to_vec();
-    let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
+    let mut record = medulla_storage_layout::codec::decode_batch_record(&bytes).unwrap();
     record.result_msgpack = None;
     let encoded =
-        medulla_storage_recovery::codec::encode_bounded(&record, "missing typed replay result")
+        medulla_storage_layout::codec::encode_bounded(&record, "missing typed replay result")
             .unwrap();
     batches
         .insert(
@@ -454,7 +450,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     assert_eq!(version(&read).unwrap(), 1);
     assert_eq!(
         medulla_transaction::read_class(&read, "compaction").unwrap(),
-        Some(medulla_storage_recovery::tables::MutationClass::Maintenance)
+        Some(medulla_storage_layout::tables::MutationClass::Maintenance)
     );
     // It consumed no nonce and recorded no operation identity.
     assert_eq!(
@@ -470,7 +466,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert_eq!(
         medulla_transaction::read_class(&read, "caller-op").unwrap(),
-        Some(medulla_storage_recovery::tables::MutationClass::Operation)
+        Some(medulla_storage_layout::tables::MutationClass::Operation)
     );
 }
 
@@ -545,7 +541,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
         // matching result so the ONE contradiction under test -- a maintenance
         // label carrying an operation replay identity -- is what refuses the
         // reopen, rather than an incidental result mismatch masking it.
-        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+        let result_msgpack = medulla_storage_layout::codec::encode_bounded(
             &recorded.result,
             "mutation receipt result",
         )
@@ -564,7 +560,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
 
         // Plant the contradiction the kernel's own write path refuses to make.
         let write = AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner).unwrap();
-        let row = medulla_storage_recovery::tables::OperationReplayRow {
+        let row = medulla_storage_layout::tables::OperationReplayRow {
             identity: identity.clone(),
             idempotency_key: maintenance.idempotency_key().to_string(),
             operation_replay_digest: operation.digest().unwrap(),
@@ -573,7 +569,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
             recorded: RecordedOperation::Receipt(Box::new(recorded)),
         };
         let bytes =
-            medulla_storage_recovery::codec::encode_bounded(&row, "planted replay row").unwrap();
+            medulla_storage_layout::codec::encode_bounded(&row, "planted replay row").unwrap();
         let scope = medulla_storage::ledger_scope_key(&identity);
         write
             .scoped_table_for_test(medulla_transaction::test_access::REPLAY_OPERATIONS)

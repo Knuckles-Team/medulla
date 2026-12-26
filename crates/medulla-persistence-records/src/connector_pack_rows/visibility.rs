@@ -202,7 +202,7 @@ pub mod tests {
         use medulla_catalog_types::connector_pack::{
             McpCatalogSnapshotBinding, PackHeadView, PackImportReceipt,
         };
-        let digest = medulla_types_contract::contract::Digest256::from_bytes([1; 32]);
+        let digest = medulla_method_contract::contract::Digest256::from_bytes([1; 32]);
         let catalog = McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,
@@ -226,7 +226,7 @@ pub mod tests {
             receipt: PackImportReceipt {
                 schema_version: 1,
                 tenant_id: "t".into(),
-                connector: medulla_types_contract::contract::ResourceId::new(connector).unwrap(),
+                connector: medulla_method_contract::contract::ResourceId::new(connector).unwrap(),
                 binding_revision: 1,
                 pack_digest: digest,
                 content_digest: digest,
@@ -236,7 +236,7 @@ pub mod tests {
                 batch_id: "b".into(),
                 committed_version: 1,
                 counts: Default::default(),
-                warnings: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+                warnings: medulla_method_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
                 proof_justifications: Vec::new(),
                 projection: PackProjectionState::Pending,
                 object_model_shape_digest: None,

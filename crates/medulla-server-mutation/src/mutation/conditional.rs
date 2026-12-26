@@ -44,29 +44,29 @@ use medulla_graph_core::graph::GraphCore;
     feature = "rdf"
 ))]
 use medulla_isolation::isolation::AccessLevel;
+#[cfg(any(
+    feature = "mining",
+    feature = "graphlearn",
+    feature = "ml-pipeline",
+    feature = "modality-serving",
+    feature = "query",
+    feature = "cypher",
+    feature = "graphql",
+    feature = "rdf"
+))]
+use medulla_protocol_contracts::support_04::Response;
+#[cfg(any(
+    feature = "mining",
+    feature = "graphlearn",
+    feature = "ml-pipeline",
+    feature = "modality-serving",
+    feature = "query",
+    feature = "cypher",
+    feature = "graphql",
+    feature = "rdf"
+))]
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-#[cfg(any(
-    feature = "mining",
-    feature = "graphlearn",
-    feature = "ml-pipeline",
-    feature = "modality-serving",
-    feature = "query",
-    feature = "cypher",
-    feature = "graphql",
-    feature = "rdf"
-))]
-use medulla_protocol_types_result_contract::support_04::Response;
-#[cfg(any(
-    feature = "mining",
-    feature = "graphlearn",
-    feature = "ml-pipeline",
-    feature = "modality-serving",
-    feature = "query",
-    feature = "cypher",
-    feature = "graphql",
-    feature = "rdf"
-))]
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -182,9 +182,9 @@ where
 /// The ASYNC-apply twin of [`commit_conditional_mutation`] (CONCEPT:MEDULLA-P0-2, L11):
 /// for a routed method whose EXECUTION is itself `async` and needs more than a bare
 /// `&GraphCore` — the query surface (`Sql`/`CypherQuery`/`GraphQl`, run on the
-/// blocking pool via `medulla_h_query::query::try_handle`, needing `state`/`caller`/`rls`)
+/// blocking pool via `medulla_handler_query::query::try_handle`, needing `state`/`caller`/`rls`)
 /// and the native RDF surface (`AddTriples`/`RemoveTriples`/`DropNamedGraph`, run
-/// via `medulla_h_query::rdf::try_handle`; lossless multi-valued literals live inside the
+/// via `medulla_handler_query::rdf::try_handle`; lossless multi-valued literals live inside the
 /// staged graph image). The `apply` closure captures whatever
 /// state it needs and returns the payload; the gateway wraps it with the IDENTICAL
 /// authz / durability / audit / CDC / idempotency contract as the sync path (via the
@@ -251,7 +251,7 @@ where
     // handlers never receive the live serving core, so an execution or durable
     // commit failure cannot leak a partial mutation into RAM.
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
+        medulla_server_request_context::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let prep = match commit_prepare(ctx, plan, method) {
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,
@@ -420,7 +420,7 @@ pub(super) async fn commit_conditional_replay_check(
     feature = "graphql",
     feature = "rdf"
 ))]
-// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-handler-compute).
 #[allow(clippy::result_large_err)]
 pub(super) async fn commit_conditional_stage_and_diff<F, Fut>(
     ctx: &MutationCtx<'_>,
@@ -488,10 +488,10 @@ where
         .iter()
         .map(|(node_id, _)| node_id.clone())
         .collect();
-    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes_keeping(
+    medulla_server_request_context::mutation_batch::node_stamp::stamp_staged_nodes_keeping(
         &staged,
         &base_ids,
-        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+        &medulla_server_request_context::mutation_batch::node_stamp::NodeWriter {
             principal: ctx.caller,
             tenant: ctx.tenant_scope,
             owner: super::row_write_guard::staged_owner(ctx, method),

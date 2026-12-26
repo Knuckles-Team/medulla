@@ -5,8 +5,8 @@ use medulla_server_auth::auth::RequestAuthorityExt;
 use medulla_server_graph_request_boundary::dispatch::policy_door::Judged;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
-use medulla_server_router_arms_request_boundary::dispatch::request_boundary::saga::replayed_response;
-use medulla_server_router_arms_request_boundary::dispatch::request_boundary::*;
+use medulla_server_router_boundary::dispatch::request_boundary::saga::replayed_response;
+use medulla_server_router_boundary::dispatch::request_boundary::*;
 
 /// Dispatch a single request to the appropriate handler, recording
 /// per-operation request counters and latency (CONCEPT:MEDULLA-KG.txn.per-graph-write-isolation).
@@ -122,7 +122,7 @@ pub async fn dispatch_with_context(
     // MEDULLA-DURABLE-KERNEL-R101.3: every served request is foreground activity.
     medulla_server_api::downtime::FOREGROUND_ACTIVITY.note_request(
         medulla_server_api::txn::now_ms(),
-        medulla_server_api_knob_config::knob_config::knobs().downtime_idle_max_rps,
+        medulla_server_request_context::knob_config::knobs().downtime_idle_max_rps,
     );
     let method: &'static str = (&req.method).into();
     let slow = medulla_kernel::slow_query::describe(&req.method);

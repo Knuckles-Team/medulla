@@ -9,17 +9,17 @@
 //! the manifest append is the last step of `put_segment`, so a pass interrupted
 //! at any point resumes from `archived_end` with no gap and no duplicate. The
 //! point-in-time target type stays
-//! [`medulla_storage_recovery::recovery::archive::ReplayTarget`].
+//! [`medulla_storage_layout::recovery::archive::ReplayTarget`].
 
 use crate::owner::row_key::GRAPH_SHARD_CONTROL_GRAPH;
 use crate::StorageKernel;
 use medulla_mutation_types::mutation_scope::MutationScope;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
-use medulla_storage_recovery::codec::decode_batch_record;
-use medulla_storage_recovery::object::archive::{
+use medulla_storage_layout::codec::decode_batch_record;
+use medulla_storage_layout::object::archive::{
     ArchivePassReport, ArchivePolicy, ArchiveRefusal, ArchiveSegment, ObjectArchive,
 };
-use medulla_storage_recovery::tables::BATCHES;
+use medulla_storage_layout::tables::BATCHES;
 use redb::ReadableTable;
 use std::collections::BTreeMap;
 

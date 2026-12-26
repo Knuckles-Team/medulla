@@ -12,8 +12,8 @@ use medulla_persistence_shardops::shard_migrate::inplace::migrate_in_place;
 use medulla_persistence_shardops::shard_migrate::payload::GraphShardPayloadTransfer;
 #[allow(unused_imports)]
 use medulla_persistence_shardops::shard_migrate::*;
+use medulla_protocol_contracts::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[allow(unused_imports)]
 use medulla_storage::{GraphShardOwner, ScopedRead};

@@ -7,7 +7,7 @@
 //! authority; the check never reads the request, and a refusal returns no text.
 
 use super::*;
-use medulla_source_types_machine::source_transcript::TranscriptReadRequest;
+use medulla_ingest_job_types::source_transcript::TranscriptReadRequest;
 
 /// Route the two stored-evidence reads; hand any other method back (boxed —
 /// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
@@ -52,7 +52,7 @@ fn visible_rows<'a>(ctx: &'a GraphOpRouting<'_>) -> impl Fn(&str) -> bool + 'a {
 fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadRequest) -> Response {
     let req_id = ctx.req_id;
     let visible = visible_rows(&ctx);
-    match medulla_h_ingest_transcript::source_ingestion::transcript::read_transcript(
+    match medulla_handler_ingest_documents::source_ingestion::transcript::read_transcript(
         ctx.verified_context,
         ctx.core.as_ref(),
         &visible,
@@ -61,7 +61,7 @@ fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadReques
         Ok(view) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::TranscriptRead,
+                medulla_protocol_contracts::result_contract::ingestion::TranscriptRead,
             >(view),
         ),
         Err(refusal) => Response::err(req_id, refusal),
@@ -70,13 +70,13 @@ fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadReques
 
 fn handle_quarantine_read(
     ctx: GraphOpRouting<'_>,
-    connector: &medulla_types_contract::contract::ResourceId,
-    stream: &medulla_types_contract::contract::ResourceId,
+    connector: &medulla_method_contract::contract::ResourceId,
+    stream: &medulla_method_contract::contract::ResourceId,
     batch_id: &str,
 ) -> Response {
     let req_id = ctx.req_id;
     let visible = visible_rows(&ctx);
-    match medulla_h_ingest::source_ingestion::documents::read_quarantine(
+    match medulla_handler_ingest::source_ingestion::documents::read_quarantine(
         ctx.verified_context,
         ctx.core.as_ref(),
         &visible,
@@ -87,7 +87,7 @@ fn handle_quarantine_read(
         Ok(view) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::ingestion::QuarantineRead,
+                medulla_protocol_contracts::result_contract::ingestion::QuarantineRead,
             >(view),
         ),
         Err(refusal) => Response::err(req_id, refusal),

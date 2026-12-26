@@ -4,7 +4,7 @@
 //! table. `Method::ProjectionRead` reads one such table and binds the answer to the
 //! mapping revision and the graph revision it was read at. This module holds the wire
 //! shapes and the pure evaluation (typed predicates, column selection, primary-key
-//! order and the result digest); the served handler in `medulla-h-query` supplies the
+//! order and the result digest); the served handler in `medulla-handler-query` supplies the
 //! caller-visible nodes and never writes.
 
 use std::collections::BTreeMap;
@@ -139,7 +139,7 @@ impl ProjectionReadRequest {
             "columns": self.columns,
             "predicates": self.predicates,
         });
-        sha256_hex(medulla_types_contract::contract::canonical_json(&canonical).as_bytes())
+        sha256_hex(medulla_method_contract::contract::canonical_json(&canonical).as_bytes())
     }
 }
 
@@ -315,8 +315,8 @@ pub fn evaluate(
 /// SHA-256 (64 lowercase hex) over the canonical JSON of the rows in their given order.
 pub fn result_digest(rows: &[BTreeMap<String, Value>]) -> String {
     // The canonical form sorts every `serde_json::Value` cell, whatever the build does.
-    let canonical = medulla_types_contract::contract::canonical_value_of(rows)
-        .map(|value| medulla_types_contract::contract::canonical_json(&value))
+    let canonical = medulla_method_contract::contract::canonical_value_of(rows)
+        .map(|value| medulla_method_contract::contract::canonical_json(&value))
         .unwrap_or_default();
     sha256_hex(canonical.as_bytes())
 }

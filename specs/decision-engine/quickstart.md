@@ -4,7 +4,7 @@ The shortest served proof of the decision ladder drives one question per resolut
 
 ## Scenario
 
-1. Start the served harness of `crates/medulla-h-decide`, which builds a tenant, a principal and a candidate set.
+1. Start the served harness of `crates/medulla-handler-decide`, which builds a tenant, a principal and a candidate set.
 2. Send one `Decide` or `AgentAssemble` request for each kind: constraint, entailment, optimization, statistical and abstention.
 3. Read the sealed record of each answer and check its `ResolutionKind`, its `EvidenceClass` and its premises.
 
@@ -13,7 +13,7 @@ The shortest served proof of the decision ladder drives one question per resolut
 Run the proof for `MEDULLA-DECISION-ENGINE-R001`:
 
 ```text
-cargo test -p medulla-h-decide every_resolution_kind_is_reachable_through_production_dispatch
+cargo test -p medulla-handler-decide every_resolution_kind_is_reachable_through_production_dispatch
 ```
 
 Run the served Python tests of the family:

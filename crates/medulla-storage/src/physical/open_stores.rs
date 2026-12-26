@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 
-use medulla_protocol_types_result_contract::storage_wire::RecoveryStoreCounts;
+use medulla_protocol_contracts::storage_wire::RecoveryStoreCounts;
 
 static OPENED: Mutex<BTreeMap<PathBuf, Weak<PhysicalStore>>> = Mutex::new(BTreeMap::new());
 

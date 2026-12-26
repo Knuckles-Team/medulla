@@ -75,7 +75,7 @@ OWNER_CENSUS = "crates/medulla-storage/src/owner/registry.rs"
 OWNER_CENSUS_FUNCTION = "owner_table_names"
 RETIRED_CENSUS_FUNCTION = "retired_owner_table_names"
 SHARD_KEY_FUNCTIONS = ("key_type_scalar_or_narrow_tuple", "key_type_wide_tuple")
-LEDGER_CENSUS = "crates/medulla-storage-recovery/src/tables.rs"
+LEDGER_CENSUS = "crates/medulla-storage-layout/src/tables.rs"
 SHARD_CENSUS = "crates/medulla-storage-schema/src/graph_shard.rs"
 SHARD_CENSUS_CONSTANT = "GRAPH_SHARD_TABLES"
 

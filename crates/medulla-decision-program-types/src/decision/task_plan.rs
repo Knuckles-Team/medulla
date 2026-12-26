@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
     AgentChoice, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
 };
-use medulla_types_contract::contract::BoundedVec;
-use medulla_types_contract::plan_step::StepAgent;
-use medulla_types_contract::reasoning::{ReasoningSetting, StepReasoning};
-use medulla_types_contract::refusal_code::RefusalCode;
-use medulla_types_contract::start_order::{
+use medulla_method_contract::contract::BoundedVec;
+use medulla_method_contract::plan_step::StepAgent;
+use medulla_method_contract::reasoning::{ReasoningSetting, StepReasoning};
+use medulla_method_contract::refusal_code::RefusalCode;
+use medulla_method_contract::start_order::{
     start_order, OrderRefusal, OrderedStep, StartOrder, MAX_PLAN_STEPS,
 };
 
@@ -339,10 +339,10 @@ pub const TASK_PLAN_REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(CRITICAL_PATH_INVALID_DURATION),
     RefusalCode::new(CRITICAL_PATH_OVERFLOW),
     RefusalCode::new(horizon::HORIZON_UNSPLITTABLE),
-    RefusalCode::new(medulla_types_contract::plan_step::AGENT_UNKNOWN),
-    RefusalCode::new(medulla_types_contract::plan_step::AGENT_AMBIGUOUS),
-    RefusalCode::new(medulla_types_contract::plan_step::AGENT_DIGEST_CHANGED),
-    RefusalCode::new(medulla_types_contract::plan_step::AGENT_TAKES_NO_NEW_WORK),
+    RefusalCode::new(medulla_method_contract::plan_step::AGENT_UNKNOWN),
+    RefusalCode::new(medulla_method_contract::plan_step::AGENT_AMBIGUOUS),
+    RefusalCode::new(medulla_method_contract::plan_step::AGENT_DIGEST_CHANGED),
+    RefusalCode::new(medulla_method_contract::plan_step::AGENT_TAKES_NO_NEW_WORK),
     RefusalCode::new(PLAN_AGENT_INVALID),
     RefusalCode::new(NO_AGENT_FOR_STEP),
     RefusalCode::new(AGENT_TIE),

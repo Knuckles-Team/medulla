@@ -19,12 +19,12 @@ use std::collections::BTreeMap;
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
-use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
-use medulla_types_contract::regime_forecast::{
+use medulla_method_contract::regime_forecast::{
     HeldoutSample, HorizonThresholds, RegimeCalibrationInput, RegimeCalibrationPolicy,
     RegimeForecastRequest, RegimeSizingPolicy,
 };
+use medulla_protocol_contracts::support_04::{GraphType, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use serde_json::{json, Value};
 
 const SECRET: &str = "medulla-fin-regime-forecast-secret";

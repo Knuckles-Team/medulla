@@ -16,16 +16,16 @@
 - Schema registration: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `orchestration` module, and `:1396` its shapes (MEDULLA-CQ-ORCH-R001.2).
 - Competency harness: `crates/medulla-rdf/tests/orchestration_competency.rs:264` (`q1_ontology_terms_resolve`) is the first question test.
 - Source authority: `crates/medulla-virtual-graph/src/source_selection.rs:665` (`select_sources`) picks the declared source (MEDULLA-CQ-ORCH-R001.3).
-- Composed answer: `crates/medulla-h-decide/src/decide/execution_answer.rs:106` (`handle_agent_execution_answer`) serves the envelope (MEDULLA-CQ-ORCH-R008.3).
+- Composed answer: `crates/medulla-handler-decide/src/decide/execution_answer.rs:106` (`handle_agent_execution_answer`) serves the envelope (MEDULLA-CQ-ORCH-R008.3).
 - Envelope digest: `crates/medulla-decision-outcome-types/src/decision/execution_answer.rs:79` calls `digest_text` (MEDULLA-CQ-ORCH-R008.1).
 - Architecture view: `crates/medulla-catalog-source-types/src/architecture_view.rs:13` holds `ArchitectureView` (MEDULLA-CQ-ORCH-R010.1).
 - Process compile: `crates/medulla-core-exchange/src/process_compile.rs` (`process_revision`) and `:335` (`compile_source_graph`) (MEDULLA-CQ-ORCH-R700.2).
 - Process import errors: `crates/medulla-types/src/process_import.rs:283` (`ImportError`) (MEDULLA-CQ-ORCH-R701.4).
 - BPMN mutations: `crates/medulla-core-exchange/src/process_exchange/bpmn_graph.rs` (`bpmn_mutations`) (MEDULLA-CQ-ORCH-R702.3).
-- Document export: `crates/medulla-h-graph-gateway/src/graph_ops/process_document.rs:439` (MEDULLA-CQ-ORCH-R702.10).
-- Process sync adapter: `crates/medulla-h-graph-gateway/src/graph_ops/source_sync.rs:365` (`process_adapter`) (MEDULLA-CQ-ORCH-R703.2).
+- Document export: `crates/medulla-handler-graph-gateway/src/graph_ops/process_document.rs:439` (MEDULLA-CQ-ORCH-R702.10).
+- Process sync adapter: `crates/medulla-handler-graph-gateway/src/graph_ops/source_sync.rs:365` (`process_adapter`) (MEDULLA-CQ-ORCH-R703.2).
 - Task plan: `crates/medulla-decision-program-types/src/decision/task_plan.rs:433` (`plan_explicit_tasks`) (MEDULLA-CQ-ORCH-R704.4).
-- Plan family: `crates/medulla-h-decide-learning/src/decide/family/process_plan.rs:83` (`ProcessPlanFamily`) (MEDULLA-CQ-ORCH-R704.5).
+- Plan family: `crates/medulla-handler-decide-learning/src/decide/family/process_plan.rs:83` (`ProcessPlanFamily`) (MEDULLA-CQ-ORCH-R704.5).
 - Broker machine: `crates/medulla-core/src/broker/message_machine.rs:214` (`MessageState::apply`) (MEDULLA-CQ-ORCH-R810.1).
 - Job machine: `crates/medulla-jobs/src/model.rs:289` (`JobState`) and `crates/medulla-jobs/src/store.rs:853` (`claim_next`) (MEDULLA-CQ-ORCH-R811.1).
 - Job upgrade: `crates/medulla-storage/src/owner/jobs_upgrade.rs:52` (`convert_job_rows`) (MEDULLA-CQ-ORCH-R811.4).
@@ -58,7 +58,7 @@
 - constitution: C-10
 - ecosystem-boundaries: none found. The engine rows stay in medulla. MEDULLA-CQ-ORCH-R009.6 cites its Arbora rows for the fleet preview. The EPC mapping cites `CONN-ARIS-MCP`.
 - C-1: MEDULLA-CQ-ORCH-R701.4 asks for every unmapped element type, but `UnmappedElement` holds one and `lower` stops at the first. Its two named tests do not exist. Resolution: decided D-1, the row keeps the specified behaviour.
-- C-2: MEDULLA-CQ-ORCH-R701.4 and R701.10 name `ImportError::UnknownSource`, but `admit_import` (`crates/medulla-h-graph-ops/src/graph_ops/process_compile.rs`) never reads the source authority row. Resolution: decided D-1, the row keeps the specified behaviour.
+- C-2: MEDULLA-CQ-ORCH-R701.4 and R701.10 name `ImportError::UnknownSource`, but `admit_import` (`crates/medulla-handler-graph-operations/src/graph_ops/process_compile.rs`) never reads the source authority row. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-3: MEDULLA-CQ-ORCH-R700.5 reports `stale` on read and reuses `digest_text`, but nothing computes `stale` and `process_revision` hashes with `Digest256::sha256`. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-4: MEDULLA-CQ-ORCH-R702.8 lists every dropped annex entry as a loss, but `workflow_to_bpmn` drops non-BPMN annex entries silently. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-5: MEDULLA-CQ-ORCH-R705.7 sends one exchange document per sync, but the outbound adapter sends one payload per element record. MEDULLA-CQ-ORCH-R705.9 names `digest_text`, but the code uses `sha256_hex`. Resolution: decided D-1, the row keeps the specified behaviour.
@@ -86,7 +86,7 @@
 
 - Author: spec-readiness author agent OC
 - Reviewer: spec-readiness reviewer agent OC-R
-- R-1: MEDULLA-CQ-ORCH-R700.3 cited `gateway_graph_routes.rs` under `medulla-h-graph`, but the file lives in `medulla-h-graph-gateway`. Closed by: MEDULLA-CQ-ORCH-R700.3
+- R-1: MEDULLA-CQ-ORCH-R700.3 cited `gateway_graph_routes.rs` under `medulla-handler-graph`, but the file lives in `medulla-handler-graph-gateway`. Closed by: MEDULLA-CQ-ORCH-R700.3
 - R-2: MEDULLA-CQ-ORCH-R703.8 refused `ARIS_NOT_CONFIGURED`, which only the test host helper supplies (`tests/connector_competency/host_read.py:261`). The engine refuses the sync over the open read with `FOREIGN_READ_NOT_COMPLETE`. Its Trigger also named a vendor product. Closed by: MEDULLA-CQ-ORCH-R703.8
 - R-3: MEDULLA-CQ-ORCH-R703.4 refused `FOREIGN_READ_NOT_COMPLETE`, but its Trigger covered only a connection that is no federated secondary. The code reaches it through `source_sync.rs:195` and `take_sync_rows` (`foreign_read.rs:464`). Closed by: MEDULLA-CQ-ORCH-R703.4
 - R-4: C-10 counted three budget rows and no built group. Seven rows state budgets, and `decide/process_plan` and `architecture_exchange` exist. `plan.md` R-III named three rows. Closed by: decided D-4

@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPLITS = [
     ("medulla-plan", "medulla-plan-uql"),
     ("medulla-exec", "medulla-exec-incremental"),
-    ("medulla-h-query-read", "medulla-h-query-read-explain-handlers"),
+    ("medulla-handler-query-read", "medulla-handler-query-sql"),
 ]
 
 

@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use medulla_server_api_knob_config::knob_config::{load_knobs, KnobClass, KnobConfig, KNOB_TABLE};
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_server_request_context::knob_config::{load_knobs, KnobClass, KnobConfig, KNOB_TABLE};
 
 fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs

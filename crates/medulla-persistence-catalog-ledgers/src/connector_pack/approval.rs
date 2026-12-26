@@ -9,11 +9,11 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackSourceApprovalResult, connector_pack::PackHeadRef,
     connector_pack::PackSourceApproval, connector_pack::CONNECTOR_PACK_SCHEMA_VERSION,
 };
+use medulla_method_contract::contract::{Digest256, ResourceId};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
@@ -193,7 +193,7 @@ fn apply_source_approval(
         registration.approval = PackSourceApproval::Approved;
         member.source_registrations[registration_index] = registration.clone();
         let bytes =
-            medulla_storage_recovery::codec::encode_bounded(&member, "connector pack member")?;
+            medulla_storage_layout::codec::encode_bounded(&member, "connector pack member")?;
         members
             .insert(
                 (tenant, connector.as_str(), member.uri.as_str()),

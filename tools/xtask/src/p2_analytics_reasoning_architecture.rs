@@ -46,7 +46,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-h-jobs/src/jobs.rs",
+        "crates/medulla-handler-jobs/src/jobs.rs",
         &[
             r#"TenantJobQuota"#,
             r#"stage_result_fenced("#,
@@ -69,7 +69,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
     // The executor half of the job handler lives in its own crate since the partition split:
     // the claim, the data-plane write and the worker validation are read from its module tree.
     (
-        "crates/medulla-h-jobs-executor-quality/src/jobs.rs",
+        "crates/medulla-handler-jobs-workers/src/jobs.rs",
         &[
             r#"mine_labeled_cancellable("#,
             r#"commit_internal_graph_methods("#,
@@ -105,14 +105,14 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-server-api-knob-config/src/authority_context.rs",
+        "crates/medulla-server-request-context/src/authority_context.rs",
         &[
             r#"allows_analytics_worker"#,
             r#"allows_action("analytics:worker")"#,
         ],
     ),
     (
-        "crates/medulla-h-retrieve/src/reasoning_projection.rs",
+        "crates/medulla-handler-retrieve/src/reasoning_projection.rs",
         &[
             r#"claim_mutation_outbox("#,
             r#"read_mutation_batch("#,
@@ -145,10 +145,10 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs",
+        "crates/medulla-handler-query-sql/src/query/explain_handlers.rs",
         &[
             r#""reasoning-recompute""#,
-            r#"medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS"#,
+            r#"medulla_protocol_contracts::support_03::RECOMPUTE_QUEUED_STATUS"#,
             r#"projection_pending: true"#,
         ],
     ),
@@ -166,8 +166,8 @@ const PUBLICATION_COMPLETION_FNS: [&str; 2] = [
 ];
 const RUNNING_SOURCE_ARM: &str = "JobState::Running {";
 const JOB_STORE: &str = "crates/medulla-jobs/src/store.rs";
-const JOBS_HANDLER: &str = "crates/medulla-h-jobs/src/jobs.rs";
-const REASONING: &str = "crates/medulla-h-retrieve/src/reasoning_projection.rs";
+const JOBS_HANDLER: &str = "crates/medulla-handler-jobs/src/jobs.rs";
+const REASONING: &str = "crates/medulla-handler-retrieve/src/reasoning_projection.rs";
 
 pub fn run(root: &Path, _args: &[String]) -> Result<(), String> {
     let failures = check(root)?;
@@ -417,14 +417,14 @@ impl JobStore {
             [
                 "Cargo.toml",
                 "crates/medulla-epistemic/src/incremental.rs",
-                "crates/medulla-h-jobs-executor-quality/src/jobs.rs",
-                "crates/medulla-h-jobs/src/jobs.rs",
-                "crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs",
-                "crates/medulla-h-retrieve/src/reasoning_projection.rs",
+                "crates/medulla-handler-jobs-workers/src/jobs.rs",
+                "crates/medulla-handler-jobs/src/jobs.rs",
+                "crates/medulla-handler-query-sql/src/query/explain_handlers.rs",
+                "crates/medulla-handler-retrieve/src/reasoning_projection.rs",
                 "crates/medulla-jobs/src/model.rs",
                 "crates/medulla-jobs/src/store.rs",
                 "crates/medulla-raft/src/raft/mod.rs",
-                "crates/medulla-server-api-knob-config/src/authority_context.rs",
+                "crates/medulla-server-request-context/src/authority_context.rs",
                 "crates/medulla-server-consensus/src/dispatch.rs",
                 "crates/medulla-work-types/src/jobs.rs",
             ]

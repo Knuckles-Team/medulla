@@ -50,7 +50,7 @@ fn event_batch(
         })
         .collect();
     value
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .expect("an outbox fixture batch reseals its final outbox");
@@ -886,7 +886,7 @@ fn an_unversioned_control_plane_outbox_row_reopens_with_its_commit_sequence() {
         }]
         .into();
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                 [1_u8; 32],
             ))
             .expect("a control-plane fixture batch reseals its final outbox");
@@ -1018,13 +1018,13 @@ fn a_legacy_outbox_row_without_a_commit_sequence_fails_backfill_closed() {
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
-        .map(|value| medulla_storage_recovery::codec::decode_outbox_record(value.value()))
+        .map(|value| medulla_storage_layout::codec::decode_outbox_record(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     record.commit_sequence = None;
     let bytes =
-        medulla_storage_recovery::codec::encode_bounded(&record, "legacy outbox record").unwrap();
+        medulla_storage_layout::codec::encode_bounded(&record, "legacy outbox record").unwrap();
     write
         .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
@@ -1082,13 +1082,13 @@ fn assert_backfill_rejects_corrupt_primary(
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
-        .map(|value| medulla_storage_recovery::codec::decode_outbox_record(value.value()))
+        .map(|value| medulla_storage_layout::codec::decode_outbox_record(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     mutate(&mut record);
     let bytes =
-        medulla_storage_recovery::codec::encode_bounded(&record, "corrupt outbox record").unwrap();
+        medulla_storage_layout::codec::encode_bounded(&record, "corrupt outbox record").unwrap();
     write
         .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
@@ -2019,7 +2019,7 @@ fn reject_in_is_discarded_by_the_callers_abort() {
             let mut probe = batch(owner.identity().clone(), "reject-in-probe");
             probe.version_expectation = VersionExpectation::Native(version);
             probe
-                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
                     [1_u8; 32],
                 ))
                 .unwrap();
@@ -2415,7 +2415,7 @@ fn two_topic_fixture(path: &std::path::Path) -> (Fixture, OwnedStoreHandle<Ledge
         intent.topic = "engine.projection.audit".to_string();
     }
     value
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        .reseal_envelope(medulla_method_contract::contract::Digest256::from_bytes(
             [1_u8; 32],
         ))
         .unwrap();

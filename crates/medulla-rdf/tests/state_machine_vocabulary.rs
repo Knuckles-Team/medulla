@@ -6,10 +6,10 @@ use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use medulla_method_contract::transition_refused::{MachineEvent, MachineState};
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;
-use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
 use medulla_work_types_orchestration::work_item_machine::{
     WorkItemEvent, WorkItemStatus, WORK_ITEM_EDGES, WORK_ITEM_MACHINE, WORK_ITEM_STATES,
 };
@@ -542,8 +542,8 @@ mod sm {
     use std::collections::BTreeSet;
 
     use super::common::{parse_all, KG, RDFS};
+    use medulla_method_contract::transition_refused::{MachineDef, MachineEvent, MachineState};
     use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
-    use medulla_types_contract::transition_refused::{MachineDef, MachineEvent, MachineState};
 
     const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     const TTL: &str = include_str!("../../medulla-core/ontology/state-machines-v1.ttl");
@@ -777,9 +777,7 @@ mod sm {
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
 fn governed_change_machine_matches_edge_table() {
-    sm::assert_matches(
-        &medulla_mutation_types_harness_metrics::governed_change::GOVERNED_CHANGE_MACHINE,
-    );
+    sm::assert_matches(&medulla_harness_records::governed_change::GOVERNED_CHANGE_MACHINE);
 }
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
@@ -913,7 +911,9 @@ fn defect_machine_classes_extend_core() {
 // spec: MEDULLA-DURABLE-KERNEL-R872.2
 #[test]
 fn semantic_index_upgrade_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_h_retrieve::semantic_index_runtime::SEMANTIC_INDEX_UPGRADE_MACHINE);
+    sm::assert_matches(
+        &medulla_handler_retrieve::semantic_index_runtime::SEMANTIC_INDEX_UPGRADE_MACHINE,
+    );
 }
 // spec: MEDULLA-DURABLE-KERNEL-R872.2
 #[test]
@@ -967,7 +967,7 @@ fn capacity_lease_machine_classes_extend_core() {
 // spec: MEDULLA-MACHINE-R005.4
 #[test]
 fn machine_lifecycle_machine_matches_edge_table() {
-    let machine = &medulla_source_types_machine::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
+    let machine = &medulla_ingest_job_types::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
     // The Turtle edge set equals the Rust table: 7 edges, 5 states, 1 of them terminal.
     assert_eq!(machine.edges.len(), 7);
     assert_eq!(machine.states.len(), 5);
@@ -1171,7 +1171,7 @@ fn throughput_machine_classes_extend_core() {
 #[test]
 fn enumeration_run_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_h_ingest_transcript::source_ingestion::sweep::ENUMERATION_RUN_MACHINE,
+        &medulla_handler_ingest_documents::source_ingestion::sweep::ENUMERATION_RUN_MACHINE,
     );
 }
 // spec: MEDULLA-INGEST-WORKER-R912.1
@@ -1220,7 +1220,7 @@ fn cluster_run_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R785.1
 #[test]
 fn schedule_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_types_contract::schedule_machine::SCHEDULE_MACHINE);
+    sm::assert_matches(&medulla_method_contract::schedule_machine::SCHEDULE_MACHINE);
 }
 // spec: MEDULLA-PLACEMENT-R751.756
 #[test]
@@ -1303,7 +1303,7 @@ fn instance_machine_classes_extend_core() {
 // spec: MEDULLA-ENGINE-PARITY-R021.2
 #[test]
 fn sql_form_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_mutation_types_harness_metrics::sql_form_machine::SQL_FORM_MACHINE);
+    sm::assert_matches(&medulla_harness_records::sql_form_machine::SQL_FORM_MACHINE);
 }
 // spec: MEDULLA-ENGINE-PARITY-R021.2
 #[test]
@@ -1315,7 +1315,7 @@ fn sql_form_machine_classes_extend_core() {
 #[test]
 fn statechart_instance_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_protocol_types_result_contract::result_contract::coordination::STATECHART_INSTANCE_MACHINE,
+        &medulla_protocol_contracts::result_contract::coordination::STATECHART_INSTANCE_MACHINE,
     );
 }
 // spec: MEDULLA-ENGINE-PARITY-R021.3
@@ -1513,7 +1513,7 @@ fn outbox_delivery_machine_matches_edge_table() {
 #[test]
 fn parent_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types_harness_metrics::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
+        &medulla_harness_records::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParentTransaction");
 }
@@ -1522,7 +1522,7 @@ fn parent_transaction_machine_matches_edge_table() {
 #[test]
 fn participant_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types_harness_metrics::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
+        &medulla_harness_records::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParticipantTransaction");
 }
@@ -1892,34 +1892,34 @@ fn joined_import_machine_matches_edge_table() {
 // spec: MEDULLA-FEDERATED-QUERY-R004
 #[test]
 fn reasoning_pause_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_h_retrieve::reasoning_pause::REASONING_PAUSE_MACHINE);
+    sm::assert_matches(&medulla_handler_retrieve::reasoning_pause::REASONING_PAUSE_MACHINE);
     sm::assert_extends_core("ReasoningPause");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R862.20
 #[test]
 fn engine_hold_machine_matches_its_ontology() {
-    sm::assert_matches(&medulla_types_contract::engine_hold_machine::ENGINE_HOLD_MACHINE);
+    sm::assert_matches(&medulla_method_contract::engine_hold_machine::ENGINE_HOLD_MACHINE);
     sm::assert_extends_core("EngineHold");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R862.1
 #[test]
 fn restore_run_machine_matches_its_ontology() {
-    sm::assert_matches(&medulla_types_contract::restore_run_machine::RESTORE_RUN_MACHINE);
+    sm::assert_matches(&medulla_method_contract::restore_run_machine::RESTORE_RUN_MACHINE);
     sm::assert_extends_core("RestoreRun");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R862.18
 #[test]
 fn backup_bundle_machine_matches_its_ontology() {
-    sm::assert_matches(&medulla_types_contract::backup_bundle_machine::BACKUP_BUNDLE_MACHINE);
+    sm::assert_matches(&medulla_method_contract::backup_bundle_machine::BACKUP_BUNDLE_MACHINE);
     sm::assert_extends_core("BackupBundle");
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002
 #[test]
 fn object_root_machine_matches_its_ontology() {
-    sm::assert_matches(&medulla_types_contract::object_root_machine::OBJECT_ROOT_MACHINE);
+    sm::assert_matches(&medulla_method_contract::object_root_machine::OBJECT_ROOT_MACHINE);
     sm::assert_extends_core("ObjectRoot");
 }

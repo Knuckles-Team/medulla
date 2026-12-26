@@ -899,7 +899,7 @@ impl EngineBackend {
     /// query). Delegates the rules to [`WireProtocol::resolve_startup`].
     ///
     /// BUG-CX-084: also the pgwire-side "top of the SQL entry point" — mirrors the
-    /// call `medulla_h_query::query::handle_sql` makes for the native RPC path. Neither
+    /// call `medulla_handler_query::query::handle_sql` makes for the native RPC path. Neither
     /// `do_query` (simple protocol) nor the extended protocol's `do_query` ever calls
     /// `handle_sql` (see `bind_sql_text_embedder`'s doc), and both call THIS method
     /// first, so without this call `medulla_embed(text)`'s process-wide embedder was never
@@ -2368,7 +2368,7 @@ pub async fn serve_prepared(
         auth_mode.as_str()
     );
     let startup_timeout = Duration::from_millis(
-        medulla_server_api_knob_config::knob_config::KnobConfig::default()
+        medulla_server_request_context::knob_config::KnobConfig::default()
             .pgwire_startup_timeout_ms,
     );
     // MEDULLA-DURABLE-KERNEL-R035.5: one registry of live connections per listener.
@@ -2380,7 +2380,7 @@ pub async fn serve_prepared(
     let logins: Arc<dyn medulla_wire_core::sql_wire_auth::WireLoginSource> =
         Arc::new(medulla_wire_core::sql_wire_auth::CachedWireLogins::new(
             Arc::new(auth::IdentityStoreWireLogins::new(state.clone())),
-            medulla_server_api_knob_config::knob_config::knobs().wire_login_cache_ttl_s,
+            medulla_server_request_context::knob_config::knobs().wire_login_cache_ttl_s,
         ));
     loop {
         let (socket, peer) = listener.accept().await?;

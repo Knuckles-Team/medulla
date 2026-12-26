@@ -9,12 +9,12 @@
 // MEDULLA-REPO-INGEST-R700 — code-health findings from a bounded reachability sweep.
 // MEDULLA-CONTRACT-R076.3 row 8: the self-contained leaf items (cursor/position
 // types, blob references, the records, the commit receipt, the cursor
-// comparison) moved to medulla-protocol-types-result-contract; the envelope
+// comparison) moved to medulla-protocol-contracts; the envelope
 // aggregate, its validation, drafts and material class stay.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod change_envelope;
 // MEDULLA-CONTRACT-R076.3 row 8: error_registry, messaging_wire and
-// blob_contract moved to medulla-protocol-types-result-contract.
+// blob_contract moved to medulla-protocol-contracts.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mutation_batch;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
@@ -25,13 +25,13 @@ pub mod protocol;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod protocol_fixtures;
 // MEDULLA-CONTRACT-R076.3 row 8: the moved partition lives in
-// medulla-protocol-types-result-contract; only the registry-welded `query` and
+// medulla-protocol-contracts; only the registry-welded `query` and
 // `storage` domains plus `visit_all` stay here.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod result_contract;
 
 // MEDULLA-CONTRACT-R076.3 row 8: blob_contract and storage_wire moved to
-// medulla-protocol-types-result-contract.
+// medulla-protocol-contracts.
 
 /// The eight native capacity writes. Keep admission, identity normalization and
 /// served dispatch on the same variant set.

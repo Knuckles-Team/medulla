@@ -2,7 +2,7 @@
 //! checks, each with one sentence for the caller. The detail can name files of the host, so it is
 //! for the log of the server and for the offline command only.
 
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_method_contract::contract::ServerErrorCode;
 
 /// A check of a backup or a restore that can fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -12,7 +12,7 @@ name = "medulla_wire_msg"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 async-trait = { version = "0.1" }
 futures = { version = "0.3", optional = true }
 hex = "0.4"
@@ -49,8 +49,8 @@ cyclonedds = { version = "1.8.0", optional = true, default-features = false, fea
 bytes = "1.9"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-server-request-context = { path = "../medulla-server-request-context" }
+medulla-protocol-contracts = { path = "../medulla-protocol-contracts" }
 
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire", "medulla-wire-core/amqp-wire", "medulla-server/amqp-wire"]
@@ -67,7 +67,7 @@ server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-server/
 stomp-wire = ["server", "medulla-server-api/stomp-wire", "medulla-wire-core/stomp-wire", "medulla-server/stomp-wire"]
 streaming = ["server", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-types/streaming", "medulla-query-types/streaming", "medulla-server/streaming"]
 [dev-dependencies]
-medulla-h-graph = { path = "../medulla-h-graph", features = ["broker"] }
+medulla-handler-graph = { path = "../medulla-handler-graph", features = ["broker"] }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

@@ -17,13 +17,13 @@ use medulla_agent_types::agent_component::{AgentComponentKind, AgentComponentPub
 use medulla_decision_statistical_types::decision::digest::policy_part::policy_digest;
 use medulla_decision_statistical_types::decision::policy::DECISION_POLICY_ATTRIBUTE;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
+use medulla_method_contract::policy_source::{PolicySourceBind, PolicySourceBinding};
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_types_contract::policy_source::{PolicySourceBind, PolicySourceBinding};
 
 const SECRET: &str = "policy-source-served-secret";
 const GRAPH: &str = "__commons__";

@@ -8,8 +8,8 @@
 //! predicate the source cannot take is refused and never dropped.
 
 use medulla_exec_incremental::sql_text::{quote_identifier, render_literal, SqlDialect};
-use medulla_federation_engine::federation::ForeignSourceRegistry;
-use medulla_federation_engine::federation_opt::session::{scans_of, FederationSession};
+use medulla_federation_foreign_sources::federation::ForeignSourceRegistry;
+use medulla_federation_foreign_sources::federation_opt::session::{scans_of, FederationSession};
 use medulla_query_types::wire::{CmpOp, ForeignSourceSpec, Op, Pred, PredLiteral};
 
 use super::sql::{is_filtered_statement, statement_body, WRAP_ALIAS};

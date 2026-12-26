@@ -1,6 +1,6 @@
-//! Tests of `medulla_protocol_types_result_contract::canonical_msgpack`.
+//! Tests of `medulla_protocol_contracts::canonical_msgpack`.
 
-use medulla_protocol_types_result_contract::canonical_msgpack::*;
+use medulla_protocol_contracts::canonical_msgpack::*;
 use serde::ser::{self, Serializer};
 use serde::Serialize;
 use serde_json::json;
@@ -49,7 +49,7 @@ impl Serialize for Loose {
 }
 
 fn same<T: Serialize>(name: &str, value: &T) {
-    let tree = medulla_types_contract::contract::canonical_value_of(value).unwrap();
+    let tree = medulla_method_contract::contract::canonical_value_of(value).unwrap();
     assert_eq!(
         canonical_msgpack(value).unwrap(),
         rmp_serde::to_vec_named(&tree).unwrap(),
@@ -98,8 +98,8 @@ fn the_written_bytes_equal_the_encoded_value_tree() {
 /// Constants from another MessagePack implementation: stored digests depend on these bytes.
 #[test]
 fn the_canonical_bytes_do_not_change() {
+    use medulla_method_contract::contract::Digest256;
     use medulla_protocol_types::protocol::Method;
-    use medulla_types_contract::contract::Digest256;
 
     let value = json!({"z": [1, {"y": null, "b": 2.5}], "n": -129, "m": 65_536, "a": "é"});
     let hex: String = canonical_msgpack(&value)

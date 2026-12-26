@@ -22,12 +22,12 @@ use medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPage
 use medulla_decision_outcome_types::decision::web_fetch_selection::SkipReason;
 use medulla_decision_outcome_types::decision::web_fetch_selection::WebCandidate;
 use medulla_exec_incremental::exec::TextEmbedder;
+use medulla_ingest_job_types::source_ingestion::web_document::AdmissionOutcome;
+use medulla_ingest_job_types::source_ingestion::web_document::EnrichDocumentReceipt;
+use medulla_ingest_job_types::source_ingestion::web_document::EnrichDocumentRequest;
+use medulla_ingest_job_types::source_ingestion::web_document::FetchBackend;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_source_types_machine::source_ingestion::web_document::AdmissionOutcome;
-use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt;
-use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest;
-use medulla_source_types_machine::source_ingestion::web_document::FetchBackend;
 
 const SECRET: &str = "web-document-enrich-secret";
 const GRAPH: &str = "webenrich";
@@ -444,7 +444,7 @@ fn section_tree_and_links_are_written() {
 fn link_target_node(target: &str) -> String {
     format!(
         "link-target:{}",
-        medulla_types_contract::contract::Digest256::framed(
+        medulla_method_contract::contract::Digest256::framed(
             b"eg/document-link-target/v1",
             &[target.as_bytes()],
         )
@@ -633,10 +633,10 @@ const DOCUMENT_BOUND: u64 = 1_048_576;
 fn oversized_and_invalid_tree_refuse_without_writes() {
     // The document bound is a knob; a document above the nested payload bound (64 MiB) cannot be
     // stored as a node property at all, so the enrich refusal is exercised at the knob's floor.
-    medulla_server_api_knob_config::knob_config::install(
-        medulla_server_api_knob_config::knob_config::KnobConfig {
+    medulla_server_request_context::knob_config::install(
+        medulla_server_request_context::knob_config::KnobConfig {
             scheduler_document_max_bytes: DOCUMENT_BOUND,
-            ..medulla_server_api_knob_config::knob_config::KnobConfig::default()
+            ..medulla_server_request_context::knob_config::KnobConfig::default()
         },
     );
     test_support::on_engine(oversized_and_invalid_tree_run);
@@ -707,13 +707,15 @@ async fn oversized_and_invalid_tree_run() {
     );
 
     // Anything but `Valid` refuses before `lower`.
-    assert!(medulla_h_ingest_served::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok());
+    assert!(
+        medulla_handler_ingest_changeset::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok()
+    );
     for check in [
         SectionTreeCheck::Overlap,
         SectionTreeCheck::Gap,
         SectionTreeCheck::OutOfBounds,
     ] {
-        let error = medulla_h_ingest_served::web_ingest::check_tree(check).unwrap_err();
+        let error = medulla_handler_ingest_changeset::web_ingest::check_tree(check).unwrap_err();
         assert!(error.starts_with("SECTION_TREE_INVALID"), "{error}");
     }
 }
@@ -1157,10 +1159,10 @@ async fn committed_executed_retrieval_record(state: &test_support::SharedState) 
         DecisionLogCommitted, DecisionLogEntry, DecisionLogOp,
     };
     use medulla_decision_statistical_types::decision::UnitRationalWire;
-    use medulla_h_decide::decide::stat_test_support::Harness;
+    use medulla_handler_decide::decide::stat_test_support::Harness;
+    use medulla_method_contract::contract::BoundedVec;
     use medulla_persistence_records::agent_component::test_component_draft;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_program_types::decision::statistical::features::FeatureKind,
         medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -1288,7 +1290,7 @@ async fn demotion_run() {
     use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningWrite, RetrievalOutcome, ReturnedEvidence,
     };
-    use medulla_types_contract::contract::BoundedVec;
+    use medulla_method_contract::contract::BoundedVec;
 
     let (_dir, _backend, state) = durable_graph().await;
 

@@ -198,14 +198,14 @@ reviewed_on = "2026-10-30"
 reason = """RF-021 review (file:line): crates/medulla-catalog-types/src/connector_pack/digest.rs:47 vs crates/medulla-modality/src/tck.rs:138. Both are exhaustive enum-to-string renderers, but the connector-pack tokens are wire-stable DIGEST INPUTS that bind signed catalog content identities, while TckPoint::label is human-readable report prose. The enums, tokens, crates, consumers and compatibility consequences are disjoint. Consolidating would couple a cryptographic format identity to mutable presentation text, so the pair is reviewed-distinct. Train-3 re-review (2026-09-24): medulla-pack db863f1e2 added the `SkillFile => "skill_file"` arm; the function is still the exhaustive wire-stable digest-input renderer described above, so the distinction holds and the left side is re-pinned. Re-reviewed 2026-10-30: the left enum gained variants (new arms only); both sides remain exhaustive accessors over unrelated vocabularies, still not a clone."""
 
 [[pair]]
-left_file = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
+left_file = "crates/medulla-handler-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
 left_name = "is_policy"
 left_digest = "sha256:897188b37ed10fa8681916ac28a8462d60ddfe87c52a8bb6531748df6341eb32"
-right_file = "crates/medulla-h-query/src/query/dispatch.rs"
+right_file = "crates/medulla-handler-query/src/query/dispatch.rs"
 right_name = "is_evidence_causal_method"
 right_digest = "sha256:7da863145cb96b62edd83781c616a058ed0d214540c1cf47fdd3f5fdf1cbf959"
 reviewed_on = "2026-09-17"
-reason = """EH-264 review (file:line): crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs:98 vs crates/medulla-h-query/src/query/dispatch.rs:191. Two route predicates over disjoint method sets, each with its OWN feature gating, which is the whole reason they are shaped alike: a predicate that must answer for two independently-compiled feature sets can only be written as one guarded `matches!` per feature. Left decides whether a method is a graph POLICY WRITE (SHACL shapes, X9 schema sources, Datalog rules, gated on `shacl`/`reasoning`) and routes it to the mutation commit gateway; right decides whether a method is an evidence/causal READ (gated on `evidence-graph`/`epistemic-causal`) and routes it to the epistemic query path. This IS a different-trust-domain argument in the sense BUILD-CONTRACT.md's accepted precedent (EH-268: untrusted input vs engine-owned facts with provenance) means: the left predicate feeds mutation admission -- what is allowed to change graph state under a governed policy -- and the right feeds read-only query dispatch with no write authority at all. They share no method, no feature and no destination; verified by reading both bodies at the cited lines. Merging them would produce a predicate whose answer means two different things (write-admission vs read-routing) depending on which caller asked. Kept as reviewed-distinct."""
+reason = """EH-264 review (file:line): crates/medulla-handler-graph-gateway/src/graph_ops/gateway_graph_routes.rs:98 vs crates/medulla-handler-query/src/query/dispatch.rs:191. Two route predicates over disjoint method sets, each with its OWN feature gating, which is the whole reason they are shaped alike: a predicate that must answer for two independently-compiled feature sets can only be written as one guarded `matches!` per feature. Left decides whether a method is a graph POLICY WRITE (SHACL shapes, X9 schema sources, Datalog rules, gated on `shacl`/`reasoning`) and routes it to the mutation commit gateway; right decides whether a method is an evidence/causal READ (gated on `evidence-graph`/`epistemic-causal`) and routes it to the epistemic query path. This IS a different-trust-domain argument in the sense BUILD-CONTRACT.md's accepted precedent (EH-268: untrusted input vs engine-owned facts with provenance) means: the left predicate feeds mutation admission -- what is allowed to change graph state under a governed policy -- and the right feeds read-only query dispatch with no write authority at all. They share no method, no feature and no destination; verified by reading both bodies at the cited lines. Merging them would produce a predicate whose answer means two different things (write-admission vs read-routing) depending on which caller asked. Kept as reviewed-distinct."""
 
 [[pair]]
 left_file = "crates/medulla-server-mutation/src/mutation/plan.rs"
@@ -298,7 +298,7 @@ reviewed_on = "2026-09-25"
 reason = """FederationBudget combines query limits with field-wise minimum to prevent budget widening. Elasticity resource totals use saturating addition to accumulate measured usage. The struct-field repetition is similar, but the arithmetic and safety invariants are opposite."""
 
 [[pair]]
-left_file = "crates/medulla-federation-engine/src/federation_opt/stats.rs"
+left_file = "crates/medulla-federation-foreign-sources/src/federation_opt/stats.rs"
 left_name = "store"
 left_digest = "sha256:397e699316acf74fdff85fea47e44e939b664cb51878dc20b0e6272d352ffc07"
 right_file = "crates/medulla-server-auth/src/sql_tables.rs"
@@ -361,7 +361,7 @@ reason = """These RF-ADR-008 record-to-draft accessors copy different field sets
 left_file = "crates/medulla-decision-run-types/src/decision/statistical/retrieval.rs"
 left_name = "class"
 left_digest = "sha256:87a35bdd9d628c3a98e11fdd1d7c6f930c9b1a014156b15902d915b6e2704ef3"
-right_file = "crates/medulla-h-decide/src/decide/stat_decide.rs"
+right_file = "crates/medulla-handler-decide/src/decide/stat_decide.rs"
 right_name = "resolution"
 right_digest = "sha256:a2ff01b6a801e1fcd350955205daf364dc09628f7ca9bb683f2a4c0fef29a363"
 reviewed_on = "2026-09-25"
@@ -478,10 +478,10 @@ reviewed_on = "2026-09-25"
 reason = """IndexKind labels identify index implementations in a manifest; IndexValidity labels represent the lifecycle state of those indexes. The enum types and field meanings differ, so a shared table would mix identity with state."""
 
 [[pair]]
-left_file = "crates/medulla-h-decide-learning/src/decide/stat_jobs.rs"
+left_file = "crates/medulla-handler-decide-learning/src/decide/stat_jobs.rs"
 left_name = "serve_eval"
 left_digest = "sha256:25dea6686927585782e5bbec3ca54c12eabab6536aa41b7ca4919872a6ff9376"
-right_file = "crates/medulla-h-decide-learning/src/decide/stat_jobs.rs"
+right_file = "crates/medulla-handler-decide-learning/src/decide/stat_jobs.rs"
 right_name = "serve_fit"
 right_digest = "sha256:93b7831ec80c1dcffff25609536897d8c7578224a18fc9f008dcf5f6aaba3325"
 reviewed_on = "2026-09-27"
@@ -508,7 +508,7 @@ reviewed_on = "2026-09-27"
 reason = """The reactivation predicate binds a proposed enrichment revision to its old source authority: tenant, graph, repository, source envelope, snapshot digest, prior policy, and verified top-up action. The development-lane predicate checks whether a durable resource hold still matches the intent's owner, session, fairness and quota policy, disk estimate, TTL, input fingerprint, and reservation. They compare different domain types and failure conditions; their common structure is a sequence of field equality checks, with no shared policy or useful abstraction."""
 
 [[pair]]
-left_file = "crates/medulla-h-ingest-repository/src/repository_enrichment_worker/grant.rs"
+left_file = "crates/medulla-handler-ingest-repository/src/repository_enrichment_worker/grant.rs"
 left_name = "retained_source_matches"
 left_digest = "sha256:3a1973570415b455bb7bae0156f56a650f23bd34eb1ec1b62a866a41e19d58c0"
 right_file = "crates/medulla-resource-store/src/redb_store/resource/fingerprint.rs"

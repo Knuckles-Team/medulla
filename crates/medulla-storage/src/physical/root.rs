@@ -3,13 +3,13 @@ use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::manifest::OwnerManifest;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::{
+use medulla_storage_layout::codec::encode_bounded;
+use medulla_storage_layout::physical::incarnation::{
     persisted_root, require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use medulla_storage_recovery::physical::write_authority::WriteValidationCounters;
-use medulla_storage_recovery::tables::{open_declared_ledger_tables, STORE_ROOT};
+use medulla_storage_layout::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_layout::physical::write_authority::WriteValidationCounters;
+use medulla_storage_layout::tables::{open_declared_ledger_tables, STORE_ROOT};
 use redb::{Database, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -322,7 +322,7 @@ impl PhysicalStore {
     ///
     /// This is the transaction's ONE store-authority check (EH-390): a
     /// capability's later scope proofs rely on it rather than repeating it.
-    /// See [`medulla_storage_recovery::physical::write_authority`] for why nothing inside or
+    /// See [`medulla_storage_layout::physical::write_authority`] for why nothing inside or
     /// outside the transaction can invalidate it before commit.
     fn validate_write_authority(&self, transaction: &WriteTransaction) -> Result<(), String> {
         self.validations.store_authority_checked();

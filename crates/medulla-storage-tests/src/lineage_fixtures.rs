@@ -10,9 +10,9 @@
 
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::physical::manifest::OwnerManifest;
-use medulla_storage_recovery::codec::decode_ledger_record;
-use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
-use medulla_storage_recovery::tables::OWNER_MANIFEST;
+use medulla_storage_layout::codec::decode_ledger_record;
+use medulla_storage_layout::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_layout::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
 use std::path::Path;
 

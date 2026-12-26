@@ -44,7 +44,7 @@ const SID_CREATOR_OWNER: &str = "S-1-3-0";
 fn unavailable(what: &str, code: u32) -> String {
     format!(
         "{}: {what} failed with Win32 error {code}",
-        medulla_types_contract::contract::ServerErrorCode::DirectStateAclUnavailable.as_str()
+        medulla_method_contract::contract::ServerErrorCode::DirectStateAclUnavailable.as_str()
     )
 }
 

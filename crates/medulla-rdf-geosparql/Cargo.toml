@@ -22,7 +22,7 @@ default = []
 contract = ["medulla-geo/contract"]
 
 [dependencies]
-medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-method-contract = { path = "../medulla-method-contract" }
 # GeoSPARQL geometry kernel (geometry model + WKT codec + planar/geodesic predicates + algebra).
 medulla-geo = { path = "../medulla-geo" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

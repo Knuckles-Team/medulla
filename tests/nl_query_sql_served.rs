@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use medulla_nlq::nl::context::{NlPlanStep, SchemaContext};
 use medulla_nlq::nl::NlQueryError;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::nl_query::NlDialect;
 
 const SECRET: &str = "nl-query-sql-served-secret";
@@ -120,8 +120,8 @@ fn raw(response: &Response) -> Vec<u8> {
 }
 
 async fn seeded_state() -> test_support::SharedState {
-    medulla_h_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
-    medulla_h_query_read::nl::set_sql_nl_planner(Arc::new(EchoSql));
+    medulla_handler_query_read::nl::set_nl_planner(Arc::new(EchoPlanner));
+    medulla_handler_query_read::nl::set_sql_nl_planner(Arc::new(EchoSql));
     let state = state();
     for (id, statement) in [
         (1, "CREATE TABLE orders (id INT, total INT)"),

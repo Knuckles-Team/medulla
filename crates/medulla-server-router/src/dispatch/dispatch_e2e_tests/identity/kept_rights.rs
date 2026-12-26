@@ -77,7 +77,7 @@ async fn waited_for(
     method: Method,
     roles: &[&str],
 ) -> Response {
-    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    let held = medulla_server_request_context::routed_write_coalescer::lock_graph(graph).await;
     let mut sent = tokio::spawn({
         let state = Arc::clone(state);
         async move { send_method(&state, context(WRITER, &["*"]), method).await }
@@ -182,7 +182,7 @@ async fn a_statement_that_waited_is_held_to_the_same_rights() {
 // spec: MEDULLA-IDENTITY-R760.29
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_can_be_repeated() {
-    use medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport;
+    use medulla_protocol_contracts::result_contract::transactions::MultiGraphBatchReport;
 
     let state = durable_state().await;
     hold_roles(&state, &[MEMBER, "editor"]).await;
@@ -190,7 +190,7 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
     for graph_name in graphs {
         let created = Method::CreateGraph {
             graph_name: graph_name.to_string(),
-            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+            graph_type: medulla_protocol_contracts::support_04::GraphType::Tenant,
         };
         let created = send_method(&state, context(WRITER, &["*"]), created).await;
         assert_eq!(created.refusal_text(), None);
@@ -256,7 +256,7 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
     let state = durable_state().await;
     let create = |graph: &str| Method::CreateGraph {
         graph_name: graph.to_string(),
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
+        graph_type: medulla_protocol_contracts::support_04::GraphType::Tenant,
     };
     let delete = |graph: &str| Method::DeleteGraph {
         graph_name: graph.to_string(),
@@ -285,7 +285,7 @@ async fn a_graph_that_was_written_after_its_clean_up_was_decided_is_kept() {
     let state = durable_state().await;
     let created = Method::CreateGraph {
         graph_name: MADE.to_string(),
-        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+        graph_type: medulla_protocol_contracts::support_04::GraphType::Global,
     };
     let created = send_method(&state, context(WRITER, &["*"]), created).await;
     assert_eq!(created.refusal_text(), None);
@@ -510,7 +510,7 @@ async fn what_was_judged_before_the_rights_changed_is_not_stored() {
         let system = stand(AgentRole::System);
         let registered = state.write().await.isolation.try_register_agent(system);
         registered.expect("the writer is a System identity");
-        let lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+        let lane = medulla_server_request_context::routed_write_coalescer::lock_graph(GRAPH).await;
         let mut held = Arc::clone(&state).write_owned().await;
         let record = Method::AddNode {
             node_id: "approval-receipt:early".to_string(),

@@ -18,9 +18,9 @@
 //! named there.
 
 use super::*;
+use medulla_method_contract::contract::Digest256;
 use medulla_reasoner::owl::DerivationBudget;
 use medulla_reasoner::tableau::KeptCore as KeptReasoning;
-use medulla_types_contract::contract::Digest256;
 
 /// The most triples of its own a composition holds that counts as a small one.
 const SMALL_TRIPLES: usize = 1_000;

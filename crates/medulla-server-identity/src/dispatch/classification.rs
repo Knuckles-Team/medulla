@@ -26,26 +26,26 @@ use std::sync::Arc;
 use medulla_core::stewardship::TargetScopes;
 use medulla_decision_statistical_types::decision::knob_families::classification as classification_knobs;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_identity_core_types_relations::tenancy::Marking;
+use medulla_identity_relations::tenancy::Marking;
 use medulla_identity_types::classification::{
     claim_id as derive_claim_id, ClaimRecord, ClaimState, ClassificationClaim,
     ClassificationClaimOp, ClassificationClaimResult,
 };
 use medulla_isolation::isolation::marking_propagation::{legal_move, propagate, LineageEdges};
 use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+use medulla_method_contract::contract::ServerErrorCode;
+use medulla_protocol_contracts::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
+use medulla_protocol_contracts::support_04::{Response, ResultPayload};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::BatchOperation;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_api_knob_config::row_sight::RowSight;
 use medulla_server_graph::dispatch::graph_client::{write_attempt_purpose, GraphTarget};
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_server_graph_served_methods::dispatch::stewardship::holds_review_role;
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_server_request_context::authority_context::VerifiedRequestContext;
+use medulla_server_request_context::carrier::GraphReadAuthority;
+use medulla_server_request_context::row_sight::RowSight;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.

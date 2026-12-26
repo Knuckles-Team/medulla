@@ -1,9 +1,9 @@
 //! The read of every durable receipt of one closed store, for the check before an upgrade
 //! (MEDULLA-DURABLE-KERNEL-R070.1).
 
-use medulla_storage_recovery::codec::{decode_batch_record, decode_outbox_record};
-use medulla_storage_recovery::row_upgrade::problems::Problems;
-use medulla_storage_recovery::tables::{BATCHES, OUTBOX};
+use medulla_storage_layout::codec::{decode_batch_record, decode_outbox_record};
+use medulla_storage_layout::row_upgrade::problems::Problems;
+use medulla_storage_layout::tables::{BATCHES, OUTBOX};
 use medulla_types::msgpack::{validate_single_value, MsgpackLimits};
 use redb::{ReadableDatabase, ReadableTable};
 use std::path::Path;
@@ -15,7 +15,7 @@ const EARLIER_RELEASES: MsgpackLimits = MsgpackLimits::new(64 * 1024 * 1024, 1_0
 /// error names every record it can not read. The result names the records that 3.3.5 and earlier
 /// can not read: such a release refuses to open the store.
 pub fn receipts_no_earlier_release_reads(path: &Path) -> Result<Vec<String>, String> {
-    let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
+    let database = medulla_storage_layout::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
     let mut problems = Problems::default();
     let mut too_large = Vec::new();

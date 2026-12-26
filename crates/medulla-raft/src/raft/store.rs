@@ -65,9 +65,9 @@ use tokio::sync::{Mutex, RwLock};
 
 use super::{AppCtx, GroupId, RaftResponse, TypeConfig};
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_contracts::support_04::GraphType;
+use medulla_protocol_contracts::support_04::ResultPayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft_command::command::{NativeMutationCommand, ReplicatedMutation};
 use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -319,7 +319,9 @@ mod current_snapshot_schema_tests {
                 // Keep the synthetic fresh and replay receipts byte-identical;
                 // production compilation mints this nonce once per attempt,
                 // while this fixture builds both views of one stored receipt.
-                attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
+                attempt_nonce: Some(medulla_method_contract::contract::Nonce::from_bytes(
+                    [7; 32],
+                )),
                 principal: Some("receipt-test-principal"),
                 tenant: "receipt-tenant",
                 graph: "receipt-graph",

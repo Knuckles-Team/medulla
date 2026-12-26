@@ -14,12 +14,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use medulla_method_contract::contract::Digest256;
 use medulla_types::process_import::{
     CanonicalWorkflow, ImportError, KindAnnotation, LoweredFlow, ProcessSourceSystem, SourceGraph,
     SourceNode, StepKind, PROCESS_CYCLE_WITHOUT_GATE, PROCESS_TASK_UNBOUND, PROCESS_TOO_LARGE,
     PROCESS_UNKNOWN,
 };
-use medulla_types_contract::contract::Digest256;
 
 use crate::process_import::compile_process;
 
@@ -128,7 +128,7 @@ pub fn process_revision(graph: &SourceGraph) -> String {
         "nodes": graph.nodes,
         "flows": graph.edges,
     });
-    let text = medulla_types_contract::contract::canonical_json(&value);
+    let text = medulla_method_contract::contract::canonical_json(&value);
     Digest256::sha256(text.as_bytes()).to_hex()
 }
 

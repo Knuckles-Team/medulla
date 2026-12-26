@@ -220,7 +220,7 @@ DOMAIN_SLICES = {
     ),
     # MEDULLA-CONTRACT-R077.3 split of medulla-mutation-types: the self-contained
     # harness/session metrics family moved into its own contract-layer crate.
-    "medulla-mutation-types-harness-metrics": (
+    "medulla-harness-records": (
         "benchmark_claim",
         "harness_metrics",
         "pg_operational_surface",
@@ -297,7 +297,7 @@ DOMAIN_SLICES = {
     ),
     # MEDULLA-CONTRACT-R077.3: the transcript-side source machine moved with
     # the source-ingestion machine family.
-    "medulla-source-types-machine": ("meeting_transcript",),
+    "medulla-ingest-job-types": ("meeting_transcript",),
 }
 
 
@@ -356,9 +356,9 @@ def test_finance_and_ingestion_modules_live_in_their_slices() -> None:
         "medulla-ingestion-types": INGESTION_MODULES,
     }
     # Both slices are contract types over the medulla-types contract surface, which
-    # MEDULLA-CONTRACT-R077.3 split into medulla-types-contract. Only the ingestion
+    # MEDULLA-CONTRACT-R077.3 split into medulla-method-contract. Only the ingestion
     # slice also reads a module that stayed in medulla-types.
-    contract = {"medulla-types-contract", "medulla-workspace-hack"}
+    contract = {"medulla-method-contract", "medulla-workspace-hack"}
     dependencies = {
         "medulla-finance-types": contract,
         "medulla-ingestion-types": contract | {"medulla-types"},
