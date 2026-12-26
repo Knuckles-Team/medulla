@@ -185,7 +185,7 @@ mod tests {
                 "issuer",
             ),
             (r#"{"urls": ["ldaps://cn@host"]}"#, "urls"),
-            (r#"{"x": "-----BEGIN RSA PRIVATE KEY-----"}"#, "x"),
+            (r#"{"x": "-----BEGIN RSA PRIVATE KEY-----"}"#, "x"), // sanitizer:ignore - synthetic PEM header without a key, the input under test
         ] {
             let found = secret_field(settings).expect(settings);
             assert_eq!(found.as_deref(), Some(field), "{settings}");

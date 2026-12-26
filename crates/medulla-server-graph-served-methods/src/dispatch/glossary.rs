@@ -562,7 +562,8 @@ async fn transition(
     // the state it left through `supersedes`, so the history reads by UQL (R801.5). An article
     // node changes only its status, actor and request; every other stored property is kept.
     let (mut properties, kind) = match subject {
-        Subject::Term(mut term, stored) => {
+        Subject::Term(term, stored) => {
+            let mut term: GlossaryTerm = term;
             term.status = to;
             let tenant = target.verified.tenant();
             (term_properties(tenant, iri, &term, stored)?, "term")

@@ -11,7 +11,7 @@ use medulla_types_contract::contract::BoundedVec;
 
 use super::agent_library_projection::{member_role, register, MEMBER};
 use super::catalog::{describe, served, statement, tools, work, GRAPH};
-use super::{bind, build_pack, imported, ok, Response, Served, ADMIN, TENANT};
+use super::{bind, build_pack, imported, Response, Served, ADMIN, TENANT};
 
 const CONNECTOR: &str = "files";
 const TOOL: &str = "list";

@@ -70,6 +70,7 @@
   "CapacityLease.queue_seq is new",
   "CapacityLease.resource_class has the new value build_slot",
   "CapacityLease.transitions is new",
+  "CapacityStatusResult.next_cells_cursor is new",
   "CapacityStatusResult.transitions is new",
   "CapacityStatusResult.unreadable_cells is new",
   "CapacityStatusResult.unreadable_leases is new"
@@ -179,6 +180,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerUsageGuidance",
   "StatisticalDecisionRecord.refused_entries is new",
   "StatisticalDecisionRecord.retrieval_binding is new",
+  "StatisticalInputs.candidate_cut is new",
   "StatisticalInputs.declared_options is new",
   "StatisticalInputs.evidence_streams is new",
   "StatisticalInputs.graph_rows is new",
@@ -186,15 +188,20 @@
   "StatisticalInputs.policy can be DecisionPolicyRefChampion",
   "StatisticalOutcomeAbstained.reasons can be AbstainReasonLimitBreach",
   "StatisticalOutcomeAdvisory.ranked_total is new",
+  "TaskPlan.agent_choices is new",
   "TaskPlan.context is new",
+  "TaskPlan.limits is new",
   "TaskPlan.reasoning is new",
   "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
+  "TaskPlanTask.agent is new",
+  "TaskPlanTask.changes is new",
   "TaskPlanTask.foreach is new",
   "TaskPlanTask.reasoning is new",
   "ToolAssignmentRequest.servers is new",
   "ToolAssignmentRequest.tools is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
+  "TypedParam.value can be TypedValueAgentPlanQuery",
   "TypedParam.value can be TypedValueAutonomyVerdict",
   "TypedParam.value can be TypedValueCurriculumPromotion",
   "TypedParam.value can be TypedValueFanoutWidth",
@@ -209,7 +216,9 @@
   "TypedParam.value can be TypedValueStepVerification",
   "TypedParam.value can be TypedValueToolSet",
   "TypedParam.value can be TypedValueTrajectory",
-  "TypedParam.value can be TypedValueTrajectoryJoin"
+  "TypedParam.value can be TypedValueTrajectoryJoin",
+  "TypedParam.value can be TypedValueWorkflow",
+  "TypedParam.value can be TypedValueWorkflowQuery"
  ],
  "decode_decision_eval": [
   "ComponentDependency.kind has the new value planner_cost_head",
@@ -311,6 +320,7 @@
   "CapacityScope.priority has the new value land_gate",
   "CapacityScope.priority has the new value lane",
   "CapacityScope.priority has the new value train",
+  "CapacityStatusRequest.cells_cursor is new",
   "CellLease.class has the new value build_slot",
   "ClaimOpGet.as_observer is new",
   "ClaimOpPropose.perspective is new",
@@ -335,6 +345,7 @@
   "DecisionEvalRequest.source can be DatasetSourcePairedVerdicts",
   "DecisionFitRequest.policy can be DecisionPolicyRefChampion",
   "DecisionFitRequest.source can be DatasetSourcePairedVerdicts",
+  "DecisionInputs.candidate_cut is new",
   "DecisionInputs.prompt_selection is new",
   "DecisionInputs.steps is new",
   "DecisionLogOpCapabilityOutcome.policy can be DecisionPolicyRefChampion",
@@ -996,6 +1007,7 @@
   "PremiseRef.provenance can be PremiseProvenanceRetrievedEntry",
   "PremiseRef.trust_tier is new",
   "PriceEntry.currency is new",
+  "ProfileConstraint.removed_total is new",
   "ProposalInput.connector_operation is new",
   "RbacAdminOpApplyOwnership.AddRole is gone",
   "RbacAdminOpApplyOwnership.ApplyOwnership is new",
@@ -1072,6 +1084,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerUsageGuidance",
   "StatisticalDecisionRecord.refused_entries is new",
   "StatisticalDecisionRecord.retrieval_binding is new",
+  "StatisticalInputs.candidate_cut is new",
   "StatisticalInputs.declared_options is new",
   "StatisticalInputs.evidence_streams is new",
   "StatisticalInputs.graph_rows is new",
@@ -1084,10 +1097,14 @@
   "SyncRequest.admit_receipt_digests is new",
   "SyncRequest.doc_kind is new",
   "SyncStamp.committed_at_ms is new",
+  "TaskPlan.agent_choices is new",
   "TaskPlan.context is new",
+  "TaskPlan.limits is new",
   "TaskPlan.reasoning is new",
   "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
+  "TaskPlanTask.agent is new",
+  "TaskPlanTask.changes is new",
   "TaskPlanTask.foreach is new",
   "TaskPlanTask.reasoning is new",
   "TemplateBase.model is new",
@@ -1103,6 +1120,7 @@
   "ToolAssignmentRequest.tools is new",
   "TransitionControlLeaseRequest.decided_by is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
+  "TypedParam.value can be TypedValueAgentPlanQuery",
   "TypedParam.value can be TypedValueAutonomyVerdict",
   "TypedParam.value can be TypedValueCurriculumPromotion",
   "TypedParam.value can be TypedValueFanoutWidth",
@@ -1118,6 +1136,8 @@
   "TypedParam.value can be TypedValueToolSet",
   "TypedParam.value can be TypedValueTrajectory",
   "TypedParam.value can be TypedValueTrajectoryJoin",
+  "TypedParam.value can be TypedValueWorkflow",
+  "TypedParam.value can be TypedValueWorkflowQuery",
   "UsageRecord.agent_id is new",
   "UsageRecord.first_word_ms is new",
   "UsageRecord.project_id is new",
@@ -1132,19 +1152,25 @@
   "WhyNot.violation can be ViolationInadequate",
   "WhyNot.violation can be ViolationPlacement",
   "WhyNot.violation can be ViolationUnknownAdequacy",
+  "WorkflowRegistrationEntry.questions is new",
   "WorkflowRegistrationEntry.skills is new",
   "WorkflowRegistrationEntry.steps is new",
-  "WorkflowRegistrationEntry.steps_digest is new"
+  "WorkflowRegistrationEntry.steps_digest is new",
+  "WorkflowRegistrationEntry.summary is new"
  ],
  "decode_get_control_lease": [
   "ControlLeaseView.decided_by is new",
   "ControlLeaseView.updated_at_ms is new"
  ],
  "decode_get_current_plan": [
+  "TaskPlan.agent_choices is new",
   "TaskPlan.context is new",
+  "TaskPlan.limits is new",
   "TaskPlan.reasoning is new",
   "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
+  "TaskPlanTask.agent is new",
+  "TaskPlanTask.changes is new",
   "TaskPlanTask.foreach is new",
   "TaskPlanTask.reasoning is new"
  ],
@@ -1186,6 +1212,9 @@
   "WorkItemView.lease_expires_at_ms is new",
   "WorkItemView.submitter is new",
   "WorkItemView.workflow is new"
+ ],
+ "decode_guardrail_entailment": [
+  "GuardrailEntailmentResult.judgement is new"
  ],
  "decode_health": [
   "HealthReport.readiness is new",
@@ -1277,6 +1306,7 @@
   "CapacityLease.queue_seq is new",
   "CapacityLease.resource_class has the new value build_slot",
   "CapacityLease.transitions is new",
+  "CapacityStatusResult.next_cells_cursor is new",
   "CapacityStatusResult.transitions is new",
   "CapacityStatusResult.unreadable_cells is new",
   "CapacityStatusResult.unreadable_leases is new"
@@ -1314,14 +1344,14 @@
   "ResourceReservationRecord.tombstone is gone",
   "ResourceReservationResult.tombstone is gone"
  ],
+ "decode_reshard": [
+  "ShardReshardReport.ledger is gone"
+ ],
  "decode_restore": [
   "RestoreReceipt.dangling_references is new",
   "RestoreReceipt.ledger is gone",
   "RestoreReceipt.notices is new",
   "RestoreReceipt.stores is new"
- ],
- "decode_reshard": [
-  "ShardReshardReport.ledger is gone"
  ],
  "decode_revision_proposal_list": [
   "RevisionProposalRow.arm is new",
@@ -1453,6 +1483,7 @@
   "CellLease.class has the new value build_slot",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook",
+  "DecisionInputs.candidate_cut is new",
   "DecisionInputs.prompt_selection is new",
   "DecisionInputs.steps is new",
   "DecisionOutcomeAbstained.reasons can be AbstainReasonLimitBreach",
@@ -1475,6 +1506,7 @@
   "PremiseRef.provenance can be PremiseProvenanceGraphRow",
   "PremiseRef.provenance can be PremiseProvenanceRetrievedEntry",
   "PremiseRef.trust_tier is new",
+  "ProfileConstraint.removed_total is new",
   "SlotTopology.required_agent_kind is new",
   "TemplateInstanceRef.resolved is new",
   "ViolationOverBudget.level has the new value artifact_bytes",

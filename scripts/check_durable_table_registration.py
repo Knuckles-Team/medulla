@@ -74,6 +74,7 @@ OWNER_MANIFEST = (
 OWNER_CENSUS = "crates/medulla-storage/src/owner/registry.rs"
 OWNER_CENSUS_FUNCTION = "owner_table_names"
 RETIRED_CENSUS_FUNCTION = "retired_owner_table_names"
+SHARD_KEY_FUNCTIONS = ("key_type_scalar_or_narrow_tuple", "key_type_wide_tuple")
 LEDGER_CENSUS = "crates/medulla-storage-recovery/src/tables.rs"
 SHARD_CENSUS = "crates/medulla-storage-schema/src/graph_shard.rs"
 SHARD_CENSUS_CONSTANT = "GRAPH_SHARD_TABLES"
@@ -196,7 +197,11 @@ def _graph_shard_census(source: str) -> set[str]:
     closer = _balanced_span_from(text, opener, "(", ")")
     if not re.match(r"\s*;", text[closer + 1 :]):
         raise GateError(f"{name} macro invocation has an unknown suffix")
-    inserted = _literal_list(text[opener + 1 : closer], f"{name} macro arguments")
+    arguments = text[opener + 1 : closer]
+    current = re.match(r"\s*current\s*;", arguments)
+    if current is None:
+        raise GateError(f"{name} does not name the current census")
+    inserted = _literal_list(arguments[current.end() :], f"{name} macro arguments")
 
     definitions = list(
         re.finditer(r"\bmacro_rules!\s*graph_shard_table_names\s*\{", text)
@@ -207,25 +212,53 @@ def _graph_shard_census(source: str) -> set[str]:
         )
     macro_open = definitions[0].end() - 1
     macro_close = _balanced_span_from(text, macro_open, "{", "}")
-    macro = text[macro_open + 1 : macro_close]
-    signature, separator, expansion = macro.partition("=>")
-    if not separator or re.sub(r"\s+", "", signature) != "($($enrichment:expr),*$(,)?)":
-        raise GateError("graph_shard_table_names macro signature is unsupported")
+    arms = _macro_arms(text[macro_open + 1 : macro_close])
+    # The arm of the current census passes the tables that only it, or no other, has.
+    passed = re.fullmatch(
+        r"\$crate::graph_shard_table_names!\(@census\[(?P<own>[^\]]*)\]"
+        r"\$\(\$enrichment\),\*\)",
+        re.sub(r"\s+", "", arms.get("(current;$($enrichment:expr),*$(,)?)", "")),
+    )
+    if passed is None:
+        raise GateError("graph_shard_table_names macro current arm is unsupported")
+    own = _literal_list(passed.group("own"), "graph_shard_table_names current arm")
+    expansion = arms.get(
+        "(@census[$($retired:literal,)*]$($enrichment:expr),*$(,)?)", ""
+    )
     arrays = list(re.finditer(r"&\s*\[", expansion))
     if len(arrays) != 1:
         raise GateError("graph_shard_table_names macro array is absent or ambiguous")
     array_open = arrays[0].end() - 1
     array_close = _balanced_span_from(expansion, array_open, "[", "]")
-    slot = "$($enrichment,)*"
     common = expansion[array_open + 1 : array_close]
-    if common.count(slot) != 1:
-        raise GateError(
-            "graph_shard_table_names macro enrichment slot is absent or ambiguous"
-        )
-    return (
-        _literal_list(common.replace(slot, ""), "graph_shard_table_names macro body")
-        | inserted
-    )
+    for slot in ("$($retired,)*", "$($enrichment,)*"):
+        if common.count(slot) != 1:
+            raise GateError(
+                f"graph_shard_table_names macro slot {slot} is absent or ambiguous"
+            )
+        common = common.replace(slot, "")
+    return _literal_list(common, "graph_shard_table_names macro body") | own | inserted
+
+
+def _macro_arms(body: str) -> dict[str, str]:
+    """The arms of a macro: each signature without spaces, and what it expands to."""
+
+    arms: dict[str, str] = {}
+    rest = body
+    while rest.strip():
+        opener = rest.find("(")
+        if opener < 0 or rest[:opener].strip():
+            raise GateError("graph_shard_table_names macro arm is unsupported")
+        closer = _balanced_span_from(rest, opener, "(", ")")
+        arrow = re.match(r"\s*=>\s*\{", rest[closer + 1 :])
+        if arrow is None:
+            raise GateError("graph_shard_table_names macro arm has no body")
+        start = closer + arrow.end()
+        end = _balanced_span_from(rest, start, "{", "}")
+        signature = re.sub(r"\s+", "", rest[opener : closer + 1])
+        arms[signature] = rest[start + 1 : end].strip()
+        rest = rest[end + 1 :].lstrip().removeprefix(";")
+    return arms
 
 
 def _literals(body: str) -> set[str]:
@@ -289,6 +322,10 @@ def registries() -> tuple[dict[str, set[str]], dict[str, list[str]]]:
     ]
     if "graph_shard::key_type" in manifest:
         manifest_rules.append(f"census:{SHARD_CENSUS_CONSTANT}")
+        # The manifest reads the key type of a shard table there, and so of the retired one,
+        # which no census of the current layout names.
+        for function in SHARD_KEY_FUNCTIONS:
+            manifest += _function_body(SHARD_CENSUS, function)
     rules["owner_manifest"] = sorted(set(manifest_rules))
 
     owner_body = _function_body(OWNER_CENSUS, OWNER_CENSUS_FUNCTION)
