@@ -1399,3 +1399,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Files: `medulla/__init__.py`, `medulla/generated/__init__.py`, `medulla/generated/_runtime.py`, `medulla/client.py`, `tests/test_lazy_client.py`.
   - Outcome: `import medulla` must not load a service module or the models.
   - Accept: `pytest tests/test_lazy_client.py -q`.
+- [x] T3549 MEDULLA-CONTRACT-R053.8.1 The engine module is built for size
