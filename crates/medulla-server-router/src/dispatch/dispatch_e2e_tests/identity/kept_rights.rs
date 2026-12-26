@@ -411,6 +411,24 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     }
 }
 
+/// A read that is answered in the turn of the writer is no unnamed work: it is answered.
+// spec: MEDULLA-IDENTITY-R760.29
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_in_the_turn_of_the_writer_is_answered() {
+    let state = durable_state().await;
+    let request = serde_json::json!({
+        "schema_version": "1", "work_item_id": "work-item:absent", "capability": [0],
+    });
+    let verify = Method::VerifyWorkItemClaimCapability {
+        request: serde_json::from_value(request).expect("a request"),
+    };
+    let answer = send_method(&state, context(WRITER, &["*"]), verify).await;
+    assert_eq!(
+        answer.refusal_text().as_deref(),
+        Some("ACCESS_DENIED: WorkItem claim capability not verified")
+    );
+}
+
 /// The two writes a coordinator of their own answers, in a build with replication before the
 /// request reaches the place where every other method is run.
 #[cfg(feature = "sparql-http")]
@@ -513,8 +531,9 @@ async fn what_was_judged_before_the_rights_changed_is_not_stored() {
             .expect("the write finishes once the graph is free")
             .expect("the write did not panic");
         let text = answer.refusal_text().unwrap_or_default();
+        // Judged after the change, or stopped by it.
         assert!(
-            text.starts_with("ACCESS_DENIED") || text.starts_with("WRITE_CONFLICT"),
+            text.starts_with("POLICY_DENIED") || text.starts_with("WRITE_CONFLICT"),
             "after {turns} turns: {text}"
         );
         assert!(!stored(&state, "approval-receipt:early").await, "{turns}");
