@@ -355,13 +355,31 @@ impl Default for RoutedWriteCoalescerRegistry {
 /// (MEDULLA-OBSERVE-R006.4). A hold past `observe.lock_hold_warn_ms` logs at WARN.
 #[track_caller]
 pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGuard> + '_ {
-    static LOCKS: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
     let site = std::panic::Location::caller();
     async move {
         medulla_observe::locks()
             .site(format!("lock_graph:{graph}"))
-            .acquire_at(striped_lock(&LOCKS, graph), site)
+            .acquire_at(striped_lock(&GRAPH_LANES, graph), site)
             .await
+    }
+}
+
+/// The lanes [`lock_graph`] takes, one for each stripe.
+static GRAPH_LANES: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
+
+/// Refuse a commit into `graph` whose caller brings the lane of another graph: a write under that
+/// lane would not wait for the other writes of `graph` (MEDULLA-DURABLE-KERNEL-R956).
+pub fn refuse_another_lane(lane: &GraphLockGuard, graph: &str) -> Result<(), String> {
+    let held = OwnedMutexGuard::mutex(lane);
+    let same = GRAPH_LANES
+        .get()
+        .is_some_and(|lanes| Arc::ptr_eq(held, &lanes[lock_stripe(graph)]));
+    if same {
+        Ok(())
+    } else {
+        Err(format!(
+            "INTERNAL: the write lane that is held is not the lane of graph '{graph}'"
+        ))
     }
 }
 
@@ -438,6 +456,16 @@ mod tests {
             RoutedCommitJob::new(run, reply).with_request_id(id),
             response,
         )
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R956
+    #[tokio::test]
+    async fn a_lane_serves_its_own_graph_only() {
+        let lane = lock_graph("lane-of-one").await;
+        assert_eq!(refuse_another_lane(&lane, "lane-of-one"), Ok(()));
+        assert_ne!(lock_stripe("lane-of-one"), lock_stripe("lane-of-two"));
+        let refused = refuse_another_lane(&lane, "lane-of-two").unwrap_err();
+        assert!(refused.contains("'lane-of-two'"), "{refused}");
     }
 
     /// A full bounded queue rejects the new ticket. The rejected future is never

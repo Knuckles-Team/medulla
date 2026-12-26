@@ -190,9 +190,13 @@ pub async fn commit_internal_graph_methods_with_nonce(
 /// [`commit_internal_graph_methods_with_nonce`] for a caller that planned the write-set under
 /// `lane`, the graph's write lane it still holds.
 pub async fn commit_internal_graph_methods_under_lane(
-    _lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
     request: InternalGraphCommitRequest<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+    medulla_server_api_knob_config::routed_write_coalescer::refuse_another_lane(
+        lane,
+        request.graph,
+    )?;
     let (input, record) = open_internal_commit(request).await?;
     finish_internal_commit(input, record).await
 }

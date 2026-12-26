@@ -278,7 +278,7 @@ where
 /// decision and its commit. `lane` is only borrowed: the caller releases it.
 pub async fn commit_mutation_under_lane<F>(
     ctx: &MutationCtx<'_>,
-    _lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
+    lane: &medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard,
     plan: &MutationPlan,
     method: &Method,
     apply: F,
@@ -286,6 +286,12 @@ pub async fn commit_mutation_under_lane<F>(
 where
     F: FnOnce(&GraphCore) -> Result<ResultPayload, String>,
 {
+    if let Err(error) = medulla_server_api_knob_config::routed_write_coalescer::refuse_another_lane(
+        lane,
+        ctx.graph_name,
+    ) {
+        return Response::err(ctx.req_id, error);
+    }
     let response = commit_mutation_body(ctx, plan, method, apply).await;
     advance_authoritative_manifest(ctx, plan, &response);
     response
