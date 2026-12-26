@@ -372,6 +372,62 @@ async fn cross_shard_commit_is_atomic_on_all_participants() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The rights of a caller that loses one after they were asked this many times.
+struct LostAfter(std::sync::atomic::AtomicUsize);
+
+impl medulla_semantic_index::commit_rights::CommitRights for LostAfter {
+    fn still_stand(&self) -> Result<(), String> {
+        use std::sync::atomic::Ordering;
+        let left = |left: usize| left.checked_sub(1);
+        match self
+            .0
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, left)
+        {
+            Ok(_) => Ok(()),
+            Err(_) => Err("WRITE_CONFLICT: the caller lost a role".to_string()),
+        }
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R760.29
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_right_lost_before_the_decision_writes_on_no_group() {
+    let _env_read_lock = env_read_guard().await;
+    let dir = fresh_dir("rights");
+    let backend = fixture::open_backend(&dir).expect("open redb");
+    let (multi, coord, state) = bring_up(&dir, backend.clone()).await;
+    let redb = backend.as_redb().unwrap();
+    // Asked before each of the two prepares and before the decision, and not after it.
+    for (asked, commits) in [(0, false), (1, false), (2, false), (3, true)] {
+        for recoverable in [false, true] {
+            let id = format!("t-{asked}-{recoverable}");
+            let node = |group: &str| format!("{group}-{asked}-{recoverable}");
+            let txn = two_shard_txn(&id, &node("a"), &node("b"));
+            let before = (
+                node_count(&state, GRAPH_A).await,
+                node_count(&state, GRAPH_B).await,
+            );
+            let rights = std::sync::Arc::new(LostAfter(asked.into()));
+            let answer = medulla_server_api::request_scope::watched_on(Some(rights), async {
+                match recoverable {
+                    true => coord.commit_cross_shard_recoverable(&txn).await,
+                    false => coord.commit_cross_shard(&txn).await,
+                }
+            });
+            let (answer, _) = answer.await;
+            let stored = usize::from(commits);
+            assert_eq!(matches!(answer, Ok(TxnOutcome::Committed)), commits, "{id}");
+            assert_eq!(node_count(&state, GRAPH_A).await, before.0 + stored, "{id}");
+            assert_eq!(node_count(&state, GRAPH_B).await, before.1 + stored, "{id}");
+            assert!(redb.xshard_scan_prepares().unwrap().is_empty(), "{id}");
+            let decided = recoverable.then_some(commits);
+            assert_eq!(redb.xshard_decision_get(&id).unwrap(), decided, "{id}");
+        }
+    }
+    multi.shutdown().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // 3. Participant kill / partition during PREPARE → NO PARTIAL COMMIT (abort).
 // ─────────────────────────────────────────────────────────────────────────

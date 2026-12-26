@@ -83,6 +83,7 @@ security = ["medulla-server-router/security", "medulla-server/security", "redb",
 server = ["medulla-server-router/server", "medulla-server/server", "medulla-h-ingest-repository/server", "medulla-kernel/server", "medulla-persistence/server", "medulla-raft/server", "medulla-raft-command/server", "medulla-server-api/server", "medulla-store/server"]
 
 [dev-dependencies]
+medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository", features = ["test-support"] }
