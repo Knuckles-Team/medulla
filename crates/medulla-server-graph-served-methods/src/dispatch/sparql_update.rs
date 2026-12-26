@@ -2194,8 +2194,7 @@ mod tests {
     }
 
     /// Which of the notes `texts` the rows of the graph `name` hold, in memory and in the store
-    /// alike. The log of changes in memory is no row: it keeps the line of a change that was taken
-    /// back, and nothing stores it (MEDULLA-DURABLE-KERNEL-R064.8).
+    /// alike.
     async fn notes(state: &Arc<RwLock<ServerState>>, name: &str, texts: &[&str]) -> Vec<bool> {
         let (core, backend) = {
             let state = state.read().await;
@@ -2210,10 +2209,7 @@ mod tests {
             .expect("the graph is stored");
         assert_eq!(version, core.version());
         assert!(stored.ledger.is_empty(), "a line of the log was stored");
-        let mut live = core.snapshot();
-        live.ledger.clear();
-        let held = |image: medulla_graph_core::graph::GraphSnapshot| -> Vec<bool> {
-            let image = image.to_msgpack().unwrap();
+        let held = |image: Vec<u8>| -> Vec<bool> {
             let holds = |text: &&str| {
                 image
                     .windows(text.len())
@@ -2221,8 +2217,9 @@ mod tests {
             };
             texts.iter().map(holds).collect()
         };
-        let stored = held(stored);
-        assert_eq!(held(live), stored, "memory and store of {name} differ");
+        let stored = held(stored.to_msgpack().unwrap());
+        let live = held(core.to_msgpack().unwrap());
+        assert_eq!(live, stored, "memory and store of {name} differ");
         stored
     }
 
@@ -2328,10 +2325,29 @@ mod tests {
                 .map_err(|r| r.error)
                 .unwrap();
         let log = log_update(&plan).graph.clone();
+        // A reader of the log of changes that has followed the graph so far.
+        let core = state.read().await.registry.get(&log).unwrap().core.clone();
+        let read = core.get_ledger().len();
+        let reader = medulla_graph_core::graph::GraphCore::new();
+        reader.from_msgpack(&core.to_msgpack().unwrap()).unwrap();
         cut_before_pointer(&update, &plan).await;
         assert_eq!(notes(&state, &log, &["second-note"]).await, [true]);
 
         let (code, _) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
+
+        // The cut update did commit this graph, so its line stands, and behind it the lines that
+        // take it back. No line vanished, and who applies the rest of them has the rows again.
+        assert_eq!(core.ledger_watermark(), 0);
+        let lines = core.get_ledger();
+        assert!(lines.len() > read, "the log lost lines");
+        reader.apply_ledger(lines[read..].to_vec()).unwrap();
+        let rows = |core: &medulla_graph_core::graph::GraphCore| {
+            let mut image = core.snapshot();
+            image.nodes.sort();
+            image.edges.sort();
+            (image.nodes, image.edges)
+        };
+        assert_eq!(rows(&reader), rows(&core));
 
         assert_eq!(code, "SPARQL_UPDATE_BASE_STALE");
         assert_eq!(
