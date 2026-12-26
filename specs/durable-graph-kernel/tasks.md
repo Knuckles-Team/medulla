@@ -1650,3 +1650,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3503 [US1] MEDULLA-DURABLE-KERNEL-R086.19 Latency: the reasoning projection works when something was committed
 - [ ] T3504 [US1] MEDULLA-DURABLE-KERNEL-R086.20 Behavior: the digest of a batch is computed once per content
 - [ ] T3506 [US1] MEDULLA-DURABLE-KERNEL-R086.21 Latency: the memory census reads a graph again only when it changed
+- [x] T3582 MEDULLA-DURABLE-KERNEL-R068.7 Coordinated writes on different graphs do not refuse each other
+- [ ] T3583 MEDULLA-DURABLE-KERNEL-R070.8 The removal of a node reads the edges of that node only
+- [ ] T3584 MEDULLA-DURABLE-KERNEL-R028.2.4 Finished WorkItems and capacity leases leave the graph by a retention rule
+- [ ] T3585 MEDULLA-DURABLE-KERNEL-R028.2.5 A small write costs the pages of what it changes
+- [x] T3586 MEDULLA-DURABLE-KERNEL-R909.1 The identity of a request comes from what its caller sent
