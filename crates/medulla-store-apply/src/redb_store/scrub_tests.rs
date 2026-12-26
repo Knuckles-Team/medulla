@@ -57,6 +57,84 @@ fn plant_unreadable_row(shard: &Shard) {
     .expect("the row is stored under its own key");
 }
 
+/// The rows of a sealed graph are opened on several threads. The pages give the rows and the order
+/// of the whole dump, whatever the size of a page, and under another key the first row of the
+/// graph is the one that is named.
+// spec: MEDULLA-TYPED-PACKS-R106.34
+#[cfg(feature = "security")]
+#[test]
+fn the_pages_of_a_sealed_graph_are_its_dump() {
+    const ROWS: usize = 1_500;
+    let path = temp_path("medulla-scrub", "pages");
+    let shard = Shard::open(&path).expect("open shard");
+    let own = medulla_kernel::crypto::ValueCipher::from_key_material(b"own-key");
+    let other = medulla_kernel::crypto::ValueCipher::from_key_material(b"other-key");
+    let id = |n: usize| format!("n{n:04}");
+    let nodes: Vec<_> = (0..ROWS).map(|n| (id(n), payload(&id(n)))).collect();
+    let edges: Vec<_> = (0..ROWS)
+        .map(|n| (id(n), id(ROWS - 1 - n), payload(&format!("e{n}"))))
+        .collect();
+    // The first commit names the graph in the catalog of the file; its row is replaced below.
+    commit_nodes(&shard, &[(&id(0), payload(&id(0)))], "sealed-pages");
+    crate::redb_store::checkpoint::restore_graph_rows(
+        &shard,
+        GRAPH,
+        &nodes,
+        &edges,
+        &[],
+        2,
+        DurableCrypto::new(Some(&own)),
+    )
+    .expect("the graph is stored");
+
+    let whole = read_graph_dump(&shard, GRAPH, DurableCrypto::new(Some(&own)))
+        .expect("the graph is read")
+        .expect("the graph exists");
+    assert_eq!((whole.nodes.len(), whole.edges.len()), (ROWS, ROWS));
+    for page_size in [257, ROWS - 1, 4_096] {
+        let (mut nodes, mut edges) = (Vec::new(), Vec::new());
+        let mut after: (Option<String>, Option<(String, String, u32)>) = (None, None);
+        loop {
+            let cursor = PageCursorRef {
+                node_offset: 0,
+                edge_offset: 0,
+                node_after: after.0.as_deref(),
+                edge_after: after
+                    .1
+                    .as_ref()
+                    .map(|(source, target, at)| (source.as_str(), target.as_str(), *at)),
+                page_size,
+            };
+            let page = read_graph_dump_page(&shard, GRAPH, DurableCrypto::new(Some(&own)), cursor)
+                .expect("the page is read")
+                .expect("the graph exists");
+            nodes.extend(page.nodes);
+            edges.extend(page.edges);
+            after = (page.node_after, page.edge_after);
+            if page.nodes_exhausted && page.edges_exhausted {
+                break;
+            }
+        }
+        assert_eq!(nodes, whole.nodes, "{page_size}");
+        assert_eq!(edges, whole.edges, "{page_size}");
+    }
+
+    let cursor = PageCursorRef {
+        node_offset: 0,
+        edge_offset: 0,
+        node_after: None,
+        edge_after: None,
+        page_size: ROWS,
+    };
+    let refused = read_graph_dump_page(&shard, GRAPH, DurableCrypto::new(Some(&other)), cursor)
+        .err()
+        .expect("no row opens under another key");
+    assert!(refused.starts_with("NODE_UNREADABLE:"), "{refused}");
+    assert!(refused.contains(&id(0)), "{refused}");
+    drop(shard);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Commit `nodes` to `GRAPH` in a store without a data key.
 fn commit_nodes(shard: &Shard, nodes: &[(&str, Vec<u8>)], drain_id: &str) {
     let mut ops: Vec<(String, Method)> = nodes

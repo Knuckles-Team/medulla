@@ -197,3 +197,48 @@ fn the_index_gives_the_solutions_of_the_full_scan() {
     }
     assert!(found > 60, "the patterns match something: {found}");
 }
+
+/// Rows enough for several parts, decoded side by side: every row stands once, under its own
+/// name, also an end that has no row.
+// spec: MEDULLA-TYPED-PACKS-R106.34
+#[test]
+fn an_index_made_in_parts_names_every_row_once() {
+    const ROWS: usize = 5_000;
+    let id = |n: usize| format!("<urn:n{}>", n % ROWS);
+    let mut view = GraphView::default();
+    let mut expected = std::collections::BTreeSet::new();
+    for n in 0..ROWS {
+        let link = json!([{"predicate": "urn:next", "object": id(n + 2)}]);
+        let row = json!({"urn:name": n, "type": "tool", "inferred_links": link});
+        view.node_properties.insert(id(n), blob(row));
+        let edge = vec![blob(json!({"relationship": "urn:knows"}))];
+        let gone = format!("<urn:gone{}>", n % 7);
+        view.edge_properties
+            .insert((id(n), id(n + 1)), edge.clone());
+        view.edge_properties.insert((gone.clone(), id(n)), edge);
+        expected.insert(("literal", id(n), "urn:name".to_string()));
+        expected.insert(("type", id(n), "tool".to_string()));
+        expected.insert(("link", id(n), id(n + 2)));
+        expected.insert(("edge", id(n), id(n + 1)));
+        expected.insert(("edge", gone, id(n)));
+    }
+
+    let index = triple_index::TripleIndex::of(&view);
+    let name = |number: u32| index.id(number).to_string();
+    let mut found = Vec::new();
+    for (key, nodes) in index.literals() {
+        found.extend(nodes.iter().map(|n| ("literal", name(*n), key.to_string())));
+    }
+    for (class, nodes) in index.types() {
+        found.extend(nodes.iter().map(|n| ("type", name(*n), class.to_string())));
+    }
+    for (_, links) in index.links() {
+        found.extend(links.iter().map(|(n, to)| ("link", name(*n), to.clone())));
+    }
+    for (_, edges) in index.edges() {
+        let ends = |edge: &triple_index::Edge| ("edge", name(edge.subject), name(edge.object));
+        found.extend(edges.iter().map(ends));
+    }
+    assert_eq!(found.len(), expected.len());
+    assert!(found.into_iter().collect::<std::collections::BTreeSet<_>>() == expected);
+}

@@ -125,6 +125,7 @@ medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+medulla-resource = { path = "../medulla-resource" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -200,8 +201,6 @@ medulla-jobs = { path = "../medulla-jobs" }
 # The SeriesProjection machine edge table the state-machine ontology test compares with
 # (MEDULLA-UNIFIED-DATA-PLANE-R768.4).
 medulla-tsdb = { path = "../medulla-tsdb" }
-# The CircuitBreaker machine edge table the state-machine ontology test compares with (MEDULLA-PLACEMENT-R784.1).
-medulla-resource = { path = "../medulla-resource" }
 # The direct-state install and exact-retirement machine edge tables (MEDULLA-DURABLE-KERNEL-R874.4, MEDULLA-DURABLE-KERNEL-R874.6).
 medulla-direct-state = { path = "../medulla-direct-state" }
 # The semantic source-reconciliation and semantic stage machine edge tables (MEDULLA-DURABLE-KERNEL-R874.17, MEDULLA-DURABLE-KERNEL-R874.18).
