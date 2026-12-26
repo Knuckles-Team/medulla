@@ -84,15 +84,12 @@ fn stamp_properties(
     owned || !had_tenant
 }
 
-/// The label of a standing impact watch.
-pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
-
 #[cfg(feature = "security")]
 fn is_impact_watch(map: &Properties) -> bool {
     ["type", "node_type", "label"]
         .into_iter()
         .find_map(|key| map.get(key).and_then(Value::as_str))
-        == Some(IMPACT_WATCH_LABEL)
+        == Some(medulla_row_guards::authority_guard::IMPACT_WATCH_LABEL)
 }
 
 /// Name the writer as the owner of a node that names none, under its [`OwnerStamp`] rule.
