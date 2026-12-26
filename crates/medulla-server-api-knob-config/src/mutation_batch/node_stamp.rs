@@ -13,7 +13,9 @@
 //! write chokepoint, runs in every build.
 
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::{RLS_OWNER_ID_KEY, RLS_OWNER_KEY};
+use medulla_graph_core::rls::{
+    RLS_GRANTS_KEY, RLS_OWNER_ID_KEY, RLS_OWNER_KEY, RLS_SHARED_SCOPE_KEY, RLS_VISIBILITY_KEY,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::wire::BatchOperation;
 use medulla_types::tenant_identity::{same_tenant, NODE_TENANT_PROPERTY};
@@ -33,6 +35,10 @@ pub enum OwnerStamp {
     /// for several writers belongs to none of them. Only the tenant is stamped. An impact watch is
     /// the one exception: it names its writer always.
     Never,
+    /// Never, and a node the write creates is shared with its tenant: who may open the graph as
+    /// that tenant reads it. A node the graph already holds keeps its sharing
+    /// (MEDULLA-TYPED-PACKS-R106.29).
+    Shared,
 }
 
 /// The verified writer of one write set.
@@ -111,6 +117,7 @@ fn stamp_owner(
         OwnerStamp::WithTenant => !had_tenant && !exists,
         // The engine acts for the writer of a watch later, so `System` is named on it too.
         OwnerStamp::Never => !exists && is_impact_watch(map),
+        OwnerStamp::Shared => return share_with_tenant(map, exists),
     };
     if !owns || map.contains_key(RLS_OWNER_KEY) || map.contains_key(RLS_OWNER_ID_KEY) {
         return false;
@@ -118,6 +125,26 @@ fn stamp_owner(
     map.insert(
         RLS_OWNER_ID_KEY.to_owned(),
         Value::String(principal.to_owned()),
+    );
+    true
+}
+
+/// Share a created node with its tenant, unless it says already whose it is or who reads it.
+#[cfg(feature = "security")]
+fn share_with_tenant(map: &mut Properties, exists: bool) -> bool {
+    let said = [
+        RLS_OWNER_KEY,
+        RLS_OWNER_ID_KEY,
+        RLS_SHARED_SCOPE_KEY,
+        RLS_GRANTS_KEY,
+        RLS_VISIBILITY_KEY,
+    ];
+    if exists || said.iter().any(|key| map.contains_key(*key)) {
+        return false;
+    }
+    map.insert(
+        RLS_SHARED_SCOPE_KEY.to_owned(),
+        Value::String("org".to_owned()),
     );
     true
 }

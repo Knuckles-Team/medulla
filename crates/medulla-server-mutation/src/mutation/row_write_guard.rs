@@ -397,6 +397,9 @@ pub(super) fn staged_owner(
     use medulla_kernel::kernel::dispatch_support::marked_row_work;
     use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
     use medulla_types::edit_machine::StatusWriter;
+    if marked_row_work() == Some(MarkedRowWork::ConnectorCatalog) {
+        return OwnerStamp::Shared;
+    }
     let keeps_records = matches!(
         ctx.status_writer,
         StatusWriter::TenantRecords

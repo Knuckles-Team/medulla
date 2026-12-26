@@ -25,6 +25,7 @@ use medulla_catalog_types::connector_pack::describe::StatedEffect;
 use medulla_catalog_types::connector_pack::namespace::ClassClaims;
 use medulla_catalog_types::connector_pack::overview::{PackCatalogProgress, RedactedTexts};
 use medulla_catalog_types::connector_pack::PackEntryKind;
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_persistence_catalog_ledgers::connector_pack::describe::{
@@ -883,6 +884,7 @@ async fn commit(state: &Arc<RwLock<ServerState>>, changes: &[Arc<Change>]) -> Re
     };
     let answer =
         medulla_server_api::api::reentry::dispatch_verified_request(state, request, context);
+    let answer = with_marked_row_work(MarkedRowWork::ConnectorCatalog, answer);
     let response = if changes.iter().any(|change| change.overtaken >= RACES) {
         with_graph_lane(&first.graph, answer).await
     } else {
@@ -1026,12 +1028,10 @@ async fn writer(
     tenant: &str,
     stated_by: &str,
 ) -> Result<VerifiedRequestContext, String> {
-    let (without_sign_in, server) = {
+    let without_sign_in = {
         let state = state.read().await;
-        let registered = state
-            .local_anonymous
-            .then(|| state.isolation.registered_agent_ids());
-        (registered, state.context.clone())
+        let registered = || state.isolation.registered_agent_ids();
+        state.local_anonymous.then(registered)
     };
     if let Some(registered) = without_sign_in {
         // Each write has a key of its own, as with a job authority: what is left to write is
@@ -1047,7 +1047,7 @@ async fn writer(
             medulla_types_contract::contract::Nonce::minted().to_hex(),
         );
     }
-    super::originator_with(&server, stated_by, super::CATALOG_SCOPES)
+    super::originator_with(tenant, stated_by, super::CATALOG_SCOPES)
 }
 
 /// Record on the head how the work on its catalog ended.
