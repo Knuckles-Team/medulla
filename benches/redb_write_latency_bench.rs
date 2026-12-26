@@ -36,6 +36,7 @@
 //!
 //! Run: cargo bench --features full --bench redb_write_latency_bench
 
+use medulla_server_api::request_scope::engine_work;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -241,7 +242,9 @@ async fn seed(backend: &Arc<RedbBackend>, from: usize, target: usize) {
         let tasks: Vec<_> = (next..wave_end)
             .map(|id| {
                 let backend = Arc::clone(backend);
-                tokio::spawn(async move { backend.record_durable(GRAPH, &add_node(id)).await })
+                tokio::spawn(engine_work("bench", async move {
+                    backend.record_durable(GRAPH, &add_node(id)).await
+                }))
             })
             .collect();
         for task in tasks {
@@ -353,7 +356,7 @@ fn main() {
     };
     let mut written = 0;
     for size in sizes() {
-        written = runtime.block_on(engine_scenario(&run, size, written));
+        written = runtime.block_on(engine_work("bench", engine_scenario(&run, size, written)));
     }
     backend.shutdown();
     let _ = std::fs::remove_dir_all(&dir);

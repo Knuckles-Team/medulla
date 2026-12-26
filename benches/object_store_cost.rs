@@ -43,6 +43,7 @@ fn bootstrap() -> GraphBootstrap<'static> {
         incarnation_id: None,
         event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
+        left_behind_at: None,
         snapshot: &|| Ok(Vec::new()),
         seal_key_id: None,
     }

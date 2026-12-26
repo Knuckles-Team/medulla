@@ -12,6 +12,7 @@
 //!
 //! Run: cargo bench --features full --bench retention_scan
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -157,9 +158,9 @@ fn main() {
     );
     let backend: Arc<dyn PersistenceBackend> = redb.clone();
     let core = Arc::new(GraphCore::new());
-    runtime.block_on(seed(&backend, &core));
+    runtime.block_on(engine_work("bench", seed(&backend, &core)));
     let rss_before = rss_mib();
-    let mut samples = runtime.block_on(measure(&backend, &core));
+    let mut samples = runtime.block_on(engine_work("bench", measure(&backend, &core)));
     let growth = rss_mib() - rss_before;
     redb.shutdown();
     let _ = std::fs::remove_dir_all(&dir);

@@ -17,6 +17,7 @@
 //! Gated to `--features full` (needs the redb backend + tokio server runtime); a default
 //! `cargo check --benches` skips it.
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,7 +55,7 @@ fn unique_dir(tag: &str) -> String {
 /// writer down (releasing the per-file lock) so it can be COLD-reopened.
 fn populate(rt: &tokio::runtime::Runtime, dir: &str) {
     let backend = Arc::new(RedbBackend::open(dir.to_string(), 8192).expect("open redb"));
-    rt.block_on(async {
+    rt.block_on(engine_work("bench", async {
         for i in 0..NODES {
             backend
                 .record_durable(
@@ -67,7 +68,7 @@ fn populate(rt: &tokio::runtime::Runtime, dir: &str) {
                 .await
                 .expect("durable commit");
         }
-    });
+    }));
     backend.shutdown();
 }
 
