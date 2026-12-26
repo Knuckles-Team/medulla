@@ -816,23 +816,39 @@ impl GraphReadAuthority {
     }
 
     /// The key a cached projection or filtered view is stored under. It takes everything
-    /// [`Self::filter_view`] decides by: the actor with its rights, the tenant it reads as, the
-    /// markings the request holds and the principal it reads for. A copy that differs in one of
-    /// them is not read (MEDULLA-IDENTITY-R943). An answer made from the copy is kept under the
-    /// same key.
+    /// [`Self::filter_view`] decides by: the actor with its rights, the tenant it reads as and the
+    /// tenants it reaches, the markings the request holds and the principal it reads for. A copy
+    /// that differs in one of them is not read (MEDULLA-IDENTITY-R943). An answer made from the
+    /// copy is kept under the same key.
     #[cfg(feature = "security")]
     pub fn view_cache_key(&self) -> String {
         let markings: Vec<String> = self.held_markings().into_iter().collect();
         format!(
-            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
             self.isolation.read_key(&self.actor),
             self.carrier
                 .as_ref()
                 .map_or("", CarrierAuthority::tenant_scope),
             markings.join("\0"),
             self.principal,
-            if self.closed { "closed" } else { "" }
+            if self.closed { "closed" } else { "" },
+            self.reach_key(),
         )
+    }
+
+    /// The reached tenants as a part of [`Self::view_cache_key`]. Without a graph to read the tree
+    /// from, the view is filtered by the tree of its own graph.
+    #[cfg(feature = "security")]
+    fn reach_key(&self) -> String {
+        if self.isolation.is_system(&self.actor) {
+            return String::new();
+        }
+        if self.reach.get().is_none() && self.source.get().is_none() {
+            return "own tree".to_string();
+        }
+        let mut reached = self.tenant_reach_scopes();
+        reached.sort_unstable();
+        reached.join("\0")
     }
 
     /// The part of the id of a kept stored-query result that names its reader: the digest of
@@ -867,19 +883,15 @@ impl GraphReadAuthority {
     #[cfg(feature = "security")]
     pub fn cached_filter_view(&self, core: &Arc<GraphCore>) -> Arc<GraphView> {
         let probe_version = core.version();
-        if let Some(cached) = core.cached_filtered_view(&self.view_cache_key(), probe_version) {
+        let reader = self.view_cache_key();
+        if let Some(cached) = core.cached_filtered_view(&reader, probe_version) {
             return cached;
         }
         let generation = core.filtered_view_cache_generation();
         let mut fresh = core.analysis_snapshot();
         self.filter_view(&mut fresh);
         let fresh = Arc::new(fresh);
-        core.put_cached_filtered_view(
-            self.view_cache_key(),
-            probe_version,
-            generation,
-            fresh.clone(),
-        );
+        core.put_cached_filtered_view(reader, probe_version, generation, fresh.clone());
         fresh
     }
 
@@ -1333,6 +1345,29 @@ mod reader_key_tests {
             !sees(&["group:g"]),
             "nobody of the source brought the group in"
         );
+    }
+
+    /// The same reader has one key for one set of reached tenants.
+    // spec: MEDULLA-IDENTITY-R943
+    #[test]
+    fn the_key_names_the_tenants_the_reader_reaches() {
+        let context = VerifiedRequestContext::verified_for_test_with_scopes("a", "acme", &[]);
+        let isolation = IsolationLayer::new();
+        let core = Arc::new(GraphCore::new());
+        let key = || {
+            let reader = GraphReadAuthority::from_verified(&context, &isolation).unwrap();
+            reader.attach_source(&core);
+            reader.view_cache_key()
+        };
+        let alone = key();
+        let link = serde_json::json!({"node_type": "TenantParent", "tenant": "acme",
+            "parent": "parent", "shared": true});
+        core.add_node("link".into(), rmp_serde::to_vec_named(&link).unwrap());
+        let reaching = key();
+        assert_ne!(alone, reaching);
+        assert_eq!(reaching, key());
+        core.remove_node("link".to_string());
+        assert_eq!(alone, key());
     }
 
     /// Two requests that differ in one part of the reader never meet under one key: one agent
