@@ -3,6 +3,7 @@
 //! `family/<kind>.rs` file. The trait, its kernel and the shared parameter
 //! helpers live in `medulla_h_decide_base::decide::family`.
 
+pub mod agent_plan;
 #[cfg(feature = "decide")]
 pub mod assemble;
 pub mod classify;

@@ -7,6 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use medulla_decision_statistical_types::decision::task_plan::agent_plan::{
+    AgentChoice, AGENT_TIE, EMPTY_AGENT_INDEX, NO_AGENT_FOR_STEP,
+};
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::plan_step::StepAgent;
 use medulla_types_contract::reasoning::{ReasoningSetting, StepReasoning};
@@ -228,6 +231,10 @@ pub struct TaskPlan {
     pub policy_digest: String,
     pub input_digest: String,
     pub plan_digest: String,
+    /// Why each ranked step has its agent (MEDULLA-DECISION-ENGINE-R134.111.30). Like the run
+    /// context it explains the plan and is no part of what the plan digest covers.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub agent_choices: BoundedVec<AgentChoice, MAX_PLAN_STEPS>,
     /// The ranked skill tree of each subtask of a `skill_query` plan
     /// (MEDULLA-DECISION-ENGINE-R134.9); absent for every other plan, whose
     /// bytes stay unchanged.
@@ -336,6 +343,11 @@ pub const TASK_PLAN_REFUSALS: &[RefusalCode] = &[
     RefusalCode::new(medulla_types_contract::plan_step::AGENT_DIGEST_CHANGED),
     RefusalCode::new(medulla_types_contract::plan_step::AGENT_TAKES_NO_NEW_WORK),
     RefusalCode::new(PLAN_AGENT_INVALID),
+    RefusalCode::new(NO_AGENT_FOR_STEP),
+    RefusalCode::new(AGENT_TIE),
+    RefusalCode::new(EMPTY_AGENT_INDEX),
+    RefusalCode::new(workflow::NO_WORKFLOW_FOR_QUESTION),
+    RefusalCode::new(workflow::WORKFLOW_TIE),
     RefusalCode::new(workflow::WORKFLOW_NOT_ACTIVE),
     RefusalCode::new(workflow::WORKFLOW_NOT_STARTABLE),
 ];
@@ -591,6 +603,7 @@ pub fn plan_tasks_within(
         horizons: None,
         start_order: None,
         reasoning: BoundedVec::default(),
+        agent_choices: BoundedVec::default(),
         trajectory: None,
         context: None,
     };
@@ -647,6 +660,7 @@ pub fn without_derived(plan: &TaskPlan) -> TaskPlan {
     base.horizons = None;
     base.start_order = None;
     base.reasoning = BoundedVec::default();
+    base.agent_choices = BoundedVec::default();
     base.context = None;
     base.plan_digest = compute_plan_digest(&base);
     base

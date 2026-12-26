@@ -3,6 +3,11 @@
 //! A question names a registration by its identity. The engine reads it with the sight of the
 //! caller and makes the plan of its stored steps; the caller sends no steps.
 
+use medulla_decision_statistical_types::decision::knob_families::task_plan::{
+    WORKFLOW_MATCH_FLOOR, WORKFLOW_MATCH_LEAD,
+};
+use medulla_decision_statistical_types::decision::knobs::KnobValue;
+use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowStep,
@@ -21,6 +26,107 @@ pub const WORKFLOW_PARAM: &str = "workflow";
 pub const WORKFLOW_NOT_ACTIVE: &str = "WORKFLOW_NOT_ACTIVE";
 /// The registration describes its steps and does not say how to run them.
 pub const WORKFLOW_NOT_STARTABLE: &str = "WORKFLOW_NOT_STARTABLE";
+
+/// The parameter that asks a registered workflow by a question.
+pub const WORKFLOW_QUERY_PARAM: &str = "workflow_query";
+/// No registered workflow answers the question.
+pub const NO_WORKFLOW_FOR_QUESTION: &str = "NO_WORKFLOW_FOR_QUESTION";
+/// Two workflows answer the question about equally well.
+pub const WORKFLOW_TIE: &str = "WORKFLOW_TIE";
+
+/// How well one registered workflow answers a question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkflowMatch {
+    pub identity: WorkflowIdentity,
+    /// The likeness on the `Q32` scale.
+    pub score_q32: i64,
+    /// The summary or example question that is the most like the question.
+    pub text: String,
+}
+
+/// The registered workflows as the engine ranked them for a question
+/// (MEDULLA-DECISION-ENGINE-R134.111.31).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkflowRanking {
+    /// How many workflows could be started.
+    pub considered: u32,
+    /// The best of them, best first; one that shares no word with the question is not named.
+    pub matches: Vec<WorkflowMatch>,
+    /// The registration of the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best: Option<WorkflowRegistrationEntry>,
+}
+
+/// A question to answer with a registered workflow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct WorkflowQuery {
+    pub text: String,
+    /// Absent, the policy's `task_plan.max_concurrency` or the number of steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrency: Option<u16>,
+    /// What the engine found. The engine writes it into the record; a question that carries one
+    /// is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranking: Option<WorkflowRanking>,
+}
+
+fn as_fraction(score_q32: i64) -> f64 {
+    score_q32 as f64 / 4_294_967_296.0
+}
+
+impl WorkflowRanking {
+    /// The workflow that answers the question, or the code and the reason why none does.
+    pub fn chosen(
+        &self,
+        policy: &DecisionPolicy,
+    ) -> Result<&WorkflowRegistrationEntry, (&'static str, String)> {
+        let micros = |spec| match policy.knob(spec) {
+            KnobValue::DecimalMicros(value) => i128::from(value),
+            _ => 1_000_000,
+        };
+        let reaches =
+            |score_q32: i64, floor: i128| i128::from(score_q32) * 1_000_000 >= floor << 32;
+        let told = |found: &WorkflowMatch| {
+            format!(
+                "{} {} with {:.2}",
+                found.identity.workflow_id,
+                found.identity.version,
+                as_fraction(found.score_q32)
+            )
+        };
+        let (Some(first), Some(best)) = (self.matches.first(), &self.best) else {
+            return Err((
+                NO_WORKFLOW_FOR_QUESTION,
+                format!("none of {} workflows speaks of it", self.considered),
+            ));
+        };
+        if !reaches(first.score_q32, micros(&WORKFLOW_MATCH_FLOOR)) {
+            let nearest = told(first);
+            return Err((
+                NO_WORKFLOW_FOR_QUESTION,
+                format!("the nearest of {} is {nearest}", self.considered),
+            ));
+        }
+        if let Some(second) = self.matches.get(1) {
+            if !reaches(
+                first.score_q32 - second.score_q32,
+                micros(&WORKFLOW_MATCH_LEAD),
+            ) {
+                return Err((
+                    WORKFLOW_TIE,
+                    format!("{} and {}", told(first), told(second)),
+                ));
+            }
+        }
+        Ok(best)
+    }
+}
 
 /// Start a registered workflow by its identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

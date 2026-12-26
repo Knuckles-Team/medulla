@@ -87,7 +87,7 @@ impl<'a> NewWork<'a> {
 
     /// The revision of one record that `wanted` accepts, its head first. The rows after it are
     /// not read.
-    fn revision<L: RevisionLayer>(
+    pub(super) fn revision<L: RevisionLayer>(
         &self,
         tables: RevisionTables,
         id: &str,
@@ -100,7 +100,7 @@ impl<'a> NewWork<'a> {
         })
     }
 
-    fn agent(
+    pub(super) fn agent(
         &self,
         id: &str,
         wanted: impl Fn(&AgentLibraryEntry) -> bool,

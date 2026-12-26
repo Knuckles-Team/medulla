@@ -47,6 +47,7 @@ mod control_rows;
 pub mod framing;
 mod history;
 mod list;
+pub mod offered;
 #[cfg(test)]
 mod open_tests;
 mod outbox;
