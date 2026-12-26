@@ -1076,6 +1076,105 @@ async fn spill_base_removals(
     Ok(wrote.then_some(spill))
 }
 
+/// Bytes of rows a store writes in a second at least, for the time a refused writer is told.
+const WRITTEN_BYTES_PER_SECOND: u64 = 5 * 1024 * 1024;
+
+/// The rows of a staged commit after their judgement.
+struct Judged {
+    /// The graph and the rights they were judged against.
+    standing: super::staged_base::Standing,
+    digest: medulla_kernel::graph_delta::SegmentDigest,
+    /// What a replace removes.
+    removals: Option<super::SegmentSpill>,
+}
+
+/// The graph as it is now, when the rows of `request` still stand on it.
+async fn standing_of(
+    request: &StagedGraphCommitRequest<'_>,
+    persistence: &Arc<dyn PersistenceBackend>,
+) -> Result<super::staged_base::Standing, super::StagedCommitError> {
+    // A replace removes what the caller saw, so any other row stops it.
+    let untouched = |changed: &ChangedRows| {
+        !request.replace && !request.judged_whole && !request.segments.meets(changed)
+    };
+    let standing = request
+        .base
+        .compare(
+            request.state,
+            persistence,
+            request.graph,
+            &untouched,
+            request.writer_now,
+        )
+        .await?;
+    if request.replace {
+        standing.judge_clear(request.graph)?;
+    }
+    Ok(standing)
+}
+
+/// Judge every row of `request` against `standing`, and fix the digest of the commit.
+async fn judge_commit(
+    request: &StagedGraphCommitRequest<'_>,
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph_fname: &str,
+    standing: super::staged_base::Standing,
+) -> Result<Judged, super::StagedCommitError> {
+    let mut digest = medulla_kernel::graph_delta::SegmentDigest::new();
+    let removals = if request.replace {
+        let staging = persistence.staging_dir().ok_or_else(|| {
+            "a staged replace needs the store's staging directory, which this backend lacks"
+                .to_string()
+        })?;
+        spill_base_removals(
+            persistence,
+            &staging,
+            graph_fname,
+            &mut digest,
+            request.batch_id,
+            request.max_total_bytes,
+            request.governance_system,
+        )
+        .await?
+    } else {
+        None
+    };
+    let mut counted = request.segments.open()?;
+    while let Some(segment) = counted.next_segment()? {
+        digest.push(&segment)?;
+        // MEDULLA-IDENTITY-R760.8, R760.24: the digest binds these bytes to what commits, so
+        // judging each segment here judges the commit.
+        let delta = medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?;
+        let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(
+            standing.rows(),
+            delta.operations(),
+        )?;
+        medulla_row_guards::governance_guard::refuse_governance_segment(
+            delta.operations(),
+            &rows,
+            request.governance_system,
+        )?;
+        crate::mutation::refuse_moved_states(standing.rows(), &rows, delta.operations())?;
+        standing.judge_rows(request.graph, &delta)?;
+        if digest.bytes() > request.max_total_bytes {
+            return Err(staged_refusal(
+                medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
+                &format!(
+                    "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
+                    request.max_total_bytes
+                ),
+            )
+            .into());
+        }
+    }
+    drop(counted);
+    Ok(Judged {
+        standing,
+        digest,
+        removals,
+    })
+}
+
 /// Commit a staged graph delta (MEDULLA-DURABLE-KERNEL-R879.3): the stored graph is read by
 /// page and never whole, the staged segments are read once to fix the digest and once by the
 /// commit, and the one owner transaction of
@@ -1087,7 +1186,7 @@ async fn spill_base_removals(
 pub async fn commit_staged_graph_delta(
     request: StagedGraphCommitRequest<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, super::StagedCommitError> {
-    use medulla_kernel::graph_delta::{SegmentDigest, ROW_DELTA_SEGMENTED_ALGORITHM};
+    use medulla_kernel::graph_delta::ROW_DELTA_SEGMENTED_ALGORITHM;
     let persistence = request
         .persistence
         .ok_or_else(|| "a staged graph commit requires an authoritative backend".to_string())?;
@@ -1095,8 +1194,29 @@ pub async fn commit_staged_graph_delta(
         .origin
         .principal
         .ok_or_else(|| "a staged graph commit requires a verified principal".to_string())?;
-    let _graph_guard = lock_graph(request.graph).await;
     let graph_fname = medulla_kernel::persist::sanitize(request.graph);
+    let began = std::time::Instant::now();
+    // The rows are judged before the lane is taken, so that the other writers of the graph wait for
+    // the transaction only (MEDULLA-FEDERATED-QUERY-R747.10).
+    let judged = match persistence
+        .read_mutation_batch(&graph_fname, request.batch_id)
+        .await?
+    {
+        Some(_) => None,
+        None => match standing_of(&request, persistence).await {
+            Ok(standing) => judge_commit(&request, persistence, &graph_fname, standing)
+                .await
+                .ok(),
+            Err(_) => None,
+        },
+    };
+    let bytes = judged.as_ref().map_or(0, |judged| judged.digest.bytes());
+    let _closed = medulla_server_api_knob_config::routed_write_coalescer::close_lane(
+        request.graph,
+        std::time::Duration::from_secs(bytes / WRITTEN_BYTES_PER_SECOND),
+    );
+    let closed_at = began.elapsed();
+    let _graph_guard = lock_graph(request.graph).await;
     let tenant = request.tenant;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let result_msgpack =
@@ -1176,72 +1296,14 @@ pub async fn commit_staged_graph_delta(
         return Ok(committed);
     }
 
-    // A replace removes what the caller saw, so any other row stops it.
-    let untouched = |changed: &ChangedRows| {
-        !request.replace && !request.judged_whole && !request.segments.meets(changed)
+    let standing = standing_of(&request, persistence).await?;
+    let Judged {
+        digest, removals, ..
+    } = match judged.filter(|earlier| standing.is_as(&earlier.standing)) {
+        Some(earlier) => earlier,
+        // Rows or rights have changed since, or the first judgement refused: this one counts.
+        None => judge_commit(&request, persistence, &graph_fname, standing).await?,
     };
-    let standing = request
-        .base
-        .compare(
-            request.state,
-            persistence,
-            request.graph,
-            &untouched,
-            request.writer_now,
-        )
-        .await?;
-    if request.replace {
-        standing.judge_clear(request.graph)?;
-    }
-    let began = std::time::Instant::now();
-    let mut digest = SegmentDigest::new();
-    let removals = if request.replace {
-        let staging = persistence.staging_dir().ok_or_else(|| {
-            "a staged replace needs the store's staging directory, which this backend lacks"
-                .to_string()
-        })?;
-        spill_base_removals(
-            persistence,
-            &staging,
-            &graph_fname,
-            &mut digest,
-            request.batch_id,
-            request.max_total_bytes,
-            request.governance_system,
-        )
-        .await?
-    } else {
-        None
-    };
-    let mut counted = request.segments.open()?;
-    while let Some(segment) = counted.next_segment()? {
-        digest.push(&segment)?;
-        // MEDULLA-IDENTITY-R760.8, R760.24: the digest binds these bytes to what commits, so
-        // judging each segment here judges the commit.
-        let delta = medulla_kernel::graph_delta::GraphRowDelta::from_msgpack(&segment)?;
-        let rows = medulla_row_guards::sealed_guard::RowsOfWrites::read(
-            standing.rows(),
-            delta.operations(),
-        )?;
-        medulla_row_guards::governance_guard::refuse_governance_segment(
-            delta.operations(),
-            &rows,
-            request.governance_system,
-        )?;
-        crate::mutation::refuse_moved_states(standing.rows(), &rows, delta.operations())?;
-        standing.judge_rows(request.graph, &delta)?;
-        if digest.bytes() > request.max_total_bytes {
-            return Err(staged_refusal(
-                medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
-                &format!(
-                    "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
-                    request.max_total_bytes
-                ),
-            )
-            .into());
-        }
-    }
-    drop(counted);
     if request.clustered
         && digest.bytes() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES as u64
     {
@@ -1314,6 +1376,7 @@ pub async fn commit_staged_graph_delta(
         judged_ms = judged.as_millis() as u64,
         transaction_ms = (written - judged).as_millis() as u64,
         shown_ms = (began.elapsed() - written).as_millis() as u64,
+        closed_ms = (began.elapsed() - closed_at).as_millis() as u64,
         "staged commit written"
     );
     committed.validate()?;

@@ -67,6 +67,8 @@ pub(super) struct Standing {
     owner: Option<String>,
     /// The writer as it stands now, when rows or rights have changed since the copy.
     writer: Option<StatementWriter>,
+    /// The stored version, the version in memory and the revision of the rights it stands for.
+    at: (Option<u64>, u64, u64),
 }
 
 fn policy_revision(state: &ServerState) -> u64 {
@@ -157,7 +159,8 @@ impl StagedBase {
         self.serving.or(self.stored).unwrap_or(0)
     }
 
-    /// Compare the graph with the copy; the caller holds the lock of the graph. `untouched` says
+    /// Compare the graph with the copy. The answer is final for a caller that holds the lock of the
+    /// graph; any other one compares it with [`Standing::is_as`] once it does. `untouched` says
     /// whether the prepared rows hold beside these changes. `rights` gives the writer as it
     /// stands now, and refuses one that may no longer write the graph.
     pub(super) async fn compare(
@@ -171,6 +174,7 @@ impl StagedBase {
         let name = medulla_kernel::persist::sanitize(graph);
         let stored = persistence.read_mutation_graph_version(&name).await?;
         let state = state.read().await;
+        let at = (stored, self.core.version(), policy_revision(&state));
         // A graph that was deleted, made again or loaded again since has another core.
         let entry = state
             .registry
@@ -204,6 +208,7 @@ impl StagedBase {
             core,
             owner,
             writer: judge_again.then_some(now),
+            at,
         })
     }
 }
@@ -212,6 +217,14 @@ impl StagedBase {
 pub type WriterNow<'a> = dyn Fn(&ServerState) -> Result<StatementWriter, String> + Send + Sync + 'a;
 
 impl Standing {
+    /// Whether what was judged against `earlier` holds here as well: rows, rights and owner are
+    /// the same.
+    pub(super) fn is_as(&self, earlier: &Self) -> bool {
+        self.at == earlier.at
+            && self.owner == earlier.owner
+            && Arc::ptr_eq(&self.core, &earlier.core)
+    }
+
     /// The stored rows the commit is judged against.
     pub(super) fn rows(&self) -> &GraphCore {
         &self.core

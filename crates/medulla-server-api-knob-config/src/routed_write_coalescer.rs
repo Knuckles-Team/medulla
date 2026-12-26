@@ -377,6 +377,55 @@ pub fn lock_graph(graph: &str) -> impl std::future::Future<Output = GraphLockGua
     }
 }
 
+/// The lanes a staged commit has closed, by stripe, each with the time at which the commit expects
+/// to end.
+static CLOSED: std::sync::Mutex<std::collections::BTreeMap<usize, Vec<Instant>>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Says that a staged commit holds the lane of `graph`, until it is dropped. A request that writes
+/// a graph of this lane is refused meanwhile (MEDULLA-FEDERATED-QUERY-R747.10).
+pub struct ClosedLane {
+    stripe: usize,
+    until: Instant,
+}
+
+/// Close the lane of `graph` to requests, for about `expected`.
+pub fn close_lane(graph: &str, expected: std::time::Duration) -> ClosedLane {
+    use medulla_kernel::lock_recovery::LockRecovery as _;
+    let closed = ClosedLane {
+        stripe: lock_stripe(graph),
+        until: Instant::now() + expected,
+    };
+    let mut lanes = CLOSED.lock_recovering("the lanes that staged commits hold");
+    lanes.entry(closed.stripe).or_default().push(closed.until);
+    closed
+}
+
+impl Drop for ClosedLane {
+    fn drop(&mut self) {
+        use medulla_kernel::lock_recovery::LockRecovery as _;
+        let mut lanes = CLOSED.lock_recovering("the lanes that staged commits hold");
+        let Some(held) = lanes.get_mut(&self.stripe) else {
+            return;
+        };
+        if let Some(own) = held.iter().position(|until| *until == self.until) {
+            held.swap_remove(own);
+        }
+        if held.is_empty() {
+            lanes.remove(&self.stripe);
+        }
+    }
+}
+
+/// When a write of `graph` may come again; `None` when no staged commit holds its lane.
+pub fn lane_opens_in(graph: &str) -> Option<std::time::Duration> {
+    use medulla_kernel::lock_recovery::LockRecovery as _;
+    let lanes = CLOSED.lock_recovering("the lanes that staged commits hold");
+    let last = lanes.get(&lock_stripe(graph))?.iter().max()?;
+    let left = last.saturating_duration_since(Instant::now());
+    Some(left.max(std::time::Duration::from_secs(1)))
+}
+
 /// The lanes [`lock_graph`] takes, one for each stripe.
 static GRAPH_LANES: OnceLock<Vec<Arc<Mutex<()>>>> = OnceLock::new();
 
@@ -740,5 +789,22 @@ mod tests {
             vec![1, 2],
             "a reopened worker must continue from the durable commit stream"
         );
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R747.10
+    #[test]
+    fn a_closed_lane_opens_with_its_last_import() {
+        let graph = "closed-by-imports";
+        assert!(lane_opens_in(graph).is_none());
+        let first = close_lane(graph, std::time::Duration::from_secs(90));
+        let second = close_lane(graph, std::time::Duration::ZERO);
+        assert!(lane_opens_in(graph).unwrap() > std::time::Duration::from_secs(60));
+        drop(first);
+        assert_eq!(
+            lane_opens_in(graph),
+            Some(std::time::Duration::from_secs(1))
+        );
+        drop(second);
+        assert!(lane_opens_in(graph).is_none());
     }
 }

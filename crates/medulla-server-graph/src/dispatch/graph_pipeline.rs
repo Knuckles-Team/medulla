@@ -72,7 +72,7 @@ pub use graph_dispatch::{current_plan_for_engine, work_item_for_engine};
 use modality::*;
 use native_routes::*;
 #[cfg(feature = "redb")]
-pub use opening_wait::wait_for_own_graph;
+pub use opening_wait::{refuse_during_import, wait_for_own_graph};
 use pipeline::*;
 #[cfg(feature = "raft")]
 use work_governance::enforce_native_read_leadership;

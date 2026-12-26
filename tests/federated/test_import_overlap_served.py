@@ -15,6 +15,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+import msgpack
 import pytest
 from conftest import register_commons_agents, request_context
 from identity.row_sight_setup import register_marking
@@ -153,7 +154,12 @@ def _write_beside(
             break
         try:
             write(at)
-        except Exception:
+        except Exception as error:
+            if "GRAPH_IMPORTING" in str(
+                error
+            ):  # nothing was written, so it comes again
+                time.sleep(0.05)
+                continue
             # A replace that has landed takes the registered marking with it.
             assert load.end() == "landed"
             break
@@ -227,3 +233,55 @@ def test_an_import_needs_its_right_when_it_commits(small_frame_engine, mode) -> 
     print("import:", mode, "right withdrawn:", answer[:90])
     assert "FORBIDDEN" in answer or "ACCESS_DENIED" in answer, answer
     assert _nothing_imported(system)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R747.10")
+@pytest.mark.parametrize("mode", MODES)
+def test_a_writer_that_meets_an_import_is_told_at_once(
+    small_frame_engine, mode
+) -> None:
+    system, _, socket_path = small_frame_engine
+    _seed(system)
+    system.tenants.create("beside")
+    packed = msgpack.packb({"type": "Thing"})
+
+    def add(name: str, graph: str) -> None:
+        fields = {"node_id": name, "properties_msgpack": packed}
+        _run(system, graph_gen.send_add_node(system._client, fields, graph))
+
+    load = _Import(socket_path, mode)
+    time.sleep(HEAD_START)
+    refused: list[str] = []
+    longest, at = 0.0, 0
+    while load.running:
+        at += 1
+        began = time.monotonic()
+        try:
+            if mode == "replace" and not refused:
+                # A write before the import would end it (WRITE_CONFLICT), so this one
+                # finds another value and changes nothing.
+                changed = system.nodes.compare_and_set(
+                    _row(1), {"kept": "another"}, {"kept": "changed"}
+                )
+                assert not changed
+            else:
+                add(f"same{at}", GRAPH)
+        except Exception as error:
+            text = str(error)
+            assert "GRAPH_IMPORTING" in text and "nothing was written" in text, text
+            refused.append(f"same{at}")
+        else:
+            continue  # the import was not in its transaction
+        add(f"other{at}", "beside")  # another graph is not closed
+        longest = max(longest, time.monotonic() - began)
+        if load.running:  # a reader sees the graph of before or the whole new one
+            row = system.nodes.properties(_row(0)) or {}
+            assert "kept" in row or not _nothing_imported(system)
+    answer = load.end()
+    print("import:", mode, answer[:60], "refused:", len(refused), "longest:", longest)
+    assert refused, "no write met the import"
+    assert longest < 5, "a writer waited for the import"
+    for name in refused:
+        assert system.nodes.properties(name) is None, name
+    add(refused[0], GRAPH)
+    assert system.nodes.properties(refused[0]) is not None

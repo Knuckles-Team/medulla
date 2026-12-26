@@ -389,6 +389,14 @@ pub async fn dispatch_preamble_checks<'a>(
             &req.method,
         )
         .await;
+        medulla_server_graph::dispatch::graph_pipeline::refuse_during_import(
+            state,
+            &req.graph,
+            req.agent_id.as_deref(),
+            &req.method,
+        )
+        .await
+        .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
     }
 
     // MEDULLA-FEDERATED-QUERY-R706.13: a query policy that binds the caller stops every method that
