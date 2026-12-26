@@ -45,8 +45,8 @@ def _store_source() -> str:
 
 def _validate(document: str, contract: str, store: str) -> None:
     assert "pub const MUTATION_BATCH_VERSION: u16 = 1;" in contract
-    # Renamed STORAGE_KERNEL_SCHEMA_VERSION and bumped 1 -> 2 by b90e42a7.
-    assert "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 2;" in store
+    # Renamed STORAGE_KERNEL_SCHEMA_VERSION and bumped 1 -> 2 by b90e42a7, 2 -> 3 by 3e4db2113b.
+    assert "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 3;" in store
     for marker in (
         "pub struct MutationScopeIdentity",
         "pub enum MutationScope",
