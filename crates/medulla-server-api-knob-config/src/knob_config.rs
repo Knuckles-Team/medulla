@@ -1219,6 +1219,7 @@ pub fn load_knobs(
             && !USAGE_TEXT_KEYS.contains(&name)
             && name != DEFAULT_INGEST_GRAPH_KEY
             && name != FOREIGN_ENGINE_ALLOWED_PORTS
+            && name != FOREIGN_CLICKHOUSE_CREDENTIALS
             && !KNOB_TABLE.iter().any(|spec| spec.name == name)
         {
             return Err(refusal(
@@ -1437,6 +1438,9 @@ pub fn load_allowed_roots(
 /// The list-valued key naming the ports a remote engine may be reached on
 /// (MEDULLA-FEDERATED-QUERY-R043.3); the default is the empty list.
 pub use medulla_catalog_source_types::remote_engine_ports::FOREIGN_ENGINE_ALLOWED_PORTS;
+use medulla_catalog_source_types::source_credentials::{
+    self, SourceCredential, FOREIGN_CLICKHOUSE_CREDENTIALS,
+};
 
 /// Read [`FOREIGN_ENGINE_ALLOWED_PORTS`]: the last `--knob` for the key, else its environment
 /// name. A value that is no list of ports refuses startup with `KNOB_INVALID`.
@@ -1457,6 +1461,22 @@ pub fn load_remote_engine_ports(
 /// Hand the startup-loaded ports to the one check of a remote engine's address.
 pub fn install_remote_engine_ports(ports: std::collections::BTreeSet<u16>) {
     medulla_catalog_source_types::remote_engine_ports::allow(ports);
+}
+
+/// Read the setting [`FOREIGN_CLICKHOUSE_CREDENTIALS`]: the last `--knob` for the key, else its
+/// environment name. A value that is no list of credentials refuses startup with `KNOB_INVALID`.
+pub fn load_source_credentials(
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<std::collections::BTreeSet<SourceCredential>, KnobRefusal> {
+    let key = FOREIGN_CLICKHOUSE_CREDENTIALS;
+    let from_cli = args.iter().rev().find_map(|arg| {
+        let (name, value) = arg.split_once('=')?;
+        (name.trim() == key).then(|| value.to_string())
+    });
+    let raw = from_cli.or_else(|| env(&root_list_env_name(key)));
+    source_credentials::parse(raw.as_deref().unwrap_or(""))
+        .map_err(|reason| refusal(ServerErrorCode::KnobInvalid, key, reason))
 }
 
 /// Hand the startup-loaded roots of `key` to the one file check; the first install wins.

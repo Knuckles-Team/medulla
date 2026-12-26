@@ -117,10 +117,12 @@ fn raw_properties(state: &VersionState, identity: &EntityIdentity) -> Option<Vec
     }
 }
 
-fn change_of(identity: &EntityIdentity, properties_msgpack: Option<Vec<u8>>) -> MergeChange {
+fn change_of(identity: &EntityIdentity, source: &VersionState) -> MergeChange {
+    let properties_msgpack = raw_properties(source, identity);
     match identity {
         EntityIdentity::Node { key, .. } => MergeChange::Node {
             id: key.clone(),
+            part_msgpack: source.part_of(key).map(<[u8]>::to_vec),
             properties_msgpack,
         },
         EntityIdentity::Edge { source, target, .. } => MergeChange::Edge {
@@ -155,7 +157,7 @@ pub fn changes_of(
     let mut changes: Vec<MergeChange> = plan
         .adopted_from_source
         .keys()
-        .map(|identity| change_of(identity, raw_properties(source, identity)))
+        .map(|identity| change_of(identity, source))
         .collect();
     for (identity, record) in plan.conflicts.iter().zip(conflicts) {
         if matches!(
@@ -165,7 +167,7 @@ pub fn changes_of(
                 ..
             }
         ) {
-            changes.push(change_of(identity, raw_properties(source, identity)));
+            changes.push(change_of(identity, source));
         }
     }
     changes
@@ -848,7 +850,7 @@ pub async fn plan_trunk_merge(
         return Err(PublishError::Refused(ServerErrorCode::MergeActorUnknown));
     }
     let (source_branch, source_chain) = chain_of(state, verified, source.clone()).await?;
-    let source_state = fold_chain(&source_chain);
+    let mut source_state = fold_chain(&source_chain);
     require_replayable(&[&source_state])?;
     let tenant = verified.tenant().to_string();
     let head = {
@@ -907,15 +909,21 @@ pub async fn plan_trunk_merge(
             replayed: false,
         })));
     }
+    let touched = source_state.touched_nodes();
+    let (mut base_rows, mut target_rows) = (BTreeMap::new(), BTreeMap::new());
+    if !touched.is_empty() {
+        let base_version = base_version_of(&classified.merge_base)?;
+        (base_rows, target_rows) = trunk_node_rows(state, graph, base_version, &touched).await?;
+        // The branch may hold a part of a row only (MEDULLA-FEDERATED-QUERY-R752.6).
+        source_state
+            .complete_over(&base_rows)
+            .map_err(PublishError::Failed)?;
+    }
     let mut operations = source_state
         .trunk_operations()
         .map_err(PublishError::Failed)?;
-    let touched = source_state.touched_nodes();
     let mut conflicts = Vec::new();
     if !touched.is_empty() {
-        let base_version = base_version_of(&classified.merge_base)?;
-        let (base_rows, target_rows) =
-            trunk_node_rows(state, graph, base_version, &touched).await?;
         let (plan, source_entities, target_entities) =
             trunk_three_way(&tenant, &source_state, base_rows, target_rows)?;
         if !plan.conflicts.is_empty() {
@@ -1296,6 +1304,7 @@ mod tests {
             changes: vec![MergeChange::Node {
                 id: "n".into(),
                 properties_msgpack: Some(vec![0x80]),
+                part_msgpack: None,
             }],
             conflicts: Vec::new(),
         };

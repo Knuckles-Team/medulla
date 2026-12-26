@@ -11,7 +11,9 @@ use super::*;
 use medulla_store_apply::redb_store::scrub::load_scrub_cursor;
 use medulla_store_apply::redb_store::scrub::scrub_pass;
 use medulla_store_apply::redb_store::scrub::ScrubBudget;
+use medulla_store_apply::redb_store::scrub::ScrubCursor;
 use medulla_store_apply::redb_store::scrub::ScrubPass;
+use medulla_types_contract::readiness_report::{note_scrubbed, ScrubbedPart};
 use tokio::sync::oneshot;
 
 impl RedbBackend {
@@ -26,9 +28,11 @@ impl RedbBackend {
 }
 
 async fn scrub_shard(writer: &ShardWriter, budget: ScrubBudget) -> Result<ScrubPass, String> {
-    let pass = writer
+    let (start, pass) = writer
         .read_off_writer(None, move |shard, crypto| {
-            scrub_pass(shard, crypto, &load_scrub_cursor(shard)?, budget)
+            let start = load_scrub_cursor(shard)?;
+            let pass = scrub_pass(shard, crypto, &start, budget)?;
+            Ok((start, pass))
         })
         .await?;
     let (done, persisted) = oneshot::channel();
@@ -39,12 +43,12 @@ async fn scrub_shard(writer: &ShardWriter, budget: ScrubBudget) -> Result<ScrubP
     persisted
         .await
         .map_err(|_| "redb writer dropped the storage scrub cursor completion".to_string())??;
-    report(writer, &pass);
+    report(writer, &start, &pass);
     Ok(pass)
 }
 
 /// Name every finding in the log and count the pass on the scrub metrics.
-fn report(writer: &ShardWriter, pass: &ScrubPass) {
+fn report(writer: &ShardWriter, start: &ScrubCursor, pass: &ScrubPass) {
     for finding in &pass.findings {
         tracing::error!(
             shard = %writer.db_path,
@@ -60,4 +64,16 @@ fn report(writer: &ShardWriter, pass: &ScrubPass) {
         &causes,
         pass.next.graph.is_none(),
     );
+    let known = note_scrubbed(
+        ScrubbedPart {
+            file: &writer.db_path,
+            from: (start.graph.as_deref(), start.after.as_deref()),
+            to: (pass.next.graph.as_deref(), pass.next.after.as_deref()),
+        },
+        pass.findings
+            .iter()
+            .map(|finding| (finding.graph.as_str(), finding.key.as_str())),
+        medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+    );
+    medulla_kernel::metrics::process().set_unreadable_records(known);
 }

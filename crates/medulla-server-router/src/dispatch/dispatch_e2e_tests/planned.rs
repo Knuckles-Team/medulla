@@ -183,9 +183,10 @@ async fn a_deletion_takes_the_chunk_that_was_derived_while_it_waited() {
 // spec: MEDULLA-DURABLE-KERNEL-R956
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cleanup_keeps_a_node_that_was_put_on_hold_while_it_waited() {
-    let _env = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let policy = medulla_h_graph_gateway::graph_ops::retention_cleanup::POLICY_ENV;
-    std::env::set_var(policy, r#"{"age_ms":1,"batch":100,"holds":["legal_hold"]}"#);
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let policy = r#"{"age_ms":1,"batch":100,"holds":["legal_hold"]}"#;
+    medulla_h_graph_gateway::graph_ops::retention_cleanup::install_policy_spec(policy.to_string())
+        .expect("no test asked for the policy before");
     let state = state();
     let old = |id: &str| node(id, serde_json::json!({"type": "Document", "updated_at": 1}));
     done(&state, old("aged:1")).await;
@@ -200,7 +201,6 @@ async fn a_cleanup_keeps_a_node_that_was_put_on_hold_while_it_waited() {
     };
     let cleanup = Method::RetentionCleanupRun { request };
     let report = overtaken_by(&state, node("aged:1", hold), cleanup).await;
-    std::env::remove_var(policy);
     assert_eq!(report["held_legal_hold"], 1, "{report}");
     assert!(row(&state, "aged:1").await.is_some(), "{report}");
     assert_eq!(row(&state, "aged:2").await, None, "{report}");
@@ -227,6 +227,36 @@ async fn a_trust_flag_keeps_what_was_written_on_its_asset_while_it_waited() {
     let stored = row(&state, asset).await.expect("the asset");
     assert_eq!(stored["steward"], "team:data", "{stored}");
     assert_eq!(stored["flag"], serde_json::json!(["warning"]), "{stored}");
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R749.4
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_the_caller_cannot_write_makes_no_graph() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let state = state();
+    let branch = BranchRef {
+        tenant: TENANT.to_string(),
+        graph: GRAPH.to_string(),
+        name: "feature/closed".to_string(),
+    };
+    let created = Method::CreateBranch {
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        name: branch.name.clone(),
+        base_engine_version: None,
+    };
+    done(&state, created).await;
+    let written = Method::BranchWrite {
+        tenant: branch.tenant.clone(),
+        graph: branch.graph.clone(),
+        branch: branch.name.clone(),
+        mutation: Box::new(node("n", serde_json::json!({"type": "Note"}))),
+    };
+    let refused = call(&state, written).await;
+    let text = refused.refusal_text().unwrap_or_default();
+    assert!(text.starts_with("ACCESS_DENIED: "), "{text}");
+    let target = branch_target_graph(&branch);
+    assert!(!state.read().await.registry.exists(&target), "{target}");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R956

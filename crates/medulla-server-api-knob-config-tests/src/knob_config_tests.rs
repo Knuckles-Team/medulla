@@ -415,6 +415,21 @@ mod root_list_tests {
         assert!(load_remote_engine_ports(&wrong, |_| None).is_err());
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R043.4
+    #[test]
+    fn the_credentials_of_sources_come_from_the_setting() {
+        let args = vec!["foreign.clickhouse.credentials=acme/LOGIN@h:1,acme/B@h:2".to_string()];
+        assert!(load_knobs(&args, |_| None).is_ok(), "the name is known");
+        assert_eq!(load_source_credentials(&args, |_| None).unwrap().len(), 2);
+        assert!(load_source_credentials(&[], |_| None).unwrap().is_empty());
+        let from_env = load_source_credentials(&[], |name| {
+            (name == "MEDULLA_FOREIGN_CLICKHOUSE_CREDENTIALS").then(|| "acme/LOGIN@h:1".into())
+        });
+        assert_eq!(from_env.unwrap().len(), 1);
+        let wrong = vec!["foreign.clickhouse.credentials=LOGIN".to_string()];
+        assert!(load_source_credentials(&wrong, |_| None).is_err());
+    }
+
     #[test]
     fn an_unknown_root_list_key_has_no_roots() {
         install_allowed_roots("foreign.other.allowed_roots", vec!["/x".into()]);

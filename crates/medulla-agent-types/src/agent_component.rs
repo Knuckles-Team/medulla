@@ -996,6 +996,28 @@ fn put_input_capabilities(hasher: &mut Sha256, capabilities: Option<&ModelInputC
     hasher.update(capabilities.max_parts.to_be_bytes());
 }
 
+/// Absent controls add no bytes to either component digest version.
+fn put_reasoning_controls(
+    hasher: &mut Sha256,
+    controls: Option<&medulla_types_contract::reasoning::ReasoningControls>,
+) {
+    let Some(controls) = controls else {
+        return;
+    };
+    put_text(hasher, "reasoning_controls");
+    put_text(hasher, controls.form.as_str());
+    hasher.update((controls.values.len() as u64).to_be_bytes());
+    for value in &controls.values {
+        put_text(hasher, value);
+    }
+    hasher.update([u8::from(controls.can_switch_off)]);
+    put_opt_text(hasher, controls.default_value.as_deref());
+    hasher.update((controls.strengths.len() as u64).to_be_bytes());
+    for strength in &controls.strengths {
+        put_text(hasher, strength);
+    }
+}
+
 fn put_facts(hasher: &mut Sha256, facts: &AgentComponentFacts) {
     put_text(hasher, facts.label());
     match facts {
@@ -1014,6 +1036,7 @@ fn put_facts(hasher: &mut Sha256, facts: &AgentComponentFacts) {
             shell_proficiency,
             stopping_behaviour,
             input_capabilities,
+            reasoning_controls,
         } => {
             put_text(hasher, provider);
             put_text(hasher, model_identity);
@@ -1036,6 +1059,7 @@ fn put_facts(hasher: &mut Sha256, facts: &AgentComponentFacts) {
                 latency_observed_ref.as_ref().map(|r| r.digest.as_str()),
             );
             put_input_capabilities(hasher, input_capabilities.as_ref());
+            put_reasoning_controls(hasher, reasoning_controls.as_ref());
             if let Some(fact) = shell_proficiency {
                 put_measured_fact(
                     hasher,
@@ -2582,6 +2606,7 @@ mod tests {
             supports_structured_output: true,
             supports_vision: true,
             input_capabilities: None,
+            reasoning_controls: None,
             modalities: ModalityFacts::default(),
             cost: None,
             latency_declared: None,
@@ -2827,6 +2852,44 @@ mod tests {
         wire["facts"]["input_capabilities"] = serde_json::Value::Null;
         let unknown: AgentComponentDraft = serde_json::from_value(wire).unwrap();
         assert_eq!(definition_digest(&unknown), legacy_digest);
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R815.1
+    #[test]
+    fn reasoning_controls_round_trip_and_bind_every_part() {
+        let mut wire = serde_json::to_value(model()).unwrap();
+        let bare = definition_digest(&model());
+        assert!(wire["facts"].get("reasoning_controls").is_none());
+        wire["facts"]["reasoning_controls"] = serde_json::json!({
+            "form": "named_levels",
+            "values": ["low", "high"],
+            "can_switch_off": true,
+            "default_value": "low",
+            "strengths": ["planning"]
+        });
+        let declared: AgentComponentDraft = serde_json::from_value(wire.clone()).unwrap();
+        let entry = AgentComponentEntry::publish(declared.clone(), 1, 1_000).unwrap();
+        let reread: AgentComponentEntry =
+            serde_json::from_value(serde_json::to_value(&entry).unwrap()).unwrap();
+        reread.validate().unwrap();
+        assert_eq!(reread.as_draft(), declared);
+        let digest = definition_digest(&declared);
+        assert_ne!(digest, bare, "the digest covers the controls");
+        for (field, value) in [
+            ("values", serde_json::json!(["high", "low"])),
+            ("can_switch_off", serde_json::json!(false)),
+            ("default_value", serde_json::json!("high")),
+            ("strengths", serde_json::json!([])),
+        ] {
+            let mut changed = wire.clone();
+            changed["facts"]["reasoning_controls"][field] = value;
+            let changed: AgentComponentDraft = serde_json::from_value(changed).unwrap();
+            assert_ne!(definition_digest(&changed), digest, "{field}");
+        }
+        wire["facts"]["reasoning_controls"]["default_value"] = "extreme".into();
+        let invalid: AgentComponentDraft = serde_json::from_value(wire).unwrap();
+        let refused = AgentComponentEntry::publish(invalid, 1, 1_000).unwrap_err();
+        assert!(refused.to_string().contains("REASONING_CONTROLS_INVALID"));
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R050.1

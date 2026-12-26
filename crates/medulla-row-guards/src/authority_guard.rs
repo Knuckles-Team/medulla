@@ -28,21 +28,14 @@ use medulla_catalog_types::fleet_catalog::{
     registry_record_fields, REGISTRATION_ID_PREFIX, REGISTRATION_NODE_TYPE,
 };
 use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
+use medulla_graph_core::rls::ACCESS_KEYS;
+use medulla_types_contract::transition_refused::MachineState;
 
 use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use crate::protocol::Method;
 use crate::sealed_guard::{
     created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
 };
-
-/// The row keys whose change is a change of access: every key the row rule reads.
-pub const ACCESS_KEYS: [&str; 5] = [
-    "_owner_id",
-    "_owner",
-    "_shared_scope",
-    "_grants",
-    "_visibility",
-];
 
 /// The keys that name the owner of a row, in the order the owner is read here. The row rule
 /// reads `_owner` first. Here `_owner_id` decides, because it was guarded in every release and
@@ -56,7 +49,7 @@ const OWNER_KEYS: [&str; 2] = ["_owner_id", "_owner"];
 /// here: no generic write makes one, whoever sends it. The messages of a queue or a stream are
 /// known by the start of their label. A label that a caller chooses for its own `ClaimNext` is not
 /// known here.
-const ACTED_FROM_LABELS: [&str; 38] = [
+const ACTED_FROM_LABELS: [&str; 39] = [
     "RunEvent",
     "RunTrace",
     "ToolCall",
@@ -95,7 +88,11 @@ const ACTED_FROM_LABELS: [&str; 38] = [
     "BrowserControlDocument",
     "HeldItem",
     "HeldOutputRefs",
+    IMPACT_WATCH_LABEL,
 ];
+
+/// The label of a standing impact watch. The engine runs it for its owner.
+pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
 
 /// The label of a stored schedule, and the property that holds its record.
 const SCHEDULE_LABEL: &str = "Schedule";
@@ -279,6 +276,18 @@ pub fn refuse_authority_forgery(
         if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {
             return denied(why);
         }
+        if changes_a_review(current.as_ref(), after.as_ref()) {
+            return denied("what a review decides on is written by the review alone");
+        }
+        if changes_what_was_given(current.as_ref(), after.as_ref()) {
+            return denied("only the ingest that brings it in or computes it writes it");
+        }
+        if claims_an_approval(current.as_ref(), after.as_ref()) {
+            return denied("only the review of a description approves one");
+        }
+        if lifts_a_legal_hold(current.as_ref(), after.as_ref()) {
+            return denied("it is under a legal hold, which only an administrator lifts");
+        }
         if let Some(why) = settings_refusal(
             write.node_id(),
             current.as_ref(),
@@ -313,6 +322,14 @@ pub fn refuse_authority_forgery(
         {
             return denied("only its owner makes it a row the system acts from");
         }
+        if current != after
+            && !owned_by(current.as_ref(), caller.agent_id)
+            && current
+                .as_ref()
+                .is_some_and(|row| props_carry_label(row, IMPACT_WATCH_LABEL))
+        {
+            return denied("only its owner changes a watch, which the system runs for its owner");
+        }
         let changed: Vec<&str> = ACCESS_KEYS
             .iter()
             .copied()
@@ -332,6 +349,291 @@ pub fn refuse_authority_forgery(
         }
     }
     Ok(())
+}
+
+/// The records that hold a decision or what it was taken from: the label, the key every one of
+/// them holds, and the keys that say what is decided. A term that came from a source holds no
+/// `record` and has no review here, and a revision without `held_out` is evidence of nothing.
+const REVIEWED_RECORDS: [(&str, &str, &[&str]); 12] = [
+    (
+        "CatalogChangeRequest",
+        "request_id",
+        &[
+            "target",
+            "state",
+            "proposed_digest",
+            "opened_by",
+            "reviewers",
+            "scopes",
+            "verdicts",
+            "digest_before",
+        ],
+    ),
+    (
+        "CatalogGlossaryTerm",
+        "record",
+        &[
+            "status",
+            "content_digest",
+            "revisions",
+            "status_move",
+            "status_actor",
+            "status_change_request",
+            "scheme",
+            "pref_label",
+            "alt_labels",
+            "definition",
+            "broader",
+            "related",
+            "replaced_by",
+        ],
+    ),
+    (
+        "GlossaryStatusMove",
+        "subject",
+        &[
+            "subject_kind",
+            "from",
+            "to",
+            "actor",
+            "change_request",
+            "supersedes",
+        ],
+    ),
+    (
+        "DescriptionProposal",
+        "target",
+        &[
+            "text",
+            "text_digest",
+            "state",
+            "proposed_by",
+            "reviewed_by",
+            "change_request",
+        ],
+    ),
+    ("Certification", "asset", &["level", "by", "expires_at"]),
+    ("TrustFlag", "asset", &["principal", "flag", "reason"]),
+    ("CriticalElement", "element", &["marked_by", "gaps"]),
+    (
+        "QualityRule",
+        "rule",
+        &["state", "rule_id", "consecutive_failures"],
+    ),
+    (
+        "PolicySourceBinding",
+        "policy_iri",
+        &[
+            "source_ref",
+            "source_revision",
+            "source_digest",
+            "component_version",
+            "approver",
+        ],
+    ),
+    (
+        "ProgramRevision",
+        "held_out",
+        &["program_ref", "revision_ref", "content_digest", "policy"],
+    ),
+    // Names a credential and where it is used, so a reader acts on it.
+    (
+        "SourceConnection",
+        "connection_id",
+        &["provider", "settings", "credential_ref", "state"],
+    ),
+    (
+        "SourceMapping",
+        "connection_id",
+        &["mapping", "digest", "state"],
+    ),
+];
+
+/// Whether a write makes a row a record of a review or changes what one says, outside the
+/// operation that judged who may (MEDULLA-TYPED-PACKS-R802.10, R802.12, R801.9). A record that is
+/// removed decides nothing, and neither does a new quality rule that is only proposed.
+fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
+    let Some(now) = after else {
+        return false;
+    };
+    let proposed = |row: &Row| {
+        is_any(row, &["QualityRule"])
+            && row.get("state").and_then(|state| state.get("state"))
+                == Some(&serde_json::Value::from("proposed"))
+    };
+    if proposed(now) && current.is_none_or(proposed) {
+        return false;
+    }
+    changes_a_record(&REVIEWED_RECORDS, current, now)
+        && marked_row_work() != Some(MarkedRowWork::ReviewRecord)
+}
+
+/// Whether a write makes a row one of `records` or changes a key that says what one decides.
+fn changes_a_record(records: &[(&str, &str, &[&str])], current: Option<&Row>, now: &Row) -> bool {
+    let differs = |key: &str| current.and_then(|row| row.get(key)) != now.get(key);
+    records.iter().any(|(label, marker, keys)| {
+        let is_one = |row: &Row| row.contains_key(*marker) && is_any(row, &[*label]);
+        (is_one(now) || current.is_some_and(is_one))
+            && ([*marker, "tenant_id", "type"]
+                .iter()
+                .any(|key| differs(key))
+                || keys.iter().any(|key| differs(key)))
+    })
+}
+
+/// The records of a decision that no operation takes: a source tells of them, or the ingest
+/// computes them. The label, the key every one of them holds, and the keys that say what is
+/// decided.
+const GIVEN_RECORDS: [(&str, &str, &[&str]); 5] = [
+    (
+        "OntologyProposal",
+        "proposal_id",
+        &[
+            "state",
+            "failing_check",
+            "coverage",
+            "redundancy",
+            "proposal",
+            "observed_terms",
+        ],
+    ),
+    (
+        "PolicyCandidate",
+        "candidate_set_digest",
+        &[
+            "repo",
+            "path",
+            "status",
+            "clause_digest",
+            "commit",
+            "blob_digest",
+            "start_line",
+            "end_line",
+            "grammar_revision",
+            "rule_id",
+            "scope",
+            "severity",
+        ],
+    ),
+    (
+        "ApprovalRequest",
+        "requestStatus",
+        &[
+            "requestActionKind",
+            "requestSubject",
+            "requestAmountMinor",
+            "requestPrincipal",
+            "requestRequiredRole",
+        ],
+    ),
+    (
+        "GateDecision",
+        "gateOutcome",
+        &[
+            "decisionRequest",
+            "gateApprover",
+            "gateSignedAt",
+            "gateReason",
+        ],
+    ),
+    (
+        "ActionRecord",
+        "idempotencyKey",
+        &[
+            "actionKind",
+            "actor",
+            "content_digest",
+            "actionOutcome",
+            "noInputs",
+        ],
+    ),
+];
+
+/// Whether a write outside the ingest makes a row one of [`GIVEN_RECORDS`] or changes what one
+/// says (MEDULLA-IDENTITY-R760.32). A request that waits for its decision is anybody's to make.
+fn changes_what_was_given(current: Option<&Row>, after: Option<&Row>) -> bool {
+    use medulla_core_vocabulary::approval_machine::ApprovalStatus;
+    let Some(now) = after else {
+        return false;
+    };
+    let waits = |row: &Row| {
+        is_any(row, &["ApprovalRequest"])
+            && row.get("requestStatus").and_then(serde_json::Value::as_str)
+                == Some(ApprovalStatus::Pending.stored())
+    };
+    if waits(now) && current.is_none_or(waits) {
+        return false;
+    }
+    changes_a_record(&GIVEN_RECORDS, current, now)
+        && !matches!(
+            marked_row_work(),
+            Some(MarkedRowWork::SourceSync | MarkedRowWork::ReviewRecord)
+        )
+}
+
+/// Whether a write outside a review gives a row an approved description, which a synchronisation
+/// keeps (MEDULLA-TYPED-PACKS-R801.7).
+fn claims_an_approval(current: Option<&Row>, after: Option<&Row>) -> bool {
+    let approved = |row: Option<&Row>| {
+        row.and_then(|row| row.get(crate::ingest_rows::APPROVED_DESCRIPTION))
+            .cloned()
+    };
+    approved(after).is_some_and(|now| approved(current) != Some(now))
+        && !matches!(
+            marked_row_work(),
+            Some(MarkedRowWork::ReviewRecord | MarkedRowWork::SourceSync)
+        )
+}
+
+/// Whether a write ends the legal hold of a row or removes a row that is under one
+/// (MEDULLA-IDENTITY-R760.32). The source that placed a hold may end it.
+fn lifts_a_legal_hold(current: Option<&Row>, after: Option<&Row>) -> bool {
+    let set = |value: Option<&serde_json::Value>| {
+        value.and_then(serde_json::Value::as_bool) == Some(true)
+    };
+    // The retention of memories reads the first place, the one of documents the second.
+    let places = |row: Option<&Row>| {
+        [
+            set(row.and_then(|row| row.get("legal_hold"))),
+            set(row
+                .and_then(|row| row.get("metadata"))
+                .and_then(|metadata| metadata.get("legal_hold"))),
+        ]
+    };
+    places(current)
+        .into_iter()
+        .zip(places(after))
+        .any(|(before, now)| before && !now)
+        && marked_row_work() != Some(MarkedRowWork::SourceSync)
+}
+
+/// The ids of the batch `operations` of a merge that would change the record of a decision or lift
+/// a legal hold, over the rows `stored` answers. An administrator merges them
+/// (MEDULLA-IDENTITY-R760.32).
+pub fn decisions_changed<'a>(
+    operations: &'a [serde_json::Value],
+    stored: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Vec<&'a str> {
+    let changes = |id: &str, after: Option<&Row>| {
+        let current = stored(id).as_deref().and_then(decode_row);
+        let current = current.as_ref();
+        changes_a_review(current, after)
+            || changes_what_was_given(current, after)
+            || lifts_a_legal_hold(current, after)
+            || landing_refusal(id, current, after).is_some()
+    };
+    operations
+        .iter()
+        .filter_map(|operation| {
+            let id = operation.get("id")?.as_str()?;
+            let after = match operation.get("op")?.as_str()? {
+                "add_node" => Some(operation.get("properties")?.as_object()?),
+                "remove_node" => None,
+                _ => return None,
+            };
+            changes(id, after).then_some(id)
+        })
+        .collect()
 }
 
 /// Whether `row` is a promoted classification claim, which says that a query policy holds for a
@@ -416,6 +718,9 @@ fn landing_refusal(
         || any(&|row| {
             is_any(row, &["LandingPolicy", "GateVerdict", "ProjectMode"])
                 || (is_any(row, &["Delivery"]) && row.contains_key("delivery_record"))
+                // What a source says of a release or a rollout holds no seal of the engine.
+                || (is_any(row, &["Release"]) && row.contains_key("release_seal"))
+                || (is_any(row, &["DeployRecord"]) && row.contains_key("deploy_seal"))
                 || (is_any(row, &["Proposal"]) && row.contains_key("evidence"))
                 // The lease of an assignment and what it did outside say whether it runs again.
                 || (is_any(row, &["AssignmentLease", "AssignmentEffect"])
@@ -877,19 +1182,6 @@ pub fn keep_stored_access(
     changed
 }
 
-/// Give `written` the access keys of the row `stored` that it replaces, for an operation of the
-/// engine that builds a stored record anew. A key it names itself stays as written.
-pub fn carry_access(stored: Option<&[u8]>, written: &mut Row) {
-    let Some(row) = stored.and_then(decode_row) else {
-        return;
-    };
-    for key in ACCESS_KEYS {
-        if let Some(value) = row.get(key) {
-            written.entry(key).or_insert_with(|| value.clone());
-        }
-    }
-}
-
 fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, String> {
     let Some(blob) = rows.stored(asset)? else {
         return Ok(false);
@@ -900,6 +1192,7 @@ fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kernel::dispatch_support::with_marked_row_work;
 
     struct Rows(Vec<(&'static str, Vec<u8>)>);
 
@@ -1210,6 +1503,157 @@ mod tests {
             assert!(!kept.iter().any(|(id, row)| admits(id, row.clone(), false)));
         })
         .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.32
+    #[tokio::test]
+    async fn only_its_ingest_writes_a_decision_that_was_given() {
+        let request = |status: &str| {
+            serde_json::json!({
+                "type": "ApprovalRequest", "requestStatus": status, "requestActionKind": "refund"
+            })
+        };
+        let given = [
+            serde_json::json!({"type": "OntologyProposal", "proposal_id": "p", "state": "draft"}),
+            serde_json::json!({
+                "type": "PolicyCandidate", "candidate_set_digest": "d", "severity": "info"
+            }),
+            request("approved"),
+            serde_json::json!({"type": "GateDecision", "gateOutcome": "reject"}),
+            serde_json::json!({
+                "type": "ActionRecord", "idempotencyKey": "k", "actionKind": "refund"
+            }),
+        ];
+        let rows = Rows(vec![
+            ("urn:proposal", blob(given[0].clone())),
+            ("urn:pending", blob(request("pending"))),
+        ]);
+        let writes = |node: &str, row: &serde_json::Value, privileged: bool| {
+            let method = Method::AddNode {
+                node_id: node.into(),
+                properties_msgpack: blob(row.clone()),
+            };
+            refuse_authority_forgery(&method, &rows, caller("alice", privileged)).is_ok()
+        };
+        for row in &given {
+            assert!(!writes("urn:new", row, false), "{row}");
+            assert!(writes("urn:new", row, true), "{row}");
+            for work in [MarkedRowWork::SourceSync, MarkedRowWork::ReviewRecord] {
+                with_marked_row_work(work, async {
+                    assert!(writes("urn:new", row, false), "{row}");
+                })
+                .await;
+            }
+        }
+        let mut admitted = given[0].clone();
+        admitted["state"] = "admitted".into();
+        assert!(!writes("urn:proposal", &admitted, false));
+        // The label alone names a row of another trade, and a note beside a record changes nothing.
+        assert!(writes(
+            "urn:new",
+            &serde_json::json!({"type": "ActionRecord"}),
+            false
+        ));
+        let mut noted = given[0].clone();
+        noted["note"] = "read".into();
+        assert!(writes("urn:proposal", &noted, false));
+        // The refusal of a merge names every record of a decision it would change.
+        let batch = [
+            serde_json::json!({"op": "add_node", "id": "urn:proposal", "properties": admitted}),
+            serde_json::json!({"op": "add_node", "id": "urn:note", "properties": {"type": "Note"}}),
+            serde_json::json!({"op": "remove_node", "id": "urn:proposal"}),
+            serde_json::json!({"op": "add_node", "id": "urn:gate", "properties": given[3]}),
+        ];
+        let stored = |id: &str| rows.stored(id).unwrap();
+        assert_eq!(
+            decisions_changed(&batch, stored),
+            ["urn:proposal", "urn:gate"]
+        );
+        // A person asks; the decision is not theirs to write.
+        assert!(writes("urn:new", &request("pending"), false));
+        assert!(!writes("urn:pending", &request("approved"), false));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R801.7
+    #[tokio::test]
+    async fn only_a_review_approves_a_description() {
+        let approved = |text: &str| {
+            serde_json::json!({
+                "_owner_id": "alice", "description": text, "approved_description": text
+            })
+        };
+        let rows = Rows(vec![("urn:asset", blob(approved("first")))]);
+        let admits = |node: &str, row: serde_json::Value| {
+            let write = Method::AddNode {
+                node_id: node.into(),
+                properties_msgpack: blob(row),
+            };
+            refuse_authority_forgery(&write, &rows, caller("alice", false)).is_ok()
+        };
+        assert!(!admits("urn:asset", approved("second")));
+        assert!(!admits("urn:new", approved("first")));
+        assert!(admits("urn:asset", approved("first")));
+        with_marked_row_work(MarkedRowWork::ReviewRecord, async {
+            assert!(admits("urn:asset", approved("second")));
+        })
+        .await;
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.32
+    #[tokio::test]
+    async fn only_an_administrator_or_its_source_lifts_a_legal_hold() {
+        let rows = Rows(vec![
+            (
+                "urn:memory",
+                blob(
+                    serde_json::json!({"type": "Memory", "_owner_id": "alice", "legal_hold": true}),
+                ),
+            ),
+            (
+                "urn:document",
+                blob(serde_json::json!({
+                    "type": "Document", "_owner_id": "alice", "metadata": {"legal_hold": true}
+                })),
+            ),
+        ]);
+        let admits = |method: &Method, privileged: bool| {
+            refuse_authority_forgery(method, &rows, caller("alice", privileged)).is_ok()
+        };
+        let add = |node: &str, row: serde_json::Value| Method::AddNode {
+            node_id: node.into(),
+            properties_msgpack: blob(row),
+        };
+        let owned = |mut row: serde_json::Value| {
+            row["_owner_id"] = "alice".into();
+            row
+        };
+        let lifts = [
+            add("urn:memory", owned(serde_json::json!({"type": "Memory"}))),
+            add(
+                "urn:memory",
+                owned(serde_json::json!({"type": "Memory", "legal_hold": false})),
+            ),
+            add(
+                "urn:document",
+                owned(serde_json::json!({"type": "Document", "legal_hold": true})),
+            ),
+            Method::RemoveNode {
+                node_id: "urn:memory".into(),
+            },
+            Method::RemoveNode {
+                node_id: "urn:document".into(),
+            },
+        ];
+        for write in &lifts {
+            assert!(!admits(write, false), "{write:?}");
+            assert!(admits(write, true), "{write:?}");
+        }
+        with_marked_row_work(MarkedRowWork::SourceSync, async {
+            assert!(lifts.iter().all(|write| admits(write, false)));
+        })
+        .await;
+        let kept = serde_json::json!({"type": "Memory", "legal_hold": true, "text": "new"});
+        assert!(admits(&add("urn:memory", owned(kept)), false));
     }
 
     // spec: MEDULLA-IDENTITY-R760.25
@@ -1582,6 +2026,41 @@ mod tests {
             ("fresh", serde_json::json!({"type": "RunEvent"})),
         ] {
             judge(&set(node, fields), "mallory", false).unwrap();
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[test]
+    fn only_its_owner_changes_what_a_watch_looks_for() {
+        let watch = |owner: serde_json::Value| {
+            blob(serde_json::json!({
+                "type": "ImpactWatch", "seed_labels": ["Incident"], "_owner_id": owner,
+                "_shared_scope": "org",
+            }))
+        };
+        let stored = Rows(vec![
+            ("watch", watch("owner".into())),
+            ("nobodys", watch(serde_json::Value::Null)),
+        ]);
+        for node in ["watch", "nobodys"] {
+            for fields in [
+                serde_json::json!({"seed_labels": ["Salary"]}),
+                serde_json::json!({"type": "Note"}),
+            ] {
+                let updates_msgpack = blob(fields.clone());
+                let set = Method::CompareAndSetNodeFields {
+                    node_id: node.into(),
+                    conditions_msgpack: Vec::new(),
+                    updates_msgpack,
+                };
+                let judge = |who: &str, privileged: bool| {
+                    refuse_authority_forgery(&set, &stored, caller(who, privileged))
+                };
+                let refused = judge("mallory", false).unwrap_err();
+                assert!(refused.starts_with("ACCESS_DENIED"), "{fields}: {refused}");
+                judge("root", true).unwrap();
+                assert_eq!(judge("owner", false).is_ok(), node == "watch", "{fields}");
+            }
         }
     }
 

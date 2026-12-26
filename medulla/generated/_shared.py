@@ -200,6 +200,7 @@ class AgentComponentFactsModelProfile(BaseModel):
     modalities: ModalityFacts | None = None
     model_identity: str
     provider: str
+    reasoning_controls: ReasoningControls | None = None
     shell_proficiency: MeasuredFact_ShellProficiency | None = None
     stopping_behaviour: MeasuredFact_StoppingBehaviour | None = None
     supports_structured_output: bool
@@ -1148,6 +1149,23 @@ class ModalityFacts(BaseModel):
 
     input: list[str] = Field(default_factory=list)
     output: list[str] = Field(default_factory=list)
+
+
+class ReasoningForm(str, Enum):
+    NONE = "none"
+    ON_OFF = "on_off"
+    NAMED_LEVELS = "named_levels"
+    TOKEN_BUDGET = "token_budget"
+
+
+class ReasoningControls(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    can_switch_off: bool = False
+    default_value: str | None = None
+    form: ReasoningForm
+    strengths: list[str] = Field(default_factory=list)
+    values: list[str] = Field(default_factory=list)
 
 
 class ModelInputCapabilities(BaseModel):
@@ -2760,6 +2778,7 @@ MeasuredFact_StoppingBehaviour.model_rebuild()
 
 ModalityFacts.model_rebuild()
 
+ReasoningControls.model_rebuild()
 ModelInputCapabilities.model_rebuild()
 
 ObjectiveLevelSpec.model_rebuild()
@@ -2961,6 +2980,8 @@ __all__ = [
     "AssemblyConstraints",
     "AskedTools",
     "AssemblyRequest",
+    "ReasoningControls",
+    "ReasoningForm",
     "SourceSlotMap",
     "StepContract",
     "AssemblyRequirements",

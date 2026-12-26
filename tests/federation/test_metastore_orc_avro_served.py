@@ -148,7 +148,6 @@ def _source(port: int) -> dict:
         "Metastore": {
             "endpoint": f"127.0.0.1:{port}",
             "database_filter": "db",
-            "auth_ref": "env://HMS_TOKEN",
         }
     }
 
@@ -171,6 +170,11 @@ def _receipt(warnings: list[str]) -> dict:
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R038.4.3")
 def test_hive_function_registered_and_scoped(clean_graph, metastore, hms_port):
     clean_graph.query.register_foreign_source("hive-a", _source(hms_port))
+    # A login is refused: the client would not use it.
+    login = _source(hms_port)
+    login["Metastore"]["auth_ref"] = "env://HMS_TOKEN"
+    with pytest.raises(EngineResponseError, match="METASTORE_SPEC_INVALID.*auth_ref"):
+        clean_graph.query.register_foreign_source("hive-login", login)
     contracts = [
         props
         for _, props in clean_graph.nodes.list_by_label("MetadataContract", 0)

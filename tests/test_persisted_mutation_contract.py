@@ -469,6 +469,10 @@ _ONE_LANE = "let _graph_guard = lock_graph(request.graph).await;"
 _ALL_LANES = (
     "let _lanes = lock_graphs(requests.iter().map(|request| request.graph)).await;"
 )
+_BORROWED = """refuse_another_lane(
+        lane,
+        request.graph,
+    )?;"""
 _OPEN = "let (input, record) = open_internal_commit(request).await?;"
 
 
@@ -486,6 +490,8 @@ _OPEN = "let (input, record) = open_internal_commit(request).await?;"
             f"{_ONE_LANE}\n    {_OPEN}",
             f"{_ONE_LANE}\n    p.read_mutation_batch(a, b).await?;\n    {_OPEN}",
         ),
+        (_BORROWED, ""),
+        (_BORROWED, _BORROWED.replace("request.graph", "other")),
         (_ALL_LANES, ""),
         (_ALL_LANES, "let _lanes = lock_graph(requests[0].graph).await;"),
         (
@@ -499,6 +505,8 @@ _OPEN = "let (input, record) = open_internal_commit(request).await?;"
         "one-lock-in-comment",
         "one-lock-dropped-at-once",
         "one-reads-itself",
+        "borrowed-not-compared",
+        "borrowed-of-another-graph",
         "several-without-lock",
         "several-lock-one",
         "third-caller-without-lock",
@@ -697,7 +705,7 @@ def test_product_schema_one_is_disjoint_from_prototype_tables() -> None:
     # Renamed STORAGE_KERNEL_SCHEMA_VERSION and bumped 1 -> 2 by b90e42a7
     # (the same commit that closed the storage/ledger key split); re-baselined
     # to the real current name/value.
-    assert "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 2;" in source
+    assert "pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 3;" in source
     live_tables = (
         "mutation_store_root",
         "mutation_scope_bindings",
@@ -822,10 +830,8 @@ def test_row_delta_authority_matches_producer_migration_and_validator() -> None:
         'const ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-schema-sources";'
         in row_delta
     )
-    assert (
-        'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";' in row_delta
-    )
-    assert "const ROW_DELTA_VERSION: u16 = 3;" in row_delta
+    assert "LEGACY_ROW_DELTA_ALGORITHM" not in row_delta
+    assert "const ROW_DELTA_VERSION: u16 = 4;" in row_delta
 
 
 @pytest.mark.parametrize(
@@ -839,8 +845,15 @@ def test_row_delta_authority_matches_producer_migration_and_validator() -> None:
         ),
         (
             "producer",
-            "const ROW_DELTA_VERSION: u16 = 3;",
             "const ROW_DELTA_VERSION: u16 = 4;",
+            "const ROW_DELTA_VERSION: u16 = 3;",
+            "producer constant/version",
+        ),
+        (
+            "producer",
+            "const ROW_DELTA_VERSION: u16 = 4;",
+            "const ROW_DELTA_VERSION: u16 = 4;\n"
+            'const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";',
             "producer constant/version",
         ),
         (

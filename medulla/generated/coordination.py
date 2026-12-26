@@ -3143,6 +3143,9 @@ decode_workflow_registry_read = contract_decoder(
 decode_workflow_registry_register = contract_decoder(
     "WorkflowRegistry", "WorkflowRegistrationEntry", "register"
 )
+decode_workflow_registry_timetable = contract_decoder(
+    "WorkflowRegistry", "WorkflowTimetable", "timetable"
+)
 send_participant = contract_sender("Participant", "MethodParticipantParams")
 send_participant_read = contract_sender(
     "ParticipantRead", "MethodParticipantReadParams"

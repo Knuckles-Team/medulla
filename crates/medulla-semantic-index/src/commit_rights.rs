@@ -30,6 +30,27 @@ struct Held {
     doubles: Mutex<Doubles>,
 }
 
+impl Held {
+    fn new(rights: Arc<dyn CommitRights>) -> Arc<Self> {
+        Arc::new(Self {
+            rights,
+            settled: AtomicBool::new(false),
+            refused: Mutex::default(),
+            stored: Mutex::default(),
+            doubles: Mutex::default(),
+        })
+    }
+
+    fn ask(&self) -> Result<(), String> {
+        if self.settled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        self.rights.still_stand().inspect_err(|refusal| {
+            *self.refused.lock() = Some(refusal.clone());
+        })
+    }
+}
+
 /// The places whose writes a second request with the same content would store once more.
 #[derive(Default)]
 struct Doubles {
@@ -56,6 +77,9 @@ enum Work {
     Admitted,
     /// A request that was admitted to read. No commit of it passes.
     Reading,
+    /// A request that was admitted to read and is answered in the turn of a writer, on the rights
+    /// it was admitted on. No commit of it passes.
+    Turn(Option<Arc<Held>>),
     /// A request, with the rights it was admitted on.
     Held(Arc<Held>),
 }
@@ -85,16 +109,24 @@ impl RightsAtCommit {
 
     fn rights(&self) -> Option<&Arc<Held>> {
         match &self.0 {
-            Work::Held(held) => Some(held),
-            Work::Unnamed | Work::Engine(_) | Work::Front(_) | Work::Admitted | Work::Reading => {
-                None
-            }
+            Work::Held(held) | Work::Turn(Some(held)) => Some(held),
+            Work::Unnamed
+            | Work::Engine(_)
+            | Work::Front(_)
+            | Work::Admitted
+            | Work::Reading
+            | Work::Turn(None) => None,
         }
     }
 
     /// A request that was admitted to read.
     pub(crate) fn reading() -> Self {
         Self(Work::Reading)
+    }
+
+    /// A request that was admitted to read in the turn of a writer.
+    pub(crate) fn reading_in_turn(rights: Option<Arc<dyn CommitRights>>) -> Self {
+        Self(Work::Turn(rights.map(Held::new)))
     }
 
     /// Whether nobody said whose work this is.
@@ -104,17 +136,11 @@ impl RightsAtCommit {
 
     /// Whether a commit of this work is refused whatever its caller may do.
     pub fn is_barred(&self) -> bool {
-        matches!(self.0, Work::Unnamed | Work::Reading)
+        matches!(self.0, Work::Unnamed | Work::Reading | Work::Turn(_))
     }
 
     pub(crate) fn held(rights: Arc<dyn CommitRights>) -> Self {
-        Self(Work::Held(Arc::new(Held {
-            rights,
-            settled: AtomicBool::new(false),
-            refused: Mutex::default(),
-            stored: Mutex::default(),
-            doubles: Mutex::default(),
-        })))
+        Self(Work::Held(Held::new(rights)))
     }
 
     /// Whether a store has nothing to ask when the write is its turn.
@@ -126,17 +152,20 @@ impl RightsAtCommit {
     /// nobody said whose work it is.
     #[track_caller]
     pub fn ask(&self) -> Result<(), String> {
-        let held = match &self.0 {
-            Work::Unnamed | Work::Reading => return unnamed(),
-            Work::Engine(_) | Work::Front(_) | Work::Admitted => return Ok(()),
-            Work::Held(held) => held,
-        };
-        if held.settled.load(Ordering::Acquire) {
-            return Ok(());
+        match &self.0 {
+            Work::Unnamed | Work::Reading | Work::Turn(_) => unnamed(),
+            Work::Engine(_) | Work::Front(_) | Work::Admitted => Ok(()),
+            Work::Held(held) => held.ask(),
         }
-        held.rights.still_stand().inspect_err(|refusal| {
-            *held.refused.lock() = Some(refusal.clone());
-        })
+    }
+
+    /// [`Self::ask`] for a read that is answered in the turn of the writer and stores nothing.
+    #[track_caller]
+    pub fn ask_to_read(&self) -> Result<(), String> {
+        match &self.0 {
+            Work::Turn(held) => held.as_ref().map_or(Ok(()), |held| held.ask()),
+            _ => self.ask(),
+        }
     }
 
     /// Ask for the last time: the request ends its rights itself.
@@ -200,9 +229,9 @@ impl RightsAtCommit {
 fn unnamed() -> Result<(), String> {
     let place = std::panic::Location::caller();
     tracing::error!(%place, "{WORK_UNNAMED}");
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     panic!("{WORK_UNNAMED} (asked at {place})");
-    #[cfg(not(any(test, feature = "test-support")))]
+    #[cfg(not(test))]
     Err(WORK_UNNAMED.to_string())
 }
 
@@ -214,7 +243,7 @@ impl std::fmt::Debug for RightsAtCommit {
             Work::Engine(name) => return write!(formatter, "engine: {name}"),
             Work::Front(name) => name,
             Work::Admitted | Work::Held(_) => "request",
-            Work::Reading => "request that reads",
+            Work::Reading | Work::Turn(_) => "request that reads",
         })
     }
 }

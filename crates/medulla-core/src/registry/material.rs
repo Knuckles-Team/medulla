@@ -152,12 +152,12 @@ pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphM
 /// stored counter changes only with a write that names it, so a memory removed since then is
 /// still in it.
 pub(super) fn recount_memory_usage(core: &GraphCore) {
-    const COUNTER: &str = "memory-quota:";
+    use medulla_graph_core::graph::txn_nodes::MEMORY_USAGE_PREFIX;
     let decode = medulla_types::msgpack::decode_property_object;
     let rows = &core.node_properties;
     let mut counted: HashMap<String, usize> = rows
         .iter()
-        .filter_map(|row| Some((row.key().strip_prefix(COUNTER)?.to_string(), 0)))
+        .filter_map(|row| Some((row.key().strip_prefix(MEMORY_USAGE_PREFIX)?.to_string(), 0)))
         .collect();
     if counted.is_empty() {
         return;
@@ -180,7 +180,7 @@ pub(super) fn recount_memory_usage(core: &GraphCore) {
         }
     }
     for (tenant, bytes) in counted {
-        let Some(mut row) = rows.get_mut(&format!("{COUNTER}{tenant}")) else {
+        let Some(mut row) = rows.get_mut(&format!("{MEMORY_USAGE_PREFIX}{tenant}")) else {
             continue;
         };
         let Ok(mut props) = decode(row.value()) else {

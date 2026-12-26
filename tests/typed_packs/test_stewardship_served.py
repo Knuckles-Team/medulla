@@ -346,6 +346,232 @@ def test_only_a_scope_that_holds_the_target_names_reviewers(served) -> None:
         assigner.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.10")
+def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
+    """A steward whose role was revoked, or whose domain no longer holds the target, neither
+    approves, rejects nor applies a request that still names them."""
+    graph, client = served
+    support.register_agents(graph, STRANGER)
+    relation = "https://knuckles-team.github.io/ontology/catalog#inBusinessDomain"
+    article, domain = "<urn:article:left>", "<urn:domain:left>"
+    held = {"scope": {"kind": "asset", "id": ASSET}, "role": "steward"}
+    owner = support.connect(graph, agent_id=STRANGER)
+    reviewer = support.connect(graph, agent_id=REVIEWER)
+    assigner = support.assigner(graph)
+
+    def verdict(request_id: str, approve: bool) -> Any:
+        op = {"op": "review", "request_id": request_id, "approve": approve}
+        return support.stewardship(reviewer, graph, op)
+
+    def state(request_id: str) -> str:
+        row = client._send("GetNodeProperties", {"node_id": request_id}, graph)
+        return _decode(row)["state"]
+
+    try:
+        support.assign_stewards(assigner, graph, ASSET, support.principal(REVIEWER))
+        waiting = support.open_request(assigner, graph, ASSET)
+        approved = support.open_request(assigner, graph, ASSET, "sha256:" + "ef" * 32)
+        assert verdict(approved, True)["change_request"]["state"] == "approved"
+        owner.rdf.add_triples(turtle=f"{article} <{relation}> {domain} .")
+        _steward_of(assigner, graph, "domain", domain, support.principal(REVIEWER))
+        op = {
+            "op": "open_change_request",
+            "target": article,
+            "proposed_digest": DIGEST,
+            "scopes": {"domain": domain},
+        }
+        in_domain = support.stewardship(assigner, graph, op)["id"]
+        # What a request says of itself changes through a review alone.
+        decided = {"state": "approved", "reviewers": [support.principal(REVIEWER)]}
+        for request_id in (waiting, in_domain):
+            with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                reviewer._send(
+                    "CompareAndSetNodeFields",
+                    {
+                        "node_id": request_id,
+                        "conditions_msgpack": msgpack.packb({}),
+                        "updates_msgpack": msgpack.packb(decided, use_bin_type=True),
+                    },
+                    graph,
+                )
+        assignment = {**held, "principal": support.principal(REVIEWER)}
+        support.stewardship(
+            assigner, graph, {"op": "revoke", "assignment": assignment}
+        )
+        owner._send("RemoveEdge", {"source_id": article, "target_id": domain}, graph)
+        for request_id in (waiting, in_domain):
+            for approve in (True, False):
+                with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
+                    verdict(request_id, approve)
+        with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
+            support.stewardship(
+                reviewer, graph, {"op": "apply", "request_id": approved}
+            )
+        assert [state(r) for r in (waiting, in_domain)] == ["open", "open"]
+        assert state(approved) == "approved"
+        # Assigned again, the same reviewer decides.
+        support.stewardship(
+            assigner, graph, {"op": "assign", "assignment": assignment}
+        )
+        assert verdict(waiting, True)["change_request"]["state"] == "approved"
+    finally:
+        for by in (owner, reviewer, assigner):
+            by.close()
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.12")
+def test_a_plain_write_makes_no_decision(served) -> None:
+    """A certification and a trust flag come from their operation, also for their own writer."""
+    graph, _ = served
+    assigner = support.assigner(graph)
+    steward = support.connect(graph, agent_id=REVIEWER)
+
+    def put(node_id: str, row: dict[str, Any]) -> None:
+        body = {"node_id": node_id, "properties_msgpack": msgpack.packb(row)}
+        steward._send("AddNode", body, graph)
+
+    def stored(node_id: str) -> dict[str, Any]:
+        return _decode(steward._send("GetNodeProperties", {"node_id": node_id}, graph))
+
+    try:
+        support.assign_stewards(assigner, graph, ASSET, support.principal(REVIEWER))
+        certify = {"op": "certify", "asset": ASSET, "level": "silver"}
+        flag = {"op": "set_trust_flag", "asset": ASSET}
+        flag |= {"flag": "warning", "reason": "late"}
+        for op, change in (
+            (certify, {"level": "gold", "by": "somebody"}),
+            (flag, {"flag": "endorsement", "principal": "somebody"}),
+        ):
+            node_id = support.stewardship(steward, graph, op)["id"]
+            before = stored(node_id)
+            forged = {**before, **change}
+            forged.pop("tx_from", None)
+            for target in (node_id, f"forged-{uuid.uuid4().hex}"):
+                with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                    put(target, forged)
+            assert stored(node_id) == before
+            # The operation itself writes it again.
+            support.stewardship(steward, graph, op)
+        # What a source says of a certification is an ordinary row.
+        put(f"sourced-{uuid.uuid4().hex}", {"type": "Certification", "name": "ISO"})
+    finally:
+        steward.close()
+        assigner.close()
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.12")
+def test_a_plain_write_makes_no_connection_to_a_source(served) -> None:
+    """Which credential a source uses, and its mapping, come from their operations."""
+    graph, client = served
+    writer = support.connect(graph, agent_id=REVIEWER)
+    connection = {
+        "connection_id": "tickets",
+        "provider": "jira",
+        "label": "Tickets",
+        "settings": {"url": "https://tickets.example.test"},
+        "credential_ref": "openbao://kv/tickets",
+    }
+
+    def control(method: str, op: dict[str, Any]) -> Any:
+        return _decode(writer._send(method, {"op": op}, graph))
+
+    try:
+        control("SourceConnectionControl", {"operation": "put", "connection": connection})
+        mapping = {"operation": "propose", "connection_id": "tickets", "mapping": {"a": 1}}
+        control("SourceMappingControl", mapping)
+        for label, change in (
+            ("SourceConnection", {"credential_ref": "env://OTHER"}),
+            ("SourceMapping", {"state": "approved"}),
+        ):
+            ((node_id, _),) = client.nodes.list_by_label(label)
+            before = _decode(client.nodes.properties(node_id))
+            for target in (node_id, f"forged-{uuid.uuid4().hex}"):
+                row = {**before, **change}
+                row.pop("tx_from", None)
+                body = {"node_id": target, "properties_msgpack": msgpack.packb(row)}
+                with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
+                    writer._send("AddNode", body, graph)
+            assert _decode(client.nodes.properties(node_id)) == before
+        listed = _decode(writer._send("SourceConnectionList", {}, graph))["connections"]
+        assert [c["credential_ref"] for c in listed] == [connection["credential_ref"]]
+        # The operations themselves change both.
+        paused = {**connection, "state": "paused"}
+        control("SourceConnectionControl", {"operation": "put", "connection": paused})
+    finally:
+        writer.close()
+
+
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.11")
+def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
+    """An edge, a batch and an RDF write that put a row of somebody else into a domain are
+    refused, and so is each that takes it out; its owner writes them."""
+    graph, client = served
+    relation = "https://knuckles-team.github.io/ontology/catalog#inBusinessDomain"
+    dataset, domain, other = "<urn:data:net>", "<urn:domain:finance>", "<urn:domain:own>"
+    support.register_agents(graph, STRANGER)
+    owner = support.connect(graph, agent_id=REVIEWER)
+    stranger = support.connect(graph, agent_id=STRANGER)
+
+    def writes(target: str) -> list[Any]:
+        properties = {"relationship": relation}
+        return [
+            lambda by: by._send(
+                "AddEdge",
+                {
+                    "source_id": dataset,
+                    "target_id": target,
+                    "properties_msgpack": msgpack.packb(properties, use_bin_type=True),
+                },
+                graph,
+            ),
+            lambda by: by._send(
+                "BatchUpdate",
+                {
+                    "operations_msgpack": msgpack.packb(
+                        [
+                            {
+                                "op": "add_edge",
+                                "source": dataset,
+                                "target": target,
+                                "properties": properties,
+                            }
+                        ],
+                        use_bin_type=True,
+                    )
+                },
+                graph,
+            ),
+            lambda by: by.rdf.add_triples(turtle=f"{dataset} <{relation}> {target} ."),
+        ]
+
+    def removes(by: Any) -> Any:
+        return by._send(
+            "RemoveEdge", {"source_id": dataset, "target_id": domain}, graph
+        )
+
+    def domains() -> list[str]:
+        held = client._send(
+            "GetEdgeProperties", {"source_id": dataset, "target_id": other}, graph
+        )
+        return [edge["relationship"] for edge in _decode(held) or []]
+
+    try:
+        owner.rdf.add_triples(
+            turtle=f"{dataset} a <urn:class:Dataset> ; <{relation}> {domain} ."
+        )
+        stranger.rdf.add_triples(turtle=f"{other} a <urn:class:Domain> .")
+        for write in [*writes(other), removes]:
+            with pytest.raises(Exception, match="ACCESS_DENIED: the business domain"):
+                write(stranger)
+        assert domains() == []
+        for write in [*writes(other), removes]:
+            write(owner)
+        assert domains() and set(domains()) == {relation}
+    finally:
+        owner.close()
+        stranger.close()
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.8")
 def test_critical_element_gaps_reported(served) -> None:

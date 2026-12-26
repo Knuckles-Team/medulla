@@ -14,16 +14,21 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID
+from conftest import TEST_AGENT_ID, request_context
 from sdlc._landing_fixture import content_digest
+
+from medulla.client import EngineResponseError
 
 from ._write_paths import (
     CHANGES,
     CREATES,
     CREATES_ONLY,
     MERGES,
+    RDF_TYPE,
     REMOVALS,
+    UPDATE,
     Target,
+    _transaction,
     envelope,
     labelled,
     send,
@@ -39,7 +44,9 @@ from .test_governance_record_paths_served import (
 from .test_promoted_claim_rows_served import WRITES_NO_STATE
 
 __all__ = ["scene"]
-pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.24", "MEDULLA-IDENTITY-R760.25")
+pytestmark = pytest.mark.spec(
+    "MEDULLA-IDENTITY-R760.24", "MEDULLA-IDENTITY-R760.25", "MEDULLA-IDENTITY-R760.32"
+)
 
 #: The operations of the development lifecycle keep these; an id alone names one too.
 KEPT = {
@@ -66,17 +73,27 @@ SET = {
     "SensitiveDetector": ("urn:detector:", "SensitiveDetector", "field_names"),
 }
 ALL = KEPT | GIVEN | SET
+#: A decision that no operation takes: a source tells of it, or its ingest computes it. Its
+#: owner removes it, and writes beside what is decided.
+DECIDED = {
+    "OntologyProposal": ("urn:ontology:", "OntologyProposal", "proposal_id"),
+    "PolicyCandidate": ("urn:candidate:", "PolicyCandidate", "candidate_set_digest"),
+    "ApprovalRequest": ("urn:request:", "ApprovalRequest", "requestStatus"),
+    "GateDecision": ("urn:gate:", "GateDecision", "gateOutcome"),
+    "ActionRecord": ("urn:action:", "ActionRecord", "idempotencyKey"),
+}
 #: An RDF statement names a property by its IRI, so it makes no row with one of these
 #: keys, and the id of a policy is no IRI, so no statement names it.
 NOT_IN_RDF = {
     *("delivery", "policy-id", "Proposal", "AssignmentLease", "AssignmentEffect"),
     *GIVEN,
+    *DECIDED,
 }
 SPEAKS_IRIS = WRITES_NO_STATE | {"rdf-remove", "sparql-delete-where", "sparql-modify"}
 
 
 def _record(scene: Scene, kind: str) -> Target:
-    prefix, label, field = ALL[kind]
+    prefix, label, field = (ALL | DECIDED)[kind]
     name = uuid.uuid4().hex
     return Target(scene.graph, f"<{prefix}{name}:main>", name, label, field)
 
@@ -84,6 +101,7 @@ def _record(scene: Scene, kind: str) -> Target:
 def _is_refused(refusal: str, kind: str) -> None:
     why = "administrator" if kind in SET else "ingest of its source"
     why = "development lifecycle" if kind in KEPT else why
+    why = "ingest that brings it in" if kind in DECIDED else why
     assert "ACCESS_DENIED" in refusal and why in refusal, refusal
 
 
@@ -91,7 +109,7 @@ def _is_refused(refusal: str, kind: str) -> None:
     ("kind", "write"),
     [
         (kind, write)
-        for kind in sorted(ALL)
+        for kind in sorted(ALL | DECIDED)
         for write in sorted(CREATES | CREATES_ONLY)
         if not (kind in NOT_IN_RDF and write in WRITES_NO_STATE)
     ],
@@ -134,6 +152,87 @@ def test_not_even_its_owner_changes_a_record_of_a_landing(
         _is_refused(_refusal(lambda: run(scene.agent, target)), kind)
     assert scene.system.nodes.properties(target.node) == before
     scene.system.nodes.remove(target.node)
+
+
+def _branch_of(scene: Scene) -> tuple[dict[str, str], Any]:
+    """A new branch of the agent, and what writes one mutation on it."""
+    named = {"tenant": request_context()["tenant"], "graph": scene.graph}
+    name = f"feature/{uuid.uuid4().hex[:8]}"
+    send(scene.agent, "CreateBranch", {**named, "name": name})
+    # The branch is a graph of its own, with grants of its own.
+    key = "/".join(f"{len(part)}:{part}" for part in (*named.values(), name))
+    own = f"{scene.graph}~branch~{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+    for action in ("Read", "Write"):
+        scene.system.rbac.add_grant(
+            f"graph-access:{scene.graph}", {"Graph": own}, action
+        )
+
+    def write(method: str, **params: Any) -> None:
+        mutation = {"method": method, "params": params}
+        send(
+            scene.agent, "BranchWrite", {**named, "branch": name, "mutation": mutation}
+        )
+
+    return {**named, "source": name, "target": "main"}, write
+
+
+def test_a_merge_names_the_decisions_an_administrator_has_to_merge(
+    scene: Scene,
+) -> None:
+    """On a branch the rows of its graph are absent, so the merge is what is refused."""
+    node, held, seen, unseen = (
+        f"urn:{name}:{uuid.uuid4().hex}" for name in ("note", "held", "gate", "unseen")
+    )
+    shared = {"_shared_scope": "org"}
+    gate = {**labelled("GateDecision"), "gateOutcome": "reject"}
+    scene.system.nodes.add(held, {**labelled("Memory"), "legal_hold": True, **shared})
+    scene.system.nodes.add(seen, {**gate, **shared})
+    scene.system.nodes.add(unseen, gate)
+    kept = [scene.system.nodes.properties(name) for name in (held, seen, unseen)]
+    merge, write = _branch_of(scene)
+    row = msgpack.packb(labelled("Note"))
+    write("AddNode", node_id=node, properties_msgpack=row)
+    write("RemoveNode", node_id=held)
+    write("AddNode", node_id=seen, properties_msgpack=row)
+
+    refusal = _refusal(lambda: send(scene.agent, "BranchMerge", merge))
+    assert "ACCESS_DENIED" in refusal
+    assert "An administrator merges this branch" in refusal, refusal
+    named = refusal.split("An administrator merges")[1]
+    assert held in named and seen in named
+    assert node not in named
+    # A row that is not shown to the caller is told as one that is absent.
+    write("AddNode", node_id=unseen, properties_msgpack=row)
+    refusal = _refusal(lambda: send(scene.agent, "BranchMerge", merge))
+    assert f"node '{unseen}' does not exist" in refusal
+    assert held not in refusal and seen not in refusal
+    # Nothing of the branch is in the graph.
+    assert not scene.system.nodes.has(node)
+    after = [scene.system.nodes.properties(name) for name in (held, seen, unseen)]
+    assert after == kept
+    for name in (held, seen, unseen):
+        scene.system.nodes.remove(name)
+
+
+@pytest.mark.parametrize("place", ["legal_hold", "metadata"])
+def test_not_even_its_owner_lifts_a_legal_hold(scene: Scene, place: str) -> None:
+    hold = {"legal_hold": True}
+    hold = {"metadata": hold} if place == "metadata" else hold
+    for write in sorted(REMOVALS | {"node-add": CREATES["node-add"]}):
+        name = uuid.uuid4().hex
+        target = Target(scene.graph, f"<urn:held:{name}>", name)
+        row = {**labelled("Note"), "key": name, "_owner": AGENT, **hold}
+        text = {"text": "original", "http://example.org/text": "original"}
+        scene.system.nodes.add(target.node, {**row, **text})
+        before = scene.system.nodes.properties(target.node)
+        run = (REMOVALS | CREATES)[write]
+        if write in ANSWER_LIKE_AN_ABSENT_ROW:
+            run(scene.agent, target)
+        else:
+            refusal = _refusal(lambda r=run, t=target: r(scene.agent, t))
+            assert "ACCESS_DENIED" in refusal and "legal hold" in refusal, write
+        assert scene.system.nodes.properties(target.node) == before, write
+        scene.system.nodes.remove(target.node)
 
 
 def test_a_review_of_another_trade_is_an_ordinary_row(scene: Scene) -> None:
@@ -347,3 +446,53 @@ def test_the_id_of_a_policy_is_no_iri_of_a_statement(scene: Scene, write: str) -
     refusal = _refusal(lambda: run(scene.agent, target))
     assert "INVALID_ARGUMENT" in refusal or "RDF_PARSE_FAILED" in refusal, refusal
     assert scene.rows() == before
+
+
+#: Whose names a statement can use: those of the engine, of anybody, and none.
+NAMES = (
+    "https://knuckles-team.github.io/ontology/core#",
+    "http://example.org/",
+    "urn:",
+)
+#: What a statement never makes: a label, and the key without which no row is that one.
+RECORDS = {
+    **{kind: (ALL | DECIDED)[kind][1:] for kind in NOT_IN_RDF - {"policy-id"}},
+    "change-request": ("CatalogChangeRequest", "request_id"),
+    "term": ("CatalogGlossaryTerm", "record"),
+    "policy-source": ("PolicySourceBinding", "policy_iri"),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(RECORDS))
+@pytest.mark.parametrize("write", ["rdf-add", "sparql-insert", "transaction-axiom"])
+def test_a_statement_makes_no_record_that_somebody_acts_on(
+    scene: Scene, kind: str, write: str
+) -> None:
+    """It names a property by its IRI, so the key that makes the record stays absent."""
+    label, field = RECORDS[kind]
+    target = Target(scene.graph, "", "said", label, field)
+    for name in NAMES:
+        node = f"<urn:said:{uuid.uuid4().hex}>"
+        said = (
+            f'{node} <{name}{field}> "said" .\n{node} <{RDF_TYPE}> <{name}{label}> .\n'
+        )
+        try:
+            if write == "rdf-add":
+                scene.agent.rdf.add_triples(ntriples=said)
+            elif write == "sparql-insert":
+                scene.agent.apply_mutation(UPDATE, f"INSERT DATA {{ {said} }}")
+            else:
+                _transaction(
+                    scene.agent,
+                    target,
+                    lambda txn, tid, text=said: txn.axiom(tid, text, graph=scene.graph),
+                )
+        except EngineResponseError as refused:
+            # A connector is known by its label alone, and some labels have a shape.
+            known = "ACCESS_DENIED" if kind == "Connector" else "SHACL_VIOLATION"
+            assert known in str(refused), (name, refused)
+            assert not scene.system.nodes.has(node)
+            continue
+        stored = scene.system.nodes.properties(node)
+        assert "said" in str(stored) and field not in stored, (name, stored)
+        scene.agent.nodes.remove(node)

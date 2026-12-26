@@ -21,6 +21,9 @@ fn seeded(scope: &str) -> GraphCore {
         owner_scope: scope.into(),
         lifecycle: WorkflowLifecycle::Active,
         steps: Vec::new(),
+        steps_digest: None,
+        summary: None,
+        questions: Vec::new(),
         skills: Vec::new(),
     };
     core.add_node(

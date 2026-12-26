@@ -519,6 +519,7 @@ where
                 | MarkedRowWork::CatalogRecord
                 | MarkedRowWork::ParticipantRecord
                 | MarkedRowWork::LandingRecord
+                | MarkedRowWork::ReviewRecord
         )
     });
 

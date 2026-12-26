@@ -94,6 +94,7 @@ fn model_facts(input_capabilities: Option<ModelInputCapabilities>) -> AgentCompo
         supports_structured_output: true,
         supports_vision: true,
         input_capabilities,
+        reasoning_controls: None,
         modalities: ModalityFacts {
             input: vec!["eg:modality/text".to_string()],
             output: vec!["eg:modality/text".to_string()],

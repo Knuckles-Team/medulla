@@ -65,6 +65,8 @@ fn record(index: usize, base_ms: u64) -> UsageRecord {
         tokens_out: 200,
         tokens_cached: 100,
         latency_ms: 50,
+        first_word_ms: None,
+        reasoning: None,
         outcome: UsageOutcome::Ok,
         content_digest: format!("{:064x}", index),
         project_id: String::new(),

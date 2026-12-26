@@ -24,12 +24,11 @@ use {
     medulla_decision_program_types::decision::task_plan::BranchSpec,
     medulla_decision_program_types::decision::task_plan::DecisionSpec,
     medulla_decision_program_types::decision::task_plan::JoinSpec,
+    medulla_decision_program_types::decision::task_plan::PlanLimits,
     medulla_decision_program_types::decision::task_plan::TaskPlanCall,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-    medulla_decision_program_types::decision::task_plan::MAX_CONCURRENCY,
     medulla_decision_program_types::decision::task_plan::MAX_DECISION_IRI_BYTES,
-    medulla_decision_program_types::decision::task_plan::MAX_TASKS,
 };
 use {
     medulla_decision_statistical_types::decision::process_plan::BindingTarget,
@@ -458,6 +457,9 @@ fn task_of(
         approval: None,
         duration_ms: None,
         priority_weight: None,
+        reasoning: None,
+        agent: None,
+        changes: None,
         foreach: None,
     };
     match (kind, &node.target) {
@@ -503,7 +505,8 @@ fn task_of(
 /// The proposal for `workflow` and its `bindings`, with the decision questions its flow
 /// conditions became. `callee` resolves the workflow a `call` step names; `max_call_depth` is
 /// `knob process_plan.max_call_depth`; `approval_timeout_s` is `knob
-/// process_plan.approval_timeout_s`, the seconds a human or wait approval lasts. The caller passes the proposal through
+/// process_plan.approval_timeout_s`, the seconds a human or wait approval lasts; `limits` are the
+/// bounds of the policy. The caller passes the proposal through
 /// `plan_explicit_tasks`.
 pub fn plan_from_workflow(
     workflow: &CanonicalWorkflow,
@@ -511,6 +514,7 @@ pub fn plan_from_workflow(
     callee: CalleeOf<'_>,
     max_call_depth: u32,
     approval_timeout_s: u64,
+    limits: &PlanLimits,
 ) -> Result<PlanFromWorkflow, ProcessPlanRefusal> {
     let mut graph = flatten(workflow, bindings, "", 0, max_call_depth, callee)?;
     contract_anchors(&mut graph);
@@ -536,7 +540,7 @@ pub fn plan_from_workflow(
             ));
         }
     };
-    if graph.nodes.len() > usize::from(MAX_TASKS) {
+    if graph.nodes.len() > usize::from(limits.max_tasks) {
         return Err(refusal(PROCESS_PLAN_TOO_LARGE, Vec::new()));
     }
     let splits = join_splits(&graph, &order);
@@ -565,8 +569,8 @@ pub fn plan_from_workflow(
             tasks: BoundedVec::new(tasks)
                 .map_err(|_| refusal(PROCESS_PLAN_TOO_LARGE, Vec::new()))?,
             output_task_id: output,
-            max_concurrency: MAX_CONCURRENCY,
-            max_steps: MAX_TASKS,
+            max_concurrency: limits.max_concurrency.min(limits.max_tasks),
+            max_steps: limits.max_tasks,
             final_artifact: None,
         },
         questions,

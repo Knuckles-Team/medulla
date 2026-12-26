@@ -50,6 +50,9 @@ pub enum MarkedRowWork {
     /// An operation of the development lifecycle writes a delivery, the landing policy of a branch
     /// or the verdict of a gate, after its own check (MEDULLA-IDENTITY-R760.24).
     LandingRecord,
+    /// An operation of the stewardship opens a change request or moves one, or one of the glossary
+    /// writes a term and its history, after its own check (MEDULLA-TYPED-PACKS-R802.10, R801.9).
+    ReviewRecord,
     /// The projection of a connector writes what describes it to its tenant: the catalog and the
     /// graph of its pack. No reader owns such a row, so one that it creates is shared with the
     /// tenant (MEDULLA-TYPED-PACKS-R106.29). Nothing a connector reads from its system is one.
@@ -71,6 +74,21 @@ pub async fn with_marked_row_work<F: std::future::Future>(
 /// The named work on marked rows the current task runs, if any.
 pub fn marked_row_work() -> Option<MarkedRowWork> {
     MARKED_ROW_WORK.try_with(|work| *work).ok()
+}
+
+tokio::task_local! {
+    static DELETED_AT_VERSION: u64;
+}
+
+/// Run `deletion`, which removes a graph only while it stands at `version`: what somebody else has
+/// written since is not removed with it (MEDULLA-FEDERATED-QUERY-R749.4).
+pub async fn deleting_at_version<F: std::future::Future>(version: u64, deletion: F) -> F::Output {
+    DELETED_AT_VERSION.scope(version, deletion).await
+}
+
+/// The version the deletion of the current task was decided at, if it names one.
+pub fn deleted_at_version() -> Option<u64> {
+    DELETED_AT_VERSION.try_with(|version| *version).ok()
 }
 
 /// Serve `future` for a writer that may, or may not, write governance records

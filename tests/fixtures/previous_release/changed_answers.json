@@ -148,6 +148,7 @@
   "PremiseRef.provenance can be PremiseProvenanceRetrievedEntry",
   "PremiseRef.trust_tier is new",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAdmission",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerAttempts",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAutonomy",
   "StatisticalDecisionRecord.answer can be FamilyAnswerCapabilityDesignation",
   "StatisticalDecisionRecord.answer can be FamilyAnswerComparativeAnalysis",
@@ -159,6 +160,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerHarnessConfig",
   "StatisticalDecisionRecord.answer can be FamilyAnswerHeldItemAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerLoadSet",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerModelChoice",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPaperAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacement",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacementPlan",
@@ -185,8 +187,11 @@
   "StatisticalOutcomeAbstained.reasons can be AbstainReasonLimitBreach",
   "StatisticalOutcomeAdvisory.ranked_total is new",
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new",
   "ToolAssignmentRequest.servers is new",
   "ToolAssignmentRequest.tools is new",
   "TypedParam.value can be TypedValueAdversarialAdmission",
@@ -202,6 +207,7 @@
   "TypedParam.value can be TypedValueSafetyMeasurements",
   "TypedParam.value can be TypedValueSkillBinding",
   "TypedParam.value can be TypedValueStepVerification",
+  "TypedParam.value can be TypedValueToolSet",
   "TypedParam.value can be TypedValueTrajectory",
   "TypedParam.value can be TypedValueTrajectoryJoin"
  ],
@@ -261,6 +267,7 @@
   "AbstainReasonUncoveredCapability.iri is gone",
   "AgentComponentDraft.kind has the new value planner_cost_head",
   "AgentComponentDraft.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "AgentComponentPublishRequest.body is new",
   "AgentComponentSearchRequest.kinds has the new value planner_cost_head",
   "AgentComponentSearchRequest.kinds has the new value playbook",
@@ -285,6 +292,7 @@
   "AssemblyRequest.prompts is new",
   "AssemblyRequest.step_contracts is new",
   "AssemblyRequest.template_key is new",
+  "AssemblyRequest.tool_set is new",
   "CandidateFacts.adequacy is new",
   "CandidateFacts.kind has the new value planner_cost_head",
   "CandidateFacts.kind has the new value playbook",
@@ -292,6 +300,7 @@
   "CandidateFacts.size is new",
   "CandidateSourceRecordAgentLibrary.kinds has the new value planner_cost_head",
   "CandidateSourceRecordAgentLibrary.kinds has the new value playbook",
+  "CapabilityCoverageRequest.tool_set is new",
   "CapacityAcquireRequest.priority has the new value land_gate",
   "CapacityAcquireRequest.priority has the new value lane",
   "CapacityAcquireRequest.priority has the new value train",
@@ -742,6 +751,7 @@
   "MethodUnifiedQueryParams.spec_report is new",
   "MethodUqlParams.budget is new",
   "MethodUsageParams.op can be UsageOpRead",
+  "MethodWorkflowRegistryParams.op can be WorkflowRegistryOpTimetable",
   "MutationBatch.graph_owner_tenant is new",
   "MutationOperation.method can be MethodActionList",
   "MutationOperation.method can be MethodAdmitWorkerTask",
@@ -966,6 +976,7 @@
   "PackAnnotations.prompt_role is new",
   "PackEntry.kind has the new value external_schema",
   "PackEntry.kind has the new value seed_part",
+  "PackModelFacts.reasoning_controls is new",
   "PackRef.kind has the new value external_schema",
   "PackRef.kind has the new value seed_part",
   "PackSection.chunks is new",
@@ -1030,6 +1041,7 @@
   "SourceIngestionRequest.kind has the new value skill_documents",
   "SourceIngestionRequest.source_chunk is new",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAdmission",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerAttempts",
   "StatisticalDecisionRecord.answer can be FamilyAnswerAutonomy",
   "StatisticalDecisionRecord.answer can be FamilyAnswerCapabilityDesignation",
   "StatisticalDecisionRecord.answer can be FamilyAnswerComparativeAnalysis",
@@ -1041,6 +1053,7 @@
   "StatisticalDecisionRecord.answer can be FamilyAnswerHarnessConfig",
   "StatisticalDecisionRecord.answer can be FamilyAnswerHeldItemAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerLoadSet",
+  "StatisticalDecisionRecord.answer can be FamilyAnswerModelChoice",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPaperAdmission",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacement",
   "StatisticalDecisionRecord.answer can be FamilyAnswerPlacementPlan",
@@ -1072,8 +1085,11 @@
   "SyncRequest.doc_kind is new",
   "SyncStamp.committed_at_ms is new",
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
   "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new",
   "TemplateBase.model is new",
   "TemplateBase.model_identity is gone",
   "TemplateBase.model_profile is gone",
@@ -1099,10 +1115,13 @@
   "TypedParam.value can be TypedValueSafetyMeasurements",
   "TypedParam.value can be TypedValueSkillBinding",
   "TypedParam.value can be TypedValueStepVerification",
+  "TypedParam.value can be TypedValueToolSet",
   "TypedParam.value can be TypedValueTrajectory",
   "TypedParam.value can be TypedValueTrajectoryJoin",
   "UsageRecord.agent_id is new",
+  "UsageRecord.first_word_ms is new",
   "UsageRecord.project_id is new",
+  "UsageRecord.reasoning is new",
   "VerifyIngestReadbackRequest.hydration_run is new",
   "ViolationOverBudget.level has the new value artifact_bytes",
   "ViolationOverBudget.level has the new value line_count",
@@ -1114,7 +1133,8 @@
   "WhyNot.violation can be ViolationPlacement",
   "WhyNot.violation can be ViolationUnknownAdequacy",
   "WorkflowRegistrationEntry.skills is new",
-  "WorkflowRegistrationEntry.steps is new"
+  "WorkflowRegistrationEntry.steps is new",
+  "WorkflowRegistrationEntry.steps_digest is new"
  ],
  "decode_get_control_lease": [
   "ControlLeaseView.decided_by is new",
@@ -1122,8 +1142,11 @@
  ],
  "decode_get_current_plan": [
   "TaskPlan.context is new",
+  "TaskPlan.reasoning is new",
+  "TaskPlan.start_order is new",
   "TaskPlan.trajectory is new",
-  "TaskPlanTask.foreach is new"
+  "TaskPlanTask.foreach is new",
+  "TaskPlanTask.reasoning is new"
  ],
  "decode_get_run_checkpoint": [
   "WorkItemView.effect_receipt is new",
@@ -1293,17 +1316,12 @@
  ],
  "decode_restore": [
   "RestoreReceipt.dangling_references is new",
+  "RestoreReceipt.ledger is gone",
   "RestoreReceipt.notices is new",
   "RestoreReceipt.stores is new"
  ],
  "decode_reshard": [
   "ShardReshardReport.ledger is gone"
- ],
- "decode_restore": [
-  "RestoreReceipt.dangling_references is new",
-  "RestoreReceipt.ledger is gone",
-  "RestoreReceipt.notices is new",
-  "RestoreReceipt.stores is new"
  ],
  "decode_revision_proposal_list": [
   "RevisionProposalRow.arm is new",
@@ -1323,11 +1341,13 @@
  ],
  "decode_sparql": [
   "SparqlResult.graph_body is new",
-  "SparqlResult.rows can be SparqlTerm"
+  "SparqlResult.rows can be SparqlTerm",
+  "SparqlWitnessTriple.source is new"
  ],
  "decode_sparql_virtual": [
   "SparqlResult.graph_body is new",
-  "SparqlResult.rows can be SparqlTerm"
+  "SparqlResult.rows can be SparqlTerm",
+  "SparqlWitnessTriple.source is new"
  ],
  "decode_throttle_capacity_cell": [
   "CapacityCell.resource_class has the new value build_slot"
@@ -1342,6 +1362,7 @@
   "DerivedSeriesReceipt.model_revision is new"
  ],
  "decode_txn_uql": [
+  "SparqlWitnessTriple.source is new",
   "UqlKnowledge.policy_frame is new",
   "UqlKnowledge.provenance_frame is new",
   "UqlProofStepReasonBody.clause is new",
@@ -1369,6 +1390,7 @@
   "CapacityCellUpdateResult.decision has the new value started"
  ],
  "decode_uql": [
+  "SparqlWitnessTriple.source is new",
   "UqlKnowledge.policy_frame is new",
   "UqlKnowledge.provenance_frame is new",
   "UqlProofStepReasonBody.clause is new",
@@ -1401,6 +1423,7 @@
   "AbstainReasonSurface.surface has the new value participant_read",
   "AbstainReasonUncoveredCapability.capability is new",
   "AbstainReasonUncoveredCapability.iri is gone",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "AgentGraphEdge.kind is new",
   "AgentRuntimeContract.conduct is new",
   "AssemblyConstraints.require_adequacy is new",
@@ -1410,6 +1433,7 @@
   "AssemblyRequest.prompts is new",
   "AssemblyRequest.step_contracts is new",
   "AssemblyRequest.template_key is new",
+  "AssemblyRequest.tool_set is new",
   "AssemblyResult.coding_agent_plan is new",
   "AssemblyResult.model_input is new",
   "AssemblyResult.model_revision is new",
@@ -1466,12 +1490,14 @@
  "send_agent_component_current": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook"
  ],
  "send_agent_component_search": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook"
  ],
@@ -1555,6 +1581,7 @@
  "send_decision_commit": [
   "AgentComponentEntry.kind has the new value planner_cost_head",
   "AgentComponentEntry.kind has the new value playbook",
+  "AgentComponentFactsModelProfile.reasoning_controls is new",
   "ComponentDependency.kind has the new value planner_cost_head",
   "ComponentDependency.kind has the new value playbook",
   "DecisionCommitResult.topology is new"

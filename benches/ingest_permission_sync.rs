@@ -14,6 +14,7 @@
 //!
 //! Run: cargo bench --bench ingest_permission_sync
 
+use medulla_server_api::request_scope::engine_work;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -74,7 +75,7 @@ async fn seed_held_records(persistence: &Arc<dyn PersistenceBackend>, graph_fnam
         let graph_fname = graph_fname.to_string();
         let node_id =
             source_node_id(TENANT, CONNECTOR, STREAM, &record_ref(index)).expect("record node id");
-        writes.spawn(async move {
+        writes.spawn(engine_work("bench", async move {
             let properties = serde_json::json!({
                 "type": "Document",
                 "name": format!("page {index}"),
@@ -92,7 +93,7 @@ async fn seed_held_records(persistence: &Arc<dyn PersistenceBackend>, graph_fnam
                     },
                 )
                 .await
-        });
+        }));
     }
     while let Some(done) = writes.join_next().await {
         done.expect("seed task").expect("held record is durable");
@@ -112,13 +113,13 @@ fn main() {
     .expect("open the durable store");
     let persistence: Arc<dyn PersistenceBackend> = Arc::new(backend);
     let graph_fname = medulla_kernel::persist::sanitize(GRAPH);
-    runtime.block_on(async {
+    runtime.block_on(engine_work("bench", async {
         persistence
             .register_graph(&graph_fname, GRAPH, GraphType::Commons)
             .await
             .expect("register the graph");
         seed_held_records(&persistence, &graph_fname).await;
-    });
+    }));
 
     let verified = VerifiedRequestContext::verified_for_test_with_scopes(
         "bench-permission-sync",

@@ -138,9 +138,10 @@ pub(super) fn slice_edge_endpoints_are_live(
 /// after the txn applies), so it must not fail prepare.
 fn slice_inserts_node(slices: &[GraphSlice], node_id: &str) -> bool {
     slices.iter().any(|s| {
-        s.methods
-            .iter()
-            .any(|m| matches!(m, Method::AddNode { node_id: nid, .. } if nid == node_id))
+        s.methods.iter().any(|m| {
+            matches!(m, Method::AddNode { node_id: nid, .. }
+                | Method::CreateNodeIfAbsent { node_id: nid, .. } if nid == node_id)
+        })
     })
 }
 

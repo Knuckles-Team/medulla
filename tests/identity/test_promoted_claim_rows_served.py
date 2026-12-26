@@ -37,6 +37,9 @@ WRITES_NO_STATE = frozenset(
         "rdf-add",
         "rdf-staged",
         "sparql-insert",
+        "transaction-axiom",
+        "transaction-construct",
+        "transaction-graphql",
     }
 )
 

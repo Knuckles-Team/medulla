@@ -238,6 +238,8 @@ from ._shared import (
     QuantisedValue,
     QuantScaleTag,
     QuestionKind,
+    ReasoningControls,
+    ReasoningForm,
     ReasoningStrategy,
     RecommendationApproval,
     Relation,
@@ -32738,22 +32740,196 @@ class TaskContext(BaseModel):
     truncated: bool
 
 
+class ReasoningWishOff(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["off"]
+
+
+class ReasoningWishLeast(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["least"]
+
+
+class ReasoningWishMost(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["most"]
+
+
+class ReasoningWishFree(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["free"]
+
+
+class ReasoningWishExact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["exact"]
+    value: str
+
+
+ReasoningWish = Annotated[
+    ReasoningWishOff
+    | ReasoningWishLeast
+    | ReasoningWishMost
+    | ReasoningWishFree
+    | ReasoningWishExact,
+    Field(discriminator="kind"),
+]
+
+
+class SettingReason(str, Enum):
+    AS_WISHED = "as_wished"
+    MODEL_DEFAULT = "model_default"
+    LOWERED_BY_POLICY = "lowered_by_policy"
+    NO_CONTROL = "no_control"
+    CONTROLS_UNKNOWN = "controls_unknown"
+
+
+class ReasoningSetting(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    reason: SettingReason
+    value: str | None = None
+    wish: ReasoningWish | None = None
+
+
+class StepAgent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    definition_digest: str
+    version: str
+
+
+class PlanStepStart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent: StepAgent | None = None
+    plan_digest: str
+    run_id: str
+    task_id: str
+
+
+class StepReasoning(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model_profile: str | None = None
+    wish: ReasoningWish
+
+
+class StepSetting(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    setting: ReasoningSetting
+    task_id: str
+
+
+class StepLengthBasis(str, Enum):
+    DURATIONS = "durations"
+    EQUAL_LENGTHS = "equal_lengths"
+
+
+class OrderedStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    depends_on: list[str] = Field(default_factory=list)
+    duration_ms: Annotated[int, Field(ge=0)] | None = None
+    priority_weight: Annotated[int, Field(ge=0)] | None = None
+    step_id: str
+
+
+class StepRank(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    rank: Annotated[int, Field(ge=0, le=65535)]
+    step_id: str
+
+
+class StartOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    basis: StepLengthBasis
+    ranks: list[StepRank]
+
+
+class StepTime(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    end: Annotated[int, Field(ge=0)]
+    rank: Annotated[int, Field(ge=0, le=65535)]
+    start: Annotated[int, Field(ge=0)]
+    step_id: str
+
+
+class StartRound(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    running: Annotated[int, Field(ge=0, le=65535)]
+    start: Annotated[int, Field(ge=0)]
+    step_ids: list[str]
+
+
+class StepTimetable(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    basis: StepLengthBasis
+    critical_chain: list[str]
+    places: Annotated[int, Field(ge=0, le=65535)]
+    rounds: list[StartRound]
+    steps: list[StepTime]
+    total: Annotated[int, Field(ge=0)]
+    widest_round: Annotated[int, Field(ge=0, le=65535)]
+
+
+class PlanLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)]
+    max_expanded_calls: Annotated[int, Field(ge=0)]
+    max_prompt_bytes: Annotated[int, Field(ge=0)]
+    max_tasks: Annotated[int, Field(ge=0, le=65535)]
+    max_total_prompt_bytes: Annotated[int, Field(ge=0)]
+
+
+class AgentChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent_id: str
+    next_agent_id: str | None = None
+    next_relevance_q32: int | None = None
+    relevance_q32: int
+    task_id: str
+    words: list[str]
+
+
 class TaskPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent_choices: Annotated[list[AgentChoice], Field(max_length=10000)] = Field(
+        default_factory=list
+    )
     context: TaskContext | None = None
     critical_chain: CriticalChain | None = None
     final_artifact: FinalArtifactDecl | None = None
     horizons: HorizonPartition | None = None
     input_digest: str
+    limits: PlanLimits | None = None
     max_concurrency: Annotated[int, Field(ge=0, le=65535)]
     max_steps: Annotated[int, Field(ge=0, le=65535)]
     output_task_id: str
     plan_digest: str
     policy_digest: str
     policy_revision: str
+    reasoning: Annotated[list[StepSetting], Field(max_length=10000)] = Field(
+        default_factory=list
+    )
     skill_trees: BoundedVec_TaskSkillTree_64 | None = None
-    tasks: BoundedVec_TaskPlanTask_64
+    start_order: StartOrder | None = None
+    tasks: BoundedVec_TaskPlanTask_10000
     total_tasks: Annotated[int, Field(ge=0, le=65535)]
     trajectory: TrajectoryDecision | None = None
 
@@ -33359,6 +33535,92 @@ class FamilyAnswerPromotion(BaseModel):
     value: PromotionAnswer
 
 
+class AttemptKnob(str, Enum):
+    HIGHER_VALUE = "higher_value"
+    LOWER_VALUE = "lower_value"
+    OTHER_MODEL = "other_model"
+
+
+class AttemptEnd(str, Enum):
+    ANSWERED = "answered"
+    CHECK_FAILED = "check_failed"
+    LENGTH = "length"
+    TIME = "time"
+    PERSON_ASKS_AGAIN = "person_asks_again"
+
+
+class AttemptStop(str, Enum):
+    GOOD_ENOUGH = "good_enough"
+    NOT_GRADED = "not_graded"
+    ATTEMPT_LIMIT = "attempt_limit"
+    COST_LIMIT = "cost_limit"
+    TIME_LIMIT = "time_limit"
+    NOTHING_LEFT_TO_CHANGE = "nothing_left_to_change"
+
+
+class AttemptStepAgain(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after: AttemptEnd
+    knob: AttemptKnob
+    model: str
+    step: Literal["again"]
+    value: str | None = None
+
+
+class AttemptStepEnd(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    reason: AttemptStop
+    step: Literal["end"]
+
+
+AttemptStep = Annotated[
+    AttemptStepAgain | AttemptStepEnd,
+    Field(discriminator="step"),
+]
+
+
+class AttemptAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    best_attempt: str | None = None
+    next: AttemptStep
+
+
+class ExpectedCostBasis(str, Enum):
+    OBSERVED = "observed"
+    DECLARED = "declared"
+
+
+class ModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    allowed_values: list[str] = Field(default_factory=list)
+    cost_basis: ExpectedCostBasis | None = None
+    expected_cost_micros: Annotated[int, Field(ge=0)] | None = None
+    expected_ms: Annotated[int, Field(ge=0)] | None = None
+    expected_quality: QuantisedValue | None = None
+    model_profile: str | None = None
+    option_id: str
+    profile_digest: str | None = None
+    reasoning: ReasoningSetting
+
+
+class FamilyAnswerModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["model_choice"]
+    value: ModelChoice
+
+
+class FamilyAnswerAttempts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["attempts"]
+    value: AttemptAnswer
+
+
 FamilyAnswer = Annotated[
     FamilyAnswerTaskPlan
     | FamilyAnswerTopology
@@ -33388,7 +33650,9 @@ FamilyAnswer = Annotated[
     | FamilyAnswerPaperAdmission
     | FamilyAnswerToolActionAdmission
     | FamilyAnswerHeldItemAdmission
-    | FamilyAnswerPromotion,
+    | FamilyAnswerPromotion
+    | FamilyAnswerModelChoice
+    | FamilyAnswerAttempts,
     Field(discriminator="type"),
 ]
 
@@ -33421,7 +33685,7 @@ class TaskPlanProposal(BaseModel):
     max_concurrency: Annotated[int, Field(ge=0, le=65535)]
     max_steps: Annotated[int, Field(ge=0, le=65535)]
     output_task_id: str
-    tasks: BoundedVec_TaskPlanTask_64
+    tasks: BoundedVec_TaskPlanTask_10000
 
 
 class TaskPlanBranchKind(str, Enum):
@@ -33493,18 +33757,21 @@ class ApprovalSpec(BaseModel):
 class TaskPlanTask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent: StepAgent | None = None
     aggregation: TaskPlanAggregation | None = None
     approval: ApprovalSpec | None = None
     assignee: str | None = None
     branch: BranchSpec | None = None
     call: TaskPlanCall | None = None
+    changes: bool | None = None
     decision: DecisionSpec | None = None
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     duration_ms: Annotated[int, Field(ge=0)] | None = None
     foreach: TaskPlanForeach | None = None
     join: JoinSpec | None = None
     priority_weight: Annotated[int, Field(ge=0)] | None = None
     prompt: str
+    reasoning: StepReasoning | None = None
     task_id: str
 
 
@@ -34070,14 +34337,14 @@ class DecomposeFacts(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     output_task_id: str
-    subtasks: BoundedVec_DecomposeSubtask_64
+    subtasks: BoundedVec_DecomposeSubtask_10000
 
 
 class DecomposeSubtask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     answer_schema: str | None = None
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     id: str
     specialists: BoundedVec_SpecialistScore_64 = Field(default_factory=list)
     text: str
@@ -34457,13 +34724,13 @@ class SkillPlanQuery(BaseModel):
 
     outcome_pins: BoundedVec_OutcomeRef_64 | None = None
     output_task_id: str
-    subtasks: BoundedVec_SkillSubtask_64
+    subtasks: BoundedVec_SkillSubtask_10000
 
 
 class SkillSubtask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    depends_on: BoundedVec_string_64 = Field(default_factory=list)
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
     id: str
     text: str
 
@@ -34737,6 +35004,80 @@ class TypedValueSkillUpgrade(BaseModel):
     value: SkillUpgradeRequest
 
 
+class WorkflowStart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    content_digest: str
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    registration: WorkflowRegistrationEntry | None = None
+    version: str
+    workflow_id: str
+
+
+class TypedValueWorkflow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["workflow"]
+    value: WorkflowStart
+
+
+class AgentPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    agent: StepAgent | None = None
+    changes: bool | None = None
+    depends_on: BoundedVec_string_10000 = Field(default_factory=list)
+    id: str
+    reasoning: StepReasoning | None = None
+    text: str
+
+
+class AgentPlanQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    output_task_id: str
+    parts: Annotated[list[AgentPart], Field(max_length=10000)]
+
+
+class WorkflowMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    identity: WorkflowIdentity
+    score_q32: int
+    text: str
+
+
+class WorkflowRanking(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    best: WorkflowRegistrationEntry | None = None
+    considered: Annotated[int, Field(ge=0)]
+    matches: list[WorkflowMatch]
+
+
+class WorkflowQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_concurrency: Annotated[int, Field(ge=0, le=65535)] | None = None
+    ranking: WorkflowRanking | None = None
+    text: str
+
+
+class TypedValueWorkflowQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["workflow_query"]
+    value: WorkflowQuery
+
+
+class TypedValueAgentPlanQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    type: Literal["agent_plan_query"]
+    value: AgentPlanQuery
+
+
 class EntryTrust(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -34838,7 +35179,9 @@ BoundedVec_ContextPackageCandidate_64 = Annotated[
 BoundedVec_ContractField_256 = Annotated[list[ContractField], Field(max_length=256)]
 
 
-BoundedVec_DecomposeSubtask_64 = Annotated[list[DecomposeSubtask], Field(max_length=64)]
+BoundedVec_DecomposeSubtask_10000 = Annotated[
+    list[DecomposeSubtask], Field(max_length=10000)
+]
 
 
 BoundedVec_DraftStep_40 = Annotated[list[DraftStep], Field(max_length=40)]
@@ -34869,7 +35212,7 @@ BoundedVec_PlanFeature_64 = Annotated[list[PlanFeature], Field(max_length=64)]
 BoundedVec_QueryVerdict_256 = Annotated[list[QueryVerdict], Field(max_length=256)]
 
 
-BoundedVec_SkillSubtask_64 = Annotated[list[SkillSubtask], Field(max_length=64)]
+BoundedVec_SkillSubtask_10000 = Annotated[list[SkillSubtask], Field(max_length=10000)]
 
 
 BoundedVec_SpecialistScore_64 = Annotated[list[SpecialistScore], Field(max_length=64)]
@@ -35009,6 +35352,9 @@ TypedValue = Annotated[
     | TypedValueThoughtSearch
     | TypedValueToolAssignment
     | TypedValueToolSet
+    | TypedValueWorkflow
+    | TypedValueWorkflowQuery
+    | TypedValueAgentPlanQuery
     | TypedValueTopology
     | TypedValueRewardDecomposition
     | TypedValueCurriculumPromotion
@@ -36136,7 +36482,9 @@ BoundedVec_StatisticalDecisionRecord_256 = Annotated[
 ]
 
 
-BoundedVec_TaskPlanTask_64 = Annotated[list[TaskPlanTask], Field(max_length=64)]
+BoundedVec_TaskPlanTask_10000 = Annotated[list[TaskPlanTask], Field(max_length=10000)]
+
+BoundedVec_string_10000 = Annotated[list[str], Field(max_length=10000)]
 
 
 BoundedVec_TypedParam_16 = Annotated[list[TypedParam], Field(max_length=16)]
@@ -36690,7 +37038,7 @@ class ForeignSourceSpecMetastoreBody(BaseModel):
 
     endpoint: str
     database_filter: str | None = None
-    auth_ref: str
+    auth_ref: str | None = None
 
 
 class ForeignSourceSpecMetastore(BaseModel):
@@ -41066,6 +41414,12 @@ class WorkflowLifecycle(str, Enum):
 class WorkflowStep(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    agent: StepAgent | None = None
+    changes: bool | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    duration_ms: Annotated[int, Field(ge=0)] | None = None
+    prompt: str | None = None
+    reasoning: StepReasoning | None = None
     served_by: list[str] = Field(default_factory=list)
     step_id: str
 
@@ -41084,8 +41438,11 @@ class WorkflowRegistrationEntry(BaseModel):
     identity: WorkflowIdentity
     lifecycle: WorkflowLifecycle
     owner_scope: str
+    questions: list[str] = Field(default_factory=list)
     skills: list[WorkflowSkill] = Field(default_factory=list)
     steps: list[WorkflowStep] = Field(default_factory=list)
+    steps_digest: str | None = None
+    summary: str | None = None
 
 
 class WorkflowRegistryOpRead(BaseModel):
@@ -41496,8 +41853,43 @@ SyncOutcome = Annotated[
 SyncReceipt = SyncOutcome
 
 
+class TimetableSourceWorkflow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    identity: WorkflowIdentity
+    kind: Literal["workflow"]
+
+
+class TimetableSourceSteps(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["steps"]
+    steps: list[OrderedStep]
+
+
+TimetableSource = Annotated[
+    TimetableSourceWorkflow | TimetableSourceSteps,
+    Field(discriminator="kind"),
+]
+
+
+class WorkflowTimetable(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    steps_digest: str | None = None
+    timetable: StepTimetable
+
+
+class WorkflowRegistryOpTimetable(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    of: TimetableSource
+    op: Literal["timetable"]
+    places: Annotated[int, Field(ge=0, le=65535)]
+
+
 WorkflowRegistryOp = Annotated[
-    WorkflowRegistryOpRegister | WorkflowRegistryOpRead,
+    WorkflowRegistryOpRegister | WorkflowRegistryOpRead | WorkflowRegistryOpTimetable,
     Field(discriminator="op"),
 ]
 
@@ -42912,18 +43304,29 @@ class UsageOutcome(str, Enum):
     ERROR = "error"
 
 
+class UsageReasoning(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    asked: ReasoningWish | None = None
+    chosen: str | None = None
+    tokens: Annotated[int, Field(ge=0)] | None = None
+    used: str | None = None
+
+
 class UsageRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     agent_id: str = ""
     child_id: str
     content_digest: str
+    first_word_ms: Annotated[int, Field(ge=0)] | None = None
     latency_ms: Annotated[int, Field(ge=0)]
     model_key: str
     operation: str
     outcome: UsageOutcome
     principal: str
     project_id: str = ""
+    reasoning: UsageReasoning | None = None
     recorded_at_ms: Annotated[int, Field(ge=0)]
     run_id: str
     schema_version: Annotated[int, Field(ge=0, le=65535)]
@@ -49852,8 +50255,18 @@ __all__ = [
     "AlgorithmScopeView",
     "ApiKeyAdminIssue",
     "ApiKeyView",
+    "AttemptAnswer",
+    "AttemptEnd",
+    "AttemptKnob",
+    "AttemptStep",
+    "AttemptStepAgain",
+    "AttemptStepEnd",
+    "AttemptStop",
     "CommunityDetectionView",
+    "ExpectedCostBasis",
+    "FamilyAnswerAttempts",
     "FamilyAnswerHeldItemAdmission",
+    "FamilyAnswerModelChoice",
     "FamilyAnswerPaperAdmission",
     "FamilyAnswerPromotion",
     "FamilyAnswerToolActionAdmission",
@@ -49871,12 +50284,23 @@ __all__ = [
     "MfaProvisioning",
     "IssuerKeyRotate",
     "IssuerKeyView",
+    "ModelChoice",
     "NeighborhoodResult",
     "NodeScoreView",
+    "OrderedStep",
     "PageRankView",
     "PaperAdmissionAnswer",
     "PromotionAnswer",
     "PromotionAnswerVerdict",
+    "ReasoningControls",
+    "ReasoningForm",
+    "ReasoningSetting",
+    "ReasoningWish",
+    "ReasoningWishExact",
+    "ReasoningWishFree",
+    "ReasoningWishLeast",
+    "ReasoningWishMost",
+    "ReasoningWishOff",
     "ScimClientCreate",
     "ScimClientUpdate",
     "ScimClientUse",
@@ -50257,7 +50681,7 @@ __all__ = [
     "BoundedVec_SqlSourceCell_256",
     "BoundedVec_StatisticalDecisionRecord_256",
     "BoundedVec_SubagentAllowance_6",
-    "BoundedVec_TaskPlanTask_64",
+    "BoundedVec_TaskPlanTask_10000",
     "BoundedVec_TemplateFacts_8",
     "BoundedVec_TopologyAdmission_64",
     "BoundedVec_TypedParam_16",
@@ -50494,6 +50918,7 @@ __all__ = [
     "ScheduledRefresh",
     "DriftPolicyNode",
     "DriftRefreshed",
+    "SettingReason",
     "ShardGenerationNode",
     "ShardSwap",
     "ShortestPathView",
@@ -50504,6 +50929,16 @@ __all__ = [
     "SourceNormalization",
     "SourceReliability",
     "StageBeacon",
+    "StartOrder",
+    "StartRound",
+    "StepLengthBasis",
+    "StepRank",
+    "PlanStepStart",
+    "StepAgent",
+    "StepReasoning",
+    "StepSetting",
+    "StepTime",
+    "StepTimetable",
     "StepVerdict",
     "StepVerification",
     "StoredFeedback",
@@ -50514,6 +50949,9 @@ __all__ = [
     "StoredRunTrace",
     "SummaryAccount",
     "TierEvaluation",
+    "TimetableSource",
+    "TimetableSourceSteps",
+    "TimetableSourceWorkflow",
     "ToolActionAnswer",
     "ToolActionAnswerVerdict",
     "ToolSubsetRefusal",
@@ -50523,6 +50961,7 @@ __all__ = [
     "TraceNodeKind",
     "TraceSourceRef",
     "TrajectoryEntry",
+    "UsageReasoning",
     "VerifierCase",
     "VerifierCaseState",
     "Warmup",
@@ -51543,6 +51982,8 @@ __all__ = [
     "ScenarioRun",
     "StoredScenarioRun",
     "StoredWouldDispatch",
+    "WorkflowRegistryOpTimetable",
+    "WorkflowTimetable",
     "WouldDispatch",
     "HarnessPart_ActionSpace",
     "HarnessPart_ActionSpaceAbstained",
@@ -55114,7 +55555,7 @@ __all__ = [
     "BoundedVec_ComparativeStageBudget_3",
     "BoundedVec_ContextPackageCandidate_64",
     "BoundedVec_ContractField_256",
-    "BoundedVec_DecomposeSubtask_64",
+    "BoundedVec_DecomposeSubtask_10000",
     "BoundedVec_DesignDifference_64",
     "BoundedVec_DraftStep_40",
     "BoundedVec_EntityPredicate_64",
@@ -55136,7 +55577,7 @@ __all__ = [
     "BoundedVec_RoundAnswer_16",
     "BoundedVec_RoundCalibration_256",
     "BoundedVec_SkillNode_32",
-    "BoundedVec_SkillSubtask_64",
+    "BoundedVec_SkillSubtask_10000",
     "BoundedVec_SkillTransformation_32",
     "BoundedVec_SpecialistScore_64",
     "BoundedVec_StepEdge_16",
@@ -56131,6 +56572,18 @@ __all__ = [
     "TypedValuePlanningAdmission",
     "TypedValueRetrievedEntries",
     "TypedValueSkillBinding",
+    "TypedValueWorkflow",
+    "TypedValueWorkflowQuery",
+    "TypedValueAgentPlanQuery",
+    "AgentChoice",
+    "AgentPart",
+    "AgentPlanQuery",
+    "WorkflowMatch",
+    "WorkflowRanking",
+    "WorkflowQuery",
+    "WorkflowStart",
+    "PlanLimits",
+    "BoundedVec_string_10000",
     "TypedValueSkillPlanQuery",
     "TypedValueSkillUpgrade",
     "TypedValueSkillWorkflowDraft",

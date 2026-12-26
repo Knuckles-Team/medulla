@@ -668,8 +668,8 @@ mod tests {
             description: None,
         };
         let members = [
-            resource("https://ann:hidden@host/a", "Orders"),
-            resource("https://ann:hidden2@host/a", "Refunds"),
+            resource("https://ann:secret-hidden@host/a", "Orders"),
+            resource("https://ann:secret-hidden2@host/a", "Refunds"),
             resource("https://host/b?token=hidden", "https://host/b?token=hidden"),
             resource("file:///hidden/c", "Notes"),
             resource("data://demo/%2Fhome%2Fhidden", "Home"),
@@ -693,7 +693,7 @@ mod tests {
             "Home",
         ];
         assert_eq!(labels, shown);
-        let tool = asset_node("demo", "tool", "/home/hidden/run");
+        let tool = asset_node("demo", "tool", "/home/user/hidden/run");
         assert!(tool.contains(":tool:sha256-"), "{tool}");
         assert!(asset_node("demo", "tool", "list orders").ends_with(":tool:list%20orders"));
     }
@@ -803,7 +803,7 @@ mod tests {
         for hidden in [
             "ann@vendor.net",
             "mailto:ann@vendor.net",
-            "https://ann:pw@host/a",
+            "https://ann:secret@host/a",
         ] {
             let mut declared = declaration();
             declared["owner"] = hidden.into();

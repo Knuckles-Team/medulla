@@ -47,6 +47,9 @@ pub enum Admitted {
     ToWrite(Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>),
     /// To read: a commit of it is refused.
     ToRead,
+    /// To read in the turn of a writer, on the rights the store holds for its caller, when there
+    /// are any: a commit of it is refused.
+    ToReadInTurn(Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>),
     /// A replicated apply. It was admitted where it was proposed.
     Replicated,
 }
@@ -68,6 +71,7 @@ pub async fn watched_as<F: Future>(admitted: Admitted, request: F) -> (F::Output
     match admitted {
         Admitted::ToWrite(rights) => Watched::new(request).on_rights(rights).await,
         Admitted::ToRead => Watched::new(request).on_reading().await,
+        Admitted::ToReadInTurn(rights) => Watched::new(request).on_reading_in_turn(rights).await,
         Admitted::Replicated => Watched::engine(REPLICATED_APPLY, request).await,
     }
 }
@@ -120,6 +124,35 @@ pub async fn admitted_rights(
         .await
         .isolation
         .admitted_rights(agent, delegation, now_ms)
+}
+
+tokio::task_local! {
+    /// The caller of the running request and the rights it held before it was judged.
+    static HELD_BEFORE: (String, Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>);
+}
+
+/// Judge and answer `request` of `agent`, whose rights were `rights` before the first judgement:
+/// what it loses from then on is noticed at each commit (MEDULLA-IDENTITY-R760.29).
+pub async fn judged_after<F: Future>(
+    agent: String,
+    rights: Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>>,
+    request: F,
+) -> F::Output {
+    HELD_BEFORE.scope((agent, rights), request).await
+}
+
+/// What `caller` was admitted on: the rights it held before the running request was
+/// judged, or those it holds now when nothing judged it before.
+pub async fn held_when_judged(
+    state: &tokio::sync::RwLock<crate::state::ServerState>,
+    caller: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+) -> Option<Arc<dyn medulla_semantic_index::commit_rights::CommitRights>> {
+    let before = HELD_BEFORE
+        .try_with(|(agent, rights)| (agent == caller.agent_id()).then(|| rights.clone()));
+    if let Ok(Some(rights)) = before {
+        return rights;
+    }
+    admitted_rights(state, caller.agent_id(), Some(caller)).await
 }
 
 /// A build without the policy store admits nobody on a stored right.

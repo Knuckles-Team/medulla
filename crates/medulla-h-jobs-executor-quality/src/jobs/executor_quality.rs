@@ -43,7 +43,7 @@ use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
     incident_operations, incident_record, INCIDENT_TYPE,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 use {
     medulla_catalog_source_types::data_product::product_schema_digest,
     medulla_catalog_source_types::data_product::ContractPromise,
@@ -77,9 +77,24 @@ pub(super) struct QualityTarget {
 /// One stored rule of the tenant, with its node and failure counter.
 struct StoredRule {
     node_id: String,
-    properties: Map<String, Value>,
+    /// The rule as the node holds it.
+    body: Value,
     rule: QualityRule,
     failures: u32,
+}
+
+/// The failures of one rule in a row, written while the node still holds the rule that was
+/// evaluated: a rule that was put again in between starts at zero.
+fn count_failures(stored: &StoredRule, failures: u32) -> Result<Method, String> {
+    let encode = |key: &str, value: Value| {
+        rmp_serde::to_vec_named(&serde_json::json!({ key: value }))
+            .map_err(|_| "quality rule encoding failed".to_string())
+    };
+    Ok(Method::CompareAndSetNodeFields {
+        node_id: stored.node_id.clone(),
+        conditions_msgpack: encode(RULE_BODY_PROPERTY, stored.body.clone())?,
+        updates_msgpack: encode(RULE_FAILURES_PROPERTY, failures.into())?,
+    })
 }
 
 /// The rules one claim evaluates, and how many proposed rules it skipped.
@@ -94,12 +109,12 @@ fn stored_rule(
     target: &QualityTarget,
 ) -> Option<(StoredRule, bool)> {
     let node = medulla_types::msgpack::decode_property_value(properties).ok()?;
-    let properties = node.as_object()?.clone();
+    let properties = node.as_object()?;
     if properties.get("tenant_id").and_then(Value::as_str) != Some(target.tenant.as_str()) {
         return None;
     }
-    let rule: QualityRule =
-        serde_json::from_str(properties.get(RULE_BODY_PROPERTY)?.as_str()?).ok()?;
+    let body = properties.get(RULE_BODY_PROPERTY)?;
+    let rule: QualityRule = serde_json::from_str(body.as_str()?).ok()?;
     if rule.target != target.target {
         return None;
     }
@@ -114,7 +129,7 @@ fn stored_rule(
     Some((
         StoredRule {
             node_id,
-            properties,
+            body: body.clone(),
             rule,
             failures,
         },
@@ -844,12 +859,7 @@ fn quality_outcome(
                 "_owner": target.agent,
             }),
         )?);
-        let mut properties = stored.properties.clone();
-        properties.insert(RULE_FAILURES_PROPERTY.to_string(), failures.into());
-        methods.push(node_method(
-            stored.node_id.clone(),
-            &Value::Object(properties),
-        )?);
+        methods.push(count_failures(stored, failures)?);
         scores.push((evaluation, failures));
     }
     for broken in violations {

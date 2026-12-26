@@ -180,7 +180,7 @@ fn metastore_spec_round_trips() {
     let spec = MetastoreCatalogSpec {
         endpoint: "thrift://hms:9083".into(),
         database_filter: Some("db".into()),
-        auth_ref: "env://HMS_TOKEN".into(),
+        auth_ref: None,
     };
     let json = serde_json::to_string(&spec).unwrap();
     assert_eq!(
@@ -207,7 +207,7 @@ fn metastore_spec_round_trips() {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
     }
     assert!(serde_json::from_str::<LakeFileFormat>("\"csv\"").is_err());
-    let extra = r#"{"endpoint":"e","database_filter":null,"auth_ref":"env://X","extra":1}"#;
+    let extra = r#"{"endpoint":"e","database_filter":null,"extra":1}"#;
     assert!(serde_json::from_str::<MetastoreCatalogSpec>(extra).is_err());
 
     let reordered = {
@@ -221,11 +221,11 @@ fn metastore_spec_round_trips() {
         sample_table(LakeFileFormat::Orc, plain_paths()).content_hash()
     );
 
-    for (endpoint, auth_ref) in [("", "env://X"), ("e", "hunter2"), ("e", "env://")] {
+    for (endpoint, auth_ref) in [("", None), ("e", Some("hunter2")), ("e", Some("env://X"))] {
         let bad = MetastoreCatalogSpec {
             endpoint: endpoint.into(),
             database_filter: None,
-            auth_ref: auth_ref.into(),
+            auth_ref: auth_ref.map(String::from),
         };
         assert_eq!(
             bad.validate().unwrap_err().code(),

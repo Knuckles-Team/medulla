@@ -8555,6 +8555,9 @@
 :GlossaryTermMachine_Event_Approve a :GlossaryTermEvent ;
     rdfs:label "GlossaryTerm Approve"@en .
 
+:GlossaryTermMachine_Event_Revise a :GlossaryTermEvent ;
+    rdfs:label "GlossaryTerm Revise"@en .
+
 :GlossaryTermMachine_Event_Deprecate a :GlossaryTermEvent ;
     rdfs:label "GlossaryTerm Deprecate"@en .
 
@@ -8578,6 +8581,13 @@
     :fromState :GlossaryTermMachine_Approved ;
     :toState :GlossaryTermMachine_Deprecated ;
     :firedBy :GlossaryTermMachine_Event_Deprecate .
+
+:GlossaryTermMachine_GL04 a :GlossaryTermTransition ;
+    rdfs:label "GlossaryTerm GL04"@en ;
+    :edgeId "GL04" ;
+    :fromState :GlossaryTermMachine_Approved ;
+    :toState :GlossaryTermMachine_InReview ;
+    :firedBy :GlossaryTermMachine_Event_Revise .
 
 
 # spec: MEDULLA-DATAPLAT-VOCAB-R009.5

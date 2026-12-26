@@ -325,7 +325,7 @@ async fn record_release(
         let chain = commit_chain(&core, target.verified.tenant(), &release.changeset_head);
         let write = handle_record_release(&existing, &chain, release).map_err(|e| e.to_string())?;
         let operations = release_operations(&write, &target)?;
-        commit(state, &target, operations).await?;
+        commit_landing(state, &target, operations).await?;
         Ok(ReleaseReceipt {
             release_id: write.release.id(),
             node_id: release_node_id(&write.release),
@@ -2265,8 +2265,9 @@ fn bounded(operations: Vec<Value>) -> Result<Vec<Value>, String> {
     ))
 }
 
-/// [`commit`] of the records a landing is decided from, which only the operation that keeps them
-/// writes (MEDULLA-IDENTITY-R760.24).
+/// [`commit`] of the records a landing is decided from, and of a sealed release or deployment,
+/// which only the operation that keeps them writes (MEDULLA-IDENTITY-R760.24,
+/// MEDULLA-TYPED-PACKS-R802.12).
 async fn commit_landing(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
@@ -2275,6 +2276,21 @@ async fn commit_landing(
     use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
     with_marked_row_work(
         MarkedRowWork::LandingRecord,
+        commit(state, target, operations),
+    )
+    .await
+}
+
+/// [`commit`] of a connection to a source or of its mapping, which only its operation writes: both
+/// say which credential a reader uses and what it may bring in (MEDULLA-TYPED-PACKS-R802.12).
+async fn commit_review(
+    state: &Arc<RwLock<ServerState>>,
+    target: &SdlcTarget<'_>,
+    operations: Vec<Value>,
+) -> Result<(), String> {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    with_marked_row_work(
+        MarkedRowWork::ReviewRecord,
         commit(state, target, operations),
     )
     .await

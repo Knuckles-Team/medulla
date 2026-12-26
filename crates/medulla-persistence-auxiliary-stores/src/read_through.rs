@@ -11,6 +11,7 @@
 //! `GraphRegistry::set_read_through_factory`. On a RAM miss, `GraphCore` calls
 //! `ReadThrough::read_node_blob`, which routes to the backend's SYNC point-read.
 
+use medulla_types_contract::readiness_report;
 use std::sync::Arc;
 
 use medulla_graph_durable_tier::read_through::NodeReadOutcome;
@@ -102,12 +103,19 @@ impl BackendGraphMaterializer {
         }
     }
 
-    fn remember_failure(&self, graph_name: &str) {
+    fn remember_failure(&self, graph_name: &str, failure: &str) {
         self.failed.lock().insert(graph_name.to_string());
+        let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        readiness_report::note_graph_closed(graph_name, failure, now);
+        medulla_kernel::metrics::process().set_closed_graphs(&readiness_report::closed_graphs());
     }
 
     fn forget_failure(&self, graph_name: &str) {
-        self.failed.lock().remove(graph_name);
+        if self.failed.lock().remove(graph_name) {
+            readiness_report::note_graph_open(graph_name);
+            medulla_kernel::metrics::process()
+                .set_closed_graphs(&readiness_report::closed_graphs());
+        }
     }
 }
 
@@ -120,7 +128,7 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
                 material
             }
             Err(e) => {
-                self.remember_failure(graph_name);
+                self.remember_failure(graph_name, &e.to_string());
                 tracing::warn!(
                     "lazy-open materialize failed for graph '{}': {}",
                     graph_name,
@@ -136,7 +144,7 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
     }
 
     fn note_failed_load(&self, graph_name: &str) {
-        self.remember_failure(graph_name);
+        self.remember_failure(graph_name, "LOAD_PANICKED");
     }
 
     fn forget_load(&self, graph_name: &str) {
@@ -168,7 +176,7 @@ impl medulla_core::registry::GraphMaterializer for BackendGraphMaterializer {
                 page
             }
             Err(e) => {
-                self.remember_failure(graph_name);
+                self.remember_failure(graph_name, &e.to_string());
                 tracing::warn!(
                     "paged lazy-open materialize_page failed for graph '{}': {}",
                     graph_name,

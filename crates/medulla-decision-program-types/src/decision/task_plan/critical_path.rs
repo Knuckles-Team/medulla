@@ -103,49 +103,61 @@ fn weights(plan: &TaskPlan) -> Result<BTreeMap<&str, (u32, u32)>, String> {
 pub fn critical_chain(plan: &TaskPlan, knobs: &CriticalPathKnobs) -> Result<CriticalChain, String> {
     let weights = weights(plan)?;
     // The canonical order is topological, so every dependency is settled first.
-    let mut best: BTreeMap<&str, (u64, Vec<&str>)> = BTreeMap::new();
+    let mut step: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut before: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for task in plan.tasks.iter() {
-        let (duration, weight) = weights[task.task_id.as_str()];
-        let step = u64::from(duration)
+        let id = task.task_id.as_str();
+        let (duration, weight) = weights[id];
+        let own = u64::from(duration)
             .checked_mul(u64::from(weight))
-            .ok_or_else(|| {
-                refuse(
-                    CRITICAL_PATH_OVERFLOW,
-                    format!("step weight of {}", task.task_id),
-                )
-            })?;
-        let mut chosen: Option<(u64, Vec<&str>)> = None;
-        let mut candidates: Vec<(u64, Vec<&str>)> = Vec::new();
-        for dependency in task.depends_on.iter() {
-            let (total, path) = &best[dependency.as_str()];
-            let mut extended = path.clone();
-            extended.push(task.task_id.as_str());
-            candidates.push((*total, extended));
+            .ok_or_else(|| refuse(CRITICAL_PATH_OVERFLOW, format!("step weight of {id}")))?;
+        let mut heaviest = 0;
+        for dependency in task.depends_on.iter().map(String::as_str) {
+            heaviest = heaviest.max(before[dependency]);
+            dependents.entry(dependency).or_default().push(id);
         }
-        if candidates.is_empty() {
-            candidates.push((0, vec![task.task_id.as_str()]));
-        }
-        for (total, path) in candidates {
-            let better = match &chosen {
-                None => true,
-                Some((held, held_path)) => total > *held || (total == *held && path < *held_path),
-            };
-            if better {
-                chosen = Some((total, path));
-            }
-        }
-        let (prior, path) = chosen.expect("a task has a path");
-        let total = prior.checked_add(step).ok_or_else(|| {
-            refuse(
-                CRITICAL_PATH_OVERFLOW,
-                format!("path total at {}", task.task_id),
-            )
-        })?;
-        best.insert(task.task_id.as_str(), (total, path));
+        let total = heaviest
+            .checked_add(own)
+            .ok_or_else(|| refuse(CRITICAL_PATH_OVERFLOW, format!("path total at {id}")))?;
+        step.insert(id, own);
+        before.insert(id, total);
     }
-    let (total, path) = best
-        .remove(plan.output_task_id.as_str())
-        .expect("the output task is in the plan");
+    // Every step feeds the output, so the heaviest way from a step on ends there. The totals are
+    // sums of the same steps as above, so none overflows.
+    let mut from: BTreeMap<&str, u64> = BTreeMap::new();
+    for task in plan.tasks.iter().rev() {
+        let id = task.task_id.as_str();
+        let after = dependents
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|next| from[next])
+            .max()
+            .unwrap_or(0);
+        from.insert(id, step[id] + after);
+    }
+    let total = before[plan.output_task_id.as_str()];
+    // The smallest id at each step gives the smallest sequence among equal totals.
+    let mut path = Vec::new();
+    let mut at = plan
+        .tasks
+        .iter()
+        .filter(|task| task.depends_on.is_empty())
+        .map(|task| task.task_id.as_str())
+        .filter(|id| from[id] == total)
+        .min();
+    while let Some(id) = at {
+        path.push(id);
+        let rest = from[id] - step[id];
+        at = dependents
+            .get(id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|next| from[next] == rest)
+            .min();
+    }
     let input: Vec<(&str, u32, u32)> = weights
         .iter()
         .map(|(id, (duration, weight))| (*id, *duration, *weight))

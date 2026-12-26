@@ -39,6 +39,8 @@ fn record(tenant: &str, run: &str) -> UsageRecord {
         content_digest: "a".repeat(64),
         project_id: String::new(),
         agent_id: String::new(),
+        reasoning: None,
+        first_word_ms: None,
     }
 }
 

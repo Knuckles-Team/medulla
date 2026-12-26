@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## Added (3.3.6): the reasoning level of a model and the order of a plan
+
+- A model profile can name its reasoning controls: none, on and off, named levels or a token budget
+  (MEDULLA-DECISION-ENGINE-R815.1). `Decide` with `route` takes a wish (off, least, most, free or an
+  exact value) and answers the model with its one value and the reason (MEDULLA-DECISION-ENGINE-R039.4).
+- `Decide` with `run_adjustment` and the attempts of a run answers the one thing that the next attempt
+  changes, and the attempt with the best grade (MEDULLA-DECISION-ENGINE-R158.8, MEDULLA-DECISION-ENGINE-R158.9).
+- A usage record keeps the wish, the chosen and the used value, the tokens for reasoning and the time
+  until the first word; what is not known stays absent (MEDULLA-DECISION-ENGINE-R801.10).
+- The answer of a plan carries a start rank for each step and the chosen level of each step that states
+  a wish; both are in the plan digest (MEDULLA-DECISION-ENGINE-R134.111.23,
+  MEDULLA-DECISION-ENGINE-R134.111.25). A client that verifies the digest itself must know the form
+  `eg/task-plan/v4`.
+- `WorkflowRegistry` keeps the steps of a workflow with their dependencies, durations and wishes, and
+  answers how they run with a number of places (MEDULLA-DECISION-ENGINE-R166.8,
+  MEDULLA-DECISION-ENGINE-R134.111.24).
+- A step of a plan and of a registered workflow names its agent by id, version and definition digest,
+  and whether it changes something. A plan whose agent is absent, changed or stopped is neither answered
+  nor bound (MEDULLA-DECISION-ENGINE-R134.111.26, MEDULLA-DECISION-ENGINE-R166.9).
+- `Decide` with `task_plan` makes the plan of a registered workflow from its identity
+  (MEDULLA-DECISION-ENGINE-R134.111.29). A work item that names a step of a plan in `plan_step` starts only
+  as a step of the bound plan with its agent (MEDULLA-DECISION-ENGINE-R134.111.28).
+- `Decide` with `task_plan` gives the parts of a task to the agents of the tenant (`agent_query`) and finds
+  the registered workflow that answers a question in words (`workflow_query`). Both rank without a trained
+  model, say why, and abstain when nothing is near enough or two are equal
+  (MEDULLA-DECISION-ENGINE-R134.111.30, MEDULLA-DECISION-ENGINE-R134.111.31).
+- The bounds of a plan are policy values: 1,000 steps, 256 at once and 4 MiB of prompts by default. The
+  answer names them in `limits`; the policy revision is `bounded-explicit-dag-v3`
+  (MEDULLA-DECISION-ENGINE-R134.111.27).
+
 ## Security (3.3.6): whose class and whose name
 
 A class belongs to the connector whose namespace it is in, whichever pack came first. A pack that declares one
@@ -36,6 +66,22 @@ filtered side by side (MEDULLA-FEDERATED-QUERY-R768, MEDULLA-DURABLE-KERNEL-R086
 A union, a dataset or a question over the connectors refused `PARTIAL_MATERIALIZATION` when one of the other
 graphs had more than one page of rows. The read now waits for them as it waits for its own graph
 (MEDULLA-DURABLE-KERNEL-R086.18).
+
+## Fixed (3.3.6): a full disk says so, and a removed file holds up nothing
+
+A write to a store that an I/O error closed answers `STORAGE_FAULT_LATCHED` also when it stops at a read of a
+stored row; it answered `DURABLE_READ_UNAVAILABLE` or `BUSY`, which ask a client to try
+again. A signed read on a full disk answers the same code; it answered `AUTHENTICATION_REQUIRED`
+(MEDULLA-DURABLE-KERNEL-R884.1).
+
+The enrichment of a repository index leaves out what was removed since the index was written. Before, one
+removed package or symbol held up the enrichment of every later index of that graph
+(MEDULLA-REPO-INGEST-R600.3).
+
+The image of a graph that `ToMsgpack` answers and `FromMsgpack` takes carries the rows and no longer the log of
+changes, and taking an image leaves the log of the graph as it is (MEDULLA-DURABLE-KERNEL-R064.8).
+
+A transaction over several graphs stores the persons an interaction names (MEDULLA-IDENTITY-R023.18).
 
 ## Performance (3.3.6): an idle engine and a loading one do less
 
@@ -271,7 +317,8 @@ that does not say who asked is refused by name and noted in the log
 
 The clean-up of an unfinished bundle import acts for the one who imports. It judges each graph by itself and
 deletes only one that this import marked and its importer may delete at that moment; it names every other one
-with the reason on the record of the import. An import that had written everything is finished instead
+with the reason on the record of the import. An import that had written everything is finished instead,
+also when its last step was refused, and is never deleted
 (MEDULLA-DURABLE-KERNEL-R877.3).
 
 ## Security (3.3.6): the prompt of a connector pack starts agents with its present limits only
@@ -400,15 +447,16 @@ committed after that. Before, a changed setting applied to the next index. The s
   `Tenant`, and needs the scope `graph:admin` (MEDULLA-IDENTITY-R765.13).
 - Retention, the sweep of a source, the trust flag, the merge of a branch and the removal of a document
   commit only on the rows they were planned on: a legal hold, a share or a new delivery that arrives in
-  between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`
+  between is respected. A merge or a flag plans again up to three times and then answers `WRITE_CONFLICT`.
+  This compares rows, not edges, and holds on one server without replication
   (MEDULLA-DURABLE-KERNEL-R956, MEDULLA-INGEST-WORKER-R903.7).
 - A merge where both sides changed a row works in every tenant: the engine publishes the feature schema of
   the conflict family with the first conflict of the tenant. Before, such a merge was refused until somebody
-  published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes nothing
+  published it. If it can not be published, the merge answers `CONFLICT_SCHEMA_MISSING` and changes no row
   (MEDULLA-BRANCH-MERGE-R005).
 - `medulla-server identity-mode set --to local` counts, before it converts, the graph rows that stay
   private to the local person, and names the call that makes the process identity of the host the System
-  identity of the engine. Without `--confirm` it changes nothing and reads no password
+  identity of the engine. Without `--confirm` it changes no row and reads no password
   (MEDULLA-IDENTITY-R003.7).
 - **An identity operation that administers, brokers, provisions or sets up needs a standing beside the
   scope in the token**: a role of the identity store that gives the scope, the System identity, or Admin
@@ -437,6 +485,8 @@ committed after that. Before, a changed setting applied to the next index. The s
   write of the graph (MEDULLA-FEDERATED-QUERY-R747).
 - An idle graph leaves memory again: a worker of the engine held every graph nearly all the time
   (MEDULLA-DURABLE-KERNEL-R086.2).
+- The delegation of an agent run names up to 512 operations, before 64
+  (MEDULLA-IDENTITY-R742).
 
 ---
 
@@ -1121,6 +1171,43 @@ under `warmups` as `foreign_sources`.
   `MEDULLA_FOREIGN_ENGINE_ALLOWED_PORTS`) to the ports of your engines, for example `7001,7002`.
   Without it every remote engine is refused with `OUTBOUND_TARGET_DENIED`. See
   [Ports of remote engines](docs/interfaces/connecting.md#remote-engine-ports).
+- **ClickHouse sources: the operator names the logins.** A source with an `auth_ref` works only when
+  `foreign.clickhouse.credentials` (environment: `MEDULLA_FOREIGN_CLICKHOUSE_CREDENTIALS`) names that
+  login for the tenant and the address of the source: `TENANT/NAME@host:port`. Without the entry it is
+  refused with `OUTBOUND_TARGET_DENIED`. See
+  [Credentials of ClickHouse sources](docs/interfaces/connecting.md#clickhouse-credentials).
+- **Hive metastores are read without a login.** A Hive source that gives an `auth_ref` is refused by name.
+
+---
+
+## Changed (3.3.6): a decision is written by its operation, and a part of a row keeps the rest
+
+- The record of a decision is written by the operation that takes it, by the ingest that brings it in, or by
+  an administrator. That holds for an ontology proposal, a policy candidate, a gate decision, a decided
+  approval request and an action record. Another write is refused with `ACCESS_DENIED`
+  (MEDULLA-IDENTITY-R760.32).
+- A node with `legal_hold` keeps the hold and is not removed but by an administrator or the ingest of a
+  source (MEDULLA-IDENTITY-R760.32).
+- A merge that changes such a record is refused with `ACCESS_DENIED`. The answer names the records the caller
+  may read and says that an administrator merges the branch.
+- A merge of a branch lays what the branch wrote of a node over the stored node, so its other properties stay
+  (MEDULLA-FEDERATED-QUERY-R752.6).
+- A description that a review approved stays when its source is synchronised again. The text of the source
+  stands beside it as `source_description` (MEDULLA-TYPED-PACKS-R801.7).
+
+---
+
+## Changed (3.3.6): an insert or a create never replaces a stored node
+
+An `INSERT INTO nodes` without `ON CONFLICT`, over `Method::Sql` and over the PostgreSQL, MySQL, TDS and
+SQLite interfaces, and the GraphQL `createNode` now follow the rule of the Cypher `CREATE`: when the id is
+taken, the whole statement is refused with `NODE_ID_EXISTS` and nothing changes. Until now they replaced the
+whole row.
+
+- **What to do:** to change a stored node, write `ON CONFLICT (id) DO UPDATE SET …` in SQL, `updateNode` in
+  GraphQL, or `MERGE` with `SET` in Cypher. `ON CONFLICT (id) DO NOTHING` leaves it as it is.
+- The native `AddNode` still replaces the whole row, and an upsert still joins the properties it gives. See
+  [the SQL interface](docs/interfaces/sql.md) (MEDULLA-UNIFIED-DATA-PLANE-R941).
 
 ---
 

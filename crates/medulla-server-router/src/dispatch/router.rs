@@ -425,6 +425,7 @@ async fn dispatch_request_method_inner(
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
     // Creating a graph or changing a policy writes no row of the target graph, and is a write.
     let changes_state = medulla_capabilities::policy(&method).mutates;
+    let reads_in_turn = medulla_capabilities::reads_in_turn(&method);
     let writes_the_graph = counts_as_write
         && matches!(
             medulla_server_api_knob_config::batch_compile::canonical::domain_for(
@@ -512,6 +513,8 @@ async fn dispatch_request_method_inner(
         in_scope::Admission::Replicated
     } else if counts_as_write || changes_state {
         in_scope::Admission::ToWrite
+    } else if reads_in_turn {
+        in_scope::Admission::ToReadInTurn
     } else {
         in_scope::Admission::ToRead
     };

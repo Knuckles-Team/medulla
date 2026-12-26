@@ -259,6 +259,14 @@ pub fn user_err(msg: impl Into<String>) -> WireError {
     }
 }
 
+/// `answer`, where a commit that was refused because the actor lost a right says what the
+/// statement stored before (MEDULLA-IDENTITY-R760.29).
+fn with_stored_steps<T>(answer: WireResult<T>) -> WireResult<T> {
+    answer.map_err(|error| {
+        medulla_server_api::request_scope::refused_for_rights().map_or(error, user_err)
+    })
+}
+
 /// The "current transaction is aborted" error (SQLSTATE 25P02, CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned) —
 /// what a SQL client is told for every statement issued inside a failed transaction
 /// block until it is ended with COMMIT/ROLLBACK.
@@ -1240,6 +1248,44 @@ pub enum NodeOp {
     },
     /// `RemoveNode`.
     Remove { id: String },
+}
+
+impl NodeOp {
+    /// The node the op writes.
+    fn id(&self) -> &str {
+        match self {
+            Self::Add { id, .. } | Self::Cas { id, .. } | Self::Remove { id } => id,
+        }
+    }
+}
+
+/// The graph writes one commit carries.
+pub enum GraphWrites {
+    /// What a client's statements ask for now: a node they insert must not be stored.
+    Statement(Vec<medulla_protocol_types::protocol::Method>),
+    /// A write that was decided before, repeated or undone by the recovery of a commit.
+    Recorded(Vec<medulla_protocol_types::protocol::Method>),
+}
+
+/// The ids that `methods` insert. A node they removed before is replaced, not inserted.
+fn inserted_ids(methods: &[medulla_protocol_types::protocol::Method]) -> Vec<String> {
+    use medulla_protocol_types::protocol::Method;
+    let mut written = std::collections::HashSet::new();
+    let mut inserted = Vec::new();
+    for method in methods {
+        match method {
+            Method::AddNode { node_id, .. } => {
+                if written.insert(node_id.as_str()) {
+                    inserted.push(node_id.clone());
+                }
+            }
+            Method::RemoveNode { node_id } => {
+                written.insert(node_id.as_str());
+            }
+            _ => {}
+        }
+    }
+    inserted
 }
 
 /// The CROSS-MODAL write-set staged inside an open wire transaction (CONCEPT:MEDULLA-KG.txn.isolation-ryow-begin-set).
@@ -3048,7 +3094,7 @@ impl WireSession {
         let begin_version = self.require_txn_begin_version()?;
         self.commit_graph_methods_with_op(
             graph,
-            methods,
+            GraphWrites::Statement(methods),
             self.request_operation_id()?,
             graph_isolation,
             begin_version,
@@ -3370,12 +3416,16 @@ impl WireSession {
         let operation_id = intent.operation_id();
         let recovering = live_table_txn.is_none();
         let table_operation = intent.table_operation_descriptor().map_err(user_err)?;
+        let forward = match recovering {
+            true => GraphWrites::Recorded(intent.forward_methods.clone()),
+            false => GraphWrites::Statement(intent.forward_methods.clone()),
+        };
         // Phase 1: graph side. Idempotent — a crash-recovery replay of an
         // ALREADY-applied write is a safe no-op (same coordinator key).
         if let Err(e) = self
             .commit_graph_methods_with_op(
                 &intent.graph,
-                intent.forward_methods.clone(),
+                forward,
                 operation_id,
                 isolation,
                 begin_version,
@@ -3447,7 +3497,7 @@ impl WireSession {
                 if let Err(comp_err) = self
                     .commit_graph_methods_with_op(
                         &intent.graph,
-                        intent.compensating_methods.clone(),
+                        GraphWrites::Recorded(intent.compensating_methods.clone()),
                         compensate_id,
                         medulla_server_api::txn::IsolationLevel::Snapshot,
                         // A synthetic, internally-generated UNDO write restoring
@@ -4042,6 +4092,34 @@ impl WireSession {
                 props.insert(col.clone(), row[i].clone());
             }
         }
+        Self::insert_node_row(
+            node_id,
+            props,
+            on_conflict,
+            returning,
+            view,
+            cond_blob,
+            empty,
+        )
+    }
+
+    /// The write of one inserted node under its `ON CONFLICT` clause, for a `VALUES` row and for
+    /// a row of a `SELECT`; see [`Self::insert_nodes_select_row`].
+    #[allow(clippy::type_complexity)]
+    fn insert_node_row(
+        node_id: String,
+        props: serde_json::Map<String, serde_json::Value>,
+        on_conflict: Option<&OnConflict>,
+        returning: bool,
+        view: &mut medulla_graph_core::graph::GraphView,
+        cond_blob: &[u8],
+        empty: &serde_json::Map<String, serde_json::Value>,
+    ) -> WireResult<
+        Option<(
+            medulla_protocol_types::protocol::Method,
+            Option<(String, serde_json::Map<String, serde_json::Value>)>,
+        )>,
+    > {
         // ON CONFLICT — conflict key is the node id.
         if view.has_node(&node_id) {
             match on_conflict.map(|oc| &oc.action) {
@@ -4059,7 +4137,11 @@ impl WireSession {
                     let affected = returning.then(|| (node_id, set.clone()));
                     return Ok(Some((method, affected)));
                 }
-                None => {} // no ON CONFLICT → overwrite (add_node semantics)
+                None => {
+                    return Err(user_err(medulla_sql_lang::sql::classify::node_id_exists(
+                        &node_id,
+                    )))
+                }
             }
         }
         let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(props.clone()))
@@ -4104,7 +4186,12 @@ impl WireSession {
             .iter()
             .position(|c| c.eq_ignore_ascii_case("id"))
             .ok_or_else(|| user_err("INSERT INTO nodes … SELECT must include the `id` column"))?;
-        let mut view = self.overlaid_snapshot(graph).await?;
+        let ids = result
+            .rows
+            .iter()
+            .map(|row| Self::cell_to_node_id(&row[id_pos]))
+            .collect::<WireResult<Vec<_>>>()?;
+        let mut view = self.insert_view(graph, on_conflict.is_some(), &ids).await?;
         let empty = serde_json::Map::new();
         let cond_blob = rmp_serde::to_vec_named(&serde_json::Value::Object(empty.clone()))
             .map_err(|e| user_err(format!("encode CAS conditions: {e}")))?;
@@ -4382,6 +4469,85 @@ impl WireSession {
         }
     }
 
+    /// The rows an `INSERT INTO nodes` of `ids` is judged against
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R941). With an `ON CONFLICT` clause they are all the caller may
+    /// read. Without one they are read only when one of the ids is taken, inside a transaction:
+    /// the commit judges a single statement. A signed request may repeat one that is stored, which
+    /// the commit alone can tell, so it judges the stored rows of that one too.
+    async fn insert_view(
+        &self,
+        graph: &str,
+        on_conflict: bool,
+        ids: &[String],
+    ) -> WireResult<medulla_graph_core::graph::GraphView> {
+        if !on_conflict {
+            let written = {
+                let buffer = self.graph_txn.lock();
+                let written: std::collections::HashSet<&str> =
+                    buffer.ops.iter().map(NodeOp::id).collect();
+                ids.iter().any(|id| written.contains(id.as_str()))
+            };
+            let judged_here = self.in_txn() && self.attempt_nonce.lock().is_none();
+            let core = self.graph_core(graph).await?;
+            let taken = judged_here && ids.iter().any(|id| core.has_node(id));
+            if !written && !taken {
+                return Ok(medulla_graph_core::graph::GraphView::default());
+            }
+        }
+        self.overlaid_snapshot(graph).await
+    }
+
+    /// Refuse the commit when an id that `txn` inserts is taken by a row the caller may read, and
+    /// make the others part of what the commit compares, so of two writers with one id one
+    /// creates the node (MEDULLA-UNIFIED-DATA-PLANE-R941). A row the caller may not read is left
+    /// to the rule of the graph for such rows. A repeat of a commit that is stored passes, and the
+    /// commit answers it.
+    async fn refuse_taken_ids(
+        &self,
+        core: &medulla_graph_core::graph::GraphCore,
+        txn: &mut medulla_server_api::txn::GraphTxnState,
+        coordinator_id: &str,
+    ) -> WireResult<()> {
+        use medulla_server_api::txn::NodeFingerprint;
+        let mut taken = Vec::new();
+        for id in inserted_ids(&txn.write_set) {
+            match txn.read_set.get(&id) {
+                Some(NodeFingerprint::Absent) => {}
+                None if !core.has_node(&id) => {
+                    txn.read_set.insert(id, NodeFingerprint::Absent);
+                }
+                _ => taken.push(id),
+            }
+        }
+        if taken.is_empty() {
+            return Ok(());
+        }
+        let view = self
+            .readable_view(core, None::<fn(&mut medulla_graph_core::graph::GraphView)>)
+            .await?;
+        let Some(id) = taken.into_iter().find(|id| view.has_node(id)) else {
+            return Ok(());
+        };
+        if self.attempt_nonce.lock().is_some() {
+            let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+                "crossmodal",
+                &txn.graph,
+                coordinator_id,
+            );
+            let persistence = self.state.read().await.persistence.clone();
+            if let Some(persistence) = persistence {
+                let graph = medulla_kernel::persist::sanitize(&txn.graph);
+                let stored = persistence.read_mutation_batch(&graph, &batch_id).await;
+                if stored.map_err(user_err)?.is_some() {
+                    return Ok(());
+                }
+            }
+        }
+        Err(user_err(medulla_sql_lang::sql::classify::node_id_exists(
+            &id,
+        )))
+    }
+
     /// Read the current decoded property object for a node (post-write, for
     /// RETURNING). Missing/undecodable → an empty object.
     async fn node_props(
@@ -4435,19 +4601,25 @@ impl WireSession {
         sql: &str,
         ins: InsertNodes,
     ) -> WireResult<WireOutcome> {
-        let n = ins.rows.len();
+        let mut n = 0usize;
         let mut affected: Vec<(String, serde_json::Map<String, serde_json::Value>)> = Vec::new();
+        let ids: Vec<String> = ins.rows.iter().map(|node| node.node_id.clone()).collect();
+        let mut view = self
+            .insert_view(graph, ins.on_conflict.is_some(), &ids)
+            .await?;
+        let empty = serde_json::Map::new();
         for node in ins.rows {
-            let props = node.properties.clone();
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| user_err(format!("encode node properties: {e}")))?;
-            let node_id = node.node_id.clone();
-            self.buffer_node(NodeOp::Add {
-                id: node.node_id,
-                blob,
-            });
-            if ins.returning {
-                affected.push((node_id, props));
+            let row = self.buffer_node_row(
+                node.node_id,
+                node.properties,
+                ins.on_conflict.as_ref(),
+                ins.returning,
+                &mut view,
+                &empty,
+            )?;
+            if let Some(row) = row {
+                affected.extend(row);
+                n += 1;
             }
         }
         if ins.returning {
@@ -4551,6 +4723,21 @@ impl WireSession {
                 props.insert(col.clone(), row[i].clone());
             }
         }
+        self.buffer_node_row(node_id, props, on_conflict, returning, view, empty)
+    }
+
+    /// Buffer one inserted node under its `ON CONFLICT` clause, for a `VALUES` row and for a row
+    /// of a `SELECT`; see [`Self::buffer_insert_nodes_select_row`].
+    #[allow(clippy::type_complexity)]
+    fn buffer_node_row(
+        &self,
+        node_id: String,
+        props: serde_json::Map<String, serde_json::Value>,
+        on_conflict: Option<&OnConflict>,
+        returning: bool,
+        view: &mut medulla_graph_core::graph::GraphView,
+        empty: &serde_json::Map<String, serde_json::Value>,
+    ) -> WireResult<Option<Option<(String, serde_json::Map<String, serde_json::Value>)>>> {
         if view.has_node(&node_id) {
             match on_conflict.map(|oc| &oc.action) {
                 Some(OnConflictAction::DoNothing) => return Ok(None),
@@ -4563,7 +4750,11 @@ impl WireSession {
                     view.overlay_compare_and_set_fields(&node_id, empty, set);
                     return Ok(Some(returning.then(|| (node_id, set.clone()))));
                 }
-                None => {} // no ON CONFLICT → overwrite (add_node semantics)
+                None => {
+                    return Err(user_err(medulla_sql_lang::sql::classify::node_id_exists(
+                        &node_id,
+                    )))
+                }
             }
         }
         let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(props.clone()))
@@ -4609,7 +4800,12 @@ impl WireSession {
             .ok_or_else(|| user_err("INSERT INTO nodes … SELECT must include the `id` column"))?;
         // A local overlaid view, advanced as we buffer, so ON CONFLICT sees this
         // statement's own buffered writes (and the txn's earlier ones).
-        let mut view = self.overlaid_snapshot(graph).await?;
+        let ids = result
+            .rows
+            .iter()
+            .map(|row| Self::cell_to_node_id(&row[id_pos]))
+            .collect::<WireResult<Vec<_>>>()?;
+        let mut view = self.insert_view(graph, on_conflict.is_some(), &ids).await?;
         let empty = serde_json::Map::new();
         let mut affected: Vec<(String, serde_json::Map<String, serde_json::Value>)> = Vec::new();
         let mut n = 0usize;
@@ -4736,18 +4932,27 @@ impl WireSession {
         } else {
             None
         };
+        let ids: Vec<String> = ins.rows.iter().map(|node| node.node_id.clone()).collect();
+        let mut view = self
+            .insert_view(graph, ins.on_conflict.is_some(), &ids)
+            .await?;
+        let empty = serde_json::Map::new();
+        let cond_blob = rmp_serde::to_vec_named(&serde_json::Value::Object(empty.clone()))
+            .map_err(|e| user_err(format!("encode CAS conditions: {e}")))?;
         let mut methods = Vec::with_capacity(ins.rows.len());
         for node in ins.rows {
-            let props = node.properties.clone();
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(node.properties))
-                .map_err(|e| user_err(format!("encode node properties: {e}")))?;
-            let node_id = node.node_id.clone();
-            methods.push(medulla_protocol_types::protocol::Method::AddNode {
-                node_id: node_id.clone(),
-                properties_msgpack: blob,
-            });
-            if ins.returning {
-                affected.push((node_id, props));
+            let row = Self::insert_node_row(
+                node.node_id,
+                node.properties,
+                ins.on_conflict.as_ref(),
+                ins.returning,
+                &mut view,
+                &cond_blob,
+                &empty,
+            )?;
+            if let Some((method, row)) = row {
+                methods.push(method);
+                affected.extend(row);
             }
         }
         let n = methods.len();
@@ -4865,7 +5070,7 @@ impl WireSession {
         let use_caller_key = { self.attempt_nonce.lock().is_some() };
         self.commit_graph_methods_with_op(
             graph,
-            methods,
+            GraphWrites::Statement(methods),
             uuid::Uuid::new_v4(),
             medulla_server_api::txn::IsolationLevel::Snapshot,
             // Off-txn single-statement autocommit — no earlier client-visible
@@ -4903,12 +5108,16 @@ impl WireSession {
     pub async fn commit_graph_methods_with_op(
         &self,
         graph: &str,
-        methods: Vec<medulla_protocol_types::protocol::Method>,
+        writes: GraphWrites,
         operation_id: uuid::Uuid,
         isolation: medulla_server_api::txn::IsolationLevel,
         begin_version: TxnBeginVersion,
         use_caller_key: bool,
     ) -> WireResult<()> {
+        let (methods, by_statement) = match writes {
+            GraphWrites::Statement(methods) => (methods, true),
+            GraphWrites::Recorded(methods) => (methods, false),
+        };
         if methods.is_empty() {
             return Ok(());
         }
@@ -4964,6 +5173,10 @@ impl WireSession {
             authority.owner_scope(),
             &coordinator_seed,
         );
+        if by_statement {
+            self.refuse_taken_ids(&core, &mut txn, &coordinator_id)
+                .await?;
+        }
         // `commit_cross_modal_txn`'s "Re-check Write access at commit" evaluates
         // `caller` against `IsolationLayer::check_access`, which is keyed by
         // `AgentIdentity.agent_id` (the SAME identity space `execute()`'s own
@@ -5387,54 +5600,39 @@ impl WireSession {
             }
             #[cfg(feature = "sparql")]
             XmodalStmt::SparqlUpdate(update) => {
-                let (methods, schema_refs) =
+                let methods =
                     medulla_server_ops::api::query_txn::txn_support::sparql_update_to_methods(
                         &update,
                     )
                     .map_err(user_err)?;
-                self.stage_or_commit_owl(graph, methods, schema_refs, in_txn)
-                    .await
+                self.stage_or_commit_owl(graph, methods, in_txn).await
             }
             #[cfg(feature = "sparql")]
             XmodalStmt::SparqlConstruct(query) => {
                 let core = self.graph_core(graph).await?;
                 let committed = None::<fn(&mut medulla_graph_core::graph::GraphView)>;
                 let view = self.readable_view(&core, committed).await?;
-                let (methods, schema_refs) =
+                let methods =
                     medulla_server_ops::api::query_txn::txn_support::construct_view_to_methods(
                         &view, &query,
                     )
                     .map_err(user_err)?;
-                self.stage_or_commit_owl(graph, methods, schema_refs, in_txn)
-                    .await
+                self.stage_or_commit_owl(graph, methods, in_txn).await
             }
         }
     }
 
     /// Stage (in a txn) or auto-commit (off-txn) OWL/CONSTRUCT-lowered graph methods.
-    ///
-    /// `schema_refs` (BUG A3, 2026-08-12) — node ids [`triples_to_methods`]
-    /// identified as schema-defining-triple occurrences, see that function's
-    /// doc. The OFF-TXN (auto-commit) branch marks them on the live core
-    /// immediately after `methods` commits, so a lone `SPARQL UPDATE INSERT
-    /// DATA { ... }` statement (no explicit `BEGIN`/`COMMIT TRANSACTION`) —
-    /// the common case, and what a bare `simple_query` always is — gets the
-    /// TBox exemption exactly like the native `medulla_rdf::update::insert_triple`
-    /// path does. The IN-TXN branch stages `methods` for a LATER, SEPARATE
-    /// commit this seam does not yet track `schema_refs` through (a larger,
-    /// separately-scoped change — the ids are dropped, fail-closed: a node
-    /// inserted inside an explicit multi-statement transaction does not get
-    /// the exemption yet, never a widened one).
+    /// The commit lays them over the graph as it is then and marks the schema nodes they name
+    /// (MEDULLA-FEDERATED-QUERY-R752.6).
     #[cfg(feature = "sparql")]
     async fn stage_or_commit_owl(
         &self,
         graph: &str,
         methods: Vec<medulla_protocol_types::protocol::Method>,
-        schema_refs: Vec<String>,
         in_txn: bool,
     ) -> WireResult<WireOutcome> {
         if in_txn {
-            let _ = schema_refs; // KNOWN GAP (BUG A3) -- see this fn's doc.
             self.xmodal.lock().owl_methods.extend(methods);
             Ok(WireOutcome::command("SPARQL"))
         } else {
@@ -5449,12 +5647,6 @@ impl WireSession {
                 .await?;
             ts.axioms.extend(methods);
             self.commit_txn_state(ts).await?;
-            if !schema_refs.is_empty() {
-                let core = self.graph_core(graph).await?;
-                for id in &schema_refs {
-                    core.mark_schema_ref(id);
-                }
-            }
             Ok(WireOutcome::command("SPARQL"))
         }
     }
@@ -5502,13 +5694,12 @@ impl WireSession {
                 None
             };
         let core = self.graph_core(graph).await?;
-        let (overlay_methods, vectors) = if in_txn {
-            let mut methods = Self::node_ops_to_methods(&self.graph_txn.lock().ops)?;
+        let (overlay_methods, owl_methods, vectors) = if in_txn {
+            let methods = Self::node_ops_to_methods(&self.graph_txn.lock().ops)?;
             let xmodal = self.xmodal.lock();
-            methods.extend(xmodal.owl_methods.iter().cloned());
-            (methods, xmodal.vectors.clone())
+            (methods, xmodal.owl_methods.clone(), xmodal.vectors.clone())
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         };
         // CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your — build the in-txn staged-series RYOW overlay from the wire txn's
         // staged, uncommitted measurements (empty off-txn ⇒ committed series only).
@@ -5523,10 +5714,11 @@ impl WireSession {
             staged
         };
         let overlay = |view: &mut _| {
-            medulla_server_ops::api::query_txn::query_support::overlay_write_set(
-                view,
-                &overlay_methods,
-            )
+            use medulla_server_ops::api::query_txn::query_support::{
+                overlay_staged_triples, overlay_write_set,
+            };
+            overlay_write_set(view, &overlay_methods);
+            overlay_staged_triples(view, owl_methods);
         };
         let view = self.readable_view(&core, in_txn.then_some(overlay)).await?;
         #[cfg(feature = "tsdb")]
@@ -5646,13 +5838,19 @@ impl WireSession {
     /// authoritative redb transaction. Used by both
     /// the off-txn auto-commit and the wire `COMMIT` of a cross-modal txn.
     #[cfg(feature = "query")]
-    async fn commit_txn_state(&self, ts: medulla_server_api::txn::GraphTxnState) -> WireResult<()> {
+    async fn commit_txn_state(
+        &self,
+        mut ts: medulla_server_api::txn::GraphTxnState,
+    ) -> WireResult<()> {
         let authority = self.carrier_authority()?;
         let coordinator_id = medulla_server_api::batch_compile::opaque_coordinator_key(
             "wire-crossmodal-owner",
             authority.owner_scope(),
             &uuid::Uuid::new_v4().simple().to_string(),
         );
+        let core = self.graph_core(&ts.graph).await?;
+        self.refuse_taken_ids(&core, &mut ts, &coordinator_id)
+            .await?;
         // See the identical note in `commit_graph_methods` above: the RBAC recheck
         // inside `commit_cross_modal_txn` is keyed by `agent_id`, not `actor_scope`.
         // Copy the nonce before constructing the async commit future. Passing a
@@ -6136,8 +6334,10 @@ impl WireSession {
             // The work itself refuses a session nobody logged in to.
             Err(_) => None,
         };
-        let (answer, unreadable) =
-            medulla_server_api::request_scope::watched_on(rights, work).await;
+        let (answer, unreadable) = medulla_server_api::request_scope::watched_on(rights, async {
+            with_stored_steps(work.await)
+        })
+        .await;
         if unreadable {
             return Err(user_err(
                 medulla_server_api::request_scope::VECTORS_UNREADABLE,
@@ -6299,6 +6499,32 @@ mod property_graph_dispatch_tests {
 #[cfg(test)]
 mod session_parameter_tests {
     use super::*;
+
+    // spec: MEDULLA-IDENTITY-R760.29
+    #[tokio::test]
+    async fn a_statement_that_lost_a_right_says_what_it_stored_before() {
+        use medulla_server_api::request_scope::{admit_rights, note_stored, watched_on};
+        struct Lost;
+        impl medulla_semantic_index::commit_rights::CommitRights for Lost {
+            fn still_stand(&self) -> Result<(), String> {
+                Err("WRITE_CONFLICT: the caller lost a role".to_string())
+            }
+        }
+        let refused = watched_on(Some(Arc::new(Lost)), async {
+            note_stored("graph one");
+            assert!(admit_rights().is_err());
+            with_stored_steps::<()>(Err(user_err("the statement failed")))
+        });
+        let (answer, _) = refused.await;
+        let message = answer.unwrap_err().message;
+        assert!(message.starts_with("WRITE_CONFLICT: the caller lost a role"));
+        assert!(message.contains("graph one"), "{message}");
+        // Any other failure keeps its own words.
+        let other = watched_on(None, async {
+            with_stored_steps::<()>(Err(user_err("the statement failed")))
+        });
+        assert_eq!(other.await.0.unwrap_err().message, "the statement failed");
+    }
 
     /// MEDULLA-DURABLE-KERNEL-R035.2: the session GUCs the PG 16 dump/restore
     /// corpus pins are accepted in both SET and RESET form, and the list stays

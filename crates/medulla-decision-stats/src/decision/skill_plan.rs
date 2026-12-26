@@ -14,7 +14,6 @@ use {
     medulla_decision_program_types::decision::task_plan::independent_ids,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
     medulla_decision_program_types::decision::task_plan::TaskPlanTask,
-    medulla_decision_program_types::decision::task_plan::MAX_CONCURRENCY,
 };
 use {
     medulla_decision_statistical_types::decision::task_plan::skill_plan::SkillPlanKnobs,
@@ -266,6 +265,9 @@ pub fn plan_over_skills(
                 approval: None,
                 duration_ms: None,
                 priority_weight: None,
+                reasoning: None,
+                agent: None,
+                changes: None,
                 foreach: None,
             });
         }
@@ -276,7 +278,9 @@ pub fn plan_over_skills(
         proposal: TaskPlanProposal {
             tasks: BoundedVec::new(tasks).map_err(|d| refusal("PLAN_BOUNDS", d))?,
             output_task_id: resolve(&query.output_task_id),
-            max_concurrency: independent.clamp(1, usize::from(MAX_CONCURRENCY)) as u16,
+            max_concurrency: u16::try_from(independent)
+                .unwrap_or(u16::MAX)
+                .clamp(1, knobs.max_concurrency.max(1)),
             max_steps,
             final_artifact: None,
         },
@@ -295,6 +299,7 @@ mod tests {
             bm25_saturation_micros: 2_000_000,
             relevance_floor_micros: 200_000,
             split_prompt_bytes: 4096,
+            max_concurrency: 256,
         }
     }
 
@@ -379,6 +384,7 @@ mod tests {
             .collect();
         let tight = SkillPlanKnobs {
             split_prompt_bytes: 256,
+            max_concurrency: 256,
             ..knobs()
         };
         let q = query(

@@ -220,12 +220,14 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
     mut txn: GraphTxnState,
     attempt_nonce: Option<Nonce>,
 ) -> Result<bool, String> {
+    // The staged triples meet the graph this commit writes to, so no other write comes between.
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
+    super::receipts::lay_staged_triples(&*state.read().await, &mut txn)?;
     super::receipts::bind_txn_rows(state, caller, &mut txn).await?;
     let (core, persistence) = resolve_cross_modal_target(state, caller, &txn).await?;
     super::receipts::admit_txn_rows(caller, &mut txn)?;
 
-    let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
     {
         let gtxn = core.txn();
         let valid = txn.validate(&core);
@@ -266,6 +268,8 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
             apply_staged(&mut gtxn, method);
         }
     }
+    #[cfg(feature = "rdf")]
+    medulla_rdf::mapping::mark_schema_refs(&core, txn.axioms.iter().chain(&txn.constructs));
     mirror_blob_refs_into_ram(&core, &txn.blob_refs);
     {
         let mut store = core.semantic_store.write();
@@ -475,14 +479,15 @@ fn build_graphql_txn(
             now_ms: now_ms(),
         },
     );
+    // Every graph write of this surface is lowered from triples.
     for write in staged.graph_writes() {
         match write {
-            medulla_graphql::GraphWrite::Node { id, blob } => txn.write_set.push(Method::AddNode {
+            medulla_graphql::GraphWrite::Node { id, blob } => txn.axioms.push(Method::AddNode {
                 node_id: id.clone(),
                 properties_msgpack: blob.clone(),
             }),
             medulla_graphql::GraphWrite::Edge { from, to, blob } => {
-                txn.write_set.push(Method::AddEdge {
+                txn.axioms.push(Method::AddEdge {
                     source_id: from.clone(),
                     target_id: to.clone(),
                     properties_msgpack: blob.clone(),

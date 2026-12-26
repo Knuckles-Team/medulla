@@ -237,6 +237,7 @@ IRI_WRITES = {
     "rdf-add",
     "rdf-staged",
     "sparql-insert",
+    "transaction-graphql",
 }
 
 

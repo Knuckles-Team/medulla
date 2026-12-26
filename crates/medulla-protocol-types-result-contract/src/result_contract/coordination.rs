@@ -330,6 +330,7 @@ method_results! {
     LoopsGet(Loops / "get") => Raw<medulla_decision_policy_types::loops::LoopView>;
     WorkflowRegistryRegister(WorkflowRegistry / "register") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
     WorkflowRegistryRead(WorkflowRegistry / "read") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
+    WorkflowRegistryTimetable(WorkflowRegistry / "timetable") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowTimetable>;
     // MEDULLA-CQ-ORCH-R700.3: the stored workflow version a process compile wrote.
     ProcessCompile(ProcessCompile) => Json<medulla_types::process_import::ProcessCompiled>;
     // MEDULLA-CQ-ORCH-R701.3: the stored import version and the exported workflow.

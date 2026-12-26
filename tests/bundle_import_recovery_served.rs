@@ -374,7 +374,8 @@ async fn the_recovery_touches_only_what_the_import_marked() {
         }
         let marker = |graph: &str| state.registry.catalog_record(graph).unwrap().importing;
         assert_eq!(marker("marked"), None, "a whole import is readable");
-        assert!(marker("no-right").is_some() && marker("half-there").is_some());
+        assert_eq!(marker("half-there"), None, "the rest is readable");
+        assert!(marker("no-right").is_some());
     }
     assert_eq!(ended(&planted), (ImportState::Importing, vec![]));
     assert_eq!(ended(&mixed), (ImportState::Aborted, names(&["foreign"])));
@@ -388,5 +389,5 @@ async fn the_recovery_touches_only_what_the_import_marked() {
         (ImportState::Importing, names(&["no-right"]))
     );
     assert_eq!(ended(&written), (ImportState::Ready, vec![]));
-    assert_eq!(ended(&half_there), (ImportState::Written, names(&["gone"])));
+    assert_eq!(ended(&half_there), (ImportState::Ready, names(&["gone"])));
 }

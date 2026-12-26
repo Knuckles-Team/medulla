@@ -487,6 +487,12 @@ def test_a_new_graph_takes_the_name_of_no_other_tenant(tmp_path):
             for name, graph_type in refused:
                 with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
                     system.tenants.create(name, graph_type=graph_type)
+            assert {row["name"] for row in system.tenants.list()} == before
+            for name in own:
+                system.tenants.create(name, graph_type="Tenant")
+            after = {row["name"]: str(row["type"]) for row in system.tenants.list()}
+            assert after.keys() - before == set(own)
+            assert {after[name] for name in own} == {"Tenant"}
             # An update that would make such a graph writes none of its graphs.
             rows = "{ <http://ex/a> <http://ex/p> <http://ex/b> }"
             branch = "http://ex/b~branch~0123456789abcdef"
@@ -494,13 +500,8 @@ def test_a_new_graph_takes_the_name_of_no_other_tenant(tmp_path):
                 f"INSERT DATA {{ GRAPH <http://ex/a> {rows} GRAPH <{branch}> {rows} }}"
             )
             with pytest.raises(EngineResponseError, match="RESERVED_GRAPH_NAME"):
-                system.apply_mutation("SparqlUpdate", update)
-            assert {row["name"] for row in system.tenants.list()} == before
-            for name in own:
-                system.tenants.create(name, graph_type="Tenant")
-            after = {row["name"]: str(row["type"]) for row in system.tenants.list()}
-            assert after.keys() - before == set(own)
-            assert {after[name] for name in own} == {"Tenant"}
+                system.apply_mutation("sparql_http_update_v1", update)
+            assert {row["name"] for row in system.tenants.list()} == after.keys()
 
             # The control graph takes the one type that names no tenant.
             for graph_type in ("Agent", "Team", "Tenant"):

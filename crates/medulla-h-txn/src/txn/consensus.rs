@@ -381,7 +381,9 @@ pub(super) fn extra_participant_is_valid(
     let inserts: std::collections::BTreeSet<&str> = methods
         .iter()
         .filter_map(|method| match method {
-            Method::AddNode { node_id, .. } => Some(node_id.as_str()),
+            Method::AddNode { node_id, .. } | Method::CreateNodeIfAbsent { node_id, .. } => {
+                Some(node_id.as_str())
+            }
             _ => None,
         })
         .collect();

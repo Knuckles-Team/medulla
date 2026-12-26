@@ -17,6 +17,7 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
+use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
     MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
@@ -30,9 +31,9 @@ use medulla_kernel::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::wire::BatchOperation;
 use medulla_row_guards::authority_guard::{
-    carry_access, forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
+    forges_the_engine_mark, is_conversation_of_others, keep_stored_access,
     refuse_authority_forgery, refuse_forged_schedule, refuse_forged_stamps,
-    refuse_server_registration, WriteCaller, ACCESS_KEYS, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
+    refuse_server_registration, WriteCaller, ENGINE_RECORD_KEY, THREAD_ID_PREFIX,
 };
 use medulla_row_guards::governance_guard::{refuse_changed_markings, refuse_unregistered_markings};
 use medulla_row_guards::sealed_guard::{written_nodes, StoredNodeRows};
@@ -277,6 +278,7 @@ impl RowWriter<'_> {
                 return Err(absent(&node_id));
             }
         }
+        self.refuse_domain_of_others(reader, method)?;
         if let Method::Batch { operations } = method {
             for operation in operations {
                 self.refuse_unprivileged(reader, &Method::from(operation), false)?;
@@ -343,6 +345,40 @@ impl RowWriter<'_> {
                 own_metadata,
             },
         )
+    }
+
+    /// Refuse a write that puts a row of somebody else into a business domain, or takes it out of
+    /// one (MEDULLA-TYPED-PACKS-R802.11): the domain names who reviews the row. Its owner writes
+    /// the edge, and the synchronization of a source for a row it brought in.
+    fn refuse_domain_of_others(
+        &self,
+        reader: &RowReader<'_>,
+        method: &Method,
+    ) -> Result<(), String> {
+        // A domain the writer cannot read is refused as an absent row.
+        if matches!(method, Method::RemoveNode { node_id } if reader.hides(node_id)) {
+            return Ok(());
+        }
+        for source in medulla_row_guards::domain_guard::sources_judged(reader.core, method)? {
+            let Some(stored) = reader.core.stored(&source)? else {
+                continue;
+            };
+            if medulla_row_guards::authority_guard::row_owned_by(&stored, self.agent)
+                || self.follows_the_source(&stored)
+            {
+                continue;
+            }
+            // Who removes a domain is not told of a member it cannot read.
+            if reader.hides(&source) && !matches!(method, Method::RemoveNode { .. }) {
+                return Err(absent(&source));
+            }
+            return Err(
+                "ACCESS_DENIED: the business domain of a row names who reviews it: only the owner \
+                 of the row or an administrator changes it"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// Whether `row` is a record of principal metadata as the admission stamps it for the writer.
@@ -498,6 +534,9 @@ impl RowWriter<'_> {
             refuse_log_changes(stored, operations)?;
         }
         for operation in operations {
+            if !reader.privileged {
+                self.refuse_domain_of_others(&reader, operation)?;
+            }
             let (id, written) = match operation {
                 Method::AddNode {
                     node_id,
@@ -2020,6 +2059,8 @@ impl RowJudge<'_> {
         for operation in operations {
             if !self.privileged {
                 refuse_marked_edge(operation)?;
+                self.writer
+                    .refuse_domain_of_others(&self.reader, operation)?;
             }
             match operation {
                 Method::AddNode {

@@ -620,6 +620,63 @@ def test_typed_metadata_served_journey():
             outsider.close()
 
 
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.9")
+def test_an_interaction_leaves_a_stored_person_as_it_is():
+    """The record names its two people. A stored one keeps every property, also after a restart."""
+    node, named = f"principal:{PEER}", f"principal:{OWNER}"
+    person = {"type": "Person", "principal_id": PEER, "name": "kept"}
+    with engine() as served:
+        _register_peer(served)
+        owner = served.connect(OWNER)
+        try:
+            owner.nodes.add(node, {**person, "_shared_scope": "org"})
+            before = owner.nodes.properties(node)
+            for record in ("net-1", "net-2"):
+                owner.nodes.add(record, _network())
+            assert owner.nodes.properties(node) == before
+        finally:
+            owner.close()
+        served.restart()
+        owner = served.connect(OWNER)
+        try:
+            assert owner.nodes.properties(node) == before
+            assert owner.nodes.properties(named)["principal_id"] == OWNER
+            related = owner.edges.properties(named, node)
+            assert {edge["record"] for edge in related} == {"net-1", "net-2"}
+        finally:
+            owner.close()
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R023.18")
+def test_a_transaction_shows_the_edge_of_an_interaction_at_once():
+    """Its own connection, one opened before the commit and one after a restart see one edge."""
+    ends = f"principal:{OWNER}", f"principal:{PEER}"
+
+    def records(client: SyncMedullaClient) -> list[str]:
+        return [edge["record"] for edge in client.edges.properties(*ends) or []]
+
+    with engine() as served:
+        _register_peer(served)
+        owner, second = served.connect(OWNER), served.connect(OWNER)
+        try:
+            assert records(second) == []
+            txn = owner.txn.begin()
+            owner.txn.add_node(txn, "net-1", _network())
+            assert records(second) == []
+            assert owner.txn.commit(txn) is True
+            assert records(second) == ["net-1"]
+            assert records(owner) == ["net-1"]
+        finally:
+            owner.close()
+            second.close()
+        served.restart()
+        owner = served.connect(OWNER)
+        try:
+            assert records(owner) == ["net-1"]
+        finally:
+            owner.close()
+
+
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.3")
 def test_a_feed_keeps_the_interactions_of_another_principal():
     """The edge between the two people repeats the record, so a feed tells neither."""

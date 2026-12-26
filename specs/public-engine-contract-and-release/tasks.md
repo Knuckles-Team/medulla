@@ -4,6 +4,12 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 
 ## Tasks
 
+- [ ] T3548 [US1] MEDULLA-CONTRACT-R065.10 The workspace builds without a network once its crates are fetched.
+  - Files: `Cargo.toml`, new: `tests/test_offline_workspace_build.py`.
+  - Outcome: Every workspace crate compiles offline and no build script opens a connection.
+  - Refusal triggers: none.
+  - Release: 3.3.7.
+  - Accept: `pytest tests/test_offline_workspace_build.py -q`.
 - [ ] T001 [US1] MEDULLA-CONTRACT-R001.3 Rust round-trip vectors for every wire method
 - [ ] T002 [US1] MEDULLA-CONTRACT-R001.1 Export the type manifest that the Meristem lifecycle consumes
 - [ ] T003 [US1] MEDULLA-CONTRACT-R001.2 Canonical blueprint bytes survive export, disk write and re-export
@@ -1388,6 +1394,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: No durable write must answer INTERNAL because another write committed first.
   - Refusal triggers: WRITE_CONFLICT.
   - Accept: `pytest tests/test_write_conflict_code.py::test_simultaneous_writes_of_one_key_never_answer_internal -q`.
+- [ ] T3541 [US1] MEDULLA-CONTRACT-R121 Let the crate that declares the request context decide its fields
 - [ ] T305 [US1] MEDULLA-CONTRACT-R120 Load the service modules and the public names of the Python client at their first use.
   - Files: `medulla/__init__.py`, `medulla/generated/__init__.py`, `medulla/generated/_runtime.py`, `medulla/client.py`, `tests/test_lazy_client.py`.
   - Outcome: `import medulla` must not load a service module or the models.

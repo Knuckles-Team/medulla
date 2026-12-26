@@ -31,7 +31,7 @@ pub async fn fan_in(backend: &Arc<RedbBackend>, n: usize, base: usize) {
     for i in 0..n {
         let b = backend.clone();
         let id = base + i;
-        tasks.push(tokio::spawn(async move {
+        let write = async move {
             b.record_durable(
                 GRAPH,
                 &Method::AddNode {
@@ -40,7 +40,10 @@ pub async fn fan_in(backend: &Arc<RedbBackend>, n: usize, base: usize) {
                 },
             )
             .await
-        }));
+        };
+        tasks.push(tokio::spawn(
+            medulla_server_api::request_scope::engine_work("bench", write),
+        ));
     }
     for t in tasks {
         t.await.unwrap().expect("durable commit ok");

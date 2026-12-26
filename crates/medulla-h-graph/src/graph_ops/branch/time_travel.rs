@@ -71,6 +71,11 @@ pub struct VersionState {
     removed_nodes: BTreeSet<String>,
     /// Edges a folded payload removed, kept for the same reason as `removed_nodes`.
     removed_edges: BTreeSet<(String, String)>,
+    /// What the branch says of the nodes it wrote a part of without holding their row: a branch
+    /// starts empty, so an upsert or a create over a node of the graph it was cut from leaves
+    /// that row out. A merge into the base graph lays the part over the row
+    /// (MEDULLA-FEDERATED-QUERY-R752.6).
+    parts: BTreeMap<String, Vec<u8>>,
     /// The payload methods that changed the branch and cannot be folded into rows. A merge
     /// refuses `BRANCH_PAYLOAD_UNREPLAYABLE` naming them; a read lists them as `other` changes.
     unreplayable: BTreeSet<String>,
@@ -94,9 +99,13 @@ fn other(method: &str, image_ref: &str) -> Vec<KgDiffEntry> {
     )]
 }
 
+/// The MessagePack of an object without properties.
+const NO_PROPERTIES: &[u8] = b"\x80";
+
 impl VersionState {
     fn upsert_node(&mut self, id: &str, props: &[u8], image_ref: &str) -> KgDiffEntry {
         self.removed_nodes.remove(id);
+        self.parts.remove(id);
         let operation = if self.nodes.insert(id.to_string(), props.to_vec()).is_some() {
             DiffOperation::Updated
         } else {
@@ -107,6 +116,45 @@ impl VersionState {
             operation,
             image_ref,
         )
+    }
+
+    /// Whether the fold does not know the whole row of the node `id`: it never held it, or holds
+    /// a part. A node that the branch removed has no row any more.
+    fn lacks_the_row(&self, id: &str) -> bool {
+        self.parts.contains_key(id)
+            || !(self.nodes.contains_key(id) || self.removed_nodes.contains(id))
+    }
+
+    /// [`Self::upsert_node`], with the `part` of the row that the branch says, if it lacks the row.
+    fn write_part(
+        &mut self,
+        id: &str,
+        props: &[u8],
+        part: Option<Vec<u8>>,
+        image_ref: &str,
+    ) -> KgDiffEntry {
+        let entry = self.upsert_node(id, props, image_ref);
+        if let Some(part) = part {
+            self.parts.insert(id.to_string(), part);
+        }
+        entry
+    }
+
+    /// The part of the row of the node `id` that this state says, if it lacks the row.
+    pub fn part_of(&self, id: &str) -> Option<&[u8]> {
+        self.parts.get(id).map(Vec::as_slice)
+    }
+
+    /// Lay every part over the row that `base`, the graph the branch was cut from, holds.
+    pub fn complete_over(&mut self, base: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        for (id, part) in std::mem::take(&mut self.parts) {
+            if let Some(row) = base.get(&id) {
+                let whole =
+                    medulla_graph_algos::algorithms::merge_batch_node_properties(row, &part)?;
+                self.nodes.insert(id, whole);
+            }
+        }
+        Ok(())
     }
 
     fn upsert_edge(
@@ -132,6 +180,7 @@ impl VersionState {
 
     fn remove_node(&mut self, id: &str, image_ref: &str) -> Vec<KgDiffEntry> {
         self.removed_nodes.insert(id.to_string());
+        self.parts.remove(id);
         if self.nodes.remove(id).is_none() {
             return Vec::new();
         }
@@ -181,17 +230,25 @@ impl VersionState {
                     properties_msgpack,
                     upsert,
                 } => {
-                    let merged = match (upsert, self.nodes.get(&id)) {
-                        (true, Some(current)) => {
-                            medulla_graph_algos::algorithms::merge_batch_node_properties(
-                                current,
-                                &properties_msgpack,
-                            )
-                            .unwrap_or(properties_msgpack)
-                        }
-                        _ => properties_msgpack,
+                    let over = |current: Option<&Vec<u8>>| {
+                        current
+                            .and_then(|current| {
+                                medulla_graph_algos::algorithms::merge_batch_node_properties(
+                                    current,
+                                    &properties_msgpack,
+                                )
+                                .ok()
+                            })
+                            .unwrap_or_else(|| properties_msgpack.clone())
                     };
-                    entries.push(self.upsert_node(&id, &merged, image_ref));
+                    let part =
+                        (upsert && self.lacks_the_row(&id)).then(|| over(self.parts.get(&id)));
+                    let row = if upsert {
+                        over(self.nodes.get(&id))
+                    } else {
+                        properties_msgpack.clone()
+                    };
+                    entries.push(self.write_part(&id, &row, part, image_ref));
                 }
                 BatchOperation::RemoveNode { id } => {
                     entries.extend(self.remove_node(&id, image_ref))
@@ -263,7 +320,9 @@ impl VersionState {
                 if self.nodes.contains_key(node_id) {
                     Vec::new()
                 } else {
-                    vec![self.upsert_node(node_id, properties_msgpack, image_ref)]
+                    // Over a node of the base graph the create says nothing.
+                    let part = self.lacks_the_row(node_id).then(|| NO_PROPERTIES.to_vec());
+                    vec![self.write_part(node_id, properties_msgpack, part, image_ref)]
                 }
             }
             Method::RemoveNode { node_id } => self.remove_node(node_id, image_ref),
@@ -345,10 +404,12 @@ impl VersionState {
                 MergeChange::Node {
                     id,
                     properties_msgpack: Some(props),
-                } => entries.push(self.upsert_node(id, props, image_ref)),
+                    part_msgpack,
+                } => entries.push(self.write_part(id, props, part_msgpack.clone(), image_ref)),
                 MergeChange::Node {
                     id,
                     properties_msgpack: None,
+                    ..
                 } => entries.extend(self.remove_node(id, image_ref)),
                 MergeChange::Edge {
                     source,
@@ -1260,6 +1321,63 @@ mod tests {
     }
 
     // spec: MEDULLA-BRANCH-MERGE-R007
+    // spec: MEDULLA-FEDERATED-QUERY-R752.6
+    #[test]
+    fn a_part_written_on_a_branch_is_laid_over_the_row_of_the_base() {
+        let text = |value: &str| serde_json::json!({"text": value});
+        let batch = |operations: serde_json::Value| Method::BatchUpdate {
+            operations_msgpack: rmp_serde::to_vec_named(&operations).unwrap(),
+        };
+        let upsert = |id: &str, value: &str| {
+            batch(serde_json::json!([{"op": "upsert_node", "id": id, "properties": text(value)}]))
+        };
+        let row =
+            |title: &str| rmp_serde::to_vec_named(&serde_json::json!({"title": title})).unwrap();
+        let add = |id: &str| Method::AddNode {
+            node_id: id.into(),
+            properties_msgpack: row("whole"),
+        };
+        let create = |id: &str| Method::CreateNodeIfAbsent {
+            node_id: id.into(),
+            properties_msgpack: row("created"),
+        };
+        let remove = Method::RemoveNode {
+            node_id: "removed".into(),
+        };
+        let mut state = VersionState::default();
+        for write in [
+            upsert("part", "one"),
+            upsert("part", "two"),
+            create("there"),
+            create("new"),
+            add("replaced"),
+            upsert("replaced", "three"),
+            remove,
+            upsert("removed", "four"),
+        ] {
+            state.apply_mutation(&write, "image");
+        }
+        let held = ["part", "there", "replaced", "removed"];
+        let base = held.map(|id| (id.to_string(), row("base"))).into();
+        state.complete_over(&base).unwrap();
+        let rows: Vec<(String, serde_json::Value)> = state
+            .nodes
+            .iter()
+            .map(|(id, bytes)| (id.clone(), rmp_serde::from_slice(bytes).unwrap()))
+            .collect();
+        let expected = [
+            ("new", serde_json::json!({"title": "created"})),
+            ("part", serde_json::json!({"title": "base", "text": "two"})),
+            ("removed", text("four")),
+            (
+                "replaced",
+                serde_json::json!({"title": "whole", "text": "three"}),
+            ),
+            ("there", serde_json::json!({"title": "base"})),
+        ];
+        assert_eq!(rows, expected.map(|(id, row)| (id.to_string(), row)));
+    }
+
     #[test]
     fn trunk_operations_remove_what_the_branch_removed() {
         let mut state = VersionState::default();

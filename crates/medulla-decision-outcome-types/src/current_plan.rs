@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use {
     medulla_decision_program_types::decision::task_plan::compute_plan_digest,
-    medulla_decision_program_types::decision::task_plan::plan_explicit_tasks,
+    medulla_decision_program_types::decision::task_plan::plan_tasks_within,
     medulla_decision_program_types::decision::task_plan::without_derived,
     medulla_decision_program_types::decision::task_plan::TaskPlan,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,
@@ -88,7 +88,9 @@ impl PublishCurrentPlanRequest {
                 if plan.plan_digest != compute_plan_digest(plan) {
                     return Err("current-plan task plan digest must be recomputed".into());
                 }
-                if plan_explicit_tasks(proposal)? != without_derived(plan) {
+                if plan_tasks_within(proposal, &plan.limits.unwrap_or_default())?
+                    != without_derived(plan)
+                {
                     return Err("current-plan task plan does not match canonical proposal".into());
                 }
             }
@@ -157,6 +159,7 @@ pub fn sample_task_plan_publish_request() -> PublishCurrentPlanRequest {
     }))
     .expect("valid task plan fixture");
     let mut request = sample_publish_request();
+    use medulla_decision_program_types::decision::task_plan::plan_explicit_tasks;
     request.snapshot.task_plan = Some(plan_explicit_tasks(&proposal).expect("valid task plan"));
     request.task_plan_proposal = Some(proposal);
     request

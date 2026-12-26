@@ -379,6 +379,7 @@ pub mod worker {
         "UNAVAILABLE",
         "ENGINE_UNAVAILABLE",
         "DURABLE_READ_UNAVAILABLE",
+        "STORAGE_FAULT_LATCHED",
         "SERVING_PROJECTION_AHEAD",
         "AUDIT_UNAVAILABLE",
         "INTERNAL",

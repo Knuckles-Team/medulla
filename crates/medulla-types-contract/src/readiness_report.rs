@@ -227,6 +227,242 @@ pub fn engine_hold_entry() -> Option<Warmup> {
     })
 }
 
+/// An entry of a fault the operator repairs. It does not make the engine not ready.
+fn fault_entry(name: &str, since_unix_ms: u64, reason: String) -> Warmup {
+    Warmup {
+        name: name.to_string(),
+        state_text: "failed".to_string(),
+        since_unix_ms,
+        took_ms: None,
+        waiting: 0,
+        waited_calls: 0,
+        waited_ms: 0,
+        gave_up: 0,
+        reason: Some(reason),
+    }
+}
+
+/// The name the report lists the graphs that stay closed under.
+pub const CLOSED_GRAPHS_NAME: &str = "closed_graphs";
+
+/// The graphs whose stored rows could not be loaded, each with the code of the failure and the
+/// time since which it is closed.
+static CLOSED_GRAPHS: std::sync::Mutex<std::collections::BTreeMap<String, (String, u64)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+const CLOSED_GRAPHS_POISONED: &str = "the list of closed graphs is poisoned";
+
+/// The code `failure` starts with, or `LOAD_FAILED` when it starts with none: a failure text can
+/// name a graph or a path, which the report does not repeat.
+fn failure_code(failure: &str) -> &str {
+    let code = failure.split(':').next().unwrap_or_default();
+    let is_code = !code.is_empty()
+        && code
+            .bytes()
+            .all(|byte| byte == b'_' || byte.is_ascii_uppercase() || byte.is_ascii_digit());
+    if is_code {
+        code
+    } else {
+        "LOAD_FAILED"
+    }
+}
+
+/// Note that the stored rows of `graph` could not be loaded, so every request on it is refused.
+pub fn note_graph_closed(graph: &str, failure: &str, at_unix_ms: u64) {
+    let mut closed = CLOSED_GRAPHS.lock().expect(CLOSED_GRAPHS_POISONED);
+    let (code, _) = closed
+        .entry(graph.to_string())
+        .or_insert_with(|| (String::new(), at_unix_ms));
+    *code = failure_code(failure).to_string();
+}
+
+/// Note that `graph` was loaded, or is deleted.
+pub fn note_graph_open(graph: &str) {
+    CLOSED_GRAPHS
+        .lock()
+        .expect(CLOSED_GRAPHS_POISONED)
+        .remove(graph);
+}
+
+/// How many graphs stay closed now, by the code of the failure.
+pub fn closed_graphs() -> std::collections::BTreeMap<String, u64> {
+    let mut counts = std::collections::BTreeMap::new();
+    for (code, _) in CLOSED_GRAPHS.lock().expect(CLOSED_GRAPHS_POISONED).values() {
+        *counts.entry(code.clone()).or_default() += 1;
+    }
+    counts
+}
+
+/// The failed entry that counts the graphs that stay closed by reason, or `None`. It names no
+/// graph (MEDULLA-DURABLE-KERNEL-R907.1).
+pub fn closed_graphs_entry() -> Option<Warmup> {
+    let since = CLOSED_GRAPHS
+        .lock()
+        .expect(CLOSED_GRAPHS_POISONED)
+        .values()
+        .map(|(_, since)| *since)
+        .min()?;
+    let counts: Vec<String> = closed_graphs()
+        .into_iter()
+        .map(|(code, count)| format!("{count} {code}"))
+        .collect();
+    Some(fault_entry(
+        CLOSED_GRAPHS_NAME,
+        since,
+        format!(
+            "graphs that stay closed because their stored rows could not be loaded: {}; the rows \
+             are kept, do not delete the graph. The log names each graph",
+            counts.join(", ")
+        ),
+    ))
+}
+
+/// The name the report lists the damaged node records under.
+pub const DAMAGED_RECORDS_NAME: &str = "damaged_records";
+
+/// The most damaged records that are kept by name to count them.
+pub const MAX_DAMAGED_RECORDS: usize = 10_000;
+
+/// One damaged node record: its store file, its graph and its id.
+type DamagedRecord = (String, String, String);
+
+/// The damaged records the scrub knows now, and since when it knows any.
+static DAMAGED_RECORDS: std::sync::Mutex<(std::collections::BTreeSet<DamagedRecord>, u64)> =
+    std::sync::Mutex::new((std::collections::BTreeSet::new(), 0));
+
+const DAMAGED_RECORDS_POISONED: &str = "the list of damaged records is poisoned";
+
+/// The part of one store file that a pass has read: after the first place, up to and with the
+/// second. A place is a graph and a record in it; no graph is the start or the end of the file,
+/// and no record the start of its graph.
+#[derive(Debug, Clone, Copy)]
+pub struct ScrubbedPart<'a> {
+    /// The store file.
+    pub file: &'a str,
+    /// Where the pass began.
+    pub from: (Option<&'a str>, Option<&'a str>),
+    /// Where the pass ended.
+    pub to: (Option<&'a str>, Option<&'a str>),
+}
+
+impl ScrubbedPart<'_> {
+    fn holds(&self, (file, graph, record): &DamagedRecord) -> bool {
+        let place = (graph.as_str(), Some(record.as_str()));
+        file == self.file
+            && self.from.0.is_none_or(|from| place > (from, self.from.1))
+            && self.to.0.is_none_or(|to| place <= (to, self.to.1))
+    }
+}
+
+/// Replace what is known of `part` by what a pass `found` there, a graph and a record each. A
+/// record that was repaired or removed is not found again, so it is no longer counted.
+pub fn note_scrubbed<'a>(
+    part: ScrubbedPart<'_>,
+    found: impl IntoIterator<Item = (&'a str, &'a str)>,
+    at_unix_ms: u64,
+) -> usize {
+    let mut known = DAMAGED_RECORDS.lock().expect(DAMAGED_RECORDS_POISONED);
+    known.0.retain(|record| !part.holds(record));
+    for (graph, record) in found {
+        if known.0.len() >= MAX_DAMAGED_RECORDS {
+            break;
+        }
+        known
+            .0
+            .insert((part.file.into(), graph.into(), record.into()));
+    }
+    if known.0.is_empty() {
+        known.1 = 0;
+    } else if known.1 == 0 {
+        known.1 = at_unix_ms;
+    }
+    known.0.len()
+}
+
+/// The failed entry that counts the damaged node records known now, or `None`. It names no record
+/// (MEDULLA-DURABLE-KERNEL-R907.1).
+pub fn damaged_records_entry() -> Option<Warmup> {
+    let known = DAMAGED_RECORDS.lock().expect(DAMAGED_RECORDS_POISONED);
+    let count = known.0.len();
+    if count == 0 {
+        return None;
+    }
+    let least = if count < MAX_DAMAGED_RECORDS {
+        ""
+    } else {
+        "at least "
+    };
+    Some(fault_entry(
+        DAMAGED_RECORDS_NAME,
+        known.1,
+        format!(
+            "node records that can not be read, found since the start of the engine: \
+             {least}{count}; the check reads node records only. The log names each one"
+        ),
+    ))
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R907.1
+    #[test]
+    fn a_damaged_record_counts_once_until_it_is_gone() {
+        let part = |from, to| ScrubbedPart {
+            file: "one",
+            from,
+            to,
+        };
+        let whole = part((None, None), (None, None));
+        let found = [("a", "1"), ("a", "3"), ("b", "2")];
+        assert_eq!(damaged_records_entry(), None);
+        for at in [5, 6] {
+            assert_eq!(
+                note_scrubbed(whole, found, at),
+                3,
+                "a second check adds none"
+            );
+        }
+        let entry = damaged_records_entry().expect("listed");
+        assert_eq!(entry.since_unix_ms, 5);
+        let reason = entry.reason.expect("a reason");
+        assert!(reason.contains("engine: 3;"), "{reason}");
+        // A part of the file replaces what is known of this part alone.
+        let part_of_a = part((Some("a"), Some("1")), (Some("a"), Some("3")));
+        assert_eq!(note_scrubbed(part_of_a, [], 7), 2);
+        let up_to_b = part((Some("a"), Some("3")), (Some("b"), None));
+        assert_eq!(note_scrubbed(up_to_b, [], 8), 2);
+        let other = ScrubbedPart {
+            file: "two",
+            ..whole
+        };
+        assert_eq!(note_scrubbed(other, [], 9), 2);
+        assert_eq!(note_scrubbed(whole, [], 10), 0);
+        assert_eq!(damaged_records_entry(), None);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R907.1
+    #[test]
+    fn a_closed_graph_is_counted_by_reason_and_not_named() {
+        assert_eq!(closed_graphs_entry(), None);
+        note_graph_closed("secret-one", "NODE_UNREADABLE: row 7", 5);
+        note_graph_closed("secret-two", "could not open secret-two", 6);
+        note_graph_closed("secret-two", "could not open secret-two", 7);
+        let entry = closed_graphs_entry().expect("listed");
+        assert_eq!(entry.since_unix_ms, 5);
+        let reason = entry.reason.expect("a reason");
+        assert!(
+            reason.contains("1 LOAD_FAILED, 1 NODE_UNREADABLE;"),
+            "{reason}"
+        );
+        assert!(!reason.contains("secret"), "{reason}");
+        note_graph_open("secret-one");
+        note_graph_open("secret-two");
+        assert_eq!(closed_graphs_entry(), None);
+    }
+}
+
 /// The most blockers one report lists.
 pub const MAX_HEALTH_BLOCKERS: usize = 100;
 

@@ -18,7 +18,9 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
+import msgpack
 import pytest
 import stewardship_support as support
 from conftest import (
@@ -470,6 +472,28 @@ def _planted_request(
     }
 
 
+def _plant(
+    stranger: Any, graph: str, request_id: str, row: dict[str, object]
+) -> None:
+    """Store `row` as an administrator, after its beneficiary was refused."""
+    refused = _refusal_of(lambda: stranger.nodes.add(request_id, row))
+    assert "ACCESS_DENIED" in refused and "confers authority" in refused
+    administrator = support.assigner(graph)
+    try:
+        administrator._send(
+            "AddNode",
+            {
+                "node_id": request_id,
+                "properties_msgpack": msgpack.packb(row, use_bin_type=True),
+            },
+            graph,
+        )
+        stored = administrator._send("GetNodeProperties", {"node_id": request_id}, graph)
+    finally:
+        administrator.close()
+    assert support.decode(stored)["state"] == row["state"]
+
+
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R107.7")
 def test_a_planted_request_does_not_activate_a_held_release() -> None:
     """An approved request that no review made decides nothing, though it is stored."""
@@ -478,7 +502,7 @@ def test_a_planted_request_does_not_activate_a_held_release() -> None:
         request_id, row = _planted_request(connector, digest, "approved")
         stranger = support.connect(graph, agent_id=support.STRANGER)
         try:
-            _refusal_of(lambda: stranger.nodes.add(request_id, row))
+            _plant(stranger, graph, request_id, row)
             apply = {"op": "apply", "request_id": request_id}
             applied = _refusal_of(lambda: support.stewardship(stranger, graph, apply))
         finally:
@@ -496,7 +520,7 @@ def test_a_refused_review_does_not_end_a_hold() -> None:
         request_id, row = _planted_request(connector, digest, "rejected")
         stranger = support.connect(graph, agent_id=support.STRANGER)
         try:
-            _refusal_of(lambda: stranger.nodes.add(request_id, row))
+            _plant(stranger, graph, request_id, row)
             verdict = {"op": "review", "request_id": request_id, "approve": False}
             assert _refusal_of(lambda: support.stewardship(stranger, graph, verdict))
         finally:
