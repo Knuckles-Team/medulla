@@ -156,3 +156,28 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Out of scope: the pin's own meaning and the job path (MEDULLA-LEAN-JUSTIFICATION-R001 and R012), the evidence recording route (MEDULLA-DECISION-ENGINE-R652.10), and growing the set (an operator edit and restart).
   - Accept: `cargo test --locked -p medulla-prover job::tests::a_receipt_from_an_accepted_older_toolchain_is_recorded_and_flagged_not_pin`; `cargo test --locked -p medulla-h-decide-commit claims`
   - Docs: n/a: the two variables are named in the receipt seam contract `specs/lean-justification-engine/contracts/lean-check-receipt-seam.md`.
+- [ ] T018 [US1] MEDULLA-LEAN-JUSTIFICATION-R013 Join the formal graders.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/formal_grading.rs`, new: `tests/test_formal_grading.py`.
+  - Outcome: The four children must pass together.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_formal_grading.py::test_the_model_is_the_only_judge -q`.
+- [ ] T019 [US1] MEDULLA-LEAN-JUSTIFICATION-R013.1 Replay a run against its model.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/formal_grading.rs`, new: `tests/test_formal_grading.py`.
+  - Outcome: The test must grade a legal run, one with an illegal step and one with a missing step.
+  - Refusal triggers: PROOF_NOT_ACCEPTED.
+  - Accept: `pytest tests/test_formal_grading.py::test_an_illegal_step_fails_a_right_answer -q`.
+- [ ] T020 [US1] MEDULLA-LEAN-JUSTIFICATION-R013.2 Compare refusals with the model.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/formal_grading.rs`, new: `tests/test_formal_grading.py`.
+  - Outcome: The test must plant one missing check and one check too many.
+  - Refusal triggers: PROOF_NOT_ACCEPTED.
+  - Accept: `pytest tests/test_formal_grading.py::test_a_planted_gap_is_one_mismatch -q`.
+- [ ] T021 [US1] MEDULLA-LEAN-JUSTIFICATION-R013.3 Measure the judges.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/formal_grading.rs`, new: `tests/test_formal_grading.py`.
+  - Outcome: The test must measure a fair judge, one that prefers the first answer and one that prefers long answers.
+  - Refusal triggers: JUDGE_NOT_CALIBRATED.
+  - Accept: `pytest tests/test_formal_grading.py::test_a_biased_judge_is_marked -q`.
+- [ ] T022 [US1] MEDULLA-LEAN-JUSTIFICATION-R013.4 Grade proof tasks.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/formal_grading.rs`, new: `tests/test_formal_grading.py`.
+  - Outcome: The test must grade a right proof, one with an open part, one with an extra axiom and one of a weaker statement.
+  - Refusal triggers: PROOF_DIGEST_MISMATCH.
+  - Accept: `pytest tests/test_formal_grading.py::test_a_proof_of_another_statement_fails -q`.
