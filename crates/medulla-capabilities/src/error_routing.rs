@@ -3157,7 +3157,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("RbacAdmin", &["RBAC_STALE_REVISION", "IDENTITY_INVALID"]),
     (
         "Identity",
-        &["MODE_TRANSITION_FORBIDDEN", "RBAC_STALE_REVISION"],
+        &[
+            "MODE_TRANSITION_FORBIDDEN",
+            "RBAC_STALE_REVISION",
+            "APPROVAL_NOT_OPEN",
+        ],
     ),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a
     // store-managed principal in a plan meets the managed fence, and the three ownership

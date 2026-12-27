@@ -203,6 +203,7 @@ impl IdentityStore {
             return Err(IdentityRefusal::NotFound);
         }
         let changed = self.revoke_principal_sessions(&request.id, now_ms, "admin_revoke");
+        self.end_delegations_of(&request.id, now_ms);
         self.audit_event(
             stamp,
             now_ms,

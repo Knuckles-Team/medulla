@@ -1937,3 +1937,10 @@ fn checkpoint_content_machine_matches_its_ontology() {
     sm::assert_matches(&medulla_work_types::run_checkpoint::CHECKPOINT_CONTENT_MACHINE);
     sm::assert_extends_core("CheckpointContent");
 }
+
+// spec: MEDULLA-IDENTITY-R742.5
+#[test]
+fn delegation_machine_matches_its_ontology() {
+    sm::assert_matches(&medulla_identity_core_types::identity::DELEGATION_MACHINE);
+    sm::assert_extends_core("Delegation");
+}

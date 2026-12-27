@@ -23,7 +23,8 @@
 use super::*;
 
 /// The refusal for every delegation that cannot be used, whatever the reason.
-const DELEGATION_UNUSABLE: &str = "DELEGATION_INVALID: the agent-run delegation is not active";
+pub(super) const DELEGATION_UNUSABLE: &str =
+    "DELEGATION_INVALID: the agent-run delegation is not active";
 
 /// The scope a host holds to act under a delegation of its tenant.
 pub const DELEGATE_SCOPE: &str = "identity:delegate";
@@ -39,6 +40,8 @@ pub async fn resolve_delegated_actor(
         return Ok(context);
     };
     let actor = lookup(state, context.tenant(), &delegation_id).await;
+    // The run whose delegation got a later end is over when its WorkItem is.
+    let run_item = actor.as_ref().and_then(|actor| actor.run_item.clone());
     if let Some(own) = actor
         .as_ref()
         .filter(|actor| actor.principal == context.principal())
@@ -48,6 +51,7 @@ pub async fn resolve_delegated_actor(
         else {
             return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
         };
+        run_goes_on(state, req, &acting, &delegation_id, run_item.as_ref()).await?;
         // Nobody acts for another person here, so a read leaves no event. What a run writes does.
         if medulla_capabilities::policy(&req.method).mutates {
             audited(state, req, &acting, &delegation_id).await?;
@@ -71,8 +75,40 @@ pub async fn resolve_delegated_actor(
     ) else {
         return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     };
+    run_goes_on(state, req, &acting, &delegation_id, run_item.as_ref()).await?;
     audited(state, req, &acting, &delegation_id).await?;
     Ok(acting)
+}
+
+/// Refuse a request of a run that ended, when its delegation got a later end
+/// (MEDULLA-IDENTITY-R742.5).
+#[cfg(all(feature = "redb", feature = "security"))]
+async fn run_goes_on(
+    state: &Arc<RwLock<ServerState>>,
+    req: &Request,
+    acting: &VerifiedRequestContext,
+    delegation_id: &str,
+    item: Option<&medulla_identity_core_types::identity::DelegationRunItem>,
+) -> Result<(), Box<Response>> {
+    let Some(item) = item else {
+        return Ok(());
+    };
+    if delegation_end::run_goes_on(state, req.id, acting, delegation_id, item).await {
+        return Ok(());
+    }
+    Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)))
+}
+
+/// A build without the durable store has no approval, so no delegation gets a later end.
+#[cfg(not(all(feature = "redb", feature = "security")))]
+async fn run_goes_on(
+    _state: &Arc<RwLock<ServerState>>,
+    _req: &Request,
+    _acting: &VerifiedRequestContext,
+    _delegation_id: &str,
+    _item: Option<&medulla_identity_core_types::identity::DelegationRunItem>,
+) -> Result<(), Box<Response>> {
+    Ok(())
 }
 
 /// [`audit_acting`], with its refusal as the answer of the request.
@@ -125,6 +161,7 @@ struct DelegatedActorStub {
     operations: Vec<String>,
     run_id: Option<String>,
     agent: Option<String>,
+    run_item: Option<medulla_identity_core_types::identity::DelegationRunItem>,
 }
 
 /// The operation audit event of one delegated request: the principal it acted for, the host

@@ -49,8 +49,8 @@ fn end_key(end: u64, id: &str) -> String {
     format!("{ENDS}{end:020}:{id}")
 }
 
-fn record_in<'a>(
-    table: &impl ReadableTable<&'a str, &'a [u8]>,
+fn record_in(
+    table: &impl ReadableTable<&'static str, &'static [u8]>,
     id: &str,
 ) -> Result<Option<DelegationRecord>, RbacPersistError> {
     let row = table.get(row_key(id).as_str()).map_err(redb)?;
@@ -59,7 +59,9 @@ fn record_in<'a>(
         .transpose()?)
 }
 
-fn live_in<'a>(table: &impl ReadableTable<&'a str, &'a [u8]>) -> Result<usize, RbacPersistError> {
+fn live_in(
+    table: &impl ReadableTable<&'static str, &'static [u8]>,
+) -> Result<usize, RbacPersistError> {
     let row = table.get(LIVE).map_err(redb)?;
     Ok(row
         .map(|row| serde_json::from_slice(row.value()))

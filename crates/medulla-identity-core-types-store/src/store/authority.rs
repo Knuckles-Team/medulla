@@ -130,7 +130,8 @@ impl IdentityStore {
             OpAuthority::Read
             | OpAuthority::SelfService
             | OpAuthority::Directory
-            | OpAuthority::SelfOrAdmin => None,
+            | OpAuthority::SelfOrAdmin
+            | OpAuthority::OwnRun => None,
         }
     }
 
@@ -149,10 +150,12 @@ impl IdentityStore {
     ) -> Result<(), IdentityRefusal> {
         let actor = &stamp.actor;
         let authority = op.meta().authority;
-        let holds_one = authority
-            .scopes()
-            .iter()
-            .any(|scope| self.holds_now(actor, scope, classifier));
+        // The ledger asked for the scope of a run; whose delegation it is, the op compares.
+        let holds_one = authority == OpAuthority::OwnRun
+            || authority
+                .scopes()
+                .iter()
+                .any(|scope| self.holds_now(actor, scope, classifier));
         let standing = match authority {
             OpAuthority::SelfService => self.is_active(&actor.principal_id),
             OpAuthority::SelfOrAdmin => self.self_or_admin(actor, classifier, engine),
@@ -160,7 +163,7 @@ impl IdentityStore {
             | OpAuthority::Broker
             | OpAuthority::FirstRun
             | OpAuthority::Provision => self.admission(op, actor, classifier, engine).is_some(),
-            OpAuthority::Read | OpAuthority::Directory => true,
+            OpAuthority::Read | OpAuthority::Directory | OpAuthority::OwnRun => true,
         };
         let allowed = holds_one && standing;
         if allowed {

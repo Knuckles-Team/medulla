@@ -663,7 +663,7 @@ pub async fn check_work_item_start(
     let mut plans = std::collections::BTreeMap::new();
     for claim in claims {
         if let Some(delegation) = &claim.delegation {
-            if !delegation_stands(state, &claim.tenant, delegation).await {
+            if !delegation_stands(state, reading(), &claim.tenant, delegation).await {
                 return Err(refused(
                     "DELEGATION_INVALID: the agent-run delegation is not active".to_string(),
                 ));
@@ -717,6 +717,7 @@ pub async fn check_work_item_start(
 #[cfg(feature = "security")]
 async fn delegation_stands(
     state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
     tenant: &str,
     delegation: &NamedDelegation,
 ) -> bool {
@@ -730,9 +731,10 @@ async fn delegation_stands(
     );
     match found {
         Ok(Some(found)) => {
-            found.standing == DelegationStanding::Active
+            let usable = found.standing == DelegationStanding::Active
                 && found.principal_active
-                && found.holds_tool_scope
+                && found.holds_tool_scope;
+            usable && run_goes_on(state, ctx, &delegation.id, found.record.run_item.as_ref()).await
         }
         Ok(None) => delegation.of_kg_delegate,
         // A record that can not be read is not known to be active.
@@ -740,9 +742,27 @@ async fn delegation_stands(
     }
 }
 
+/// Whether the run goes on whose delegation got a later end; true for every other delegation.
+#[cfg(feature = "security")]
+async fn run_goes_on(
+    state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
+    delegation_id: &str,
+    item: Option<&medulla_identity_core_types::identity::DelegationRunItem>,
+) -> bool {
+    match item {
+        Some(item) => {
+            let (id, context) = (ctx.req_id, ctx.verified_context);
+            super::delegation_end::run_goes_on(state, id, context, delegation_id, item).await
+        }
+        None => true,
+    }
+}
+
 #[cfg(not(feature = "security"))]
 async fn delegation_stands(
     _state: &Arc<RwLock<ServerState>>,
+    _ctx: GraphOpContext<'_>,
     _tenant: &str,
     _delegation: &NamedDelegation,
 ) -> bool {

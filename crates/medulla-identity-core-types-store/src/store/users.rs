@@ -154,6 +154,7 @@ impl IdentityStore {
                 roles,
                 created_at_ms: now_ms,
                 disabled_at_ms: None,
+                delegations_ended_at_ms: None,
                 last_login_at_ms: None,
             },
             &request.groups,
@@ -305,6 +306,7 @@ impl IdentityStore {
             user.disabled_at_ms = (!status.is_active()).then_some(now_ms);
         }
         if from.is_active() && !status.is_active() {
+            self.end_delegations_of(principal_id, now_ms);
             self.revoke_principal_sessions(principal_id, now_ms, "status_change");
             self.revoke_principal_api_keys(principal_id, now_ms);
         }

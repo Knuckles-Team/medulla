@@ -92,8 +92,9 @@ pub use credentials::{
     MAX_MFA_CHALLENGES, MAX_SCIM_CLIENTS, MFA_CHALLENGE_TTL_MS, SESSION_HANDLE_CHARS,
 };
 pub use delegation::{
-    DelegationKind, DelegationRecord, DelegationRecordWrite, DelegationStanding, DelegationState,
-    MAX_DELEGATION_OPERATIONS,
+    DelegationEvent, DelegationExtend, DelegationExtensionFacts, DelegationKind, DelegationRecord,
+    DelegationRecordWrite, DelegationRunItem, DelegationStanding, DelegationState,
+    DELEGATION_MACHINE, MAX_DELEGATION_OPERATIONS, MAX_EXTENSION_APPROVALS,
 };
 
 pub use model::{
@@ -326,6 +327,9 @@ medulla_types_contract::closed_error_codes! {
         /// A self-recorded delegation names a tenant other than the caller's session tenant
         /// (MEDULLA-IDENTITY-R742.1).
         DelegationTenantMismatch => "IDENTITY_DELEGATION_TENANT_MISMATCH",
+        /// The delegation whose end is to move ended, is unknown or is not the one the request
+        /// acts under (MEDULLA-IDENTITY-R742.5).
+        DelegationInvalid => "DELEGATION_INVALID",
     }
 }
 

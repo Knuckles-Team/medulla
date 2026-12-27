@@ -2,8 +2,9 @@
 
 use super::{ApplyContext, IdentityStore};
 use medulla_identity_core_types::identity::delegation::{
-    DelegationKind, DelegationRecord, DelegationRecordWrite, DelegationStanding, DelegationState,
-    MAX_DELEGATION_OPERATIONS,
+    DelegationEvent, DelegationExtend, DelegationKind, DelegationRecord, DelegationRecordWrite,
+    DelegationRunItem, DelegationStanding, DelegationState, MAX_DELEGATION_OPERATIONS,
+    MAX_EXTENSION_APPROVALS,
 };
 use medulla_identity_core_types::identity::ops::DelegationOp;
 use medulla_identity_core_types::identity::requests_admin::ObjectRef;
@@ -28,7 +29,9 @@ pub const ENDED_PER_WRITE: usize = 32;
 pub struct DelegationChange {
     /// The id of the WorkItem or of the delegation.
     pub id: String,
+    /// The row as the op left it.
     pub record: DelegationRecord,
+    /// The clock of the op.
     pub now_ms: u64,
 }
 
@@ -83,9 +86,39 @@ pub struct DelegatedActor {
     pub run_id: Option<String>,
     /// The agent that runs it, when the record names one.
     pub agent: Option<String>,
+    /// The WorkItem the run ends with, when it moved its end.
+    pub run_item: Option<DelegationRunItem>,
+}
+
+/// Where `record` stands at `now_ms`; `ended_at` is when its principal last ended every run.
+fn standing(record: &DelegationRecord, ended_at: Option<u64>, now_ms: u64) -> DelegationStanding {
+    let of_ended = record.kind == DelegationKind::AgentRun
+        && ended_at.is_some_and(|ended| record.recorded_at.unwrap_or_default() <= ended);
+    if record.revoked_at.is_some() || of_ended {
+        DelegationStanding::Revoked
+    } else if record.expires_at <= now_ms {
+        DelegationStanding::Expired
+    } else {
+        DelegationStanding::Active
+    }
 }
 
 impl IdentityStore {
+    /// End every agent-run delegation of `principal_id` recorded until `now_ms`
+    /// (MEDULLA-IDENTITY-R742.5). It costs the same for any number of them.
+    pub(crate) fn end_delegations_of(&mut self, principal_id: &str, now_ms: u64) {
+        if let Some(user) = self.users.get_mut(principal_id) {
+            user.delegations_ended_at_ms = Some(now_ms);
+        }
+    }
+
+    /// Where the delegation `record` stands at `now_ms`.
+    fn standing_of(&self, record: &DelegationRecord, now_ms: u64) -> DelegationStanding {
+        let user = self.users.get(&record.principal);
+        let ended = user.and_then(|user| user.delegations_ended_at_ms);
+        standing(record, ended, now_ms)
+    }
+
     /// Lend the store the row under `id`, if there is one, for the op that names it, and the
     /// number of delegations that did not end.
     pub fn lend_delegation(&mut self, id: &str, record: Option<DelegationRecord>, live: usize) {
@@ -111,6 +144,7 @@ impl IdentityStore {
         match op {
             DelegationOp::Record { request } => self.record_delegation(request, stamp, ctx),
             DelegationOp::Revoke { request } => self.revoke_delegation(request, stamp, ctx.now_ms),
+            DelegationOp::Extend { request } => self.move_end(request, stamp, ctx),
         }
     }
 
@@ -126,6 +160,9 @@ impl IdentityStore {
         bounded(&record.tenant, MAX_NAME_BYTES)?;
         if record.tenant.is_empty()
             || record.revoked_at.is_some()
+            || record.recorded_at.is_some()
+            || record.first_expires_at.is_some()
+            || record.run_item.is_some()
             || !self.users.contains_key(&record.principal)
         {
             return Err(IdentityRefusal::InvalidRequest);
@@ -156,8 +193,12 @@ impl IdentityStore {
         if self.live_delegations >= MAX_DELEGATIONS {
             return Err(IdentityRefusal::Full);
         }
-        self.delegations
-            .insert(request.work_item_id.clone(), record.clone());
+        let kept = DelegationRecord {
+            recorded_at: Some(now_ms),
+            first_expires_at: Some(record.expires_at),
+            ..record.clone()
+        };
+        self.delegations.insert(request.work_item_id.clone(), kept);
         self.audit_event(
             stamp,
             now_ms,
@@ -197,6 +238,63 @@ impl IdentityStore {
         Ok(())
     }
 
+    /// A run moves the end of the delegation it acts under (MEDULLA-IDENTITY-R742.5). Whom it is
+    /// for, its run and its operations never change.
+    fn move_end(
+        &mut self,
+        request: &DelegationExtend,
+        stamp: &IdentityStamp,
+        ctx: &ApplyContext<'_>,
+    ) -> Result<IdentityReply, IdentityRefusal> {
+        let facts = stamp.extension.as_ref();
+        let facts = facts.ok_or(IdentityRefusal::Unstamped)?;
+        let id = &request.delegation_id;
+        let record = self.delegations.get(id).cloned();
+        let own = self.delegated_actor(record.clone(), &request.tenant, ctx.now_ms, ctx.classifier);
+        let same_run = facts.acting_under == *id
+            && facts.run_item.work_item_id == request.work_item_id
+            && own.is_some_and(|own| own.principal == stamp.actor.principal_id);
+        let (true, Some(mut record)) = (same_run, record) else {
+            return Err(IdentityRefusal::DelegationInvalid);
+        };
+        let longest_work = record.first_lifetime_ms();
+        if request.remaining_work_ms > longest_work
+            || request.approval_ids.len() > MAX_EXTENSION_APPROVALS
+        {
+            return Err(IdentityRefusal::InvalidRequest);
+        }
+        self.standing_of(&record, ctx.now_ms)
+            .apply(DelegationEvent::MoveEnd)
+            .map_err(|_| IdentityRefusal::DelegationInvalid)?;
+        let asked = match facts.approvals_end_ms {
+            Some(end) => end.saturating_add(request.remaining_work_ms),
+            // Without an open approval nothing is waited for, so the end only comes nearer.
+            None => record
+                .expires_at
+                .min(ctx.now_ms.saturating_add(request.remaining_work_ms)),
+        };
+        let recorded_at = record.recorded_at.unwrap_or_default();
+        let last = recorded_at.saturating_add(facts.longest_ms);
+        let before = record.expires_at;
+        record.expires_at = asked.min(last);
+        record.run_item = Some(facts.run_item.clone());
+        let after = record.expires_at;
+        self.delegations.insert(id.clone(), record);
+        let approvals: Vec<&str> = request.approval_ids.iter().map(String::as_str).collect();
+        self.audit_detail(
+            stamp,
+            ctx.now_ms,
+            IdentityEvent::DelegationExtended,
+            Some(id),
+            format!("from={before} to={after} approvals={}", approvals.join(",")),
+        );
+        Ok(IdentityReply::DelegationExtended {
+            delegation_id: id.clone(),
+            expires_at_ms: after,
+            bounded: asked > last,
+        })
+    }
+
     fn revoke_delegation(
         &mut self,
         request: &ObjectRef,
@@ -230,13 +328,7 @@ impl IdentityStore {
         classifier: &dyn ScopeClassifier,
     ) -> Option<DelegationState> {
         let record = record.filter(|record| record.tenant == tenant)?;
-        let standing = if record.revoked_at.is_some() {
-            DelegationStanding::Revoked
-        } else if record.expires_at <= now_ms {
-            DelegationStanding::Expired
-        } else {
-            DelegationStanding::Active
-        };
+        let standing = self.standing_of(&record, now_ms);
         let principal_active = self.is_active(&record.principal);
         let holds_tool_scope = principal_active
             && self
@@ -283,6 +375,7 @@ impl IdentityStore {
             operations: state.record.operations.into_iter().collect(),
             run_id: state.record.run_id,
             agent: state.record.agent,
+            run_item: state.record.run_item,
         })
     }
 }

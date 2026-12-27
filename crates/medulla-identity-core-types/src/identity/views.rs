@@ -56,6 +56,7 @@ impl UserView {
             roles,
             created_at_ms,
             disabled_at_ms: _,
+            delegations_ended_at_ms: _,
             last_login_at_ms,
         } = user.clone();
         let CredentialFacts {
@@ -240,6 +241,13 @@ pub enum IdentityReply<C = ()> {
     Done {
         changed: bool,
     },
+    /// `extend_run_delegation`: the end that now holds. `bounded` says that the longest lifetime
+    /// cut it (MEDULLA-IDENTITY-R742.5).
+    DelegationExtended {
+        delegation_id: String,
+        expires_at_ms: u64,
+        bounded: bool,
+    },
     Config(IdentityConfig),
     Principal {
         principal_id: String,
@@ -361,6 +369,15 @@ impl IdentityReply {
             Self::WireLoginGranted(value) => IdentityReply::WireLoginGranted(value),
             Self::WireLoginRevoked(value) => IdentityReply::WireLoginRevoked(value),
             Self::Done { changed } => IdentityReply::Done { changed },
+            Self::DelegationExtended {
+                delegation_id,
+                expires_at_ms,
+                bounded,
+            } => IdentityReply::DelegationExtended {
+                delegation_id,
+                expires_at_ms,
+                bounded,
+            },
             Self::Principal { principal_id } => IdentityReply::Principal { principal_id },
             Self::LinkedPrincipal { principal_id } => {
                 IdentityReply::LinkedPrincipal { principal_id }

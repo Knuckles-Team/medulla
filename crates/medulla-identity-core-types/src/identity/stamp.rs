@@ -125,6 +125,9 @@ pub struct IdentityStamp {
     /// precondition the engine can check itself).
     #[serde(default)]
     pub engine_loopback: bool,
+    /// What the boundary read for the move of a delegation's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extension: Option<super::delegation::DelegationExtensionFacts>,
 }
 
 impl IdentityStamp {
@@ -141,6 +144,7 @@ impl IdentityStamp {
             sealed_secret: None,
             totp_step: None,
             engine_loopback: false,
+            extension: None,
         }
     }
 

@@ -476,6 +476,17 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: IDENTITY_COLLISION, IDENTITY_FULL, DELEGATION_INVALID.
   - Release: 3.3.6.
   - Accept: `cargo test -p medulla-isolation delegation_rows`.
+- [ ] T3642 [US6] MEDULLA-IDENTITY-R742.5 Let a waiting run move the end of its own delegation
+  - Files: `crates/medulla-identity-core-types/src/identity/delegation.rs`, `crates/medulla-identity-core-types-store/src/store/delegation.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/delegation_end.rs`, `tests/identity/test_run_waits_for_a_person_served.py`.
+  - Types: `DelegationExtend`, `DelegationExtensionFacts`, `DelegationRunItem`.
+  - Wire: `Identity` with the family `delegation` and the op `extend`; the answer `delegation_extended`.
+  - Machine: `DelegationMachine`.
+  - Storage: three optional fields of the row of a delegation and one of a user.
+  - Outcome: The end must move for this run only, at most to the bound that counts from the first recording.
+  - Refusal triggers: DELEGATION_INVALID, APPROVAL_NOT_OPEN, INVALID_ARGUMENT.
+  - Out of scope: a longer first recording, and any other kind of delegation.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_run_waits_for_a_person_served.py -q`.
 - [ ] T181 [US1] MEDULLA-IDENTITY-R744.1 Judge scheduled runs at each request.
   - Files: `crates/medulla-identity-core-types-store/src/store/delegation.rs`, new: `tests/identity/test_scheduled_run_delegation_served.py`.
   - Outcome: The test must cover a withdrawal, a lost right, the end and another schedule.

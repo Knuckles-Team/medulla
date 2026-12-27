@@ -210,6 +210,7 @@ impl IdentityStore {
             roles: BTreeSet::new(),
             created_at_ms: row.get("created_at_ms").as_u64().unwrap_or(now_ms),
             disabled_at_ms: row.get("disabled_at_ms").as_u64(),
+            delegations_ended_at_ms: None,
             last_login_at_ms: row.get("last_login_at_ms").as_u64(),
         };
         self.insert_user(user, &BTreeSet::new(), "local");

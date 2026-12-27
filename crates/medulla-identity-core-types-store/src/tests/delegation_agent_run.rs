@@ -329,3 +329,214 @@ fn a_person_records_an_agent_run_delegation_of_their_own_rights_and_nothing_wide
     )
     .unwrap();
 }
+
+/// The op a run sends to move the end of `id`, with what the request boundary read for it.
+fn move_end(
+    store: &mut IdentityStore,
+    (principal, id, acting_under): (&str, &str, &str),
+    (approvals_end_ms, remaining_work_ms): (Option<u64>, u64),
+    now: u64,
+) -> Result<(u64, bool), IdentityRefusal> {
+    let work_item_id = "item-1".to_string();
+    let request = DelegationExtend {
+        tenant: TENANT.to_string(),
+        delegation_id: id.to_string(),
+        work_item_id: work_item_id.clone(),
+        approval_ids: approvals_end_ms
+            .map(|_| "question-1".to_string())
+            .into_iter()
+            .collect(),
+        remaining_work_ms,
+    };
+    let mut stamp = IdentityStamp::for_actor(actor(principal, &[]));
+    stamp.actor.delegated = true;
+    stamp.extension = Some(DelegationExtensionFacts {
+        acting_under: acting_under.to_string(),
+        run_item: DelegationRunItem {
+            graph: "work".to_string(),
+            work_item_id,
+        },
+        approvals_end_ms,
+        longest_ms: 1_000_000,
+    });
+    let op = IdentityOp::Delegation(DelegationOp::Extend { request });
+    match store.apply(&op, &stamp, &ctx_at(now))? {
+        IdentityReply::DelegationExtended {
+            expires_at_ms,
+            bounded,
+            ..
+        } => Ok((expires_at_ms, bounded)),
+        other => panic!("{other:?}"),
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R742.5
+#[test]
+fn a_run_that_waits_for_a_person_moves_the_end_of_its_own_delegation_up_to_the_bound() {
+    let mut store = store_in(AuthMode::Local);
+    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
+    let ends = NOW + 60_000;
+    store
+        .apply(
+            &record(DELEGATION, agent_run(&alice)),
+            &admin(),
+            &ctx_at(NOW),
+        )
+        .unwrap();
+    let kept = row(&store, DELEGATION).unwrap();
+    assert_eq!(
+        (kept.recorded_at, kept.first_expires_at),
+        (Some(NOW), Some(ends))
+    );
+    let own = (alice.as_str(), DELEGATION, DELEGATION);
+
+    // Without an open approval the end does not move away.
+    assert_eq!(
+        move_end(&mut store, own, (None, 60_000), NOW + 10),
+        Ok((ends, false))
+    );
+    let asked = Some(NOW + 500_000);
+    assert_eq!(
+        move_end(&mut store, own, (asked, 60_000), NOW + 10),
+        Ok((NOW + 560_000, false))
+    );
+    // Asked again and again, the bound still counts from the first recording.
+    for step in 1..5 {
+        let at = NOW + step * 200_000;
+        let moved = move_end(&mut store, own, (Some(at + 900_000), 60_000), at);
+        assert_eq!(moved, Ok((NOW + 1_000_000, true)), "step {step}");
+    }
+    let moved = row(&store, DELEGATION).unwrap();
+    assert_eq!(moved.first_expires_at, Some(ends));
+    let unmoved = |record: DelegationRecord| {
+        (
+            record.principal,
+            record.run_id,
+            record.agent,
+            record.operations,
+            record.tenant,
+        )
+    };
+    assert_eq!(unmoved(moved), unmoved(kept));
+
+    // It shortens at any time, and what has ended does not come back.
+    let at = NOW + 900_000;
+    assert_eq!(
+        move_end(&mut store, own, (None, 1_000), at),
+        Ok((at + 1_000, false))
+    );
+    assert_eq!(
+        move_end(&mut store, own, (asked, 1_000), at + 1_000),
+        Err(IdentityRefusal::DelegationInvalid)
+    );
+    let trail = store
+        .audit_trail()
+        .entries()
+        .filter(|entry| entry.event == IdentityEvent::DelegationExtended && entry.actor == alice);
+    let last = trail.last().unwrap();
+    assert_eq!(last.target.as_deref(), Some(DELEGATION));
+    assert!(last
+        .detail
+        .starts_with(&format!("from={} to={}", NOW + 1_000_000, at + 1_000)));
+}
+
+// spec: MEDULLA-IDENTITY-R742.5
+#[test]
+fn nobody_else_moves_the_end_of_a_delegation_and_nothing_longer_is_asked() {
+    let mut store = store_in(AuthMode::Local);
+    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
+    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    for id in [DELEGATION, "delegation:run-2"] {
+        store
+            .apply(&record(id, agent_run(&alice)), &admin(), &ctx_at(NOW))
+            .unwrap();
+    }
+    let asked = (Some(NOW + 500_000), 60_000);
+    let before = store.clone();
+    for (who, id, acting_under) in [
+        (alice.as_str(), "delegation:run-2", DELEGATION),
+        (bob.as_str(), DELEGATION, DELEGATION),
+        (alice.as_str(), "delegation:none", "delegation:none"),
+    ] {
+        let refused = move_end(&mut store, (who, id, acting_under), asked, NOW);
+        assert_eq!(
+            refused,
+            Err(IdentityRefusal::DelegationInvalid),
+            "{who} {id}"
+        );
+    }
+    let longer = (Some(NOW + 500_000), 60_001);
+    assert_eq!(
+        move_end(&mut store, (&alice, DELEGATION, DELEGATION), longer, NOW),
+        Err(IdentityRefusal::InvalidRequest)
+    );
+    assert_eq!(store, before, "a refusal changes nothing");
+    // The fields the engine writes are not the client's to state.
+    for state in [
+        |record: &mut DelegationRecord| record.recorded_at = Some(NOW + 1),
+        |record: &mut DelegationRecord| record.first_expires_at = Some(NOW + 1),
+    ] {
+        let mut stated = agent_run(&alice);
+        state(&mut stated);
+        assert_eq!(
+            store.apply(&record("delegation:run-3", stated), &admin(), &ctx_at(NOW)),
+            Err(IdentityRefusal::InvalidRequest)
+        );
+    }
+}
+
+// spec: MEDULLA-IDENTITY-R742.5
+#[test]
+fn every_run_of_a_person_ends_when_the_person_signs_out_everywhere_or_is_disabled() {
+    let status = |principal: &str, status| {
+        IdentityOp::User(UserOp::SetStatus {
+            request: UserStatusChange {
+                principal_id: principal.to_string(),
+                status,
+            },
+        })
+    };
+    let mut store = store_in(AuthMode::Local);
+    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
+    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    for (id, who) in [("d:alice", &alice), ("d:bob", &bob)] {
+        store
+            .apply(&record(id, agent_run(who)), &admin(), &ctx_at(NOW))
+            .unwrap();
+    }
+    let acts = |store: &IdentityStore, id: &str| {
+        let actor = store.delegated_actor(row(store, id), TENANT, NOW + 10, &TestRegistry);
+        actor.is_some()
+    };
+    assert!(acts(&store, "d:alice") && acts(&store, "d:bob"));
+    let everywhere = IdentityOp::Session(SessionOp::RevokeAll {
+        request: ObjectRef { id: alice.clone() },
+    });
+    store
+        .apply(&everywhere, &admin(), &ctx_at(NOW + 1))
+        .unwrap();
+    assert!(!acts(&store, "d:alice") && acts(&store, "d:bob"));
+    let asked = (Some(NOW + 500_000), 1);
+    assert_eq!(
+        move_end(&mut store, (&alice, "d:alice", "d:alice"), asked, NOW + 2),
+        Err(IdentityRefusal::DelegationInvalid)
+    );
+    // A run started after it goes on.
+    store
+        .apply(
+            &record("d:later", agent_run(&alice)),
+            &admin(),
+            &ctx_at(NOW + 3),
+        )
+        .unwrap();
+    assert!(acts(&store, "d:later"));
+    for (to, at) in [
+        (UserStatus::Disabled, NOW + 4),
+        (UserStatus::Active, NOW + 5),
+    ] {
+        store
+            .apply(&status(&alice, to), &admin(), &ctx_at(at))
+            .unwrap();
+        assert!(!acts(&store, "d:later"), "{to:?}");
+    }
+}

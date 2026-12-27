@@ -20,7 +20,8 @@ use std::sync::Arc;
 /// A panic while holding a store handle lock may have left the handle half-updated;
 /// refuse to continue with it rather than recover silently (clippy.toml forbids
 /// `PoisonError::into_inner`).
-const STORE_LOCK_POISONED: &str = "store handle lock poisoned: a panic occurred while it was held";
+pub(super) const STORE_LOCK_POISONED: &str =
+    "store handle lock poisoned: a panic occurred while it was held";
 
 // NOTE: bare `mutation_batches`/`mutation_idempotency`/`mutation_outbox` are
 // DELIBERATELY NOT listed here. Those exact names are still the live,

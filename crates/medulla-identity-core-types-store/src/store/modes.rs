@@ -290,6 +290,7 @@ impl IdentityStore {
                 roles: seed_user_roles(),
                 created_at_ms: now_ms,
                 disabled_at_ms: None,
+                delegations_ended_at_ms: None,
                 last_login_at_ms: None,
             },
         );

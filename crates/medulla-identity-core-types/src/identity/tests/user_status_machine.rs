@@ -299,6 +299,7 @@ fn active_and_revoked_are_derived() {
             roles: BTreeSet::new(),
             created_at_ms: 1,
             disabled_at_ms: None,
+            delegations_ended_at_ms: None,
             last_login_at_ms: None,
         };
         let json = serde_json::to_value(&user).unwrap();

@@ -57,6 +57,7 @@ fn named_delegation(op: &IdentityOp) -> Option<&str> {
     match op {
         IdentityOp::Delegation(DelegationOp::Record { request }) => Some(&request.work_item_id),
         IdentityOp::Delegation(DelegationOp::Revoke { request }) => Some(&request.id),
+        IdentityOp::Delegation(DelegationOp::Extend { request }) => Some(&request.delegation_id),
         _ => None,
     }
 }
@@ -449,7 +450,7 @@ impl IsolationLayer {
     /// The canonical digest of the current authorization image (policy and
     /// identities together), for the audit trail; empty when it cannot be
     /// computed.
-    fn image_digest(&self) -> String {
+    pub(super) fn image_digest(&self) -> String {
         {
             let identities: std::collections::BTreeMap<String, AgentIdentity> = self
                 .agents

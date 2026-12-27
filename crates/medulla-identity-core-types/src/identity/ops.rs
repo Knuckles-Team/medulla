@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::access::IdpConfig;
 use super::approval_key::{ApprovalKeyLookup, ApprovalKeyRegistration, ApprovalKeyRevocation};
 use super::config::ModeTransition;
-use super::delegation::DelegationRecordWrite;
+use super::delegation::{DelegationExtend, DelegationRecordWrite};
 use super::policy_bundle::PolicyBundleOp;
 use super::requests::{
     ApiKeyIssue, ApiKeyUse, AuthenticateRequest, CreateUserRequest, ExternalLogin,
@@ -38,6 +38,8 @@ pub const IDENTITY_AUTHENTICATE_SCOPE: &str = "identity:authenticate";
 pub const IDENTITY_SELF_SCOPE: &str = "identity:self";
 /// Directory provisioning (SCIM), bound to one `kind=scim` IdP.
 pub const IDENTITY_PROVISION_SCOPE: &str = "identity:provision";
+/// Write the work items a run works on.
+const WORK_WRITE_SCOPE: &str = "work:write";
 
 /// Which exact scope an op needs.
 ///
@@ -72,6 +74,8 @@ pub enum OpAuthority {
     /// `identity:self` acting on its own principal, or `identity:admin`
     /// (direct) acting on anyone's.
     SelfOrAdmin,
+    /// The agent-run delegation the request acts under, on itself. The store compares the two.
+    OwnRun,
 }
 
 impl OpAuthority {
@@ -97,6 +101,7 @@ impl OpAuthority {
             ],
             Self::Provision => &[IDENTITY_PROVISION_SCOPE, IDENTITY_AUTHENTICATE_SCOPE],
             Self::SelfOrAdmin => &[IDENTITY_SELF_SCOPE, IDENTITY_ADMIN_SCOPE],
+            Self::OwnRun => &[WORK_WRITE_SCOPE],
         }
     }
 
@@ -698,6 +703,7 @@ impl AccessOp {
 pub enum DelegationOp {
     Record { request: DelegationRecordWrite },
     Revoke { request: ObjectRef },
+    Extend { request: DelegationExtend },
 }
 
 impl DelegationOp {
@@ -705,6 +711,7 @@ impl DelegationOp {
         match self {
             Self::Record { .. } => meta("record_delegation", true, OpAuthority::SelfOrAdmin),
             Self::Revoke { .. } => meta("revoke_delegation", true, OpAuthority::Admin),
+            Self::Extend { .. } => meta("extend_run_delegation", true, OpAuthority::OwnRun),
         }
     }
 }

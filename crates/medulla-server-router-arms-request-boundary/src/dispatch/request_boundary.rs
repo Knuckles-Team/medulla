@@ -18,6 +18,8 @@ pub mod authorization;
 #[cfg(feature = "raft")]
 pub mod consensus;
 pub mod delegated_actor;
+#[cfg(all(feature = "redb", feature = "security"))]
+mod delegation_end;
 pub mod in_scope;
 pub mod method_errors;
 mod named_person;
@@ -228,7 +230,39 @@ pub async fn stamp_identity_request(
         ),
     )
     .await
-    .map_err(|error| Box::new(Response::err(req.id, error)))
+    .map_err(|error| Box::new(Response::err(req.id, error)))?;
+    #[cfg(feature = "redb")]
+    if !state_machine_authorized {
+        stamp_delegation_end(state, req, verified_context)
+            .await
+            .map_err(|error| Box::new(Response::err(req.id, error)))?;
+    }
+    Ok(())
+}
+
+/// Put what the graph says about a run that moves its delegation's end into the stamp of the op.
+#[cfg(all(feature = "redb", feature = "security"))]
+async fn stamp_delegation_end(
+    state: &Arc<RwLock<ServerState>>,
+    req: &mut Request,
+    verified_context: &VerifiedRequestContext,
+) -> Result<(), String> {
+    use medulla_identity_core_types::identity::{ops::DelegationOp, IdentityOp};
+    let extend = match &req.method {
+        Method::Identity { op, .. } => match op {
+            IdentityOp::Delegation(DelegationOp::Extend { request }) => request.clone(),
+            _ => return Ok(()),
+        },
+        _ => return Ok(()),
+    };
+    let facts = delegation_end::facts(state, req, verified_context, &extend).await?;
+    if let Method::Identity {
+        stamp: Some(stamp), ..
+    } = &mut req.method
+    {
+        stamp.extension = Some(facts);
+    }
+    Ok(())
 }
 
 /// Register the sandbox principal as an ordinary agent when it has not been seen

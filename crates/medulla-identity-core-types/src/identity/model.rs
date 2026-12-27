@@ -263,6 +263,10 @@ pub struct UserRecord {
     pub created_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disabled_at_ms: Option<u64>,
+    /// When the principal last signed out everywhere or was taken out of service: an agent-run
+    /// delegation recorded until then has ended (MEDULLA-IDENTITY-R742.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegations_ended_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_login_at_ms: Option<u64>,
 }

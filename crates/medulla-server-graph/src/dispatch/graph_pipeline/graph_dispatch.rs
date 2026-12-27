@@ -179,6 +179,25 @@ pub async fn work_item_for_engine(
     read_for_engine(state, ctx, &method, read).await
 }
 
+/// One control lease of the caller's tenant, read like [`work_item_for_engine`].
+#[cfg(feature = "redb")]
+pub async fn control_lease_for_engine(
+    state: &Arc<RwLock<ServerState>>,
+    ctx: GraphOpContext<'_>,
+    tenant: &str,
+    lease_id: &str,
+) -> Option<medulla_work_types_orchestration::control_lease::ControlLeaseView> {
+    let method = Method::GetControlLease {
+        tenant: tenant.to_string(),
+        lease_id: lease_id.to_string(),
+    };
+    let read = medulla_h_jobs::work_item_read::WorkItemRead::ControlLease {
+        tenant: tenant.to_string(),
+        lease_id: lease_id.to_string(),
+    };
+    read_for_engine(state, ctx, &method, read).await
+}
+
 /// The live current plan of a run of the caller, read like [`work_item_for_engine`].
 #[cfg(feature = "redb")]
 pub async fn current_plan_for_engine(

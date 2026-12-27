@@ -10694,8 +10694,18 @@ class IdentityOpDelegationRevoke(BaseModel):
     request: ObjectRef
 
 
+class IdentityOpDelegationExtend(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    family: Literal["delegation"]
+    op: Literal["extend"]
+    request: DelegationExtend
+
+
 IdentityOpDelegation = Annotated[
-    IdentityOpDelegationRecord | IdentityOpDelegationRevoke,
+    IdentityOpDelegationRecord
+    | IdentityOpDelegationRevoke
+    | IdentityOpDelegationExtend,
     Field(discriminator="op"),
 ]
 
@@ -10758,6 +10768,13 @@ class IdentityReplyDone(BaseModel):
 
     kind: Literal["done"]
     value: IdentityReplyDoneValue
+
+
+class IdentityReplyDelegationExtended(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["delegation_extended"]
+    value: IdentityReplyDelegationExtendedValue
 
 
 class IdentityReplyConfig(BaseModel):
@@ -10994,6 +11011,7 @@ class IdentityReplyLoginState(BaseModel):
 IdentityReply = Annotated[
     IdentityReplyApprovalKey
     | IdentityReplyDone
+    | IdentityReplyDelegationExtended
     | IdentityReplyConfig
     | IdentityReplyPrincipal
     | IdentityReplyLinkedPrincipal
@@ -11036,6 +11054,14 @@ class IdentityReplyDoneValue(BaseModel):
     changed: bool
 
 
+class IdentityReplyDelegationExtendedValue(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bounded: bool
+    delegation_id: str
+    expires_at_ms: Annotated[int, Field(ge=0)]
+
+
 class IdentityReplyLinkedPrincipalValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -11068,6 +11094,7 @@ class IdentityStamp(BaseModel):
 
     actor: IdentityActor
     engine_loopback: bool | None = None
+    extension: DelegationExtensionFacts | None = None
     minted_principal_id: str | None = None
     minted_session_ref: str | None = None
     password_check: PasswordCheck | None = None
@@ -37424,6 +37451,7 @@ IdentityEvent = (
     | Literal["directory_group_changed"]
     | Literal["delegation_recorded"]
     | Literal["delegation_revoked"]
+    | Literal["delegation_extended"]
     | Literal["policy_bound"]
     | Literal["policy_unbound"]
 )
@@ -39007,16 +39035,45 @@ class DelegationKind(str, Enum):
     AGENT_RUN = "agent_run"
 
 
+class DelegationRunItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: str
+    work_item_id: str
+
+
+class DelegationExtend(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval_ids: list[str] = Field(default_factory=list)
+    delegation_id: str
+    remaining_work_ms: Annotated[int, Field(ge=0)]
+    tenant: str
+    work_item_id: str
+
+
+class DelegationExtensionFacts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    acting_under: str
+    approvals_end_ms: Annotated[int, Field(ge=0)] | None = None
+    longest_ms: Annotated[int, Field(ge=0)]
+    run_item: DelegationRunItem
+
+
 class DelegationRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     agent: str | None = None
     expires_at: Annotated[int, Field(ge=0)]
+    first_expires_at: Annotated[int, Field(ge=0)] | None = None
     kind: DelegationKind = DelegationKind.TOOL_TASK
     operations: list[str] = Field(default_factory=list)
     principal: str
+    recorded_at: Annotated[int, Field(ge=0)] | None = None
     revoked_at: Annotated[int, Field(ge=0)] | None = None
     run_id: str | None = None
+    run_item: DelegationRunItem | None = None
     tenant: str
     tool: str
 
@@ -51570,10 +51627,13 @@ __all__ = [
     "DeclaredText",
     "DegreeCentralityAllResult",
     "DegreeCentralityAllResultValueItem",
+    "DelegationExtend",
+    "DelegationExtensionFacts",
     "DelegationKind",
     "DelegationRecord",
     "DelegationRecordWrite",
     "DelegationStanding",
+    "DelegationRunItem",
     "DelegationState",
     "DelegationTarget",
     "DelegationTargetAgent",
@@ -52256,6 +52316,7 @@ __all__ = [
     "IdentityOpCredentialSetPassword",
     "IdentityOpDelegation",
     "IdentityOpDelegationRecord",
+    "IdentityOpDelegationExtend",
     "IdentityOpDelegationRevoke",
     "IdentityOpIdp",
     "IdentityOpIdpLink",
@@ -52316,6 +52377,7 @@ __all__ = [
     "IdentityReplyConfig",
     "IdentityReplyDirectoryGroup",
     "IdentityReplyDirectoryGroups",
+    "IdentityReplyDelegationExtended",
     "IdentityReplyDone",
     "IdentityReplyDoneValue",
     "IdentityReplyGroups",

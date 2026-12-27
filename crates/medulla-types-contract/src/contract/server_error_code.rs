@@ -288,6 +288,9 @@ closed_error_codes! {
         /// MEDULLA-IDENTITY-R742: a WorkItem names an agent-run delegation that is revoked,
         /// expired, or whose principal no longer holds its operations.
         DelegationInvalid => "DELEGATION_INVALID",
+        /// MEDULLA-IDENTITY-R742.5: a run names an approval that is decided, ended, unknown or of
+        /// another run to move the end of its delegation.
+        ApprovalNotOpen => "APPROVAL_NOT_OPEN",
         // MEDULLA-DECISION-ENGINE-R134.111.28: the start of a step of a bound plan.
         PlanNotBound => "PLAN_NOT_BOUND",
         PlanDigestChanged => "PLAN_DIGEST_CHANGED",

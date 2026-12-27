@@ -79,6 +79,8 @@ pub enum IdentityEvent {
     /// A WorkItem delegation record was written or revoked.
     DelegationRecorded,
     DelegationRevoked,
+    /// A run moved the end of its own delegation (MEDULLA-IDENTITY-R742.5).
+    DelegationExtended,
     /// A policy rule bundle was bound to a scope, or the scope was freed
     /// (MEDULLA-IDENTITY-R702).
     PolicyBound,

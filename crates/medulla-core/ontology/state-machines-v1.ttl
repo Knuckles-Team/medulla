@@ -13200,3 +13200,87 @@
     :fromState :CheckpointContentMachine_Kept ;
     :toState :CheckpointContentMachine_Deleted ;
     :firedBy :CheckpointContentMachine_Event_Delete .
+
+# spec: MEDULLA-IDENTITY-R742.5
+# The delegation machine. The Rust edge table DELEGATION_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:DelegationState a owl:Class ;
+    rdfs:label "Delegation State"@en ;
+    rdfs:comment "A state of the delegation machine."@en ;
+    rdfs:subClassOf :State .
+
+:DelegationTerminalState a owl:Class ;
+    rdfs:label "Delegation Terminal State"@en ;
+    rdfs:comment "A terminal state of the delegation machine."@en ;
+    rdfs:subClassOf :TerminalState, :DelegationState .
+
+:DelegationTransition a owl:Class ;
+    rdfs:label "Delegation Transition"@en ;
+    rdfs:comment "A transition of the delegation machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:DelegationEvent a owl:Class ;
+    rdfs:label "Delegation Event"@en ;
+    rdfs:comment "An event of the delegation machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:DelegationMachine a :StateMachine ;
+    rdfs:label "Delegation machine"@en ;
+    :initialState :DelegationMachine_Active ;
+    :hasState :DelegationMachine_Active, :DelegationMachine_Expired, :DelegationMachine_Revoked .
+
+:DelegationMachine_Active a :DelegationState ;
+    rdfs:label "Delegation Active"@en ;
+    rdfs:comment "A request can act under it."@en ;
+    :storedForm "active" .
+
+:DelegationMachine_Expired a :DelegationState ;
+    rdfs:label "Delegation Expired"@en ;
+    rdfs:comment "The clock of the engine reached its end."@en ;
+    :storedForm "expired" .
+
+:DelegationMachine_Revoked a :DelegationTerminalState ;
+    rdfs:label "Delegation Revoked"@en ;
+    rdfs:comment "It was withdrawn or ended with its run or the sessions of its person."@en ;
+    :storedForm "revoked" .
+
+:DelegationMachine_Event_MoveEnd a :DelegationEvent ;
+    rdfs:label "Delegation MoveEnd"@en ;
+    rdfs:comment "The delegation itself moves its end, later or earlier."@en .
+
+:DelegationMachine_Event_Expire a :DelegationEvent ;
+    rdfs:label "Delegation Expire"@en ;
+    rdfs:comment "The clock of the engine reaches the end."@en .
+
+:DelegationMachine_Event_Revoke a :DelegationEvent ;
+    rdfs:label "Delegation Revoke"@en ;
+    rdfs:comment "It is withdrawn, its run ends, or its person signs out everywhere or is disabled."@en .
+
+:DelegationMachine_L01 a :DelegationTransition ;
+    rdfs:label "Delegation L01"@en ;
+    :edgeId "L01" ;
+    :fromState :DelegationMachine_Active ;
+    :toState :DelegationMachine_Active ;
+    :firedBy :DelegationMachine_Event_MoveEnd .
+
+:DelegationMachine_L02 a :DelegationTransition ;
+    rdfs:label "Delegation L02"@en ;
+    :edgeId "L02" ;
+    :fromState :DelegationMachine_Active ;
+    :toState :DelegationMachine_Expired ;
+    :firedBy :DelegationMachine_Event_Expire .
+
+:DelegationMachine_L03 a :DelegationTransition ;
+    rdfs:label "Delegation L03"@en ;
+    :edgeId "L03" ;
+    :fromState :DelegationMachine_Active ;
+    :toState :DelegationMachine_Revoked ;
+    :firedBy :DelegationMachine_Event_Revoke .
+
+:DelegationMachine_L04 a :DelegationTransition ;
+    rdfs:label "Delegation L04"@en ;
+    :edgeId "L04" ;
+    :fromState :DelegationMachine_Expired ;
+    :toState :DelegationMachine_Revoked ;
+    :firedBy :DelegationMachine_Event_Revoke .

@@ -377,13 +377,25 @@ impl IdentityStore {
         event: IdentityEvent,
         target: Option<&str>,
     ) {
+        self.audit_detail(stamp, now_ms, event, target, String::new());
+    }
+
+    /// [`Self::audit_event`] with a short detail that holds no secret.
+    pub(crate) fn audit_detail(
+        &mut self,
+        stamp: &IdentityStamp,
+        now_ms: u64,
+        event: IdentityEvent,
+        target: Option<&str>,
+        detail: String,
+    ) {
         self.audit.append(AuditRecord {
             at_ms: now_ms,
             actor: stamp.actor.principal_id.clone(),
             event,
             target: target.map(str::to_string),
             ip_prefix: None,
-            detail: String::new(),
+            detail,
             tenant: stamp.session_tenant.clone(),
             authorization_digest: None,
         });

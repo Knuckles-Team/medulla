@@ -1251,11 +1251,11 @@ mod tests {
     fn a_store_with_delegations_in_its_image_is_refused_and_left_as_it_is() {
         let dir = tmp_dir("delegations-in-image");
         drop(open_test_store(&dir).unwrap());
-        let record = DelegationRecord {
+        let record = medulla_identity_core_types::identity::DelegationRecord {
             tenant: "tenant-a".to_string(),
             principal: "usr:alice".to_string(),
             expires_at: 2,
-            ..DelegationRecord::default()
+            ..Default::default()
         };
         let mut policy: serde_json::Value =
             serde_json::from_slice(&rbac_rows(&dir)["policy"]).unwrap();
@@ -1274,7 +1274,8 @@ mod tests {
         let before = rbac_rows(&dir);
         for _ in 0..2 {
             let opened = open_test_store(&dir).and_then(|store| store.authority_snapshot());
-            let refused = opened.expect_err("the store is refused").to_string();
+            let refused = opened.err().map(|error| error.to_string());
+            let refused = refused.expect("the store is refused");
             assert!(
                 refused.starts_with("RBAC_DELEGATIONS_IN_IMAGE"),
                 "{refused}"

@@ -7,7 +7,7 @@ use medulla_identity_core_types_store::store::delegation::{
 use super::delegation_bound::{delegate, operations, with_a_person, Wide, ALICE, TENANT};
 use super::*;
 use crate::rbac_persist::test_support::{image_bytes, keep_delegations, open_test_store};
-use crate::rbac_persist::RbacPolicyStore;
+use crate::rbac_persist::{MemoryRbacStore, RbacPolicyStore};
 
 fn run_of_alice(expires_at: u64) -> DelegationRecord {
     DelegationRecord {
