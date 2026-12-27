@@ -13,7 +13,7 @@ from collections.abc import Iterator
 import pytest
 from _sparql_solutions import solution_values
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 from .test_named_share_served import People
 
@@ -73,14 +73,16 @@ def test_who_reads_the_catalog_node_is_who_reads_the_query(
     query, asset = put(people.clients["owner"], share)
     everybody = set(people.clients)
     readers = everybody if share == "tenant" else {"owner"}
-    # A second put of the same version changes nothing on either node.
+    # A published version is immutable (MEDULLA-FEDERATED-QUERY-R708.4): a second put of
+    # the same version refuses, and neither node changes a reader.
     for _ in range(2):
         for node in (query, asset):
             seen = {
                 who for who, client in people.clients.items() if shown(client, node)
             }
             assert seen == readers, node
-        put(people.clients["owner"], share, query.split(":")[1])
+        with pytest.raises(EngineResponseError, match="STORED_QUERY_IMMUTABLE"):
+            put(people.clients["owner"], share, query.split(":")[1])
 
 
 @pytest.mark.spec(ROW)

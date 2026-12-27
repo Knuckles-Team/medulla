@@ -286,13 +286,23 @@ def test_a_row_put_under_the_id_of_a_dashboard_gets_nothing_of_it(board: Board) 
     assert board.secret not in str(board.clients["b"].nodes.properties(planted))
 
 
-def test_an_administrator_reads_the_rows_and_gets_no_grant_by_it(board: Board) -> None:
-    """Who governs the tenant reads every row of it; the operation asks for a grant."""
+def test_an_administrator_is_told_nothing_of_the_rows_and_gets_no_grant_by_it(
+    board: Board,
+) -> None:
+    """The row rule knows no administrator: a private row is read by its owner,
+    by whom its grants name and by ``System`` alone (MEDULLA-IDENTITY-R963,
+    MEDULLA-IDENTITY-R944). An administrator governs the methods of the
+    tenant, not its rows, so the rows stay hidden from it as from a stranger,
+    the owner reads them still, and the operation asks for a grant whatever
+    the caller governs."""
     name = f"usr:admin-{uuid.uuid4().hex}"
     register_administrators(name)
     client = board.people._connect(request_context(agent_id=name))
     try:
-        assert client.nodes.properties(f"dashboard:{board.id}")
+        asset = f"dashboard:{board.id}"
+        # A hidden row answers like an absent one; the row is there for its owner.
+        assert client.nodes.properties(asset) is None
+        assert board.clients["owner"].nodes.properties(asset)
         with pytest.raises(EngineResponseError, match=REFUSED):
             request = {"op": {"op": "get", "id": board.id}}
             client._send("DashboardAsset", request, GRAPH)
