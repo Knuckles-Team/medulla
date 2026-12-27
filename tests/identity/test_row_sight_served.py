@@ -152,7 +152,10 @@ STATEMENTS = {
     "copy": (
         "MATCH (a), (m) WHERE a.id = '{end}' AND m.id = '{node}' SET a.copy = m.secret"
     ),
-    "guess": "MATCH (a) WHERE a.secret = '{secret}' SET a.copy = 'found'",
+    "guess": (
+        "MATCH (a) WHERE a.secret = '{secret}'"  # sanitizer:ignore
+        " SET a.copy = 'found'"
+    ),
 }
 
 

@@ -29,7 +29,7 @@ from conftest import (
 from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 from medulla.generated import coordination, graph, storage, transactions
 
-SECRET = "test-medulla-secret"
+SECRET = "test-medulla-secret"  # sanitizer:ignore synthetic
 SEALED_LOOKING = b"\xe6" + b"\x01" * 40
 SCOPES = ["graph:read", "graph:write", "kg:read", "kg:write", "txn:control"]
 

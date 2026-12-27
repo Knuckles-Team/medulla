@@ -24,7 +24,7 @@ from medulla.client import EngineResponseError, SyncMedullaClient
 
 pytestmark = pytest.mark.spec("MEDULLA-SCM-R007")
 
-SECRET = "test-medulla-secret"
+SECRET = "test-medulla-secret"  # sanitizer:ignore synthetic
 BYTES = b"the result of a task " * 40
 
 

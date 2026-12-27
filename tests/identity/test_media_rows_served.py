@@ -45,7 +45,7 @@ import campaign_multimodal as media
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R760.10")
 
-SECRET = "test-medulla-secret"
+SECRET = "test-medulla-secret"  # sanitizer:ignore synthetic
 PREFIX = "__eg_internal_served_"
 
 ROWS = {**CREATES, **CREATES_ONLY, **CHANGES, **MERGES, **REMOVALS}

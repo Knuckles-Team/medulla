@@ -214,7 +214,16 @@ def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
                 if not committed:
                     continue
                 break
-            client.work_items.submit(_limited("workitem:first"))
+            # An engine that was killed takes a request once the seconds are over in which
+            # it cannot know which requests it has already seen; it names that second.
+            while True:
+                try:
+                    client.work_items.submit(_limited("workitem:first"))
+                    break
+                except EngineResponseError as refused:
+                    if refused.code != "AUTH_REPLAY_WINDOW_UNSEALED":
+                        raise
+                    time.sleep(0.2)
         finally:
             stop_server(process, name="solo", log_path=log_path)
     assert interrupted, "no kill met the first read"

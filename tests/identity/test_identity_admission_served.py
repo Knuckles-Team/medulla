@@ -468,7 +468,10 @@ def test_a_provider_setting_that_holds_a_secret_is_refused_by_its_name(tmp_path:
         for setting, field in (
             ({"client_secret": held}, "client_secret"),
             ({"bind": [{"Pass-Word": held}]}, "Pass-Word"),
-            ({"issuer": f"https://me:{held}@people.example"}, "issuer"),
+            (
+                {"issuer": f"https://me:{held}@people.example"},  # sanitizer:ignore
+                "issuer",
+            ),
         ):
             text = json.dumps({**kept, **setting})
             with pytest.raises(EngineResponseError) as refused:

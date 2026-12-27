@@ -378,7 +378,8 @@ def test_a_row_of_another_principal_answers_as_an_absent_one(
 
 FILTERS: dict[str, Callable[[SyncMedullaClient, str, str], Any]] = {
     "sql": lambda c, label, value: c.query.sql(
-        f"SELECT count(*) AS n FROM nodes WHERE type = '{label}' AND secret = '{value}'"
+        f"SELECT count(*) AS n FROM nodes WHERE type = '{label}'"
+        f" AND secret = '{value}'"  # sanitizer:ignore
     ),
     "cypher": lambda c, label, value: c.query.cypher_read(
         f"MATCH (n:{label}) WHERE n.secret = '{value}' RETURN n.id AS id"

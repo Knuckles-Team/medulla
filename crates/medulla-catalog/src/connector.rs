@@ -662,7 +662,7 @@ mod tests {
             description: None,
         };
         let members = [
-            resource("https://ann:secret-hidden@host/a", "Orders"),
+            resource("https://ann:secret-hidden@host/a", "Orders"), // sanitizer:ignore synthetic
             resource("https://ann:secret-hidden2@host/a", "Refunds"),
             resource("https://host/b?token=hidden", "https://host/b?token=hidden"),
             resource("file:///hidden/c", "Notes"),

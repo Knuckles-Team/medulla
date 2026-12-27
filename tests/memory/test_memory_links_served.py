@@ -38,7 +38,7 @@ ROW = "MEDULLA-DECISION-ENGINE-R651.13"
 AUTHOR = "MEDULLA-DECISION-ENGINE-R651.14"
 VECTOR = [1.0, 0.0, 0.0, 0.0]
 pytestmark = pytest.mark.no_engine  # The file has an engine of its own.
-SECRET = "synthetic-memory-links-secret"  # nosec B105
+SECRET = "synthetic-memory-links-secret"  # nosec B105  # sanitizer:ignore synthetic
 # What a person of the desk may do. Nobody of them is an administrator.
 RIGHTS = [
     *("kg:read", "graph:read", "edge:read", "edge:write", "identity:self"),

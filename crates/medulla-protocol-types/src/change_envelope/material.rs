@@ -387,7 +387,7 @@ mod tests {
     fn an_address_is_shown_without_its_secrets() {
         for (address, shown) in [
             ("data://demo/orders", "data://demo/orders"),
-            ("https://user:secret@host.org/a", "https://host.org/a"),
+            ("https://user:secret@host.org/a", "https://host.org/a"), // sanitizer:ignore synthetic
             ("https://a@b:pw@host.org", "https://host.org"),
             (
                 "https://h/a?token=x&page={page}",

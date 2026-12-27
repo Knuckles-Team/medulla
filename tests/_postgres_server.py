@@ -143,7 +143,10 @@ def provisioned_postgres(port: int = PG_PORT) -> Iterator[PostgresServer]:
         )
     try:
         handle = PostgresServer(
-            dsn=f"postgres://postgres:{PG_PASSWORD}@127.0.0.1:{port}/postgres?sslmode=disable",
+            dsn=(
+                f"postgres://postgres:{PG_PASSWORD}@127.0.0.1"  # sanitizer:ignore
+                f":{port}/postgres?sslmode=disable"
+            ),
             port=port,
             _psql=bins / "psql",
         )

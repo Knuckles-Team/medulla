@@ -29,7 +29,7 @@ from medulla.client import EngineResponseError, SyncMedullaClient
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "release_campaigns"))
 import campaign_multimodal as media
 
-SECRET = "test-medulla-secret"
+SECRET = "test-medulla-secret"  # sanitizer:ignore synthetic
 
 
 def _client(
