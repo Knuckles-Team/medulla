@@ -523,7 +523,7 @@ macro_rules! __eg_method_chunk_4 {
     Identity {
         op: medulla_identity_core_types::identity::IdentityOp,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        stamp: Option<medulla_identity_core_types::identity::IdentityStamp>,
+        stamp: Option<Box<medulla_identity_core_types::identity::IdentityStamp>>,
     },
 
     ApplyMultisigMutation {

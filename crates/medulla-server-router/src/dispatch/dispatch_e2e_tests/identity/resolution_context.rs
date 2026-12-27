@@ -771,7 +771,7 @@ async fn reference_renewal_rechecks_boundary_and_global_revision() {
             caller,
             Method::Identity {
                 op: renew(authority_revision),
-                stamp: Some(forged.clone()),
+                stamp: Some(Box::new(forged.clone())),
             },
         )
         .await;

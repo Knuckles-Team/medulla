@@ -43,7 +43,7 @@ async fn approval_key_stamping_erases_session_secret_and_replaces_untrusted_evid
         forged.session_tenant = Some("caller-tenant".into());
         let mut method = Method::Identity {
             op: IdentityOp::Credential(op),
-            stamp: Some(forged),
+            stamp: Some(Box::new(forged)),
         };
         stamp_identity(
             &state,

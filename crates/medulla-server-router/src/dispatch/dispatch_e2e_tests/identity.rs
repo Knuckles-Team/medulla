@@ -61,7 +61,15 @@ async fn send_stamped(
     op: IdentityOp,
     forged: Option<IdentityStamp>,
 ) -> Response {
-    send_method(state, context, Method::Identity { op, stamp: forged }).await
+    send_method(
+        state,
+        context,
+        Method::Identity {
+            op,
+            stamp: forged.map(Box::new),
+        },
+    )
+    .await
 }
 
 async fn send(
@@ -424,7 +432,7 @@ async fn caller_cannot_choose_session_record_provenance() {
     forged.session_tenant = Some("caller-tenant".into());
     let mut method = Method::Identity {
         op: sign_in(PASSWORD, SESSION),
-        stamp: Some(forged),
+        stamp: Some(Box::new(forged)),
     };
     stamp_identity(
         &state,

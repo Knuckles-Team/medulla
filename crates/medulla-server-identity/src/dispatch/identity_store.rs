@@ -109,7 +109,7 @@ pub async fn stamp_identity(
     .await
     .map_err(|error| format!("IDENTITY_STAMP_FAILED: {error}"))?
     .map_err(|refusal| refusal.to_string())?;
-    (*op, *stamp) = (derived.0, Some(derived.1));
+    (*op, *stamp) = (derived.0, Some(Box::new(derived.1)));
     Ok(())
 }
 
@@ -128,7 +128,7 @@ pub async fn dispatch_identity(
     req_id: u64,
     context: &VerifiedRequestContext,
     authority: ElevationStampAuthority,
-    (op, stamp): (IdentityOp, Option<IdentityStamp>),
+    (op, stamp): (IdentityOp, Option<Box<IdentityStamp>>),
 ) -> Response {
     let Some(stamp) = stamp else {
         return Response::err(req_id, UNSTAMPED);
