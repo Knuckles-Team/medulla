@@ -1428,6 +1428,11 @@ async fn show_staged_commit(
         state.registry.handle(graph).filter(|_| !left)
     };
     let Some(kept) = kept else { return };
+    // What the commit freed goes back first, so the rows do not come on top of it
+    // (MEDULLA-DURABLE-KERNEL-R086.15). A step that fails leaves the memory where it is.
+    if let Err(error) = medulla_server_api::api::dispatch_support::give_back_freed_memory().await {
+        tracing::warn!(error = %error, "memory that a staged commit freed was not given back");
+    }
     let shown = {
         let (backend, core) = (Arc::clone(persistence), Arc::clone(&kept.core));
         let (graph, name) = (graph.to_string(), graph_fname.to_string());
