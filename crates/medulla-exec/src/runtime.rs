@@ -334,7 +334,7 @@ fn spill_roundtrip(rs: RowSet) -> Result<RowSet, String> {
     let bytes = rmp_serde::to_vec(&rows).map_err(|e| format!("spill encode: {e}"))?;
     drop(rows);
 
-    let mut file = medulla_core::fs::ephemeral::UnnamedFile::new("mp")
+    let mut file = medulla_direct_state::ephemeral::UnnamedFile::new("mp")
         .map_err(|_| "unable to create query spill file".to_string())?;
     file.write_all(&bytes)
         .map_err(|_| "unable to write query spill file".to_string())?;

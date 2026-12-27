@@ -85,7 +85,7 @@ def test_the_gate_refuses_a_wider_rule_for_a_row_without_an_owner(
 @pytest.mark.parametrize(
     ("part", "before", "after"),
     [
-        ("txn", "if entry.value().lock().agent != txn_owner", "if false"),
+        ("txn", "if txn.agent != txn_owner", "if false"),
         ("txn", "|| txn.agent != authority.owner_scope()", ""),
         ("query", "if guard.agent != expected_owner", "if false"),
         # The comparison stays, and nothing is refused.

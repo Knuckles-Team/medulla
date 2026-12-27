@@ -46,7 +46,7 @@ def _reads_only(agent: str, graph: str) -> None:
         verified_context=request_context(),
     )
     try:
-        role = f"graph-reading:{graph}"
+        role = f"graph-access:{graph}:reader"
         system.rbac.add_role(role)
         system.rbac.add_grant(role, {"Graph": graph}, "Read")
         system.consensus.register_identity(
@@ -93,7 +93,7 @@ class Team:
 
     async def links(self, source: str, target: str) -> list[str]:
         found = await self.system._send(
-            "GetEdgeProperties", {"source": source, "target": target}, self.graph
+            "GetEdgeProperties", {"source_id": source, "target_id": target}, self.graph
         )
         return sorted(body(edge)["relationship"] for edge in body(found) or [])
 
@@ -129,13 +129,17 @@ def _packed(properties: dict[str, Any]) -> bytes:
     return msgpack.packb(properties, use_bin_type=True)
 
 
-async def _refused_directly(team: Team, who: str, node_id: str) -> None:
+async def _refused_directly(
+    team: Team, who: str, node_id: str, why: str = READING
+) -> None:
     before = await team.node(node_id)
-    with pytest.raises(EngineResponseError, match=READING):
+    # The time of a row is the engine's, so a write does not name it.
+    named = {key: value for key, value in before.items() if key != "tx_from"}
+    with pytest.raises(EngineResponseError, match=why):
         await add_node(
-            team.clients[who], team.graph, node_id, {**before, "title": "mine"}
+            team.clients[who], team.graph, node_id, {**named, "title": "mine"}
         )
-    with pytest.raises(EngineResponseError, match=READING):
+    with pytest.raises(EngineResponseError, match=why):
         await team.clients[who]._send("RemoveNode", {"node_id": node_id}, team.graph)
     assert await team.node(node_id) == before
 
@@ -183,9 +187,20 @@ async def _waiting_changesets() -> None:
 
         _reads_only(team.names["cal"], team.graph)
         files = repository_files(team.graph, rows=1, tasks=1, contracts=0)
-        await team.clients["bob"].graph.index_repository(
-            files, scope=scope_of(team.graph, files), graph=team.graph
-        )
+
+        async def indexed() -> None:
+            await team.system.graph.index_repository(
+                files, scope=scope_of(team.graph, files), graph=team.graph
+            )
+
+        # An indexed row is read by the system until somebody shares it, and nobody's
+        # changeset is linked to a requirement its submitter may not read.
+        await indexed()
+        for commit in commits.values():
+            assert await team.links(commit, bucket) == ["awaits"]
+        grant = {"node_id": requirement, "scope": "tenant", "grantees": []}
+        await team.system._send("RbacAdmin", {"op": {"ShareGrant": grant}}, team.graph)
+        await indexed()
         # Each is released by itself; one whose submitter lost the right waits on.
         for who in ("ann", "bob"):
             assert await team.links(commits[who], requirement) == ["citesRequirement"]
@@ -195,9 +210,7 @@ async def _waiting_changesets() -> None:
 
         register_commons_agents(team.names["cal"], graph=team.graph)
         # The same repository again releases the last one, and nothing waits any more.
-        await team.clients["bob"].graph.index_repository(
-            files, scope=scope_of(team.graph, files), graph=team.graph
-        )
+        await indexed()
         assert await team.links(commits["cal"], requirement) == ["citesRequirement"]
         assert not await team.repo.has_node(bucket)
 
@@ -219,7 +232,7 @@ async def _verdicts() -> None:
         other = LandingRepo(team.clients["ann"], team.graph, team.repo.gate)
         with pytest.raises(EngineResponseError, match="GATE_VERDICT_SEALED"):
             await other.record(first, first["branch"], verdict="pass")
-        await _refused_directly(team, "ann", red["node_id"])
+        await _refused_directly(team, "ann", red["node_id"], "GATE_VERDICT_SEALED")
 
         # The green one judges the next changeset, and the red one stays readable.
         second = await team.change("ann")

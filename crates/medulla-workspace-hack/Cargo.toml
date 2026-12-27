@@ -46,7 +46,13 @@ crossbeam-epoch = { version = "0.9.21" }
 crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
-datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql", "unicode_expressions"] }
+datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "recursive_protection", "sql", "unicode_expressions"] }
+datafusion-common = { version = "54.1.0", default-features = false, features = ["object_store", "recursive_protection", "sql"] }
+datafusion-expr = { version = "54.1.0", default-features = false, features = ["recursive_protection", "sql"] }
+datafusion-optimizer = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-physical-expr = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-physical-optimizer = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-sql = { version = "54.1.0", features = ["recursive_protection"] }
 der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
@@ -96,7 +102,6 @@ object = { version = "0.39.1", default-features = false, features = ["read", "un
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
-oxttl = { version = "0.2.4", features = ["rdf-12"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
 percent-encoding = { version = "2.3.2" }
 petgraph = { version = "0.8.3", features = ["serde-1"] }
@@ -194,7 +199,13 @@ crossbeam-epoch = { version = "0.9.21" }
 crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
-datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql", "unicode_expressions"] }
+datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "recursive_protection", "sql", "unicode_expressions"] }
+datafusion-common = { version = "54.1.0", default-features = false, features = ["object_store", "recursive_protection", "sql"] }
+datafusion-expr = { version = "54.1.0", default-features = false, features = ["recursive_protection", "sql"] }
+datafusion-optimizer = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-physical-expr = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-physical-optimizer = { version = "54.1.0", default-features = false, features = ["recursive_protection"] }
+datafusion-sql = { version = "54.1.0", features = ["recursive_protection"] }
 der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
@@ -244,7 +255,6 @@ object = { version = "0.39.1", default-features = false, features = ["read", "un
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
-oxttl = { version = "0.2.4", features = ["rdf-12"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
 percent-encoding = { version = "2.3.2" }
 petgraph = { version = "0.8.3", features = ["serde-1"] }

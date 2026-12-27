@@ -397,7 +397,7 @@ fn record_completed_append(_hooks: Option<&Arc<SpillIoHooks>>) {
 }
 
 /// Writes Arrow IPC to a file without a name (MEDULLA-DURABLE-KERNEL-R959).
-type SpillWriter = arrow::ipc::writer::FileWriter<medulla_core::fs::ephemeral::UnnamedFile>;
+type SpillWriter = arrow::ipc::writer::FileWriter<medulla_direct_state::ephemeral::UnnamedFile>;
 
 fn append_spill_batches(
     schema: &arrow::datatypes::Schema,
@@ -417,7 +417,7 @@ fn append_spill_batches(
 }
 
 fn create_spill_writer(schema: &arrow::datatypes::Schema) -> Result<SpillWriter, String> {
-    let file = medulla_core::fs::ephemeral::UnnamedFile::new("arrow")
+    let file = medulla_direct_state::ephemeral::UnnamedFile::new("arrow")
         .map_err(|error| format!("spill create: {error}"))?;
     arrow::ipc::writer::FileWriter::try_new(file, schema)
         .map_err(|error| format!("spill writer: {error}"))

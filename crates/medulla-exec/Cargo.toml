@@ -13,6 +13,7 @@ name = "medulla_exec"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-resource = { path = "../medulla-resource" }
 parking_lot = "0.12"

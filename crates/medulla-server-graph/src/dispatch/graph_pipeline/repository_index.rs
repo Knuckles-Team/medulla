@@ -575,8 +575,11 @@ pub async fn route_repository_index(
     };
     let envelope_id = write_set.envelope_id.clone();
     match already_committed(&ctx, &envelope_id).await {
+        // What follows a commit is run again by a repeat: a reference that could not be
+        // released then may be released now.
         Ok(true) => {
-            return medulla_h_ingest_repository::repository_index::respond(ctx.req_id, result)
+            let answer = medulla_h_ingest_repository::repository_index::respond(ctx.req_id, result);
+            return followed(&ctx, &repository_id, follow, &requirements, answer).await;
         }
         Ok(false) => {}
         Err(response) => return *response,
@@ -645,8 +648,19 @@ pub async fn route_repository_index(
     if response.refusal_text().is_some() {
         return response;
     }
-    match accept_followers(&ctx, &repository_id, follow, &requirements).await {
-        Ok(()) => response,
+    followed(&ctx, &repository_id, follow, &requirements, response).await
+}
+
+/// `answer` once what follows the index is done, or its refusal.
+async fn followed(
+    ctx: &GraphOpRouting<'_>,
+    repository_id: &str,
+    follow: AcceptFollow,
+    requirements: &[String],
+    answer: Response,
+) -> Response {
+    match accept_followers(ctx, repository_id, follow, requirements).await {
+        Ok(()) => answer,
         Err(error) => Response::err(ctx.req_id, error),
     }
 }

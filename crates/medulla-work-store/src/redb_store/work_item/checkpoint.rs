@@ -6,6 +6,7 @@ use medulla_work_types::{
     run_checkpoint::PublishRunCheckpointRequest, run_checkpoint::RunCheckpointPublished,
     run_checkpoint::RunCheckpointRead, run_checkpoint::RunCheckpointSnapshot,
 };
+use medulla_work_types_orchestration::run_publication::{PublishingCaller, RunPublisher};
 use medulla_work_types_orchestration::{
     work_item_read::WORK_ITEM_CHECKPOINT_DIGEST, work_item_read::WORK_ITEM_CHECKPOINT_HISTORY,
     work_item_read::WORK_ITEM_CHECKPOINT_REF, work_item_read::WORK_ITEM_CHECKPOINT_REVISION,
@@ -85,9 +86,9 @@ pub fn publisher(
     shard: &Shard,
     graph: &str,
     request: &GetRunCheckpointRequest,
-    caller: &run_owner::PublishingCaller,
+    caller: &PublishingCaller,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<run_owner::RunPublisher>, String> {
+) -> Result<Option<RunPublisher>, String> {
     request.validate()?;
     if !identity_matches(
         graph,

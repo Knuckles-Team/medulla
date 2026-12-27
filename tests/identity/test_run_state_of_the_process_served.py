@@ -35,6 +35,7 @@ pytestmark = [
 ]
 __all__ = ["desk", "engine"]
 NOT_ACTIVE = "DELEGATION_INVALID"
+LOST = "live claim conflict|LEASE|STALE|FENC"
 STATES = ("plan", "checkpoint")
 
 
@@ -129,12 +130,14 @@ class Run:
         fenced = {**self.fence, **fence}
         now, before = _now(), self.revisions[state]
         if state == "plan":
+            items = [{"text": "Read the notes", "status": "in_progress"}]
             snapshot = {
                 "run_id": self.run_id,
                 "revision": 0 if before is None else before + 1,
                 "observed_at_ms": now,
                 "expires_at_ms": now + 1_000,
-                "items": [{"text": "Read the notes", "status": "in_progress"}],
+                # The first plan of a run is empty.
+                "items": [] if before is None else items,
             }
             key = uuid.uuid4().hex
             request = {**fenced, "tenant": tenant, "idempotency_key": key}
@@ -205,6 +208,7 @@ def test_the_process_that_claimed_a_run_writes_its_state(
         record["event_line"]
         for record in page["records"]
         if _kept_as(desk.ada) in record["event_line"]
+        and "|status=ok|" in record["event_line"]
     ]
     assert len(mine) == 2, page
     assert all(_kept_as(desk.host) in line for line in mine)
@@ -232,7 +236,7 @@ def test_nobody_without_the_lease_writes_the_state_of_a_run(
         {"fencing_token": token + 1},
         {"lease_epoch": epoch + 1},
     ):
-        run.refuses(run.process, state, "STALE|LEASE|FENC", **stale)
+        run.refuses(run.process, state, LOST, **stale)
     # Not from another tenant, whose word for this one does not count either.
     elsewhere = connect(
         desk.socket_path,
@@ -250,10 +254,10 @@ def test_a_lease_that_ended_writes_no_more(desk: Desk, state: str) -> None:
     run = Run(desk, lease_ms=1_500)
     run.write(run.process, state)
     time.sleep(1.6)
-    run.refuses(run.process, state, "LEASE|STALE|FENC|expired")
+    run.refuses(run.process, state, LOST)
     # Replaced by a second claim: the first fence is an old one for its process too.
     old, run.fence = run.fence, run.claim(run.process, desk.host)
-    run.refuses(run.process, state, "LEASE|STALE|FENC", **old)
+    run.refuses(run.process, state, LOST, **old)
     run.write(run.process, state)
     # Given up.
     now = _now()
@@ -265,7 +269,7 @@ def test_a_lease_that_ended_writes_no_more(desk: Desk, state: str) -> None:
         next_retry_at_ms=now + 60_000,
         now_ms=now,
     )
-    run.refuses(run.process, state, "ACCESS_DENIED|LEASE|STALE|FENC")
+    run.refuses(run.process, state, f"ACCESS_DENIED|{LOST}")
 
 
 @pytest.mark.parametrize("state", STATES)

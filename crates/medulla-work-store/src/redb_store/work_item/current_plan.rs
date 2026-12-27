@@ -5,6 +5,7 @@ use medulla_decision_outcome_types::{
     current_plan::PublishCurrentPlanRequest,
 };
 use medulla_types_contract::contract::canonical_json_bytes;
+use medulla_work_types_orchestration::run_publication::{PublishingCaller, RunPublisher};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 pub const CURRENT_PLANS: redb::TableDefinition<(&str, &str), &[u8]> =
@@ -114,11 +115,14 @@ fn validate_publication(
         request.lease_epoch,
         request.fencing_token,
         now_ms,
-    ) || snapshot.observed_at_ms > now_ms
+    ) {
+        return Err("CONFLICT: current-plan live claim conflict".into());
+    }
+    if snapshot.observed_at_ms > now_ms
         || snapshot.expires_at_ms <= now_ms
         || snapshot.expires_at_ms as f64 / 1000.0 > property_f64(row, "lease_expires_at")
     {
-        return Err("current-plan fence or validity conflict".into());
+        return Err("INVALID_ARGUMENT: a current plan was observed before now and ends with the lease at the latest".into());
     }
     if let (Some(bound), Some(proposed)) = (
         previous.and_then(|old| old.snapshot.task_plan.as_ref()),
@@ -127,14 +131,16 @@ fn validate_publication(
         // Equality includes input_digest: declaration reordering cannot replace
         // immutable provenance even if the executable plan_digest is unchanged.
         if bound != proposed {
-            return Err("current-plan executable attachment is immutable".into());
+            return Err("CONFLICT: current-plan executable attachment is immutable".into());
         }
     }
     match previous {
         None if snapshot.revision == 0 && snapshot.items.is_empty() => Ok(()),
         Some(old) if snapshot.revision > old.snapshot.revision => Ok(()),
-        Some(_) => Err("current-plan revision must increase".into()),
-        None => Err("initial current plan must be empty revision zero".into()),
+        Some(_) => Err("CONFLICT: current-plan revision must increase".into()),
+        None => Err(
+            "INVALID_ARGUMENT: the first current plan is empty and has the revision zero".into(),
+        ),
     }
 }
 
@@ -145,9 +151,9 @@ pub fn publisher(
     graph: &str,
     tenant: &str,
     run_id: &str,
-    caller: &run_owner::PublishingCaller,
+    caller: &PublishingCaller,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<run_owner::RunPublisher>, String> {
+) -> Result<Option<RunPublisher>, String> {
     let id = run_owner::work_item_id(graph, tenant, run_id)?;
     let (_, row) = read::snapshot_row(shard, graph, &id, crypto)?;
     Ok(row.and_then(|row| run_owner::publisher(&row, (graph, tenant, run_id, &id), caller)))

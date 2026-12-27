@@ -20,7 +20,7 @@ use medulla_decision_run_types::{
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_types::evidence_class::EvidenceClass;
 
-use super::admission::{fidelity_rank, floor_rank};
+use medulla_decision_run_types::decision::statistical::label::{fidelity_rank, floor_rank};
 
 /// What the admitted evaluations of one record say about its run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

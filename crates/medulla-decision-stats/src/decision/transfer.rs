@@ -31,8 +31,8 @@ use {
     medulla_decision_statistical_types::decision::TraceFidelityLevel,
 };
 
-use super::aggregate::{label_use, LabelUse};
 use super::quant::q32;
+use medulla_decision_run_types::decision::statistical::label::{label_use, LabelUse};
 use {
     medulla_decision_stats_records::decision::refusal::Refusal,
     medulla_decision_stats_records::decision::refusal::RefusalResult,

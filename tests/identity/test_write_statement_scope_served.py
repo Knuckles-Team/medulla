@@ -358,7 +358,7 @@ def test_only_an_administrator_deletes_a_graph_with_a_marking_it_lacks(by: str) 
         refused = _outcome(lambda: holder.tenants.delete(graph))
         assert str(refused).startswith("ACCESS_DENIED"), refused
         if by == "holder":
-            register_administrators(OWNER)
+            register_administrators(OWNER, graph=graph)
         try:
             (holder if by == "holder" else admin).tenants.delete(graph)
         finally:

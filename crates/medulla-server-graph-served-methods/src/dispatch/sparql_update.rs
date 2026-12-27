@@ -974,6 +974,37 @@ async fn rebase_created_graphs(
     Ok(rebased)
 }
 
+/// The graphs that an earlier attempt of this same update has moved, so their version is no
+/// longer the planned one: a graph with the receipt of this update, whose commit is replayed, and
+/// an empty graph that the caller itself owns and the plan was to create. In a graph of somebody
+/// else, and in one that somebody has written, the planned version stands.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn moved_by_this_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+    created: &[String],
+) -> Result<Vec<String>, Box<Response>> {
+    let mut moved = Vec::new();
+    for update in &plan.graphs {
+        if created.contains(&update.graph) {
+            continue;
+        }
+        let left_empty = || async {
+            let current = timed_read(coord.state).await;
+            current.registry.get(&update.graph).is_some_and(|entry| {
+                entry.owner.as_deref() == Some(coord.verified_actor)
+                    && entry.core.node_count() == 0
+                    && entry.core.edge_count() == 0
+            })
+        };
+        let written = written_version(coord, coord.parent_id, &update.graph).await?;
+        if written.is_some() || !update.existed_before && left_empty().await {
+            moved.push(update.graph.clone());
+        }
+    }
+    Ok(moved)
+}
+
 /// Roll forward: create the plan's new graphs, commit every after-image, and on
 /// success close the parent saga. Anything else opens the compensation marker.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -982,10 +1013,23 @@ async fn try_sparql_forward_commit(
     plan: &SparqlRecoveryPlan,
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
 ) -> SparqlForwardOutcome {
-    let created = match create_missing_sparql_graphs(coord, plan).await {
+    let mut created = match create_missing_sparql_graphs(coord, plan).await {
         Ok(created) => created,
         Err(response) => return SparqlForwardOutcome::Settled(response),
     };
+    let named = plan.graphs.iter().map(|update| update.graph.clone());
+    let _open = match medulla_server_api::api::reentry::open_graphs(coord.state, named.collect())
+        .await
+    {
+        Ok(open) => open,
+        Err(refusal) => {
+            return SparqlForwardOutcome::Settled(Box::new(Response::err(coord.req_id, refusal)))
+        }
+    };
+    match moved_by_this_update(coord, plan, &created).await {
+        Ok(moved) => created.extend(moved),
+        Err(response) => return SparqlForwardOutcome::Settled(response),
+    }
     let forward_plan = match rebase_created_graphs(coord, plan, &created).await {
         Ok(rebased) => rebased,
         Err(response) => return SparqlForwardOutcome::Settled(response),

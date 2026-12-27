@@ -10,7 +10,7 @@
 //! admitted unless an LLM resolved it. The two regimes never mix.
 
 use medulla_decision_run_types::decision::jobs::LabelExclusions;
-pub use medulla_decision_run_types::decision::statistical::label::{fidelity_rank, floor_rank};
+use medulla_decision_run_types::decision::statistical::label::{fidelity_rank, floor_rank};
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

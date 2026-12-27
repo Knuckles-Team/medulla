@@ -32,6 +32,7 @@ from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R779.3")
 
 WAIT_S = 20.0
+STRANGER = f"usr:stranger-{uuid.uuid4().hex[:8]}"
 PARTS = 4
 # The methods no request reaches, with why.
 NO_REQUEST = {
@@ -59,9 +60,9 @@ def sent_as_written(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def stranger(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
     """A client of a registered person that has a share in the commons only."""
-    name = f"service:stranger-{uuid.uuid4().hex[:8]}"
-    register_commons_agents(name)
-    opened = SyncMedullaClient.connect(verified_context=request_context(agent_id=name))
+    register_commons_agents(STRANGER)
+    context = request_context(agent_id=STRANGER)
+    opened = SyncMedullaClient.connect(verified_context=context)
     yield opened
     opened.close()
 
@@ -131,11 +132,15 @@ def _of_the_tenant(value: Any) -> Any:
     refused for its tenant before the graph is looked at."""
     if isinstance(value, list):
         return [_of_the_tenant(entry) for entry in value]
-    if not isinstance(value, dict):
+    # A digest covers the tenant of an identity.
+    if not isinstance(value, dict) or "identity_digest" in value:
         return value
+    # Who decides is the caller, or the request is refused before its graph is looked at.
+    own = dict.fromkeys(("tenant", "tenant_ref", "tenant_id"), TEST_TENANT)
+    own["approver"] = STRANGER
     return {
-        key: TEST_TENANT
-        if key in ("tenant", "tenant_ref", "tenant_id") and isinstance(entry, str)
+        key: own[key]
+        if key in own and isinstance(entry, str)
         else _of_the_tenant(entry)
         for key, entry in value.items()
     }
@@ -191,6 +196,7 @@ BEFORE = (
     "INVALID_ARGUMENT: canceller is written by the engine",
     "INVALID_ARGUMENT: remover is written by the engine",
     "INVALID_ARGUMENT: recoverer is written by the engine",
+    "INVALID_ARGUMENT: an event of the envelope does not name its sender",
     "ACCESS_DENIED: a person decides this, not a service, an agent or a run",
     "ORDER_PROMOTION_VETOED: a person decides this, not a service, an agent or a run",
     "ENGINE_INTERNAL_METHOD",
@@ -211,7 +217,9 @@ def _wrong(said: list[str | None], graphs: tuple[str, str]) -> bool:
         for answer, graph in zip(said, graphs, strict=True)
     ]
     refused = plain[0].startswith("ACCESS_DENIED") and (
-        "'<graph>'" in plain[0] or "lacks admin capability" in plain[0]
+        "'<graph>'" in plain[0]
+        or "lacks admin capability" in plain[0]
+        or "has no administrator capability" in plain[0]
     )
     return plain[0] != plain[1] or not refused
 

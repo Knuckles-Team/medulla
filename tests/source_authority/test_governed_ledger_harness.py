@@ -60,8 +60,8 @@ async def test_harness_attaches_a_contract_and_reads_authority_rows() -> None:
     approved_id = f"approved:srcauth-{tag}"
     lease_id = f"approval:srcauth-{tag}"
     async with governed_graph() as ledger:
-        # An administrator connects the foreign source, so the coverage verdict can cover
-        # it.
+        # An administrator connects the foreign source. It covers the questions of the
+        # administrator: for everybody else the source is not connected.
         await ledger.admin._send(
             "RegisterForeignSource",
             {"name": source_name, "source": SOURCE_SOURCE},
@@ -91,7 +91,9 @@ async def test_harness_attaches_a_contract_and_reads_authority_rows() -> None:
         await validate_repair(ledger.admin, fields, approved_id)
         await attach_approved(ledger.admin, lease_id, fields, approved_id)
 
-        verdicts = await authority_rows(ledger.proposer, [CLASS_C])
+        [others] = await authority_rows(ledger.proposer, [CLASS_C])
+        assert (others["verdict"], others["reason"]) == ("abstained", "unconnected")
+        verdicts = await authority_rows(ledger.admin, [CLASS_C])
         covered = [row for row in verdicts if row["class"] == CLASS_C]
         assert len(covered) == 1
         assert covered[0]["verdict"] == "covered", covered[0].get("premises")

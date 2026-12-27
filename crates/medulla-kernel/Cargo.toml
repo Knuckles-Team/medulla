@@ -11,6 +11,7 @@ name = "medulla_kernel"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-types = { path = "../medulla-types" }

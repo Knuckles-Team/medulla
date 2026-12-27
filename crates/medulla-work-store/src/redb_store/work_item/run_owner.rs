@@ -1,6 +1,7 @@
 //! Immutable run ownership is admitted with the new WorkItem row.
 
 use super::*;
+use medulla_work_types_orchestration::run_publication::{PublishingCaller, RunPublisher};
 
 use medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
 
@@ -67,26 +68,6 @@ pub fn owned(
 ) -> bool {
     binding_matches(row, graph, tenant, run_id, id, actor)
         && property_string(row, "node_type") == "WorkItem"
-}
-
-/// Who writes the state of a run: its plan and its checkpoints (MEDULLA-IDENTITY-R760.41).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RunPublisher {
-    /// The submitter of the run itself.
-    Submitter,
-    /// The process that claimed the run for its submitter.
-    For {
-        submitter: String,
-        /// The delegation the run was admitted under.
-        delegation_id: Option<String>,
-    },
-}
-
-/// The caller of a publication: the principal, and the persistence id a claim keeps.
-#[derive(Clone)]
-pub struct PublishingCaller {
-    pub principal: String,
-    pub claimant: String,
 }
 
 /// The submitter whose run `actor` writes for: itself, or the one its claim named. The lease is

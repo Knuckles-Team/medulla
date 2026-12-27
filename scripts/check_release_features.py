@@ -76,6 +76,7 @@ PARTLY_ON: dict[str, tuple[frozenset[str], str]] = {
                 "medulla-h-graph medulla-h-ingest-repository medulla-h-jobs "
                 "medulla-h-jobs-executor-quality "
                 "medulla-h-query-read-explain-handlers medulla-h-txn "
+                "medulla-server "
                 "medulla-server-consensus medulla-server-graph "
                 "medulla-server-graph-served-methods medulla-server-router "
                 "medulla-server-router-arms "
@@ -126,6 +127,7 @@ LEFT_OUT: dict[str, str] = {
     "ros2-bridge": "needs a native toolkit that the release hosts do not have",
     "ros2-dds": "needs a native toolkit that the release hosts do not have",
     "ros2-rmw": "needs a native toolkit that the release hosts do not have",
+    "sql-text": "the kernel wheel and the client codec take no SQL text",
     "sparql-fuseki": "a declared adapter that no release ships yet",
     "tts": "speech needs a model or a native runtime",
 }

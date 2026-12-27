@@ -78,6 +78,13 @@ def _entries(connector: str) -> list[ConnectorPackEntryContent]:
         input_schema=b'{"type":"object"}',
         annotations=PackAnnotations(schema_tokens=10),
     )
+    greeting = {
+        "schema_version": "1.0",
+        "task": "greet",
+        "type": "prompt",
+        "source": connector,
+        "instructions": {"core_directive": "Say hello."},
+    }
     parts = [
         ConnectorPackEntryContent(
             kind=kind,
@@ -89,7 +96,13 @@ def _entries(connector: str) -> list[ConnectorPackEntryContent]:
             annotations=PackAnnotations(),
         )
         for kind, scheme, name, media, body in (
-            (PackEntryKind.PROMPT, "prompt", "hello", "text/markdown", "Say hello."),
+            (
+                PackEntryKind.PROMPT,
+                "prompt",
+                "hello",
+                "application/json",
+                json.dumps(greeting),
+            ),
             (PackEntryKind.RESOURCE, "resource", "orders", "text/plain", "The orders."),
         )
     ]
@@ -358,14 +371,14 @@ async def _whole_library(client: MedullaClient, connector: str) -> Any:
 
 
 async def _tool_list(client: MedullaClient, connector: str) -> Any:
-    op = {"op": "list", "tenant_id": TEST_TENANT, "kind": "tool", "limit": 200}
+    op = {"operation": "list", "tenant_id": TEST_TENANT, "kind": "tool", "limit": 200}
     page = await client._send("AgentLibrary", {"op": op})
     return [each for each in page["entries"] if f"mcp:{connector}/" in str(each)]
 
 
 async def _tool_get(client: MedullaClient, connector: str) -> Any:
     name = f"mcp:{connector}/tool/find"
-    op = {"op": "get", "tenant_id": TEST_TENANT, "kind": "tool", "id": name}
+    op = {"operation": "get", "tenant_id": TEST_TENANT, "kind": "tool", "id": name}
     return await client._send("AgentLibrary", {"op": op})
 
 

@@ -45,7 +45,9 @@ KINDS = re.compile(r"`(\w+)`")
 PARAMETER = re.compile(r'const \w*PARAM\w*: &str = "([^"]+)"')
 # What differs between two answers that say the same: a digest covers the name, and a
 # record has an id and a time of its own.
-OWN = re.compile(r"[0-9a-f]{64}|[0-9a-f]{32}|\b1[0-9]{12}\b")
+OWN = re.compile(
+    r"[0-9a-f]{64}|[0-9a-f]{32}|\b1[0-9]{12}\b|(?<='model_space_digest': ')[0-9a-f]{16}"
+)
 # The kinds and the writes that read or write a graph their request names.
 READ_A_GRAPH = {
     "capacity_proposal",
@@ -315,21 +317,29 @@ def _questions(name: str) -> dict[str, list[dict[str, Any]]]:
     for kind in _kinds(base):
         found[kind] = []
         for params in bodies.get(kind, []) + shared:
-            for candidates in (base["request"]["candidates"], library):
+            offered = [base["request"]["candidates"], library]
+            if params not in shared:
+                own = dc.DeclaredOption(base["request"]["question"]["question_id"])
+                offered.append(dc.declared([own]))
+            for candidates in offered:
                 asked = {**base["request"], "params": params, "candidates": candidates}
                 asked["question"] = {**asked["question"], "kind": kind}
                 found[kind].append({"request": asked})
     for kind, options in OPTIONS.items():
-        for written in _with_name(values[kind], name):
+        question = copy.deepcopy(values[kind])
+        # The engine fills in what it reads, and a workload is placed on a known target.
+        question["value"].pop("read", None)
+        if kind == "placement":
+            question["value"]["body"]["candidate_targets"] = ["compose"]
+        for written in _with_name(question, name):
+            if kind == "placement":
+                written["value"]["body"]["candidate_targets"] = ["compose"]
             offered = options(written["value"]) or [
                 base["request"]["question"]["question_id"]
             ]
             asked = {
                 **base["request"],
-                "params": [
-                    {"name": kind, "value": written},
-                    *(SOME_TOOLS if kind != "load_set" else []),
-                ],
+                "params": [{"name": kind, "value": written}],
                 "candidates": dc.declared([dc.DeclaredOption(one) for one in offered]),
                 "question": {**base["request"]["question"], "kind": kind},
             }

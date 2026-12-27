@@ -284,7 +284,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 /// build of this binary -- test or production -- links a development stand-in.
 #[cfg(feature = "query")]
 pub fn open_ephemeral_sql_store() -> Result<medulla_table_store::tables::TableStore, String> {
-    open_unnamed_at(&medulla_core::fs::ephemeral::new_path("redb"))
+    open_unnamed_at(&medulla_direct_state::ephemeral::new_path("redb"))
 }
 
 /// An ephemeral SQL store holding a byte copy of the ephemeral store `source`. A read projection
@@ -293,7 +293,7 @@ pub fn open_ephemeral_sql_store() -> Result<medulla_table_store::tables::TableSt
 pub fn copy_ephemeral_sql_store(
     source: &medulla_table_store::tables::TableStore,
 ) -> Result<medulla_table_store::tables::TableStore, String> {
-    let path = medulla_core::fs::ephemeral::new_path("redb");
+    let path = medulla_direct_state::ephemeral::new_path("redb");
     source
         .copy_unnamed_into(&path)
         .map_err(|error| format!("projection overlay copy: {error}"))?;

@@ -17,11 +17,20 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import TEST_TENANT, person_session
+from conftest import (
+    PACK_ADMIN_CAP_ROLE,
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    TEST_TENANT,
+    request_context,
+)
 from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by name)
+    TEST_AUTH_FIXTURE_VALUE,
     authenticated_plan_client,
 )
 from test_spec_folder_served import _index, _rows
+
+from medulla.client import SyncMedullaClient
 
 _CONSTITUTION = (
     b"# Constitution\n\n"
@@ -82,11 +91,16 @@ def _generation(invariants: tuple[tuple[str, str, str], ...] = ()) -> str:
 
 
 def _candidates(client: Any, repo: str) -> list[dict[str, Any]]:
-    return [
+    """The candidates of ``repo``, shared for reading with the persons who review them:
+    a person reviews what they may read, and an indexed row is its indexer's own."""
+    found = [
         row
         for row in _rows(client, "PolicyCandidate")
         if str(row.get("id", "")).startswith(f"policycandidate:{repo}:")
     ]
+    for row in found:
+        client.rbac.share_grant(row["id"], "tenant", ["alice", "bob", "mallory"])
+    return found
 
 
 def _review(
@@ -127,9 +141,32 @@ def _record(client: Any, review: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _reviewed(review: dict[str, Any]) -> dict[str, Any]:
+def _session_of(client: Any, person: str) -> SyncMedullaClient:
+    """A session of ``person`` on the engine of ``client``, with the Admin capability."""
+    member = "commons-access"
+    for role in (member, PACK_ADMIN_CAP_ROLE):
+        client.rbac.add_role(role)
+    for action in ("Read", "Write"):
+        client.rbac.add_grant(member, {"Graph": _GRAPH}, action)
+    client.rbac.add_grant(PACK_ADMIN_CAP_ROLE, "All", "Admin", "Allow")
+    client.consensus.register_identity(
+        person,
+        "Agent",
+        [],
+        [member, PACK_ADMIN_CAP_ROLE],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
+    return SyncMedullaClient.connect(
+        tcp_addr=client._client._tcp_addr,
+        auth_secret=TEST_AUTH_FIXTURE_VALUE,
+        verified_context=request_context(agent_id=person),
+    )
+
+
+def _reviewed(client: Any, review: dict[str, Any]) -> dict[str, Any]:
     """Record ``review`` as its reviewer, a person in a session of their own."""
-    reviewer = person_session(review["reviewer"])
+    reviewer = _session_of(client, review["reviewer"])
     try:
         return _record(reviewer, review)
     finally:
@@ -216,7 +253,7 @@ def _active(client: Any, repo: str) -> str | None:
 
 
 def _activate(client: Any, review: dict[str, Any]) -> None:
-    evidence = _reviewed(review)
+    evidence = _reviewed(client, review)
     assert evidence["recorded"] == "policy_review", evidence
     record = _decide(client, review)
     assert "promotion.verdict=promote" in [p["fact"] for p in record["premises"]]
@@ -279,14 +316,14 @@ def test_missing_or_modified_review_preserves_prior_policy(
         assert _active(client, repo) == prior
 
         # A modified review (another reviewer under the recorded receipt) is refused.
-        _reviewed(revised)
+        _reviewed(client, revised)
         modified = json.loads(json.dumps(revised))
         modified["reviewer"] = "mallory"
         with pytest.raises(Exception, match="POLICY_REVIEW_MISMATCH"):
-            _reviewed(modified)
+            _reviewed(client, modified)
         # The first source's review no longer holds for the re-indexed source.
         with pytest.raises(Exception, match="POLICY_REVIEW_STALE"):
-            _reviewed(_review(_candidates_of(first), f"stale-{repo}"))
+            _reviewed(client, _review(_candidates_of(first), f"stale-{repo}"))
         assert _active(client, repo) == prior
     finally:
         client.close()
@@ -324,7 +361,7 @@ def test_review_activate_and_decide_uses_active_rule(
         review = _review(_candidates(client, repo), f"activate-{repo}")
         # The author cannot approve their own set: the gate abstains and nothing moves.
         selfie = _review(_candidates(client, repo), f"self-{repo}", reviewer="alice")
-        _reviewed(selfie)
+        _reviewed(client, selfie)
         abstained = _decide(client, selfie)
         assert "promotion.verdict=promote" not in [
             p["fact"] for p in abstained["premises"]

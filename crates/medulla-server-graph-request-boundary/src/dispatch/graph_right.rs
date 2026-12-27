@@ -111,6 +111,15 @@ fn awaited(method: &Method) -> Option<String> {
     }
 }
 
+/// Whether `method` writes and answers with rows of the graph, made now or kept from before. Who
+/// is denied reading the graph is told none, whatever it may write (MEDULLA-FEDERATED-QUERY-R770.9).
+fn answers_with_kept_rows(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::StoredQueryCall { .. } | Method::LiveArtifactRefresh { .. }
+    )
+}
+
 /// The graphs `method`, addressed to `own`, needs a right to, each with that right.
 fn asked(method: &Method, own: &str) -> Vec<(String, AccessLevel)> {
     let name: &'static str = method.into();
@@ -126,6 +135,9 @@ fn asked(method: &Method, own: &str) -> Vec<(String, AccessLevel)> {
         .into_iter()
         .collect();
     asked.extend(awaited(method).map(|graph| (graph, AccessLevel::Read)));
+    if answers_with_kept_rows(method) {
+        asked.push((own.to_string(), AccessLevel::Read));
+    }
     if !named.is_empty() {
         let texts = texts_under_graph_keys(method);
         asked.extend(asked_by_name(named, &texts, own, of_method));

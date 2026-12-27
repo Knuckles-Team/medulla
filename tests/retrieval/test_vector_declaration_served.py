@@ -42,6 +42,11 @@ def _told(client: Any, graph: str, **page: Any) -> dict[str, Any]:
     return report.model_dump(mode="json", exclude_none=True)
 
 
+def _undeclared(client: Any) -> list[str]:
+    """The graphs that health names; it leaves the list out when there is none."""
+    return client.health().get("undeclared_vector_graphs", [])
+
+
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R039.1.8")
 def test_the_first_vector_declares_the_length_and_health_names_the_graph(
     clean_graph: SyncMedullaClient, graph: str
@@ -54,7 +59,7 @@ def test_the_first_vector_declares_the_length_and_health_names_the_graph(
     assert declaration["origin"] == "first_vector"
     assert declaration["by"] and declaration["at_ms"] > 0
     assert "space" not in told and told["vectors"] == 1
-    assert graph in clean_graph.health()["undeclared_vector_graphs"]
+    assert graph in _undeclared(clean_graph)
     with pytest.raises(EngineResponseError) as refused:
         clean_graph._send("AddEmbedding", {"node_id": "a", "embedding": LONG}, graph)
     assert str(len(SHORT)) in str(refused.value)
@@ -63,7 +68,7 @@ def test_the_first_vector_declares_the_length_and_health_names_the_graph(
     fitting = {**space(digest=f"fit-{graph}"), "dimensions": len(SHORT)}
     declare(clean_graph, graph, fitting)
     assert _told(clean_graph, graph)["declaration"]["origin"] == "declared"
-    assert graph not in clean_graph.health()["undeclared_vector_graphs"]
+    assert graph not in _undeclared(clean_graph)
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R039.1.9")

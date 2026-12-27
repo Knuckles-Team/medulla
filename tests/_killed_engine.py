@@ -134,8 +134,9 @@ class Engine:
 
     def audited(self, client: SyncMedullaClient, op: str) -> list[dict[str, Any]]:
         """What the engine did with open commits, as an administrator lists it."""
-        page = client.admin.audit_list(chain="graph", op=op)
-        return list(page["records"])
+        page = client.admin.audit_list(chain="read", op=op)
+        # Each step has the line that reserved it and the line that says how it ended.
+        return [r for r in page["records"] if r["status"] != "reserved"]
 
     def finished(self, client: SyncMedullaClient) -> list[dict[str, Any]]:
         return self.audited(client, "receipt.finish")

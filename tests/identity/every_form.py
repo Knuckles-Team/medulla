@@ -102,6 +102,9 @@ def recorded() -> dict[str, list[dict[str, Any]]]:
         for method in RECORDED
     }
     changes = [params["envelope"] for params in found["ApplyChangeEnvelope"]]
+    for change in changes:
+        # The authority of a batch names the digest of its events since then.
+        change["mutation"]["envelope"]["operation"].setdefault("outbox_digest", HEX)
     VALUES["MutationScopeIdentity"] = changes[0]["mutation"]["identity"]
     return {**found, "ApplyChangeEnvelopes": [{"envelopes": changes}]}
 

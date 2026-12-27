@@ -22,7 +22,7 @@ use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
 use medulla_decision_run_types::decision::statistical::label::fidelity_rank;
-pub use medulla_decision_run_types::decision::statistical::label::{label_use, LabelUse};
+use medulla_decision_run_types::decision::statistical::label::{label_use, LabelUse};
 use medulla_numeric_risk::{
     pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree, PooledNode,
 };

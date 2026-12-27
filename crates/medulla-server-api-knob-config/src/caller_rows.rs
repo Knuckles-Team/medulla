@@ -305,11 +305,6 @@ impl RowWriter<'_> {
     ) -> Result<(), String> {
         let (core, caller) = (reader.core, self.agent);
         let assignments = || stored_assignments(core);
-        // Judged before the other end, so a link to a row the writer can not see answers as one
-        // to a row that is not there.
-        for source in edge_sources(method)? {
-            reader.refuse_reading_only(&source)?;
-        }
         if let Some(id) = edge_ends(reader, method)?.first() {
             return Err(absent(id));
         }
@@ -992,9 +987,17 @@ fn edges_of(method: &Method) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The ends of the edges `method` writes that the graph holds and the writer cannot read. A
-/// write that refuses a missing end is refused here with the same answer.
+/// write that refuses a missing end is refused here with the same answer, and a link of a row the
+/// writer only reads with the answer for that row.
 fn edge_ends(reader: &RowReader<'_>, method: &Method) -> Result<Vec<String>, String> {
     let core = reader.core;
+    // Judged before the other end, so a link to a row the writer can not see answers as one to a
+    // row that is not there.
+    if !reader.privileged {
+        for source in edge_sources(method)? {
+            reader.refuse_reading_only(&source)?;
+        }
+    }
     let unseen = |id: &str| reader.hides(id);
     let of = |ends: [&String; 2]| {
         ends.into_iter()

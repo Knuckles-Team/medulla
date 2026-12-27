@@ -32,6 +32,8 @@ pub mod native_control;
 // EH-219 — run-completion records.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod run_completion;
+// who writes the plan and the checkpoints of a run.
+pub mod run_publication;
 // host start grant records.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod host_start;

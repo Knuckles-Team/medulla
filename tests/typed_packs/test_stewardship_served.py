@@ -370,6 +370,7 @@ def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
     try:
         support.assign_stewards(assigner, graph, ASSET, support.principal(REVIEWER))
         waiting = support.open_request(assigner, graph, ASSET)
+        own = support.open_request(owner, graph, ASSET, "sha256:" + "cd" * 32)
         approved = support.open_request(assigner, graph, ASSET, "sha256:" + "ef" * 32)
         assert verdict(approved, True)["change_request"]["state"] == "approved"
         owner.rdf.add_triples(turtle=f"{article} <{relation}> {domain} .")
@@ -383,9 +384,14 @@ def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
         in_domain = support.stewardship(assigner, graph, op)["id"]
         # What a request says of itself changes through a review alone.
         decided = {"state": "approved", "reviewers": [support.principal(REVIEWER)]}
-        for request_id in (waiting, in_domain):
-            with pytest.raises(Exception, match="ACCESS_DENIED.*confers authority"):
-                reviewer._send(
+        # The reviewer reads the request; not even who opened it writes its state.
+        for request_id, by, why in (
+            (waiting, reviewer, "shared with you for reading"),
+            (in_domain, reviewer, "shared with you for reading"),
+            (own, owner, "confers authority"),
+        ):
+            with pytest.raises(Exception, match=f"ACCESS_DENIED.*{why}"):
+                by._send(
                     "CompareAndSetNodeFields",
                     {
                         "node_id": request_id,
@@ -395,9 +401,7 @@ def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
                     graph,
                 )
         assignment = {**held, "principal": support.principal(REVIEWER)}
-        support.stewardship(
-            assigner, graph, {"op": "revoke", "assignment": assignment}
-        )
+        support.stewardship(assigner, graph, {"op": "revoke", "assignment": assignment})
         owner._send("RemoveEdge", {"source_id": article, "target_id": domain}, graph)
         for request_id in (waiting, in_domain):
             for approve in (True, False):
@@ -410,9 +414,7 @@ def test_who_no_longer_governs_a_target_decides_nothing(served) -> None:
         assert [state(r) for r in (waiting, in_domain)] == ["open", "open"]
         assert state(approved) == "approved"
         # Assigned again, the same reviewer decides.
-        support.stewardship(
-            assigner, graph, {"op": "assign", "assignment": assignment}
-        )
+        support.stewardship(assigner, graph, {"op": "assign", "assignment": assignment})
         assert verdict(waiting, True)["change_request"]["state"] == "approved"
     finally:
         for by in (owner, reviewer, assigner):
@@ -476,8 +478,14 @@ def test_a_plain_write_makes_no_connection_to_a_source(served) -> None:
         return _decode(writer._send(method, {"op": op}, graph))
 
     try:
-        control("SourceConnectionControl", {"operation": "put", "connection": connection})
-        mapping = {"operation": "propose", "connection_id": "tickets", "mapping": {"a": 1}}
+        control(
+            "SourceConnectionControl", {"operation": "put", "connection": connection}
+        )
+        mapping = {
+            "operation": "propose",
+            "connection_id": "tickets",
+            "mapping": {"a": 1},
+        }
         control("SourceMappingControl", mapping)
         for label, change in (
             ("SourceConnection", {"credential_ref": "env://OTHER"}),
@@ -507,7 +515,11 @@ def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
     refused, and so is each that takes it out; its owner writes them."""
     graph, client = served
     relation = "https://knuckles-team.github.io/ontology/catalog#inBusinessDomain"
-    dataset, domain, other = "<urn:data:net>", "<urn:domain:finance>", "<urn:domain:own>"
+    dataset, domain, other = (
+        "<urn:data:net>",
+        "<urn:domain:finance>",
+        "<urn:domain:own>",
+    )
     support.register_agents(graph, STRANGER)
     owner = support.connect(graph, agent_id=REVIEWER)
     stranger = support.connect(graph, agent_id=STRANGER)
@@ -560,6 +572,12 @@ def test_only_the_owner_of_a_row_puts_it_into_a_domain(served) -> None:
             turtle=f"{dataset} a <urn:class:Dataset> ; <{relation}> {domain} ."
         )
         stranger.rdf.add_triples(turtle=f"{other} a <urn:class:Domain> .")
+        reading = "ACCESS_DENIED: (the row .* is shared with you for reading|the business domain)"
+        for write in [*writes(other), removes]:
+            with pytest.raises(Exception, match=reading):
+                write(stranger)
+        # Who may write the row still puts it into no domain: that is its owner's word.
+        owner.rbac.share_grant(dataset, "tenant", [STRANGER], writers=[STRANGER])
         for write in [*writes(other), removes]:
             with pytest.raises(Exception, match="ACCESS_DENIED: the business domain"):
                 write(stranger)

@@ -81,6 +81,9 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-sql/providers:CachedTables",
         "medulla-sql/providers:SqlCache",
     ),
+    "the rows that say who has a right, for the judge of the rows; no answer holds one": (
+        "medulla-h-sparql/stored_source:RIGHT_ROWS",
+    ),
     "blocks a caller stored itself, under its tenant and the digest of the block": (
         "medulla-kvcache/tiered:TieredCache",
         "medulla-wire-msg/mod:KvCacheStore",
@@ -141,9 +144,12 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-server-auth/sql_tables:STORES",
         "medulla-server-graph/semantic_activation:RUNNING",
         "medulla-server-graph-served-methods/rdf_stage:DIGESTS",
+        "medulla-server-graph-served-methods/rdf_stage:CLOSING",
+        "medulla-server-api-knob-config/routed_write_coalescer:CLOSED",
         "medulla-server-identity/pause:HOLDS",
         "medulla-server-ops/txn_intent:PRE_INSTALL_HOOK",
         "medulla-storage/clean_marker:CLOSING_SCAN_HOOK",
+        "medulla-storage/creation:STEP_HOOK",
         "medulla-transaction/arrivals:FOLLOWERS",
         "medulla-storage/open_stores:COPIED",
         "medulla-storage/open_stores:OPENED",
@@ -151,7 +157,7 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-store/store_rows:EDGE_ORD_CACHE",
         "medulla-types-contract/readiness_report:ENGINE_HOLD",
         "medulla-types-contract/readiness_report:SOURCE_ADDRESSES",
-        "medulla-types-contract/readiness_report:REFUSED_AUDITS",
+        "medulla-types-contract/readiness_report:AUDIT_TROUBLE",
         "medulla-types-contract/storage_faults:STORAGE_FAULTS",
     ),
 }

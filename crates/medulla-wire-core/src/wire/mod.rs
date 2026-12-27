@@ -1544,6 +1544,9 @@ pub async fn finish_commit_intent(
         .ok_or_else(|| "a sealed SQL commit requires the persistence directory".to_string())?;
     let persist_dir = Path::new(&persist_dir);
     let operation_id = intent.operation_id();
+    // At the start of the engine nobody has asked for the graph yet.
+    let named = vec![intent.graph.clone()];
+    let _open = medulla_server_api::api::reentry::open_graphs(state, named).await?;
     let session = WireSession::new(Arc::clone(state), intent.graph.clone());
     let actor = authority.agent_id().to_string();
     session

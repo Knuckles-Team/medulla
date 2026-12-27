@@ -42,6 +42,7 @@ try:
         TEST_AGENT_ID,
         TEST_SIGNER_KEY,
         bootstrap_context,
+        register_administrators,
         register_commons_agents,
         request_context,
     )
@@ -50,6 +51,7 @@ except ModuleNotFoundError:  # package-root import
         TEST_AGENT_ID,
         TEST_SIGNER_KEY,
         bootstrap_context,
+        register_administrators,
         register_commons_agents,
         request_context,
     )
@@ -304,7 +306,7 @@ def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
 
     with connect() as system, connect(agent_id=AGENT) as agent:
         system.tenants.create(graph, graph_type="Global")
-        register_commons_agents(AGENT, graph=graph)
+        register_administrators(AGENT, graph=graph)
         record = "approval-receipt:one"
         system.nodes.add("note", {"type": "Note", "_shared_scope": "commons"})
         without_the_record = system.lifecycle.to_msgpack()
@@ -317,9 +319,7 @@ def test_only_the_system_removes_a_graph_that_holds_a_record() -> None:
             "SPARQL clear": lambda: agent.apply_mutation(UPDATE, "CLEAR DEFAULT"),
         }
         for name, remove in removals.items():
-            # A SPARQL clear by nobody who owns the graph is refused before (R760.9).
-            refusal = _refusal(remove)
-            assert "POLICY_DENIED" in refusal or "holds rows of others" in refusal, name
+            assert "POLICY_DENIED" in _refusal(remove), name
             assert system.nodes.has(record), name
             assert agent.nodes.has("note"), name
         # An import replaces the rows its caller reads and leaves every other one
@@ -367,7 +367,7 @@ def test_a_refused_delete_of_a_graph_leaves_it_whole_after_a_restart(
             )
         with connect(socket) as system, connect(socket, AGENT) as agent:
             system.tenants.create(graph, graph_type="Global")
-            register_commons_agents(
+            register_administrators(
                 AGENT, graph=graph, socket_path=socket, auth_secret=AUTH_SECRET
             )
             system.nodes.add(record, {"type": "ApprovalReceipt"})

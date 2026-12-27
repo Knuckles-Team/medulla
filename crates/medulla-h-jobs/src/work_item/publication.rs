@@ -7,13 +7,12 @@
 
 use std::future::Future;
 
-use medulla_persistence::redb_backend::{
-    PublicationAudit, PublishingCaller, RedbBackend, RunPublisher,
-};
+use medulla_persistence::redb_backend::{PublicationAudit, RedbBackend};
 use medulla_persistence::AsRedb;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::batch_compile::principal_fingerprint;
+use medulla_work_types_orchestration::run_publication::{PublishingCaller, RunPublisher};
 
 use super::HandleContext;
 

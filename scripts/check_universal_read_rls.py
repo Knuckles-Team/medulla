@@ -117,7 +117,7 @@ def transaction_ids_are_no_credentials(txn: str, query: str, access: str) -> boo
 
     return all(
         (
-            compared(txn, "if entry.value().lock().agent != txn_owner"),
+            compared(txn, "if txn.agent != txn_owner"),
             compared(
                 txn,
                 "if txn.tenant_scope != authority.tenant_scope() "

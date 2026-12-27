@@ -18,7 +18,8 @@ use medulla_work_types_orchestration::{
     work_market::GapListRequest, work_market::GapPage, work_market::GapView,
 };
 
-use super::{PublishingCaller, RedbBackend, RunPublisher};
+use super::RedbBackend;
+use medulla_work_types_orchestration::run_publication::{PublishingCaller, RunPublisher};
 
 /// A snapshot read keyed by `(graph, tenant, id)` -- the shape of every typed
 /// tenant-bound point read below.

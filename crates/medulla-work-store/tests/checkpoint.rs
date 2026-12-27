@@ -337,7 +337,7 @@ fn mutable_metadata_cannot_rebind_checkpoint_context() {
         context_id: foreign.context_id,
         current_claim: None,
     };
-    let caller = run_owner::PublishingCaller {
+    let caller = medulla_work_types_orchestration::run_publication::PublishingCaller {
         principal: "owner".into(),
         claimant: "owner".into(),
     };

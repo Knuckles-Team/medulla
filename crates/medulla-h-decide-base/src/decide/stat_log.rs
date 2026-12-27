@@ -507,7 +507,7 @@ pub fn labels_of<'a>(
     family: LogFamily<'_>,
     refused: &'a mut usize,
 ) -> impl Iterator<Item = Result<OutcomeLabel, String>> + 'a {
-    use medulla_decision_stats::decision::aggregate::{label_use, LabelUse};
+    use medulla_decision_run_types::decision::statistical::label::{label_use, LabelUse};
     let floor = default_statistical_policy().min_outcome_fidelity;
     newest_entries(store, reader, family, u64::MAX).filter_map(move |found| {
         let (entry, evaluation_id) = match found {

@@ -71,9 +71,11 @@ pub use audit_queue::{queue_audit, OpenAudit};
 pub use backend_effect_audit::{AdminAudit, EffectAudit, PublicationAudit};
 #[cfg(feature = "security")]
 pub use backend_effect_audit::{AttemptRecord, SealedWriteAudit};
-pub use medulla_work_store::redb_store::work_item::run_owner::{
-    work_item_id as run_work_item_id, PublishingCaller, RunPublisher,
-};
+
+/// The id of the item that carries the run `run_id` of `tenant` in `graph`.
+pub fn run_work_item_id(graph: &str, tenant: &str, run_id: &str) -> Result<String, String> {
+    medulla_work_store::redb_store::work_item::run_owner::work_item_id(graph, tenant, run_id)
+}
 
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 pub mod audit_append_tests;

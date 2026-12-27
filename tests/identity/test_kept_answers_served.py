@@ -129,7 +129,7 @@ def _glossary(client: SyncMedullaClient, word: str) -> Any:
 #: Every read way whose answer, copy or index the engine keeps.
 WAYS: dict[str, Callable[[SyncMedullaClient, str], Any]] = {
     "uql": lambda c, w: c.query.uql(f"MATCH (:KeptNote) WHERE word = '{w}'"),
-    "uql_text": lambda c, w: c.query.uql(f"MATCH () |> TEXT '{w}' |> LIMIT 5"),
+    "uql_text": lambda c, w: c.query.uql(f"MATCH () |> TEXT '{w}' |> LIMIT 50"),
     "unified": lambda c, _: c.query.unified([{"Scan": {"label": "KeptNote"}}]),
     "cypher": lambda c, w: c.query.cypher_read(
         f"MATCH (n) WHERE n.word = '{w}' RETURN n.id AS id"
@@ -401,7 +401,16 @@ class Asked:
 
     def stored(self) -> dict[str, dict[str, Any]]:
         names = {way: f"q_{way}_{self.kept.word}" for way in STORED}
-        return {way: _call(self.client, name) for way, name in names.items()}
+        return {way: self._result(way, name) for way, name in names.items()}
+
+    def _result(self, way: str, name: str) -> dict[str, Any]:
+        """SQL knows only the columns of the rows the person reads: with none left, the
+        query is made anew and refused, and no result is kept."""
+        try:
+            return _call(self.client, name)
+        except EngineResponseError as refused:
+            assert way == "sql" and "No field named word" in str(refused), refused
+            return {"refreshed_at_ms": None, "rows": []}
 
     def told(self) -> set[str]:
         """The ways that tell the row; the stored ones each from their kept result."""
@@ -441,6 +450,13 @@ class Taken:
     scopes: tuple[str, ...] = ()
 
 
+def _made_anew(kept: Kept, **sharing: Any) -> None:
+    """A row keeps its markings, so one without them is a new row."""
+    for node in (f"row-{kept.word}", f"term-{kept.word}"):
+        kept.system.nodes.remove(node)
+    kept.write(**sharing)
+
+
 TAKEN: dict[str, Taken] = {
     "a withdrawn share": Taken(
         {"_shared_scope": "private", "_grants": "{person}"},
@@ -459,9 +475,18 @@ TAKEN: dict[str, Taken] = {
         ),
         lambda kept: kept.register(roles=("suite:kept-reader",)),
     ),
-    "a marking": Taken({}, lambda kept: kept.write(_markings=[MARKING])),
+    # Only its owner marks a row.
+    "a marking": Taken(
+        {"_owner_id": TEST_AGENT_ID},
+        lambda kept: kept.write(_owner_id=TEST_AGENT_ID, _markings=[MARKING]),
+        lambda kept: _made_anew(kept, _owner_id=TEST_AGENT_ID),
+    ),
     "an ended role": Taken(
-        {"_shared_scope": "private", "_grants": "role:suite:kept-reader"},
+        {
+            "source_access_public": False,
+            "source_classification": "internal",
+            "source_access_read_roles": ["suite:kept-reader"],
+        },
         lambda kept: kept.register(),
         lambda kept: kept.register(roles=("suite:kept-reader",)),
     ),
@@ -491,7 +516,8 @@ def test_a_withdrawn_share_ends_every_kept_answer(why: str) -> None:
         case.take(kept)
         assert asked.told() == set(), why
         # The right that comes back is seen as soon as the one that went.
-        kept.write(**sharing)
+        if why != "a marking":
+            kept.write(**sharing)
         case.give(kept)
         assert asked.told() == EVERY_WAY
 
@@ -557,6 +583,13 @@ def test_an_answer_from_another_graph_ends_with_the_right_to_that_graph(
             f"INSERT DATA {{ GRAPH <{other}> "
             f"{{ <urn:row-{kept.word}> <urn:p> '{kept.word}' }} }}",
         )
+        # An update writes a row nobody owns, which is read by others once it is shared.
+        grant = {
+            "node_id": f"<urn:row-{kept.word}>",
+            "scope": "tenant",
+            "grantees": [],
+        }
+        kept.system._send("RbacAdmin", {"op": {"ShareGrant": grant}}, other)
         kept.system.rbac.add_role(role)
         kept.system.rbac.add_grant(role, {"Graph": other}, "Read")
         kept.register(roles=(role,))
