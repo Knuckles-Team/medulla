@@ -151,7 +151,8 @@ PICKS: dict[str, Write] = {
 
 
 @pytest.fixture
-def rows() -> Iterator[RowSightSetup]:
+def only_shared() -> Iterator[RowSightSetup]:
+    """The rows as their owners shared them: for reading."""
     with row_sight_setup() as setup:
         # The rows of others stand first in the order of a claim.
         for place, kind in enumerate(sorted(KINDS, key=lambda kind: kind == "own")):
@@ -170,6 +171,16 @@ def rows() -> Iterator[RowSightSetup]:
                 },
             )
         yield setup
+
+
+@pytest.fixture
+def rows(only_shared: RowSightSetup) -> RowSightSetup:
+    """The owner of the shared row lets everybody who reads it change it too."""
+    node = only_shared.ids["shared"]
+    only_shared.author.nodes.compare_and_set(
+        node, {}, {"_grant_rights": {"*": "write"}}
+    )
+    return only_shared
 
 
 def _send(client: SyncMedullaClient, method: str, params: dict[str, Any]) -> Any:
@@ -245,6 +256,29 @@ def test_a_readable_row_is_changed(rows: RowSightSetup, way: str, kind: str) -> 
     after = _state(rows)
     assert not answer.startswith("refused"), answer
     assert {k for k in KINDS if after[k] != before[k]} == {kind}, answer
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.35")
+@pytest.mark.parametrize(
+    "way",
+    ["cas", "reinforce", "decay_node", "embedding", "batch_cas", "evict_mark", *PICKS],
+)
+def test_a_row_shared_for_reading_is_changed_by_its_owner_only(
+    only_shared: RowSightSetup, way: str
+) -> None:
+    """Named, the row is refused. A write that picks its row passes over it."""
+    rows = only_shared
+    before = _state(rows)
+    if way in PICKS:
+        method, params = PICKS[way]("", rows.label)
+        told = [rows.told(_answer(rows.reader, method, params)) for _ in range(2)]
+        assert told == [{"own"}, set()]
+        before.pop("own")
+    else:
+        answer = _answer(rows.reader, *NAMED[way](rows.ids["shared"], rows.label))
+        assert "is shared with you for reading" in answer
+    after = _state(rows)
+    assert {kind for kind in before if after[kind] != before[kind]} == set()
 
 
 @pytest.mark.parametrize("way", PICKS)

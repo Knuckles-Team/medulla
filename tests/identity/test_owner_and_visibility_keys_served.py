@@ -123,7 +123,16 @@ SENT: dict[str, dict[str, object]] = {
 }
 
 #: Every key the row rule reads.
-KEYS = ("_owner", "_owner_id", "_shared_scope", "_grants", "_visibility")
+KEYS = (
+    "_owner",
+    "_owner_id",
+    "_shared_scope",
+    "_grants",
+    "_grant_rights",
+    "_visibility",
+)
+#: The owner lets everybody who reads the row change it (MEDULLA-IDENTITY-R760.35).
+FOR_ALL = {"_grant_rights": {"*": "write"}}
 
 
 def _access(people: People, node: str) -> dict[str, object]:
@@ -139,6 +148,7 @@ def test_a_named_person_changes_a_row_and_not_who_reads_it(
     owner, a = people.clients["owner"], people.clients["a"]
     node, me = people.id(), people.names["a"]
     row = {"type": "Access", "name": node, "text": "words", "_grants": [me]}
+    row["_grant_rights"] = {me: "write"}
     owner.nodes.add(node, {**row, "_visibility": "private"})
     assert people.readers(node) == {"owner", "a"}
     before = _access(people, node)
@@ -157,6 +167,24 @@ def test_a_named_person_changes_a_row_and_not_who_reads_it(
     _fields(a, node, {"text": "new words"})
     _fields(owner, node, {"_visibility": "public"})
     assert people.readers(node) == {"owner", "a", "b"}
+
+
+@pytest.mark.parametrize("way", [way for way in WAYS if way != "cypher"])
+@pytest.mark.parametrize("shared", ["by name", "for all"])
+def test_a_row_that_is_shared_for_reading_is_changed_by_nobody_else(
+    people: People, way: str, shared: str
+) -> None:
+    node = people.id()
+    row: dict[str, object] = {"type": "Access", "name": node, "text": "words"}
+    if shared == "by name":
+        row |= {"_visibility": "private", "_grants": [people.names["b"]]}
+    else:
+        row["_visibility"] = "public"
+    people.clients["owner"].nodes.add(node, row)
+    assert "b" in people.readers(node)
+    with pytest.raises(EngineResponseError, match="shared with you for reading"):
+        WAYS[way](people.clients["b"], node, {"text": "new words"})
+    assert people.system.nodes.properties(node)["text"] == "words"
 
 
 @pytest.mark.parametrize("way", ["fields", "batch", "replace"])
@@ -268,7 +296,7 @@ def test_nobody_makes_the_row_of_another_a_run_of_that_person(
     node = f"<http://example.org/{people.id()}>"
     people.nodes.append(node)
     row = {**labelled("Access"), "name": node, "text": "words"}
-    owner.nodes.add(node, {**row, "_visibility": "public"})
+    owner.nodes.add(node, {**row, **FOR_ALL, "_visibility": "public"})
     stored = people.system.nodes.properties(node)
     # A type that an import states for a row with a label leaves the label as it is.
     refused = (
@@ -324,7 +352,7 @@ def _write(
 def test_a_row_stays_with_the_person_who_made_it(people: People, way: str) -> None:
     node, owner, b = people.id(), people.names["owner"], people.names["b"]
     row: dict[str, object] = {"type": "Access", "name": node, "text": "words"}
-    people.clients["owner"].nodes.add(node, {**row, "_owner": owner})
+    people.clients["owner"].nodes.add(node, {**row, **FOR_ALL, "_owner": owner})
     before = _access(people, node)
     _write(people.clients["b"], way, node, {**row, "text": "new", "_owner": b})
     assert _access(people, node) == before
@@ -353,9 +381,9 @@ def test_a_row_without_an_owner_does_not_become_its_writers(
 @pytest.mark.parametrize(
     "keys",
     [
-        {"_owner": "{owner}", "_visibility": "public"},
-        {"_visibility": "public"},
-        {"_grants": ["{b}"]},
+        {"_owner": "{owner}", "_visibility": "public", "_grant_rights": "*"},
+        {"_visibility": "public", "_grant_rights": "*"},
+        {"_grants": ["{b}"], "_grant_rights": "{b}"},
     ],
     ids=["named owner", "stamped owner", "shared by name"],
 )
@@ -370,6 +398,7 @@ def test_a_replacement_drops_no_access_key(
     node = people.id()
     row: dict[str, object] = {"type": "Access", "name": node, "text": "words"}
     stored = {key: named(value) for key, value in keys.items()}
+    stored["_grant_rights"] = {str(stored["_grant_rights"]): "write"}
     people.clients["owner"].nodes.add(node, {**row, **stored})
     before, readers = _access(people, node), people.readers(node)
     _write(people.clients["b"], way, node, {**row, "text": "new"})

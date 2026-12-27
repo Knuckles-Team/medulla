@@ -716,6 +716,15 @@ impl VerifiedRequestContext {
         self.granted(|grants| grants.action(action, self.administrator))
     }
 
+    /// Whether a context this request passes on may name `scope`: an action it is allowed, or a
+    /// name its own token holds. It compares names, so a person whose token holds the scope of an
+    /// administrator passes it on and is still judged as no administrator
+    /// (MEDULLA-IDENTITY-R945).
+    pub fn passes_on(&self, scope: &str) -> bool {
+        self.allows_action(scope)
+            || scope == ADMIN_SCOPE && self.granted(|grants| grants.exact.contains(scope))
+    }
+
     /// Dedicated authority for remote analytics worker leases. A general
     /// `kg:write` grant cannot read job payloads or publish results.
     pub fn allows_analytics_worker(&self) -> bool {
@@ -1560,6 +1569,15 @@ mod administrator_tests {
             assert_ne!(admin.visibility_key(), carrier.visibility_key());
             assert_ne!(admin.authority_digest(), carrier.authority_digest());
         }
+        // A context repeats the names of its token, and a repeated name is no right.
+        let named = person(&["kg:admin", "work:submit"], false);
+        assert!(named.passes_on("kg:admin") && named.passes_on("work:submit"));
+        assert!(!named.allows_action("kg:admin") && !named.is_administrator());
+        for unnamed in [&["*"][..], &["kg:write", "work:submit"]] {
+            assert!(!person(unnamed, false).passes_on("kg:admin"), "{unnamed:?}");
+        }
+        assert!(!named.passes_on("graph:admin"));
+
         let capable = person(&["kg:read", "kg:write"], true);
         assert!(!capable.is_administrator() && !capable.allows_method("graph:admin", true));
         let refusal = capable.require_administrator("a backup").unwrap_err();

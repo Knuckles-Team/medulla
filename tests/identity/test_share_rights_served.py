@@ -18,14 +18,16 @@ from .test_named_share_served import TEST_AGENT_ID, TEST_SIGNER_KEY, TEXT, Peopl
 RIGHTS = "MEDULLA-IDENTITY-R760.35"
 OPEN = "MEDULLA-IDENTITY-R760.45"
 EVERYBODY = {"_grant_rights": {"*": "write"}}
+#: The new text still holds the old one, by which the readers of the row are found.
+OTHER = f"{TEXT} other"
 READING = "is shared with you for reading"
 VECTOR = [1.0, 0.0, 0.0, 0.0]
 
 Write = Callable[[SyncMedullaClient, str, str], object]
 WRITES: dict[str, Write] = {
-    "add": lambda c, node, _: c.nodes.add(node, {"type": "Named", "text": "other"}),
+    "add": lambda c, node, _: c.nodes.add(node, {"type": "Named", "text": OTHER}),
     "compare_and_set": lambda c, node, _: c.nodes.compare_and_set(
-        node, {}, {"text": "other"}
+        node, {}, {"text": OTHER}
     ),
     "remove": lambda c, node, _: c.nodes.remove(node),
     "embedding": lambda c, node, _: c.graph.add_embedding(node, VECTOR),
@@ -33,7 +35,7 @@ WRITES: dict[str, Write] = {
     "batch": lambda c, node, own: c.lifecycle.batch_update(
         [
             {"op": "upsert_node", "id": own, "properties": {"type": "Named"}},
-            {"op": "upsert_node", "id": node, "properties": {"text": "other"}},
+            {"op": "upsert_node", "id": node, "properties": {"text": OTHER}},
         ]
     ),
 }
@@ -100,7 +102,7 @@ def test_an_open_row_is_changed_by_others_only_when_its_owner_says_so(
 
 @pytest.mark.spec(OPEN)
 def test_the_right_of_everybody_is_given_by_the_owner_alone(people: People) -> None:
-    node = people.row()
+    node = people.row(_shared_scope="org")
     a, owner = people.clients["a"], people.clients["owner"]
     with pytest.raises(EngineResponseError):
         a.nodes.compare_and_set(node, {}, EVERYBODY)
@@ -130,7 +132,8 @@ def test_everybody_is_no_name_among_names(people: People) -> None:
     node, owner = people.row(), people.clients["owner"]
     name = people.names["a"]
     for grantees, writers in (([name], ["*"]), (["*"], []), ([], [name])):
-        with pytest.raises(EngineResponseError):
+        # The codec of the client refuses it before the engine is asked.
+        with pytest.raises((EngineResponseError, ValueError)):
             owner.rbac.share_grant(node, "tenant", grantees, writers=writers)
     people.share(node, "a")
     with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
@@ -206,7 +209,7 @@ def test_the_right_goes_with_the_name(people: People) -> None:
 @pytest.mark.spec(RIGHTS)
 def test_only_a_grantee_can_be_a_writer(people: People) -> None:
     node = people.row()
-    with pytest.raises(EngineResponseError):
+    with pytest.raises((EngineResponseError, ValueError)):
         let_write(people, node, "a", "b")
     assert "b" not in people.readers(node)
     assert "b" not in people.changers(node)
@@ -231,7 +234,7 @@ def test_a_right_nobody_knows_is_refused(people: People, right: object) -> None:
 
 @pytest.mark.spec(RIGHTS)
 def test_the_owner_of_a_target_sees_no_link_from_a_hidden_row(people: People) -> None:
-    target = people.row(_shared_scope="tenant")
+    target = people.row(_shared_scope="org")
     hidden = people.row("a", _visibility="private")
     people.clients["a"].edges.add(hidden, target, {"rel": "about"})
     owner = people.clients["owner"]

@@ -466,6 +466,11 @@ def test_only_its_owner_marks_a_stored_row() -> None:
     """An owner makes its row more confidential; anybody else is told of the claim."""
     with row_sight_setup() as rows:
         node = rows.ids["shared"]
+        marked = {"type": rows.label, "_markings": [MARKING]}
+        with pytest.raises(EngineResponseError, match="shared with you for reading"):
+            rows.reader.nodes.add(node, marked)
+        # Who may change the row marks it no more than who only reads it.
+        rows.author.nodes.compare_and_set(node, {}, {"_grant_rights": {"*": "write"}})
         for other in (rows.reader, rows.system):
             with pytest.raises(EngineResponseError, match="ClassificationClaim"):
                 other.nodes.add(node, {"type": rows.label, "_markings": [MARKING]})

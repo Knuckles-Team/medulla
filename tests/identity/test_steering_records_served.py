@@ -98,6 +98,8 @@ NOT_IN_RDF = {
     *GIVEN,
     *DECIDED,
 }
+#: The scheme of an IRI has no underscore, so no RDF statement parses that names one.
+NO_IRI = set(QUERY)
 SPEAKS_IRIS = WRITES_NO_STATE | {"rdf-remove", "sparql-delete-where", "sparql-modify"}
 
 
@@ -121,7 +123,7 @@ def _is_refused(refusal: str, kind: str) -> None:
         (kind, write)
         for kind in sorted(ALL | DECIDED)
         for write in sorted(CREATES | CREATES_ONLY)
-        if not (kind in NOT_IN_RDF and write in WRITES_NO_STATE)
+        if not (kind in NOT_IN_RDF | NO_IRI and write in WRITES_NO_STATE)
     ],
 )
 def test_an_agent_creates_no_record_of_a_landing(

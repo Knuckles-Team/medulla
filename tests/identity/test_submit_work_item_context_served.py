@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 import uuid
 
@@ -13,9 +14,11 @@ from conftest import (
     TEST_AUDIENCE,
     TEST_POLICY_VERSION,
     TEST_TENANT,
+    register_commons_agents,
+    request_context,
 )
 
-from medulla.client import EngineResponseError
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 
 def _item(graph: str) -> dict:
@@ -66,3 +69,33 @@ def test_context_graph_other_than_the_request_graph_refuses_invalid_argument(
         clean_graph._send("SubmitWorkItem", {"request": _item("another-graph")})
     assert refused.value.code == "INVALID_ARGUMENT"
     assert "context graph does not match request graph" in str(refused.value)
+
+
+# spec: MEDULLA-IDENTITY-R945
+@pytest.mark.spec("MEDULLA-IDENTITY-R945")
+def test_a_context_repeats_the_scopes_of_its_token_and_gains_no_right() -> None:
+    """A person whose token holds `kg:admin` starts work without being an administrator."""
+    person = f"usr:repeats-{uuid.uuid4().hex}"
+    register_commons_agents(person)
+
+    def submit(held: list[str], named: list[str]) -> None:
+        with SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            graph_name="__commons__",
+            verified_context=request_context(agent_id=person, scopes=held),
+        ) as client:
+            item = _item("__commons__")
+            item["context"] |= {
+                "subject_id": person,
+                "agent_id": person,
+                "scopes": named,
+            }
+            client._send("SubmitWorkItem", {"request": item}, "__commons__")
+            with pytest.raises(EngineResponseError, match="ADMIN_RIGHT_MISSING"):
+                client._send("RbacAdmin", {"op": "List"}, "__commons__")
+
+    held = ["kg:read", "kg:write", "kg:admin", "work:submit"]
+    submit(held, held)
+    for narrower in (["*"], ["kg:write", "work:submit"]):
+        with pytest.raises(EngineResponseError, match="carrier bounds"):
+            submit(narrower, ["kg:admin"])

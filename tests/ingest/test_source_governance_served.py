@@ -20,8 +20,11 @@ from .test_source_stream_versions_served import (
     _batch,
     _close,
     _connector,
+    _declaration,
     _ingest_client,
     _submit,
+    connect,
+    import_entries,
 )
 
 # The core provenance predicate every ingested record carries
@@ -299,8 +302,15 @@ async def test_only_who_brought_a_record_in_opens_it(
         with pytest.raises((EngineResponseError, AssertionError)):
             await _submit(intruder, withdrawn, "withdrawal")
         assert await _documents(system) == before
-        # The same identity may bring in a record of its own.
-        own = _governed(connector, 3, 2, [_record(connector, "own", OPEN)])
+        # The same identity brings in a record of its own, by a source of its own: the
+        # position of a stream is moved by the identity that began it.
+        second = _connector()
+        admin = await connect()
+        try:
+            await import_entries(admin, second, [_declaration(second)])
+        finally:
+            await admin.close()
+        own = _governed(second, 2, None, [_record(second, "own", OPEN)])
         await _submit(intruder, own, "own")
         assert "own" in await _documents(system)
     finally:

@@ -60,9 +60,9 @@ async def test_harness_attaches_a_contract_and_reads_authority_rows() -> None:
     approved_id = f"approved:srcauth-{tag}"
     lease_id = f"approval:srcauth-{tag}"
     async with governed_graph() as ledger:
-        # The proposer connects the foreign source, so the coverage verdict can cover
+        # An administrator connects the foreign source, so the coverage verdict can cover
         # it.
-        await ledger.proposer._send(
+        await ledger.admin._send(
             "RegisterForeignSource",
             {"name": source_name, "source": SOURCE_SOURCE},
             None,

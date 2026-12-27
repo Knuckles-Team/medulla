@@ -305,13 +305,15 @@ impl RowWriter<'_> {
     ) -> Result<(), String> {
         let (core, caller) = (reader.core, self.agent);
         let assignments = || stored_assignments(core);
+        // Judged before the other end, so a link to a row the writer can not see answers as one
+        // to a row that is not there.
+        for source in edge_sources(method)? {
+            reader.refuse_reading_only(&source)?;
+        }
         if let Some(id) = edge_ends(reader, method)?.first() {
             return Err(absent(id));
         }
         refuse_marked_edge(method)?;
-        for source in edge_sources(method)? {
-            reader.refuse_reading_only(&source)?;
-        }
         let rows = method_rows(method)?;
         let removes =
             |id: &String| matches!(&rows, RowsOf::Known(rows) if rows.deletes.contains(id));

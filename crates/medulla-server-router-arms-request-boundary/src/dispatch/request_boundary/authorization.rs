@@ -70,7 +70,7 @@ fn submit_context_within_carrier_bounds(
         && !context
             .scopes
             .iter()
-            .any(|scope| scope.trim().is_empty() || !verified_context.allows_action(scope))
+            .any(|scope| scope.trim().is_empty() || !verified_context.passes_on(scope))
         && context.expires_at_ms >= context.issued_at_ms
 }
 

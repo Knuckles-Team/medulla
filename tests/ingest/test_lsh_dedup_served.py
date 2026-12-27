@@ -178,14 +178,22 @@ async def test_a_near_duplicate_of_a_hidden_document_is_an_original(scope: str) 
     )
     try:
         batch = _batch(connector, 1, None, "unused")
-        base, near = _documents(connector)[:2]
+        base = _documents(connector)[0]
         await _submit(client, {**batch, "records": [base]}, "base")
         (stored,) = [n for n, _ in await client.nodes.list_by_label("Document", 0)]
         props = await client.nodes.properties(stored)
         assert props is not None
         own = {k: v for k, v in props.items() if not k.startswith("tx_")}
         await client.nodes.add(stored, {**own, "_shared_scope": scope})
-        batch = _batch(connector, 2, 1, "unused")
+        # Another identity has a source of its own.
+        second = _connector()
+        admin = await connect()
+        try:
+            await import_entries(admin, second, [_document_declaration(second)])
+        finally:
+            await admin.close()
+        near = _documents(second)[1]
+        batch = _batch(second, 1, None, "unused")
         receipt = await _submit(other, {**batch, "records": [near]}, "near")
         assert receipt.documents.duplicates == (1 if scope == "org" else 0)
         assert (stored in str(receipt)) is False

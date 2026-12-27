@@ -655,5 +655,5 @@ pub(crate) fn context_scopes_within_authority(
     context
         .scopes
         .iter()
-        .all(|scope| !scope.trim().is_empty() && verified_context.allows_action(scope))
+        .all(|scope| !scope.trim().is_empty() && verified_context.passes_on(scope))
 }

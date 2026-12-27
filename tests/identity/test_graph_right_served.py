@@ -126,6 +126,21 @@ def _paths(method: str) -> list[list[str]]:
     ]
 
 
+def _of_the_tenant(value: Any) -> Any:
+    """The request with the tenant of the tests in each field that names one, so no form is
+    refused for its tenant before the graph is looked at."""
+    if isinstance(value, list):
+        return [_of_the_tenant(entry) for entry in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: TEST_TENANT
+        if key in ("tenant", "tenant_ref", "tenant_id") and isinstance(entry, str)
+        else _of_the_tenant(entry)
+        for key, entry in value.items()
+    }
+
+
 def _requests(method: str, model: Any) -> list[dict[str, Any]]:
     """One request for each form of `method`, of the tenant of the tests."""
     found = []
@@ -133,9 +148,7 @@ def _requests(method: str, model: Any) -> list[dict[str, Any]]:
         if why:
             assert method in NO_REQUEST, f"{method} {chosen} has no example: {why}"
             continue
-        params = params or {}
-        if "tenant" in params:
-            params["tenant"] = TEST_TENANT
+        params = _of_the_tenant(params or {})
         if params not in found:
             found.append(params)
     return found
@@ -170,11 +183,16 @@ def _answer(
 
 
 # What refuses a request before any graph is looked at, whatever graph it names: a part
-# of the request this build does not have, or one only the engine itself may write.
+# of the request this build does not have, one only the engine itself may write, or a
+# decision only a person takes.
 BEFORE = (
     "INVALID_ARGUMENT: invalid request encoding",
     "INVALID_ARGUMENT: submitter is written by the engine",
     "INVALID_ARGUMENT: canceller is written by the engine",
+    "INVALID_ARGUMENT: remover is written by the engine",
+    "INVALID_ARGUMENT: recoverer is written by the engine",
+    "ACCESS_DENIED: a person decides this, not a service, an agent or a run",
+    "ORDER_PROMOTION_VETOED: a person decides this, not a service, an agent or a run",
     "ENGINE_INTERNAL_METHOD",
 )
 

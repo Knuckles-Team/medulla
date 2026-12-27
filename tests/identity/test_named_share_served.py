@@ -1,4 +1,4 @@
-"""A row shared with named persons is read and changed by them and its owner only.
+"""A row shared with named persons is read by them and its owner only.
 
 MEDULLA-IDENTITY-R760.15 and R023.13: the two ways to name a reader are a share of the
 node and an approved access request of a data product. Withdrawing the last name closes
@@ -173,7 +173,8 @@ def test_only_the_named_person_and_the_owner_reach_the_row(
     assert people.readers(node) == {"owner"}
     WAYS[way](people, node, "a")
     assert people.readers(node) == {"owner", "a"}
-    assert people.changers(node) == {"owner", "a"}
+    # A name is for reading; only the owner changes the row (MEDULLA-IDENTITY-R760.35).
+    assert people.changers(node) == {"owner"}
 
 
 def test_withdrawing_the_last_name_closes_the_row(people: People) -> None:

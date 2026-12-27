@@ -765,7 +765,7 @@ fn verify_page_service_authority(
         || wire
             .scopes
             .iter()
-            .any(|scope| scope.trim().is_empty() || !verified.allows_action(scope))
+            .any(|scope| scope.trim().is_empty() || !verified.passes_on(scope))
         || wire.issued_at_ms > now_ms
         || wire.expires_at_ms <= now_ms
     {

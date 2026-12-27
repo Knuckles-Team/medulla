@@ -23,6 +23,7 @@ from medulla.client import EngineResponseError, SyncMedullaClient
 try:
     from conftest import (
         NAMED_ACTIONS,
+        register_administrators,
         register_commons_agents,
         request_context,
         tenant_request_context,
@@ -30,6 +31,7 @@ try:
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import (
         NAMED_ACTIONS,
+        register_administrators,
         register_commons_agents,
         request_context,
         tenant_request_context,
@@ -42,6 +44,8 @@ LABEL = "http://www.w3.org/2004/02/skos/core#prefLabel"
 NOTE = "http://www.w3.org/2004/02/skos/core#note"
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 OWNER, OTHER = "scope-owner", "scope-other"
+#: The owner lets everybody who reads the row change it (MEDULLA-IDENTITY-R760.35).
+FOR_ALL = {"_shared_scope": "org", "_grant_rights": {"*": "write"}}
 
 
 def _connect(graph: str, context: dict[str, object]) -> SyncMedullaClient:
@@ -135,7 +139,7 @@ def test_a_where_clause_binds_only_rows_its_caller_may_read(
     )
     copy = scene.iri("copy")
     if target == "own row":
-        scene.other.nodes.add(copy, {"type": "urn:scope:Note"})
+        scene.other.nodes.add(copy, {"type": "urn:scope:Note", **FOR_ALL})
     where = PATTERNS[shape].format(node=private, label=LABEL)
     statement = f"INSERT {{ {copy} <{LABEL}> ?o }} WHERE {{ {where} }}"
 
@@ -350,7 +354,15 @@ def test_only_an_administrator_deletes_a_graph_with_a_marking_it_lacks(by: str) 
             assert admin.nodes.has("marked"), "the graph is whole"
         # The refusal took no right away: the member still writes the graph.
         member.nodes.add("open", {"type": "Note"})
-        (holder if by == "holder" else admin).tenants.delete(graph)
+        # The marking alone gives no right to delete a graph.
+        refused = _outcome(lambda: holder.tenants.delete(graph))
+        assert str(refused).startswith("ACCESS_DENIED"), refused
+        if by == "holder":
+            register_administrators(OWNER)
+        try:
+            (holder if by == "holder" else admin).tenants.delete(graph)
+        finally:
+            register_commons_agents(OWNER)
         assert graph not in {entry["name"] for entry in admin.tenants.list()}
 
 
@@ -613,15 +625,18 @@ def _answer(call) -> str:
     return re.sub(r"cause-\w+|'(request_sha256|batch_id)': '[^']*'", "digest", text)
 
 
+@pytest.mark.parametrize("right", ["changes", "reads"])
 @pytest.mark.parametrize("end", ["source", "target"])
 @pytest.mark.parametrize("write", sorted(EDGE_WRITES))
 def test_an_edge_write_with_an_unreadable_end_answers_as_for_a_missing_end(
-    scene: Scene, write: str, end: str
+    scene: Scene, write: str, end: str, right: str
 ) -> None:
+    """Also when the writer only reads the other end and is refused for that."""
     hidden, absent = "<urn:edge:hidden>", "<urn:edge:absent>"
     scene.owner.nodes.add(hidden, {"type": "Note", "_shared_scope": "private"})
     for node in (OPEN_A, OPEN_B):
-        scene.owner.nodes.add(node, {"type": "Note"})
+        opened = FOR_ALL if right == "changes" else {}
+        scene.owner.nodes.add(node, {"type": "Note", **opened})
     ends = {"source": (hidden, OPEN_A), "target": (OPEN_A, hidden)}[end]
     scene.owner.edges.add(*ends, {"relationship": KNOWS})
     scene.owner.edges.add(OPEN_A, OPEN_B, {"relationship": KNOWS})
