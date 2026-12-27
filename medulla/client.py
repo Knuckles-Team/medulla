@@ -4129,8 +4129,8 @@ class WorkItemClient:
         """Read the owner's private checkpoint and WorkItem from one snapshot.
 
         A current claim additionally requires a live matching fence for resume.
-        Reading never executes work or advances a checkpoint. ``state`` is ``"kept"``, or
-        ``"deleted"`` when the run has ended and its content is gone.
+        Reading never executes work or advances a checkpoint. ``state`` is
+        ``"kept"``, or ``"deleted"`` when the run has ended and its content is gone.
         """
         result = await _gen.coordination.send_get_run_checkpoint(
             self._client,
@@ -4196,7 +4196,7 @@ class WorkItemClient:
         run_id: str,
         idempotency_key: str,
     ) -> dict[str, Any]:
-        """Take the content out of the checkpoints of a run of the caller that has ended.
+        """Take the content out of the checkpoints of an ended run of the caller.
 
         Number, time and digest of each revision stay. ``deleted`` is the number of
         revisions that lost their content now. No live claim is asked. A run that
@@ -17478,8 +17478,8 @@ class RbacClient:
         to open it to everyone. A share is for reading; ``writers`` names the
         grantees that may also change the node, its links and its vector, or is
         ``["*"]`` on a share with every member. Removing the
-        node and sharing it on stay with the owner. ``commons=True`` promotes the node to the
-        ``__commons__`` graph. Only the node's owner or a ``kg:admin`` holder may
+        node and sharing it on stay with the owner. ``commons=True`` promotes the
+        node to the ``__commons__`` graph. Only the node's owner or a ``kg:admin`` holder may
         share. Returns ``"share_granted"``, followed by who reads the node when the
         share is with names."""
         grant = {

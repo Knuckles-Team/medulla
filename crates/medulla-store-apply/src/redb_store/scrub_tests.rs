@@ -88,7 +88,13 @@ fn the_pages_of_a_sealed_graph_are_its_dump() {
         &nodes,
         &edges,
         &[],
-        2,
+        (
+            2,
+            &medulla_storage_recovery::object::fetch::CommitName {
+                batch_id: "batch:pages".to_string(),
+                committed_at_ms: 2,
+            },
+        ),
         DurableCrypto::new(Some(&own)),
     )
     .expect("the graph is stored");

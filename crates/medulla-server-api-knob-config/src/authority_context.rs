@@ -94,9 +94,10 @@ pub struct AgentRun {
     pub stated: bool,
 }
 
-/// Whether `scopes` allow a method that writes under the right `action`.
-pub fn scopes_allow_method(scopes: &[String], action: &str) -> bool {
-    ScopeGrants::of(scopes).method(action, true)
+/// Whether `scopes` allow a method that writes under the right `action`, for a principal that is
+/// an `administrator` of the engine or not.
+pub fn scopes_allow_method(scopes: &[String], action: &str, administrator: bool) -> bool {
+    ScopeGrants::of(scopes).method(action, true, administrator)
 }
 
 /// What a list of scopes grants.

@@ -5,12 +5,12 @@
 //! it, only refers to the stored approval. It counts for one digest and for one record, within
 //! its age, and no longer once the engine knows that the approver lost the right.
 
+use crate::decide::SharedState;
 use medulla_decision_policy_types::decision::approval::{
     check_approval, ApprovalRefusal, ApprovalSubject, RecordedApproval,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use crate::decide::SharedState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,7 @@ async fn standing(state: &SharedState, principal: &str) -> Option<(bool, bool)> 
     let confers = medulla_server_api_knob_config::authority_context::scopes_allow_method(
         &known.scopes.into_iter().collect::<Vec<_>>(),
         RIGHT,
+        guard.isolation.has_admin_capability(principal),
     );
     Some((known.status.is_active(), confers))
 }
