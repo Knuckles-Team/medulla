@@ -415,14 +415,18 @@ async fn apply(
     // content purpose — never as a duplicated attempt of the caller's. A
     // re-presented call re-derives the same identities.
     let derived = verified.with_derived_attempt(&write_attempt_purpose(&method));
-    let response = Box::pin(dispatch_graph_op(
+    let commit = Box::pin(dispatch_graph_op(
         state,
         repo,
         req_id,
         Some(verified.agent_id()),
         &derived,
         method,
-    ))
+    ));
+    let response = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
+        medulla_kernel::kernel::dispatch_support::MarkedRowWork::JudgedRecord,
+        commit,
+    )
     .await;
     match response.refusal_text() {
         Some(refusal) => Err(refusal),

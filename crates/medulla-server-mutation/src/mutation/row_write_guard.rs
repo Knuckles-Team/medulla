@@ -286,7 +286,7 @@ fn refuse_foreign_staged_rows(
     }
     let kept = if method.write_family() == Some(MethodWriteFamily::Broker) {
         EngineRows::QueueRows
-    } else if method_rows(method)? == RowsOf::EngineRecords {
+    } else if keeps_stored_queries(method) || method_rows(method)? == RowsOf::EngineRecords {
         EngineRows::Records
     } else {
         kept_rows(ctx)
@@ -299,7 +299,24 @@ fn refuse_foreign_staged_rows(
             .collect();
         return writer.refuse_changed_rows(ctx.core, &judged, kept);
     }
+    if keeps_stored_queries(method) {
+        use medulla_kernel::kernel::dispatch_support::{judged_as_marked_row_work, MarkedRowWork};
+        return judged_as_marked_row_work(MarkedRowWork::StoredQuery, || {
+            writer.refuse_changed_rows(ctx.core, operations, kept)
+        });
+    }
     writer.refuse_changed_rows(ctx.core, operations, kept)
+}
+
+/// Whether `method` writes the engine's records of stored queries and nothing else
+/// (MEDULLA-IDENTITY-R760.47). A stored query itself only reads.
+fn keeps_stored_queries(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::StoredQueryPut { .. }
+            | Method::StoredQueryCall { .. }
+            | Method::StoredQueryRetire { .. }
+    )
 }
 
 /// Whether `operation` of the plan of a memory document writes a row of that document: a new one,

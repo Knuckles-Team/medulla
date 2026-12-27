@@ -53,6 +53,13 @@ pub enum MarkedRowWork {
     /// An operation of the stewardship opens a change request or moves one, or one of the glossary
     /// writes a term and its history, after its own check (MEDULLA-TYPED-PACKS-R802.10, R801.9).
     ReviewRecord,
+    /// An operation changes a record that several persons keep, after its own check: a dashboard,
+    /// a classification claim, the defect of a failed run or the wait of a changeset for its
+    /// requirement (MEDULLA-IDENTITY-R760.45). It opens no other row of somebody else.
+    JudgedRecord,
+    /// A method of stored queries writes a version, the head of its name or a kept result
+    /// (MEDULLA-IDENTITY-R760.47).
+    StoredQuery,
     /// The projection of a connector writes what describes it to its tenant: the catalog and the
     /// graph of its pack. No reader owns such a row, so one that it creates is shared with the
     /// tenant (MEDULLA-TYPED-PACKS-R106.29). Nothing a connector reads from its system is one.
@@ -69,6 +76,11 @@ pub async fn with_marked_row_work<F: std::future::Future>(
     future: F,
 ) -> F::Output {
     MARKED_ROW_WORK.scope(work, future).await
+}
+
+/// [`with_marked_row_work`] for a judgement that waits for nothing.
+pub fn judged_as_marked_row_work<T>(work: MarkedRowWork, judge: impl FnOnce() -> T) -> T {
+    MARKED_ROW_WORK.sync_scope(work, judge)
 }
 
 /// The named work on marked rows the current task runs, if any.

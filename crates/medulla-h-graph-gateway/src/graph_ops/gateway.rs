@@ -298,6 +298,9 @@ pub async fn try_handle_gateway(
     // MEDULLA-SDLC-R003.3: a failed run trace is planned with its defect BEFORE the commit and
     // written in the same batch, so the trace and its defect commit together or not at all.
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    // A trace under the id of a record that others keep is judged like any other write of it.
+    let ordinary = !matches!(&method, Method::AddNode { node_id, .. }
+        if medulla_server_api_knob_config::caller_rows::names_a_judged_record(node_id));
     let (method, plan, folded) =
         match medulla_h_graph_ops::graph_ops::run_failure_defect::plan_failed_run(
             state, tenant_id, &ctx, &method, now_ms,
@@ -311,16 +314,22 @@ pub async fn try_handle_gateway(
             Ok(None) => (method, plan, false),
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    if let Some(resp) = crate::graph_ops::gateway_graph_routes::try_handle(
+    let commit = crate::graph_ops::gateway_graph_routes::try_handle(
         state,
         tenant_id,
         &ctx,
         &plan,
         &method,
         &known_digests,
-    )
-    .await
-    {
+    );
+    // The filing of the engine joins the defect somebody else's run opened.
+    let answer = if folded && ordinary {
+        use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+        with_marked_row_work(MarkedRowWork::JudgedRecord, commit).await
+    } else {
+        commit.await
+    };
+    if let Some(resp) = answer {
         return Ok(if folded {
             medulla_h_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(resp)
         } else {

@@ -428,7 +428,9 @@ async fn review(
             conditions_msgpack,
             updates_msgpack,
         };
-        if !took_effect(&write(state, target, moved).await?) {
+        let moved =
+            with_marked_row_work(MarkedRowWork::JudgedRecord, write(state, target, moved)).await?;
+        if !took_effect(&moved) {
             return Err(state_illegal("decided", next.as_str()));
         }
         return Ok(ClassificationClaimResult {

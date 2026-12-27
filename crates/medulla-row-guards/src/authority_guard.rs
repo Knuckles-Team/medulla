@@ -278,7 +278,10 @@ pub fn refuse_authority_forgery(
         {
             return denied("only the review of a classification claim writes a promoted one");
         }
-        if current != after && is_a_stored_query(write.node_id()) {
+        if current != after
+            && is_a_stored_query(write.node_id())
+            && marked_row_work() != Some(MarkedRowWork::StoredQuery)
+        {
             return denied("only the engine writes a stored query, its head and its kept results");
         }
         if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {

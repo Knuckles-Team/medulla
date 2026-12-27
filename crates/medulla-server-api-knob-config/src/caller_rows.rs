@@ -363,6 +363,8 @@ impl RowWriter<'_> {
                 }
                 return Err(absent(&node_id));
             }
+            let keeps =
+                keeps || !matches!(shape, WriteShape::Removal) && changes_a_judged_record(&node_id);
             if !keeps && right == RowRight::Reads {
                 return Err(shared_for_reading(&node_id));
             }
@@ -782,7 +784,8 @@ impl RowWriter<'_> {
         if reader.source_verdict(before) == Some(false) || !reader.tenant_admits(before) {
             return RowRight::Hidden;
         }
-        if keeps {
+        let judged = right == RowRight::Reads && !removes && changes_a_judged_record(id);
+        if keeps || judged {
             RowRight::Writes
         } else {
             right
@@ -1097,6 +1100,7 @@ impl<'a> RowReader<'a> {
             return false;
         };
         !self.works_on(id, &stored)
+            && !changes_a_judged_record(id)
             && self.reads(id, &stored)
             && !self.owns(&stored)
             && !self.writer.follows_the_source(&stored)
@@ -1530,6 +1534,31 @@ fn is_a_claim_stamp(before: &[u8], written: Option<&[u8]>) -> bool {
     };
     matches!(markings(written), Some(Value::Array(names))
         if stored.iter().all(|name| names.contains(name)))
+}
+
+/// The records several persons keep, which an operation changes after its own check of the caller.
+const JUDGED_PREFIXES: [&str; 4] = [
+    "dashboard:",
+    "classification_claim:",
+    "defect:",
+    "unresolved:",
+];
+
+/// Whether `id` is the id of a record that several persons keep.
+pub fn names_a_judged_record(id: &str) -> bool {
+    JUDGED_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+}
+
+/// Whether the operation being served has judged its caller for the row `id`, so a row that is
+/// open for reading is changed by it (MEDULLA-IDENTITY-R760.45). A review and a landing write only
+/// the records they keep. The row stays hidden from whoever may not read it, and nobody removes it
+/// or changes who reads it by this.
+fn changes_a_judged_record(id: &str) -> bool {
+    match marked_row_work() {
+        Some(MarkedRowWork::ReviewRecord | MarkedRowWork::LandingRecord) => true,
+        Some(MarkedRowWork::JudgedRecord | MarkedRowWork::ClaimStamp) => names_a_judged_record(id),
+        _ => false,
+    }
 }
 
 /// Whether a write of `fields` on the stored row `id` is one an operation of the server registry

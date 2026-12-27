@@ -27,6 +27,7 @@ use medulla_core_lifecycle::dashboard::{
     delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
     state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
     DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
@@ -295,16 +296,13 @@ async fn change_grants(
         );
         updates.insert("grants_by".into(), caller.principal.into());
         updates.insert("grants_at_ms".into(), now_ms.into());
-        let committed = write(
-            state,
-            target,
-            Method::CompareAndSetNodeFields {
-                node_id: dashboard_node_id(id),
-                conditions_msgpack: encode(&conditions)?,
-                updates_msgpack: encode(&updates)?,
-            },
-        )
-        .await?;
+        let grant = Method::CompareAndSetNodeFields {
+            node_id: dashboard_node_id(id),
+            conditions_msgpack: encode(&conditions)?,
+            updates_msgpack: encode(&updates)?,
+        };
+        let committed =
+            with_marked_row_work(MarkedRowWork::JudgedRecord, write(state, target, grant)).await?;
         if took_effect(&committed) {
             let mut next = stored;
             next.asset.grants = grants;
@@ -329,7 +327,11 @@ async fn commit(
     target: &GraphTarget<'_>,
     operations: Vec<Value>,
 ) -> Result<(), String> {
-    write_batch(state, target, &operations).await
+    with_marked_row_work(
+        MarkedRowWork::JudgedRecord,
+        write_batch(state, target, &operations),
+    )
+    .await
 }
 
 async fn save_dashboard(

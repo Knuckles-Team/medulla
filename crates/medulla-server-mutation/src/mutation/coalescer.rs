@@ -520,6 +520,7 @@ where
                 | MarkedRowWork::ParticipantRecord
                 | MarkedRowWork::LandingRecord
                 | MarkedRowWork::ReviewRecord
+                | MarkedRowWork::JudgedRecord
         )
     });
 
