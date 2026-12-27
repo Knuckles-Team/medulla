@@ -17,9 +17,10 @@
 //! names and control-free values, and exactly `Content-Length` body bytes.
 //! Everything above that — which methods and paths a surface serves, whether
 //! it requires `Host`, how it decodes its target — is the surface's own
-//! routing contract and stays with the surface. So is the READ DEADLINE: this
-//! reader awaits its peer, and a caller that does not wrap it in a timeout is
-//! open to a slowloris.
+//! routing contract and stays with the surface. No person is
+//! known before the request is read, so the reader itself bounds the time of one
+//! request and the number of requests being read at once (MEDULLA-IDENTITY-R760.44);
+//! a surface may set a shorter time.
 //!
 //! `Expect: 100-continue` is handled nowhere in this tree, before or after the
 //! consolidation: a client that waits for the interim response stalls until
@@ -34,6 +35,8 @@ use std::collections::HashMap;
 
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
+
+use crate::front_door::FrontDoor;
 
 /// Bounds a single header line may not exceed.
 const MAX_HEADER_LINE_BYTES: usize = 16 * 1024;
@@ -90,6 +93,13 @@ impl HttpMessage {
 /// is unframeable — malformed, ambiguous, or over `limits` — and the caller
 /// must close the connection rather than guess at a response.
 pub async fn read_request(stream: &mut TcpStream, limits: RequestLimits) -> Option<HttpMessage> {
+    static DOOR: std::sync::LazyLock<FrontDoor> = std::sync::LazyLock::new(FrontDoor::configured);
+    let arrival = DOOR.admit()?;
+    let read = async { Ok(read_framed(stream, limits).await) };
+    arrival.within(read).await.ok()?
+}
+
+async fn read_framed(stream: &mut TcpStream, limits: RequestLimits) -> Option<HttpMessage> {
     let mut buf = Vec::new();
     let header_end = read_head(stream, &mut buf, limits.max_head_bytes).await?;
 

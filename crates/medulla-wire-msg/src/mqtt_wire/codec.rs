@@ -7,6 +7,7 @@
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use medulla_server_api_knob_config::front_door::read_announced;
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::invalid_data;
 
@@ -285,6 +286,7 @@ pub(super) fn parse_filter_request(
 /// EOF at a packet boundary ⇒ `None`.
 pub(super) async fn read_packet(
     socket: &mut TcpStream,
+    most: usize,
 ) -> std::io::Result<Option<(u8, u8, Vec<u8>)>> {
     let Some((ptype, flags)) = read_fixed_header(socket).await? else {
         return Ok(None);
@@ -295,13 +297,11 @@ pub(super) async fn read_packet(
     } else {
         MAX_MQTT_CONTROL_PACKET_BYTES
     };
-    if len > packet_limit {
+    if len > packet_limit.min(most) {
         return Err(invalid_data("MQTT packet exceeds the resource limit"));
     }
-    let mut payload = vec![0u8; len];
-    if len > 0 {
-        socket.read_exact(&mut payload).await?;
-    }
+    let mut payload = Vec::new();
+    read_announced(socket, &mut payload, len).await?;
     Ok(Some((ptype, flags, payload)))
 }
 

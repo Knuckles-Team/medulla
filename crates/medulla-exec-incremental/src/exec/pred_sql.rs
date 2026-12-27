@@ -16,12 +16,10 @@
 use crate::pred_eval::spatial_predicate;
 use medulla_query_types::wire::Pred;
 use medulla_query_types::wire::{CmpOp, PredLiteral};
+use medulla_types::query_bounds::{query_limits, QueryTooComplex};
 
-const MAX_FILTER_PREDICATES: usize = 256;
 const MAX_FILTER_IDENTIFIER_BYTES: usize = 256;
 const MAX_FILTER_LITERAL_BYTES: usize = 1024 * 1024;
-/// How deep a predicate tree may nest (connectives) before it is refused.
-const MAX_FILTER_DEPTH: usize = 64;
 
 /// Where a predicate sits: directly in the `Filter` list, or under a connective.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,8 +34,9 @@ impl Position {
             Position::TopLevel => 1,
             Position::Nested(d) => d + 1,
         };
-        if depth > MAX_FILTER_DEPTH {
-            return Err("filter predicate nesting exceeds its safety bound".into());
+        let most = query_limits().nesting;
+        if depth > most {
+            return Err(QueryTooComplex::Nesting(most).to_string());
         }
         Ok(Position::Nested(depth))
     }
@@ -88,11 +87,18 @@ fn sql_cmp(op: CmpOp) -> &'static str {
     }
 }
 
+/// Joined predicates are one chain of operators; the values of a list are none.
+fn admit_count(preds: &[Pred]) -> Result<(), String> {
+    let most = query_limits().chain;
+    if preds.len() > most {
+        return Err(QueryTooComplex::Chain(most).to_string());
+    }
+    Ok(())
+}
+
 /// Compile `preds` (an implicit conjunction) to a SQL `WHERE` fragment.
 pub fn where_clause(preds: &[Pred]) -> Result<String, String> {
-    if preds.len() > MAX_FILTER_PREDICATES {
-        return Err("filter predicate count exceeds its safety bound".into());
-    }
+    admit_count(preds)?;
     if preds.is_empty() {
         return Ok("1=1".into());
     }
@@ -130,9 +136,7 @@ pub fn referenced_properties(preds: &[Pred]) -> Vec<String> {
 }
 
 fn connective(preds: &[Pred], word: &str, empty: &str, at: Position) -> Result<String, String> {
-    if preds.len() > MAX_FILTER_PREDICATES {
-        return Err("filter predicate count exceeds its safety bound".into());
-    }
+    admit_count(preds)?;
     if preds.is_empty() {
         return Ok(empty.into());
     }
@@ -156,9 +160,6 @@ fn per_row_only(at: Position) -> Result<String, String> {
 fn in_list(prop: &str, values: &[PredLiteral]) -> Result<String, String> {
     if values.is_empty() {
         return Ok("FALSE".into());
-    }
-    if values.len() > MAX_FILTER_PREDICATES {
-        return Err("filter IN list exceeds its safety bound".into());
     }
     let items = values
         .iter()
@@ -246,7 +247,7 @@ mod tests {
             value: String::new(),
         }])
         .is_err());
-        let too_many = (0..=MAX_FILTER_PREDICATES)
+        let too_many = (0..=query_limits().chain)
             .map(|_| Pred::Eq {
                 prop: "type".into(),
                 value: "Document".into(),
@@ -303,7 +304,7 @@ mod tests {
     #[test]
     fn nesting_is_bounded() {
         let mut p = Pred::IsNull { prop: "x".into() };
-        for _ in 0..=MAX_FILTER_DEPTH {
+        for _ in 0..=query_limits().nesting {
             p = Pred::Not { pred: Box::new(p) };
         }
         assert!(where_clause(&[p]).is_err());

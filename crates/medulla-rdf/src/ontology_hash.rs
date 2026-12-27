@@ -9,10 +9,13 @@ use oxrdf::dataset::{CanonicalizationAlgorithm, CanonicalizationHashAlgorithm};
 use oxrdf::{Dataset, GraphName, Quad};
 use sha2::{Digest, Sha256};
 
+mod alike;
+
 /// The canonical digest of `turtle`: 64 lowercase hex characters, or the parse
 /// failure (`TURTLE_INVALID` at the served boundary).
 pub fn canonical_turtle_hash(turtle: &str, max_triples: usize) -> Result<String, String> {
     let triples = crate::mapping::parse_turtle_bounded(turtle, max_triples)?;
+    alike::admit(&triples)?;
     let mut dataset = Dataset::new();
     for triple in triples {
         dataset.insert(&Quad::new(

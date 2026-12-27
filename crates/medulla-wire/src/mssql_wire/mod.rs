@@ -40,6 +40,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
+use medulla_server_api_knob_config::front_door::{
+    read_announced, Arrival, FrontDoor, SIGN_IN_MESSAGE_BYTES,
+};
+
 use medulla_sql_lang::sql::typed_result::PgColType;
 
 use medulla_server_api::state::ServerState;
@@ -112,11 +116,16 @@ fn map_col_type(t: PgColType) -> TdsType {
     }
 }
 
+/// Most bytes of one message of a signed-in connection.
+const MAX_TDS_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+
 /// Read ONE complete TDS message (reassembling multi-packet messages until the EOM
 /// status bit), returning `(message_type, payload)`. `Ok(None)` on a clean EOF at a
 /// message boundary (the client closed the connection).
-async fn read_message<R: AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Option<(u8, Vec<u8>)>> {
-    const MAX_TDS_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+async fn read_message<R: AsyncRead + Unpin>(
+    r: &mut R,
+    most: usize,
+) -> std::io::Result<Option<(u8, Vec<u8>)>> {
     let mut payload = Vec::new();
     let mut msg_type: Option<u8> = None;
     loop {
@@ -137,14 +146,13 @@ async fn read_message<R: AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Option
             let end = start.checked_add(body_len).ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::InvalidData, "TDS message size overflow")
             })?;
-            if end > MAX_TDS_MESSAGE_BYTES {
+            if end > most {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     "TDS message exceeds the resource limit",
                 ));
             }
-            payload.resize(end, 0);
-            r.read_exact(&mut payload[start..]).await?;
+            read_announced(r, &mut payload, body_len).await?;
         }
         if hdr.is_eom() {
             break;
@@ -210,34 +218,32 @@ async fn run_batch(session: &WireSession, sql: &str) -> Vec<u8> {
     }
 }
 
-/// Drive one accepted TDS connection: PRELOGIN → LOGIN7/auth → command loop. `secret`
-/// is the required engine auth secret. Generic over the stream so an in-process
-/// duplex can exercise the exact same path in tests.
-pub async fn handle_connection<S>(
-    mut stream: S,
-    session: Arc<WireSession>,
+/// PRELOGIN and LOGIN7. `false` when the client left or was refused.
+async fn sign_in<S>(
+    stream: &mut S,
+    session: &Arc<WireSession>,
     secret: &str,
-) -> std::io::Result<()>
+) -> std::io::Result<bool>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     // ── 1. PRELOGIN ─────────────────────────────────────────────────────────────
-    let Some((_ty, _pre)) = read_message(&mut stream).await? else {
-        return Ok(());
+    let Some((_ty, _pre)) = read_message(stream, SIGN_IN_MESSAGE_BYTES).await? else {
+        return Ok(false);
     };
-    write_tabular(&mut stream, &build_prelogin_response()).await?;
+    write_tabular(stream, &build_prelogin_response()).await?;
 
     // ── 2. LOGIN7 + auth ─────────────────────────────────────────────────────────
-    let Some((ty, payload)) = read_message(&mut stream).await? else {
-        return Ok(());
+    let Some((ty, payload)) = read_message(stream, SIGN_IN_MESSAGE_BYTES).await? else {
+        return Ok(false);
     };
     if ty != PKT_LOGIN7 {
         let e = WireError {
             code: "08P01".to_owned(),
             message: "expected a LOGIN7 record after PRELOGIN".to_owned(),
         };
-        write_tabular(&mut stream, &error_response(&e)).await?;
-        return Ok(());
+        write_tabular(stream, &error_response(&e)).await?;
+        return Ok(false);
     }
     let login = parse_login7(&payload);
     if !verify_mssql_login(secret, &login.user, &login.password) {
@@ -245,8 +251,8 @@ where
             code: "28000".to_owned(),
             message: "authentication failed".to_owned(),
         };
-        write_tabular(&mut stream, &error_response(&e)).await?;
-        return Ok(());
+        write_tabular(stream, &error_response(&e)).await?;
+        return Ok(false);
     }
     // Latch the startup identity/graph onto the session (same rules as pgwire): the
     // authenticated user becomes the ACL actor.
@@ -261,17 +267,39 @@ where
         )
         .await
     {
-        write_tabular(&mut stream, &error_response(&error)).await?;
-        return Ok(());
+        write_tabular(stream, &error_response(&error)).await?;
+        return Ok(false);
     }
     // LOGINACK + DONE(final) — the client is now ready to send batches.
     let mut ack = encode_loginack(SERVER_NAME);
     ack.extend(encode_done(DONE_FINAL, 0, 0));
-    write_tabular(&mut stream, &ack).await?;
+    write_tabular(stream, &ack).await?;
+    Ok(true)
+}
 
-    // ── 3. command phase ──────────────────────────────────────────────────────────
+/// Drive one accepted TDS connection: PRELOGIN → LOGIN7/auth → command loop. `secret`
+/// is the required engine auth secret. Generic over the stream so an in-process
+/// duplex can exercise the exact same path in tests.
+pub async fn handle_connection<S>(
+    mut stream: S,
+    session: Arc<WireSession>,
+    secret: &str,
+    mut arrival: Arrival,
+) -> std::io::Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    if !arrival
+        .within(sign_in(&mut stream, &session, secret))
+        .await?
+    {
+        return Ok(());
+    }
+    arrival.signed_in();
+
+    // ── command phase ──────────────────────────────────────────────────────────
     loop {
-        let Some((ty, payload)) = read_message(&mut stream).await? else {
+        let Some((ty, payload)) = read_message(&mut stream, MAX_TDS_MESSAGE_BYTES).await? else {
             break; // client closed the connection / logged out
         };
         let response = match ty {
@@ -327,14 +355,18 @@ pub async fn serve(addr: &str, state: Arc<RwLock<ServerState>>) -> std::io::Resu
          (default graph '{}'; remote access requires a TLS identity-binding gateway)",
         default_graph
     );
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let state = state.clone();
         let default_graph = default_graph.clone();
         let secret = auth_secret.clone();
         tokio::spawn(async move {
             let session = Arc::new(WireSession::new(state, default_graph));
-            if let Err(e) = handle_connection(socket, session, &secret).await {
+            if let Err(e) = handle_connection(socket, session, &secret, arrival).await {
                 tracing::warn!("mssql-wire connection from {peer} ended with error: {e}");
             }
         });

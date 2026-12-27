@@ -1,6 +1,6 @@
 //! Token cursor: lookahead, consumption, expectations and nesting depth.
 
-use super::{Parser, MAX_DEPTH};
+use super::Parser;
 use crate::diag::UqlError;
 use crate::lexer::Tok;
 use medulla_types_contract::contract::UqlCode;
@@ -66,10 +66,11 @@ impl Parser<'_> {
     /// Enter a nested construct (parentheses, `NOT`, a `FUSE` branch).
     pub(super) fn enter(&mut self) -> Result<(), UqlError> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
+        let most = medulla_types::query_bounds::query_limits().nesting;
+        if self.depth > most {
             return Err(self.error(
                 UqlCode::NestingTooDeep,
-                &format!("nesting deeper than {MAX_DEPTH} levels"),
+                &format!("nesting deeper than {most} levels"),
             ));
         }
         Ok(())

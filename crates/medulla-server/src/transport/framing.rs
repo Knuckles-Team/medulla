@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::front_door::read_announced;
 use medulla_server_graph_request_boundary::{
     dispatch::request_boundary::preflight::HARD_MAX_MSGPACK_ITEMS,
     dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH,
@@ -286,10 +287,11 @@ where
             "request frame exceeds the configured resource limit",
         )))));
     }
-    let mut payload = vec![0u8; len];
+    let mut payload = Vec::new();
+    let arrived = read_announced(reader, &mut payload, len);
     if !matches!(
-        tokio::time::timeout(limits.io_timeout, reader.read_exact(&mut payload)).await,
-        Ok(Ok(_))
+        tokio::time::timeout(limits.io_timeout, arrived).await,
+        Ok(Ok(()))
     ) {
         return Err(FrameReadError::Closed(None));
     }

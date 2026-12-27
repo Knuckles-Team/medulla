@@ -36,7 +36,8 @@ mod values;
 use serde_json::Value;
 
 use document::P;
-use lexer::lex;
+use lexer::{lex, Tok};
+use medulla_types::query_bounds::{self, Piece};
 
 pub use error::GqlError;
 pub use public_ast::{Field, GqlValue, Mutation, Operation, Query, Subscription};
@@ -108,6 +109,15 @@ pub fn parse_operation(src: &str) -> Result<Operation, GqlError> {
 /// resolver lowers it to a plain [`Field`] tree once execution variables are known.
 pub(crate) fn parse_raw(src: &str) -> Result<RawDocument, GqlError> {
     let toks = lex(src)?;
+    let pieces = toks.iter().map(|token| match token.kind {
+        Tok::LBrace | Tok::LBracket | Tok::LParen => Piece::Open,
+        Tok::RBrace | Tok::RBracket | Tok::RParen => Piece::Close,
+        _ => Piece::Other,
+    });
+    query_bounds::admit(pieces).map_err(|refused| GqlError {
+        msg: refused.to_string(),
+        at: 0,
+    })?;
     let mut p = P::new(&toks, src.len());
     let doc = p.parse_raw_document()?;
     p.expect_eof()?;

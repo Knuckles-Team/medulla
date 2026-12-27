@@ -3,6 +3,7 @@
 
 use medulla_catalog_source_types::ontology_inspection::OntologyCanonicalHashResult;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The most triples one payload may carry (the bound of a schema document).
 const MAX_TRIPLES: usize = 100_000;
@@ -17,11 +18,14 @@ pub(super) fn handle_ontology_canonical_hash(req_id: u64, turtle: &str) -> Respo
                 medulla_protocol_types_result_contract::result_contract::reasoning::OntologyCanonicalHash,
             >(OntologyCanonicalHashResult { hash }),
         ),
+        Err(refused) if refused.starts_with(ServerErrorCode::QueryTooComplex.as_str()) => {
+            Response::err(req_id, refused)
+        }
         Err(detail) => Response::err(
             req_id,
             format!(
                 "{}: {detail}",
-                medulla_types_contract::contract::ServerErrorCode::TurtleInvalid.as_str()
+                ServerErrorCode::TurtleInvalid.as_str()
             ),
         ),
     }

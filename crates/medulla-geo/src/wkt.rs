@@ -20,12 +20,26 @@
 
 use crate::geometry::{Geometry, LineString, Point, Polygon};
 
+/// Most collections around one geometry, in every format a geometry is read from
+/// (MEDULLA-FEDERATED-QUERY-R769.6).
+pub(crate) const MAX_COLLECTIONS: usize = 32;
+
+/// `depth` as the level of a geometry inside a collection, or the refusal.
+pub(crate) fn admit_collection(depth: usize) -> Result<usize, String> {
+    if depth > MAX_COLLECTIONS {
+        return Err(format!(
+            "a geometry stands in more than {MAX_COLLECTIONS} collections"
+        ));
+    }
+    Ok(depth)
+}
+
 /// Parse a WKT/EWKT string into a [`Geometry`]. Returns `Err(msg)` on malformed input.
 /// A leading EWKT `SRID=<n>;` prefix is tolerated and ignored — use [`parse_with_srid`]
 /// to also recover the SRID/CRS tag (CONCEPT:MEDULLA-KG.domains.coordinate-reference-system).
 pub fn parse(input: &str) -> Result<Geometry, String> {
     let s = strip_srid(input.trim());
-    parse_geometry(s.trim())
+    parse_geometry(s.trim(), 0)
 }
 
 /// Parse a WKT/EWKT string into a `(Option<srid>, Geometry)` pair (CONCEPT:MEDULLA-KG.domains.coordinate-reference-system): the
@@ -34,7 +48,7 @@ pub fn parse(input: &str) -> Result<Geometry, String> {
 pub fn parse_with_srid(input: &str) -> Result<(Option<u32>, Geometry), String> {
     let trimmed = input.trim();
     let (srid, rest) = split_srid(trimmed);
-    Ok((srid, parse_geometry(rest.trim())?))
+    Ok((srid, parse_geometry(rest.trim(), 0)?))
 }
 
 /// Drop a leading EWKT `SRID=<n>;` prefix (case-insensitive), returning the remainder.
@@ -111,7 +125,7 @@ fn parse_multipoint_body(body: &str) -> Result<Vec<Point>, String> {
 }
 
 /// Parse one geometry (the recursive entry point used by `GEOMETRYCOLLECTION`).
-fn parse_geometry(s: &str) -> Result<Geometry, String> {
+fn parse_geometry(s: &str, depth: usize) -> Result<Geometry, String> {
     let s = s.trim();
     let upper = s.to_ascii_uppercase();
     let Some((kind, rest)) = WktKind::of(&upper) else {
@@ -151,12 +165,15 @@ fn parse_geometry(s: &str) -> Result<Geometry, String> {
                 .map(|p| parse_polygon_body(&strip_outer_parens(p.trim())?))
                 .collect::<Result<Vec<_>, _>>()?,
         )),
-        WktKind::Collection => Ok(Geometry::GeometryCollection(
-            split_top_level(&body)
-                .into_iter()
-                .map(|g| parse_geometry(g.trim()))
-                .collect::<Result<Vec<_>, _>>()?,
-        )),
+        WktKind::Collection => {
+            let inside = admit_collection(depth + 1)?;
+            Ok(Geometry::GeometryCollection(
+                split_top_level(&body)
+                    .into_iter()
+                    .map(|g| parse_geometry(g.trim(), inside))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ))
+        }
     }
 }
 

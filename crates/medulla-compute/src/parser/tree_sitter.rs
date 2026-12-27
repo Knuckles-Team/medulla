@@ -261,6 +261,7 @@ pub fn parse_file(file_path: &str, source: &[u8]) -> Result<ParseResult, String>
     parser.set_language(&language).map_err(|e| e.to_string())?;
 
     let tree = parser.parse(source, None).ok_or("Failed to parse source")?;
+    super::nesting::admit(&tree)?;
 
     let mut state = walk::WalkState::new(file_path, lang_label);
 

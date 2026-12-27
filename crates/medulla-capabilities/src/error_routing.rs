@@ -52,6 +52,10 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "GRAPH_IMPORTING",
     // Any operation that asks a SPARQL question has its budget (MEDULLA-FEDERATED-QUERY-R768.4).
     "SPARQL_READ_TOO_LARGE",
+    // Any text a parser reads and any algorithm a statement names (MEDULLA-FEDERATED-QUERY-R769,
+    // MEDULLA-FEDERATED-QUERY-R770).
+    "QUERY_TOO_COMPLEX",
+    "ALGORITHM_LIMIT_EXCEEDED",
     // A write that counts or selects rows can meet one that is damaged
     // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
     "STORED_ROW_UNREADABLE",

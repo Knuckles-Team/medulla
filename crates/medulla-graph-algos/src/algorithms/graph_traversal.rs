@@ -39,16 +39,25 @@ pub fn find_cycle(core: &GraphView) -> Option<Vec<String>> {
     None
 }
 
+/// The walk keeps its open nodes in a list, so a path may be as long as the graph
+/// (MEDULLA-FEDERATED-QUERY-R769.7).
 fn dfs_find_cycle(
     core: &GraphView,
-    node: NodeIndex,
+    start: NodeIndex,
     visited: &mut HashMap<NodeIndex, i32>,
     parent: &mut HashMap<NodeIndex, NodeIndex>,
     path: &mut Vec<String>,
 ) -> bool {
-    visited.insert(node, 1); // visiting
+    visited.insert(start, 1); // visiting
+    let mut open = vec![(start, core.graph.neighbors(start))];
 
-    for neighbor in core.graph.neighbors(node) {
+    while let Some((node, neighbors)) = open.last_mut() {
+        let node = *node;
+        let Some(neighbor) = neighbors.next() else {
+            visited.insert(node, 2); // visited
+            open.pop();
+            continue;
+        };
         if visited[&neighbor] == 1 {
             // Cycle detected — reconstruct path
             let mut curr = node;
@@ -66,12 +75,10 @@ fn dfs_find_cycle(
             return true;
         } else if visited[&neighbor] == 0 {
             parent.insert(neighbor, node);
-            if dfs_find_cycle(core, neighbor, visited, parent, path) {
-                return true;
-            }
+            visited.insert(neighbor, 1);
+            open.push((neighbor, core.graph.neighbors(neighbor)));
         }
     }
-    visited.insert(node, 2); // visited
     false
 }
 

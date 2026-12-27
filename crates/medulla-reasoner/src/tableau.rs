@@ -614,6 +614,9 @@ fn try_parse_dl_restriction(idx: &TripleIndex, id: &str) -> Option<Option<Dl>> {
 }
 
 fn parse_dl(idx: &TripleIndex, id: &str) -> Option<Dl> {
+    if idx.is_too_deep(id) {
+        return None;
+    }
     // Builtins.
     if id == iri(OWL_THING) {
         return Some(Dl::Top);

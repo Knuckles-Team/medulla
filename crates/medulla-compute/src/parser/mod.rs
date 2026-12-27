@@ -1,4 +1,6 @@
 #[cfg(feature = "ast")]
+pub(crate) mod nesting;
+#[cfg(feature = "ast")]
 pub mod tree_sitter;
 // CONCEPT:MEDULLA-KG.compute.turn-each-project — cross-file call/import resolution over a parsed batch.
 #[cfg(feature = "ast")]

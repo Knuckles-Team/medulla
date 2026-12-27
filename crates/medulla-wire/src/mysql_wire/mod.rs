@@ -39,6 +39,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
+use medulla_server_api_knob_config::front_door::{
+    read_announced, Arrival, FrontDoor, SIGN_IN_MESSAGE_BYTES,
+};
+
 use medulla_sql_lang::sql::typed_result::PgColType;
 
 use medulla_server_api::state::ServerState;
@@ -124,11 +128,16 @@ fn status_flags(session: &WireSession) -> u16 {
 
 // ── packet framing over tokio::io ──────────────────────────────────────────────
 
+/// Most bytes of one message of a signed-in connection.
+const MAX_MYSQL_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+
 /// Read one COMPLETE logical message, reassembling the MySQL 16 MiB multi-packet split
 /// (a payload of exactly `0xffffff` bytes signals a continuation frame). Returns the
 /// sequence id of the LAST frame + the concatenated payload.
-async fn read_message<S: AsyncRead + Unpin>(s: &mut S) -> std::io::Result<(u8, Vec<u8>)> {
-    const MAX_MYSQL_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+async fn read_message<S: AsyncRead + Unpin>(
+    s: &mut S,
+    most: usize,
+) -> std::io::Result<(u8, Vec<u8>)> {
     let mut out = Vec::new();
     let mut seq;
     loop {
@@ -143,14 +152,13 @@ async fn read_message<S: AsyncRead + Unpin>(s: &mut S) -> std::io::Result<(u8, V
                 "MySQL message size overflow",
             )
         })?;
-        if end > MAX_MYSQL_MESSAGE_BYTES {
+        if end > most {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "MySQL message exceeds the resource limit",
             ));
         }
-        out.resize(end, 0);
-        s.read_exact(&mut out[start..]).await?;
+        read_announced(s, &mut out, len).await?;
         if len < 0xff_ffff {
             break;
         }
@@ -256,6 +264,7 @@ async fn handle_connection<S>(
     session: Arc<WireSession>,
     secret: String,
     conn_id: u32,
+    mut arrival: Arrival,
 ) -> std::io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -263,8 +272,14 @@ where
     // ── connection phase: send Handshake v10 with a fresh 20-byte scramble ──────
     let seed = fresh_scramble();
     let caps = server_capabilities();
-    write_packet(s, 0, &build_handshake(conn_id, &seed, caps, SERVER_VERSION)).await?;
-    if authenticate_connection(s, &session, &secret, &seed).await? {
+    let signed_in = arrival
+        .within(async {
+            write_packet(s, 0, &build_handshake(conn_id, &seed, caps, SERVER_VERSION)).await?;
+            authenticate_connection(s, &session, &secret, &seed).await
+        })
+        .await?;
+    if signed_in {
+        arrival.signed_in();
         serve_commands(s, &session).await?;
     }
     Ok(())
@@ -294,7 +309,7 @@ async fn authenticate_connection<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let (rseq, payload) = read_message(s).await?;
+    let (rseq, payload) = read_message(s, SIGN_IN_MESSAGE_BYTES).await?;
     let reply_seq = rseq.wrapping_add(1);
     let resp = match accept_handshake_response(&payload, secret, seed) {
         Ok(resp) => resp,
@@ -352,7 +367,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     // A read error means the client closed the socket.
-    while let Ok((cmd_seq, payload)) = read_message(s).await {
+    while let Ok((cmd_seq, payload)) = read_message(s, MAX_MYSQL_MESSAGE_BYTES).await {
         let Some((&cmd, arg)) = payload.split_first() else {
             break;
         };
@@ -460,8 +475,12 @@ pub async fn serve_with_auth(
         default_graph,
         mode.as_str()
     );
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         // A FRESH session per connection so each connection's `SET graph` / txn / actor
         // stays isolated (mirrors pgwire's per-connection backend).
         let session = Arc::new(WireSession::new(state.clone(), default_graph.clone()));
@@ -469,7 +488,8 @@ pub async fn serve_with_auth(
         let conn_id = next_conn_id();
         tokio::spawn(async move {
             let mut socket = socket;
-            if let Err(e) = handle_connection(&mut socket, session, secret, conn_id).await {
+            if let Err(e) = handle_connection(&mut socket, session, secret, conn_id, arrival).await
+            {
                 tracing::debug!("mysql-wire connection from {peer} ended: {e}");
             }
         });
@@ -591,7 +611,9 @@ mod tests {
     /// server's `(sequence id, payload)` reply to the handshake response.
     async fn client_handshake(addr: &str, caps: u32, password: &str) -> (TcpStream, (u8, Vec<u8>)) {
         let mut stream = TcpStream::connect(addr).await.unwrap();
-        let (seq, hs) = read_message(&mut stream).await.unwrap();
+        let (seq, hs) = read_message(&mut stream, MAX_MYSQL_MESSAGE_BYTES)
+            .await
+            .unwrap();
         let seed = handshake_scramble(&hs);
         let password = derive_mysql_password(password, "tester");
         let scramble = auth::native_password_scramble(&password, &seed);
@@ -599,7 +621,9 @@ mod tests {
         write_packet(&mut stream, seq.wrapping_add(1), &resp)
             .await
             .unwrap();
-        let reply = read_message(&mut stream).await.unwrap();
+        let reply = read_message(&mut stream, MAX_MYSQL_MESSAGE_BYTES)
+            .await
+            .unwrap();
         (stream, reply)
     }
 
@@ -633,7 +657,7 @@ mod tests {
         pkt.extend_from_slice(sql.as_bytes());
         // A new command resets the sequence to 0.
         write_packet(stream, 0, &pkt).await.unwrap();
-        let (_seq, first) = read_message(stream).await.unwrap();
+        let (_seq, first) = read_message(stream, MAX_MYSQL_MESSAGE_BYTES).await.unwrap();
         match first[0] {
             0xff => {
                 let code = u16::from_le_bytes([first[1], first[2]]);
@@ -652,14 +676,14 @@ mod tests {
                 let ncols = packets::get_lenenc_int(&first, &mut pos).unwrap() as usize;
                 let mut col_names = Vec::with_capacity(ncols);
                 for _ in 0..ncols {
-                    let (_s, def) = read_message(stream).await.unwrap();
+                    let (_s, def) = read_message(stream, MAX_MYSQL_MESSAGE_BYTES).await.unwrap();
                     col_names.push(read_col_def_name(&def));
                 }
                 // CLIENT_DEPRECATE_EOF omits the metadata terminator. Rows follow
                 // the column definitions directly and end with the current OK.
                 let mut rows = Vec::new();
                 loop {
-                    let (_s, p) = read_message(stream).await.unwrap();
+                    let (_s, p) = read_message(stream, MAX_MYSQL_MESSAGE_BYTES).await.unwrap();
                     if p[0] == 0xfe && p.len() < 9 {
                         break;
                     }
@@ -805,12 +829,16 @@ mod tests {
         let framing = "current MySQL result-set framing requires CLIENT_DEPRECATE_EOF";
         assert_eq!(legacy_eof, (2, err_payload(1043, "08S01", framing)));
         let mut garbage = TcpStream::connect(&addr).await.unwrap();
-        let (seq, _) = read_message(&mut garbage).await.unwrap();
+        let (seq, _) = read_message(&mut garbage, MAX_MYSQL_MESSAGE_BYTES)
+            .await
+            .unwrap();
         write_packet(&mut garbage, seq.wrapping_add(1), &[0x01])
             .await
             .unwrap();
         assert_eq!(
-            read_message(&mut garbage).await.unwrap(),
+            read_message(&mut garbage, MAX_MYSQL_MESSAGE_BYTES)
+                .await
+                .unwrap(),
             (
                 2,
                 err_payload(1043, "08S01", "Bad handshake (protocol 4.1 required)")
@@ -830,17 +858,23 @@ mod tests {
         ];
         for (command, expected) in replies {
             write_packet(&mut c, 0, command).await.unwrap();
-            assert_eq!(read_message(&mut c).await.unwrap(), expected, "{command:?}");
+            assert_eq!(
+                read_message(&mut c, MAX_MYSQL_MESSAGE_BYTES).await.unwrap(),
+                expected,
+                "{command:?}"
+            );
         }
         write_packet(&mut c, 0, &[COM_QUIT]).await.unwrap();
         assert!(
-            read_message(&mut c).await.is_err(),
+            read_message(&mut c, MAX_MYSQL_MESSAGE_BYTES).await.is_err(),
             "QUIT closes the connection"
         );
         let mut empty = client_connect(&addr).await;
         write_packet(&mut empty, 0, &[]).await.unwrap();
         assert!(
-            read_message(&mut empty).await.is_err(),
+            read_message(&mut empty, MAX_MYSQL_MESSAGE_BYTES)
+                .await
+                .is_err(),
             "an empty packet closes it"
         );
     }

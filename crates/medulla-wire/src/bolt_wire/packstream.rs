@@ -15,6 +15,8 @@
 
 use std::collections::HashMap;
 
+use medulla_server_api_knob_config::front_door::Nesting;
+
 // ── PackStream marker bytes (PackStream v2) ──────────────────────────────────────
 const M_NULL: u8 = 0xC0;
 const M_FLOAT64: u8 = 0xC1;
@@ -245,6 +247,8 @@ impl std::error::Error for DecodeError {}
 struct Cursor<'a> {
     buf: &'a [u8],
     pos: usize,
+    /// The values announced so far inside lists, maps and structures.
+    values: usize,
 }
 
 impl<'a> Cursor<'a> {
@@ -278,11 +282,30 @@ impl<'a> Cursor<'a> {
 /// are ignored (a message may pack several top-level values, though Bolt messages are
 /// always a single top-level structure).
 pub fn decode(buf: &[u8]) -> Result<PackValue, DecodeError> {
-    let mut c = Cursor { buf, pos: 0 };
-    decode_value(&mut c)
+    let mut c = Cursor {
+        buf,
+        pos: 0,
+        values: 0,
+    };
+    decode_value(&mut c, Nesting::default())
 }
 
-fn decode_value(c: &mut Cursor) -> Result<PackValue, DecodeError> {
+/// The room for `n` values inside a value. Each has at least one byte, so no more room is taken
+/// than bytes are there.
+fn inside(c: &mut Cursor, n: usize, left: Nesting) -> Result<(usize, Nesting), DecodeError> {
+    c.values = c.values.saturating_add(n);
+    if n > c.buf.len() - c.pos || c.values > medulla_types::msgpack::MAX_PROPERTY_ITEMS {
+        return Err(DecodeError(
+            "more values announced than sent or allowed".to_string(),
+        ));
+    }
+    let left = left
+        .inside()
+        .map_err(|_| DecodeError("nested too deep".to_string()))?;
+    Ok((n, left))
+}
+
+fn decode_value(c: &mut Cursor, left: Nesting) -> Result<PackValue, DecodeError> {
     let marker = c.u8()?;
     match marker {
         M_NULL => Ok(PackValue::Null),
@@ -329,35 +352,35 @@ fn decode_value(c: &mut Cursor) -> Result<PackValue, DecodeError> {
         }
         M_LIST8 => {
             let n = c.u8()? as usize;
-            decode_list(c, n)
+            decode_list(c, n, left)
         }
         M_LIST16 => {
             let n = c.be_u16()? as usize;
-            decode_list(c, n)
+            decode_list(c, n, left)
         }
         M_LIST32 => {
             let n = c.be_u32()? as usize;
-            decode_list(c, n)
+            decode_list(c, n, left)
         }
         M_MAP8 => {
             let n = c.u8()? as usize;
-            decode_map(c, n)
+            decode_map(c, n, left)
         }
         M_MAP16 => {
             let n = c.be_u16()? as usize;
-            decode_map(c, n)
+            decode_map(c, n, left)
         }
         M_MAP32 => {
             let n = c.be_u32()? as usize;
-            decode_map(c, n)
+            decode_map(c, n, left)
         }
         M_STRUCT8 => {
             let n = c.u8()? as usize;
-            decode_struct(c, n)
+            decode_struct(c, n, left)
         }
         M_STRUCT16 => {
             let n = c.be_u16()? as usize;
-            decode_struct(c, n)
+            decode_struct(c, n, left)
         }
         // Tiny / packed-into-marker forms.
         _ => {
@@ -365,9 +388,9 @@ fn decode_value(c: &mut Cursor) -> Result<PackValue, DecodeError> {
             let lo = (marker & 0x0F) as usize;
             match hi {
                 0x80 => decode_string(c, lo),
-                0x90 => decode_list(c, lo),
-                0xA0 => decode_map(c, lo),
-                0xB0 => decode_struct(c, lo),
+                0x90 => decode_list(c, lo, left),
+                0xA0 => decode_map(c, lo, left),
+                0xB0 => decode_struct(c, lo, left),
                 _ => {
                     // TINY_INT: markers 0x00..=0x7F (0..127) and 0xF0..=0xFF (-16..-1).
                     if marker <= 0x7F || marker >= 0xF0 {
@@ -389,32 +412,35 @@ fn decode_string(c: &mut Cursor, n: usize) -> Result<PackValue, DecodeError> {
     Ok(PackValue::String(s.to_string()))
 }
 
-fn decode_list(c: &mut Cursor, n: usize) -> Result<PackValue, DecodeError> {
+fn decode_list(c: &mut Cursor, n: usize, left: Nesting) -> Result<PackValue, DecodeError> {
+    let (n, left) = inside(c, n, left)?;
     let mut items = Vec::with_capacity(n);
     for _ in 0..n {
-        items.push(decode_value(c)?);
+        items.push(decode_value(c, left)?);
     }
     Ok(PackValue::List(items))
 }
 
-fn decode_map(c: &mut Cursor, n: usize) -> Result<PackValue, DecodeError> {
+fn decode_map(c: &mut Cursor, n: usize, left: Nesting) -> Result<PackValue, DecodeError> {
+    let (n, left) = inside(c, n, left)?;
     let mut pairs = Vec::with_capacity(n);
     for _ in 0..n {
-        let key = match decode_value(c)? {
+        let key = match decode_value(c, left)? {
             PackValue::String(s) => s,
             other => return Err(DecodeError(format!("map key not a string: {other:?}"))),
         };
-        let val = decode_value(c)?;
+        let val = decode_value(c, left)?;
         pairs.push((key, val));
     }
     Ok(PackValue::Map(pairs))
 }
 
-fn decode_struct(c: &mut Cursor, n: usize) -> Result<PackValue, DecodeError> {
+fn decode_struct(c: &mut Cursor, n: usize, left: Nesting) -> Result<PackValue, DecodeError> {
     let tag = c.u8()?;
+    let (n, left) = inside(c, n, left)?;
     let mut fields = Vec::with_capacity(n);
     for _ in 0..n {
-        fields.push(decode_value(c)?);
+        fields.push(decode_value(c, left)?);
     }
     Ok(PackValue::Structure { tag, fields })
 }
@@ -457,7 +483,11 @@ impl Dechunker {
     /// Split `input` (a full chunk stream for one-or-more messages) into message bodies.
     /// Errors on a truncated chunk header/body.
     pub fn split_messages(input: &[u8]) -> Result<Vec<Vec<u8>>, DecodeError> {
-        let mut c = Cursor { buf: input, pos: 0 };
+        let mut c = Cursor {
+            buf: input,
+            pos: 0,
+            values: 0,
+        };
         let mut msgs = Vec::new();
         let mut cur = Vec::new();
         loop {

@@ -4,9 +4,8 @@
 //! This is the dependency-free engine half of MEDULLA-172: a hand-rolled recursive-descent
 //! PromQL parser and an evaluator that runs the parsed expression against a
 //! [`SeriesSource`] (the read seam the facade binds to the durable `SeriesStore`).
-//! NOTHING here pulls a new dependency — the parser, the evaluator, and the anchored
-//! regex matcher backing `=~`/`!~` are all hand-rolled, so this compiles into the lean
-//! / Pi build (the Pi contract). The facade (`src/server/promql`) wires the
+//! The parser and the evaluator are hand-rolled, `=~`/`!~` use the `regex` crate that is in the
+//! tree already, so this compiles into the lean / Pi build (the Pi contract). The facade (`src/server/promql`) wires the
 //! Prometheus-compatible HTTP API (`/api/v1/query`, `/api/v1/query_range`, `/labels`,
 //! `/label/<name>/values`) over this and adapts the durable store to [`SeriesSource`].
 //!
@@ -45,6 +44,8 @@
 //! `time`/`timestamp`/`vector`, trig/`exp`/`ln`/`log2`/`log10`/`sqrt` scalar math.
 
 use std::collections::BTreeMap;
+
+use medulla_types::query_bounds::Piece;
 
 use crate::point::Ts;
 
@@ -663,9 +664,37 @@ struct Parser {
     pos: usize,
 }
 
+/// What a token means for the shape of an expression (MEDULLA-FEDERATED-QUERY-R769.1).
+fn piece(tok: &Tok) -> Piece {
+    match tok {
+        Tok::LBrace | Tok::LParen | Tok::LBracket => Piece::Open,
+        Tok::RBrace | Tok::RParen | Tok::RBracket => Piece::Close,
+        Tok::Comma => Piece::Separator,
+        Tok::Ident(word) if matches!(word.as_str(), "or" | "and" | "unless") => Piece::Link,
+        Tok::Ident(_) | Tok::Number(_) | Tok::Duration(_) | Tok::Str(_) => Piece::Other,
+        Tok::Eq
+        | Tok::Ne
+        | Tok::Re
+        | Tok::Nre
+        | Tok::Plus
+        | Tok::Minus
+        | Tok::Star
+        | Tok::Slash
+        | Tok::Percent
+        | Tok::Caret
+        | Tok::EqEq
+        | Tok::Gt
+        | Tok::Lt
+        | Tok::Ge
+        | Tok::Le => Piece::Link,
+    }
+}
+
 /// Parse a PromQL expression string into an [`Expr`].
 pub fn parse(input: &str) -> Result<Expr, PromqlError> {
     let toks = Lexer::new(input).tokenize()?;
+    medulla_types::query_bounds::admit(toks.iter().map(piece))
+        .or_else(|refused| err(refused.to_string()))?;
     let mut p = Parser { toks, pos: 0 };
     let e = p.parse_expr()?;
     if p.pos != p.toks.len() {
@@ -2081,7 +2110,7 @@ fn label_replace(
     src: &str,
     regex: &str,
 ) -> Result<Vec<InstantSample>, PromqlError> {
-    let re = CaptureRegex::compile(regex)?;
+    let re = Regex::compile(regex)?;
     let mut out = Vec::with_capacity(samples.len());
     for mut s in samples {
         let src_val = s.labels.get(src).map(String::as_str).unwrap_or("");
@@ -2575,627 +2604,32 @@ fn vector_vector(
 
 // ───────────────────────────── anchored regex (=~ / !~) ─────────────────────────────
 
-/// A tiny hand-rolled, fully-anchored regex matcher for label `=~`/`!~` (Prometheus
-/// anchors label regexes at both ends). Supports literals, `.`, char classes `[...]`
-/// (ranges + `^` negation), groups `(...)`, alternation `|`, greedy quantifiers
-/// `* + ?`, and escapes incl. `\d \w \s` (and their negations). NO dependency.
+/// A regular expression over a whole label value: Prometheus anchors it at both ends and lets `.`
+/// match a line break. The time and the stack of a match do not grow with the pattern's nesting or
+/// with repetitions that overlap (MEDULLA-FEDERATED-QUERY-R769.3).
 #[derive(Debug, Clone)]
-struct Regex {
-    root: ReNode,
-}
-
-#[derive(Debug, Clone)]
-enum ReNode {
-    Empty,
-    Char(char),
-    AnyChar,
-    Class {
-        neg: bool,
-        ranges: Vec<(char, char)>,
-    },
-    Concat(Vec<ReNode>),
-    Alt(Vec<ReNode>),
-    Star(Box<ReNode>),
-    Plus(Box<ReNode>),
-    Opt(Box<ReNode>),
-}
+struct Regex(regex::Regex);
 
 impl Regex {
-    fn compile(pat: &str) -> Result<Regex, PromqlError> {
-        let chars: Vec<char> = pat.chars().collect();
-        let mut rp = ReParser {
-            chars: &chars,
-            pos: 0,
-        };
-        let root = rp.parse_alt()?;
-        if rp.pos != rp.chars.len() {
-            return err(format!(
-                "invalid regex '{pat}': unexpected char at {}",
-                rp.pos
-            ));
-        }
-        Ok(Regex { root })
+    fn compile(pat: &str) -> Result<Self, PromqlError> {
+        // Alone first: a pattern may not close the group that anchors it.
+        regex::Regex::new(pat)
+            .and_then(|_| regex::Regex::new(&format!("^(?s:{pat})$")))
+            .map(Self)
+            .or_else(|refused| err(format!("invalid regex '{pat}': {refused}")))
     }
 
     fn is_full_match(&self, s: &str) -> bool {
-        let input: Vec<char> = s.chars().collect();
-        re_match(&self.root, &input, 0, &|p| p == input.len())
-    }
-}
-
-struct ReParser<'a> {
-    chars: &'a [char],
-    pos: usize,
-}
-
-impl<'a> ReParser<'a> {
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
+        self.0.is_match(s)
     }
 
-    // alt := concat ('|' concat)*
-    fn parse_alt(&mut self) -> Result<ReNode, PromqlError> {
-        let mut branches = vec![self.parse_concat()?];
-        while self.peek() == Some('|') {
-            self.pos += 1;
-            branches.push(self.parse_concat()?);
-        }
-        if branches.len() == 1 {
-            Ok(branches.pop().unwrap())
-        } else {
-            Ok(ReNode::Alt(branches))
-        }
-    }
-
-    // concat := quantified*
-    fn parse_concat(&mut self) -> Result<ReNode, PromqlError> {
-        let mut parts = Vec::new();
-        while let Some(c) = self.peek() {
-            if c == '|' || c == ')' {
-                break;
-            }
-            parts.push(self.parse_quantified()?);
-        }
-        if parts.is_empty() {
-            Ok(ReNode::Empty)
-        } else if parts.len() == 1 {
-            Ok(parts.pop().unwrap())
-        } else {
-            Ok(ReNode::Concat(parts))
-        }
-    }
-
-    fn parse_quantified(&mut self) -> Result<ReNode, PromqlError> {
-        let atom = self.parse_atom()?;
-        match self.peek() {
-            Some('*') => {
-                self.pos += 1;
-                Ok(ReNode::Star(Box::new(atom)))
-            }
-            Some('+') => {
-                self.pos += 1;
-                Ok(ReNode::Plus(Box::new(atom)))
-            }
-            Some('?') => {
-                self.pos += 1;
-                Ok(ReNode::Opt(Box::new(atom)))
-            }
-            _ => Ok(atom),
-        }
-    }
-
-    fn parse_atom(&mut self) -> Result<ReNode, PromqlError> {
-        match self.peek() {
-            Some('(') => {
-                self.pos += 1;
-                let inner = self.parse_alt()?;
-                if self.peek() != Some(')') {
-                    return err("unbalanced '(' in regex");
-                }
-                self.pos += 1;
-                Ok(inner)
-            }
-            Some('[') => self.parse_class(),
-            Some('.') => {
-                self.pos += 1;
-                Ok(ReNode::AnyChar)
-            }
-            Some('\\') => {
-                self.pos += 1;
-                let c = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("dangling escape in regex".into()))?;
-                self.pos += 1;
-                Ok(escape_node(c))
-            }
-            Some(c) => {
-                self.pos += 1;
-                Ok(ReNode::Char(c))
-            }
-            None => Ok(ReNode::Empty),
-        }
-    }
-
-    fn parse_class(&mut self) -> Result<ReNode, PromqlError> {
-        self.pos += 1; // '['
-        let mut neg = false;
-        if self.peek() == Some('^') {
-            neg = true;
-            self.pos += 1;
-        }
-        let mut ranges: Vec<(char, char)> = Vec::new();
-        while let Some(c) = self.peek() {
-            if c == ']' {
-                self.pos += 1;
-                return Ok(ReNode::Class { neg, ranges });
-            }
-            let start = if c == '\\' {
-                self.pos += 1;
-                let e = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("dangling escape in class".into()))?;
-                self.pos += 1;
-                if let Some((lo, hi)) = escape_class(e) {
-                    ranges.push((lo, hi));
-                    continue;
-                }
-                e
-            } else {
-                self.pos += 1;
-                c
-            };
-            // range?
-            if self.peek() == Some('-') && self.chars.get(self.pos + 1) != Some(&']') {
-                self.pos += 1; // '-'
-                let end = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("unterminated class range".into()))?;
-                self.pos += 1;
-                ranges.push((start, end));
-            } else {
-                ranges.push((start, start));
-            }
-        }
-        err("unterminated character class")
-    }
-}
-
-fn escape_node(c: char) -> ReNode {
-    match c {
-        'd' => ReNode::Class {
-            neg: false,
-            ranges: vec![('0', '9')],
-        },
-        'D' => ReNode::Class {
-            neg: true,
-            ranges: vec![('0', '9')],
-        },
-        'w' => ReNode::Class {
-            neg: false,
-            ranges: vec![('a', 'z'), ('A', 'Z'), ('0', '9'), ('_', '_')],
-        },
-        'W' => ReNode::Class {
-            neg: true,
-            ranges: vec![('a', 'z'), ('A', 'Z'), ('0', '9'), ('_', '_')],
-        },
-        's' => ReNode::Class {
-            neg: false,
-            ranges: vec![(' ', ' '), ('\t', '\t'), ('\n', '\n'), ('\r', '\r')],
-        },
-        'S' => ReNode::Class {
-            neg: true,
-            ranges: vec![(' ', ' '), ('\t', '\t'), ('\n', '\n'), ('\r', '\r')],
-        },
-        'n' => ReNode::Char('\n'),
-        't' => ReNode::Char('\t'),
-        other => ReNode::Char(other),
-    }
-}
-
-fn escape_class(c: char) -> Option<(char, char)> {
-    match c {
-        'd' => Some(('0', '9')),
-        _ => None,
-    }
-}
-
-fn class_match(neg: bool, ranges: &[(char, char)], c: char) -> bool {
-    let hit = ranges.iter().any(|(lo, hi)| c >= *lo && c <= *hi);
-    hit != neg
-}
-
-/// Consume exactly one input character satisfying `pred`, then continue with `k`.
-/// Shared by both CPS matchers ([`re_match`] and [`cap_match`]).
-fn consume_one(
-    input: &[char],
-    pos: usize,
-    k: &dyn Fn(usize) -> bool,
-    pred: impl Fn(char) -> bool,
-) -> bool {
-    pos < input.len() && pred(input[pos]) && k(pos + 1)
-}
-
-/// CPS backtracking matcher: `k` is the continuation over the remaining input position.
-fn re_match(node: &ReNode, input: &[char], pos: usize, k: &dyn Fn(usize) -> bool) -> bool {
-    match node {
-        ReNode::Empty => k(pos),
-        ReNode::Char(c) => consume_one(input, pos, k, |ch| ch == *c),
-        ReNode::AnyChar => consume_one(input, pos, k, |_| true),
-        ReNode::Class { neg, ranges } => {
-            consume_one(input, pos, k, |ch| class_match(*neg, ranges, ch))
-        }
-        ReNode::Concat(parts) => re_concat(parts, 0, input, pos, k),
-        ReNode::Alt(branches) => branches.iter().any(|b| re_match(b, input, pos, k)),
-        ReNode::Star(inner) => re_star(inner, input, pos, k),
-        ReNode::Plus(inner) => re_match(inner, input, pos, &|p| re_star(inner, input, p, k)),
-        ReNode::Opt(inner) => re_opt(inner, input, pos, k),
-    }
-}
-
-/// `?`: try the inner node, else match empty at the same position.
-fn re_opt(inner: &ReNode, input: &[char], pos: usize, k: &dyn Fn(usize) -> bool) -> bool {
-    re_match(inner, input, pos, k) || k(pos)
-}
-
-fn re_concat(
-    parts: &[ReNode],
-    i: usize,
-    input: &[char],
-    pos: usize,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    if i == parts.len() {
-        return k(pos);
-    }
-    re_match(&parts[i], input, pos, &|p| {
-        re_concat(parts, i + 1, input, p, k)
-    })
-}
-
-fn re_star(inner: &ReNode, input: &[char], pos: usize, k: &dyn Fn(usize) -> bool) -> bool {
-    // Greedy: consume as many as possible (guarding against empty matches), then k.
-    re_match(inner, input, pos, &|p| {
-        p > pos && re_star(inner, input, p, k)
-    }) || k(pos)
-}
-
-// ───────────────────────────── capture-aware regex (label_replace, MEDULLA-302) ─────────────────────────────
-
-use std::cell::RefCell;
-
-/// Per-group `[start, end)` char spans recorded during a capture match. Index 0 is
-/// reserved for the whole match; groups are numbered 1..=ngroups in open-paren order.
-type CapSlots = Vec<Option<(usize, usize)>>;
-
-/// A fully-anchored regex that records numbered capture groups, for `label_replace`.
-/// Shares the same surface as the label-matcher [`Regex`] (literals, `.`, classes,
-/// alternation, groups, greedy `* + ?`, `\d \w \s`), but `(...)` here is a *capturing*
-/// group. Hand-rolled — NO dependency (the Pi contract holds).
-#[derive(Debug, Clone)]
-struct CaptureRegex {
-    root: CapNode,
-    ngroups: usize,
-}
-
-#[derive(Debug, Clone)]
-enum CapNode {
-    Empty,
-    Char(char),
-    AnyChar,
-    Class {
-        neg: bool,
-        ranges: Vec<(char, char)>,
-    },
-    Concat(Vec<CapNode>),
-    Alt(Vec<CapNode>),
-    Star(Box<CapNode>),
-    Plus(Box<CapNode>),
-    Opt(Box<CapNode>),
-    Group(usize, Box<CapNode>),
-}
-
-impl CaptureRegex {
-    fn compile(pat: &str) -> Result<CaptureRegex, PromqlError> {
-        let chars: Vec<char> = pat.chars().collect();
-        let mut rp = CapReParser {
-            chars: &chars,
-            pos: 0,
-            ngroups: 0,
-        };
-        let root = rp.parse_alt()?;
-        if rp.pos != rp.chars.len() {
-            return err(format!(
-                "invalid regex '{pat}': unexpected char at {}",
-                rp.pos
-            ));
-        }
-        Ok(CaptureRegex {
-            root,
-            ngroups: rp.ngroups,
-        })
-    }
-
-    /// Full (anchored) match; on success returns each group's captured substring
-    /// (index 0 = whole match, 1..=ngroups = groups; `None` for unmatched groups).
+    /// The substring of each group of a match, for `label_replace`: group 0 is the whole value,
+    /// and `None` is a group that took no part.
     fn captures(&self, s: &str) -> Option<Vec<Option<String>>> {
-        let input: Vec<char> = s.chars().collect();
-        let slots: RefCell<CapSlots> = RefCell::new(vec![None; self.ngroups + 1]);
-        let matched = cap_match(&self.root, &input, 0, &slots, &|p| p == input.len());
-        if !matched {
-            return None;
-        }
-        let raw = slots.into_inner();
-        let mut out = Vec::with_capacity(raw.len());
-        out.push(Some(s.to_string())); // group 0 = whole match
-        for g in &raw[1..] {
-            out.push(g.map(|(a, b)| input[a..b].iter().collect::<String>()));
-        }
-        Some(out)
+        let found = self.0.captures(s)?;
+        let text = |group: Option<regex::Match<'_>>| group.map(|part| part.as_str().to_string());
+        Some(found.iter().map(text).collect())
     }
-}
-
-struct CapReParser<'a> {
-    chars: &'a [char],
-    pos: usize,
-    ngroups: usize,
-}
-
-impl<'a> CapReParser<'a> {
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
-    }
-
-    fn parse_alt(&mut self) -> Result<CapNode, PromqlError> {
-        let mut branches = vec![self.parse_concat()?];
-        while self.peek() == Some('|') {
-            self.pos += 1;
-            branches.push(self.parse_concat()?);
-        }
-        if branches.len() == 1 {
-            Ok(branches.pop().unwrap())
-        } else {
-            Ok(CapNode::Alt(branches))
-        }
-    }
-
-    fn parse_concat(&mut self) -> Result<CapNode, PromqlError> {
-        let mut parts = Vec::new();
-        while let Some(c) = self.peek() {
-            if c == '|' || c == ')' {
-                break;
-            }
-            parts.push(self.parse_quantified()?);
-        }
-        if parts.is_empty() {
-            Ok(CapNode::Empty)
-        } else if parts.len() == 1 {
-            Ok(parts.pop().unwrap())
-        } else {
-            Ok(CapNode::Concat(parts))
-        }
-    }
-
-    fn parse_quantified(&mut self) -> Result<CapNode, PromqlError> {
-        let atom = self.parse_atom()?;
-        match self.peek() {
-            Some('*') => {
-                self.pos += 1;
-                Ok(CapNode::Star(Box::new(atom)))
-            }
-            Some('+') => {
-                self.pos += 1;
-                Ok(CapNode::Plus(Box::new(atom)))
-            }
-            Some('?') => {
-                self.pos += 1;
-                Ok(CapNode::Opt(Box::new(atom)))
-            }
-            _ => Ok(atom),
-        }
-    }
-
-    fn parse_atom(&mut self) -> Result<CapNode, PromqlError> {
-        match self.peek() {
-            Some('(') => {
-                self.pos += 1;
-                // Assign this group's index in open-paren (left-to-right) order.
-                self.ngroups += 1;
-                let idx = self.ngroups;
-                let inner = self.parse_alt()?;
-                if self.peek() != Some(')') {
-                    return err("unbalanced '(' in regex");
-                }
-                self.pos += 1;
-                Ok(CapNode::Group(idx, Box::new(inner)))
-            }
-            Some('[') => self.parse_class(),
-            Some('.') => {
-                self.pos += 1;
-                Ok(CapNode::AnyChar)
-            }
-            Some('\\') => {
-                self.pos += 1;
-                let c = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("dangling escape in regex".into()))?;
-                self.pos += 1;
-                Ok(cap_escape_node(c))
-            }
-            Some(c) => {
-                self.pos += 1;
-                Ok(CapNode::Char(c))
-            }
-            None => Ok(CapNode::Empty),
-        }
-    }
-
-    fn parse_class(&mut self) -> Result<CapNode, PromqlError> {
-        self.pos += 1; // '['
-        let mut neg = false;
-        if self.peek() == Some('^') {
-            neg = true;
-            self.pos += 1;
-        }
-        let mut ranges: Vec<(char, char)> = Vec::new();
-        while let Some(c) = self.peek() {
-            if c == ']' {
-                self.pos += 1;
-                return Ok(CapNode::Class { neg, ranges });
-            }
-            let start = if c == '\\' {
-                self.pos += 1;
-                let e = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("dangling escape in class".into()))?;
-                self.pos += 1;
-                if let Some((lo, hi)) = escape_class(e) {
-                    ranges.push((lo, hi));
-                    continue;
-                }
-                e
-            } else {
-                self.pos += 1;
-                c
-            };
-            if self.peek() == Some('-') && self.chars.get(self.pos + 1) != Some(&']') {
-                self.pos += 1; // '-'
-                let end = self
-                    .peek()
-                    .ok_or_else(|| PromqlError("unterminated class range".into()))?;
-                self.pos += 1;
-                ranges.push((start, end));
-            } else {
-                ranges.push((start, start));
-            }
-        }
-        err("unterminated character class")
-    }
-}
-
-fn cap_escape_node(c: char) -> CapNode {
-    match c {
-        'd' => CapNode::Class {
-            neg: false,
-            ranges: vec![('0', '9')],
-        },
-        'D' => CapNode::Class {
-            neg: true,
-            ranges: vec![('0', '9')],
-        },
-        'w' => CapNode::Class {
-            neg: false,
-            ranges: vec![('a', 'z'), ('A', 'Z'), ('0', '9'), ('_', '_')],
-        },
-        'W' => CapNode::Class {
-            neg: true,
-            ranges: vec![('a', 'z'), ('A', 'Z'), ('0', '9'), ('_', '_')],
-        },
-        's' => CapNode::Class {
-            neg: false,
-            ranges: vec![(' ', ' '), ('\t', '\t'), ('\n', '\n'), ('\r', '\r')],
-        },
-        'S' => CapNode::Class {
-            neg: true,
-            ranges: vec![(' ', ' '), ('\t', '\t'), ('\n', '\n'), ('\r', '\r')],
-        },
-        'n' => CapNode::Char('\n'),
-        't' => CapNode::Char('\t'),
-        other => CapNode::Char(other),
-    }
-}
-
-/// CPS backtracking matcher recording capture spans into `slots`. On a group, the span
-/// is set before invoking the continuation and restored if the continuation fails, so
-/// backtracking never leaves a stale capture on the final successful path.
-fn cap_match(
-    node: &CapNode,
-    input: &[char],
-    pos: usize,
-    slots: &RefCell<CapSlots>,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    match node {
-        CapNode::Empty => k(pos),
-        CapNode::Char(c) => consume_one(input, pos, k, |ch| ch == *c),
-        CapNode::AnyChar => consume_one(input, pos, k, |_| true),
-        CapNode::Class { neg, ranges } => {
-            consume_one(input, pos, k, |ch| class_match(*neg, ranges, ch))
-        }
-        composite => cap_match_composite(composite, input, pos, slots, k),
-    }
-}
-
-/// The composite `CapNode`s. [`cap_match`] handles every leaf node and routes
-/// everything else here, so the final arm cannot be reached.
-fn cap_match_composite(
-    node: &CapNode,
-    input: &[char],
-    pos: usize,
-    slots: &RefCell<CapSlots>,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    match node {
-        CapNode::Concat(parts) => cap_concat(parts, 0, input, pos, slots, k),
-        CapNode::Alt(branches) => branches.iter().any(|b| cap_match(b, input, pos, slots, k)),
-        CapNode::Star(inner) => cap_star(inner, input, pos, slots, k),
-        CapNode::Plus(inner) => cap_match(inner, input, pos, slots, &|p| {
-            cap_star(inner, input, p, slots, k)
-        }),
-        CapNode::Opt(inner) => cap_match(inner, input, pos, slots, k) || k(pos),
-        CapNode::Group(idx, inner) => cap_group(*idx, inner, input, pos, slots, k),
-        leaf => unreachable!("cap_match_composite reached a leaf node: {leaf:?}"),
-    }
-}
-
-/// A capturing group: record the `[pos, end)` span in slot `idx` before running
-/// the continuation, and restore the previous span if the continuation fails, so
-/// backtracking never leaves a stale capture on the final successful path.
-fn cap_group(
-    idx: usize,
-    inner: &CapNode,
-    input: &[char],
-    pos: usize,
-    slots: &RefCell<CapSlots>,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    cap_match(inner, input, pos, slots, &|end| {
-        let saved = slots.borrow()[idx];
-        slots.borrow_mut()[idx] = Some((pos, end));
-        if k(end) {
-            true
-        } else {
-            slots.borrow_mut()[idx] = saved;
-            false
-        }
-    })
-}
-
-fn cap_concat(
-    parts: &[CapNode],
-    i: usize,
-    input: &[char],
-    pos: usize,
-    slots: &RefCell<CapSlots>,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    if i == parts.len() {
-        return k(pos);
-    }
-    cap_match(&parts[i], input, pos, slots, &|p| {
-        cap_concat(parts, i + 1, input, p, slots, k)
-    })
-}
-
-fn cap_star(
-    inner: &CapNode,
-    input: &[char],
-    pos: usize,
-    slots: &RefCell<CapSlots>,
-    k: &dyn Fn(usize) -> bool,
-) -> bool {
-    cap_match(inner, input, pos, slots, &|p| {
-        p > pos && cap_star(inner, input, p, slots, k)
-    }) || k(pos)
 }
 
 // ───────────────────────────── convenience ─────────────────────────────
@@ -3569,6 +3003,44 @@ mod tests {
         let m = LabelMatcher::new("x", MatchOp::Re, r"v\d+.*").unwrap();
         assert!(m.matches(&MemSeriesSource::labels("_", &[("x", "v12beta")])));
         assert!(!m.matches(&MemSeriesSource::labels("_", &[("x", "vbeta")])));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.3
+    #[test]
+    fn a_pattern_costs_no_more_than_its_text_and_the_value() {
+        let value = "a".repeat(50_000);
+        let labels = MemSeriesSource::labels("_", &[("x", &value)]);
+        for (pattern, matches) in [("(a*)*b", false), ("(a|a)*", true), ("(a?){200}a*", true)] {
+            let m = LabelMatcher::new("x", MatchOp::Re, pattern).unwrap();
+            assert_eq!(m.matches(&labels), matches, "{pattern}");
+        }
+        let deep = "(".repeat(100_000) + "a" + &")".repeat(100_000);
+        for refused in [deep.as_str(), "a)|(b", "("] {
+            assert!(LabelMatcher::new("x", MatchOp::Re, refused).is_err());
+        }
+        // A pattern matches the whole value, line breaks included.
+        let lines = MemSeriesSource::labels("_", &[("x", "a\nb")]);
+        let whole = |pattern| LabelMatcher::new("x", MatchOp::Re, pattern).unwrap();
+        assert!(whole("a.b").matches(&lines));
+        assert!(!whole("a|b").matches(&lines));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.1
+    #[test]
+    fn an_expression_over_the_limits_is_refused_before_it_is_parsed() {
+        let many = 100_000;
+        for text in [
+            "(".repeat(many) + "1" + &")".repeat(many),
+            "-".repeat(many) + "1",
+            "1".to_string() + &" ^ 1".repeat(many),
+            "m".to_string() + &" or m".repeat(many),
+            "m".to_string() + &" unless m".repeat(many),
+            "abs(".repeat(many) + "m" + &")".repeat(many),
+        ] {
+            let refused = parse(&text).unwrap_err().to_string();
+            assert!(refused.contains("QUERY_TOO_COMPLEX: "), "{refused}");
+        }
+        assert!(parse(&("m".to_string() + &" or m".repeat(400))).is_ok());
     }
 
     #[test]

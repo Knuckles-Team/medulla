@@ -318,6 +318,18 @@ Every knob below is named by a spec row that declares it in `KNOB_TABLE` (a row 
 | `alert.triage_deadline_critical_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 300 | [60, 3600] | Tunable |
 | `alert.triage_deadline_page_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 900 | [60, 7200] | Tunable |
 | `alert.owner_approval_ttl_secs` | `MEDULLA-DECISION-ENGINE-R911.2.1` | 1800 | [60, 86400] | Tunable |
+| `wire.sign_in_timeout_ms` | u64 | 60000 | [1000, 600000] | ms | Tunable | `MEDULLA_WIRE_SIGN_IN_TIMEOUT_MS` |
+| `wire.sign_in_connections` | u64 | 256 | [1, 65536] | connections | Tunable | `MEDULLA_WIRE_SIGN_IN_CONNECTIONS` |
+| `query.nesting_limit` | u64 | 64 | [8, 128] | levels | Tunable | `MEDULLA_QUERY_NESTING_LIMIT` |
+| `query.chain_limit` | u64 | 500 | [16, 500] | parts | Tunable | `MEDULLA_QUERY_CHAIN_LIMIT` |
+| `graph.algorithm_rounds` | u64 | 10000 | [100, 10000000] | rounds | Tunable | `MEDULLA_GRAPH_ALGORITHM_ROUNDS` |
+| `graph.path_steps` | u64 | 10000000000 | [1000000, 1000000000000000] | steps | Tunable | `MEDULLA_GRAPH_PATH_STEPS` |
+| `graph.pattern_matches` | u64 | 100000 | [1000, 10000000] | matches | Tunable | `MEDULLA_GRAPH_PATTERN_MATCHES` |
+| `graph.pattern_steps` | u64 | 100000000 | [2000000, 1000000000000] | steps | Tunable | `MEDULLA_GRAPH_PATTERN_STEPS` |
+| `graph.pattern_nodes` | u64 | 256 | [8, 1000] | nodes | Tunable | `MEDULLA_GRAPH_PATTERN_NODES` |
+| `mining.memory_bytes` | u64 | 536870912 | [1048576, 1099511627776] | bytes | Tunable | `MEDULLA_MINING_MEMORY_BYTES` |
+| `mining.steps` | u64 | 200000000000 | [1000000, 1000000000000000] | steps | Tunable | `MEDULLA_MINING_STEPS` |
+| `decision_log.rows_in_memory` | u64 | 100000 | [1000, 10000000] | records | Tunable | `MEDULLA_DECISION_LOG_ROWS_IN_MEMORY` |
 
 ## Wire shape
 

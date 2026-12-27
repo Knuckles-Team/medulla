@@ -67,6 +67,7 @@ mod core_share_tests;
 pub(crate) mod disjoint;
 mod filler;
 mod fresh;
+mod nesting;
 mod retract;
 
 pub use budget::{BudgetExhausted, DerivationBudget, StepMeter};
@@ -242,17 +243,33 @@ pub struct Ontology {
 /// expressions out of the SAME triple index.
 pub(crate) struct TripleIndex {
     spo: HashMap<(String, String), Vec<Term>>,
+    /// The class expressions no parser goes into (MEDULLA-FEDERATED-QUERY-R769.4).
+    too_deep: HashSet<String>,
 }
 
 impl TripleIndex {
     pub(crate) fn build(triples: &[Triple]) -> Self {
         let mut spo: HashMap<(String, String), Vec<Term>> = HashMap::new();
+        let mut expressions = Vec::new();
         for t in triples {
             let s = term_key(&t.subject.clone().into());
+            if nesting::nests(t.predicate.as_str()) {
+                expressions.push(s.clone());
+            }
             let p = t.predicate.as_str().to_string();
             spo.entry((s, p)).or_default().push(t.object.clone());
         }
-        Self { spo }
+        let mut index = Self {
+            spo,
+            too_deep: HashSet::new(),
+        };
+        let most = medulla_types::query_bounds::query_limits().nesting;
+        index.too_deep = nesting::too_deep(&index, &expressions, most);
+        index
+    }
+    /// Whether the class expression `id` nests over the limit or contains itself.
+    pub(crate) fn is_too_deep(&self, id: &str) -> bool {
+        self.too_deep.contains(id)
     }
     pub(crate) fn objects(&self, s: &str, p: &str) -> &[Term] {
         self.spo
@@ -401,6 +418,37 @@ fn project_native_labels(roles: &BTreeSet<String>) -> BTreeMap<String, Vec<Strin
     projected
 }
 
+/// Most levels and most nodes of one proof tree.
+const MAX_PROOF_DEPTH: usize = 128;
+const MAX_PROOF_NODES: usize = 10_000;
+
+/// Refuse an ontology with a class expression that nests over the limit of the process or
+/// contains itself, or with a property chain over the limit (MEDULLA-FEDERATED-QUERY-R769.4).
+pub fn refuse_deep_expressions(triples: &[Triple]) -> Result<(), String> {
+    let index = TripleIndex::build(triples);
+    let limits = medulla_types::query_bounds::query_limits();
+    let chains = triples
+        .iter()
+        .filter(|triple| triple.predicate.as_str() == OWL_PROPERTY_CHAIN_AXIOM);
+    for chain in chains {
+        if parse_rdf_list(&index, &chain.object).len() > limits.chain {
+            return Err(format!(
+                "QUERY_TOO_COMPLEX: a property chain has more than {} steps",
+                limits.chain
+            ));
+        }
+    }
+    if index.too_deep.is_empty() {
+        return Ok(());
+    }
+    let most = limits.nesting;
+    Err(format!(
+        "QUERY_TOO_COMPLEX: {} class expressions nest more than {most} levels deep or contain \
+         themselves",
+        index.too_deep.len()
+    ))
+}
+
 /// Reject OWL vocabulary that neither the EL/RL completion nor the hybrid DL
 /// path interprets.  Annotation and declaration vocabulary is admitted
 /// explicitly; an unknown OWL predicate/type must never become a silently
@@ -476,7 +524,8 @@ pub fn validate_supported_profile(triples: &[Triple]) -> Result<(), String> {
             }
         }
     }
-    disjoint::validate_member_bounds(triples)
+    disjoint::validate_member_bounds(triples)?;
+    refuse_deep_expressions(triples)
 }
 
 /// Expand OWL's n-ary `AllDisjointClasses` axiom into the pairwise
@@ -769,7 +818,7 @@ fn handle_property_chain_axiom(idx: &TripleIndex, ont: &mut Ontology, s: &str, o
         .into_iter()
         .map(|t| term_key(&t))
         .collect();
-    if chain.is_empty() {
+    if chain.is_empty() || chain.len() > medulla_types::query_bounds::query_limits().chain {
         return;
     }
     let label = format!(
@@ -870,6 +919,9 @@ fn lift_transferred_domains(ont: &mut Ontology) {
 /// `owl:Restriction`/`someValuesFrom` existential, or an `owl:intersectionOf` (whose
 /// conjuncts each recurse). `None` if `id` is not a recognised class expression.
 fn parse_class_expr(idx: &TripleIndex, id: &str) -> Option<Vec<Concept>> {
+    if idx.is_too_deep(id) {
+        return None;
+    }
     // Intersection: a conjunction is its list of conjuncts.
     if let Some(list_head) = idx.first_object(id, OWL_INTERSECTION_OF) {
         let mut conjs = Vec::new();
@@ -971,9 +1023,9 @@ pub(crate) fn parse_rdf_list_mapped<T>(
 pub(crate) fn parse_rdf_list(idx: &TripleIndex, head: &Term) -> Vec<Term> {
     let mut out = Vec::new();
     let mut cur = term_key(head);
-    let mut guard = 0;
-    while cur != iri(RDF_NIL) && guard < 10_000 {
-        guard += 1;
+    let mut seen = HashSet::new();
+    // A list that comes back to a cell it had ends there.
+    while cur != iri(RDF_NIL) && seen.insert(cur.clone()) {
         let Some(first) = idx.first_object(&cur, RDF_FIRST) else {
             break;
         };
@@ -1124,7 +1176,8 @@ impl Classification {
             return None;
         }
         let mut visiting = BTreeSet::new();
-        Some(self.explain_inner(sub, sup, &mut visiting))
+        let mut nodes = 0;
+        Some(self.explain_inner(sub, sup, &mut visiting, &mut nodes))
     }
 
     fn explain_inner(
@@ -1132,7 +1185,9 @@ impl Classification {
         sub: &str,
         sup: &str,
         visiting: &mut BTreeSet<(String, String)>,
+        nodes: &mut usize,
     ) -> ProofNode {
+        *nodes += 1;
         let confidence = self.subclass_confidence(sub, sup);
         let key = (sub.to_string(), sup.to_string());
         match self.justifications.get(&key) {
@@ -1146,12 +1201,24 @@ impl Classification {
                 confidence,
                 premises: Vec::new(),
             },
+            // Over the size of an answer (MEDULLA-FEDERATED-QUERY-R769.7): the leaf says so, and
+            // its own proof is one more question away.
+            Some(_) if visiting.len() >= MAX_PROOF_DEPTH || *nodes >= MAX_PROOF_NODES => {
+                ProofNode {
+                    sub: sub.to_string(),
+                    sup: sup.to_string(),
+                    rule: "truncated".to_string(),
+                    axioms: Vec::new(),
+                    confidence,
+                    premises: Vec::new(),
+                }
+            }
             Some(just) => {
                 visiting.insert(key.clone());
                 let premises = just
                     .premises
                     .iter()
-                    .map(|(ps, pp)| self.explain_inner(ps, pp, visiting))
+                    .map(|(ps, pp)| self.explain_inner(ps, pp, visiting, nodes))
                     .collect();
                 visiting.remove(&key);
                 ProofNode {

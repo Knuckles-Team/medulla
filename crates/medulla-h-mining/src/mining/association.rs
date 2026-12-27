@@ -27,7 +27,12 @@ pub fn handle_associate(req_id: u64, core: &GraphCore, request: AssociationReque
         writeback,
     } = request;
     let txns = build_transactions(core, &transactions, &source);
-    let rules = association::mine_labeled(&txns, min_support, min_confidence, to_algo(algorithm));
+    let rules = match room().within(|| {
+        association::mine_labeled(&txns, min_support, min_confidence, to_algo(algorithm))
+    }) {
+        Ok(rules) => rules,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
 
     let written = if writeback.enabled {
         materialize_rules(core, &rules)

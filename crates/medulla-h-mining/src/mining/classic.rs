@@ -1,8 +1,8 @@
 use super::*;
 use super::{association::*, writeback::*};
 use medulla_mining::{
-    mining::forecast, mining::sequence, mining::sequence::LabeledPattern, mining::subgraph,
-    mining::subgraph::HostGraph, mining::text,
+    mining::forecast, mining::room as needs, mining::sequence, mining::sequence::LabeledPattern,
+    mining::subgraph, mining::subgraph::HostGraph, mining::text,
 };
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::{
@@ -31,7 +31,12 @@ pub(crate) fn handle_sequence(
     writeback: WritebackOptions,
 ) -> Response {
     let seqs = build_sequences(core, &sequences, &source);
-    let patterns = sequence::mine_labeled(&seqs, min_support, to_seq_algo(algorithm));
+    let patterns = match room()
+        .within(|| sequence::mine_labeled(&seqs, min_support, to_seq_algo(algorithm)))
+    {
+        Ok(patterns) => patterns,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
 
     let written = if writeback.enabled {
         materialize_patterns(core, &patterns)
@@ -202,6 +207,9 @@ pub(crate) fn handle_forecast(req_id: u64, core: &GraphCore, request: ForecastRe
         );
     }
     let algo = forecast_algo(algorithm, p, d, q, period, alpha, beta, gamma);
+    if let Err(refusal) = room().admit(needs::forecast_needs(values.len(), algo, horizon)) {
+        return Response::err(req_id, refusal);
+    }
     let out = forecast::forecast(&values, algo, horizon, confidence);
 
     let written = if writeback.enabled {
@@ -371,6 +379,9 @@ pub(crate) fn handle_text(req_id: u64, core: &GraphCore, request: TextRequest) -
         );
     }
     let algo = to_text_algo(algorithm, k, alpha, beta, iterations, seed);
+    if let Err(refusal) = room().admit(needs::text_needs(&tokenized, algo)) {
+        return Response::err(req_id, refusal);
+    }
     let out = text::mine_labeled(&tokenized, algo, top_n);
 
     let written = if writeback.enabled && !matches!(algorithm, TextAlgorithm::Tfidf) {
@@ -578,7 +589,11 @@ pub(crate) fn handle_subgraph(
 
     match algorithm {
         SubgraphAlgorithm::Gspan => {
-            let results = subgraph::mine_gspan(&host, min_support, max_edges);
+            let results =
+                match room().within(|| subgraph::mine_gspan(&host, min_support, max_edges)) {
+                    Ok(results) => results,
+                    Err(refusal) => return Response::err(req_id, refusal),
+                };
             let written = if writeback.enabled {
                 materialize_subgraphs(core, &results, &ids)
             } else {

@@ -386,6 +386,9 @@ impl TextSearch {
             return None;
         }
         let parser = QueryParser::for_index(&self.index, vec![self.f_text]);
+        if nests_too_deep(query) {
+            return parser.parse_query(&words_of(query)).ok();
+        }
         parser.parse_query(query).ok()
     }
 
@@ -412,6 +415,40 @@ impl TextSearch {
     }
 }
 
+/// Most brackets, and most `NOT`s, around one part of a search text that is read by the query
+/// grammar. The grammar reads each bracket twice, so its time doubles with every level
+/// (MEDULLA-FEDERATED-QUERY-R769.5).
+const MAX_NESTING: usize = 8;
+
+fn nests_too_deep(query: &str) -> bool {
+    let (mut open, mut deepest) = (0_usize, 0);
+    for byte in query.bytes() {
+        match byte {
+            b'(' => open += 1,
+            b')' => open = open.saturating_sub(1),
+            _ => {}
+        }
+        deepest = deepest.max(open);
+    }
+    let mut row = 0;
+    let parts = query.split(|c: char| c.is_whitespace() || c == '(');
+    for word in parts.filter(|part| !part.is_empty()) {
+        row = if word == "NOT" { row + 1 } else { 0 };
+        deepest = deepest.max(row);
+    }
+    deepest > MAX_NESTING
+}
+
+/// The words of a search text, without its operators: what a text over the limit is searched for.
+fn words_of(query: &str) -> String {
+    let words = query.split(|c: char| !c.is_alphanumeric());
+    let words: Vec<String> = words
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    words.join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,6 +462,23 @@ mod tests {
         );
         ix.upsert("d4", "the lazy dog sleeps all day in the warm sun");
         ix.commit().unwrap();
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.5
+    #[test]
+    fn a_text_of_many_brackets_is_searched_for_its_words() {
+        let mut ix = TextIndex::in_memory().unwrap();
+        seed(&mut ix);
+        let ids = |query: &str| {
+            let hits = ix.search(query, 10);
+            hits.into_iter().map(|hit| hit.id).collect::<Vec<_>>()
+        };
+        let within = "(".repeat(MAX_NESTING) + "fox" + &")".repeat(MAX_NESTING);
+        assert_eq!(ids(&within), ["d1"]);
+        for (levels, open) in [(MAX_NESTING + 1, "("), (100_000, "("), (100_000, "NOT  ")] {
+            assert_eq!(ids(&(open.repeat(levels) + "Fox")), ["d1"]);
+        }
+        assert_eq!(ids("fox AND (NOT dog)"), Vec::<String>::new());
     }
 
     // spec: MEDULLA-TYPED-PACKS-R106.36

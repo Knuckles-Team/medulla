@@ -28,6 +28,8 @@ name = "medulla_shex"
 # The RDF term/graph model (oxrdf) + Turtle/N-Triples parse, re-exported by medulla-rdf.
 # The data graph is an `medulla_rdf::oxrdf::Graph`.
 medulla-rdf = { path = "../medulla-rdf", features = ["rdf"] }
+# The limits every query and schema language shares.
+medulla-types = { path = "../medulla-types" }
 serde = { version = "1", features = ["derive"] }
 # The ShExJ (JSON abstract-syntax) schema parser. Unlike medulla-shacl (whose shapes graph is
 # RDF Turtle), a ShEx schema is most robustly consumed as ShExJ, so serde_json is a

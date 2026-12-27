@@ -477,7 +477,7 @@ fn assemble_spans(trace_id: &str, spans: Vec<Span>) -> AssembledTrace {
     root_spans.sort_by_key(|s| s.start_time);
     let roots = root_spans
         .into_iter()
-        .map(|s| build_node(s, &mut children_of))
+        .map(|s| build_node(s, &mut children_of, 1))
         .collect();
 
     AssembledTrace {
@@ -490,13 +490,25 @@ fn assemble_spans(trace_id: &str, spans: Vec<Span>) -> AssembledTrace {
     }
 }
 
+/// The levels a trace is shown in. The spans below them stand beside each other on the last level,
+/// with the parent each one names (MEDULLA-FEDERATED-QUERY-R769.7).
+const MAX_SPAN_LEVELS: usize = 128;
+
 /// Recursively build a [`SpanNode`], draining children out of `children_of`.
-fn build_node(span: Span, children_of: &mut HashMap<String, Vec<Span>>) -> SpanNode {
+fn build_node(span: Span, children_of: &mut HashMap<String, Vec<Span>>, level: usize) -> SpanNode {
     let mut kids = children_of.remove(&span.span_id).unwrap_or_default();
+    if level + 1 >= MAX_SPAN_LEVELS {
+        let mut next = 0;
+        while let Some(kid) = kids.get(next) {
+            let below = children_of.remove(&kid.span_id).unwrap_or_default();
+            kids.extend(below);
+            next += 1;
+        }
+    }
     kids.sort_by_key(|s| s.start_time);
     let children = kids
         .into_iter()
-        .map(|c| build_node(c, children_of))
+        .map(|c| build_node(c, children_of, level + 1))
         .collect();
     SpanNode { span, children }
 }
@@ -564,6 +576,32 @@ mod tests {
             attributes: BTreeMap::new(),
             events: Vec::new(),
         }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.7
+    #[test]
+    fn a_line_of_spans_is_shown_whole_in_a_bounded_tree() {
+        let line = |n: i64| {
+            let mut span = Span {
+                trace_id: "t".into(),
+                span_id: format!("s{n}"),
+                start_time: n,
+                ..Span::default()
+            };
+            if n > 0 {
+                span.parent_span_id = format!("s{}", n - 1);
+            }
+            span
+        };
+        let trace = assemble_spans("t", (0..100_000).map(line).collect());
+        let (mut levels, mut spans) = (0, 0);
+        let mut level: Vec<&SpanNode> = trace.roots.iter().collect();
+        while !level.is_empty() {
+            levels += 1;
+            spans += level.len();
+            level = level.iter().flat_map(|node| &node.children).collect();
+        }
+        assert_eq!((levels, spans), (MAX_SPAN_LEVELS, 100_000));
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R768.2.1

@@ -1187,14 +1187,15 @@ pub fn audit_read_only_sql(
         Expr, ObjectNamePart, Query, Select, Statement, TableFactor, Visit, Visitor,
     };
     use sqlparser::dialect::{MySqlDialect, PostgreSqlDialect};
-    use sqlparser::parser::Parser;
 
     if query.is_empty() || query.len() > MAX_FEDERATED_SQL_BYTES || query.contains('\0') {
         return Err(SqlRefusal::Encoding);
     }
     let statements = match dialect {
-        SqlDialect::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, query),
-        SqlDialect::MySql => Parser::parse_sql(&MySqlDialect {}, query),
+        SqlDialect::Postgres => {
+            medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, query)
+        }
+        SqlDialect::MySql => medulla_types::query_bounds::parse_sql(&MySqlDialect {}, query),
     }
     .map_err(|_| SqlRefusal::Parse)?;
     if statements.len() != 1 || !matches!(statements.first(), Some(Statement::Query(_))) {

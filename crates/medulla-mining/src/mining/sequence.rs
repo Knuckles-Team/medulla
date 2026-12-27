@@ -82,28 +82,23 @@ fn is_subsequence(seq: &[ItemId], sub: &[ItemId]) -> bool {
 /// a projection-based, depth-first growth of a `prefix` pattern — no candidate
 /// generation. At each step, count the frequent next-items across the current
 /// projected database (the suffix of each sequence AFTER its first occurrence
-/// of the prefix's last item), emit each frequent extension, and recurse into
+/// of the prefix's last item), emit each frequent extension, and go on in
 /// its own projection. Deterministic (items processed in ascending id order).
 pub fn prefixspan(sequences: &[Vec<ItemId>], min_count: usize) -> Vec<SequentialPattern> {
     let n = sequences.len();
     let projected: Vec<&[ItemId]> = sequences.iter().map(|s| s.as_slice()).collect();
     let mut out = Vec::new();
-    prefixspan_rec(&projected, &[], min_count, n, &mut out);
+    grow_prefixes(projected, min_count, n, &mut out);
     super::math::sort_by_length_then_items(&mut out, |pattern: &SequentialPattern| &pattern.items);
     out
 }
 
-fn prefixspan_rec<'a>(
-    projected: &[&'a [ItemId]],
-    prefix: &[ItemId],
-    min_count: usize,
-    n: usize,
-    out: &mut Vec<SequentialPattern>,
-) {
-    // Distinct items appearing in each projected sequence (once per sequence —
-    // repeats within one sequence must not inflate the count).
+/// The items of each projected sequence and how many of the sequences hold them, the frequent ones
+/// in ascending order. An item counts once per sequence.
+fn frequent_items(projected: &[&[ItemId]], min_count: usize) -> Vec<(ItemId, usize)> {
     let mut counts: HashMap<ItemId, usize> = HashMap::new();
     for seq in projected {
+        super::room::work(seq.len());
         let mut seen: Vec<ItemId> = seq.to_vec();
         seen.sort_unstable();
         seen.dedup();
@@ -116,10 +111,29 @@ fn prefixspan_rec<'a>(
         .filter(|&(_, c)| c >= min_count)
         .collect();
     freq.sort_unstable();
+    freq
+}
 
-    for (item, count) in freq {
-        let mut pattern = prefix.to_vec();
+/// Extend every prefix by its frequent items. A prefix is as long as the longest sequence, so its
+/// place is kept in a list and not on the stack.
+fn grow_prefixes(
+    projected: Vec<&[ItemId]>,
+    min_count: usize,
+    n: usize,
+    out: &mut Vec<SequentialPattern>,
+) {
+    let freq = frequent_items(&projected, min_count).into_iter();
+    let mut open = vec![(projected, Vec::<ItemId>::new(), freq)];
+    while let Some((projected, prefix, freq)) = open.last_mut() {
+        let Some((item, count)) = freq.next() else {
+            open.pop();
+            continue;
+        };
+        let mut pattern = prefix.clone();
         pattern.push(item);
+        if !super::room::keep(pattern.len()) {
+            return;
+        }
         out.push(SequentialPattern {
             items: pattern.clone(),
             count,
@@ -128,14 +142,16 @@ fn prefixspan_rec<'a>(
 
         // Project: for each sequence containing `item`, take the suffix strictly
         // after its FIRST occurrence.
-        let mut new_projected: Vec<&'a [ItemId]> = Vec::new();
-        for seq in projected {
-            if let Some(pos) = seq.iter().position(|&x| x == item) {
-                new_projected.push(&seq[pos + 1..]);
-            }
-        }
-        if !new_projected.is_empty() {
-            prefixspan_rec(&new_projected, &pattern, min_count, n, out);
+        let suffixes: Vec<&[ItemId]> = projected
+            .iter()
+            .filter_map(|seq| {
+                let pos = seq.iter().position(|&x| x == item)?;
+                Some(&seq[pos + 1..])
+            })
+            .collect();
+        if !suffixes.is_empty() {
+            let freq = frequent_items(&suffixes, min_count).into_iter();
+            open.push((suffixes, pattern, freq));
         }
     }
 }
@@ -216,6 +232,9 @@ fn gsp_join_candidates(current: &[Vec<ItemId>]) -> Vec<Vec<ItemId>> {
     let mut seen_candidates: HashSet<Vec<ItemId>> = HashSet::new();
     let mut candidates: Vec<Vec<ItemId>> = Vec::new();
     for a in current {
+        if !super::room::work(current.len()) {
+            return Vec::new();
+        }
         for b in current {
             let k = a.len();
             // Join: a's tail (dropping its first item) must equal b's head
@@ -224,6 +243,7 @@ fn gsp_join_candidates(current: &[Vec<ItemId>]) -> Vec<Vec<ItemId>> {
                 let mut cand = a.clone();
                 cand.push(*b.last().unwrap());
                 if seen_candidates.insert(cand.clone()) {
+                    super::room::keep(2 * cand.len());
                     candidates.push(cand);
                 }
             }
@@ -245,6 +265,9 @@ fn gsp_frequent_extensions(
     let mut next: Vec<Vec<ItemId>> = Vec::new();
     let mut patterns = Vec::new();
     for cand in candidates {
+        if !super::room::work(n) {
+            return (Vec::new(), Vec::new());
+        }
         if !all_contiguous_subseqs_frequent(&cand, freq_set) {
             continue;
         }
@@ -253,6 +276,7 @@ fn gsp_frequent_extensions(
             .filter(|s| is_subsequence(s, &cand))
             .count();
         if count >= min_count {
+            super::room::keep(2 * cand.len());
             next.push(cand.clone());
             patterns.push(SequentialPattern {
                 items: cand,

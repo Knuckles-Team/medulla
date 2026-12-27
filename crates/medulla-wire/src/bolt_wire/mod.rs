@@ -49,6 +49,7 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::caller_rows::{seen_rows, StatementCaller};
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::front_door::{read_announced, Arrival, FrontDoor};
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
@@ -77,6 +78,9 @@ pub fn validate_startup_policy(addr: &str, auth_secret: &str) -> std::io::Result
         !auth_secret.is_empty(),
     )
 }
+
+/// Most bytes of one message of a signed-in connection.
+const MAX_BOLT_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 
 /// The 4-byte Bolt handshake magic preamble (`0x6060B017`).
 const BOLT_MAGIC: [u8; 4] = [0x60, 0x60, 0xB0, 0x17];
@@ -150,9 +154,20 @@ struct BoltSession {
     transaction: Option<BoltTransaction>,
     /// A RUN result awaiting its PULL/DISCARD.
     pending: Option<PendingResult>,
+    /// What the listener grants the connection until its first sign-in.
+    arrival: Arrival,
 }
 
 impl BoltSession {
+    /// The next message of the connection.
+    async fn next_message<S>(&self, s: &mut S) -> std::io::Result<Option<Vec<u8>>>
+    where
+        S: AsyncRead + Unpin,
+    {
+        let most = self.arrival.message_bytes(MAX_BOLT_MESSAGE_BYTES);
+        self.arrival.within(read_message(s, most)).await
+    }
+
     fn new(state: Arc<RwLock<ServerState>>) -> Self {
         Self {
             state,
@@ -163,6 +178,7 @@ impl BoltSession {
             failed: false,
             transaction: None,
             pending: None,
+            arrival: Arrival::alone(),
         }
     }
 
@@ -825,10 +841,10 @@ async fn handle_connection<S>(s: &mut S, mut session: BoltSession) -> std::io::R
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    if !handshake(s).await? {
+    if !session.arrival.within(handshake(s)).await? {
         return Ok(());
     }
-    while let Ok(Some(body)) = read_message(s).await {
+    while let Ok(Some(body)) = session.next_message(s).await {
         match session::reply(&mut session, &body).await {
             BoltReply::Close => break,
             reply => write_reply(s, &mut session, reply).await?,
@@ -886,8 +902,10 @@ where
 /// Read ONE complete chunked Bolt message off the stream (CONCEPT:MEDULLA-KG.query.bolt-wire-protocol): read
 /// length-prefixed chunks, appending bodies, until a zero-length chunk ends the message.
 /// Returns `Ok(None)` on a clean EOF before any chunk.
-async fn read_message<S: AsyncRead + Unpin>(s: &mut S) -> std::io::Result<Option<Vec<u8>>> {
-    const MAX_BOLT_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+async fn read_message<S: AsyncRead + Unpin>(
+    s: &mut S,
+    most: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
     let mut body = Vec::new();
     let mut first = true;
     loop {
@@ -909,14 +927,13 @@ async fn read_message<S: AsyncRead + Unpin>(s: &mut S) -> std::io::Result<Option
                 "Bolt message size overflow",
             )
         })?;
-        if end > MAX_BOLT_MESSAGE_BYTES {
+        if end > most {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "Bolt message exceeds the resource limit",
             ));
         }
-        body.resize(end, 0);
-        s.read_exact(&mut body[start..]).await?;
+        read_announced(s, &mut body, len).await?;
     }
     Ok(Some(body))
 }
@@ -941,9 +958,14 @@ pub async fn serve(addr: &str, state: Arc<RwLock<ServerState>>) -> std::io::Resu
     tracing::info!(
         "bolt-wire: serving Neo4j Bolt v4.4 on configured loopback with signed-session authentication"
     );
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
-        let session = BoltSession::new(state.clone());
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
+        let mut session = BoltSession::new(state.clone());
+        session.arrival = arrival;
         tokio::spawn(async move {
             let mut socket = socket;
             if let Err(e) = handle_connection(&mut socket, session).await {
@@ -1245,7 +1267,10 @@ mod tests {
         }
 
         async fn recv(&mut self) -> PackValue {
-            let body = read_message(&mut self.stream).await.unwrap().unwrap();
+            let body = read_message(&mut self.stream, MAX_BOLT_MESSAGE_BYTES)
+                .await
+                .unwrap()
+                .unwrap();
             packstream::decode(&body).unwrap()
         }
 

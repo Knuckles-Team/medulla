@@ -94,6 +94,16 @@ pub fn parse_file(source_code: &str, file_path: &str, language: SourceLanguage) 
     let mut import_graph = Vec::new();
     let mut errors = Vec::new();
 
+    if let Err(refused) = crate::parser::nesting::admit(&tree) {
+        return ParseResult {
+            file_path: file_path.to_string(),
+            language: language.name().to_string(),
+            symbols,
+            import_graph,
+            errors: vec![refused],
+        };
+    }
+
     let root = tree.root_node();
     // A source with syntax errors still yields the symbols that parsed, and
     // reports the error so a caller can refuse it (MEDULLA-SCM-R013.3).

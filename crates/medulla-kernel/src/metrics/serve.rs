@@ -2,6 +2,9 @@
 
 use super::KernelMetrics;
 
+/// The time a peer has for its request.
+const HEAD_TIME: std::time::Duration = std::time::Duration::from_secs(15);
+
 impl KernelMetrics {
     /// Minimal HTTP/1.1 exposition endpoint. Every request to the bound address
     /// (whatever the path) receives this value's full registry — keeps the listener free
@@ -18,7 +21,10 @@ impl KernelMetrics {
                 // Drain (up to one read of) the request head; the path is
                 // irrelevant for a single-purpose exposition endpoint.
                 let mut buf = [0u8; 1024];
-                let _ = stream.read(&mut buf).await;
+                let head = stream.read(&mut buf);
+                if tokio::time::timeout(HEAD_TIME, head).await.is_err() {
+                    return;
+                }
                 let body = self.render();
                 let resp = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: text/plain; version=0.0.4; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",

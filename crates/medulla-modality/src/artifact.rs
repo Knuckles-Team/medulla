@@ -545,32 +545,44 @@ fn validate_acyclic_derivations(
     let mut visiting = BTreeSet::new();
     let mut complete = BTreeSet::new();
     for resource in dependencies.keys() {
-        visit_derivation(resource, &dependencies, &mut visiting, &mut complete)?;
+        visit_derivations(resource, &dependencies, &mut visiting, &mut complete)?;
     }
     Ok(())
 }
 
-fn visit_derivation(
-    resource: &ResourceId,
-    dependencies: &BTreeMap<ResourceId, Vec<ResourceId>>,
-    visiting: &mut BTreeSet<ResourceId>,
-    complete: &mut BTreeSet<ResourceId>,
+/// Follow everything `resource` was derived from, however long the line is
+/// (MEDULLA-FEDERATED-QUERY-R769.7).
+fn visit_derivations<'a>(
+    resource: &'a ResourceId,
+    dependencies: &'a BTreeMap<ResourceId, Vec<ResourceId>>,
+    visiting: &mut BTreeSet<&'a ResourceId>,
+    complete: &mut BTreeSet<&'a ResourceId>,
 ) -> Result<(), ProtocolError> {
-    if complete.contains(resource) {
-        return Ok(());
-    }
-    if !visiting.insert(resource.clone()) {
-        return Err(ProtocolError::DerivationCycle);
-    }
-    if let Some(inputs) = dependencies.get(resource) {
+    // A resource, and whether its inputs are done.
+    let mut open = vec![(resource, false)];
+    while let Some((resource, done)) = open.pop() {
+        if done {
+            visiting.remove(resource);
+            complete.insert(resource);
+            continue;
+        }
+        if complete.contains(resource) {
+            continue;
+        }
+        if !visiting.insert(resource) {
+            return Err(ProtocolError::DerivationCycle);
+        }
+        open.push((resource, true));
+        let inputs = dependencies.get(resource).into_iter().flatten();
         for input in inputs {
+            if visiting.contains(input) {
+                return Err(ProtocolError::DerivationCycle);
+            }
             if dependencies.contains_key(input) {
-                visit_derivation(input, dependencies, visiting, complete)?;
+                open.push((input, false));
             }
         }
     }
-    visiting.remove(resource);
-    complete.insert(resource.clone());
     Ok(())
 }
 

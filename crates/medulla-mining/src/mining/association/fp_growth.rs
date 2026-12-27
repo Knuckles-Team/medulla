@@ -61,7 +61,7 @@ pub fn fpgrowth(transactions: &[Vec<ItemId>], min_count: usize) -> Vec<FrequentI
         .collect();
 
     let mut out: Vec<FrequentItemset> = Vec::new();
-    fp_mine(&projected, &[], min_count, n, &mut out);
+    fp_mine(&projected, min_count, n, &mut out);
     super::super::math::sort_by_length_then_items(&mut out, |itemset: &FrequentItemset| {
         &itemset.items
     });
@@ -136,58 +136,83 @@ fn fp_conditional_transactions(
         }
         path.reverse();
         for _ in 0..arena[leaf].count {
+            if !super::super::room::keep(path.len()) {
+                return None;
+            }
             conditional.push(path.clone());
         }
     }
     Some(conditional)
 }
 
-/// Mine the conditional FP-tree built from `txns` (each a frequency-ordered item
-/// path), emitting every frequent itemset that extends `suffix`.
-fn fp_mine(
-    txns: &[Vec<ItemId>],
-    suffix: &[ItemId],
-    min_count: usize,
-    n: usize,
-    out: &mut Vec<FrequentItemset>,
-) {
-    let Some((arena, header)) = build_fp_tree(txns) else {
-        return;
-    };
-    let item_counts = fp_item_counts(&arena, &header);
-    // Process items in a deterministic order (ascending id).
-    let mut items: Vec<ItemId> = item_counts.keys().copied().collect();
-    items.sort_unstable();
+/// One conditional tree and the items of it that are left.
+struct OpenTree {
+    arena: Vec<FpNode>,
+    header: FpHeaderTable,
+    items: std::vec::IntoIter<(ItemId, usize)>,
+    suffix: Vec<ItemId>,
+}
 
-    for item in items {
+impl OpenTree {
+    /// The tree of `txns` (each a frequency-ordered item path), its frequent items in a
+    /// deterministic order (ascending id).
+    fn build(txns: &[Vec<ItemId>], suffix: Vec<ItemId>, min_count: usize) -> Option<Self> {
+        let (arena, header) = build_fp_tree(txns)?;
+        let mut items: Vec<(ItemId, usize)> = fp_item_counts(&arena, &header)
+            .into_iter()
+            .filter(|&(_, count)| count >= min_count)
+            .collect();
+        items.sort_unstable();
+        Some(Self {
+            arena,
+            header,
+            items: items.into_iter(),
+            suffix,
+        })
+    }
+}
+
+/// Mine the FP-tree built from `txns` and the conditional trees under it, emitting every frequent
+/// itemset. A suffix is as long as the longest transaction, so the open trees are kept in a list
+/// and not on the stack.
+fn fp_mine(txns: &[Vec<ItemId>], min_count: usize, n: usize, out: &mut Vec<FrequentItemset>) {
+    let mut open = Vec::new();
+    open.extend(OpenTree::build(txns, Vec::new(), min_count));
+    while let Some(tree) = open.last_mut() {
         if cancelled() {
             return;
         }
-        let count = item_counts[&item];
-        if count < min_count {
+        let Some((item, count)) = tree.items.next() else {
+            open.pop();
             continue;
-        }
+        };
         // Emit `suffix ∪ {item}` (stored sorted for a canonical key).
-        let mut pattern = suffix.to_vec();
+        let mut pattern = tree.suffix.clone();
         pattern.push(item);
         pattern.sort_unstable();
+        super::super::room::keep(pattern.len());
         out.push(FrequentItemset {
-            items: pattern.clone(),
+            items: pattern,
             count,
             support: count as f64 / n as f64,
         });
 
         // Conditional pattern base: for each node of `item`, the prefix path
         // (root→parent) repeated `node.count` times.
-        let Some(cond_txns) = fp_conditional_transactions(item, &arena, &header) else {
+        let Some(cond_txns) = fp_conditional_transactions(item, &tree.arena, &tree.header) else {
             return;
         };
         if !cond_txns.is_empty() {
-            // New suffix = current pattern (unsorted-suffix order is irrelevant; we
-            // re-sort on emit above).
-            let mut new_suffix = suffix.to_vec();
-            new_suffix.push(item);
-            fp_mine(&cond_txns, &new_suffix, min_count, n, out);
+            let mut suffix = tree.suffix.clone();
+            suffix.push(item);
+            let next = OpenTree::build(&cond_txns, suffix, min_count);
+            for path in &cond_txns {
+                super::super::room::give_back(1, path.len());
+            }
+            let Some(next) = next else {
+                return;
+            };
+            open.push(next);
         }
     }
 }

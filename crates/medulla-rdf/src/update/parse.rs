@@ -7,6 +7,7 @@ use spargebra::{GraphUpdateOperation, SparqlParser, Update};
 
 /// Parse a SPARQL 1.1 UPDATE string into the spargebra model.
 pub fn parse_update(update_str: &str) -> Result<Update, String> {
+    medulla_types::query_bounds::admit_sparql(update_str)?;
     SparqlParser::new()
         .parse_update(update_str)
         .map_err(|e| format!("INVALID_ARGUMENT: sparql update parse: {e}"))

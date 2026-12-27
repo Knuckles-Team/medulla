@@ -7,6 +7,7 @@
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use medulla_server_api_knob_config::front_door::read_announced;
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::invalid_data;
 
@@ -99,7 +100,7 @@ pub(super) async fn read_content_header(
     socket: &mut TcpStream,
     expected_channel: u16,
 ) -> std::io::Result<Frame> {
-    let header = match read_frame(socket).await? {
+    let header = match read_frame(socket, MAX_AMQP_FRAME_BYTES).await? {
         Some(f) if f.kind == FRAME_HEADER && f.channel == expected_channel => f,
         _ => return Err(invalid_data("invalid AMQP content header")),
     };
@@ -142,7 +143,7 @@ pub(super) async fn read_content_body(
     // arrive. Capacity grows only with frames that have actually been read.
     let mut body = Vec::new();
     while body.len() < body_size {
-        match read_frame(socket).await? {
+        match read_frame(socket, MAX_AMQP_FRAME_BYTES).await? {
             Some(f) if f.kind == FRAME_BODY && f.channel == expected_channel => {
                 if f.payload.is_empty() {
                     return Err(invalid_data("empty AMQP content body frame"));
@@ -333,7 +334,10 @@ pub(super) async fn write_content(
 
 // ── Frame codec ───────────────────────────────────────────────────────────
 
-pub(super) async fn read_frame(socket: &mut TcpStream) -> std::io::Result<Option<Frame>> {
+pub(super) async fn read_frame(
+    socket: &mut TcpStream,
+    most: usize,
+) -> std::io::Result<Option<Frame>> {
     let mut head = [0u8; 7];
     // A clean EOF at a frame boundary ⇒ None (connection closed).
     if let Err(e) = socket.read_exact(&mut head).await {
@@ -354,14 +358,14 @@ pub(super) async fn read_frame(socket: &mut TcpStream) -> std::io::Result<Option
     if kind == FRAME_HEARTBEAT && (channel != 0 || size != 0) {
         return Err(invalid_data("invalid AMQP heartbeat frame"));
     }
-    if size > MAX_AMQP_FRAME_BYTES {
+    if size > most {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "AMQP frame exceeds the resource limit",
         ));
     }
-    let mut payload = vec![0u8; size];
-    socket.read_exact(&mut payload).await?;
+    let mut payload = Vec::new();
+    read_announced(socket, &mut payload, size).await?;
     let mut end = [0u8; 1];
     socket.read_exact(&mut end).await?;
     if end[0] != FRAME_END {

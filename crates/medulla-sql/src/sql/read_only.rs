@@ -10,7 +10,6 @@
 
 use datafusion::sql::sqlparser::ast::Statement;
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 
 use medulla_sql_lang::{
     sql::classify::classify, sql::classify::desugar_vector_ops, sql::classify::StatementKind,
@@ -40,7 +39,7 @@ pub fn require_single_read(sql: &str) -> Result<(), String> {
 
 /// The statement an `EXPLAIN` wraps, re-serialized; `None` for anything else.
 pub(super) fn explained_statement(sql: &str) -> Option<String> {
-    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     match stmts.as_slice() {
         [Statement::Explain { statement, .. }] => Some(statement.to_string()),
         _ => None,

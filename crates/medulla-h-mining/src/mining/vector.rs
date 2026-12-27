@@ -1,6 +1,6 @@
 use super::*;
 use super::{input::*, writeback::*};
-use medulla_mining::mining::{anomaly, classify, cluster, reduce};
+use medulla_mining::mining::{anomaly, classify, cluster, reduce, room as needs};
 use medulla_protocol_types_result_contract::error_registry::classify_refusal;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::wire::FittedClassifier;
@@ -68,6 +68,9 @@ pub(crate) fn handle_cluster(
         return Response::err(req_id, e);
     }
     let algo = cluster_algo(algorithm, eps, min_pts, k, linkage, max_iter, seed);
+    if let Err(refusal) = room().admit(needs::cluster_needs(&rows, algo)) {
+        return Response::err(req_id, refusal);
+    }
     let out = cluster::cluster(&rows, algo);
 
     let written = if writeback.enabled {
@@ -256,6 +259,9 @@ pub(crate) fn handle_anomaly(
         request.gamma,
         request.kernel,
     );
+    if let Err(refusal) = room().admit(needs::anomaly_needs(&rows, algo)) {
+        return Response::err(req_id, refusal);
+    }
     let out = anomaly::detect(&rows, algo, request.threshold);
 
     let written = if request.writeback.enabled {
@@ -459,6 +465,10 @@ pub(super) fn handle_classify_fit(
         return Response::err(req_id, classify_refusal("INVALID_ARGUMENT", "", &e));
     }
     let algo = classify_algo(algorithm, k, alpha, lr, epochs, l2, c);
+    let classes: std::collections::BTreeSet<i64> = y.iter().copied().collect();
+    if let Err(refusal) = room().admit(needs::classify_needs(&rows, classes.len(), algo)) {
+        return Response::err(req_id, refusal);
+    }
     match classify::fit(&rows, &y, algo) {
         Ok(model) => Response::ok(
             req_id,
@@ -674,6 +684,9 @@ pub(crate) fn handle_reduce(
         request.seed,
     );
     let lbls = (!request.labels.is_empty()).then_some(request.labels.as_slice());
+    if let Err(refusal) = room().admit(needs::reduce_needs(&rows, request.n_components, algo)) {
+        return Response::err(req_id, refusal);
+    }
     let out = reduce::reduce(&rows, lbls, algo, request.n_components);
 
     let written = if request.writeback.enabled {

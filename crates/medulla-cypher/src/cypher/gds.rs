@@ -24,6 +24,7 @@
 //! the algorithm-specific value column. Alternate node-column aliases are rejected
 //! by normal `YIELD` validation.
 
+use medulla_graph_algos::work_limits::work_limits;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -257,6 +258,14 @@ impl<'a> Config<'a> {
             .unwrap_or(default)
     }
 
+    /// A number the work or the memory of the call grows with, refused over the limit of the
+    /// process (MEDULLA-FEDERATED-QUERY-R770).
+    fn rounds(&self, key: &str, default: usize) -> Result<usize, String> {
+        let asked = self.usize(key, default);
+        work_limits().admit_rounds(asked, key)?;
+        Ok(asked)
+    }
+
     fn string(&self, key: &str) -> Option<String> {
         self.get(key).and_then(Value::as_str).map(str::to_string)
     }
@@ -337,7 +346,7 @@ impl CypherProcedure for PageRank {
         let pr = PageRankConfig {
             damping: cfg.f64("dampingFactor", 0.85),
             tolerance: cfg.f64("tolerance", 1e-7),
-            max_iterations: cfg.usize("maxIterations", 20),
+            max_iterations: cfg.rounds("maxIterations", 20)?,
         };
         Ok(scored_rows(pagerank(&g, &pr).scores, "score"))
     }
@@ -366,6 +375,7 @@ impl CypherProcedure for Betweenness {
             .string("orientation")
             .map(|o| o.eq_ignore_ascii_case("UNDIRECTED"))
             .unwrap_or(false);
+        work_limits().admit_paths(g.node_count(), g.edge_count())?;
         Ok(scored_rows(betweenness_centrality(&g, directed), "score"))
     }
 }
@@ -416,7 +426,7 @@ impl CypherProcedure for Eigenvector {
         )?;
         let ec = EigenvectorConfig {
             tolerance: cfg.f64("tolerance", 1e-7),
-            max_iterations: cfg.usize("maxIterations", 20),
+            max_iterations: cfg.rounds("maxIterations", 20)?,
         };
         Ok(scored_rows(eigenvector_centrality(&g, &ec).scores, "score"))
     }
@@ -446,7 +456,7 @@ impl CypherProcedure for ArticleRank {
         let ac = ArticleRankConfig {
             damping: cfg.f64("dampingFactor", 0.85),
             tolerance: cfg.f64("tolerance", 1e-7),
-            max_iterations: cfg.usize("maxIterations", 20),
+            max_iterations: cfg.rounds("maxIterations", 20)?,
         };
         Ok(scored_rows(article_rank(&g, &ac).scores, "score"))
     }
@@ -478,6 +488,7 @@ impl CypherProcedure for Closeness {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
         };
+        work_limits().admit_paths(g.node_count(), g.edge_count())?;
         Ok(scored_rows(closeness_centrality(&g, &cc), "score"))
     }
 }
@@ -501,6 +512,7 @@ impl CypherProcedure for Harmonic {
             cfg.string("relationshipWeightProperty").as_deref(),
             cfg.string("graphName").as_deref(),
         )?;
+        work_limits().admit_paths(g.node_count(), g.edge_count())?;
         Ok(scored_rows(harmonic_centrality(&g), "score"))
     }
 }
@@ -533,8 +545,8 @@ impl CypherProcedure for Louvain {
         let lc = LouvainConfig {
             resolution: cfg.f64("resolution", 1.0),
             seed: None,
-            max_sweeps: cfg.usize("maxIterations", cfg.usize("maxSweeps", 100)),
-            max_levels: cfg.usize("maxLevels", 50),
+            max_sweeps: cfg.rounds("maxIterations", cfg.usize("maxSweeps", 100))?,
+            max_levels: cfg.rounds("maxLevels", 50)?,
             // Budget: 15s, and deliberately NOT readable from `cfg`. A Cypher
             // caller can already raise `maxIterations`/`maxLevels` arbitrarily,
             // so the wall-clock bound is precisely the one cap that must not be
@@ -584,8 +596,8 @@ impl CypherProcedure for Leiden {
                 _ => QualityFunction::Modularity,
             },
             seed: None,
-            max_sweeps: cfg.usize("maxIterations", cfg.usize("maxSweeps", 100)),
-            max_levels: cfg.usize("maxLevels", 50),
+            max_sweeps: cfg.rounds("maxIterations", cfg.usize("maxSweeps", 100))?,
+            max_levels: cfg.rounds("maxLevels", 50)?,
             // Budget: 15s, not caller-overridable — same reasoning as
             // `gds.louvain` above.
             budget: LOUVAIN_BUDGET,
@@ -617,7 +629,7 @@ impl CypherProcedure for LabelPropagation {
             cfg.string("graphName").as_deref(),
         )?;
         let lpc = LabelPropagationConfig {
-            max_iterations: cfg.usize("maxIterations", 10),
+            max_iterations: cfg.rounds("maxIterations", 10)?,
             weighted: weight_prop.is_some(),
         };
         Ok(partition_rows(
@@ -1023,7 +1035,7 @@ impl CypherProcedure for RandomWalk {
             .index_of(start)
             .ok_or_else(|| format!("start node `{start}` not in graph"))?;
         let rc = RandomWalkConfig {
-            steps: cfg.usize("steps", 10),
+            steps: cfg.rounds("steps", 10)?,
             restart_probability: cfg.f64("restartProbability", 0.0),
             seed: cfg.get("seed").and_then(Value::as_u64).unwrap_or(0),
         };
@@ -1138,7 +1150,7 @@ impl CypherProcedure for Knn {
             .unwrap_or(false);
         let pairs = if approximate {
             let sample_rate = cfg.f64("sampleRate", 0.5);
-            let max_iters = cfg.usize("maxIterations", 100);
+            let max_iters = cfg.rounds("maxIterations", 100)?;
             let delta = cfg.f64("deltaThreshold", 0.001);
             let seed = cfg.usize("randomSeed", 42) as u64;
             knn_similarity_approx(
@@ -1286,7 +1298,7 @@ impl CypherProcedure for LinkPrediction {
         }
         let top_k = cfg.usize("topK", 50);
         let mut kcfg = KanLinkConfig::default();
-        kcfg.epochs = cfg.usize("epochs", kcfg.epochs);
+        kcfg.epochs = cfg.rounds("epochs", kcfg.epochs)?;
         kcfg.alpha = cfg.f64("alpha", kcfg.alpha);
 
         // Undirected positive edges, canonicalised + deduped by compact index.
@@ -1374,8 +1386,8 @@ impl CypherProcedure for FastRp {
         )?;
         let def = FastRpConfig::default();
         let fcfg = FastRpConfig {
-            dim: cfg.usize("embeddingDimension", def.dim),
-            iterations: cfg.usize("iterations", def.iterations),
+            dim: cfg.rounds("embeddingDimension", def.dim)?,
+            iterations: cfg.rounds("iterations", def.iterations)?,
             normalization_strength: cfg.f64("normalizationStrength", def.normalization_strength),
             seed: cfg.usize("randomSeed", def.seed as usize) as u64,
             ..def
@@ -1412,14 +1424,14 @@ impl CypherProcedure for Node2Vec {
         )?;
         let def = Node2VecConfig::default();
         let ncfg = Node2VecConfig {
-            dim: cfg.usize("embeddingDimension", def.dim),
-            walk_length: cfg.usize("walkLength", def.walk_length),
-            walks_per_node: cfg.usize("walksPerNode", def.walks_per_node),
-            window: cfg.usize("windowSize", def.window),
+            dim: cfg.rounds("embeddingDimension", def.dim)?,
+            walk_length: cfg.rounds("walkLength", def.walk_length)?,
+            walks_per_node: cfg.rounds("walksPerNode", def.walks_per_node)?,
+            window: cfg.rounds("windowSize", def.window)?,
             p: cfg.f64("returnFactor", def.p),
             q: cfg.f64("inOutFactor", def.q),
-            negatives: cfg.usize("negativeSamplingRate", def.negatives),
-            epochs: cfg.usize("iterations", def.epochs),
+            negatives: cfg.rounds("negativeSamplingRate", def.negatives)?,
+            epochs: cfg.rounds("iterations", def.epochs)?,
             seed: cfg.usize("randomSeed", def.seed as usize) as u64,
             ..def
         };

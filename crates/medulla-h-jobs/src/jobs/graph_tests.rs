@@ -802,6 +802,8 @@ mod colocated_executor_tests {
                 "downtime_budget_exhausted",
                 "downtime_body_missing",
                 "publication_conflict",
+                // MEDULLA-FEDERATED-QUERY-R770.1: a mining job over its room.
+                "work_limit_exceeded",
                 // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict.
                 "JOB_AUTHORITY_REVOKED",
                 "JOB_AUTHORITY_NARROWED",

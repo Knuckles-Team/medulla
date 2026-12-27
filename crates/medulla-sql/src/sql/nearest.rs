@@ -18,7 +18,6 @@ use datafusion::sql::sqlparser::ast::{
     Statement, TableFactor, Value as SqlValue,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use medulla_table_store::tables::nearest::NearestRanking;
 
 use super::read_only::explained_statement;
@@ -135,7 +134,7 @@ pub fn nearest_form(sql: &str) -> Result<Option<NearestForm>, String> {
         1 => {}
         _ => return Err(invalid("NEAREST may be called once")),
     }
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, &inner)
+    let statements = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, &inner)
         .map_err(|error| invalid(&format!("NEAREST statement does not parse: {error}")))?;
     let [Statement::Query(query)] = statements.as_slice() else {
         return Err(invalid("NEAREST needs exactly one SELECT statement"));

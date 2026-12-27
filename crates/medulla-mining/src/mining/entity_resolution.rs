@@ -80,10 +80,14 @@ fn blocked_pairs<F: Fn(usize, usize) -> f64>(
     for key in block_order {
         let members = &blocks[key];
         for i in 0..members.len() {
+            if !super::room::work(members.len() - i) {
+                return out;
+            }
             for j in (i + 1)..members.len() {
                 let (a, b) = (members[i], members[j]);
                 let s = sim(a, b);
                 if s + 1e-12 >= threshold {
+                    super::room::keep(1 + key.len() / 48);
                     out.push(EntityMatch {
                         left: a.min(b),
                         right: a.max(b),
@@ -135,7 +139,8 @@ pub fn resolve_entities(
                 .map(|x| {
                     format!(
                         "{:.*}",
-                        bucket_precision.max(0) as usize,
+                        // No number has more decimals than this.
+                        bucket_precision.clamp(0, 1_100) as usize,
                         (x * scale).round() / scale
                     )
                 })

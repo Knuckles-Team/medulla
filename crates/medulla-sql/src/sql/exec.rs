@@ -275,7 +275,7 @@ pub fn exec_sql_over_tables(
         // CONCEPT:MEDULLA-KG.query.surface-b-numeric-operators — Surface-B numeric operators over the obs Arrow tables too.
         #[cfg(feature = "numeric")]
         register_numeric(&ctx);
-        let df = ctx.sql(&sql).await.map_err(|e| format!("sql: {e}"))?;
+        let df = super::bounded_plan::plan(&ctx, &sql).await?;
         let batches = super::spill::collect_default(df, &CancellationToken::new()).await?;
         batches_to_typed(&batches)
     })
@@ -1340,7 +1340,7 @@ fn collect_sql_batches_with(
         if let Some(ranking) = &nearest {
             ctx.register_udf(super::nearest::nearest_udf(Arc::clone(ranking)));
         }
-        let df = ctx.sql(&sql).await.map_err(|e| format!("sql: {e}"))?;
+        let df = super::bounded_plan::plan(&ctx, &sql).await?;
         super::system_relations::admit(df.logical_plan())?;
         if let Some(store) = &catalog.source_store {
             record_text_search_usage(store, df.logical_plan());
@@ -1459,7 +1459,7 @@ async fn register_views(
             medulla_sql_lang::sql::classify::desugar_pg_text_subscripts(&select_sql, &|c: &str| {
                 known.contains(c)
             });
-        match ctx.sql(&select_sql).await {
+        match super::bounded_plan::plan(ctx, &select_sql).await {
             Ok(df) => {
                 let provider = df.into_view();
                 if let Err(e) = ctx.register_table(name.as_str(), provider) {

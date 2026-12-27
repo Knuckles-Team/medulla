@@ -51,7 +51,6 @@ use medulla_table_catalog::{ann_plan::AnnIndexPlan, ann_plan::HypertablePlan, In
 // CONCEPT:MEDULLA-KG.compute.json-deep-indexing — the wire predicate the JSON operators lower onto. Surfaced by
 // `medulla-types/query`, which the `sql` feature (this module's gate) always enables.
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use medulla_query_types::wire::{JsonPathOp, Pred};
 use serde_json::{Map, Value};
 
@@ -763,7 +762,8 @@ fn parse_classify_stmts(sql: &str) -> Result<Vec<Statement>, String> {
     } else {
         &bare
     };
-    Parser::parse_sql(&PostgreSqlDialect {}, to_parse).map_err(|e| format!("parse error: {e}"))
+    medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, to_parse)
+        .map_err(|e| format!("parse error: {e}"))
 }
 
 /// [`classify`]'s single-statement guard: the shim handles one statement per
@@ -1209,8 +1209,8 @@ fn dense_param_sites(sites: std::collections::HashMap<usize, ParamSite>) -> Vec<
 /// column/`id`/literal to type it from. Kept here so it shares the SAME parser as
 /// `classify` and stays unit-testable.
 pub fn infer_param_sites(sql: &str) -> Result<Vec<ParamSite>, String> {
-    let stmts =
-        Parser::parse_sql(&PostgreSqlDialect {}, sql).map_err(|e| format!("parse error: {e}"))?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql)
+        .map_err(|e| format!("parse error: {e}"))?;
     let stmt = match stmts.as_slice() {
         [s] => s,
         [] => return Err("empty statement".to_string()),
@@ -1236,7 +1236,7 @@ pub fn infer_param_sites(sql: &str) -> Result<Vec<ParamSite>, String> {
 /// `None` for any other shape (a join, a subquery, a statement without a table). The wire uses it
 /// to type a parameter from the user table's own column rather than the node property map.
 pub fn param_statement_table(sql: &str) -> Option<String> {
-    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let [stmt] = stmts.as_slice() else {
         return None;
     };
@@ -1351,7 +1351,7 @@ fn placeholder_index(expr: &Expr) -> Option<usize> {
 /// non-SELECT or a shape we can't safely rewrite (the caller then falls back to
 /// running the substituted SQL as-is).
 pub fn schema_probe_sql(sql: &str) -> Option<String> {
-    let mut stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let mut stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let stmt = match stmts.as_mut_slice() {
         [s] => s,
         _ => return None,
@@ -1399,7 +1399,7 @@ fn true_expr() -> Expr {
 /// Describe report a RETURNING write's result columns WITHOUT executing the write.
 /// `None` ⇒ not a write / no RETURNING / `RETURNING *` (caller falls back).
 pub fn returning_columns(sql: &str) -> Option<Vec<String>> {
-    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let stmt = match stmts.as_slice() {
         [s] => s,
         _ => return None,
@@ -1442,7 +1442,7 @@ pub fn returning_columns(sql: &str) -> Option<Vec<String>> {
 /// never perturbed). The `ORDER BY emb <-> '[1,2,3]' LIMIT k` nearest-neighbour shape is
 /// the primary target; the medulla-ann INDEX pushdown is a separate later item (MEDULLA-116).
 pub fn desugar_vector_ops(sql: &str) -> String {
-    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, sql) else {
+    let Ok(mut stmts) = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql) else {
         return sql.to_string();
     };
     let mut changed = false;
@@ -1473,7 +1473,7 @@ pub fn desugar_vector_ops(sql: &str) -> String {
 /// is not `"char"` is left alone, and a string literal carrying the token is data, not a
 /// type — the walk touches expressions, never values.
 pub fn desugar_pg_char_casts(sql: &str) -> String {
-    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, sql) else {
+    let Ok(mut stmts) = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql) else {
         return sql.to_string();
     };
     let mut changed = false;
@@ -1630,7 +1630,7 @@ fn is_pg_internal_char(data_type: &DataType) -> bool {
 /// bare column reference rewrites; string subscripts, slices, multi-dimension
 /// chains and expression bases are left to DataFusion.
 pub fn desugar_pg_text_subscripts(sql: &str, known_non_text: &dyn Fn(&str) -> bool) -> String {
-    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, sql) else {
+    let Ok(mut stmts) = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql) else {
         return sql.to_string();
     };
     let mut changed = false;
@@ -1992,8 +1992,7 @@ fn vector_udf_call(fname: &str, left: &Expr, right: &Expr) -> Option<Expr> {
 /// same Postgres dialect the rest of the SQL surface uses. `None` if it fails to parse —
 /// callers then leave the original node untouched (CONCEPT:MEDULLA-KG.query.greatest-least-int4range-tsrange/MEDULLA-115/MEDULLA-119).
 fn reparse_expr(text: &str) -> Option<Expr> {
-    Parser::new(&PostgreSqlDialect {})
-        .try_with_sql(text)
+    medulla_types::query_bounds::sql_parser(&PostgreSqlDialect {}, text)
         .ok()?
         .parse_expr()
         .ok()
@@ -5418,8 +5417,7 @@ mod tests {
     // ── CONCEPT:MEDULLA-KG.compute.json-deep-indexing — JSON operator lowering onto `Pred::JsonPath` ─────────
 
     fn parse_where_expr(s: &str) -> Expr {
-        Parser::new(&PostgreSqlDialect {})
-            .try_with_sql(s)
+        medulla_types::query_bounds::sql_parser(&PostgreSqlDialect {}, s)
             .unwrap()
             .parse_expr()
             .unwrap()

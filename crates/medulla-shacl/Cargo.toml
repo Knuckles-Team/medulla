@@ -30,6 +30,7 @@ name = "medulla_shacl"
 # The RDF term/graph model (oxrdf) + Turtle/N-Triples parse, re-exported by medulla-rdf.
 # A shapes graph and a data graph are both `medulla_rdf::oxrdf::Graph`.
 medulla-rdf = { path = "../medulla-rdf", features = ["rdf"] }
+medulla-types = { path = "../medulla-types" }
 serde = { version = "1", features = ["derive"] }
 # ICV write-path enforcement (CONCEPT:MEDULLA-300) serializes the introduced violations into
 # the medulla-rdf `GuardRejection.details` payload. Pure Rust, already in the tree via medulla-rdf.

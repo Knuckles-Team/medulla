@@ -56,6 +56,8 @@ mod ann_filter;
 /// The ANN pushdown decision: user tables narrow through the maintained ANN
 /// authority, `nodes` through its batch slice — RF-019.
 mod ann_pushdown;
+/// The plan of a text within the limits of a query (MEDULLA-FEDERATED-QUERY-R769).
+mod bounded_plan;
 /// `medulla_embed(text)` — the server-side text→vector SQL scalar function (design
 /// `plans/semantic-indexing/DESIGN-embedding-bindings.md` §3.1, §9 phase 2). Returns the
 /// `List<Float32>` a `vector(n)` column materializes as, so it drops straight into the

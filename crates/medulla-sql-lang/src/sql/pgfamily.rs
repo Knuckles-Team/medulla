@@ -26,7 +26,6 @@ use datafusion::sql::sqlparser::ast::{
     Value as SqlValue,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use medulla_table_catalog::ann_plan::{AnnIndexPlan, HypertablePlan, VectorMetric};
 
 /// The SQL name the `medulla_embed` scalar function registers under.
@@ -281,7 +280,7 @@ fn arg_as_string(arg: &FunctionArg) -> Option<String> {
 /// Recognized shape: a single-table `SELECT … ORDER BY column <op> <query> LIMIT k`,
 /// where `<op>` is a pgvector distance operator (`<->`/`<=>`/`<#>`).
 pub fn plan_ann_search(sql: &str, indexes: &[AnnIndexPlan]) -> Option<AnnSearchPlan> {
-    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let [Statement::Query(q)] = stmts.as_slice() else {
         return None;
     };
@@ -408,7 +407,7 @@ pub(crate) type ConstEmbedFn<'a> = &'a dyn Fn(&str) -> Option<Vec<f32>>;
 /// runs. The executed `medulla_embed` call resolves to the same vector by the immutability
 /// contract.
 pub fn fold_const_embed_order_key(sql: &str, embed: ConstEmbedFn<'_>) -> Option<String> {
-    let mut stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let mut stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let [stmt] = stmts.as_mut_slice() else {
         return None;
     };
@@ -485,7 +484,7 @@ fn vector_to_pg_text(v: &[f32]) -> String {
 /// 'query' [LIMIT k]`. Returns the [`Bm25SearchPlan`] the server lowers onto `medulla-text`.
 /// `@@@` tokenizes in `sqlparser` as `AtAt` with a `PGAbs`-wrapped right operand.
 pub fn plan_bm25_search(sql: &str) -> Option<Bm25SearchPlan> {
-    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let stmts = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
     let [Statement::Query(q)] = stmts.as_slice() else {
         return None;
     };

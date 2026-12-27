@@ -16,7 +16,6 @@ use datafusion::sql::sqlparser::ast::{
     Statement, TableFactor, TableWithJoins,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 
 /// The names of one accepted SELECT, all lowercase.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -127,7 +126,7 @@ const RESERVED: &[&str] = &[
 
 /// Parse `sql` and return the names of its one SELECT.
 pub fn select_names(sql: &str) -> Result<SelectNames, SelectNamesError> {
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, sql)
+    let statements = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql)
         .map_err(|e| SelectNamesError::Parse(format!("parse error: {e}")))?;
     let [statement] = statements.as_slice() else {
         return Err(SelectNamesError::NotSelect(format!(

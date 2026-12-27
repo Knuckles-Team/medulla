@@ -45,6 +45,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::front_door::{Arrival, FrontDoor, SIGN_IN_MESSAGE_BYTES};
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::derive_password as derive_mqtt_password_impl;
 use medulla_wire_core::broker_wire::invalid_data;
@@ -145,8 +146,12 @@ async fn accept_loop(
     // (`Notify::notify_waiters` only wakes listeners already `.await`ing
     // `notified()` at the moment of the call; it stores no permit).
     let publish_notify = Arc::new(tokio::sync::Notify::new());
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let st = state.clone();
         let g = graph.clone();
         let ex = exchange.clone();
@@ -154,7 +159,9 @@ async fn accept_loop(
         let notify = publish_notify.clone();
         tokio::spawn(async move {
             let mut socket = socket;
-            if let Err(e) = handle_connection(&mut socket, st, g, ex, secret, notify).await {
+            if let Err(e) =
+                handle_connection(&mut socket, st, g, ex, (secret, arrival), notify).await
+            {
                 tracing::debug!("mqtt-wire connection from {peer} ended: {e}");
             }
         });
@@ -186,11 +193,11 @@ async fn handle_connection(
     state: Arc<RwLock<ServerState>>,
     graph: String,
     exchange: String,
-    auth_secret: String,
+    sign_in: (String, Arrival),
     publish_notify: PublishNotify,
 ) -> std::io::Result<()> {
     let Some(mut session) =
-        MqttSession::accept(socket, state, graph, exchange, auth_secret, publish_notify).await?
+        MqttSession::accept(socket, state, graph, exchange, sign_in, publish_notify).await?
     else {
         return Ok(());
     };
@@ -216,10 +223,11 @@ impl MqttSession {
         state: Arc<RwLock<ServerState>>,
         graph: String,
         exchange: String,
-        auth_secret: String,
+        (auth_secret, mut arrival): (String, Arrival),
         publish_notify: PublishNotify,
     ) -> std::io::Result<Option<Self>> {
-        let Some((ptype, _flags, payload)) = read_packet(socket).await? else {
+        let connect = read_packet(socket, SIGN_IN_MESSAGE_BYTES);
+        let Some((ptype, _flags, payload)) = arrival.within(connect).await? else {
             return Ok(None); // clean EOF before CONNECT
         };
         if ptype != PKT_CONNECT {
@@ -236,6 +244,7 @@ impl MqttSession {
             .await?;
             return Ok(None);
         };
+        arrival.signed_in();
         write_packet(socket, PKT_CONNACK << 4, &build_connack(version)).await?;
 
         // Ensure the shared broker TOPIC exchange exists (idempotent).
@@ -283,7 +292,9 @@ impl MqttSession {
 
     async fn next_packet(&mut self, socket: &mut TcpStream) -> std::io::Result<NextPacket> {
         if self.subscriptions.is_empty() {
-            return Ok(NextPacket::Packet(read_packet(socket).await?));
+            return Ok(NextPacket::Packet(
+                read_packet(socket, MAX_MQTT_PACKET_BYTES).await?,
+            ));
         }
 
         // GOC-70 (MEDULLA-281): race the read against BOTH the listener-wide publish
@@ -292,7 +303,7 @@ impl MqttSession {
         // read-cancellation profile while keeping the delivery pump bounded.
         let next = tokio::select! {
             biased;
-            result = read_packet(socket) => NextPacket::Packet(result?),
+            result = read_packet(socket, MAX_MQTT_PACKET_BYTES) => NextPacket::Packet(result?),
             _ = self.publish_notify.notified() => NextPacket::Pumped,
             _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => NextPacket::Pumped,
         };
@@ -855,7 +866,10 @@ mod tests {
         write_packet(&mut sub, PKT_CONNECT << 4, &connect)
             .await
             .unwrap();
-        let (ptype, _f, _p) = read_packet(&mut sub).await.unwrap().unwrap();
+        let (ptype, _f, _p) = read_packet(&mut sub, MAX_MQTT_PACKET_BYTES)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ptype, PKT_CONNACK);
 
         let mut subscribe = Vec::new();
@@ -865,7 +879,10 @@ mod tests {
         write_packet(&mut sub, (PKT_SUBSCRIBE << 4) | 0x02, &subscribe)
             .await
             .unwrap();
-        let (ptype, _f, sp) = read_packet(&mut sub).await.unwrap().unwrap();
+        let (ptype, _f, sp) = read_packet(&mut sub, MAX_MQTT_PACKET_BYTES)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ptype, PKT_SUBACK);
         assert_eq!(&sp[0..2], &0x0001u16.to_be_bytes()); // packet id echoed
         assert_eq!(sp[2], 0x00); // granted QoS 0
@@ -883,7 +900,10 @@ mod tests {
         write_packet(&mut pubc, PKT_CONNECT << 4, &connect2)
             .await
             .unwrap();
-        let (ptype, _f, _p) = read_packet(&mut pubc).await.unwrap().unwrap();
+        let (ptype, _f, _p) = read_packet(&mut pubc, MAX_MQTT_PACKET_BYTES)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ptype, PKT_CONNACK);
 
         let mut publish = Vec::new();
@@ -895,17 +915,22 @@ mod tests {
             .await
             .unwrap();
         // Publisher must receive a PUBACK for the QoS-1 publish.
-        let (ptype, _f, ap) = read_packet(&mut pubc).await.unwrap().unwrap();
+        let (ptype, _f, ap) = read_packet(&mut pubc, MAX_MQTT_PACKET_BYTES)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ptype, PKT_PUBACK);
         assert_eq!(&ap[0..2], &0x0009u16.to_be_bytes());
 
         // ── Subscriber receives the routed PUBLISH (QoS 0). ──
-        let (ptype, flags, dp) =
-            tokio::time::timeout(std::time::Duration::from_secs(5), read_packet(&mut sub))
-                .await
-                .expect("delivery within timeout")
-                .unwrap()
-                .unwrap();
+        let (ptype, flags, dp) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            read_packet(&mut sub, MAX_MQTT_PACKET_BYTES),
+        )
+        .await
+        .expect("delivery within timeout")
+        .unwrap()
+        .unwrap();
         assert_eq!(ptype, PKT_PUBLISH);
         assert_eq!((flags >> 1) & 0x03, 0, "delivered at QoS 0");
         let mut c = Cursor::new(&dp);

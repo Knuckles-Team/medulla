@@ -28,7 +28,6 @@ use datafusion::sql::sqlparser::ast::{
     Value as SqlValue,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use medulla_table_catalog::matview_incremental::{
     EquiJoin, ExactAgg, IncrementalViewProgram, RowExpr, ViewOutput,
 };
@@ -95,7 +94,7 @@ pub fn compile_incremental_sql(
     column_type: &dyn Fn(&str, &str) -> Option<ColumnType>,
     indexed: &dyn Fn(&str, &str) -> bool,
 ) -> Result<IncrementalViewProgram, NotIncremental> {
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, select_sql)
+    let statements = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, select_sql)
         .map_err(|error| NotIncremental::new(format!("unparsable query: {error}")))?;
     let [datafusion::sql::sqlparser::ast::Statement::Query(query)] = statements.as_slice() else {
         return Err(NotIncremental::new("statement that is not one query"));

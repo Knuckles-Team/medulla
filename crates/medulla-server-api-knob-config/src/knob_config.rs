@@ -328,6 +328,10 @@ knobs! {
     batch_max_operations: u64 = "batch.max_operations", U64(64), [1, 1024], "operations", Tunable;
     /// Wire logins: seconds a resolved wire-login record stays cached (MEDULLA-ENGINE-PARITY-R007.1).
     wire_login_cache_ttl_s: u64 = "wire_login.cache_ttl_s", U64(5), [0, 60], "s", Tunable;
+    /// Wire listeners: milliseconds a connection may take to sign in before it is closed (MEDULLA-IDENTITY-R760.44).
+    wire_sign_in_timeout_ms: u64 = "wire.sign_in_timeout_ms", U64(60_000), [1000, 600_000], "ms", Tunable;
+    /// Wire listeners: most connections of one listener that have not signed in; a further one is closed (MEDULLA-IDENTITY-R760.44).
+    wire_sign_in_connections: u64 = "wire.sign_in_connections", U64(256), [1, 65_536], "connections", Tunable;
     /// Wire listener: milliseconds a pgwire client may take to finish startup and authentication before the connection is dropped (MEDULLA-ENGINE-PARITY-R006.2).
     pgwire_startup_timeout_ms: u64 = "pgwire.startup_timeout_ms", U64(60000), [1000, 600000], "ms", Tunable;
     /// Graph node history: how many replaced node images each graph keeps so a row recorded at a graph version can be re-read at that version (MEDULLA-DECISION-ENGINE-R121.2); an image counts once more for each 1,280 bytes, so the default keeps about 256 MB per graph, not for all graphs together. 0 keeps none, and a decision recorded at an earlier version is then not replayed.
@@ -751,6 +755,26 @@ knobs! {
     sparql_dataset_max_graphs: u64 = "sparql.dataset_max_graphs", U64(64), [1, 64], "graphs", Tunable;
     /// Most bytes the steps of one SPARQL query hold in memory together (MEDULLA-FEDERATED-QUERY-R768.4).
     sparql_read_max_bytes: u64 = "sparql.read_max_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Query texts: most brackets around one part of a query, in every query language; a deeper one is refused by name before it is parsed (MEDULLA-FEDERATED-QUERY-R769).
+    query_nesting_limit: u64 = "query.nesting_limit", U64(64), [8, 128], "levels", Tunable;
+    /// Query texts: most operators in one item and most groups joined in one bracket; a longer one is refused by name before it is parsed (MEDULLA-FEDERATED-QUERY-R769).
+    query_chain_limit: u64 = "query.chain_limit", U64(500), [16, 500], "parts", Tunable;
+    /// Graph algorithms: most rounds one call may ask for, and most columns of an embedding it makes; more is refused by name (MEDULLA-FEDERATED-QUERY-R770).
+    graph_algorithm_rounds: u64 = "graph.algorithm_rounds", U64(10_000), [100, 10_000_000], "rounds", Tunable;
+    /// Graph algorithms: most steps of a shortest-path centrality, nodes times nodes and edges together; a larger graph is refused by name (MEDULLA-FEDERATED-QUERY-R770).
+    graph_path_steps: u64 = "graph.path_steps", U64(10_000_000_000), [1_000_000, 1_000_000_000_000_000], "steps", Tunable;
+    /// Pattern search: most matches one call may ask for (MEDULLA-FEDERATED-QUERY-R770).
+    graph_pattern_matches: u64 = "graph.pattern_matches", U64(100_000), [1_000, 10_000_000], "matches", Tunable;
+    /// Pattern search: most steps one call may ask for (MEDULLA-FEDERATED-QUERY-R770).
+    graph_pattern_steps: u64 = "graph.pattern_steps", U64(100_000_000), [2_000_000, 1_000_000_000_000], "steps", Tunable;
+    /// Pattern search: most nodes of a pattern; the search goes one level deeper for each (MEDULLA-FEDERATED-QUERY-R770).
+    graph_pattern_nodes: u64 = "graph.pattern_nodes", U64(256), [8, 1_000], "nodes", Tunable;
+    /// Mining: most bytes one call may hold; a call that needs more is refused by name (MEDULLA-FEDERATED-QUERY-R770.1).
+    mining_memory_bytes: u64 = "mining.memory_bytes", U64(536_870_912), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Mining: most steps one call may take; a call that needs more is refused by name (MEDULLA-FEDERATED-QUERY-R770.1).
+    mining_steps: u64 = "mining.steps", U64(200_000_000_000), [1_000_000, 1_000_000_000_000_000], "steps", Tunable;
+    /// Decision log: most records one SQL relation or one fit holds in memory; more is refused by name. Every other read walks the log in pages (MEDULLA-DECISION-ENGINE-R066.5).
+    decision_log_rows_in_memory: u64 = "decision_log.rows_in_memory", U64(100_000), [1_000, 10_000_000], "records", Tunable;
     /// Plan records kept per tenant by the plan record store; the oldest is dropped first (MEDULLA-FEDERATED-QUERY-R732.1).
     query_plan_records: u64 = "query.plan_records", U64(4_096), [256, 65_536], "records", Tunable;
     /// Fraction of the digest space of interactive plans that also run under a challenger planner revision in shadow (MEDULLA-FEDERATED-QUERY-R732.3).
@@ -1512,6 +1536,23 @@ pub fn install(config: KnobConfig) {
     medulla_observe::progress::set_progress_idle_limit(
         u32::try_from(config.observe_progress_idle_limit).unwrap_or(u32::MAX),
     );
+    // The graph algorithms sit below this crate too.
+    medulla_graph_algos::work_limits::install_work_limits(
+        medulla_graph_algos::work_limits::WorkLimits {
+            rounds: config.graph_algorithm_rounds as usize,
+            path_steps: config.graph_path_steps,
+            matches: config.graph_pattern_matches as usize,
+            match_steps: config.graph_pattern_steps as usize,
+            pattern_nodes: config.graph_pattern_nodes as usize,
+            mining_bytes: config.mining_memory_bytes,
+            mining_steps: config.mining_steps,
+        },
+    );
+    // The parsers sit below this crate and read their limits from the types crate.
+    medulla_types::query_bounds::install_query_limits(medulla_types::query_bounds::QueryLimits {
+        nesting: config.query_nesting_limit as usize,
+        chain: config.query_chain_limit as usize,
+    });
     if INSTALLED.set(config).is_ok() {
         // The graph cores read the retention bound at write time and cannot see this
         // crate, so the resolved value is handed to them once, here.

@@ -518,7 +518,9 @@ fn fold_left(
     parts: impl Iterator<Item = Result<Expr, RuleRefusal>>,
     join: fn(Box<Expr>, Box<Expr>) -> Expr,
 ) -> Result<Expr, RuleRefusal> {
-    let mut parts = parts;
+    // One more than the evaluator accepts is enough for it to refuse; a tree of any length of the
+    // text would end the thread that drops it.
+    let mut parts = parts.take(threshold::MAX_DEPTH + 2);
     let mut folded = parts
         .next()
         .ok_or_else(|| invalid_parameters("the expression is empty"))??;

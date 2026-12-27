@@ -197,6 +197,8 @@ pub fn term_node_id(t: &Term) -> Option<String> {
 
 mod canonical;
 mod lowering;
+#[cfg(test)]
+mod nesting_tests;
 mod parsing;
 mod serialization;
 

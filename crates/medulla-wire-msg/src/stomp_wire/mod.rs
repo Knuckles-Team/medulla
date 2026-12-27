@@ -35,6 +35,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::front_door::{Arrival, FrontDoor};
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::invalid_data;
 use medulla_wire_core::broker_wire::prelude::*;
@@ -154,15 +155,19 @@ async fn accept_loop(
     exchange: String,
     auth_secret: String,
 ) -> std::io::Result<()> {
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let st = state.clone();
         let g = graph.clone();
         let ex = exchange.clone();
         let secret = auth_secret.clone();
         tokio::spawn(async move {
             let mut socket = socket;
-            if let Err(e) = handle_connection(&mut socket, st, g, ex, secret).await {
+            if let Err(e) = handle_connection(&mut socket, st, g, ex, secret, arrival).await {
                 tracing::debug!("stomp-wire connection from {peer} ended: {e}");
             }
         });
@@ -237,6 +242,7 @@ async fn handle_connection(
     graph: String,
     exchange: String,
     auth_secret: String,
+    mut arrival: Arrival,
 ) -> std::io::Result<()> {
     let mut buf: Vec<u8> = Vec::new();
     let mut authenticated_actor: Option<String> = None;
@@ -266,10 +272,14 @@ async fn handle_connection(
             return Ok(());
         }
 
+        if authenticated_actor.is_some() {
+            arrival.signed_in();
+        }
+
         // Need more bytes. With active subscriptions, bound the read so the pump runs.
         let mut tmp = [0u8; 4096];
         let n = if subs.is_empty() {
-            socket.read(&mut tmp).await?
+            arrival.within(socket.read(&mut tmp)).await?
         } else {
             match tokio::time::timeout(std::time::Duration::from_millis(200), socket.read(&mut tmp))
                 .await
@@ -296,7 +306,7 @@ async fn handle_connection(
             break; // clean EOF
         }
         buf.extend_from_slice(&tmp[..n]);
-        if buf.len() > MAX_STOMP_FRAME_BYTES {
+        if buf.len() > arrival.message_bytes(MAX_STOMP_FRAME_BYTES) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "STOMP frame exceeds the resource limit",

@@ -7,6 +7,7 @@ use super::{
 };
 use medulla_graph_algos::community;
 use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_mining::mining::room::rounds;
 use medulla_mining::{
     mining::ontology_gap, mining::retrieval_quality, mining::risk_propagation, mining::root_cause,
 };
@@ -236,6 +237,9 @@ pub(crate) fn handle_risk_propagation(
             ecosystem,
         };
         return handle_impact(req_id, core, &inputs, writeback);
+    }
+    if let Err(refusal) = room().admit(rounds(max_iterations, nodes.len() + edges.len())) {
+        return Response::err(req_id, refusal);
     }
     let out = run_risk_propagation(&nodes, &seed, &edges, damping, tolerance, max_iterations);
     let written = if writeback.enabled {
@@ -707,6 +711,9 @@ pub(crate) fn handle_community(
     } = request;
     let (graph, ids) = build_id_graph(core, &label);
     let algo = to_community_algo(algorithm);
+    if let Err(refusal) = room().admit(rounds(max_iterations, graph.edge_count() + ids.len())) {
+        return Response::err(req_id, refusal);
+    }
     let out = community::detect(&graph, algo, resolution, max_iterations, seed, weighted);
     let written = if writeback.enabled {
         materialize_communities(core, &out, &ids)

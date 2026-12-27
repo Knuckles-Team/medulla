@@ -15,7 +15,6 @@ use datafusion::sql::sqlparser::ast::{
     Value as SqlValue,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use medulla_result_types::row_predicate::RowPredicate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -46,7 +45,7 @@ pub struct AnnQueryShape {
 
 /// Decode the shape of the single-table `SELECT` in `sql`.
 pub(crate) fn ann_query_shape(sql: &str) -> Result<AnnQueryShape, AnnDeclineReason> {
-    let statements = Parser::parse_sql(&PostgreSqlDialect {}, sql)
+    let statements = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql)
         .map_err(|_| AnnDeclineReason::NotRowRanked)?;
     let [Statement::Query(query)] = statements.as_slice() else {
         return Err(AnnDeclineReason::NotRowRanked);

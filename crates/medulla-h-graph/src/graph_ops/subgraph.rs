@@ -306,6 +306,13 @@ pub(super) async fn handle_vf2_subgraph_match(
         // nested cross-graph locks), compute off-lock (KG-2.51).
         let p_core = read_authority.project_core(&p_core);
         let p_snap = p_core.analysis_snapshot();
+        if let Err(refused) = medulla_graph_algos::work_limits::work_limits().admit_match(
+            p_snap.node_map.len(),
+            max_results,
+            max_steps,
+        ) {
+            return Response::err(req_id, refused);
+        }
         // vf2_subgraph_match snapshots the host internally, so the
         // NP-hard backtracking (bounded by max_results/max_steps) runs
         // entirely off-lock.

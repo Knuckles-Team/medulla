@@ -4,6 +4,7 @@ use medulla_graph_algos::graph_algos::{
     analogy_matches, check_topology_graph, checked_mincut, hyperedge_scores, spectral_partition,
     synergy_bridges, HyperedgeError, LabeledGraph, TopologyKernelError,
 };
+use medulla_graph_algos::work_limits::work_limits;
 use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_graph_community::leiden::QualityFunction;
 use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
@@ -171,6 +172,9 @@ fn handle_get_neighbors_batch(
 async fn handle_betweenness_centrality(req_id: u64, core: &Arc<GraphCore>) -> Response {
     // O(V·E) Brandes — snapshot topology, compute off-lock (KG-2.51).
     let snap = { core.topology_snapshot() };
+    if let Err(refused) = work_limits().admit_paths_of(&snap) {
+        return Response::err(req_id, refused);
+    }
     match compute_off_lock(req_id, move || {
         medulla_graph_algos::algorithms::betweenness_centrality(&snap)
     })
@@ -193,6 +197,9 @@ async fn handle_personalized_page_rank(
     damping: f64,
     iterations: usize,
 ) -> Response {
+    if let Err(refused) = work_limits().admit_rounds(iterations, "iterations") {
+        return Response::err(req_id, refused);
+    }
     // O(iterations·E) — snapshot topology, compute off-lock (KG-2.51).
     let snap = { core.topology_snapshot() };
     match compute_off_lock(req_id, move || {
@@ -335,6 +342,9 @@ async fn handle_page_rank(
     iterations: usize,
     node_ids: Option<Vec<String>>,
 ) -> Response {
+    if let Err(refused) = work_limits().admit_rounds(iterations, "iterations") {
+        return Response::err(req_id, refused);
+    }
     // O(iterations·E) — snapshot topology, compute off-lock (KG-2.51).
     let (snap, scope) = match scoped_topology(core, node_ids) {
         Ok(scoped) => scoped,

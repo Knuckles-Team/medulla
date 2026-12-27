@@ -13,7 +13,6 @@ use datafusion::sql::sqlparser::ast::{
     OrderByKind, Query, SelectItem, SetExpr, Statement, TableFactor, Value,
 };
 use datafusion::sql::sqlparser::dialect::GenericDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 use datafusion::sql::sqlparser::tokenizer::Token;
 
 use super::row_condition::RowCondition;
@@ -68,8 +67,8 @@ pub enum ReadStatement {
 
 /// `sql` as a read that keeps `rules`, else why it cannot.
 pub fn governed_read(sql: &str, rules: &ReadRules<'_>) -> Result<GovernedRead, &'static str> {
-    let statements =
-        Parser::parse_sql(&GenericDialect {}, sql).map_err(|_| "the statement does not parse")?;
+    let statements = medulla_types::query_bounds::parse_sql(&GenericDialect {}, sql)
+        .map_err(|_| "the statement does not parse")?;
     let [Statement::Query(query)] = statements.as_slice() else {
         return Err("it is not one SELECT");
     };
@@ -93,8 +92,7 @@ pub fn governed_read(sql: &str, rules: &ReadRules<'_>) -> Result<GovernedRead, &
 /// The one condition `text` holds.
 pub fn condition(text: &str) -> Result<RowCondition, &'static str> {
     const UNREADABLE: &str = "a row filter of the graph is not a condition on one row";
-    let mut parser = Parser::new(&GenericDialect {})
-        .try_with_sql(text)
+    let mut parser = medulla_types::query_bounds::sql_parser(&GenericDialect {}, text)
         .map_err(|_| UNREADABLE)?;
     let condition = parser.parse_expr().map_err(|_| UNREADABLE)?;
     if parser.peek_token().token != Token::EOF {
@@ -196,7 +194,8 @@ impl Form {
     fn statement(&self) -> Result<Statement, &'static str> {
         const BROKEN: &str = "it cannot be put together";
         let mut statements =
-            Parser::parse_sql(&GenericDialect {}, "SELECT c FROM t").map_err(|_| BROKEN)?;
+            medulla_types::query_bounds::parse_sql(&GenericDialect {}, "SELECT c FROM t")
+                .map_err(|_| BROKEN)?;
         let Some(Statement::Query(query)) = statements.first_mut() else {
             return Err(BROKEN);
         };

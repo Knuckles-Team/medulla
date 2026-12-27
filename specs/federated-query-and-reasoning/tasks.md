@@ -1395,6 +1395,72 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T3623 [US1] MEDULLA-FEDERATED-QUERY-R768.5 A query over a large graph reads the stored rows and copies nothing
 - [ ] T3624 [US1] MEDULLA-FEDERATED-QUERY-R768.6 The memory a view needs decides where a query reads
 - [ ] T3625 [US1] MEDULLA-FEDERATED-QUERY-R768.7 The store finds the statements of a predicate and of an object
+- [ ] T3701 [US1] MEDULLA-FEDERATED-QUERY-R769 Every text a request brings has a bound
+  - Files: `crates/medulla-types/src/query_bounds.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`, `tests/test_query_limits_served.py`.
+  - Outcome: The engine must refuse a text above a bound before the parser reads it, and serve every other request meanwhile.
+  - Refusal triggers: QUERY_TOO_COMPLEX.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_query_limits_served.py -q`.
+- [ ] T3702 [US1] MEDULLA-FEDERATED-QUERY-R769.1 Depth and length are counted on the words of the language, before the parser
+  - Files: `crates/medulla-types/src/query_bounds.rs`, `crates/medulla-types/src/query_bounds/sql.rs`, the parsers of the languages.
+  - Outcome: The count must not depend on what is written inside a string or a comment.
+  - Refusal triggers: QUERY_TOO_COMPLEX.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-types a_query_is_admitted_up_to_both_limits`.
+- [ ] T3703 [US1] MEDULLA-FEDERATED-QUERY-R769.2 A finished tree has the bound of its text
+  - Files: `crates/medulla-types/src/query_bounds.rs`.
+  - Outcome: No tree above the bound must reach the planner.
+  - Refusal triggers: QUERY_TOO_COMPLEX.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_query_limits_served.py -q`.
+- [ ] T3704 [US1] MEDULLA-FEDERATED-QUERY-R769.3 A pattern of text costs no more than its length times the value
+  - Files: `crates/medulla-tsdb/src/promql.rs`, `crates/medulla-tsdb/Cargo.toml`.
+  - Outcome: The time must grow with the length of the pattern and of the value only.
+  - Refusal triggers: INVALID_ARGUMENT.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-tsdb a_pattern_costs_no_more_than_its_text_and_the_value`.
+- [ ] T3705 [US1] MEDULLA-FEDERATED-QUERY-R769.4 A class expression nests within the bound and never contains itself
+  - Files: `crates/medulla-reasoner/src/owl/nesting.rs`, `crates/medulla-reasoner/src/owl.rs`, `crates/medulla-reasoner/src/tableau.rs`, `crates/medulla-h-sparql/src/rdf/reasoning.rs`.
+  - Outcome: An ontology must not make reasoning go deeper than the bound.
+  - Refusal triggers: QUERY_TOO_COMPLEX.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-reasoner a_class_expression_over_the_limit_is_refused_and_never_entered`.
+- [ ] T3706 [US1] MEDULLA-FEDERATED-QUERY-R769.5 A text search has at most eight brackets around a word
+  - Files: `crates/medulla-text/src/index.rs`.
+  - Outcome: The time to read an expression must follow its length.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-text a_text_of_many_brackets_is_searched_for_its_words`.
+- [ ] T3707 [US1] MEDULLA-FEDERATED-QUERY-R769.6 A document of places reserves only what has arrived
+  - Files: `crates/medulla-geo/src/wkt.rs`, `crates/medulla-geo/src/wkb.rs`, `crates/medulla-geo/src/kml.rs`, `crates/medulla-geo/src/shapefile.rs`, `crates/medulla-geo/src/tiles.rs`.
+  - Outcome: A document must cost no more than its own length.
+  - Refusal triggers: INVALID_ARGUMENT.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-geo collections_nest_to_a_limit_and_a_count_reserves_nothing`.
+- [ ] T3708 [US1] MEDULLA-FEDERATED-QUERY-R769.7 A long line in the data is walked, not descended
+  - Files: `crates/medulla-graph-algos/src/algorithms/graph_traversal.rs`, `crates/medulla-epistemic/src/propagate.rs`, `crates/medulla-tsdb/src/traces.rs`, `crates/medulla-modality/src/artifact.rs`, `crates/medulla-sqlite-format/src/reader.rs`.
+  - Outcome: The engine must follow a line of any length.
+  - Refusal triggers: SOURCE_TREE_INVALID.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-graph-algos a_cycle_is_found_at_the_end_of_a_line_of_any_length`.
+- [ ] T3709 [US1] MEDULLA-FEDERATED-QUERY-R769.8 The syntax tree of a source file has at most 1,000 levels
+- [ ] T3724 [US1] MEDULLA-FEDERATED-QUERY-R769.9 Triple terms nest within the bound
+- [ ] T3725 [US1] MEDULLA-FEDERATED-QUERY-R769.10 The canonical hash of an ontology costs a bounded walk
+  - Files: `crates/medulla-compute/src/parser/nesting.rs`, `crates/medulla-compute/src/parser/tree_sitter.rs`, `crates/medulla-compute/src/ast/parser.rs`.
+  - Outcome: The index must go on with the next file.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-compute a_file_of_too_many_levels_is_refused_by_name`.
+- [ ] T3710 [US1] MEDULLA-FEDERATED-QUERY-R770 A graph algorithm states its work before it begins
+  - Files: `crates/medulla-graph-algos/src/work_limits.rs`, `crates/medulla-h-graph/src/graph_ops/algorithms.rs`, `crates/medulla-h-graph/src/graph_ops/subgraph.rs`, `crates/medulla-cypher/src/cypher/gds.rs`.
+  - Outcome: The engine must refuse a call above a setting before it begins.
+  - Refusal triggers: ALGORITHM_LIMIT_EXCEEDED.
+- [ ] T3726 [US1] MEDULLA-FEDERATED-QUERY-R770.1 A mining call has a room for its memory and its steps
+  - Files: `crates/medulla-mining/src/mining/room.rs`, `crates/medulla-mining/src/mining/association.rs`, `crates/medulla-mining/src/mining/sequence.rs`, `crates/medulla-mining/src/mining/subgraph.rs`, `crates/medulla-h-mining/src/mining.rs`, `crates/medulla-h-jobs-executor-quality/src/jobs/executor_claim.rs`.
+  - Outcome: The engine must refuse a call that needs more than its room by name and go on serving.
+  - Refusal triggers: ALGORITHM_LIMIT_EXCEEDED.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/test_query_limits_served.py -q`.
 - [x] T635 [US1] MEDULLA-FEDERATED-QUERY-R043.2 Dial the judged address.
   - Files: `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-federation-engine/src/sql_target.rs`, `Cargo.lock`.
   - Outcome: The test must use a name service that is asked once, a variable that names another address, a connection, a pool, several addresses and an answer with one refused address.

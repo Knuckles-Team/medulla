@@ -56,6 +56,7 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::storage_wire::{KvCasOutcome, KvEntry};
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::front_door::{Arrival, FrontDoor};
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::BrokerProtocol;
 
@@ -1546,6 +1547,7 @@ async fn handle_connection<S>(
     kv: Arc<KvSeam>,
     pubsub: Arc<PubSub>,
     auth_secret: String,
+    arrival: Arrival,
 ) -> std::io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -1556,7 +1558,8 @@ where
     conn.id = pubsub
         .register(tx)
         .ok_or_else(|| invalid_data("Redis connection limit exceeded"))?;
-    let result = drive_connection(s, &kv, &pubsub, &mut conn, &mut rx, &auth_secret).await;
+    let result =
+        drive_connection(s, &kv, &pubsub, &mut conn, &mut rx, (&auth_secret, arrival)).await;
     // Always release the registry slot + all subscriptions on the way out.
     pubsub.unregister(conn.id);
     result
@@ -1629,7 +1632,7 @@ async fn drive_connection<S>(
     pubsub: &Arc<PubSub>,
     conn: &mut ConnState,
     rx: &mut mpsc::Receiver<PubMessage>,
-    auth_secret: &str,
+    (auth_secret, mut arrival): (&str, Arrival),
 ) -> std::io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -1641,15 +1644,18 @@ where
         if drain_and_execute(s, kv, pubsub, conn, &mut buf, auth_secret).await? {
             return Ok(());
         }
+        if conn.actor_scope.is_some() {
+            arrival.signed_in();
+        }
         // Nothing more to parse: wait for either new bytes or a published message.
         tokio::select! {
-            read = s.read(&mut tmp) => {
+            read = arrival.within(s.read(&mut tmp)) => {
                 let n = read?;
                 if n == 0 {
                     return Ok(()); // client closed
                 }
                 buf.extend_from_slice(&tmp[..n]);
-                if buf.len() > MAX_REDIS_REQUEST_BYTES {
+                if buf.len() > arrival.message_bytes(MAX_REDIS_REQUEST_BYTES) {
                     return Ok(()); // runaway request guard
                 }
             }
@@ -1714,13 +1720,17 @@ async fn serve_listener(addr: &str, kv: Arc<KvSeam>, auth_secret: String) -> std
         "redis-wire: serving authenticated, principal-scoped Redis RESP protocol on {}",
         addr
     );
+    let door = FrontDoor::configured();
     loop {
         let (mut socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let kv = kv.clone();
         let pubsub = pubsub.clone();
         let auth_secret = auth_secret.clone();
         tokio::spawn(async move {
-            if let Err(e) = handle_connection(&mut socket, kv, pubsub, auth_secret).await {
+            if let Err(e) = handle_connection(&mut socket, kv, pubsub, auth_secret, arrival).await {
                 tracing::debug!("redis-wire connection from {peer} ended: {e}");
             }
         });

@@ -374,6 +374,10 @@ closed_error_codes! {
         GraphImporting => "GRAPH_IMPORTING",
         /// A step of a query would hold more than the knob `sparql.read_max_bytes` allows (MEDULLA-FEDERATED-QUERY-R768.4).
         SparqlReadTooLarge => "SPARQL_READ_TOO_LARGE",
+        /// A query text nests deeper or joins more parts than the knobs `query.nesting_limit` and `query.chain_limit` allow (MEDULLA-FEDERATED-QUERY-R769).
+        QueryTooComplex => "QUERY_TOO_COMPLEX",
+        /// A graph algorithm is asked for more work than the `graph.*` knobs allow (MEDULLA-FEDERATED-QUERY-R770).
+        AlgorithmLimitExceeded => "ALGORITHM_LIMIT_EXCEEDED",
         /// A staged graph commit over the single-write budget was submitted to a clustered deployment (MEDULLA-DURABLE-KERNEL-R879.4).
         RdfBulkCommitClusteredUnsupported => "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
         /// A staged graph commit over the single-write budget was submitted to a shard that publishes its commits (MEDULLA-DURABLE-KERNEL-R879.4).

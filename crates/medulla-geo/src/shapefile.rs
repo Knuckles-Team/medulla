@@ -102,6 +102,12 @@ struct Cur<'a> {
 }
 
 impl<'a> Cur<'a> {
+    /// `count` items of `size` bytes, but no more than the rest of the input can hold: an announced
+    /// count reserves nothing (MEDULLA-FEDERATED-QUERY-R769.6).
+    fn at_most(&self, count: usize, size: usize) -> usize {
+        count.min(self.buf.len().saturating_sub(self.pos) / size)
+    }
+
     fn new(buf: &'a [u8]) -> Self {
         Self { buf, pos: 0 }
     }
@@ -187,8 +193,9 @@ fn read_shape(c: &mut Cur) -> Result<Option<Geometry>, String> {
         }
         SHP_MULTIPOINT | SHP_MULTIPOINT_Z | SHP_MULTIPOINT_M => {
             read_bbox(c)?;
-            let n = c.i32_le()? as usize;
-            let mut pts = Vec::with_capacity(n);
+            let n = usize::try_from(c.i32_le()?)
+                .map_err(|_| "shp: negative part/point count".to_string())?;
+            let mut pts = Vec::with_capacity(c.at_most(n, 16));
             for _ in 0..n {
                 pts.push(Point::new(c.f64_le()?, c.f64_le()?));
             }
@@ -229,11 +236,11 @@ fn read_parts(c: &mut Cur) -> Result<Vec<Vec<Point>>, String> {
     }
     let n_parts = n_parts as usize;
     let n_points = n_points as usize;
-    let mut starts = Vec::with_capacity(n_parts);
+    let mut starts = Vec::with_capacity(c.at_most(n_parts, 4));
     for _ in 0..n_parts {
         starts.push(c.i32_le()? as usize);
     }
-    let mut all = Vec::with_capacity(n_points);
+    let mut all = Vec::with_capacity(c.at_most(n_points, 16));
     for _ in 0..n_points {
         all.push(Point::new(c.f64_le()?, c.f64_le()?));
     }
@@ -549,6 +556,18 @@ mod tests {
             }
         }
         out
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.6
+    #[test]
+    fn an_announced_count_reserves_nothing() {
+        for (kind, count) in [(8, i32::MAX), (8, -1), (3, i32::MAX), (5, i32::MAX)] {
+            let mut shape = i32::to_le_bytes(kind).to_vec();
+            shape.extend([0; 32]);
+            shape.extend(count.to_le_bytes());
+            shape.extend(count.to_le_bytes());
+            assert!(read_shape(&mut Cur::new(&shape)).is_err());
+        }
     }
 
     #[test]

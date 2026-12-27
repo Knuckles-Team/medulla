@@ -28,6 +28,13 @@ pub struct Reader {
     schema: Vec<SchemaRow>,
 }
 
+/// Most levels of a table's b-tree. A file whose pages lead back to themselves ends here.
+const MAX_TREE_LEVELS: usize = 64;
+
+fn too_many_levels() -> Error {
+    Error::corrupt("b-tree deeper than 64 levels")
+}
+
 impl Reader {
     /// Open and validate a `.db` file, reading it fully into memory.
     pub fn open(path: &Path) -> Result<Self> {
@@ -152,7 +159,7 @@ impl Reader {
     /// Row count of `table` (walks the b-tree, counting leaf cells).
     pub fn table_row_count(&self, table: &str) -> Result<u64> {
         let root = self.schema_row(table)?.root_page as u32;
-        self.count_table_rows(root)
+        self.count_table_rows(root, 0)
     }
 
     /// Every row of `table` in rowid order.
@@ -213,8 +220,8 @@ impl Reader {
         out: &mut Vec<(i64, Vec<u8>)>,
         depth: usize,
     ) -> Result<()> {
-        if depth > 64 {
-            return Err(Error::corrupt("b-tree deeper than 64 levels"));
+        if depth > MAX_TREE_LEVELS {
+            return Err(too_many_levels());
         }
         let page = self.page_slice(page_no)?;
         let hdr = PageHeader::parse(page, Self::header_offset(page_no))?;
@@ -250,7 +257,10 @@ impl Reader {
         Ok(())
     }
 
-    fn count_table_rows(&self, page_no: u32) -> Result<u64> {
+    fn count_table_rows(&self, page_no: u32, depth: usize) -> Result<u64> {
+        if depth > MAX_TREE_LEVELS {
+            return Err(too_many_levels());
+        }
         let page = self.page_slice(page_no)?;
         let hdr = PageHeader::parse(page, Self::header_offset(page_no))?;
         match hdr.page_type {
@@ -263,12 +273,12 @@ impl Reader {
                         .get(start..start + 4)
                         .ok_or_else(|| Error::corrupt("interior cell out of range"))?;
                     let child = u32::from_be_bytes([cell[0], cell[1], cell[2], cell[3]]);
-                    total += self.count_table_rows(child)?;
+                    total += self.count_table_rows(child, depth + 1)?;
                 }
                 let rightmost = hdr
                     .rightmost_ptr
                     .ok_or_else(|| Error::corrupt("interior page missing rightmost pointer"))?;
-                total += self.count_table_rows(rightmost)?;
+                total += self.count_table_rows(rightmost, depth + 1)?;
                 Ok(total)
             }
             _ => Err(Error::unsupported("index b-tree page in a table scan")),

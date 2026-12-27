@@ -623,7 +623,7 @@ fn decode_commands(bytes: &[u8]) -> Result<Vec<DecodedCommand>, String> {
             });
             continue;
         }
-        let mut pts = Vec::with_capacity(count as usize);
+        let mut pts = Vec::with_capacity((count as usize).min(bytes.len()));
         for _ in 0..count {
             let dx = unzigzag(r.read_varint()? as u32);
             let dy = unzigzag(r.read_varint()? as u32);

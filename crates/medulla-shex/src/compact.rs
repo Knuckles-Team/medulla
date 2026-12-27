@@ -39,12 +39,27 @@ use crate::schema::{
     NodeConstraint, NodeKind, Schema, Shape, ShapeExpr, TripleExpr, ValueSetValue,
 };
 
+use medulla_types::query_bounds::Piece;
+
 mod lexer;
 use lexer::{lex, StrSuffix, Tok};
+
+/// What a token means for the shape of a schema (MEDULLA-FEDERATED-QUERY-R769.1): `AND`, `OR`, `;`
+/// and `|` make flat lists, only brackets and `NOT` put one expression into another.
+fn piece(tok: &Tok) -> Piece {
+    match tok {
+        Tok::Punct('(' | '{' | '[') => Piece::Open,
+        Tok::Punct(')' | '}' | ']') => Piece::Close,
+        Tok::Word(word) if word == "NOT" => Piece::Link,
+        _ => Piece::Separator,
+    }
+}
 
 /// Parse a ShExC (compact syntax) document into a [`Schema`] (CONCEPT:MEDULLA-KG.compute.concept-2).
 pub fn parse(text: &str) -> Result<Schema, String> {
     let tokens = lex(text)?;
+    medulla_types::query_bounds::admit(tokens.iter().map(piece))
+        .map_err(|refused| refused.to_string())?;
     let mut p = Parser {
         toks: &tokens,
         pos: 0,

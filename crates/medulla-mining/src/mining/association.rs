@@ -29,12 +29,14 @@ thread_local! {
     static CANCELLATION: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
 }
 
+/// Whether the call is over: its worker gave it up, or it used up its room.
 fn cancelled() -> bool {
-    CANCELLATION.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::Relaxed))
-    })
+    super::room::used_up()
+        || CANCELLATION.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::Relaxed))
+        })
 }
 
 struct CancellationGuard(Option<Arc<AtomicBool>>);
@@ -186,11 +188,12 @@ fn apriori_level(
     let mut next: Vec<Vec<ItemId>> = Vec::new();
     let mut level: Vec<FrequentItemset> = Vec::new();
     for cand in candidates {
-        if cancelled() {
+        if !super::room::work(txns.len()) || cancelled() {
             return None;
         }
         let count = txns.iter().filter(|t| contains_sorted(t, &cand)).count();
         if count >= min_count {
+            super::room::keep(2 * cand.len());
             next.push(cand.clone());
             level.push(FrequentItemset {
                 items: cand,
@@ -210,7 +213,7 @@ fn apriori_gen(prev: &[Vec<ItemId>]) -> Vec<Vec<ItemId>> {
     let prev_set: std::collections::HashSet<&Vec<ItemId>> = prev.iter().collect();
     let mut out: Vec<Vec<ItemId>> = Vec::new();
     for i in 0..prev.len() {
-        if cancelled() {
+        if !super::room::work(prev.len()) || cancelled() {
             return Vec::new();
         }
         for j in (i + 1)..prev.len() {
@@ -223,6 +226,7 @@ fn apriori_gen(prev: &[Vec<ItemId>]) -> Vec<Vec<ItemId>> {
                 let mut cand = a.clone();
                 cand.push(b[k - 1]);
                 if all_subsets_frequent(&cand, &prev_set) {
+                    super::room::keep(cand.len());
                     out.push(cand);
                 }
             }
@@ -281,25 +285,34 @@ pub fn eclat(transactions: &[Vec<ItemId>], min_count: usize) -> Vec<FrequentItem
     atoms.sort_by_key(|(item, _)| *item);
 
     let mut all: Vec<FrequentItemset> = Vec::new();
-    eclat_dfs(&[], &atoms, min_count, n, &mut all);
+    eclat_dfs(atoms, min_count, n, &mut all);
     all
 }
 
-/// DFS extending `prefix` (the shared item path) by each atom, intersecting tid-sets.
+/// DFS extending each prefix (the shared item path) by its atoms, intersecting tid-sets. A
+/// prefix is as long as the longest transaction, so its place is kept in a list and not on the
+/// stack.
 fn eclat_dfs(
-    prefix: &[ItemId],
-    atoms: &[(ItemId, Vec<usize>)],
+    atoms: Vec<(ItemId, Vec<usize>)>,
     min_count: usize,
     n: usize,
     out: &mut Vec<FrequentItemset>,
 ) {
-    for i in 0..atoms.len() {
+    let mut open: Vec<(Vec<ItemId>, Vec<(ItemId, Vec<usize>)>, usize)> =
+        vec![(Vec::new(), atoms, 0)];
+    while let Some((prefix, atoms, i)) = open.pop() {
         if cancelled() {
             return;
         }
-        let (item, ref tids) = atoms[i];
+        let Some(&(item, ref tids)) = atoms.get(i) else {
+            for (_, tids) in &atoms {
+                super::room::give_back(1, tids.len());
+            }
+            continue;
+        };
         let mut items = prefix.to_vec();
         items.push(item);
+        super::room::keep(items.len());
         out.push(FrequentItemset {
             items: items.clone(),
             count: tids.len(),
@@ -313,11 +326,13 @@ fn eclat_dfs(
             }
             let inter = intersect_sorted(tids, next_tids);
             if inter.len() >= min_count {
+                super::room::keep(inter.len());
                 children.push((next_item, inter));
             }
         }
+        open.push((prefix, atoms, i + 1));
         if !children.is_empty() {
-            eclat_dfs(&items, &children, min_count, n, out);
+            open.push((items, children, 0));
         }
     }
 }
@@ -405,7 +420,9 @@ fn rules_for_itemset(
         if cancelled() {
             return None;
         }
+        super::room::work(1);
         if let Some(rule) = rule_for_mask(itemset, mask, support, n, min_confidence) {
+            super::room::keep(k);
             rules.push(rule);
         }
     }

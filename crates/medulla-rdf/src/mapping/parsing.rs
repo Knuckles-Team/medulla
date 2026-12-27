@@ -1,4 +1,5 @@
 use super::*;
+use medulla_types::query_bounds::admit_triple_terms;
 
 /// Drain one oxrdf streaming parser into an owned vector, naming the syntax in every
 /// error it reports.
@@ -23,6 +24,7 @@ pub fn parse_turtle(doc: &str) -> Result<Vec<Triple>, String> {
 /// [`parse_turtle`] for a document that may use relative IRIs (`<#Map>`): they resolve
 /// against `base` until the document declares its own `@base`.
 pub fn parse_turtle_with_base(doc: &str, base: &str) -> Result<Vec<Triple>, String> {
+    admit_triple_terms(doc)?;
     let parser = TurtleParser::new()
         .with_base_iri(base)
         .map_err(|error| format!("turtle base IRI: {error}"))?;
@@ -41,6 +43,7 @@ fn scope_document(triples: Vec<Triple>) -> Vec<Triple> {
 /// Preserves source labels for existing catalog identities. Never union these
 /// triples without first scoping their blank nodes to the owning document.
 pub fn parse_turtle_for_composition(doc: &str) -> Result<Vec<Triple>, String> {
+    admit_triple_terms(doc)?;
     collect_parsed("turtle", TurtleParser::new().for_reader(doc.as_bytes()))
 }
 
@@ -67,6 +70,7 @@ fn scoped_turtle_node(node: oxrdf::BlankNode, scope: &str) -> oxrdf::BlankNode {
 /// Parse Turtle while refusing to retain more than `max_triples` emitted triples.
 /// The caller must enforce its document byte budget before calling this helper.
 pub fn parse_turtle_bounded(doc: &str, max_triples: usize) -> Result<Vec<Triple>, String> {
+    admit_triple_terms(doc)?;
     let scope = oxrdf::BlankNode::default();
     let mut triples = Vec::new();
     for (index, triple) in TurtleParser::new().for_reader(doc.as_bytes()).enumerate() {
@@ -81,16 +85,19 @@ pub fn parse_turtle_bounded(doc: &str, max_triples: usize) -> Result<Vec<Triple>
 
 /// Parse an N-Triples document into oxrdf triples.
 pub fn parse_ntriples(doc: &str) -> Result<Vec<Triple>, String> {
+    admit_triple_terms(doc)?;
     collect_parsed("ntriples", NTriplesParser::new().for_reader(doc.as_bytes()))
 }
 
 /// Parse an N-Quads document into oxrdf quads (subject/predicate/object + graph name).
 pub fn parse_nquads(doc: &str) -> Result<Vec<Quad>, String> {
+    admit_triple_terms(doc)?;
     collect_parsed("nquads", NQuadsParser::new().for_reader(doc.as_bytes()))
 }
 
 /// Parse a TriG document into oxrdf quads.
 pub fn parse_trig(doc: &str) -> Result<Vec<Quad>, String> {
+    admit_triple_terms(doc)?;
     collect_parsed("trig", TriGParser::new().for_reader(doc.as_bytes()))
 }
 

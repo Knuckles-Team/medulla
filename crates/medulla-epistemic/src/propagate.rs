@@ -127,45 +127,73 @@ fn top_level_posterior(
         .map(|posterior| (posterior, edges.len()))
 }
 
+/// The belief in `seed`, over the beliefs in everything that supports or contradicts it. The nodes
+/// still open stand in a list, so a chain of support may be as long as the graph
+/// (MEDULLA-FEDERATED-QUERY-R769.7).
 fn belief_of(
     bg: &BeliefGraph,
-    id: &str,
+    seed: &str,
     policy: &AuthorityPolicy,
     memo: &mut HashMap<String, f64>,
     visiting: &mut HashSet<String>,
 ) -> f64 {
-    if let Some(v) = memo.get(id) {
-        return *v;
+    /// A node whose sources are being believed, and what they came to so far, in edge order.
+    struct Open<'g> {
+        id: &'g str,
+        edges: &'g [(String, EdgeKind)],
+        sources: Vec<f64>,
     }
-    let base = prior_of(bg, id);
-    // Cycle break: a node already on the recursion stack contributes its stored prior
-    // rather than recursing forever (support/attack graphs are not guaranteed acyclic).
-    if visiting.contains(id) {
-        return base;
+    // The belief that needs no walk: known already, or the stored prior of a node that is still
+    // open further up. Support and attack are not guaranteed acyclic; that breaks the cycle.
+    let settled = |id: &str, memo: &HashMap<String, f64>, visiting: &HashSet<String>| {
+        let known = memo.get(id).copied();
+        known.or_else(|| visiting.contains(id).then(|| prior_of(bg, id)))
+    };
+    if let Some(known) = settled(seed, memo, visiting) {
+        return known;
     }
-    visiting.insert(id.to_string());
-    let result = posterior_belief(bg, id, base, policy, memo, visiting);
-    visiting.remove(id);
-    memo.insert(id.to_string(), result);
-    result
+    let enter = |id| Open {
+        id,
+        edges: bg.in_edges.get(id).map_or(&[][..], Vec::as_slice),
+        sources: Vec::new(),
+    };
+    visiting.insert(seed.to_string());
+    let mut open = vec![enter(seed)];
+    loop {
+        let here = open.last_mut().expect("the seed stays open to the end");
+        if let Some((source, _)) = here.edges.get(here.sources.len()) {
+            match settled(source, memo, visiting) {
+                Some(belief) => here.sources.push(belief),
+                None => {
+                    visiting.insert(source.clone());
+                    open.push(enter(source));
+                }
+            }
+            continue;
+        }
+        let belief = posterior_belief(here.edges, prior_of(bg, here.id), policy, &here.sources);
+        visiting.remove(here.id);
+        memo.insert(here.id.to_string(), belief);
+        open.pop();
+        match open.last_mut() {
+            Some(above) => above.sources.push(belief),
+            None => return belief,
+        }
+    }
 }
 
-/// `id`'s posterior mean given the recursively propagated beliefs of its premises.
-/// Exactly the stored prior `base` when `id` has no in-edges, none of them carries
-/// effective mass, or the conjugate update fails.
+/// The posterior mean of a node over the beliefs in its `sources`, one per edge. Exactly the stored
+/// prior `base` when it has no in-edges, none of them carries effective mass, or the conjugate
+/// update fails.
 fn posterior_belief(
-    bg: &BeliefGraph,
-    id: &str,
+    edges: &[(String, EdgeKind)],
     base: f64,
     policy: &AuthorityPolicy,
-    memo: &mut HashMap<String, f64>,
-    visiting: &mut HashSet<String>,
+    sources: &[f64],
 ) -> f64 {
-    let Some(edges) = bg.in_edges.get(id) else {
-        return base;
-    };
-    let evidence = edge_evidence(edges, policy, |src| {
-        belief_of(bg, src, policy, memo, visiting)
+    let mut beliefs = sources.iter();
+    let evidence = edge_evidence(edges, policy, |_| {
+        *beliefs.next().expect("one belief per edge")
     });
     match evidence {
         None => base,
@@ -281,6 +309,24 @@ fn build_proof(
 mod tests {
     use super::*;
     use crate::model::EdgeKind;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.7
+    #[test]
+    fn a_chain_of_support_may_be_as_long_as_the_graph() {
+        let mut bg = BeliefGraph::default();
+        for n in 0..200_000_u32 {
+            let source = (format!("n{}", n + 1), EdgeKind::Supports);
+            bg.in_edges.insert(format!("n{n}"), vec![source]);
+        }
+        let policy = AuthorityPolicy::default();
+        let believed = propagate_confidence(&bg, "n0", &policy).confidence;
+        assert!((0.0..=1.0).contains(&believed));
+        // The last one leads back to the first.
+        let back = vec![("n0".to_string(), EdgeKind::Contradicts)];
+        bg.in_edges.insert("n200000".to_string(), back);
+        let believed = propagate_confidence(&bg, "n0", &policy).confidence;
+        assert!((0.0..=1.0).contains(&believed));
+    }
 
     // A support chain e -> c raises c above its bare prior.
     #[test]

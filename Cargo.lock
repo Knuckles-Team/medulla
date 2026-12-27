@@ -2257,6 +2257,7 @@ dependencies = [
  "libc",
  "log",
  "object_store 0.13.2",
+ "recursive",
  "sqlparser",
  "tokio",
  "uuid",
@@ -2420,6 +2421,7 @@ dependencies = [
  "datafusion-physical-expr-common",
  "indexmap 2.14.2",
  "itertools 0.14.0",
+ "recursive",
  "serde_json",
  "sqlparser",
 ]
@@ -2591,6 +2593,7 @@ dependencies = [
  "indexmap 2.14.2",
  "itertools 0.14.0",
  "log",
+ "recursive",
  "regex",
  "regex-syntax",
 ]
@@ -2613,6 +2616,7 @@ dependencies = [
  "itertools 0.14.0",
  "parking_lot",
  "petgraph",
+ "recursive",
  "tokio",
 ]
 
@@ -2664,6 +2668,7 @@ dependencies = [
  "datafusion-physical-plan",
  "datafusion-pruning",
  "itertools 0.14.0",
+ "recursive",
 ]
 
 [[package]]
@@ -2743,6 +2748,7 @@ dependencies = [
  "datafusion-functions-nested",
  "indexmap 2.14.2",
  "log",
+ "recursive",
  "regex",
  "sqlparser",
 ]
@@ -7825,6 +7831,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "tokio",
  "tracing",
 ]
@@ -8239,6 +8246,7 @@ dependencies = [
  "medulla-exec-incremental",
  "medulla-federation",
  "medulla-federation-engine",
+ "medulla-graph-algos",
  "medulla-graph-core",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
@@ -12469,6 +12477,7 @@ version = "0.1.0"
 dependencies = [
  "medulla-modality",
  "medulla-rdf",
+ "medulla-types",
  "medulla-workspace-hack",
  "regex",
  "serde",
@@ -12482,6 +12491,7 @@ version = "0.1.0"
 dependencies = [
  "medulla-modality",
  "medulla-rdf",
+ "medulla-types",
  "medulla-workspace-hack",
  "regex",
  "serde",
@@ -13254,6 +13264,7 @@ dependencies = [
  "medulla-types-contract",
  "medulla-workspace-hack",
  "redb",
+ "regex",
  "rmp-serde",
  "serde",
  "serde_bytes",
@@ -13302,12 +13313,14 @@ dependencies = [
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "oxiri",
+ "recursive",
  "rmp-serde",
  "schemars 1.2.3",
  "serde",
  "serde_bytes",
  "serde_json",
  "sha2 0.10.9",
+ "sqlparser",
  "strum 0.28.0",
  "thiserror 2.0.21",
  "tracing",

@@ -11,6 +11,8 @@ license = "MIT"
 name = "medulla_types"
 
 [features]
+# The bounds of a SQL text, on the tokens of the shared SQL parser (MEDULLA-FEDERATED-QUERY-R769.1).
+sql-text = ["dep:recursive", "dep:sqlparser"]
 # JSON Schema derivation for the wire request/result bodies (RF-RULING-003). Default
 # OFF and additive: it adds ONLY `#[cfg_attr(..., derive(JsonSchema))]` attributes to
 # types that already derive Serialize/Deserialize, changes no wire shape, and is
@@ -218,6 +220,8 @@ wire-contract = [
     "matview", "security", "federation", "geo", "tensor", "stream",
 ]
 [dependencies]
+recursive = { version = "0.1.1", optional = true }
+sqlparser = { version = "0.62", features = ["visitor"], optional = true }
 oxiri = "0.2.11"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"

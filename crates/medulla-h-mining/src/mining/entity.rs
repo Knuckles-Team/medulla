@@ -36,7 +36,11 @@ pub(crate) fn handle_entity_resolve(
     } = request;
     let batch = if !records.is_empty() {
         let keys = resolve_block_keys(&block_keys, records.len());
-        let matches = entity_resolution::link_records(&records, &keys, threshold);
+        let matches =
+            match room().within(|| entity_resolution::link_records(&records, &keys, threshold)) {
+                Ok(matches) => matches,
+                Err(refusal) => return Response::err(req_id, refusal),
+            };
         EntityResolutionBatch {
             matches,
             ids: resolve_ids(&ids, records.len()),
@@ -58,8 +62,14 @@ pub(crate) fn handle_entity_resolve(
         if let Err(e) = validate_matrix(&rows) {
             return Response::err(req_id, e);
         }
+        let matches = match room()
+            .within(|| entity_resolution::resolve_entities(&rows, bucket_precision, threshold))
+        {
+            Ok(matches) => matches,
+            Err(refusal) => return Response::err(req_id, refusal),
+        };
         EntityResolutionBatch {
-            matches: entity_resolution::resolve_entities(&rows, bucket_precision, threshold),
+            matches,
             ids: resolved_ids,
             n_records: rows.len(),
             method: "cosine",

@@ -70,6 +70,7 @@ pub fn exec_governed_read(
             .statement_to_plan(statement)
             .await
             .map_err(failed)?;
+        super::bounded_plan::admit(&plan)?;
         if !plain(&plan, &read.table).map_err(failed)? {
             return Err(UNGOVERNED.to_owned());
         }

@@ -48,13 +48,20 @@ pub fn quality_rule_node_id(tenant: &str, rule_id: &str) -> String {
 /// One `QualityRulePut`: validate and compile `rule`, then build the one `upsert_node`
 /// operation that stores it approved by `agent` in `tenant`, with its failure counter at
 /// zero. Refuses `QUALITY_RULE_INVALID` (blank id, target or expression, or an expression
-/// that does not compile) and `QUALITY_THRESHOLD_INVALID` (threshold outside 0 to 1).
+/// that does not compile or is over the limits of a query) and `QUALITY_THRESHOLD_INVALID` (threshold outside 0 to 1).
 pub fn put_quality_rule(
     rule: &QualityRule,
     tenant: &str,
     agent: &str,
 ) -> Result<(Vec<Value>, QualityRuleReceipt), InvalidQualityRule> {
-    medulla_core::quality::compile_rule(rule)?;
+    let compiled = medulla_core::quality::compile_rule(rule)?;
+    #[cfg(feature = "query")]
+    if let medulla_core::quality::CompiledRule::Sql { statement } = &compiled {
+        medulla_types::query_bounds::admit_engine_sql(statement)
+            .map_err(InvalidQualityRule::RuleInvalid)?;
+    }
+    #[cfg(not(feature = "query"))]
+    let _ = compiled;
     let body = serde_json::to_string(rule)
         .map_err(|_| InvalidQualityRule::RuleInvalid("the rule cannot be encoded".to_string()))?;
     let state = RuleState::initial()

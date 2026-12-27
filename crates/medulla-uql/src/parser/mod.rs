@@ -63,9 +63,6 @@ mod series;
 mod shape;
 mod traverse;
 
-/// How deep parentheses / `NOT` / `FUSE` branches may nest (stack-safety bound).
-pub(super) const MAX_DEPTH: usize = 64;
-
 /// DecideText's clauses. Ordinary UQL refuses them by name rather than with the
 /// generic "expected a pipeline stage", so a caller who sent decision text to
 /// the query parser learns where it belongs (DECIDE-LAYER-DESIGN §5).

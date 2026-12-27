@@ -51,6 +51,7 @@ use std::sync::atomic::AtomicU64;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::front_door::{Arrival, FrontDoor};
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::derive_password as derive_amqp_password_impl;
 use medulla_wire_core::broker_wire::invalid_data;
@@ -106,14 +107,18 @@ pub async fn serve(addr: &str, state: Arc<RwLock<ServerState>>) -> std::io::Resu
          remote access requires a TLS identity-binding gateway)",
         default_graph
     );
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let st = state.clone();
         let g = default_graph.clone();
         let secret = auth_secret.clone();
         tokio::spawn(async move {
             let mut socket = socket;
-            if let Err(e) = handle_connection(&mut socket, st, g, secret).await {
+            if let Err(e) = handle_connection(&mut socket, st, g, secret, arrival).await {
                 tracing::debug!("amqp-wire connection from {peer} ended: {e}");
             }
         });
@@ -179,6 +184,8 @@ struct ConnectionState {
     // per-channel 1-based publish sequence (the delivery-tag returned in basic.ack/nack).
     confirm_channels: std::collections::HashSet<u16>,
     publish_seq: std::collections::HashMap<u16, u64>,
+    /// What the listener grants the connection until its sign-in.
+    arrival: Arrival,
 }
 
 /// Whether the connection should continue or close after a frame.
@@ -221,11 +228,18 @@ async fn handle_connection(
     state: Arc<RwLock<ServerState>>,
     graph: String,
     auth_secret: String,
+    arrival: Arrival,
 ) -> std::io::Result<()> {
-    if !read_protocol_header(socket).await? {
+    let greeted = arrival.within(async {
+        let known = read_protocol_header(socket).await?;
+        if known {
+            write_frame(socket, FRAME_METHOD, 0, &build_connection_start()).await?;
+        }
+        Ok(known)
+    });
+    if !greeted.await? {
         return Ok(());
     }
-    write_frame(socket, FRAME_METHOD, 0, &build_connection_start()).await?;
 
     let mut ctx = ConnectionState {
         state,
@@ -237,6 +251,7 @@ async fn handle_connection(
         unacked: std::collections::HashMap::new(),
         confirm_channels: std::collections::HashSet::new(),
         publish_seq: std::collections::HashMap::new(),
+        arrival,
     };
 
     loop {
@@ -256,10 +271,11 @@ async fn read_next_frame(
 ) -> std::io::Result<Option<Frame>> {
     loop {
         if ctx.consumers.is_empty() {
-            return read_frame(socket).await;
+            let most = ctx.arrival.message_bytes(MAX_AMQP_FRAME_BYTES);
+            return ctx.arrival.within(read_frame(socket, most)).await;
         }
-        match tokio::time::timeout(std::time::Duration::from_millis(200), read_frame(socket)).await
-        {
+        let frame = read_frame(socket, MAX_AMQP_FRAME_BYTES);
+        match tokio::time::timeout(std::time::Duration::from_millis(200), frame).await {
             Ok(result) => return result,
             Err(_) => {
                 let actor = authenticated_actor(ctx)?;
@@ -322,6 +338,7 @@ async fn authenticate_connection(
     let actor = authenticate_start_ok(args, &ctx.auth_secret)
         .ok_or_else(|| invalid_data("AMQP authentication failed"))?;
     ctx.authenticated_actor = Some(actor);
+    ctx.arrival.signed_in();
     write_frame(socket, FRAME_METHOD, 0, &build_connection_tune()).await
 }
 

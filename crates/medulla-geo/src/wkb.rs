@@ -50,7 +50,7 @@ pub fn from_wkb(bytes: &[u8]) -> Result<Geometry, String> {
 /// (CONCEPT:MEDULLA-KG.domains.geojson-gpx-formats) — the natural bridge to [`crate::crs::SridGeometry`].
 pub fn from_wkb_srid(bytes: &[u8]) -> Result<(Option<u32>, Geometry), String> {
     let mut c = Cursor::new(bytes);
-    let g = read_geom(&mut c)?;
+    let g = read_geom(&mut c, 0)?;
     Ok((c.last_srid, g))
 }
 
@@ -206,7 +206,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
-fn read_geom(c: &mut Cursor) -> Result<Geometry, String> {
+fn read_geom(c: &mut Cursor, depth: usize) -> Result<Geometry, String> {
     let order = c.u8()?;
     c.little = match order {
         1 => true,
@@ -218,23 +218,36 @@ fn read_geom(c: &mut Cursor) -> Result<Geometry, String> {
         c.last_srid = Some(c.u32()?);
     }
     let ty = raw_type & 0x00FF_FFFF; // strip EWKB flag bits (SRID/Z/M)
+    let inside = crate::wkt::admit_collection(depth + 1);
     match ty {
         WKB_POINT => Ok(Geometry::Point(read_point(c)?)),
         WKB_LINESTRING => Ok(Geometry::LineString(read_line(c)?)),
         WKB_POLYGON => Ok(Geometry::Polygon(read_poly(c)?)),
-        WKB_MULTIPOINT => Ok(Geometry::MultiPoint(read_members(c, |g| match g {
-            Geometry::Point(p) => Ok(p),
-            _ => Err("WKB: MultiPoint member is not a Point".to_string()),
-        })?)),
-        WKB_MULTILINESTRING => Ok(Geometry::MultiLineString(read_members(c, |g| match g {
-            Geometry::LineString(l) => Ok(l),
-            _ => Err("WKB: MultiLineString member is not a LineString".to_string()),
-        })?)),
-        WKB_MULTIPOLYGON => Ok(Geometry::MultiPolygon(read_members(c, |g| match g {
-            Geometry::Polygon(pg) => Ok(pg),
-            _ => Err("WKB: MultiPolygon member is not a Polygon".to_string()),
-        })?)),
-        WKB_GEOMETRYCOLLECTION => Ok(Geometry::GeometryCollection(read_members(c, Ok)?)),
+        WKB_MULTIPOINT => Ok(Geometry::MultiPoint(read_members(
+            c,
+            inside,
+            |g| match g {
+                Geometry::Point(p) => Ok(p),
+                _ => Err("WKB: MultiPoint member is not a Point".to_string()),
+            },
+        )?)),
+        WKB_MULTILINESTRING => Ok(Geometry::MultiLineString(read_members(
+            c,
+            inside,
+            |g| match g {
+                Geometry::LineString(l) => Ok(l),
+                _ => Err("WKB: MultiLineString member is not a LineString".to_string()),
+            },
+        )?)),
+        WKB_MULTIPOLYGON => Ok(Geometry::MultiPolygon(read_members(
+            c,
+            inside,
+            |g| match g {
+                Geometry::Polygon(pg) => Ok(pg),
+                _ => Err("WKB: MultiPolygon member is not a Polygon".to_string()),
+            },
+        )?)),
+        WKB_GEOMETRYCOLLECTION => Ok(Geometry::GeometryCollection(read_members(c, inside, Ok)?)),
         other => Err(format!("WKB: unknown geometry type {other}")),
     }
 }
@@ -245,12 +258,14 @@ fn read_geom(c: &mut Cursor) -> Result<Geometry, String> {
 /// GeometryCollection (which accepts every member, so it passes `Ok`).
 fn read_members<T>(
     c: &mut Cursor,
+    inside: Result<usize, String>,
     member: impl Fn(Geometry) -> Result<T, String>,
 ) -> Result<Vec<T>, String> {
-    let n = c.u32()? as usize;
-    let mut out = Vec::with_capacity(n);
+    let inside = inside?;
+    let n = c.u32()?;
+    let mut out = Vec::new();
     for _ in 0..n {
-        out.push(member(read_geom(c)?)?);
+        out.push(member(read_geom(c, inside)?)?);
     }
     Ok(out)
 }
@@ -263,7 +278,8 @@ fn read_point(c: &mut Cursor) -> Result<Point, String> {
 
 fn read_line(c: &mut Cursor) -> Result<LineString, String> {
     let n = c.u32()? as usize;
-    let mut pts = Vec::with_capacity(n);
+    // An announced count reserves no more than the points that are there.
+    let mut pts = Vec::with_capacity(n.min((c.buf.len() - c.pos) / 16));
     for _ in 0..n {
         pts.push(read_point(c)?);
     }
@@ -276,7 +292,7 @@ fn read_poly(c: &mut Cursor) -> Result<Polygon, String> {
         return Ok(Polygon::new(LineString::new(Vec::new()), Vec::new()));
     }
     let exterior = read_line(c)?;
-    let mut interiors = Vec::with_capacity(n_rings - 1);
+    let mut interiors = Vec::new();
     for _ in 1..n_rings {
         interiors.push(read_line(c)?);
     }
@@ -291,6 +307,32 @@ mod tests {
         let bytes = to_wkb(&g);
         let back = from_wkb(&bytes).expect("parse WKB");
         assert_eq!(g, back, "WKB round-trip mismatch");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.6
+    #[test]
+    fn collections_nest_to_a_limit_and_a_count_reserves_nothing() {
+        let nested = |levels: usize| {
+            let mut bytes = [&[1u8][..], &7u32.to_le_bytes(), &1u32.to_le_bytes()]
+                .concat()
+                .repeat(levels);
+            bytes.extend(to_wkb(&Geometry::Point(Point::new(1.0, 2.0))));
+            bytes
+        };
+        assert!(from_wkb(&nested(32)).is_ok());
+        for levels in [33, 1_000_000] {
+            let refused = from_wkb(&nested(levels)).unwrap_err();
+            assert!(refused.contains("32 collections"), "{refused}");
+            let text = "GEOMETRYCOLLECTION(".repeat(levels.min(5_000)) + "POINT(1 2)";
+            let text = text + &")".repeat(levels.min(5_000));
+            assert!(crate::wkt::parse(&text)
+                .unwrap_err()
+                .contains("32 collections"));
+        }
+        for kind in [2u32, 3, 4, 5, 6, 7] {
+            let announced = [&[1u8][..], &kind.to_le_bytes(), &u32::MAX.to_le_bytes()].concat();
+            assert!(from_wkb(&announced).is_err());
+        }
     }
 
     #[test]

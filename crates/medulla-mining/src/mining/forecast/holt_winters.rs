@@ -42,7 +42,7 @@ struct HoltState {
 
 fn initialise_state(series: &[f64], period: usize) -> HoltState {
     let n = series.len();
-    let seasonal_on = period >= 2 && n >= 2 * period;
+    let seasonal_on = period >= 2 && n / 2 >= period;
 
     // Initialize level/trend from a whole-series OLS regression (NOT a
     // first-vs-second-season mean difference, which centers the estimate mid-

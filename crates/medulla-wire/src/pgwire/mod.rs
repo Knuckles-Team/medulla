@@ -56,6 +56,8 @@ use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tokio::time::{timeout, Duration};
 
+use medulla_server_api_knob_config::front_door::FrontDoor;
+
 use pgwire::api::auth::StartupHandler;
 use pgwire::api::portal::{Format, Portal};
 use pgwire::api::query::{ExtendedQueryHandler, SimpleQueryHandler};
@@ -527,8 +529,11 @@ const POSTGRES_SSL_REQUEST: [u8; 8] = [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f];
 /// listener never hands plaintext to pgwire when native TLS is configured.
 /// PostgreSQL clients either send the eight-byte SSLRequest or begin a direct
 /// TLS ClientHello with content-type `0x16`.
-async fn client_requested_tls(socket: &tokio::net::TcpStream) -> std::io::Result<bool> {
-    timeout(Duration::from_secs(60), async {
+async fn client_requested_tls(
+    socket: &tokio::net::TcpStream,
+    within: Duration,
+) -> std::io::Result<bool> {
+    timeout(within, async {
         let mut first = [0u8; 1];
         let n = socket.peek(&mut first).await?;
         if n == 0 {
@@ -2368,8 +2373,7 @@ pub async fn serve_prepared(
         auth_mode.as_str()
     );
     let startup_timeout = Duration::from_millis(
-        medulla_server_api_knob_config::knob_config::KnobConfig::default()
-            .pgwire_startup_timeout_ms,
+        medulla_server_api_knob_config::knob_config::knobs().pgwire_startup_timeout_ms,
     );
     // MEDULLA-DURABLE-KERNEL-R035.5: one registry of live connections per listener.
     let connections = Arc::new(pgwire::api::ConnectionManager::new());
@@ -2382,8 +2386,12 @@ pub async fn serve_prepared(
             Arc::new(auth::IdentityStoreWireLogins::new(state.clone())),
             medulla_server_api_knob_config::knob_config::knobs().wire_login_cache_ttl_s,
         ));
+    let door = FrontDoor::configured();
     loop {
         let (socket, peer) = listener.accept().await?;
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         // A FRESH factory (and thus a fresh shared `EngineBackend`) per connection,
         // so each connection's `SET graph` is isolated.
         let factory = Arc::new(EngineBackendFactory::new(
@@ -2400,7 +2408,7 @@ pub async fn serve_prepared(
         let tls_acceptor = tls_material.as_ref().map(|(acceptor, _)| acceptor.clone());
         tokio::spawn(async move {
             if require_tls {
-                match client_requested_tls(&socket).await {
+                match client_requested_tls(&socket, startup_timeout).await {
                     Ok(true) => {}
                     Ok(false) => {
                         tracing::warn!(
@@ -2414,8 +2422,13 @@ pub async fn serve_prepared(
                     }
                 }
             }
-            if let Err(e) =
-                message_loop::serve_connection(socket, tls_acceptor, factory, startup_timeout).await
+            if let Err(e) = message_loop::serve_connection(
+                socket,
+                tls_acceptor,
+                factory,
+                (startup_timeout, arrival),
+            )
+            .await
             {
                 tracing::warn!("pgwire connection from {peer} ended with error: {e}");
             }

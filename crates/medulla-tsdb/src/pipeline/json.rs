@@ -65,7 +65,11 @@ fn write_object(map: &BTreeMap<String, PipeValue>, out: &mut String) {
 /// dependency-free to hold the Pi contract the rest of medulla-tsdb keeps.
 pub(super) fn parse_json_value(s: &str) -> Result<PipeValue, String> {
     let bytes = s.as_bytes();
-    let mut p = JsonParser { b: bytes, i: 0 };
+    let mut p = JsonParser {
+        b: bytes,
+        i: 0,
+        open: 0,
+    };
     p.skip_ws();
     let v = p.parse_value()?;
     p.skip_ws();
@@ -75,9 +79,14 @@ pub(super) fn parse_json_value(s: &str) -> Result<PipeValue, String> {
     Ok(v)
 }
 
+/// Most objects and arrays around one value of a log line.
+const MAX_NESTING: usize = 128;
+
 struct JsonParser<'a> {
     b: &'a [u8],
     i: usize,
+    /// The objects and arrays that are open.
+    open: usize,
 }
 
 impl JsonParser<'_> {
@@ -94,13 +103,28 @@ impl JsonParser<'_> {
     fn parse_value(&mut self) -> Result<PipeValue, String> {
         self.skip_ws();
         match self.peek().ok_or("unexpected end of JSON")? {
-            b'{' => self.parse_object(),
-            b'[' => self.parse_array(),
+            b'{' => self.nested(Self::parse_object),
+            b'[' => self.nested(Self::parse_array),
             b'"' => Ok(PipeValue::Str(self.parse_string()?)),
             b't' | b'f' => self.parse_bool(),
             b'n' => self.parse_null(),
             _ => self.parse_number(),
         }
+    }
+
+    /// Read an object or an array that stands in at most [`MAX_NESTING`] others
+    /// (MEDULLA-FEDERATED-QUERY-R769.1).
+    fn nested(
+        &mut self,
+        read: fn(&mut Self) -> Result<PipeValue, String>,
+    ) -> Result<PipeValue, String> {
+        if self.open == MAX_NESTING {
+            return Err(format!("nested more than {MAX_NESTING} levels deep"));
+        }
+        self.open += 1;
+        let value = read(self);
+        self.open -= 1;
+        value
     }
 
     fn parse_object(&mut self) -> Result<PipeValue, String> {

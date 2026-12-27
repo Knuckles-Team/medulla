@@ -39,6 +39,7 @@ pub(crate) struct DocumentClaims {
 
 impl ParsedDocument {
     fn parse(document: &str) -> Result<Self, String> {
+        medulla_types::query_bounds::admit_triple_terms(document)?;
         let triples = oxttl::TurtleParser::new()
             .for_reader(document.as_bytes())
             .map(|triple| triple.map_err(|error| format!("turtle parse: {error}")))

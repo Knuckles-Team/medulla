@@ -18,6 +18,10 @@ pub fn status_tick_ms(lease_ms: u64) -> u64 {
 /// not be published and is not computed again.
 pub const PUBLICATION_CONFLICT: &str = "publication_conflict";
 
+/// The computation needs more memory or steps than the configuration gives one call. A repeat
+/// needs the same, so the job ends at once (MEDULLA-FEDERATED-QUERY-R770.1).
+pub const WORK_LIMIT_EXCEEDED: &str = "work_limit_exceeded";
+
 /// The closed set of failure codes a colocated attempt records
 /// (MEDULLA-DURABLE-KERNEL-R082.8). A failure record carries one of these and nothing
 /// else: no payload text, endpoint or identity. `pub` since the crate split: the
@@ -31,6 +35,7 @@ pub const FAILURE_CODES: &[&str] = &[
     "downtime_budget_exhausted",
     "downtime_body_missing",
     PUBLICATION_CONFLICT,
+    WORK_LIMIT_EXCEEDED,
     // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict, recorded verbatim
     // as the wire tokens. A verdict is a fact about identity, never retried.
     "JOB_AUTHORITY_REVOKED",
@@ -287,14 +292,26 @@ pub async fn execute_claim(
 
         let cancellation = Arc::new(AtomicBool::new(false));
         let kernel_token = cancellation.clone();
+        let limits = medulla_graph_algos::work_limits::work_limits();
+        let room = medulla_mining::mining::room::Room {
+            bytes: limits.mining_bytes,
+            steps: limits.mining_steps,
+        };
         let mut kernel = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-            association::mine_labeled_cancellable(
-                &transactions,
-                min_support,
-                min_confidence,
-                algorithm,
-                kernel_token,
-            )
+            let mined = room.within(|| {
+                association::mine_labeled_cancellable(
+                    &transactions,
+                    min_support,
+                    min_confidence,
+                    algorithm,
+                    kernel_token,
+                )
+            });
+            match mined {
+                Ok(Ok(rules)) => Ok(rules),
+                Ok(Err(_)) => Err("kernel_failure"),
+                Err(_) => Err(WORK_LIMIT_EXCEEDED),
+            }
         });
         let began = Instant::now();
         // The status tick and the lease renewal follow the claim's own lease:
@@ -314,6 +331,12 @@ pub async fn execute_claim(
                 joined = &mut kernel => {
                     match joined {
                         Ok(Ok(rules)) if stop_reason.is_none() => break rules,
+                        Ok(Err(WORK_LIMIT_EXCEEDED)) if stop_reason.is_none() => {
+                            let _ = store.fail_terminal_fenced(
+                                &job_id, &worker_ref, epoch, WORK_LIMIT_EXCEEDED, unix_ms(),
+                            );
+                            return Ok(());
+                        }
                         Ok(Err(_)) | Ok(Ok(_)) => {
                             match stop_reason {
                                 Some("cancelled") => {

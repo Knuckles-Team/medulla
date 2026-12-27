@@ -27,6 +27,18 @@ mod community_tests {
         g.analysis_snapshot()
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R769.7
+    #[test]
+    fn a_cycle_is_found_at_the_end_of_a_line_of_any_length() {
+        let nodes: Vec<String> = (0..100_000).map(|n| format!("n{n:06}")).collect();
+        let nodes: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        let mut edges: Vec<(&str, &str)> = nodes.windows(2).map(|w| (w[0], w[1])).collect();
+        assert_eq!(find_cycle(&build(&nodes, &edges)), None);
+        edges.push((nodes[99_999], nodes[99_998]));
+        let cycle = find_cycle(&build(&nodes, &edges)).unwrap();
+        assert_eq!(cycle, [nodes[99_998], nodes[99_999], nodes[99_998]]);
+    }
+
     #[test]
     fn community_detection_separates_two_blocks() {
         // Mirrors the CommunityDetectEphemeral handler: build a graph from inline

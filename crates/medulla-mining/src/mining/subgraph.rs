@@ -84,7 +84,7 @@ pub struct Pattern {
 /// A mined frequent pattern: its shape, embedding count/support, and the
 /// deduplicated set of host nodes appearing in ANY of its embeddings (for
 /// write-back linking).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FrequentSubgraph {
     pub pattern: Pattern,
     pub count: usize,
@@ -145,6 +145,9 @@ fn canonicalize(pattern: &Pattern) -> Pattern {
 /// Heap's-algorithm-style recursive permutation enumeration (small `n`, so
 /// simplicity over Heap's swap-in-place trick is fine).
 fn permute(perm: &mut Vec<usize>, k: usize, visit: &mut impl FnMut(&[usize])) {
+    if !super::room::work(1) {
+        return;
+    }
     if k == perm.len() {
         visit(perm);
         return;
@@ -182,7 +185,11 @@ fn embed_backtrack(
     out: &mut Vec<Vec<HostNodeId>>,
 ) {
     if pos == pattern.node_labels.len() {
+        super::room::keep(pos);
         out.push(mapping.clone());
+        return;
+    }
+    if !super::room::work(host.node_count()) {
         return;
     }
     for cand in 0..host.node_count() {
@@ -259,11 +266,13 @@ fn evaluate_pattern(
 ) -> Option<PatternEvaluation> {
     let embeddings = find_embeddings(host, pattern);
     if embeddings.len() < min_count {
+        super::room::give_back(embeddings.len(), pattern.node_labels.len());
         return None;
     }
     let mut members: Vec<HostNodeId> = embeddings.iter().flatten().copied().collect();
     members.sort_unstable();
     members.dedup();
+    super::room::keep(members.len());
     Some(PatternEvaluation {
         frequent: FrequentSubgraph {
             pattern: pattern.clone(),
@@ -305,6 +314,9 @@ pub fn mine_gspan(host: &HostGraph, min_support: f64, max_edges: usize) -> Vec<F
     while !frontier.is_empty() && level <= max_edges {
         let mut next_frontier = Vec::new();
         for pattern in &frontier {
+            if super::room::used_up() {
+                return all;
+            }
             let canon = canonicalize(pattern);
             if !canon_seen.insert(canon.edges.clone()) {
                 continue; // already evaluated this shape at this or an earlier level
@@ -316,6 +328,7 @@ pub fn mine_gspan(host: &HostGraph, min_support: f64, max_edges: usize) -> Vec<F
             if level < max_edges {
                 next_frontier.extend(extend_candidates(host, &canon, &evaluation.embeddings));
             }
+            super::room::give_back(evaluation.embeddings.len(), canon.node_labels.len());
         }
         frontier = deduplicate_patterns(next_frontier);
         level += 1;
@@ -338,33 +351,47 @@ impl ExtensionDirection {
     }
 }
 
-fn neighbor_extensions(
-    host: &HostGraph,
-    pattern: &Pattern,
-    pattern_edges: &HashSet<(usize, usize, &str)>,
-    local_by_host: &HashMap<HostNodeId, usize>,
-    local: usize,
-    neighbors: &[(HostNodeId, String)],
-    direction: ExtensionDirection,
-) -> Vec<Pattern> {
-    let new_local = pattern.node_labels.len();
-    let mut extensions = Vec::new();
-    for (neighbor, label) in neighbors {
-        let existing = local_by_host.get(neighbor).copied();
-        let other = existing.unwrap_or(new_local);
-        let (from, to) = direction.edge(local, other);
-        if existing.is_some() && pattern_edges.contains(&(from, to, label.as_str())) {
-            continue;
+/// The one-edge extensions of `pattern` found so far.
+struct Extensions<'a> {
+    host: &'a HostGraph,
+    pattern: &'a Pattern,
+    pattern_edges: HashSet<(usize, usize, &'a str)>,
+    /// The added edge and the label of an added node. A node with many alike neighbors gives each
+    /// extension once.
+    seen: HashSet<(usize, usize, &'a str, Option<&'a str>)>,
+    out: Vec<Pattern>,
+}
+
+impl<'a> Extensions<'a> {
+    fn add(
+        &mut self,
+        local_by_host: &HashMap<HostNodeId, usize>,
+        local: usize,
+        neighbors: &'a [(HostNodeId, String)],
+        direction: ExtensionDirection,
+    ) {
+        let new_local = self.pattern.node_labels.len();
+        for (neighbor, label) in neighbors {
+            let existing = local_by_host.get(neighbor).copied();
+            let (from, to) = direction.edge(local, existing.unwrap_or(new_local));
+            if existing.is_some() && self.pattern_edges.contains(&(from, to, label.as_str())) {
+                continue;
+            }
+            let added = match existing {
+                Some(_) => None,
+                None => Some(self.host.labels[*neighbor].as_str()),
+            };
+            if !self.seen.insert((from, to, label.as_str(), added)) {
+                continue;
+            }
+            let mut node_labels = self.pattern.node_labels.clone();
+            node_labels.extend(added.map(str::to_owned));
+            let mut edges = self.pattern.edges.clone();
+            edges.push((from, to, label.clone()));
+            super::room::keep(node_labels.len() + 2 * edges.len());
+            self.out.push(Pattern { node_labels, edges });
         }
-        let mut node_labels = pattern.node_labels.clone();
-        if existing.is_none() {
-            node_labels.push(host.labels[*neighbor].clone());
-        }
-        let mut edges = pattern.edges.clone();
-        edges.push((from, to, label.clone()));
-        extensions.push(Pattern { node_labels, edges });
     }
-    extensions
 }
 
 /// Generate one-edge extensions of `pattern` by examining every embedding's
@@ -377,12 +404,17 @@ fn extend_candidates(
     pattern: &Pattern,
     embeddings: &[Vec<HostNodeId>],
 ) -> Vec<Pattern> {
-    let mut out = Vec::new();
-    let pattern_edges: HashSet<(usize, usize, &str)> = pattern
-        .edges
-        .iter()
-        .map(|(from, to, label)| (*from, *to, label.as_str()))
-        .collect();
+    let mut found = Extensions {
+        host,
+        pattern,
+        pattern_edges: pattern
+            .edges
+            .iter()
+            .map(|(from, to, label)| (*from, *to, label.as_str()))
+            .collect(),
+        seen: HashSet::new(),
+        out: Vec::new(),
+    };
     // Only need a handful of embeddings to discover every extension shape
     // that actually occurs — cap the scan for tractability on dense graphs.
     for mapping in embeddings.iter().take(64) {
@@ -394,28 +426,23 @@ fn extend_candidates(
         for (local, host_node) in mapping.iter().copied().enumerate() {
             local_by_host.entry(host_node).or_insert(local);
         }
-        for (local_i, &host_i) in mapping.iter().enumerate() {
-            out.extend(neighbor_extensions(
-                host,
-                pattern,
-                &pattern_edges,
+        for (local, &node) in mapping.iter().enumerate() {
+            let (outgoing, incoming) = (&host.out_adj[node], &host.in_adj[node]);
+            found.add(
                 &local_by_host,
-                local_i,
-                &host.out_adj[host_i],
+                local,
+                outgoing,
                 ExtensionDirection::Outgoing,
-            ));
-            out.extend(neighbor_extensions(
-                host,
-                pattern,
-                &pattern_edges,
+            );
+            found.add(
                 &local_by_host,
-                local_i,
-                &host.in_adj[host_i],
+                local,
+                incoming,
                 ExtensionDirection::Incoming,
-            ));
+            );
         }
     }
-    out
+    found.out
 }
 
 // ─────────────────────────── motif counting ───────────────────────────

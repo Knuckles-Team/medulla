@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use datafusion::sql::sqlparser::ast::Statement;
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser as SqlParser;
 
 use super::ast::*;
 use super::expr::{BinaryOp, GraphExpr, GraphLiteral};
@@ -145,7 +144,7 @@ pub fn lower_graph_table_to_datafusion(
     verified_tenant_scope: &str,
 ) -> Result<Statement, String> {
     let sql = lower_graph_table(query, definition, verified_tenant_scope)?.to_sql();
-    let mut statements = SqlParser::parse_sql(&PostgreSqlDialect {}, &sql)
+    let mut statements = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, &sql)
         .map_err(|error| format!("DataFusion rejected lowered SQL/PGQ: {error}"))?;
     if statements.len() != 1 {
         return Err("lowered SQL/PGQ did not produce exactly one statement".into());

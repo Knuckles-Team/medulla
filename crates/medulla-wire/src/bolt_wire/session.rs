@@ -101,6 +101,7 @@ async fn rebind_authority(session: &mut BoltSession, extra: &Extra) -> Result<()
     session.graph = None;
     let (authority, graph, request_seed) = authenticate_session(&session.state, extra).await?;
     session.authority = Some(authority);
+    session.arrival.signed_in();
     session.graph = Some(graph);
     session.request_seed = Some(request_seed);
     session.request_sequence = 0;

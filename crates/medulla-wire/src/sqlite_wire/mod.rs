@@ -68,6 +68,7 @@ use serde::Deserialize;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::front_door::{Arrival, FrontDoor};
 use medulla_wire_core::wire::WireError;
 use medulla_wire_core::wire::WireOutcome;
 use medulla_wire_core::wire::WireProtocol;
@@ -115,20 +116,28 @@ pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
     }
     let default_graph =
         std::env::var(SQLITE_GRAPH_ENV).unwrap_or_else(|_| "__commons__".to_string());
+    let door = FrontDoor::configured();
     loop {
         let Ok((stream, _peer)) = listener.accept().await else {
             continue;
         };
+        let Some(arrival) = door.admit() else {
+            continue;
+        };
         let session = Arc::new(WireSession::new(state.clone(), default_graph.clone()));
         tokio::spawn(async move {
-            handle_conn(stream, session).await;
+            handle_conn(stream, session, arrival).await;
         });
     }
 }
 
 /// Drive one persistent connection: read newline-delimited JSON requests, answer each
 /// with a newline-delimited JSON response, until EOF or a fatal I/O error.
-async fn handle_conn(stream: tokio::net::TcpStream, session: Arc<WireSession>) {
+async fn handle_conn(
+    stream: tokio::net::TcpStream,
+    session: Arc<WireSession>,
+    mut arrival: Arrival,
+) {
     let (read_half, mut write_half) = stream.into_split();
     let mut reader = BufReader::new(read_half);
     let mut line = String::new();
@@ -136,8 +145,9 @@ async fn handle_conn(stream: tokio::net::TcpStream, session: Arc<WireSession>) {
         line.clear();
         // Bound the per-line read so a client cannot exhaust memory with one huge line.
         let n = {
-            let mut limited = (&mut reader).take(MAX_LINE_BYTES);
-            match limited.read_line(&mut line).await {
+            let most = arrival.message_bytes(MAX_LINE_BYTES as usize) as u64;
+            let mut limited = (&mut reader).take(most);
+            match arrival.within(limited.read_line(&mut line)).await {
                 Ok(n) => n,
                 Err(_) => break,
             }
@@ -150,6 +160,9 @@ async fn handle_conn(stream: tokio::net::TcpStream, session: Arc<WireSession>) {
             continue; // tolerate blank keep-alive lines
         }
         let response = execute_request(session.as_ref(), trimmed).await;
+        if session.authority.lock().is_some() {
+            arrival.signed_in();
+        }
         if write_half.write_all(response.as_bytes()).await.is_err() {
             break;
         }

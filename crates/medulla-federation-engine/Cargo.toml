@@ -55,7 +55,7 @@ federation-search = ["dep:ureq", "federation", "server"]
 oidc = ["dep:ureq"]
 federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server"]
 test-support = ["medulla-exec/test-support", "medulla-protocol-types/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
-federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server"]
+federation-sql = ["medulla-types/sql-text", "federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server"]
 text = ["medulla-exec/text", "medulla-types/text", "medulla-query-types/text", "medulla-uql/text"]
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

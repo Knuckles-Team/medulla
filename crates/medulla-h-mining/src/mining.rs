@@ -76,6 +76,16 @@ pub use writeback::WritebackOptions;
 #[cfg(test)]
 use medulla_query_types::wire::FittedClassifier;
 
+/// The memory and the steps one call may take (MEDULLA-FEDERATED-QUERY-R770.1). A replay of a
+/// committed call is not measured again: it repeats what was admitted.
+fn room() -> medulla_mining::mining::room::Room {
+    let limits = medulla_graph_algos::work_limits::work_limits();
+    medulla_mining::mining::room::Room {
+        bytes: limits.mining_bytes,
+        steps: limits.mining_steps,
+    }
+}
+
 /// Handle a `Mine*` method. `Err(method)` hands a non-mining method back to the
 /// dispatcher (routing fall-through). (CONCEPT:MEDULLA-KG.query.dispatch-convention.)
 pub fn try_handle(

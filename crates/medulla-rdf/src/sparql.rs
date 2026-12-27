@@ -337,6 +337,7 @@ impl SparqlResult {
 
 /// Parse a SPARQL 1.1 query string into the spargebra algebra.
 pub fn parse_query(q: &str) -> Result<Query, String> {
+    medulla_types::query_bounds::admit_sparql(q)?;
     SparqlParser::new()
         .parse_query(q)
         .map_err(|e| format!("sparql parse: {e}"))

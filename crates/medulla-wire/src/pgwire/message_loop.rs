@@ -21,6 +21,7 @@
 use std::io;
 
 use futures::StreamExt;
+use medulla_server_api_knob_config::front_door::Arrival;
 use pgwire::api::{ClientInfo, ErrorHandler, PgWireConnectionState, PgWireServerHandlers};
 use pgwire::error::PgWireError;
 use pgwire::messages::PgWireFrontendMessage;
@@ -198,7 +199,7 @@ pub(super) async fn serve_connection<H>(
     tcp_socket: TcpStream,
     tls_acceptor: Option<pgwire::tokio::TlsAcceptor>,
     handlers: H,
-    startup_timeout: Duration,
+    (startup_timeout, mut arrival): (Duration, Arrival),
 ) -> io::Result<()>
 where
     H: PgWireServerHandlers + ReplicationHost,
@@ -235,6 +236,7 @@ where
                 next = socket.next() => next,
             }
         } else {
+            arrival.signed_in();
             socket.next().await
         };
         match next {

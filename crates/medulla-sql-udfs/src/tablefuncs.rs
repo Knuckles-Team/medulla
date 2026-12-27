@@ -111,6 +111,9 @@ impl BetweennessFunc {
 
 impl TableFunctionImpl for BetweennessFunc {
     fn call_with_args(&self, _args: TableFunctionArgs<'_, '_>) -> DfResult<Arc<dyn TableProvider>> {
+        medulla_graph_algos::work_limits::work_limits()
+            .admit_paths_of(&self.view)
+            .map_err(DataFusionError::Execution)?;
         let rows = medulla_graph_algos::algorithms::betweenness_centrality(&self.view);
         scores_table(rows)
     }

@@ -37,6 +37,8 @@
 
 use serde_json::Value;
 
+use medulla_types::query_bounds::{self, Piece};
+
 use super::lexer::{tokenize, Tok};
 
 use super::plan::{
@@ -1193,6 +1195,12 @@ pub fn parse_statement(input: &str) -> Result<Statement, String> {
     if toks.is_empty() {
         return Err("empty query".into());
     }
+    let pieces = toks.iter().map(|token| match token {
+        Tok::LParen | Tok::LBracket | Tok::LBrace => Piece::Open,
+        Tok::RParen | Tok::RBracket | Tok::RBrace => Piece::Close,
+        _ => Piece::Other,
+    });
+    query_bounds::admit(pieces).map_err(|refused| refused.to_string())?;
     let mut p = Parser { toks, pos: 0 };
     p.parse_statement()
 }

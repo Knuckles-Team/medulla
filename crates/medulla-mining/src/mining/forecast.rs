@@ -100,7 +100,7 @@ pub use holt_winters::holt_winters;
 pub fn stl_decompose(series: &[f64], period: usize) -> Forecast {
     let n = series.len();
     let trend = centered_moving_average(series, period.max(1));
-    let seasonal_on = period >= 2 && n >= 2 * period;
+    let seasonal_on = period >= 2 && n / 2 >= period;
     let seasonal = if seasonal_on {
         // Detrend, then average by phase (skipping points with no trend estimate).
         let mut sums = vec![0.0; period];
@@ -179,7 +179,7 @@ pub fn stl_forecast(series: &[f64], period: usize, horizon: usize, confidence: f
             (v2 + s * (n as f64 - 1.0 - i2 as f64), s)
         }
     };
-    let seasonal_on = period >= 2 && n >= 2 * period;
+    let seasonal_on = period >= 2 && n / 2 >= period;
 
     let mut point = Vec::with_capacity(horizon);
     for h in 1..=horizon {

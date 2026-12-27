@@ -29,7 +29,6 @@ use datafusion::sql::sqlparser::ast::{
     TableWithJoins,
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
-use datafusion::sql::sqlparser::parser::Parser;
 
 use medulla_tables::schema::StoredFunction;
 
@@ -147,7 +146,7 @@ fn build_scalar_subquery(f: &StoredFunction, arg_texts: &[String]) -> Result<Str
 /// derived subquery (CONCEPT:MEDULLA-KG.query.create-drop-function). AST-level so the original alias is honored. On a
 /// parse failure the text is returned unchanged (best-effort; DataFusion reports it).
 fn expand_table_funcs(text: &str, tables: &[&StoredFunction], changed: &mut bool) -> String {
-    let Ok(mut stmts) = Parser::parse_sql(&PostgreSqlDialect {}, text) else {
+    let Ok(mut stmts) = medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, text) else {
         return text.to_string();
     };
     let mut local_changed = false;
@@ -231,7 +230,9 @@ fn rewrite_table_factor(tf: &mut TableFactor, tables: &[&StoredFunction], change
             let Ok(subst) = substitute_args(&f.body, f, &arg_texts) else {
                 return;
             };
-            let Ok(mut parsed) = Parser::parse_sql(&PostgreSqlDialect {}, &subst) else {
+            let Ok(mut parsed) =
+                medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, &subst)
+            else {
                 return;
             };
             let subquery = match parsed.as_mut_slice() {

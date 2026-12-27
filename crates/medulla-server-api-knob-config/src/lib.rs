@@ -66,6 +66,9 @@ pub mod seen_rows;
 pub mod routed_write_coalescer;
 
 pub mod server_context;
+
+/// What a listener grants a connection before its person is known (MEDULLA-IDENTITY-R760.44).
+pub mod front_door;
 pub mod work_item_submitter;
 
 #[allow(missing_docs)]

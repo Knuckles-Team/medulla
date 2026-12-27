@@ -127,6 +127,7 @@ pub(super) fn parse_prefixed(
         text.push_str(">\n");
     }
     text.push_str(query_text);
+    medulla_types::query_bounds::admit_sparql(&text)?;
     SparqlParser::new()
         .parse_query(&text)
         .map_err(|e| format!("sh:sparql: query parse error: {e}"))

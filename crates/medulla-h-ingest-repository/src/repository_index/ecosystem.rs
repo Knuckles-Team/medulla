@@ -196,41 +196,35 @@ pub fn find_layer_cycle(edges: &BTreeSet<(String, String)>) -> Option<Vec<String
     }
     // 0 = unvisited, 1 = on the stack, 2 = done.
     let mut color: HashMap<&str, u8> = HashMap::new();
-    let mut path: Vec<&str> = Vec::new();
-    fn visit<'a>(
-        node: &'a str,
-        adjacency: &BTreeMap<&'a str, Vec<&'a str>>,
-        color: &mut HashMap<&'a str, u8>,
-        path: &mut Vec<&'a str>,
-    ) -> Option<Vec<String>> {
-        color.insert(node, 1);
-        path.push(node);
-        for next in adjacency.get(node).into_iter().flatten() {
+    let next_of = |node: &str| adjacency.get(node).into_iter().flatten().copied();
+    for root in adjacency.keys().copied() {
+        if color.contains_key(root) {
+            continue;
+        }
+        // The open layers stand in a list: a line of them may have any length
+        // (MEDULLA-FEDERATED-QUERY-R769.7).
+        color.insert(root, 1);
+        let mut open = vec![(root, next_of(root))];
+        while let Some((node, nexts)) = open.last_mut() {
+            let node = *node;
+            let Some(next) = nexts.next() else {
+                color.insert(node, 2);
+                open.pop();
+                continue;
+            };
             match color.get(next).copied().unwrap_or(0) {
                 1 => {
-                    let start = path.iter().position(|n| n == next).unwrap_or(0);
+                    let on_cycle = open.iter().skip_while(|(layer, _)| *layer != next);
                     let mut cycle: Vec<String> =
-                        path[start..].iter().map(|n| (*n).to_string()).collect();
+                        on_cycle.map(|(layer, _)| (*layer).to_string()).collect();
                     cycle.sort();
                     return Some(cycle);
                 }
                 0 => {
-                    if let Some(cycle) = visit(next, adjacency, color, path) {
-                        return Some(cycle);
-                    }
+                    color.insert(next, 1);
+                    open.push((next, next_of(next)));
                 }
                 _ => {}
-            }
-        }
-        path.pop();
-        color.insert(node, 2);
-        None
-    }
-    let roots: Vec<&str> = adjacency.keys().copied().collect();
-    for root in roots {
-        if color.get(root).copied().unwrap_or(0) == 0 {
-            if let Some(cycle) = visit(root, &adjacency, &mut color, &mut path) {
-                return Some(cycle);
             }
         }
     }
@@ -320,6 +314,18 @@ mod tests {
 
     fn file(path: &str, text: &str) -> (String, Vec<u8>) {
         (path.to_string(), text.as_bytes().to_vec())
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.7
+    #[test]
+    fn a_layer_cycle_is_found_at_the_end_of_a_line_of_any_length() {
+        let layer = |n: usize| format!("l{n:06}");
+        let mut edges: BTreeSet<(String, String)> =
+            (0..100_000).map(|n| (layer(n), layer(n + 1))).collect();
+        assert_eq!(find_layer_cycle(&edges), None);
+        edges.insert((layer(100_000), layer(99_998)));
+        let cycle = [layer(99_998), layer(99_999), layer(100_000)];
+        assert_eq!(find_layer_cycle(&edges), Some(cycle.to_vec()));
     }
 
     // spec: MEDULLA-REPO-INGEST-R801

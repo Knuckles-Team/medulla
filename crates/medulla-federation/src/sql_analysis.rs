@@ -8,7 +8,6 @@ use std::ops::ControlFlow;
 use medulla_exec_incremental::sql_text::SqlDialect;
 use sqlparser::ast::{ObjectName, ObjectNamePart, Query, Statement, Visit, Visitor};
 use sqlparser::dialect::{ClickHouseDialect, MySqlDialect, PostgreSqlDialect};
-use sqlparser::parser::Parser;
 use {
     medulla_catalog_source_types::lineage::LineageError,
     medulla_catalog_source_types::lineage::LINEAGE_MAX_SQL_BYTES_DEFAULT,
@@ -35,9 +34,11 @@ pub fn parse_one_statement(sql: &str, dialect: SqlDialect) -> Result<Statement, 
         return Err(LineageError::TooLarge(sql.len()));
     }
     let parsed = match dialect {
-        SqlDialect::Postgres => Parser::parse_sql(&PostgreSqlDialect {}, sql),
-        SqlDialect::MySql => Parser::parse_sql(&MySqlDialect {}, sql),
-        SqlDialect::ColumnarAnalytic => Parser::parse_sql(&ClickHouseDialect {}, sql),
+        SqlDialect::Postgres => medulla_types::query_bounds::parse_sql(&PostgreSqlDialect {}, sql),
+        SqlDialect::MySql => medulla_types::query_bounds::parse_sql(&MySqlDialect {}, sql),
+        SqlDialect::ColumnarAnalytic => {
+            medulla_types::query_bounds::parse_sql(&ClickHouseDialect {}, sql)
+        }
     };
     let mut statements = parsed.map_err(|e| LineageError::Parse(e.to_string()))?;
     if statements.len() != 1 {

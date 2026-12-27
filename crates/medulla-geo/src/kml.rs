@@ -106,6 +106,7 @@ fn parse_geometry_node(node: &XmlNode) -> Result<Option<Geometry>, String> {
         }
         _ if node.name.eq_ignore_ascii_case("MultiGeometry") => {
             let mut parts = Vec::new();
+            // The document's own limit on open elements bounds these collections.
             for c in &node.children {
                 if let Some(g) = parse_geometry_node(c)? {
                     parts.push(g);
@@ -367,6 +368,9 @@ pub fn parse_xml(xml: &str) -> Result<XmlNode, String> {
         .ok_or_else(|| "XML: document has no root element".to_string())
 }
 
+/// Most open elements around one part of a document (MEDULLA-FEDERATED-QUERY-R769.6).
+const MAX_ELEMENTS: usize = 128;
+
 /// One lexical unit of an XML document.
 enum Markup<'a> {
     /// A comment, XML prolog or `<!…>` declaration — contributes nothing to the tree.
@@ -466,6 +470,11 @@ fn open_element(stack: &mut Vec<XmlNode>, inner: &str, self_close: bool) -> Resu
             .children
             .push(node);
     } else {
+        if stack.len() > MAX_ELEMENTS {
+            return Err(format!(
+                "XML: elements nest more than {MAX_ELEMENTS} levels deep"
+            ));
+        }
         stack.push(node);
     }
     Ok(())
@@ -486,6 +495,17 @@ fn decode_entities(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R769.6
+    #[test]
+    fn a_document_that_nests_over_the_limit_is_refused() {
+        let nested = |levels: usize| "<a>".repeat(levels) + &"</a>".repeat(levels);
+        assert!(parse_xml(&nested(128)).is_ok());
+        for levels in [129, 100_000] {
+            let refused = parse_xml(&nested(levels)).unwrap_err();
+            assert!(refused.contains("128 levels"), "{refused}");
+        }
+    }
 
     #[test]
     fn eg306_kml_reads_point_line_polygon() {

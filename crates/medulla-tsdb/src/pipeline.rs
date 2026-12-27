@@ -430,6 +430,17 @@ mod tests {
             .collect()
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R769.1
+    #[test]
+    fn a_log_line_that_nests_without_end_is_an_error_of_that_line() {
+        let nested = |levels: usize| "[".repeat(levels) + &"]".repeat(levels);
+        assert!(json::parse_json_value(&nested(128)).is_ok());
+        for levels in [129, 1_000_000] {
+            let refused = json::parse_json_value(&nested(levels)).unwrap_err();
+            assert!(refused.contains("128"), "{refused}");
+        }
+    }
+
     /// CONCEPT:MEDULLA-KG.enrichment.cross-modal-enrichment-hook — `parse_json` explodes a JSON string field into top-level
     /// sub-fields and removes the original blob field.
     #[test]

@@ -131,11 +131,42 @@ fn commit_of(
     }
 }
 
+/// Most directories around one file, and most entries one commit's trees may hold
+/// (MEDULLA-FEDERATED-QUERY-R769.7). A tree may name another any number of times, so a small pack
+/// can stand for more files than any store holds.
+const MAX_DIRECTORIES: usize = 256;
+const MAX_TREE_ENTRIES: usize = 10_000_000;
+
+/// How far a walk over the trees of one commit has come.
+#[derive(Default)]
+struct TreeWalk {
+    depth: usize,
+    entries: usize,
+}
+
+impl TreeWalk {
+    fn admit(&mut self) -> Result<(), SubmitRefusal> {
+        self.entries += 1;
+        if self.depth > MAX_DIRECTORIES {
+            return Err(malformed(format!(
+                "a file stands in more than {MAX_DIRECTORIES} directories"
+            )));
+        }
+        if self.entries > MAX_TREE_ENTRIES {
+            return Err(malformed(format!(
+                "the trees of one commit hold more than {MAX_TREE_ENTRIES} entries"
+            )));
+        }
+        Ok(())
+    }
+}
+
 fn flatten_into(
     format: GitObjectFormat,
     objects: &PackObjects,
     tree_id: &str,
     prefix: &str,
+    walk: &mut TreeWalk,
     out: &mut Flat,
 ) -> Result<(), SubmitRefusal> {
     let body = match objects.get(tree_id) {
@@ -144,13 +175,16 @@ fn flatten_into(
         None => return Err(malformed(format!("tree {tree_id} is not in the pack"))),
     };
     for entry in parse_tree(format, body).map_err(codec)? {
+        walk.admit()?;
         let path = if prefix.is_empty() {
             entry.name.clone()
         } else {
             format!("{prefix}/{}", entry.name)
         };
         if entry.mode == MODE_TREE {
-            flatten_into(format, objects, &entry.id, &path, out)?;
+            walk.depth += 1;
+            flatten_into(format, objects, &entry.id, &path, walk, out)?;
+            walk.depth -= 1;
         } else {
             out.insert(path, (entry.mode, entry.id));
         }
@@ -165,7 +199,14 @@ fn flatten(
     tree_id: &str,
 ) -> Result<Flat, SubmitRefusal> {
     let mut out = Flat::new();
-    flatten_into(format, objects, tree_id, "", &mut out)?;
+    flatten_into(
+        format,
+        objects,
+        tree_id,
+        "",
+        &mut TreeWalk::default(),
+        &mut out,
+    )?;
     Ok(out)
 }
 

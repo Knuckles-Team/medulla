@@ -117,5 +117,11 @@ pub mod contradiction_machine;
 // MEDULLA-FEDERATED-QUERY-R738.7 — the status of a failure-pattern gap topic as an explicit state machine.
 pub mod gap_topic_machine;
 pub mod quality_rule_machine;
+
+/// One page of a served list (MEDULLA-DURABLE-KERNEL-R103.2).
+pub mod list_page;
+
+/// How deep and how long a query text may be (MEDULLA-FEDERATED-QUERY-R769).
+pub mod query_bounds;
 // MEDULLA-FEDERATED-QUERY-R738.8 — the lifecycle status of a geolocated task as an explicit state machine.
 pub mod geo_task_machine;

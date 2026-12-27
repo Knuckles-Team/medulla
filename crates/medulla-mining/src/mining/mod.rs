@@ -24,6 +24,7 @@ pub mod cluster;
 pub mod forecast;
 mod math;
 pub mod reduce;
+pub mod room;
 pub mod sequence;
 pub mod subgraph;
 pub mod text;

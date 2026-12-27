@@ -86,6 +86,24 @@ fn declared_codes(source: &str) -> Vec<String> {
         .collect()
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
+#[test]
+fn a_condition_of_any_length_is_refused_and_ends_no_thread() {
+    for (join, parts) in [(" and ", 34), (" and ", 200_000), (" or ", 200_000)] {
+        let expr = vec!["sales > 5"; parts].join(join);
+        let text = format!("expr={expr}\nmetrics=sales:Payment:sum\nperiod_days=30");
+        let spec = rule_spec::load("threshold", 1, parameters(&text));
+        let refused = spec.and_then(|spec| {
+            evaluate_rule(
+                &spec,
+                RuleInputs::Threshold { points: Vec::new() },
+                AS_OF_MS,
+            )
+        });
+        assert!(refused.is_err(), "{parts} parts joined by{join}");
+    }
+}
+
 // spec: MEDULLA-BUSINESS-OPS-R002.7
 #[test]
 fn five_kinds_registered_once() {

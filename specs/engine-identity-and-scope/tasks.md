@@ -556,6 +556,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Accept: `cargo nextest run -p medulla-transaction-tests turn`.
 - [ ] T3540 [US1] MEDULLA-IDENTITY-R760.33 Bind a claim capability to its lease and its holder
 - [ ] T3544 [US1] MEDULLA-IDENTITY-R760.34 Give the log of changes to administrators
+- [ ] T3628 [US1] MEDULLA-IDENTITY-R760.44 A connection gets little before it has signed in
+  - Files: `crates/medulla-server-api-knob-config/src/front_door.rs`, the listeners, `tests/identity/test_front_door_served.py`.
+  - Outcome: A connection that has not signed in must cost no more than its place.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_front_door_served.py -q`.
 - [ ] T3497 [US1] MEDULLA-IDENTITY-R760.31 Name the writer and the request in the audit line of a write
 - [x] T3538 [US1] MEDULLA-IDENTITY-R760.32 A given decision and a legal hold are not written by a plain write
 - [x] T3545 MEDULLA-IDENTITY-R760.10 Only the media runtime writes the rows of its records

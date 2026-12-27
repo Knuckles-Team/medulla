@@ -381,10 +381,15 @@ fn owl_reason(
     };
     medulla_reasoner::owl::validate_supported_profile(&caller_extra)?;
     let extra = caller_extra;
-    let mut direct_subclasses: Vec<(String, String)> = views
+    let stated: Vec<medulla_rdf::oxrdf::Triple> = views
         .iter()
         .flat_map(|view| medulla_reasoner::owl::tbox_triples_from_view(view))
         .chain(extra.iter().cloned())
+        .collect();
+    // The graphs may complete an expression the caller's part begins.
+    medulla_reasoner::owl::refuse_deep_expressions(&stated)?;
+    let mut direct_subclasses: Vec<(String, String)> = stated
+        .into_iter()
         .filter_map(direct_subclass_fact)
         .collect();
     direct_subclasses.sort_unstable();
@@ -553,6 +558,8 @@ fn owl_explain(
     medulla_server_api::schema_compose::validate_and_compose(&view.schema_sources)?;
     let mut triples = medulla_reasoner::owl::tbox_triples_from_view(view);
     triples.extend(caller_extra);
+    // The graph may complete an expression the caller's part begins.
+    medulla_reasoner::owl::refuse_deep_expressions(&triples)?;
 
     let cls = medulla_reasoner::owl::classify_hybrid_weighted(&triples);
 
