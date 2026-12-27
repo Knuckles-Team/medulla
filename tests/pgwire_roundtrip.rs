@@ -3752,7 +3752,7 @@ async fn serial_column_uses_sequence() {
 }
 
 /// The SQLSTATE and message of a refused simple statement.
-async fn refusal_of(client: &tokio_postgres::Client, sql: &str) -> (String, String) {
+async fn statement_refusal(client: &tokio_postgres::Client, sql: &str) -> (String, String) {
     let error = client
         .simple_query(sql)
         .await
@@ -3805,14 +3805,14 @@ async fn constraint_violations_return_sqlstate() {
         .expect("seed child");
 
     // 23505: a duplicate primary key.
-    let (code, _) = refusal_of(
+    let (code, _) = statement_refusal(
         &client,
         &format!("INSERT INTO {children} (id, parent_id, bal) VALUES (1, 1, 5)"),
     )
     .await;
     assert_eq!(code, "23505");
     // 23503: a parent that does not exist, naming the constraint.
-    let (code, message) = refusal_of(
+    let (code, message) = statement_refusal(
         &client,
         &format!("INSERT INTO {children} (id, parent_id, bal) VALUES (2, 99, 5)"),
     )
@@ -3823,7 +3823,7 @@ async fn constraint_violations_return_sqlstate() {
         "{message}"
     );
     // 23514: a failing CHECK, naming the constraint.
-    let (code, message) = refusal_of(
+    let (code, message) = statement_refusal(
         &client,
         &format!("INSERT INTO {children} (id, parent_id, bal) VALUES (3, 1, -1)"),
     )
@@ -3834,20 +3834,21 @@ async fn constraint_violations_return_sqlstate() {
         "{message}"
     );
     // 23502: a NULL in a NOT NULL column.
-    let (code, _) = refusal_of(
+    let (code, _) = statement_refusal(
         &client,
         &format!("INSERT INTO {children} (id, parent_id) VALUES (4, 1)"),
     )
     .await;
     assert_eq!(code, "23502");
     // UPDATE and DELETE are checked too.
-    let (code, _) = refusal_of(
+    let (code, _) = statement_refusal(
         &client,
         &format!("UPDATE {children} SET bal = -5 WHERE id = 1"),
     )
     .await;
     assert_eq!(code, "23514");
-    let (code, _) = refusal_of(&client, &format!("DELETE FROM {parents} WHERE id = 1")).await;
+    let (code, _) =
+        statement_refusal(&client, &format!("DELETE FROM {parents} WHERE id = 1")).await;
     assert_eq!(code, "23503");
     // Every refused statement left the tables unchanged.
     assert_eq!(count_rows(&client, &children).await, 1);
@@ -3870,7 +3871,7 @@ async fn constraint_violations_return_sqlstate() {
         ))
         .await
         .expect("a deferred key is not checked per statement");
-    let (code, message) = refusal_of(&client, "COMMIT").await;
+    let (code, message) = statement_refusal(&client, "COMMIT").await;
     assert_eq!(code, "23503");
     assert!(
         message.contains(&format!("{deferred}_parent_fk")),

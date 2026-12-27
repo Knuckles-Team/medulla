@@ -372,7 +372,7 @@ where
             message = read_message(s, MAX_MYSQL_MESSAGE_BYTES) => message,
             () = session.login_ended() => {
                 let refusal = wire_err_to_packet(&WireSession::session_revoked());
-                return write_packet(s, 0, &refusal).await;
+                return write_packet(s, 0, &refusal).await.map(|_| ());
             }
         };
         // A read error means the client closed the socket.

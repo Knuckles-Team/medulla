@@ -9,7 +9,7 @@ use medulla_identity_core_types::identity::{
     DelegationExtend, DelegationExtensionFacts, DelegationRunItem, MAX_EXTENSION_APPROVALS,
 };
 use medulla_server_graph::dispatch::graph_pipeline::{
-    control_lease_for_engine, work_item_for_engine,
+    control_lease_for_engine, work_item_for_engine, GraphOpContext,
 };
 use medulla_work_types_orchestration::control_lease::{ControlLeaseStatus, ControlLeaseView};
 

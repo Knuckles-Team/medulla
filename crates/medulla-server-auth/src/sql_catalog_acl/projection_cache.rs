@@ -345,16 +345,19 @@ mod tests {
             .map(|name| medulla_tables::schema::TableSchema::new(name, columns.clone()));
         copy.store().create_tables(&schemas).unwrap();
         assert!(copy.store().list_tables().unwrap().len() >= 3);
-        let path = copy.path().to_path_buf();
-        assert!(path.exists());
+        // An open copy has no name already (MEDULLA-DURABLE-KERNEL-R959), and its close makes
+        // neither the file nor its marker appear.
+        let named = || {
+            let own = format!("medulla-ephemeral-{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .filter_map(|entry| entry.unwrap().file_name().into_string().ok())
+                .filter(|name| name.starts_with(&own))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named(), Vec::<String>::new());
         drop(copy);
-        let mut marker = path.clone().into_os_string();
-        marker.push(".clean");
-        assert!(!path.exists());
-        assert!(
-            !Path::new(&marker).exists(),
-            "no marker outlives the projection"
-        );
+        assert_eq!(named(), Vec::<String>::new());
     }
 
     #[test]
