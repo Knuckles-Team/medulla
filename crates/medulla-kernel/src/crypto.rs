@@ -16,10 +16,12 @@
 //! self-describing. When encryption is configured, every value must carry this
 //! format; unsealed bytes fail closed and require an explicit offline conversion.
 //!
-//! Only VALUE bytes are sealed (node/edge property blobs, the semantic store blob).
-//! redb KEYS (graph name, node id, seq) stay plaintext so range scans / point reads
-//! work unchanged — the threat model is "raw .redb file bytes must not reveal node
-//! PROPERTIES", which the gate proves (`grep -c <plaintext> graph-0.redb == 0`).
+//! Only the VALUES of the graph tables are sealed (node and edge properties, vectors, change
+//! envelopes, work rows; `medulla_storage::owner::at_rest` holds the exact list). redb KEYS
+//! (graph name, node id, seq) stay plaintext so range scans and point reads work unchanged. The
+//! write journal keeps the content of each write as it is, and so do the audit log, events,
+//! views and every other store file. So the file of a graph shard does reveal node properties:
+//! keep the data directory on an encrypted disk.
 
 #![cfg(any(feature = "security", feature = "raft", feature = "at-rest"))]
 

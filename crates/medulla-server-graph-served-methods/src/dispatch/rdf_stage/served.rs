@@ -762,6 +762,7 @@ fn build_rows(
     let build = |index| part_rows(&rows, &image, stage, (graph, index), &writer);
     in_order(stage.len(), PART_WORKERS, &build, |part| {
         segments.push(part)?;
+        medulla_server_api::api::dispatch_support::give_back_between_parts();
         limits.admit(segments.bytes(), stage.bytes())
     })?;
     segments.finish()?;

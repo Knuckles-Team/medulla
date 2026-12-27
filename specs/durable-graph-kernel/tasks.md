@@ -1701,6 +1701,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: WORK_ITEM_NOT_TERMINAL, POLICY_DENIED.
   - Accept: `pytest tests/test_checkpoint_deletion_served.py -q`.
 - [ ] T3597 [US1] MEDULLA-DURABLE-KERNEL-R938 Media records open for as long as the store opens
+- [ ] T3729 [US1] MEDULLA-DURABLE-KERNEL-R960 Every text says exactly what the data key covers
+- [ ] T3730 [US1] MEDULLA-DURABLE-KERNEL-R961 With a data key every stored value is sealed
   - Files: `crates/medulla-kernel/src/crypto.rs`, `crates/medulla-h-ingest-repository/src/modality.rs`, `crates/medulla-server-router/src/dispatch/router/data_plane.rs`.
   - Outcome: Every stored media record must still be read after a change of the sign-in secret.
   - Refusal triggers: none.

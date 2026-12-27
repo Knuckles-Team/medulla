@@ -20,8 +20,9 @@ use medulla_server_mutation::mutation_batch::create_private;
 
 use super::read_batch;
 
-/// Bytes of canonical triples one part aims at. All triples of one subject are in one part.
-const PART_BYTES: u64 = 16 * 1024 * 1024;
+/// Bytes of canonical triples one part aims at. All triples of one subject are in one part. The rows
+/// of four parts are built at a time, and one part takes about 20 times its bytes while they are.
+const PART_BYTES: u64 = 8 * 1024 * 1024;
 /// Parts at most: each has a file open while the stage is split.
 const MAX_PARTS: u64 = 256;
 /// Lines of the stage that are read to find where the parts begin.

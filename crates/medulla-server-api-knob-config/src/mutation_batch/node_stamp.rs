@@ -180,6 +180,7 @@ fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Res
             !value.is_null()
                 && !value.as_str().is_some_and(|owner| {
                     medulla_row_guards::authority_guard::names_agent(owner, principal)
+                        || crate::judged_dashboard::names_its_owner(node_id, owner)
                 })
         })
     };

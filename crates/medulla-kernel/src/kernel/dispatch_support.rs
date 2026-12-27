@@ -120,6 +120,56 @@ pub fn marked_row_work() -> Option<MarkedRowWork> {
     MARKED_ROW_WORK.try_with(|work| *work).ok()
 }
 
+/// The one dashboard whose rows the running operation keeps, after it judged its caller by the
+/// grants of the dashboard (MEDULLA-IDENTITY-R963).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedDashboard {
+    /// The node of the dashboard.
+    pub asset_node: String,
+    /// The start of the ids of its revisions, which end with a number.
+    pub revision_prefix: String,
+    /// The person every one of its rows belongs to.
+    pub owner: String,
+}
+
+impl JudgedDashboard {
+    /// Whether `id` is the id of a lineage node of the dashboard.
+    pub fn names_lineage(&self, id: &str) -> bool {
+        id.starts_with("lineage_edge:")
+            && id
+                .strip_suffix(self.asset_node.as_str())
+                .is_some_and(|start| start.ends_with('>'))
+    }
+
+    /// Whether `id` is the id of a row of the dashboard: itself, a revision or a lineage node.
+    pub fn names(&self, id: &str) -> bool {
+        let is_revision = id
+            .strip_prefix(self.revision_prefix.as_str())
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()));
+        id == self.asset_node || is_revision || self.names_lineage(id)
+    }
+}
+
+/// The answer of a judged write whose record changed after it was read. Nothing was written.
+pub const JUDGED_RECORD_CHANGED: &str = "INVALID_ARGUMENT: the record changed since it was read";
+
+tokio::task_local! {
+    static JUDGED_DASHBOARD: JudgedDashboard;
+}
+
+/// Run `future`, a write of rows of `dashboard` alone, after the caller was judged by its grants.
+pub async fn with_judged_dashboard<F: std::future::Future>(
+    dashboard: JudgedDashboard,
+    future: F,
+) -> F::Output {
+    JUDGED_DASHBOARD.scope(dashboard, future).await
+}
+
+/// Ask `question` about the dashboard whose rows the running operation keeps; `false` for none.
+pub fn asks_judged_dashboard(question: impl FnOnce(&JudgedDashboard) -> bool) -> bool {
+    JUDGED_DASHBOARD.try_with(question).unwrap_or(false)
+}
+
 tokio::task_local! {
     static FINISHING_ADMITTED_WRITE: ();
 }

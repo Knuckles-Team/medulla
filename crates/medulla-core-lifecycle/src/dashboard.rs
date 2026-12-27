@@ -121,6 +121,22 @@ pub fn access_of(asset: &DashboardAsset, caller: &Caller<'_>) -> Option<Access> 
         .max()
 }
 
+/// Whom the rows of the dashboard name as readers beside the owner (MEDULLA-IDENTITY-R963): the
+/// names its grants hold, and nobody while it is deleted. A name the row rule would read as a team
+/// or as everybody is left out; such a grant counts for the dashboard operation only.
+pub fn named_readers(state: &DashboardState) -> Vec<String> {
+    if state.removed_at_ms.is_some() {
+        return Vec::new();
+    }
+    state
+        .asset
+        .grants
+        .iter()
+        .map(|grant| grant.principal_or_group.clone())
+        .filter(|name| !name.starts_with("team:") && name != "*")
+        .collect()
+}
+
 /// The links one save rebuilds: each panel's data source, and the terms and concepts it names.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DashboardLinks {

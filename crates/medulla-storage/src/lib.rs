@@ -50,6 +50,7 @@ pub use owner::agent_library_upgrade::{
     AgentLibraryUpgradeReport, GraphShardInspectionOptions, GraphShardSource,
     GraphShardUpgradeReport, ValidatedAgentLibraryUpgrade, ValidatedGraphShardUpgrade,
 };
+pub use owner::at_rest::NOT_COVERED as NOT_COVERED_AT_REST;
 pub use owner::blob_shared::{
     BlobSharedRead, BlobSharedServiceHandle, BlobSharedServiceVerifier, BlobSharedTable,
     BlobSharedWrite, CasChunkRows, CasRefcountRows,

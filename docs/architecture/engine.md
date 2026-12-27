@@ -258,9 +258,11 @@ is the exact signer-backed `security:bootstrap` self-registration that creates t
 first `System` identity; normal durable RBAC applies immediately afterward. RLS is
 always default-deny, and the result cache key folds in the caller's complete RLS
 context (`rls_cache_hash`), so one authority's filtered result is never served to
-another. Encryption-at-rest seals redb durable **value** blobs with
+another. Encryption-at-rest seals the **values** of the graph tables with
 ChaCha20-Poly1305 (keys stay plaintext so range scans work); a wrong key fails the
-read rather than silently returning ciphertext.
+read rather than silently returning ciphertext. It does not cover the write journal,
+which holds the content of each write, or the other stores: see
+[what the encryption key covers](../operations/runbook.md#what-the-encryption-key-covers).
 
 ---
 

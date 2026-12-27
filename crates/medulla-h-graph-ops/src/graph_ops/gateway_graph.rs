@@ -1168,6 +1168,7 @@ pub fn apply_claim_next(
 /// `Batch`: the shared `medulla-core` application; a read fault aborts the staged commit, so
 /// nothing the batch wrote is committed. The promotion of a classification claim commits both of
 /// its writes or none (MEDULLA-TYPED-PACKS-R652.3): a condition that no longer holds aborts it.
+/// So does the write of a judged record, the grants of a dashboard among them.
 pub fn apply_batch(
     core: &GraphCore,
     operations: &[medulla_query_types::wire::BatchOperation],
@@ -1187,6 +1188,9 @@ pub fn apply_batch(
             "INVALID_ARGUMENT: the claim or the markings of its asset changed since they were read"
                 .to_string(),
         );
+    }
+    if marked_row_work() == Some(MarkedRowWork::JudgedRecord) && results.iter().any(failed) {
+        return Err(medulla_kernel::kernel::dispatch_support::JUDGED_RECORD_CHANGED.to_string());
     }
     ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::Batch>(
         medulla_query_types::wire::BatchResult { results },

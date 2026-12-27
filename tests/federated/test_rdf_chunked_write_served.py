@@ -162,8 +162,10 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
             media_type=MEDIA,
             chunk_bytes=CHUNK_BYTES,
         )
-        # The commit alone; no question over the new graph has ended yet.
-        commit_growth = _peak_kib(pid) - before_peak
+        # What the import took and what it left, both when it has answered. What it
+        # freed has gone back by then, and a later question takes its own memory.
+        peak_growth = _peak_kib(pid) - before_peak
+        remains = _resident_kib(pid) - before_peak
     finally:
         reader.stop.set()
         reader.join(timeout=120)
@@ -176,11 +178,11 @@ def test_a_graph_larger_than_one_frame_commits_atomically(
     assert after_count == loaded
     assert set(reader.seen) <= {before_count, loaded}, sorted(set(reader.seen))
 
-    peak_growth = _peak_kib(pid) - before_peak
-    resident_growth = _resident_kib(pid) - before_peak
-    bound = max(resident_growth, 0) + (PAYLOAD_BYTES // 1024) // 4
-    print("peak growth KiB:", commit_growth, "commit,", peak_growth, "after a read")
-    assert peak_growth <= bound, (commit_growth, peak_growth, resident_growth, bound)
+    bound = max(remains, 0) + (PAYLOAD_BYTES // 1024) // 4
+    read_growth = _peak_kib(pid) - before_peak
+    print("peak growth KiB:", peak_growth, "import,", read_growth, "after a read")
+    print("remains KiB:", remains, "after the import, bound", bound)
+    assert peak_growth <= bound, (peak_growth, remains, bound, read_growth)
 
 
 def test_a_corrupt_chunk_and_a_gap_leave_the_graph_as_it_was(

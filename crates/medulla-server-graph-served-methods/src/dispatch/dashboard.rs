@@ -13,6 +13,10 @@
 //! * `Grant` and `Revoke` change one grantee's grant and leave the others as stored. They commit
 //!   as a compare-and-set on the stored grants and re-decide on a lost race, so two callers
 //!   changing different grantees both land and no caller has to read-modify-write the list.
+//! * The dashboard, its revisions and its lineage nodes are private rows of its owner that name the
+//!   granted persons (MEDULLA-IDENTITY-R963); each change of the grants changes all of them in its
+//!   own commit. A grant to a group counts here only: this module reads and writes the rows for the
+//!   member after the check of the grant.
 //! * `Share` replaces the grants, `Delete` soft-deletes, `Restore` brings a deleted dashboard back
 //!   inside its retention; each needs the owner.
 //! * `Get` checks the grant, counts the view and answers the body.
@@ -24,17 +28,23 @@
 use std::sync::Arc;
 
 use medulla_core_lifecycle::dashboard::{
-    delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
-    state_from_properties, view, Caller, DashboardRefusal, DashboardState,
+    access_of, delete, grant, named_readers, node_properties, restore, retention_ends_ms, revoke,
+    save, share, state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };
-use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+use medulla_kernel::kernel::dispatch_support::{
+    with_judged_dashboard, with_marked_row_work, JudgedDashboard, MarkedRowWork,
+    JUDGED_RECORD_CHANGED,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
     DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
     DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
 };
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_query_types::wire::BatchOperation;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::row_sight::RowSight;
 use medulla_types::tenant_identity::{tenant_scope_of, NODE_TENANT_PROPERTY};
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types_contract::dashboard::{
@@ -45,7 +55,7 @@ use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
 use medulla_server_graph::dispatch::graph_client::{
-    encode, read_node, took_effect, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
+    encode, read_node, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
 };
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
@@ -109,8 +119,89 @@ fn text_list(properties: &Properties, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The keys that say whose a row is and who reads it.
+const OWNER_KEY: &str = "_owner_id";
+const SCOPE_KEY: &str = "_shared_scope";
+const READERS_KEY: &str = "_grants";
+
+/// The rows of one dashboard, for the writes made after its grants were checked.
+fn rows_of(dashboard: &DashboardState) -> JudgedDashboard {
+    let id = &dashboard.asset.id;
+    JudgedDashboard {
+        asset_node: dashboard_node_id(id),
+        revision_prefix: format!("dashboard_revision:{id}:"),
+        owner: dashboard.asset.owner.clone(),
+    }
+}
+
+/// `properties` as a private row of the owner that names the readers of the dashboard.
+fn private(mut properties: Properties, dashboard: &DashboardState) -> Properties {
+    properties.insert(OWNER_KEY.into(), dashboard.asset.owner.clone().into());
+    properties.insert(SCOPE_KEY.into(), "private".into());
+    properties.insert(READERS_KEY.into(), named_readers(dashboard).into());
+    properties
+}
+
+/// The ids of the revisions and of the lineage nodes of a stored dashboard.
+fn dependent_rows(dashboard: &DashboardState, properties: &Properties) -> Vec<String> {
+    let id = &dashboard.asset.id;
+    let sources = text_list(properties, LINK_SOURCES);
+    (1..=dashboard.asset.revision)
+        .map(|revision| dashboard_revision_node_id(id, revision))
+        .chain(
+            sources
+                .iter()
+                .map(|source| lineage_edge_id(source, &dashboard_node_id(id))),
+        )
+        .collect()
+}
+
+/// The stored row of the dashboard node `id`, for the check of its grants, and whether the caller
+/// reads it itself. The caller reads the
+/// graph, but it need not read the row: a group it belongs to may be the one with the grant. What
+/// is not decided by a share still counts, the markings of the row above all.
+async fn stored_row(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    id: &str,
+) -> Result<Option<(Properties, bool)>, String> {
+    let node = dashboard_node_id(id);
+    // The served read checks the access to the graph and loads it.
+    let seen = read_node(state, target, &node).await?;
+    let (core, isolation) = {
+        let guard = state.read().await;
+        let Some(entry) = guard.registry.get(target.graph) else {
+            return Ok(None);
+        };
+        (Arc::clone(&entry.core), guard.isolation.clone())
+    };
+    let Some(stored) = core.get_node_properties(&node) else {
+        return Ok(None);
+    };
+    let malformed = |_| "INVALID_ARGUMENT: the node properties are malformed".to_string();
+    let properties = medulla_types::msgpack::decode_property_object(&stored).map_err(malformed)?;
+    let mut open = properties.clone();
+    open.remove(READERS_KEY);
+    open.insert(SCOPE_KEY.into(), "org".into());
+    let authority = GraphReadAuthority::from_verified(target.verified, &isolation)?;
+    let sight = authority.row_sight(&core, &node, &encode(&open)?);
+    // A row somebody wrote under this id without the operation is no dashboard of the owner it
+    // names, so it is never written for that owner.
+    let owner = properties.get("owner").and_then(Value::as_str);
+    let own = cfg!(not(feature = "security"))
+        || owner.is_some() && owner == properties.get(OWNER_KEY).and_then(Value::as_str);
+    if sight == RowSight::Full && own {
+        return Ok(Some((properties, seen.is_some())));
+    }
+    match seen {
+        Some(_) => Err(invalid(format!("node '{node}' is not a dashboard asset"))),
+        None => Err(refused(DashboardRefusal::NotGranted)),
+    }
+}
+
 /// The stored dashboard and its raw properties; `None` when no such node exists. A node of
-/// another tenant is refused as not granted, never answered.
+/// another tenant is refused as not granted, never answered. Every caller of this checks the grant
+/// of the request before it answers or writes anything.
 async fn load(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
@@ -119,7 +210,7 @@ async fn load(
     if id.trim().is_empty() || id.len() > 512 {
         return Err(invalid("a dashboard id is 1 to 512 bytes"));
     }
-    let Some(properties) = read_node(state, target, &dashboard_node_id(id)).await? else {
+    let Some((properties, seen)) = stored_row(state, target, id).await? else {
         return Ok(None);
     };
     if properties.get(TENANT_PROPERTY).and_then(Value::as_str) != Some(target.verified.tenant()) {
@@ -131,7 +222,74 @@ async fn load(
             dashboard_node_id(id)
         )));
     };
+    if !seen {
+        // The row names persons only. A group of the request may have the grant.
+        let caller = Caller {
+            principal: target.verified.agent_id(),
+            groups: target.verified.roles(),
+        };
+        if access_of(&stored.asset, &caller).is_none() {
+            return Err(refused(DashboardRefusal::NotGranted));
+        }
+        audit_group_read(state, target, id).await?;
+    }
     Ok(Some((stored, properties)))
+}
+
+/// Record that the engine reads the dashboard `id` for the person of the request, whom only a
+/// group admits. What cannot be recorded is not read.
+#[cfg(all(feature = "redb", feature = "security"))]
+async fn audit_group_read(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    id: &str,
+) -> Result<(), String> {
+    use medulla_store::redb_store::{audit_machine, read_audit_chain_scope, OperationAuditEvent};
+    use sha2::{Digest, Sha256};
+    let unavailable = || {
+        let code = ServerErrorCode::AuditUnavailable.as_str();
+        format!("{code}: the reading of the dashboard for a group cannot be audited")
+    };
+    // A deployment without durable persistence holds no audit chain, for any read.
+    let Some(persistence) = state.read().await.persistence.clone() else {
+        return Ok(());
+    };
+    if medulla_persistence::AsRedb::as_redb(&*persistence).is_none() {
+        return Err(unavailable());
+    }
+    let digest = |text: &str| format!("{:x}", Sha256::digest(text.as_bytes()));
+    let attempt = format!("{}\0{}", target.req_id, target.verified.idempotency_key());
+    let event = OperationAuditEvent {
+        tenant: target.verified.tenant().to_string(),
+        principal: target.verified.principal_persistence_id(),
+        op: "dashboard.read_for_group".to_string(),
+        surface: "dispatch".to_string(),
+        params_sha256: digest(&dashboard_node_id(id)),
+        status: audit_machine::AUDIT_MACHINE.initial,
+        request_id: format!("dashboard-{}", digest(&attempt)),
+        audit_class: "event".to_string(),
+        subject_iri: None,
+        policy_iri: None,
+        evidence: Default::default(),
+    };
+    event.named().validate().map_err(|_| unavailable())?;
+    let chain = read_audit_chain_scope(
+        &event.tenant,
+        &medulla_kernel::persist::sanitize(target.graph),
+    );
+    let outcome = audit_machine::AuditEvent::Succeed;
+    medulla_persistence::redb_backend::queue_audit(&persistence, chain, &event, outcome)
+        .map_err(|_| unavailable())
+}
+
+/// A build without the store or the row rules hides no row from a group.
+#[cfg(not(all(feature = "redb", feature = "security")))]
+async fn audit_group_read(
+    _state: &Arc<RwLock<ServerState>>,
+    _target: &GraphTarget<'_>,
+    _id: &str,
+) -> Result<(), String> {
+    Ok(())
 }
 
 fn operation(id: &str, properties: Properties) -> Value {
@@ -153,31 +311,16 @@ async fn serve(
         groups: &groups,
     };
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let _turn = turn_of(target.graph, op).lock().await;
     match op {
         DashboardAssetOp::Save { id, body, revision } => {
             save_dashboard(state, target, &caller, id, body.clone(), *revision, now_ms).await
         }
         DashboardAssetOp::Share { id, grants } => {
-            let (stored, _) = required(load(state, target, id).await?, id)?;
-            let grants = share(&stored, grants.clone(), &caller).map_err(refused)?;
-            let mut next = stored.clone();
-            next.asset.grants = grants;
-            let mut properties = Properties::new();
-            properties.insert(
-                "grants".into(),
-                serde_json::to_string(&next.asset.grants)
-                    .map_err(invalid)?
-                    .into(),
-            );
-            properties.insert("grants_by".into(), caller.principal.into());
-            properties.insert("grants_at_ms".into(), now_ms.into());
-            commit(
-                state,
-                target,
-                vec![operation(&dashboard_node_id(id), properties)],
-            )
-            .await?;
-            Ok(receipt(&next))
+            change_grants(state, target, &caller, id, now_ms, |stored| {
+                share(stored, grants.clone(), &caller)
+            })
+            .await
         }
         DashboardAssetOp::Grant { id, grant: one } => {
             change_grants(state, target, &caller, id, now_ms, |stored| {
@@ -198,7 +341,7 @@ async fn serve(
             id,
             expected_revision,
         } => {
-            let (stored, _) = required(load(state, target, id).await?, id)?;
+            let (stored, held) = required(load(state, target, id).await?, id)?;
             let removed = delete(&stored, &caller, now_ms, *expected_revision).map_err(refused)?;
             let mut next = stored.clone();
             next.removed_at_ms = Some(removed);
@@ -208,28 +351,20 @@ async fn serve(
                 retention_ends_ms(removed, dashboard_retention_days()).into(),
             );
             properties.insert("removed_by".into(), caller.principal.into());
-            commit(
-                state,
-                target,
-                vec![operation(&dashboard_node_id(id), properties)],
-            )
-            .await?;
+            let operations = with_dependents(&next, &held, properties);
+            commit(state, target, &next, operations).await?;
             Ok(receipt(&next))
         }
         DashboardAssetOp::Restore { id } => {
-            let (stored, _) = required(load(state, target, id).await?, id)?;
+            let (stored, held) = required(load(state, target, id).await?, id)?;
             restore(&stored, &caller, now_ms, dashboard_retention_days()).map_err(refused)?;
             let mut next = stored.clone();
             next.removed_at_ms = None;
             let mut properties = node_properties(&next, Some(&body_text(&next)?), tenant);
             properties.insert("retention_ends_ms".into(), Value::Null);
             properties.insert("removed_by".into(), Value::Null);
-            commit(
-                state,
-                target,
-                vec![operation(&dashboard_node_id(id), properties)],
-            )
-            .await?;
+            let operations = with_dependents(&next, &held, properties);
+            commit(state, target, &next, operations).await?;
             Ok(receipt(&next))
         }
         DashboardAssetOp::Get { id } => {
@@ -245,18 +380,50 @@ async fn serve(
             );
             properties.insert("usage_count".into(), usage_count.into());
             properties.insert("last_viewed_ms".into(), viewed_ms.into());
-            commit(
-                state,
-                target,
-                vec![operation(&dashboard_node_id(id), properties)],
-            )
-            .await?;
+            let operations = vec![operation(&dashboard_node_id(id), properties)];
+            commit(state, target, &stored, operations).await?;
             let mut next = stored;
             next.usage_count = usage_count;
             next.last_viewed_ms = Some(viewed_ms);
             Ok(receipt(&next))
         }
     }
+}
+
+/// The write of the dashboard node with `properties`, and of the readers on all its other rows.
+fn with_dependents(
+    dashboard: &DashboardState,
+    held: &Properties,
+    properties: Properties,
+) -> Vec<Value> {
+    let asset = operation(
+        &dashboard_node_id(&dashboard.asset.id),
+        private(properties, dashboard),
+    );
+    let others = dependent_rows(dashboard, held)
+        .into_iter()
+        .map(|row| operation(&row, private(Properties::new(), dashboard)));
+    std::iter::once(asset).chain(others).collect()
+}
+
+/// One change of a dashboard at a time: a save writes the readers it read, so a grant taken back
+/// meanwhile would come back with it.
+fn turn_of(graph: &str, op: &DashboardAssetOp) -> &'static tokio::sync::Mutex<()> {
+    use std::hash::{Hash, Hasher};
+    static TURNS: std::sync::LazyLock<Vec<tokio::sync::Mutex<()>>> =
+        std::sync::LazyLock::new(|| (0..64).map(|_| Default::default()).collect());
+    let id = match op {
+        DashboardAssetOp::Save { id, .. }
+        | DashboardAssetOp::Share { id, .. }
+        | DashboardAssetOp::Grant { id, .. }
+        | DashboardAssetOp::Revoke { id, .. }
+        | DashboardAssetOp::Delete { id, .. }
+        | DashboardAssetOp::Restore { id }
+        | DashboardAssetOp::Get { id } => id,
+    };
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (graph, id).hash(&mut hasher);
+    &TURNS[hasher.finish() as usize % TURNS.len()]
 }
 
 /// How many times a `Grant` or `Revoke` re-reads and re-decides after losing the compare-and-set
@@ -289,24 +456,34 @@ async fn change_grants(
                 properties.get(key).cloned().unwrap_or(Value::Null),
             );
         }
-        let mut updates = Properties::new();
+        let mut next = stored;
+        next.asset.grants = grants;
+        let mut updates = private(Properties::new(), &next);
         updates.insert(
             "grants".into(),
-            serde_json::to_string(&grants).map_err(invalid)?.into(),
+            serde_json::to_string(&next.asset.grants)
+                .map_err(invalid)?
+                .into(),
         );
         updates.insert("grants_by".into(), caller.principal.into());
         updates.insert("grants_at_ms".into(), now_ms.into());
-        let grant = Method::CompareAndSetNodeFields {
+        let mut operations = vec![BatchOperation::CompareAndSetNodeFields {
             node_id: dashboard_node_id(id),
             conditions_msgpack: encode(&conditions)?,
             updates_msgpack: encode(&updates)?,
-        };
-        let committed =
-            with_marked_row_work(MarkedRowWork::JudgedRecord, write(state, target, grant)).await?;
-        if took_effect(&committed) {
-            let mut next = stored;
-            next.asset.grants = grants;
-            return Ok(receipt(&next));
+        }];
+        for node_id in dependent_rows(&next, &properties) {
+            operations.push(BatchOperation::CompareAndSetNodeFields {
+                node_id,
+                conditions_msgpack: encode(&Properties::new())?,
+                updates_msgpack: encode(&private(Properties::new(), &next))?,
+            });
+        }
+        let change = write(state, target, Method::Batch { operations });
+        match judged(&next, change).await {
+            Ok(_) => return Ok(receipt(&next)),
+            Err(refusal) if refusal.contains(JUDGED_RECORD_CHANGED) => {}
+            Err(refusal) => return Err(refusal),
         }
     }
     Err(invalid(format!(
@@ -322,16 +499,19 @@ fn required(
     found.ok_or_else(|| refused(DashboardRefusal::NotGranted))
 }
 
+/// Run a write of rows of `dashboard` alone, whose grants admitted the caller.
+async fn judged<F: std::future::Future>(dashboard: &DashboardState, write: F) -> F::Output {
+    let write = with_marked_row_work(MarkedRowWork::JudgedRecord, write);
+    with_judged_dashboard(rows_of(dashboard), write).await
+}
+
 async fn commit(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
+    dashboard: &DashboardState,
     operations: Vec<Value>,
 ) -> Result<(), String> {
-    with_marked_row_work(
-        MarkedRowWork::JudgedRecord,
-        write_batch(state, target, &operations),
-    )
-    .await
+    judged(dashboard, write_batch(state, target, &operations)).await
 }
 
 async fn save_dashboard(
@@ -416,7 +596,7 @@ async fn save_dashboard(
     );
     asset.insert("saved_by".into(), plan.saved_by.clone().into());
     asset.insert("saved_at_ms".into(), plan.saved_at_ms.into());
-    operations.push(operation(&asset_node, asset));
+    operations.push(operation(&asset_node, private(asset, &next)));
 
     let mut revision = Properties::new();
     revision.insert("type".into(), DASHBOARD_REVISION_LABEL.into());
@@ -433,7 +613,7 @@ async fn save_dashboard(
     revision.insert("body".into(), plan.body_json.clone().into());
     operations.push(operation(
         &dashboard_revision_node_id(id, plan.asset.revision),
-        revision,
+        private(revision, &next),
     ));
 
     for source in &linked_sources {
@@ -449,7 +629,10 @@ async fn save_dashboard(
         hop.insert("from".into(), source.clone().into());
         hop.insert("to".into(), asset_node.clone().into());
         hop.insert("hop".into(), HOP_RESOURCE.into());
-        operations.push(operation(&lineage_edge_id(source, &asset_node), hop));
+        operations.push(operation(
+            &lineage_edge_id(source, &asset_node),
+            private(hop, &next),
+        ));
     }
     for (term, predicate) in &term_edges {
         let mut edge = Properties::new();
@@ -460,7 +643,7 @@ async fn save_dashboard(
             "op": "upsert_edge", "source": term, "target": asset_node, "properties": edge,
         }));
     }
-    commit(state, target, operations).await?;
+    commit(state, target, &next, operations).await?;
     Ok(receipt(&next))
 }
 

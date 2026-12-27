@@ -24,6 +24,9 @@ pub async fn commit_asset(
     graph: &str,
     record: medulla_catalog::emit::AssetRecord<'_>,
 ) -> Result<(), String> {
+    if let medulla_catalog::emit::AssetRecord::StoredQuery(query) = &record {
+        share_as_record(state, req, verified_context, graph, query).await?;
+    }
     let evidence = asset_evidence(state, req, verified_context, graph, &record).await;
     let links = medulla_catalog::emit::AssetLinks {
         owner: evidence.owner.as_deref(),
@@ -70,6 +73,59 @@ pub async fn commit_asset(
         }
     }
     Ok(())
+}
+
+/// Give the catalog node of a stored query the share of the query, before the catalog says anything
+/// on it (MEDULLA-IDENTITY-R962). A node that is not there yet is made with it. The share of a
+/// version is fixed when it is published. A stored query is the one record of a person in the
+/// catalog: agent versions, organizations, workflows, runs and products are records of the tenant.
+#[cfg(feature = "rdf")]
+async fn share_as_record(
+    state: &Arc<RwLock<ServerState>>,
+    req: &DispatchHeader,
+    verified_context: &VerifiedRequestContext,
+    graph: &str,
+    query: &medulla_source_types::stored_query::StoredQuery,
+) -> Result<(), String> {
+    use medulla_isolation::isolation::share::{GRANTS_KEY, GRANT_RIGHTS_KEY, SHARED_SCOPE_KEY};
+    use medulla_server_router_arms_request_boundary::dispatch::router::share;
+
+    let record = format!("stored_query:{}:{}", query.name, query.version);
+    let version = format!("{}:{}", query.name, query.version);
+    let node = medulla_catalog::emit::asset_node("stored-query", &version);
+    let catalog = format!("<{node}>");
+    let stored = share::read_node(state, req, verified_context, graph, &record)
+        .await?
+        .ok_or_else(|| format!("CATALOG_EMIT_FAILED: '{record}' is not readable"))?;
+    if let Some(held) = share::read_node(state, req, verified_context, graph, &catalog).await? {
+        let next = share::state_of(&record, &stored);
+        if share::state_of(&record, &held) == next {
+            return Ok(());
+        }
+        return share::commit_share(state, req, verified_context, &catalog, &held, &next).await;
+    }
+    let mut keys = share::Properties::new();
+    for key in [SHARED_SCOPE_KEY, GRANTS_KEY, GRANT_RIGHTS_KEY] {
+        if let Some(value) = stored.get(key) {
+            keys.insert(key.to_string(), value.clone());
+        }
+    }
+    let made = dispatch_graph_op(
+        state,
+        graph,
+        req.id,
+        req.agent_id.as_deref(),
+        &verified_context.with_derived_attempt("catalog-node-made"),
+        Method::AddNode {
+            node_id: catalog,
+            properties_msgpack: rmp_serde::to_vec_named(&keys).map_err(|e| e.to_string())?,
+        },
+    )
+    .await;
+    match made.refusal_text() {
+        Some(refusal) => Err(format!("CATALOG_EMIT_FAILED: {refusal}")),
+        None => Ok(()),
+    }
 }
 
 /// How many catalog emits failed after their record committed, read from the registered

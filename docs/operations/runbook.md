@@ -44,7 +44,7 @@ one main build now. Only `raft`/`compute-dist` (the `cluster` layer) and `gpu-cu
 | `GRAPH_SERVICE_TLS_CERT` / `GRAPH_SERVICE_TLS_KEY` | PEM server identity for native TCP TLS. Both are required together. | (none) |
 | `GRAPH_SERVICE_TLS_CLIENT_CA` | Optional client CA bundle; setting it requires mTLS. | (none) |
 | `GRAPH_SERVICE_AUTH_SECRET` | Non-empty HMAC secret for `eg2.` plus protocol-specific credential derivation. Changing it hides every media record stored before (see `../architecture/modality_serving.md`). **Required.** | (none) |
-| `MEDULLA_ENCRYPTION_KEY` | Encryption-at-rest key material for redb value blobs (feature `security`). Keep it in the deployment secret/KMS boundary; it is never persisted or logged. Required before the first start if the server stores [media records](../architecture/modality_serving.md#live-graph-service). | (none) |
+| `MEDULLA_ENCRYPTION_KEY` | Encryption-at-rest key material for the values of the graph tables (feature `security`); [what it covers](#what-the-encryption-key-covers). Keep it in the deployment secret/KMS boundary; it is never persisted or logged. Required before the first start if the server stores [media records](../architecture/modality_serving.md#live-graph-service). | (none) |
 | `MEDULLA_ENCRYPTION_KEY_ID` | Stable, non-secret KMS object identifier pinned into each encrypted shard and backup manifest. Existing single-secret deployments default to `legacy`; changing it is an explicit offline rotation boundary. | `legacy` |
 | `MEDULLA_ENCRYPTION_KEY_VERSION` | Stable, non-secret key version pinned beside the encryption canary. Existing single-secret deployments default to `1`; changing it is an explicit offline rotation boundary. | `1` |
 | `MEDULLA_ENCRYPTION_REQUIRED` | Missing-key posture: `off` / `warn` / `on`. Unset/unrecognized ⇒ `warn`; `on` refuses startup before writer/listener admission. | `warn` |
@@ -157,10 +157,10 @@ identity out of band.
 **A bundle is as confidential as the store.** It holds the graphs, files and identity records of every
 tenant. Whoever can read it can read them all, so give it the protection, access rights and retention
 of the data directory. The manifest holds no secret. `MEDULLA_ENCRYPTION_KEY` does not change this: it
-seals the stored values of the graph shards only. The content of files, the objects of the S3 service,
-time series, statecharts, key-value entries and the identity records lie unencrypted in the data
-directory and in the bundle. Use an encrypted volume and an encrypted place for bundles if you need
-more.
+seals the values of the graph tables only. The write journal with the content of each write and every
+other store lie unencrypted in the data directory and in the bundle
+([what the key covers](#what-the-encryption-key-covers)). Use an encrypted volume and an encrypted
+place for bundles.
 
 **A bundle decides who has which right.** Its digests find damage. They are not signed, so whoever can
 write a bundle can give any account any right in the engine that is restored from it. Take a bundle only
@@ -529,8 +529,60 @@ backend and name it in `secret_ref`; a setting that holds one is refused by its 
 | Capability | Enable | Notes |
 |------------|--------|-------|
 | Row-Level Security (per-agent read/plan-path view filter) | always in served mode | strict/default-deny across every wire; no runtime toggle |
-| Encryption-at-rest (values of the graph shards; not files, series or other stores) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
+| Encryption-at-rest (values of the graph tables; not the write journal, files, series or other stores) | `security` + `MEDULLA_ENCRYPTION_KEY` | ChaCha20-Poly1305 (RustCrypto — no ring/openssl); rides the redb tier |
 | Hash-chained tamper-evident audit log | `security` | over the durable ledger (sha2/hmac) |
+
+### What the encryption key covers
+
+`MEDULLA_ENCRYPTION_KEY` seals the values of the graph tables in the shard files (`graph-N.redb`). It
+does not seal the whole data directory. **Keep the data directory and every copy of it on an encrypted
+disk.** The server says this in its log when it starts with a key.
+
+Sealed, the values of these tables:
+
+<!-- at-rest:sealed -->
+`nodes`, `edges`, `semantic_store`, `change_envelopes`, `content_versions`, `change_cursors`,
+`change_blobs`, `change_features`, `change_evidence`, `change_policies`, `change_lineage`,
+`resource_reservations`, `resource_hosts`, `resource_fairness`, `resource_disk_policies`,
+`capacity_cells`, `capacity_leases`, `capacity_usage`, `capacity_idempotency`,
+`repository_enrichment_budgets`, `repository_enrichment_policy_revisions`,
+`repository_enrichment_supersessions`, `repository_enrichment_parks`, `work_item_current_plans`,
+`work_item_run_checkpoints`, `work_item_effect_receipts`, `work_item_admitted_requests`,
+`work_item_claim_capabilities`, `work_item_claim_capability_invocations`,
+`native_work_item_authority`, `development_lane_holds`, `development_lane_counters`,
+`development_lane_policies`, `development_lane_invocations`, `xshard_prepare`,
+`xshard_decision_certificate`.
+<!-- at-rest:end -->
+
+Not sealed in the shard files:
+
+- the keys of all rows, sealed tables included: names of graphs, tenants and nodes, ids and numbers;
+- the write journal and its outbox (the tables `ledger_*` and `mutation_*`). **An entry of the journal
+  holds the content of the write**, so the properties of a node are readable there, also after the node
+  was changed or deleted, for as long as the entry is kept;
+- the values of these tables. The payload of a command in `raft_log` is sealed with a key made from
+  `GRAPH_SERVICE_AUTH_SECRET`, not with this one. In `work_item_transitions` the history is sealed and
+  the index of the open items is not:
+
+<!-- at-rest:unsealed -->
+`audit_chain`, `audit_requests`, `provenance_anchor_members`, `observer_events`, `graph_meta`,
+`graph_creator`, `write_days`, `matviews`, `plan_matviews`, `matview_operator_state`,
+`work_item_command_sequence`, `work_item_transitions`, `resource_reservation_tenant_index`,
+`resource_reservation_attempts`, `resource_exclusivity`, `resource_concurrency`,
+`resource_anti_affinity`, `development_lane_tenant_index`, `development_lane_lane_index`,
+`development_lane_repository_branch_index`, `development_lane_worktree_index`,
+`development_lane_work_item_index`, `development_lane_pressure_index`, `raft_log`, `raft_meta`,
+`xshard_decision`, `series_chunks`, `series_meta`, `series_projection_state`, `encryption_canary`,
+`storage_scrub_cursor`.
+<!-- at-rest:end -->
+
+Not sealed at all, every other store in the data directory: files and S3 objects, time series, SQL
+tables, key-value entries, jobs, statecharts, schedules, the agent library with its decision records,
+branches, the catalog, identity records and roles, administrative writes, the files of the full-text
+and vector indexes, graphs moved to the cold store, and the files of a running import. Passwords are
+stored as hashes, and the secrets of a second factor are sealed on their own. Answers kept for repeated
+questions live in memory only; the answer of a write is part of the journal. A backup bundle holds the
+same data in the same form.
 
 ### What a deleted and a cleared graph leave behind
 

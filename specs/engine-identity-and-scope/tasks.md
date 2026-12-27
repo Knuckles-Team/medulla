@@ -635,6 +635,21 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Outcome: The stored right must decide every write.
   - Refusal triggers: ACCESS_DENIED, INVALID_ARGUMENT.
   - Accept: `pytest tests/identity/test_share_rights_served.py -q`.
+- [ ] T3731 [US1] MEDULLA-IDENTITY-R962 The catalog node of a stored query has the readers of the query
+  - Files: `crates/medulla-server-router-arms/src/dispatch/router/catalog_emit.rs`.
+  - Outcome: The engine must give the catalog node the share of the version.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/identity/test_private_catalog_nodes_served.py -q`.
+- [ ] T3732 [US1] MEDULLA-IDENTITY-R963 The rows of a dashboard are read by its owner and by whom its grants name
+  - Files: `crates/medulla-server-graph-served-methods/src/dispatch/dashboard.rs`, `crates/medulla-server-api-knob-config/src/judged_dashboard.rs`, `crates/medulla-kernel/src/kernel/dispatch_support.rs`.
+  - Outcome: The engine must tell nothing of a dashboard to a caller whom no grant names.
+  - Refusal triggers: DASHBOARD_NOT_GRANTED, AUDIT_UNAVAILABLE.
+  - Accept: `pytest tests/identity/test_private_dashboards_served.py -q`.
+- [ ] T3733 [US1] MEDULLA-IDENTITY-R964 A share may name a group of the verified request
+  - Files: `crates/medulla-isolation/src/isolation.rs`, `crates/medulla-server-api-knob-config/src/carrier.rs`.
+  - Outcome: The engine must admit a request of the group a row names and no other.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/identity/test_group_shares_served.py -q`.
 - [ ] T3612 [US1] MEDULLA-IDENTITY-R760.45 A row open to the tenant is changed by others only when its owner says so
   - Files: `crates/medulla-graph-core/src/rls.rs`, `crates/medulla-isolation/src/isolation/row_write.rs`, `crates/medulla-isolation/src/isolation/share.rs`, `crates/medulla-identity-core-types/src/acl.rs`, `tests/identity/test_share_rights_served.py`.
   - Outcome: The engine must change an open row of somebody else only when its owner opened it for changes.

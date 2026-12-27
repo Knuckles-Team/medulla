@@ -36,7 +36,8 @@ use medulla_result_types::{
     outcome_bundle::RUN_EVENT_OUTBOX_TOPIC,
 };
 use medulla_store_apply::redb_store::mutation_fixtures::{
-    batch, commit_at, commit_at_graph, commit_native_claim, node, open, ready_work_item_method,
+    batch, commit_at, commit_at_graph, commit_native_claim, commit_sealed_at_graph,
+    native_claim_batch, node, open, ready_work_item_method,
 };
 use medulla_transaction::OutboxClaimBudget;
 use sha2::{Digest, Sha256};
@@ -6453,4 +6454,92 @@ fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
     );
     drop(db);
     assert_absent_after_reopen(&path, "batch-segmented-refused");
+}
+
+/// A store with a data key: each table with rows says by its rows what the two lists of
+/// `medulla_storage::owner::at_rest` say of it.
+// spec: MEDULLA-DURABLE-KERNEL-R960
+#[cfg(all(feature = "security", feature = "compute-dist"))]
+#[test]
+fn the_key_seals_exactly_the_tables_the_list_names() {
+    use medulla_kernel::crypto::{is_sealed, ValueCipher};
+    use medulla_storage::owner::at_rest::{visit_stored_rows, SEALED_TABLES, UNSEALED_TABLES};
+    use medulla_store_apply::redb_store::control::{put_matview, put_xshard_prepare};
+    use std::collections::BTreeMap;
+
+    let path = temp_path("at-rest-tables");
+    let db = open(&path);
+    let cipher = ValueCipher::from_key_material(b"at-rest-tables");
+    let crypto = DurableCrypto::new(Some(&cipher));
+    commit_change_envelope(
+        &db,
+        "graph-a",
+        &governed_envelope("change-batch-1", "change-key-1", 1),
+        123,
+        None,
+        crypto,
+        &mut AuditTailCache::new(),
+    )
+    .unwrap();
+    let mut work = batch("work-batch", "work-key");
+    work.version_expectation = VersionExpectation::Graph(4);
+    let methods = [
+        node("b", 2),
+        Method::AddEdge {
+            source_id: "a".to_string(),
+            target_id: "b".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"type": "KNOWS"}))
+                .unwrap(),
+        },
+        ready_work_item_method("work-1", 3),
+    ];
+    work.operations = (0..)
+        .zip(methods)
+        .map(|(ordinal, method)| MutationOperation {
+            ordinal,
+            surface: MutationSurface::Transaction,
+            domain: DurabilityDomain::GraphRows,
+            method,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    work.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .unwrap();
+    work.mark_record_writes(RecordWrites::AS_STORED);
+    commit_sealed_at_graph(&db, "graph-a", &work, None, crypto).unwrap();
+    let claim = native_claim_batch(
+        "claim-batch",
+        "claim-key",
+        5,
+        Some("work-1"),
+        "worker-1",
+        200,
+        1_000,
+        5,
+    );
+    commit_sealed_at_graph(&db, "graph-a", &claim, None, crypto).unwrap();
+    put_xshard_prepare(&db, "txn", 1, b"a slice", crypto).unwrap();
+    put_matview(&db, "view", b"a view").unwrap();
+
+    let mut rows: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    visit_stored_rows(db.kernel(), &mut |table, _, value| {
+        let seen = rows.entry(table.to_string()).or_default();
+        seen.0 += 1;
+        seen.1 += usize::from(is_sealed(value));
+    })
+    .unwrap();
+    for (table, (all, sealed)) in &rows {
+        // One table keeps sealed and unsealed rows, and the list names it as not sealed.
+        match table.as_str() {
+            "work_item_transitions" => assert!(sealed < all, "{table}: {rows:?}"),
+            sealed_one if SEALED_TABLES.contains(&sealed_one) => assert_eq!(sealed, all, "{table}"),
+            _ => assert_eq!(*sealed, 0, "{table}: {all} rows"),
+        }
+    }
+    let held = |tables: &[&str]| tables.iter().filter(|t| rows.contains_key(**t)).count();
+    assert!(held(SEALED_TABLES) >= 8, "{rows:?}");
+    assert!(held(UNSEALED_TABLES) >= 3, "{rows:?}");
+    assert!(rows.contains_key("ledger_batches"), "{rows:?}");
 }

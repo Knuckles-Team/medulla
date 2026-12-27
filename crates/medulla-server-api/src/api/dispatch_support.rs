@@ -12,27 +12,50 @@ pub fn reserved_cpus() -> usize {
 /// nobody has to wait for it.
 pub fn give_back_freed_memory() -> tokio::task::JoinHandle<()> {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    let limit = medulla_observe::memory::Limit {
+    give_back_above(medulla_observe::memory::Limit {
         bytes: knobs.memory_give_back_bytes,
         percent: knobs.memory_give_back_percent,
-    };
-    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-        let Some(look) = medulla_observe::give_back().when_due(limit) else {
-            return;
-        };
-        medulla_kernel::metrics::process().set_memory_held_free(look.now.held());
-        let Some(given) = look.given else {
-            return;
-        };
-        medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());
-        tracing::info!(
-            resident_before = given.before.resident,
-            in_use_before = given.before.in_use,
-            resident_after = given.after.resident,
-            took_ms = given.took.as_millis() as u64,
-            "gave memory that was free back to the system"
-        );
     })
+}
+
+/// Return what an import freed: it is asked for by one large piece of work, so all but a small
+/// rest goes back, whatever the process may hold otherwise (MEDULLA-DURABLE-KERNEL-R086.15).
+pub fn give_back_after_import() -> tokio::task::JoinHandle<()> {
+    give_back_above(medulla_observe::memory::Limit {
+        bytes: 64 * 1024 * 1024,
+        percent: 0,
+    })
+}
+
+/// The same between two parts of an import. The caller is on a blocking thread, and 256 MiB of
+/// freed memory are enough: the next part uses some of it.
+pub fn give_back_between_parts() {
+    give_back_now(medulla_observe::memory::Limit {
+        bytes: 256 * 1024 * 1024,
+        percent: 0,
+    });
+}
+
+fn give_back_above(limit: medulla_observe::memory::Limit) -> tokio::task::JoinHandle<()> {
+    medulla_kernel::kernel::dispatch_support::spawn_blocking(move || give_back_now(limit))
+}
+
+fn give_back_now(limit: medulla_observe::memory::Limit) {
+    let Some(look) = medulla_observe::give_back().when_due(limit) else {
+        return;
+    };
+    medulla_kernel::metrics::process().set_memory_held_free(look.now.held());
+    let Some(given) = look.given else {
+        return;
+    };
+    medulla_kernel::metrics::process().loop_tick("memory_give_back", given.took.as_secs_f64());
+    tracing::info!(
+        resident_before = given.before.resident,
+        in_use_before = given.before.in_use,
+        resident_after = given.after.resident,
+        took_ms = given.took.as_millis() as u64,
+        "gave memory that was free back to the system"
+    );
 }
 
 /// Run blocking store work off the async runtime; a task that panics or is

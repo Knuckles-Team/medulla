@@ -23,7 +23,7 @@ dependencies are already base requirements.
 - **RDF / SPARQL / OWL** reasoning (incl. OWL-DL, SHACL, ShEx, GeoSPARQL);
 - **time-series** (tsdb), the **BLOB** CAS, the generic **KV** surface;
 - **BM25 full-text** (Tantivy), federation (HTTP + external SQL);
-- the **security** stack (RLS, hash-chained audit, ChaCha20 encryption-at-rest);
+- the **security** stack (RLS, hash-chained audit, ChaCha20 encryption-at-rest for the values of the graph tables);
 - **WASM UDFs**, streaming/CDC, the result cache, cold-tier seam, per-tenant cost budget;
 - observability ingest **and** egress (logs/metrics/PromQL/traces, `otel` + `otel-export`);
 - the **compressed KV-cache** warm tier + redb-persisted ANN codes;

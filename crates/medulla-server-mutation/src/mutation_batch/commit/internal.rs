@@ -1376,6 +1376,8 @@ pub async fn commit_staged_graph_delta(
     let written = began.elapsed();
     drop(request.segments);
     show_staged_commit(request.state, persistence, request.graph, &graph_fname).await;
+    // The answer says that the import has ended, so what it freed has gone back by then.
+    give_back_import_memory().await;
     tracing::info!(
         judged_ms = judged.as_millis() as u64,
         transaction_ms = (written - judged).as_millis() as u64,
@@ -1385,6 +1387,14 @@ pub async fn commit_staged_graph_delta(
     );
     committed.validate()?;
     Ok(committed)
+}
+
+/// Give back what a staged commit freed (MEDULLA-DURABLE-KERNEL-R086.15). A step that fails leaves
+/// the memory where it is.
+async fn give_back_import_memory() {
+    if let Err(error) = medulla_server_api::api::dispatch_support::give_back_after_import().await {
+        tracing::warn!(error = %error, "memory that a staged commit freed was not given back");
+    }
 }
 
 /// The stored rows of a graph in a new core, read page by page, with their version. The caller
@@ -1441,11 +1451,8 @@ async fn show_staged_commit(
         state.registry.handle(graph).filter(|_| !left)
     };
     let Some(kept) = kept else { return };
-    // What the commit freed goes back first, so the rows do not come on top of it
-    // (MEDULLA-DURABLE-KERNEL-R086.15). A step that fails leaves the memory where it is.
-    if let Err(error) = medulla_server_api::api::dispatch_support::give_back_freed_memory().await {
-        tracing::warn!(error = %error, "memory that a staged commit freed was not given back");
-    }
+    // What the commit freed goes back first, so the rows do not come on top of it.
+    give_back_import_memory().await;
     let shown = {
         let (backend, core) = (Arc::clone(persistence), Arc::clone(&kept.core));
         let (graph, name) = (graph.to_string(), graph_fname.to_string());

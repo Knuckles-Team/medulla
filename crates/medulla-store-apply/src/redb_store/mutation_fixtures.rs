@@ -227,13 +227,24 @@ pub fn commit_at_graph(
     batch: &MutationBatch,
     point: Option<MutationBatchCrashpoint>,
 ) -> Result<MutationBatchCommit, String> {
+    commit_sealed_at_graph(shard, graph_fname, batch, point, DurableCrypto::none())
+}
+
+/// [`commit_at_graph`] in a store whose values `crypto` seals.
+pub fn commit_sealed_at_graph(
+    shard: &Shard,
+    graph_fname: &str,
+    batch: &MutationBatch,
+    point: Option<MutationBatchCrashpoint>,
+    crypto: DurableCrypto<'_>,
+) -> Result<MutationBatchCommit, String> {
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
     commit_mutation_batch_inner(
         shard,
         BatchCommitInput::compact(graph_fname, batch, Some(&[0x81, 0xa2, b'o', b'k']), 101)
             .with_crashpoint(point),
-        DurableCrypto::none(),
+        crypto,
         #[cfg(feature = "security")]
         &mut audit,
     )

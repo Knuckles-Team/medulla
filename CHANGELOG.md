@@ -82,6 +82,30 @@ name of the step (MEDULLA-FEDERATED-QUERY-R768.4).
 The readings one call adds to an incident for one series are one `HealthAnomaly` row with all of
 them, no longer one row for each reading (MEDULLA-UNIFIED-DATA-PLANE-R760.6).
 
+## Known limitation (3.3.6): what the encryption key covers
+
+`MEDULLA_ENCRYPTION_KEY` seals the values of the graph tables. It does not seal the write journal, which
+holds the content of each write, nor names, the audit log, events, views and every other store in the
+data directory. Earlier texts promised more than that. Keep the data directory and its copies on an
+encrypted disk. The server says so when it starts with a key, and the operations runbook lists every
+table (MEDULLA-DURABLE-KERNEL-R960). Sealing every stored value is planned for 3.3.7
+(MEDULLA-DURABLE-KERNEL-R961).
+
+## Known limitation (3.3.6): a dashboard shared with a group
+
+A dashboard, its revisions and its lineage nodes are read by the owner and by the persons its grants name.
+A grant to a group of the token counts in `DashboardAsset`: a member opens and, with `edit`, saves the
+dashboard there, but does not find it by a search, UQL or SPARQL (MEDULLA-IDENTITY-R963). Shares with groups
+of the token for every kind of row are planned for 3.3.7 (MEDULLA-IDENTITY-R964).
+
+## Known limitation (3.3.6): e-means on many cores
+
+The `e_means` build of a vector index saves less time the more cores the machine has. With 20,000 vectors
+of 128 numbers in 1,024 cells it needs 0.29 times the time of the exact build on 4 cores, 0.45 times on 16
+and 0.54 times on 40. The accepted value is 0.5, so a machine with 40 cores misses it. The recall and the
+quality of the cells hold on all three (MEDULLA-CLUSTER-R010.2). Less time on one core and the proof with
+100,000 vectors are planned for 3.3.7 (MEDULLA-CLUSTER-R010.3).
+
 ## Known limitation (3.3.6): an RDF import a policy judges
 
 When the integrity policy of a graph speaks of the content of a chunked import, all of its triples

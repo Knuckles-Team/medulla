@@ -344,18 +344,18 @@ impl ShardWriter {
         if let Some(plan) = canary {
             match apply_encryption_canary(&shard, plan)? {
                 CanaryOutcome::Verified => tracing::info!(
-                    "redb encryption-at-rest ENABLED (value blobs sealed with \
-                     ChaCha20-Poly1305); the configured key matches this store's \
+                    "redb encryption-at-rest ENABLED (values of the graph tables sealed \
+                     with ChaCha20-Poly1305); the configured key matches this store's \
                      existing key binding"
                 ),
                 CanaryOutcome::UpgradedLegacy => tracing::info!(
-                    "redb encryption-at-rest ENABLED (value blobs sealed with \
-                     ChaCha20-Poly1305); this store's pre-key-lifecycle canary was \
+                    "redb encryption-at-rest ENABLED (values of the graph tables sealed \
+                     with ChaCha20-Poly1305); this store's pre-key-lifecycle canary was \
                      verified and upgraded to a bound key reference"
                 ),
                 CanaryOutcome::Established => tracing::warn!(
-                    "redb encryption-at-rest ENABLED (value blobs sealed with \
-                     ChaCha20-Poly1305) and a NEW key binding was established: this \
+                    "redb encryption-at-rest ENABLED (values of the graph tables sealed \
+                     with ChaCha20-Poly1305) and a NEW key binding was established: this \
                      store had no encryption canary and no durable rows, so {} is \
                      being used for the FIRST time here. If you expected this store \
                      to already hold data, it is not the store you meant — check the \
@@ -363,6 +363,14 @@ impl ShardWriter {
                     medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                 ),
             }
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!(
+                    "{}: {}",
+                    medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
+                    medulla_storage::NOT_COVERED_AT_REST
+                );
+            });
         }
         let (tx, rx) = sync_channel::<Cmd>(capacity.max(1));
         let enqueue_timeout = group_commit.enqueue_timeout;

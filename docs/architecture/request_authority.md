@@ -124,6 +124,16 @@ read before adding a new auxiliary surface's identity binding (SPARQL,
 federation, observability) — the Iceberg-bearer tenant-match pattern above is
 the template such a surface should follow, not a new mechanism.
 
+### Dashboards
+
+A dashboard, its revisions and its lineage nodes are private rows of the person who saved it first
+(MEDULLA-IDENTITY-R963). A grant to a person makes that person a reader of all of them. A grant to a
+group names a group of the token, and the row rule knows persons and registered teams only. So a member
+of the group opens and saves the dashboard with `DashboardAsset`, which checks the grant itself and names
+the person in the read audit, but does not find it by a search, UQL or SPARQL. Shares with groups of the
+token are planned for 3.3.7 for every kind of row (MEDULLA-IDENTITY-R964). The panels answer their
+queries; the data behind them is read with the rights of who opens the dashboard.
+
 ## Explicit local anonymous store (MEDULLA-IDENTITY-R003.1)
 
 Arbora owns public admission. For its explicit local `none` mode, the native
