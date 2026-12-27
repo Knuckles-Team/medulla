@@ -16,10 +16,12 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _decision_resident_fixture import publication
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
@@ -64,6 +66,13 @@ READ_A_GRAPH = {
     "record_session_note",
     "move_pointer",
 }
+TEMPLATE = "template:one-step"
+TEMPLATE_KEYS = (
+    "graph_id",
+    "entry_revision",
+    "definition_digest",
+    "composed_work_ceiling",
+)
 Request = tuple[str, dict[str, Any]]
 
 
@@ -130,6 +139,37 @@ def graph(owner: SyncMedullaClient) -> str:
     made = _sent(owner, [("UpdateCapacityCell", {"request": update})], name)
     assert made[0].startswith("answered"), made
     return name
+
+
+@pytest.fixture
+def template(owner: SyncMedullaClient) -> dict[str, Any]:
+    """A published agent graph, which a question about a topology names."""
+    pins = publication(TEMPLATE, "skill", {})["op"]["request"]["component"]
+    scope = {
+        "tenant_id": TEST_TENANT,
+        "actor_scope": pins["actor_scope"],
+        "purpose_id": "agent-graph:publish",
+        "policy_digest": pins["policy_digest"],
+    }
+    context = {
+        **publication(TEMPLATE, "skill", {})["op"]["request"]["context"],
+        **scope,
+        "attempt_nonce": uuid.uuid4().hex * 2,
+    }
+    end = {"node_id": "done", "kind": "end"}
+    end |= {"deps_contract": None, "output_contract": None}
+    shape = {"entry_node": "done", "nodes": [end], "edges": [], "max_iterations": 1}
+    drafted = {
+        "graph_id": TEMPLATE,
+        "version": "1.0.0",
+        "shape": shape,
+        "synthesis_evidence": None,
+        "topology": None,
+        **scope,
+    }
+    asked = {"op": "publish", "request": {"context": context, "graph": drafted}}
+    entry = owner._send("AgentGraph", {"op": asked})["graph"]
+    return {key: entry[key] for key in (*scope, *TEMPLATE_KEYS)}
 
 
 def _name() -> str:
@@ -278,7 +318,7 @@ OPTIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
 }
 
 
-def _questions(name: str) -> dict[str, list[dict[str, Any]]]:
+def _questions(name: str, template: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """The requests of each kind that carry `name`, the same ones for each name."""
     made = [p for _, p, _ in requests_of("Decide", _methods()["Decide"]) if p]
     base = next(p for p in made if p["request"]["candidates"]["source"] == "declared")
@@ -329,11 +369,11 @@ def _questions(name: str) -> dict[str, list[dict[str, Any]]]:
         question = copy.deepcopy(values[kind])
         # The engine fills in what it reads, and a workload is placed on a known target.
         question["value"].pop("read", None)
-        if kind == "placement":
-            question["value"]["body"]["candidate_targets"] = ["compose"]
         for written in _with_name(question, name):
             if kind == "placement":
-                written["value"]["body"]["candidate_targets"] = ["compose"]
+                written["value"]["body"]["candidate_targets"] = ["placement:compose"]
+            if kind == "topology":
+                written["value"]["template"] = template
             offered = options(written["value"]) or [
                 base["request"]["question"]["question_id"]
             ]
@@ -411,12 +451,13 @@ def _leases(owner: SyncMedullaClient, graph: str) -> str:
 
 @pytest.mark.parametrize("part", range(PARTS))
 def test_a_question_asks_the_right_to_each_graph_it_names(
-    governor: SyncMedullaClient, graph: str, part: int
+    governor: SyncMedullaClient, graph: str, template: dict[str, Any], part: int
 ) -> None:
     graphs = (graph, _name())
     chosen = slice(part, None, PARTS)
-    asked = _compared(governor, "Decide", graphs, _questions, chosen)
-    walked = set(sorted(_questions(graph))[chosen])
+    questions = partial(_questions, template=template)
+    asked = _compared(governor, "Decide", graphs, questions, chosen)
+    walked = set(sorted(questions(graph))[chosen])
     assert READ_A_GRAPH & walked <= asked, sorted(READ_A_GRAPH & walked - asked)
 
 

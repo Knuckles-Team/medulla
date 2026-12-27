@@ -102,18 +102,19 @@ def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
             with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
                 await caller.rdf.validate_shacl(SHAPES, shapes_graph_name=shapes)
 
-            # An unreadable graph and an unknown one answer alike, and neither is named.
-            unreadable = "a named graph is not readable"
+            # An unreadable graph and an unknown one answer alike.
+            absent = f"absent-{uuid.uuid4().hex[:8]}"
+            answers = []
+            for asked in (data, absent):
+                with pytest.raises(EngineResponseError, match="ACCESS_DENIED") as no:
+                    await outsider.rdf.validate_shacl(SHAPES, data_graph_name=asked)
+                answers.append(str(no.value).replace(asked, "<asked>"))
+            assert answers[0] == answers[1]
             with pytest.raises(
-                EngineResponseError, match="ACCESS_DENIED.*" + unreadable
+                EngineResponseError,
+                match="ACCESS_DENIED.*a named graph is not readable",
             ):
-                await outsider.rdf.validate_shacl(SHAPES, data_graph_name=data)
-            with pytest.raises(
-                EngineResponseError, match="ACCESS_DENIED.*" + unreadable
-            ):
-                await caller.rdf.validate_shacl(
-                    SHAPES, data_graph_name=f"absent-{uuid.uuid4().hex[:8]}"
-                )
+                await caller.rdf.validate_shacl(SHAPES, data_graph_name=absent)
         finally:
             await outsider.close()
             await caller.close()

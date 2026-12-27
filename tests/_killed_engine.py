@@ -48,6 +48,11 @@ def fault(domain: str, phase: str, graph: str | None = None) -> dict[str, str]:
     }
 
 
+def _fields(text: str, between: str) -> dict[str, Any]:
+    """The `name=value` parts of an audit line."""
+    return dict(part.split("=", 1) for part in text.split(between) if "=" in part)
+
+
 class Engine:
     """One store, served by one process after the other."""
 
@@ -136,7 +141,10 @@ class Engine:
         """What the engine did with open commits, as an administrator lists it."""
         page = client.admin.audit_list(chain="read", op=op)
         # Each step has the line that reserved it and the line that says how it ended.
-        return [r for r in page["records"] if r["status"] != "reserved"]
+        lines = [_fields(record["event_line"], "|") for record in page["records"]]
+        for line in lines:
+            line["evidence"] = _fields(line["evidence"], ";")
+        return [line for line in lines if line["status"] != "reserved"]
 
     def finished(self, client: SyncMedullaClient) -> list[dict[str, Any]]:
         return self.audited(client, "receipt.finish")
