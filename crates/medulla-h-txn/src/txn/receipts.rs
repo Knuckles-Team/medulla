@@ -920,16 +920,10 @@ fn readable_id(
     let TxnWriter::Agent(writer) = writer else {
         return Ok(id);
     };
-    // The rule for the ends of an edge is the read rule; a self-edge asks it for one row.
-    let probe = Method::RemoveEdge {
-        source_id: id.clone(),
-        target_id: id.clone(),
-        relationship: None,
-    };
-    match writer.with_readable_ends(core, probe)? {
-        Method::RemoveEdge { source_id, .. } if source_id != id => Ok(replaced.stand_in(core, id)),
-        _ => Ok(id),
+    if core.has_node(&id) && !writer.reads_row(core, &id) {
+        return Ok(replaced.stand_in(core, id));
     }
+    Ok(id)
 }
 
 /// Admit and stamp the typed records of a judged plan with the identity its receipt names, on a

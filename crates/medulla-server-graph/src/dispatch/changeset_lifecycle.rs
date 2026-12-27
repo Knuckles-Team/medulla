@@ -457,8 +457,8 @@ pub async fn resolve_waiting(
     };
     for record in records {
         let bucket = unresolved_node_id(record);
-        if visible(&core, &authority, record).is_none()
-            || visible(&core, &authority, &bucket).is_none()
+        if visible(&core, &authority, &bucket).is_none()
+            || visible(&core, &authority, record).is_none()
         {
             continue;
         }

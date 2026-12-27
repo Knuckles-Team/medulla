@@ -188,6 +188,7 @@ async fn index_scoped(
     (
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
+        Vec<String>,
     ),
     Box<Response>,
 > {
@@ -204,6 +205,11 @@ async fn index_scoped(
         ctx.core,
         &scope.repository_id,
     );
+    // A record that is held already may have become readable for a changeset that waits on it.
+    let held: Vec<String> = stored_specs
+        .values()
+        .flat_map(|artifact| artifact.records.iter().cloned())
+        .collect();
     // MEDULLA-SDLC-R014.3: the changeset chain of the repository's default branch (or the
     // branch the scope names) cites the requirement rows it delivers.
     let branch_name = scope
@@ -305,7 +311,7 @@ async fn index_scoped(
         .map_err(|error| Box::new(Response::err(req_id, error)))?;
     let refs = admit_repository_sources(ctx, &repository_id, &files).await?;
     attach_content_refs(&mut result, &refs);
-    Ok((result, follow))
+    Ok((result, follow, held))
 }
 
 #[cfg(feature = "ast")]
@@ -336,6 +342,7 @@ async fn index_scoped(
     (
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
+        Vec<String>,
     ),
     Box<Response>,
 > {
@@ -556,18 +563,21 @@ pub async fn route_repository_index(
         repository_id: scope.repository_id.clone(),
     };
     let repository_id = scope.repository_id.clone();
-    let (result, follow) = match index_scoped(ctx, files_msgpack, scope).await {
+    let (result, follow, held) = match index_scoped(ctx, files_msgpack, scope).await {
         Ok(indexed) => indexed,
         Err(response) => return *response,
     };
-    // The requirement records this index writes: references waiting on them resolve once the
-    // batch commits.
+    // The requirement records this index writes and those the repository holds: references
+    // waiting on them resolve once the batch commits.
     let requirement_prefix = format!("requirement:{repository_id}:");
     let requirements: Vec<String> = result
         .nodes
         .iter()
         .filter(|node| node.node_id.starts_with(&requirement_prefix))
         .map(|node| node.node_id.clone())
+        .chain(held)
+        .collect::<std::collections::BTreeSet<String>>()
+        .into_iter()
         .collect();
     let write_set = match medulla_h_ingest_repository::repository_index::lower(&result) {
         Ok(write_set) => write_set,

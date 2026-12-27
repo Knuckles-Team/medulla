@@ -200,10 +200,10 @@ fn stamp_decided_by(method: Method, caller: Option<&str>) -> Result<Method, Stri
 /// The plan and the checkpoints of a run are kept by native persistence only.
 #[cfg(not(feature = "redb"))]
 fn refuse_private_publication(method: Method) -> Result<Method, String> {
-    let kind = match &method {
+    let kind = match method {
         Method::PublishCurrentPlan { .. } => "current-plan",
         Method::PublishRunCheckpoint { .. } => "checkpoint",
-        _ => return Ok(method),
+        other => return Ok(other),
     };
     Err(format!("{kind} publication requires native persistence"))
 }

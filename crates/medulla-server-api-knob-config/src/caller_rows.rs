@@ -305,6 +305,7 @@ impl RowWriter<'_> {
     ) -> Result<(), String> {
         let (core, caller) = (reader.core, self.agent);
         let assignments = || stored_assignments(core);
+        reader.refuse_links_of_read_rows(method)?;
         if let Some(id) = edge_ends(reader, method)?.first() {
             return Err(absent(id));
         }
@@ -522,6 +523,7 @@ impl RowWriter<'_> {
         } else {
             self.with_stored_access(core, method)?
         };
+        reader.refuse_links_of_read_rows(&method)?;
         let unseen = edge_ends(&reader, &method)?;
         let method = replace_ends(method, |id| {
             if unseen.contains(&id) {
@@ -987,17 +989,9 @@ fn edges_of(method: &Method) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The ends of the edges `method` writes that the graph holds and the writer cannot read. A
-/// write that refuses a missing end is refused here with the same answer, and a link of a row the
-/// writer only reads with the answer for that row.
+/// write that refuses a missing end is refused here with the same answer.
 fn edge_ends(reader: &RowReader<'_>, method: &Method) -> Result<Vec<String>, String> {
     let core = reader.core;
-    // Judged before the other end, so a link to a row the writer can not see answers as one to a
-    // row that is not there.
-    if !reader.privileged {
-        for source in edge_sources(method)? {
-            reader.refuse_reading_only(&source)?;
-        }
-    }
     let unseen = |id: &str| reader.hides(id);
     let of = |ends: [&String; 2]| {
         ends.into_iter()
@@ -1125,6 +1119,17 @@ impl<'a> RowReader<'a> {
                 WriteShape::Whole,
                 Vec::<Vec<u8>>::new,
             ) != RowRight::Writes
+    }
+
+    /// Refuse a change to a link of a row the writer only reads. Judged before the other end, so
+    /// a link to a row the writer can not see answers as one to a row that is not there.
+    fn refuse_links_of_read_rows(&self, method: &Method) -> Result<(), String> {
+        if self.privileged {
+            return Ok(());
+        }
+        edge_sources(method)?
+            .iter()
+            .try_for_each(|source| self.refuse_reading_only(source))
     }
 
     fn refuse_reading_only(&self, id: &str) -> Result<(), String> {

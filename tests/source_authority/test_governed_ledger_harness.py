@@ -91,7 +91,8 @@ async def test_harness_attaches_a_contract_and_reads_authority_rows() -> None:
         await validate_repair(ledger.admin, fields, approved_id)
         await attach_approved(ledger.admin, lease_id, fields, approved_id)
 
-        [others] = await authority_rows(ledger.proposer, [CLASS_C])
+        seen = await authority_rows(ledger.proposer, [CLASS_C])
+        [others] = [row for row in seen if row["class"] == CLASS_C]
         assert (others["verdict"], others["reason"]) == ("abstained", "unconnected")
         verdicts = await authority_rows(ledger.admin, [CLASS_C])
         covered = [row for row in verdicts if row["class"] == CLASS_C]
