@@ -519,6 +519,16 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Out of scope: the readiness report (MEDULLA-OBSERVE-R007.8).
   - Docs: `CHANGELOG.md`.
   - Accept: `pytest tests/identity/test_graph_right_served.py`.
+- [ ] T3640 [US1] MEDULLA-IDENTITY-R789.1 End an open SQL or Bolt connection with its login (after T3413)
+  - Files: `crates/medulla-wire-core/src/session_login.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-wire/src/pgwire/message_loop.rs`, `crates/medulla-wire/src/mysql_wire/mod.rs`, `crates/medulla-wire/src/mssql_wire/mod.rs`, `crates/medulla-wire/src/bolt_wire/session.rs`.
+  - Types: `SessionLogin`.
+  - Wire: no method or field changes; a listener answers SESSION_REVOKED in its own protocol. Wire change: no.
+  - Refusal triggers: SESSION_REVOKED: the login of the connection was revoked or its principal is disabled.
+  - Machine: n/a: the states are those of the wire login.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Out of scope: connections of message clients.
+  - Docs: none.
+  - Accept: `pytest tests/identity/test_wire_login_served.py`.
 - [ ] T3414 [US1] MEDULLA-IDENTITY-R945 Decide once whether a request may administer (after T3413)
   - Files: `crates/medulla-server-api-knob-config/src/authority_context.rs`, `crates/medulla-server-api-knob-config/src/carrier.rs`, `crates/medulla-server-router/src/dispatch/request_boundary.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-server-lake/src/policy_export/mod.rs`.
   - Types: `VerifiedRequestContext::judged`, `AdminRightMissing`, `CarrierAuthority::is_admin`.

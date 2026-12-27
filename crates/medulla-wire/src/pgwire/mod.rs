@@ -933,20 +933,21 @@ impl EngineBackend {
             .ok_or_else(|| user_err("authenticated SQL identity is required"))?;
         // A registered, active wire login acts as the principal it maps to, in the
         // tenant its record names; every other login (engine agents) acts as itself.
-        let record = self.logins.find(&user).filter(|record| record.is_active());
-        let actor = record
-            .as_ref()
-            .map_or_else(|| user.clone(), |record| record.principal.clone());
         // The connection carries the login record's scopes (`kg:read` and `kg:write` unless the
-        // grant named others); an engine agent login carries the default pair.
-        let scopes = record.as_ref().map_or_else(
-            medulla_identity_core_types::identity::default_wire_login_scopes,
-            |record| record.scopes.clone(),
-        );
-        self.session
-            .bind_authenticated_sql_actor("pgwire", &actor, &scopes)
-            .await
-            .map_err(wire_err_to_pg)?;
+        // grant named others); an engine agent login carries the default pair. A revoked record
+        // never turns into an engine agent of the same name (MEDULLA-IDENTITY-R789).
+        let record = self.logins.find(&user);
+        match &record {
+            Some(record) if !record.is_active() => Err(WireSession::session_revoked()),
+            Some(record) => self.session.bind_wire_login("pgwire", record).await,
+            None => {
+                let scopes = medulla_identity_core_types::identity::default_wire_login_scopes();
+                self.session
+                    .bind_authenticated_sql_actor("pgwire", &user, &scopes)
+                    .await
+            }
+        }
+        .map_err(wire_err_to_pg)?;
         // MEDULLA-DURABLE-KERNEL-R035.3.2: register the session's activity row under the
         // backend-key pid `complete_login` set (idempotent across queries).
         self.session

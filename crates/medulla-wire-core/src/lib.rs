@@ -16,6 +16,8 @@
 ))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod broker_wire;
+/// The login an open connection rests on (MEDULLA-IDENTITY-R789).
+pub mod session_login;
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(any(feature = "mysql-wire", feature = "pgwire"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

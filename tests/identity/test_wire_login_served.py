@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import secrets
+import select
 import socket
 import time
 import uuid
@@ -76,8 +77,14 @@ def _identity(client: SyncMedullaClient, op: dict) -> object:
     )
 
 
+def _directory(
+    client: SyncMedullaClient, family: str, op: str, request: dict
+) -> object:
+    return _identity(client, {"family": family, "op": op, "request": request})
+
+
 def _wire_login(client: SyncMedullaClient, op: str, request: dict) -> object:
-    return _identity(client, {"family": "wire_login", "op": op, "request": request})
+    return _directory(client, "wire_login", op, request)
 
 
 def _value(reply: object) -> dict:
@@ -295,6 +302,80 @@ def test_an_open_sql_session_follows_a_changed_right(engine, autocommit: bool) -
                     signer_key=TEST_SIGNER_KEY,
                 )
                 assert told() is bool(teams)
+
+
+def _connect(port: int, login: str, password: str, autocommit: bool):
+    return psycopg.connect(
+        host="127.0.0.1",
+        port=port,
+        user=login,
+        password=password,
+        dbname="__commons__",
+        connect_timeout=10,
+        autocommit=autocommit,
+    )
+
+
+@pytest.mark.spec("MEDULLA-IDENTITY-R789.1")
+@pytest.mark.parametrize("own_name", [True, False], ids=["own name", "other name"])
+@pytest.mark.parametrize("ends", ["revoked", "disabled"])
+def test_an_open_sql_session_ends_with_its_login(
+    engine, own_name: bool, ends: str
+) -> None:
+    """Three sessions of one login: one asks again, one has a write open, one waits."""
+    admin, port, socket_path = engine
+    word = f"w{uuid.uuid4().hex}"
+    person, password = f"usr:{word}", secrets.token_hex(16)
+    login = person if own_name else word
+    # The person is of the engine's own directory: an administrator can disable it.
+    reach = [
+        {"resource": {"Graph": "__commons__"}, "action": action, "effect": "Allow"}
+        for action in ("Read", "Write")
+    ]
+    role = {"role_id": word, "name": word, "scopes": [], "graph_grants": reach}
+    _directory(admin, "access", "upsert_role", role)
+    member = {"principal_id": person, "username": word, "kind": "service"}
+    _directory(admin, "user", "create", {**member, "roles": [word]})
+    grant = {
+        "login": login,
+        "kind": "Password",
+        "verifier": _password_verifier(password),
+        "principal": person,
+    }
+    _wire_login(admin, "grant", grant)
+    with (
+        SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=SECRET,
+            verified_context=request_context(),
+            timeout=server_timeout(),
+        ) as system,
+        _connect(port, login, password, True) as asks,
+        _connect(port, login, password, False) as writes,
+        _connect(port, login, password, True) as waits,
+    ):
+        for session in (asks, waits):
+            assert session.execute("SELECT 1").fetchone() == (1,)
+        writes.execute(f"INSERT INTO nodes (id, type) VALUES ('{word}', 'Note')")
+
+        if ends == "revoked":
+            _wire_login(admin, "revoke", {"login": login})
+        else:
+            gone = {"principal_id": person, "status": "disabled"}
+            _directory(admin, "user", "set_status", gone)
+        for statement in (lambda: asks.execute("SELECT 1"), writes.commit):
+            with pytest.raises(psycopg.Error) as refused:
+                statement()
+            assert "SESSION_REVOKED" in str(refused.value), refused.value
+            assert refused.value.sqlstate == "28000"
+        # The third one sends nothing: the engine ends it, with the reason.
+        told, _, _ = select.select([waits.fileno()], [], [], CACHE_TTL_S + 10)
+        assert told, "the engine keeps a session whose login has ended"
+        with pytest.raises(psycopg.Error) as closed:
+            waits.execute("SELECT 1")
+        assert "SESSION_REVOKED" in str(closed.value), closed.value
+        assert waits.closed
+        assert not system.nodes.has(word), "a write of an ended login is stored"
 
 
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R942")

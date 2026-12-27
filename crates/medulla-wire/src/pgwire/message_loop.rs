@@ -93,6 +93,17 @@ async fn refuse_replication<S>(socket: Connection<S>, value: &str) -> io::Result
     parts.io.flush().await
 }
 
+/// Tell the client of a connection without a running statement that its login has ended, and end
+/// the connection. Its open transaction goes with it (MEDULLA-IDENTITY-R789).
+async fn end_revoked<S>(socket: Connection<S>) -> io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let refusal = medulla_wire_core::wire::WireSession::session_revoked();
+    let mut parts = socket.into_parts();
+    let message = super::replication::fatal_response(&refusal.code, &refusal.message);
+    parts.io.write_all(&message).await?;
+    parts.io.flush().await
+}
+
 /// Hand a logged-in replication connection to the walsender. The session is bound from the
 /// startup parameters first, so the login's verified authority is the one the walsender
 /// dispatches under.
@@ -237,7 +248,12 @@ where
             }
         } else {
             arrival.signed_in();
-            socket.next().await
+            let session = handlers.replication_backend().session.clone();
+            tokio::select! {
+                biased;
+                next = socket.next() => next,
+                () = session.login_ended() => return end_revoked(socket).await,
+            }
         };
         match next {
             Some(Ok(msg)) => {

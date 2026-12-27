@@ -1351,6 +1351,9 @@ pub struct WireSession {
     /// login record's, or the default pair for an engine agent login. Every verified context the
     /// session rebuilds carries exactly these.
     native_scopes: parking_lot::Mutex<Vec<String>>,
+    /// The login this connection rests on (MEDULLA-IDENTITY-R789), latched with the authority of a
+    /// native login. `None` for a connection whose every request is signed.
+    login: parking_lot::Mutex<Option<crate::session_login::SessionLogin>>,
     /// The authenticated actor (engine `agent_id`) for this connection
     /// (CONCEPT:MEDULLA-KG.query.concept-13). `None` means no authenticated wire identity
     /// has been mapped. Latched only from a verified request or the server-owned
@@ -1566,6 +1569,7 @@ impl WireSession {
             bound_mapping: Default::default(),
             native_protocol: Default::default(),
             native_scopes: Default::default(),
+            login: Default::default(),
             actor: Default::default(),
             authority: Default::default(),
             attempt_nonce: Default::default(),
@@ -1703,10 +1707,71 @@ impl WireSession {
         context.judged(|agent| state.isolation.has_admin_capability(agent))
     }
 
+    /// The login this connection rests on, once it has signed in.
+    pub fn session_login(&self) -> Option<crate::session_login::SessionLogin> {
+        self.login.lock().clone()
+    }
+
+    /// Return when the login of this connection has ended (MEDULLA-IDENTITY-R789).
+    pub async fn login_ended(&self) {
+        crate::session_login::ended(&self.state, self.session_login()).await;
+    }
+
+    /// The refusal of a connection whose login has ended.
+    pub fn session_revoked() -> WireError {
+        WireError {
+            code: "28000".to_string(),
+            message: crate::session_login::session_revoked(),
+        }
+    }
+
+    /// Refuse everything on a connection whose login has ended (MEDULLA-IDENTITY-R789).
+    pub async fn refuse_ended_login(&self) -> WireResult<()> {
+        let Some(login) = self.session_login() else {
+            return Ok(());
+        };
+        if login.stands(&self.state.read().await.isolation) {
+            Ok(())
+        } else {
+            medulla_kernel::metrics::process().access_denied();
+            Err(Self::session_revoked())
+        }
+    }
+
+    /// Run `work` of one statement until it ends or the login of the connection does. A login that
+    /// ends stops the reads of the statement, and no row of it is sent; a write that is stored by
+    /// then is answered as what it is.
+    async fn while_logged_in(
+        &self,
+        work: impl Future<Output = WireResult<WireOutcome>>,
+    ) -> WireResult<WireOutcome> {
+        let own_token = self.statement_cancel.lock().is_none();
+        if own_token {
+            self.begin_statement();
+        }
+        let mut work = std::pin::pin!(work);
+        let outcome = tokio::select! {
+            biased;
+            outcome = &mut work => outcome,
+            () = self.login_ended() => {
+                self.statement_cancel_token().cancel();
+                match work.await {
+                    Ok(WireOutcome::Rows(_)) | Err(_) => Err(Self::session_revoked()),
+                    stored => stored,
+                }
+            }
+        };
+        if own_token {
+            self.end_statement();
+        }
+        outcome
+    }
+
     /// The authority the next statement runs with. A native login stands for the whole session, so
     /// an administrator's is judged again: after a withdrawal the session refuses to go on.
     async fn statement_authority(&self) -> WireResult<()> {
         let bound = self.carrier_authority()?;
+        self.refuse_ended_login().await?;
         let native = self.native_protocol.lock().is_some();
         if native && bound.is_admin() {
             self.login_context().await?;
@@ -1760,6 +1825,26 @@ impl WireSession {
         Ok(())
     }
 
+    /// Bind a native SQL connection to the wire login `record` it signed in with: the principal and
+    /// the scopes are the record's, and the connection ends with it (MEDULLA-IDENTITY-R789).
+    pub async fn bind_wire_login(
+        &self,
+        protocol: &str,
+        record: &medulla_identity_core_types::identity::WireLoginRecord,
+    ) -> WireResult<()> {
+        let login = {
+            let state = self.state.read().await;
+            crate::session_login::SessionLogin::of(
+                &state.isolation,
+                Some(record),
+                &record.principal,
+            )
+        };
+        self.login.lock().get_or_insert(login);
+        self.bind_authenticated_sql_actor(protocol, &record.principal, &record.scopes)
+            .await
+    }
+
     /// Bind the server-owned carrier for a native SQL connection after its
     /// protocol adapter has verified the mandatory SCRAM/HMAC password proof.
     pub async fn bind_authenticated_sql_actor(
@@ -1768,10 +1853,16 @@ impl WireSession {
         actor: &str,
         scopes: &[String],
     ) -> WireResult<()> {
-        let (secret, server) = {
+        self.refuse_ended_login().await?;
+        let (secret, server, login) = {
             let state = self.state.read().await;
-            (state.auth_secret.clone(), state.context.clone())
+            (
+                state.auth_secret.clone(),
+                state.context.clone(),
+                crate::session_login::SessionLogin::of(&state.isolation, None, actor),
+            )
         };
+        self.login.lock().get_or_insert(login);
         let context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
             &server, &secret, protocol, actor, scopes,
         )
@@ -1959,6 +2050,7 @@ impl WireSession {
         String,
     )> {
         let bound = self.carrier_authority()?;
+        self.refuse_ended_login().await?;
         let actor = self.verified_actor()?;
         let protocol = self
             .native_protocol
@@ -6334,7 +6426,7 @@ impl WireSession {
             guard.begin_statement(&self.current_graph(), sql);
         }
         let outcome = medulla_server_auth::access::one_entry_for_each_use(
-            self.on_rights(self.execute_statement(sql, known_kind)),
+            self.while_logged_in(self.on_rights(self.execute_statement(sql, known_kind))),
         )
         .await;
         if let Some(guard) = self.activity_guard.lock().as_ref() {

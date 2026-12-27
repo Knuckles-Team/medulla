@@ -16,6 +16,8 @@ use super::{
     MSG_HELLO, MSG_LOGOFF, MSG_LOGON, MSG_PULL, MSG_RESET, MSG_ROLLBACK, MSG_RUN, SERVER_AGENT,
 };
 
+use medulla_wire_core::session_login::SessionLogin;
+
 /// The metadata map a `SUCCESS` carries.
 type Metadata = Vec<(&'static str, PackValue)>;
 /// The `extra`/`params` map a request message carries.
@@ -67,7 +69,28 @@ pub(super) async fn reply(session: &mut BoltSession, body: &[u8]) -> BoltReply {
             "authentication required",
         ));
     }
+    if ended(session).await && !matches!(tag, MSG_HELLO | MSG_LOGON | MSG_LOGOFF) {
+        session.transaction = None;
+        session.pending = None;
+        return BoltReply::Failed(revoked());
+    }
     route(session, tag, fields).await
+}
+
+/// Whether the login of this connection has ended (MEDULLA-IDENTITY-R789).
+async fn ended(session: &BoltSession) -> bool {
+    match &session.login {
+        Some(login) => !login.stands(&session.state.read().await.isolation),
+        None => false,
+    }
+}
+
+/// What a client is told whose login has ended. A driver answers this code by a new sign-in.
+pub(super) fn revoked() -> BoltFailure {
+    BoltFailure::client(
+        "Neo.ClientError.Security.AuthorizationExpired",
+        medulla_wire_core::session_login::session_revoked(),
+    )
 }
 
 /// Route one admissible request message to the rule that owns it.
@@ -98,8 +121,15 @@ fn extra(field: Option<&PackValue>) -> Extra {
 /// rejected token can never leave the earlier one in place.
 async fn rebind_authority(session: &mut BoltSession, extra: &Extra) -> Result<(), BoltFailure> {
     session.authority = None;
+    session.login = None;
     session.graph = None;
     let (authority, graph, request_seed) = authenticate_session(&session.state, extra).await?;
+    let login = SessionLogin::of(
+        &session.state.read().await.isolation,
+        None,
+        authority.agent_id(),
+    );
+    session.login = Some(login);
     session.authority = Some(authority);
     session.arrival.signed_in();
     session.graph = Some(graph);
@@ -140,6 +170,7 @@ async fn logon(session: &mut BoltSession, extra: Extra) -> BoltReply {
 /// `LOGOFF`: drop the authority and everything scoped to it.
 fn logoff(session: &mut BoltSession) -> BoltReply {
     session.authority = None;
+    session.login = None;
     session.graph = None;
     session.request_seed = None;
     session.transaction = None;

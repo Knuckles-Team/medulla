@@ -54,6 +54,7 @@ use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
+use medulla_wire_core::session_login::SessionLogin;
 
 mod auth;
 pub mod packstream;
@@ -144,6 +145,8 @@ struct BoltSession {
     graph: Option<String>,
     /// Authority produced only by the shared `eg2.` verifier.
     authority: Option<VerifiedRequestContext>,
+    /// The login this connection rests on (MEDULLA-IDENTITY-R789), set with the authority.
+    login: Option<SessionLogin>,
     /// Privacy-safe request-id seed from the verified session idempotency key.
     request_seed: Option<String>,
     request_sequence: u64,
@@ -173,6 +176,7 @@ impl BoltSession {
             state,
             graph: None,
             authority: None,
+            login: None,
             request_seed: None,
             request_sequence: 0,
             failed: false,
@@ -866,7 +870,16 @@ where
     if !session.arrival.within(handshake(s)).await? {
         return Ok(());
     }
-    while let Ok(Some(body)) = session.next_message(s).await {
+    loop {
+        let ended = medulla_wire_core::session_login::ended(&session.state, session.login.clone());
+        let message = tokio::select! {
+            biased;
+            message = session.next_message(s) => message,
+            () = ended => return write_msg(s, &failure(&session::revoked())).await,
+        };
+        let Ok(Some(body)) = message else {
+            break;
+        };
         match session::reply(&mut session, &body).await {
             BoltReply::Close => break,
             reply => write_reply(s, &mut session, reply).await?,
@@ -1511,6 +1524,65 @@ mod tests {
         }
         assert_eq!(answers[0], answers[1]);
         assert_eq!(answers[0], answers[2]);
+    }
+
+    /// One connection asks again with a write open, one waits: both end with their login, and the
+    /// write is not stored. The clock of the test is stopped, so the wait takes no time.
+    // spec: MEDULLA-IDENTITY-R789.1
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_ends_with_its_login() {
+        const AGENT: &str = "service:bolt-test";
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let state = seeded_state();
+        let begin = PackValue::Structure {
+            tag: MSG_BEGIN,
+            fields: vec![PackValue::Map(Vec::new())],
+        };
+        let mut asks = spawn_conn(state.clone());
+        let mut waits = spawn_conn(state.clone());
+        for client in [&mut asks, &mut waits] {
+            client.handshake().await;
+            client.send(&hello()).await;
+            assert_eq!(TestClient::tag_of(&client.recv().await), MSG_SUCCESS);
+        }
+        for message in [
+            &begin,
+            &run("CREATE (n:Note {id: 'late'}) RETURN n.id AS id"),
+        ] {
+            asks.send(message).await;
+            assert_eq!(TestClient::tag_of(&asks.recv().await), MSG_SUCCESS);
+        }
+
+        assert!(state
+            .write()
+            .await
+            .isolation
+            .try_unregister_agent(AGENT)
+            .unwrap());
+        asks.send(&PackValue::Structure {
+            tag: MSG_COMMIT,
+            fields: vec![],
+        })
+        .await;
+        for client in [&mut asks, &mut waits] {
+            let told = client.recv().await;
+            assert_eq!(TestClient::tag_of(&told), MSG_FAILURE);
+            let words = format!("{told:?}");
+            assert!(words.contains("AuthorizationExpired"), "{words}");
+            assert!(words.contains("SESSION_REVOKED"), "{words}");
+        }
+        // The engine closed the connection that waited.
+        let more = read_message(&mut waits.stream, MAX_BOLT_MESSAGE_BYTES).await;
+        assert!(more.unwrap().is_none());
+        let core = state
+            .read()
+            .await
+            .registry
+            .get("__commons__")
+            .unwrap()
+            .core
+            .clone();
+        assert!(!core.has_node("late"));
     }
 
     #[tokio::test]

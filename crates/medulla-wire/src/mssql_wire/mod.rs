@@ -299,7 +299,15 @@ where
 
     // ── command phase ──────────────────────────────────────────────────────────
     loop {
-        let Some((ty, payload)) = read_message(&mut stream, MAX_TDS_MESSAGE_BYTES).await? else {
+        let message = tokio::select! {
+            biased;
+            message = read_message(&mut stream, MAX_TDS_MESSAGE_BYTES) => message?,
+            () = session.login_ended() => {
+                let refusal = error_response(&WireSession::session_revoked());
+                return write_tabular(&mut stream, &refusal).await;
+            }
+        };
+        let Some((ty, payload)) = message else {
             break; // client closed the connection / logged out
         };
         let response = match ty {

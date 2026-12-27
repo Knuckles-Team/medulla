@@ -91,10 +91,19 @@ fn push_cstring(out: &mut Vec<u8>, text: &str) {
 
 /// An `ErrorResponse` carrying `sqlstate` and `message`.
 pub(super) fn error_response(sqlstate: &str, message: &str) -> Vec<u8> {
+    refusal("ERROR", sqlstate, message)
+}
+
+/// The refusal that ends the connection.
+pub(super) fn fatal_response(sqlstate: &str, message: &str) -> Vec<u8> {
+    refusal("FATAL", sqlstate, message)
+}
+
+fn refusal(severity: &str, sqlstate: &str, message: &str) -> Vec<u8> {
     let mut body = Vec::new();
     for (field, text) in [
-        (b'S', "ERROR"),
-        (b'V', "ERROR"),
+        (b'S', severity),
+        (b'V', severity),
         (b'C', sqlstate),
         (b'M', message),
     ] {

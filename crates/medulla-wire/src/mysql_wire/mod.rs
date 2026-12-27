@@ -366,8 +366,19 @@ async fn serve_commands<S>(s: &mut S, session: &WireSession) -> std::io::Result<
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    // A read error means the client closed the socket.
-    while let Ok((cmd_seq, payload)) = read_message(s, MAX_MYSQL_MESSAGE_BYTES).await {
+    loop {
+        let message = tokio::select! {
+            biased;
+            message = read_message(s, MAX_MYSQL_MESSAGE_BYTES) => message,
+            () = session.login_ended() => {
+                let refusal = wire_err_to_packet(&WireSession::session_revoked());
+                return write_packet(s, 0, &refusal).await;
+            }
+        };
+        // A read error means the client closed the socket.
+        let Ok((cmd_seq, payload)) = message else {
+            break;
+        };
         let Some((&cmd, arg)) = payload.split_first() else {
             break;
         };
