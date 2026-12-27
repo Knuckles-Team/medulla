@@ -88,19 +88,11 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         return 0; // no durable backend attached -- nothing to reap durably
     };
 
-    let candidates: Vec<String> = core
-        .get_nodes()
-        .into_iter()
-        .filter_map(|(node_id, _)| {
-            if !node_id.starts_with("srv:") {
-                return None;
-            }
-            let blob = core.get_node_properties(&node_id)?;
-            is_expired_server_node(&blob, now_ms)
-                .unwrap_or(false)
-                .then_some(node_id)
-        })
-        .collect();
+    let candidates: Vec<String> = core.filter_map_nodes(|node_id, blob| {
+        let expired =
+            node_id.starts_with("srv:") && is_expired_server_node(blob, now_ms).unwrap_or(false);
+        expired.then(|| node_id.to_string())
+    });
     if candidates.is_empty() {
         return 0;
     }
@@ -244,16 +236,11 @@ fn report_damaged(core: &medulla_graph_core::graph::GraphCore) {
 
 /// The names of the registrations that cannot be read, in order.
 fn damaged_registrations(core: &medulla_graph_core::graph::GraphCore) -> Vec<String> {
-    let mut names: Vec<String> = core
-        .get_nodes()
-        .into_iter()
-        .filter_map(|(node_id, _)| {
-            let name = node_id.strip_prefix("srv:")?;
-            let blob = core.get_node_properties(&node_id)?;
-            medulla_server_consensus::dispatch::consensus::registration_is_damaged(&node_id, &blob)
-                .then(|| name.to_owned())
-        })
-        .collect();
+    let mut names: Vec<String> = core.filter_map_nodes(|node_id, blob| {
+        let name = node_id.strip_prefix("srv:")?;
+        medulla_server_consensus::dispatch::consensus::registration_is_damaged(node_id, blob)
+            .then(|| name.to_owned())
+    });
     names.sort_unstable();
     names
 }

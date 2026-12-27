@@ -12,6 +12,16 @@ impl GraphCore {
             .collect()
     }
 
+    /// What `keep` makes of each node, without a copy of the rows it leaves out. A sweep that is
+    /// after few rows of a large graph reads it this way (MEDULLA-FEDERATED-QUERY-R747.6). `keep`
+    /// runs under the lock of the row and calls nothing else of this graph.
+    pub fn filter_map_nodes<T>(&self, keep: impl Fn(&str, &[u8]) -> Option<T>) -> Vec<T> {
+        self.node_properties
+            .iter()
+            .filter_map(|row| keep(row.key(), row.value()))
+            .collect()
+    }
+
     /// Return at most `limit` nodes (id, properties) whose `type`/`label`/`labels`
     /// matches `label`; `limit == 0` means no cap. Rows are ordered by node id.
     /// Scans in-engine but bounds the returned payload, so a

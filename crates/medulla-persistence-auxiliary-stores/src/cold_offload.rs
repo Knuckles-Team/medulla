@@ -244,9 +244,8 @@ pub fn every_row_is_stored(
     // row the topology has. Such a graph is not taken apart on the word of the store alone.
     let node_ids = core.node_ids();
     let with_content: HashSet<String> = core
-        .get_nodes()
+        .filter_map_nodes(|node_id, _| Some(node_id.to_string()))
         .into_iter()
-        .map(|(node_id, _)| node_id)
         .collect();
     if node_ids.len() != core.node_count()
         || with_content.len() != node_ids.len()

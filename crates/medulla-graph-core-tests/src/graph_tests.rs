@@ -1114,6 +1114,22 @@ fn decay_halves_confidence_at_one_half_life() {
     assert!((c - 0.5).abs() < 1e-9, "expected ~0.5, got {c}");
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R747.6
+#[test]
+fn filter_map_nodes_gives_what_the_reader_keeps_and_nothing_else() {
+    let g = GraphCore::new();
+    for id in ["srv:a", "srv:b", "doc:c"] {
+        g.add_node(id.to_string(), id.as_bytes().to_vec());
+    }
+    let mut kept = g.filter_map_nodes(|id, row| {
+        assert_eq!(id.as_bytes(), row);
+        id.strip_prefix("srv:").map(str::to_string)
+    });
+    kept.sort();
+    assert_eq!(kept, ["a", "b"]);
+    assert!(g.filter_map_nodes(|_, _| None::<()>).is_empty());
+}
+
 #[test]
 fn get_nodes_by_label_filters_and_limits() {
     let g = GraphCore::new();

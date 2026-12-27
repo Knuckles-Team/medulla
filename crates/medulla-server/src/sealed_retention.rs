@@ -166,13 +166,10 @@ pub fn due_in_graph(
     now_ms: u64,
     retired_by: &str,
 ) -> Vec<RetireSealedRecordRequest> {
-    core.get_nodes()
-        .into_iter()
-        .filter_map(|(node_id, blob)| {
-            let row = medulla_types::msgpack::decode_property_object(&blob).ok()?;
-            due_retirement(tenant, graph, &node_id, &row, policy, now_ms, retired_by)
-        })
-        .collect()
+    core.filter_map_nodes(|node_id, blob| {
+        let row = medulla_types::msgpack::decode_property_object(blob).ok()?;
+        due_retirement(tenant, graph, node_id, &row, policy, now_ms, retired_by)
+    })
 }
 
 /// Retire every expired sealed record in every resident graph, through the owning

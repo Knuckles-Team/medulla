@@ -21,6 +21,7 @@ from urllib.parse import quote
 import msgpack
 import pytest
 from conftest import (
+    NAMED_ACTIONS,
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
     TEST_TENANT,
@@ -95,7 +96,8 @@ class _Issuer:
             "exp": int(time.time()) + 600,
             "tenant_id": TEST_TENANT,
             "roles": ["test"],
-            "scope": "* security:bootstrap",
+            # A context names no scope its token lacks.
+            "scope": " ".join(("*", "security:bootstrap", *NAMED_ACTIONS)),
         } | replaced
         if audience is not None:
             claims["aud"] = audience
