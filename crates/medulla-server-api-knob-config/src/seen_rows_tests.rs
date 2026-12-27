@@ -244,3 +244,69 @@ fn a_person_and_their_agents_get_no_kept_rows_of_each_other() {
         assert!(keys.insert(reader.view_cache_key()), "{name}");
     }
 }
+
+/// A row that the graph names and whose content does not come is hidden for every rule that says
+/// who may read it. A row the graph does not have stays an absent one.
+// spec: MEDULLA-IDENTITY-R944
+#[test]
+fn a_row_without_its_content_is_hidden_and_an_absent_one_is_absent() {
+    let core = Arc::new(GraphCore::new());
+    let marked = json!({"type": "Doc", "_owner_id": "bob", "_markings": ["pii"]});
+    core.add_node("doc".into(), blob(&marked));
+    core.node_properties.remove("doc");
+    assert!(core.has_node("doc"));
+
+    for (agent, engine) in [("alice", false), ("system-writer", true)] {
+        let reader = authority(agent, &["kg:read"]);
+        assert!(!reader.row_exists(&core, "doc"), "{agent}");
+        assert!(!reader.row_readable(&core, "doc"), "{agent}");
+        assert!(reader.lacks_a_marking_of(&core), "{agent}");
+        let seen = SeenRows::of(Some(&reader), &core, "g").unwrap();
+        assert!(!seen.sees("doc"), "{agent}");
+        assert!(seen.sees("nowhere"), "{agent}");
+        assert!(!reader.row_exists(&core, "nowhere"), "{agent}");
+        assert_eq!(seen.engine, engine);
+    }
+    // No embedding of it goes into the copy of a reader.
+    assert!(crate::row_sight::lacks_marking(
+        &core,
+        "doc",
+        &BTreeSet::new()
+    ));
+}
+
+/// Somebody who may not read a row never finds it while the graph takes over a new image of its
+/// rows, and it does not count as one without markings.
+// spec: MEDULLA-IDENTITY-R944
+#[test]
+fn a_hidden_row_stays_hidden_while_the_graph_takes_over_its_rows() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let core = Arc::new(GraphCore::new());
+    let private = json!({"type": "Doc", "_owner_id": "bob"});
+    for at in 0..4_000 {
+        core.add_node(format!("doc{at}"), blob(&private));
+    }
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..60 {
+                core.replace_snapshot(core.snapshot()).unwrap();
+            }
+            done.store(true, Ordering::Release);
+        });
+        for start in 0..3 {
+            let (core, done) = (&core, &done);
+            scope.spawn(move || {
+                let reader = authority("alice", &["kg:read"]);
+                let mut at = start;
+                while !done.load(Ordering::Acquire) {
+                    at = (at + 7) % 4_000;
+                    let id = format!("doc{at}");
+                    assert!(!reader.row_exists(core, &id), "{id} is found");
+                    let seen = SeenRows::of(Some(&reader), core, "g").unwrap();
+                    assert!(!seen.sees(&id), "{id} is seen");
+                }
+            });
+        }
+    });
+}

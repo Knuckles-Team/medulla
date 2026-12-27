@@ -1,5 +1,16 @@
 use super::*;
 
+/// What a rule about who may read a row finds under its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoredRow {
+    /// The graph has no such row.
+    Absent,
+    /// The graph names the row and does not give its content. Nobody reads it.
+    Unreadable,
+    /// The content of the row.
+    Row(Vec<u8>),
+}
+
 impl GraphCore {
     pub fn get_nodes_arc(&self) -> Vec<(String, Arc<Vec<u8>>)> {
         self.node_properties
@@ -106,6 +117,20 @@ impl GraphCore {
             };
         }
         Ok(rows)
+    }
+
+    /// The row `node_id`, for a rule about who may read it (MEDULLA-IDENTITY-R944). A row the
+    /// graph names and whose content does not come is [`StoredRow::Unreadable`] and never absent.
+    pub fn stored_row(&self, node_id: &str) -> StoredRow {
+        match self.get_node_properties_checked(node_id) {
+            Ok(Some(row)) => StoredRow::Row(row),
+            Ok(None) if !self.has_node(node_id) => StoredRow::Absent,
+            Ok(None) => StoredRow::Unreadable,
+            Err(error) => {
+                crate::unreadable::unavailable(node_id, &error.reason);
+                StoredRow::Unreadable
+            }
+        }
     }
 
     /// Whether a row `node_id` is there, in memory or only in the durable store. A row the store

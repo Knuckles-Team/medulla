@@ -1331,11 +1331,7 @@ impl GraphReadAuthority {
             // The embedding of a row is its content: a row whose markings the request lacks has
             // none here, so no neighbour and no score comes from it.
             let held = self.held_markings();
-            let withheld = |id: &str| {
-                core.get_node_properties(id).is_some_and(|blob| {
-                    medulla_graph_core::row_markings::missing_markings(&blob, &held).is_some()
-                })
-            };
+            let withheld = |id: &str| crate::row_sight::lacks_marking(core, id, &held);
             for node_id in node_ids
                 .iter()
                 .filter(|id| !source.is_unreadable() && !withheld(id))

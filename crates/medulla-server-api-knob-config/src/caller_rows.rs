@@ -16,7 +16,7 @@ use crate::violation_rows::{is_record, ViolationLog};
 use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
-use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
+use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot, StoredRow};
 use medulla_graph_core::rls::{carry_access, Reader, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
@@ -1095,7 +1095,7 @@ impl<'a> RowReader<'a> {
     fn hides(&self, id: &str) -> bool {
         match self.core.get_node_properties_checked(id) {
             Ok(Some(stored)) => !self.reads(id, &stored),
-            Ok(None) => self.core.has_node(id) && !self.reads(id, &[]),
+            Ok(None) => self.core.has_node(id),
             Err(_) => true,
         }
     }
@@ -1186,8 +1186,12 @@ impl<'a> RowReader<'a> {
             .held
             .get_or_init(|| markings_of_scopes(self.writer.scopes));
         // A text piece has the markings of its document.
-        let document =
-            piece_of(stored).and_then(|piece| self.core.get_node_properties(piece.document_id()?));
+        let document = piece_of(stored).and_then(|piece| piece.document_id().map(str::to_string));
+        let document = match document.map(|document| self.core.stored_row(&document)) {
+            Some(StoredRow::Row(row)) => Some(row),
+            Some(StoredRow::Unreadable) => return true,
+            Some(StoredRow::Absent) | None => None,
+        };
         let judged = document.as_deref().unwrap_or(stored);
         !self.writer.reader.sees_blob(judged)
             || (missing_markings(judged, held).is_some() && !self.writer.follows_the_source(judged))
@@ -2730,9 +2734,11 @@ impl RowJudge<'_> {
 
     /// Whether the image holds a row under `id` whose markings the writer lacks.
     fn withholds(&self, id: &str) -> bool {
-        self.image
-            .get_node_properties(id)
-            .is_some_and(|stored| self.reader.withholds(&stored))
+        match self.image.stored_row(id) {
+            StoredRow::Absent => false,
+            StoredRow::Unreadable => true,
+            StoredRow::Row(stored) => self.reader.withholds(&stored),
+        }
     }
 
     /// Whether the image holds a row under `id` that the statement did not see.

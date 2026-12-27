@@ -179,12 +179,12 @@ impl<'a> SeenRows<'a> {
         if self.engine {
             return self.reads.engine_reads(id);
         }
-        match self.reads.sight_of(id) {
+        match self.reads.judged(id) {
             None => true,
-            Some(RowSight::Full) => self.core.get_node_properties(id).is_none_or(|blob| {
+            Some((RowSight::Full, blob)) => {
                 !withheld_row(&self.reads, &self.caller, &self.units, id, &blob)
-            }),
-            Some(RowSight::IdOnly(_) | RowSight::Hidden) => false,
+            }
+            Some((RowSight::IdOnly(_) | RowSight::Hidden, _)) => false,
         }
     }
 

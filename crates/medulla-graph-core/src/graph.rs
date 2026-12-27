@@ -39,6 +39,7 @@ mod core_path_dirty;
 mod core_path_queries;
 mod core_property_queries;
 mod core_readthrough;
+pub use core_readthrough::StoredRow;
 mod core_scene;
 mod core_schema_analysis;
 mod core_state;

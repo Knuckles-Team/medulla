@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_graph_core::graph::{GraphCore, GraphView};
+use medulla_graph_core::graph::{GraphCore, GraphView, StoredRow};
 use medulla_graph_core::row_markings::{
     missing_markings, piece_of, withhold_marked_rows, Piece, Withheld,
 };
@@ -34,6 +34,13 @@ fn is_piece_of_a_row(core: &GraphCore, piece: &Piece) -> bool {
         .is_some_and(|row| piece.is_current(&row))
 }
 
+/// Whether the row `id` carries a marking that is not in `held`, or its content does not come and
+/// nothing says which it carries.
+pub(crate) fn lacks_marking(core: &GraphCore, id: &str, held: &BTreeSet<String>) -> bool {
+    core.get_node_properties(id)
+        .is_none_or(|blob| missing_markings(&blob, held).is_some())
+}
+
 impl GraphReadAuthority {
     /// The markings the request holds: one per `marking:<name>` scope of its verified token. A
     /// wildcard scope holds none, and neither the System role nor an administrator is exempt. A
@@ -51,7 +58,7 @@ impl GraphReadAuthority {
     pub fn lacks_a_marking_of(&self, core: &GraphCore) -> bool {
         let held = self.held_markings();
         core.node_ids().iter().any(|id| {
-            core.get_node_properties(id).is_some_and(|blob| {
+            core.get_node_properties(id).is_none_or(|blob| {
                 missing_markings(&blob, &held).is_some()
                     || !self.reader().sees_blob(&blob)
                     || piece_of(&blob).is_some_and(|piece| !is_piece_of_a_row(core, &piece))
@@ -152,9 +159,11 @@ impl<'a> RowReads<'a> {
     /// Whether a `System` identity reads the content of the row `id`: of every row but one whose
     /// markings it lacks and a text piece without a current document that it reads itself.
     pub(crate) fn engine_reads(&self, id: &str) -> bool {
-        self.core
-            .get_node_properties(id)
-            .is_none_or(|blob| self.engine_reads_content(&blob))
+        match self.core.stored_row(id) {
+            StoredRow::Absent => true,
+            StoredRow::Unreadable => false,
+            StoredRow::Row(blob) => self.engine_reads_content(&blob),
+        }
     }
 
     fn engine_reads_content(&self, blob: &[u8]) -> bool {
@@ -169,13 +178,19 @@ impl<'a> RowReads<'a> {
             && self.authority.reader().sees_blob(blob)
     }
 
-    /// What the caller sees of the row `id`; `None` when the graph has none. A row without
-    /// properties holds no content and is judged as the bulk filter judges it.
+    /// What the caller sees of the row `id`; `None` when the graph has none. A row whose content
+    /// does not come is hidden: nothing says who may read it.
     pub(crate) fn sight_of(&self, id: &str) -> Option<RowSight> {
-        if let Some(blob) = self.core.get_node_properties(id) {
-            return Some(self.sight(id, &blob));
+        self.judged(id).map(|(sight, _)| sight)
+    }
+
+    /// [`Self::sight_of`], with the content it was judged by.
+    pub(crate) fn judged(&self, id: &str) -> Option<(RowSight, Vec<u8>)> {
+        match self.core.stored_row(id) {
+            StoredRow::Absent => None,
+            StoredRow::Unreadable => Some((RowSight::Hidden, Vec::new())),
+            StoredRow::Row(blob) => Some((self.sight(id, &blob), blob)),
         }
-        self.core.has_node(id).then_some(RowSight::Full)
     }
 }
 
