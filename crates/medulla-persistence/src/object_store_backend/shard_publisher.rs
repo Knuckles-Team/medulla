@@ -8,8 +8,9 @@
 
 use std::sync::{Arc, Weak};
 
+use medulla_storage_recovery::commit_name::CommitName;
 use medulla_storage_recovery::object::commit::RootBase;
-use medulla_storage_recovery::object::fetch::{CommitName, VersionManifest};
+use medulla_storage_recovery::object::fetch::VersionManifest;
 use medulla_storage_recovery::object::rows::{
     append_row_page, table_row_pages, RowBatch, BATCH_ROWS,
 };

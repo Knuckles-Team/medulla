@@ -53,7 +53,7 @@ fn plant_unreadable_row(shard: &Shard) {
         &[],
         (
             1,
-            &medulla_storage_recovery::object::fetch::CommitName {
+            &medulla_storage_recovery::commit_name::CommitName {
                 batch_id: "batch:last".to_string(),
                 committed_at_ms: 1,
             },
@@ -90,7 +90,7 @@ fn the_pages_of_a_sealed_graph_are_its_dump() {
         &[],
         (
             2,
-            &medulla_storage_recovery::object::fetch::CommitName {
+            &medulla_storage_recovery::commit_name::CommitName {
                 batch_id: "batch:pages".to_string(),
                 committed_at_ms: 2,
             },

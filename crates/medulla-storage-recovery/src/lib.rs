@@ -19,6 +19,8 @@
 
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 pub mod codec;
+#[allow(missing_docs)]
+pub mod commit_name;
 #[allow(missing_docs)] // docs pending: moved partition (MEDULLA-CONTRACT-R076.3 row 9)
 pub mod payload;
 #[allow(missing_docs)] // docs pending: moved partition of medulla-storage

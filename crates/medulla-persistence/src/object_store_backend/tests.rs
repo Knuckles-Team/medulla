@@ -23,10 +23,9 @@ use crate::object_store_backend::ObjectStoreBackend;
 use medulla_direct_state::hold::EngineHold;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
+use medulla_storage_recovery::commit_name::CommitName;
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, RootBase};
-use medulla_storage_recovery::object::fetch::{
-    CommitName, ObjectHead, SegmentHeader, VersionManifest,
-};
+use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
 const TENANT: &str = "t";
 const GRAPH: &str = "g";

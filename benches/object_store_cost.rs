@@ -15,11 +15,10 @@ use std::time::Instant;
 
 use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
+use medulla_storage_recovery::commit_name::CommitName;
 use medulla_storage_recovery::object::commit::{GraphBootstrap, RootBase};
 use medulla_storage_recovery::object::counting::CountingObjectStore;
-use medulla_storage_recovery::object::fetch::{
-    CommitName, ObjectFetcher, SegmentHeader, VersionManifest,
-};
+use medulla_storage_recovery::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
 use object_store::memory::InMemory;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};

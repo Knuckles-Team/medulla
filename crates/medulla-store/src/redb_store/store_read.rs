@@ -9,7 +9,7 @@ use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, Cont
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_semantic_index::declaration::VectorWriter;
 use medulla_storage::ScopedOwnerTableMut;
-use medulla_storage_recovery::object::fetch::CommitName;
+use medulla_storage_recovery::commit_name::CommitName;
 
 /// Methods whose complete authoritative effect is represented by the NODES/EDGES/
 /// LEDGER row transaction below.  Anything else must first be lowered by its

@@ -26,7 +26,8 @@ use medulla_types_contract::object_root_machine::{
     ObjectRootEvent, ObjectRootState, OBJECT_ROOT_MACHINE,
 };
 
-use super::fetch::{CommitName, ObjectHead, SegmentHeader, VersionManifest};
+use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
+use crate::commit_name::CommitName;
 
 /// What a root starts from.
 #[derive(Debug, Clone, Default)]

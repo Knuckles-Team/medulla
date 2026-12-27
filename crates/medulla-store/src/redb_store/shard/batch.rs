@@ -16,7 +16,7 @@ use medulla_protocol_types::{
     mutation_batch::MutationOperation, mutation_batch::VersionExpectation,
 };
 use medulla_storage::{GraphShardOwner, OwnedStoreHandle, GRAPH_SHARD_TENANT};
-use medulla_storage_recovery::object::fetch::CommitName;
+use medulla_storage_recovery::commit_name::CommitName;
 
 use super::graph_scope_identity;
 

@@ -212,7 +212,7 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
         &tables,
         (
             version,
-            &medulla_storage_recovery::object::fetch::CommitName {
+            &medulla_storage_recovery::commit_name::CommitName {
                 batch_id: "batch:last".to_string(),
                 committed_at_ms: 1,
             },

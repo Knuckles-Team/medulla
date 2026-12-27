@@ -8,7 +8,7 @@
 //! are restored into this store at open.
 use super::*;
 use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_storage_recovery::object::fetch::CommitName;
+use medulla_storage_recovery::commit_name::CommitName;
 use tokio::sync::oneshot;
 
 #[cfg(feature = "object-store")]

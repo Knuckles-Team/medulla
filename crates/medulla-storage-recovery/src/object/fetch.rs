@@ -11,6 +11,7 @@
 //! `OBJECT_SEGMENT_DIGEST_MISMATCH`, version and key each) and stay within the
 //! one `object_store` trait that the S3 clients already use.
 
+use crate::commit_name::CommitName;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_types_contract::object_root_machine::ObjectRootState;
 use object_store::path::Path as ObjPath;
@@ -135,23 +136,6 @@ pub struct VersionManifest {
     pub batches: Vec<SegmentHeader>,
     /// Digest over the manifest body with `digest` empty.
     pub digest: String,
-}
-
-/// One commit as every store that has it records it. A client chooses the id of its batch, so two
-/// engines can have committed the same id; the time tells them apart.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CommitName {
-    pub batch_id: String,
-    pub committed_at_ms: u64,
-}
-
-impl CommitName {
-    pub fn of(record: &medulla_protocol_types::mutation_batch::MutationBatchRecord) -> Self {
-        Self {
-            batch_id: record.batch.batch_id.clone(),
-            committed_at_ms: record.committed_at_ms,
-        }
-    }
 }
 
 fn is_live(state: &ObjectRootState) -> bool {

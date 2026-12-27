@@ -26,13 +26,12 @@ use medulla_direct_state::hold::EngineHold;
 use medulla_mutation_types::governance_record::RecordWrites;
 #[cfg(feature = "redb")]
 use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
+use medulla_storage_recovery::commit_name::CommitName;
 #[cfg(feature = "redb")]
 use medulla_storage_recovery::object::commit::{compare_root, RootComparison};
-use medulla_storage_recovery::object::commit::{
-    CommitRefusal, GraphBootstrap, ObjectPublisher,
-};
+use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
 use medulla_storage_recovery::object::fetch::{
-    CommitName, ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
+    ObjectFetcher, ObjectHead, ObjectReadRefusal, VersionManifest,
 };
 #[cfg(feature = "redb")]
 use medulla_types_contract::contract::ServerErrorCode;

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_storage::ScopedOwnerTableMut;
-use medulla_storage_recovery::object::fetch::CommitName;
+use medulla_storage_recovery::commit_name::CommitName;
 
 use super::*;
 use medulla_protocol_types::mutation_batch::{MutationBatch, VersionExpectation};
