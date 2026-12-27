@@ -30,7 +30,6 @@ use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{Database, ReadableDatabase};
 use std::collections::BTreeSet;
-use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 

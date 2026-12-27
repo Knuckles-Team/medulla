@@ -15,9 +15,11 @@ use std::time::Instant;
 
 use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
-use medulla_storage_recovery::object::commit::GraphBootstrap;
+use medulla_storage_recovery::object::commit::{GraphBootstrap, RootBase};
 use medulla_storage_recovery::object::counting::CountingObjectStore;
-use medulla_storage_recovery::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};
+use medulla_storage_recovery::object::fetch::{
+    CommitName, ObjectFetcher, SegmentHeader, VersionManifest,
+};
 use object_store::memory::InMemory;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
@@ -44,8 +46,13 @@ fn bootstrap() -> GraphBootstrap<'static> {
         event: medulla_types_contract::object_root_machine::ObjectRootEvent::Commit,
         graph_version: 0,
         left_behind_at: None,
-        snapshot: &|| Ok(Vec::new()),
         seal_key_id: None,
+        commit: CommitName {
+            batch_id: "cost-commit".into(),
+            committed_at_ms: 1,
+        },
+        holds: &|_, _| Ok(true),
+        base: &|| Ok(RootBase::default()),
     }
 }
 
@@ -67,6 +74,8 @@ async fn seed(store: &dyn ObjectStore) {
             sha256: EMPTY_SHA256.into(),
         },
         seal_key_id: None,
+        base_commit: None,
+        last_commit: None,
         batches: Vec::new(),
         digest: String::new(),
     };

@@ -5,6 +5,7 @@
 
 use super::*;
 use medulla_decision_program_types::decision::program_store::own_signature;
+#[cfg(test)]
 use medulla_decision_program_types::decision::program_store::program_key;
 #[cfg(test)]
 use medulla_decision_program_types::decision::program_store::program_node_id;

@@ -3,8 +3,6 @@
 use crate::authority_context::{AdminRightMissing, VerifiedRequestContext, ADMIN_SCOPE};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
-#[cfg(feature = "security")]
-use medulla_graph_core::rls::row_visibility;
 use medulla_graph_core::rls::Reader;
 #[cfg(feature = "security")]
 use medulla_isolation::isolation::principal_rows::ReadPrincipal;

@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
+use medulla_graph_core::rls::Reader;
 use medulla_identity_core_types_relations::segment::UnitPrincipal;
 use medulla_identity_core_types_relations::tenancy::TenantId;
 use medulla_server_api_knob_config::read_scope::{scope_view, ReadCaller};
@@ -36,6 +37,7 @@ fn caller() -> ReadCaller {
         },
         tenant: TenantId::new("tenant-0").ok(),
         held_markings: Default::default(),
+        reader: Reader::Person,
     }
 }
 

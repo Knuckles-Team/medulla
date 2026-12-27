@@ -29,7 +29,7 @@ use medulla_source_types_machine::schema_drift_methods::{
     SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
     SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tokio::sync::RwLock;
 use {
     medulla_h_ingest_source::source_ingestion::drift_methods::approved_proposal,
