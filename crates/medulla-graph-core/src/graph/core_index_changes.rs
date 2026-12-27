@@ -3,6 +3,7 @@ use super::*;
 impl GraphCore {
     pub fn invalidate_indexes(&self) {
         self.write_log.lost();
+        self.rights_mark.changed();
         *self.label_index.write() = None;
         *self.node_id_index.write() = None;
         *self.property_index.write() = None;
@@ -52,6 +53,7 @@ impl GraphCore {
         target_version: u64,
     ) {
         self.write_log.note(change);
+        self.judge_rights(change, target_version);
         // Edge dimensions (EH-393): the relationship types every added / removed / cascaded edge
         // carried, so a typed traversal survives edge writes of other types.
         #[cfg(feature = "result-cache")]

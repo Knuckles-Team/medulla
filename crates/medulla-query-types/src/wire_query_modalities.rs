@@ -650,6 +650,33 @@ pub fn has_inline_source(ops: &[super::Op]) -> bool {
     })
 }
 
+/// Whether every row `ops` read is one of the graph the plan runs over. An operation that is not
+/// listed counts as one that may read another place.
+pub fn reads_one_graph(ops: &[super::Op]) -> bool {
+    use super::Op;
+    ops.iter().all(|op| match op {
+        Op::Scan { .. }
+        | Op::ScanAll {}
+        | Op::Filter { .. }
+        | Op::Traverse { .. }
+        | Op::Expand { .. }
+        | Op::Rank { .. }
+        | Op::RankNodeDistance { .. }
+        | Op::RankMentions {}
+        | Op::RankMmr { .. }
+        | Op::RankText { .. }
+        | Op::AsOf { .. }
+        | Op::Window { .. }
+        | Op::Group { .. }
+        | Op::Order { .. }
+        | Op::Skip { .. }
+        | Op::Limit { .. }
+        | Op::RequireNonEmpty { .. } => true,
+        Op::FuseRrf { branches, .. } => branches.iter().all(|branch| reads_one_graph(branch)),
+        _ => false,
+    })
+}
+
 /// Declared capabilities of an operation-bound foreign source
 /// (CONCEPT:MEDULLA-KG.query.query-federation, FQR-11): what the REGISTRATION asserts the
 /// bound operation can do, never introspected from the caller's request. A key filter

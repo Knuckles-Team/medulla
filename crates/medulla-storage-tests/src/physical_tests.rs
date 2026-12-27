@@ -317,8 +317,11 @@ fn a_changed_binding_is_refused_although_it_was_proved_before() {
     let good = encode_bounded(&stored, "test binding").unwrap();
     assert!(read(&next).unwrap_err().contains("identity mismatch"));
 
+    // The incarnation decides whose binding the row is; another one is another store.
+    let word = b"incarnation:blob:1";
+    let at = good.windows(word.len()).position(|part| part == word);
     let mut damaged = good.clone();
-    *damaged.last_mut().unwrap() ^= 0x01;
+    damaged[at.unwrap() + word.len() - 1] = b'9';
     replace(Some(&damaged));
     read(&identity).unwrap_err();
     replace(Some(&good));

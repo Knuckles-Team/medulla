@@ -64,6 +64,8 @@ impl GraphCore {
             node_history: NodeHistory::default(),
             version_commits: VersionCommitLog::default(),
             write_log: super::write_watch::WriteLog::default(),
+            rights_mark: Arc::default(),
+            carried_rights: std::sync::OnceLock::new(),
             ledger_dropped_total: std::sync::atomic::AtomicU64::new(0),
             evictions: std::sync::atomic::AtomicU64::new(0),
             evictions_reloaded: std::sync::atomic::AtomicU64::new(0),

@@ -567,7 +567,10 @@ pub fn serve_materialized(
     }
     let (columns, rows, generation) = run()?;
     if let (RefreshPolicy::OnChange, Some(prior)) = (policy, &prior) {
-        if prior.input_generation == generation {
+        // The generation is that of one graph. Rows of another place, or a right that was taken
+        // away, can change the answer beside it (MEDULLA-FEDERATED-QUERY-R770.9).
+        let same = prior.columns == columns && prior.rows == rows;
+        if prior.input_generation == generation && same {
             return Ok((prior.clone(), Served::Reused));
         }
     }
@@ -769,6 +772,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!((how, got.refreshed_at_ms), (Served::Reused, 1_000));
+        // Other rows at the same generation: something beside the graph changed.
+        let (got, how) = serve_materialized(
+            RefreshPolicy::OnChange,
+            Some(stored(7, 1_000)),
+            9_000,
+            || Ok((vec![], json!([]), 7)),
+        )
+        .unwrap();
+        assert_eq!((how, got.row_count), (Served::Recomputed, 0));
         let (got, how) = serve_materialized(
             RefreshPolicy::OnChange,
             Some(stored(7, 1_000)),

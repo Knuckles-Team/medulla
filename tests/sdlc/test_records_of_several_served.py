@@ -188,7 +188,7 @@ async def _waiting_changesets() -> None:
         )
         # Each is released by itself; one whose submitter lost the right waits on.
         for who in ("ann", "bob"):
-            assert await team.links(commits[who], requirement) == ["implements"]
+            assert await team.links(commits[who], requirement) == ["citesRequirement"]
             assert await team.links(commits[who], bucket) == []
         assert await team.links(commits["cal"], requirement) == []
         assert await team.links(commits["cal"], bucket) == ["awaits"]
@@ -198,7 +198,7 @@ async def _waiting_changesets() -> None:
         await team.clients["bob"].graph.index_repository(
             files, scope=scope_of(team.graph, files), graph=team.graph
         )
-        assert await team.links(commits["cal"], requirement) == ["implements"]
+        assert await team.links(commits["cal"], requirement) == ["citesRequirement"]
         assert not await team.repo.has_node(bucket)
 
 

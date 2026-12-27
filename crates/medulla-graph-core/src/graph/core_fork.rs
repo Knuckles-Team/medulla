@@ -20,6 +20,8 @@ impl GraphCore {
     fn copy_fork_payload(&self, fork: &mut GraphCore, topo: &Topology) {
         fork.topo = RwLock::new(topo.clone());
         fork.names_policy = self.names_policy().into();
+        // What is kept while a request works on its own copy is kept for this graph.
+        fork.rights_mark = Arc::clone(&self.rights_mark);
         fork.node_properties = self
             .node_properties
             .iter()

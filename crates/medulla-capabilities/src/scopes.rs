@@ -46,7 +46,8 @@ pub enum Coverage {
     KgWrite,
     /// `kg:admin` alone: administration, and every right to decide, approve or delegate.
     Admin,
-    /// None of them: it releases money or lets one identity act for another.
+    /// None of them: it releases money, lets one identity act for another, or widens what one
+    /// call may see or drop, and is asked by its own name.
     Nothing,
 }
 
@@ -123,6 +124,12 @@ pub const SCOPES: &[ScopeEntry] = &[
         Coverage::Admin,
     ),
     entry(
+        "admin:decision-catalog",
+        ScopeClass::Admin,
+        "engine",
+        Coverage::Admin,
+    ),
+    entry(
         "admin:decision-eval",
         ScopeClass::Admin,
         "engine",
@@ -135,7 +142,19 @@ pub const SCOPES: &[ScopeEntry] = &[
         Coverage::Admin,
     ),
     entry(
+        "admin:decision-head",
+        ScopeClass::Admin,
+        "engine",
+        Coverage::Admin,
+    ),
+    entry(
         "admin:decision-log",
+        ScopeClass::Admin,
+        "engine",
+        Coverage::Admin,
+    ),
+    entry(
+        "admin:decision-policy",
         ScopeClass::Admin,
         "engine",
         Coverage::Admin,
@@ -232,11 +251,18 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("capacity:admin", ServiceOnly, "engine", Coverage::Admin),
     entry("capacity:lease", ServiceOnly, "engine", Kg),
     entry("capacity:read", ServiceOnly, "engine", Kg),
+    entry("capacity:read:aggregate", ServiceOnly, "engine", Nothing),
     entry("capacity:throttle", ServiceOnly, "engine", Kg),
     // MEDULLA-TYPED-PACKS-R805.1: approve or reject a data-product access request.
     entry("catalog:access-decide", Domain, "engine", Coverage::Admin),
     entry("catalog:access-request", User, "engine", Kg),
     entry("catalog:data-product", Domain, "engine", Kg),
+    entry(
+        "catalog:usage:principals",
+        ScopeClass::Admin,
+        "engine",
+        Nothing,
+    ),
     entry("cdc:admin", ScopeClass::Admin, "engine", Coverage::Admin),
     entry("cdc:read", User, "engine", Kg),
     entry("cep:admin", ScopeClass::Admin, "engine", Coverage::Admin),
@@ -465,10 +491,17 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("registry:read", User, "engine", Kg),
     entry("registry:write", User, "engine", Kg),
     entry("replication:read", User, "engine", Kg),
+    entry(
+        "repository:enrichment:submit",
+        ServiceOnly,
+        "engine",
+        Nothing,
+    ),
     // MEDULLA-IDENTITY-R760.37: end a running query of one's own.
     entry("request:cancel", User, "engine", KgWrite),
     entry("resource:host", ServiceOnly, "engine", Kg),
     entry("resource:read", User, "engine", Kg),
+    entry("resource:read:aggregate", ServiceOnly, "engine", Nothing),
     entry("resource:reserve", ServiceOnly, "engine", Kg),
     entry(
         "retention:run",
@@ -548,6 +581,13 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("source:quarantine:read", User, "engine", Kg),
     // MEDULLA-INGEST-WORKER-R913.3: the ontology slice read.
     entry("source:read", User, "engine", Coverage::Admin),
+    entry("source:reconcile-empty", ServiceOnly, "engine", Nothing),
+    entry(
+        "source:reconcile:override",
+        ScopeClass::Admin,
+        "engine",
+        Nothing,
+    ),
     entry("source:sync", User, "engine", Kg),
     // MEDULLA-INGEST-WORKER-R003.17.1: the stored transcript read.
     entry("source:transcript:read", User, "engine", Kg),

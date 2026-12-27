@@ -351,3 +351,224 @@ def test_a_repeated_scan_of_a_series_shows_the_appended_point() -> None:
         assert f"{series}@{2 * SECOND_NS}" in _text(client.query.uql(query))
     finally:
         client.close()
+
+
+#: A stored query of each language, asked again within its period.
+STORED: dict[str, Callable[[str], str]] = {
+    "uql": lambda w: f"MATCH (:KeptNote) WHERE word = '{w}'",
+    "sql": lambda w: f"SELECT id FROM nodes WHERE word = '{w}'",
+    "sparql": lambda w: f"SELECT ?s WHERE {{ ?s ?p '{w}' }}",
+}
+
+
+def _store(
+    client: SyncMedullaClient, name: str, language: str, text: str, refresh: Any
+) -> None:
+    record = {
+        "name": name,
+        "version": 1,
+        "language": language,
+        "text": text,
+        "params": {},
+        "materialize": True,
+        "refresh": refresh,
+        "share": "private",
+    }
+    client._send(
+        "StoredQueryPut", {"query": record}, None, idempotency_key=uuid.uuid4().hex
+    )
+
+
+def _call(client: SyncMedullaClient, name: str) -> dict[str, Any]:
+    asked = {"name": name, "version": None, "args": {}}
+    return client._send(
+        "StoredQueryCall", asked, None, idempotency_key=uuid.uuid4().hex
+    )
+
+
+@dataclass
+class Asked:
+    """A person who asks every way that keeps an answer, their stored queries too."""
+
+    kept: Kept
+    client: SyncMedullaClient
+
+    def store(self) -> None:
+        for language, text in STORED.items():
+            period = {"kind": "period", "seconds": 3600}
+            name = f"q_{language}_{self.kept.word}"
+            _store(self.client, name, language, text(self.kept.word), period)
+
+    def stored(self) -> dict[str, dict[str, Any]]:
+        names = {way: f"q_{way}_{self.kept.word}" for way in STORED}
+        return {way: _call(self.client, name) for way, name in names.items()}
+
+    def told(self) -> set[str]:
+        """The ways that tell the row; the stored ones each from their kept result."""
+        told = self.kept.told(self.client)
+        first, second = self.stored(), self.stored()
+        for way, answer in second.items():
+            made = first[way]["refreshed_at_ms"]
+            assert answer["refreshed_at_ms"] == made, f"{way} kept nothing"
+            assert answer["rows"] == first[way]["rows"], way
+            if f"row-{self.kept.word}" in _text(answer["rows"]):
+                told.add(f"stored_{way}")
+        return told
+
+
+EVERY_WAY = {*WAYS, *(f"stored_{way}" for way in STORED)}
+
+
+def _remove_person(kept: Kept) -> None:
+    """The person holds nothing in this engine any more."""
+    kept.system.consensus.register_identity(
+        kept.person,
+        "Agent",
+        [],
+        [],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
+
+
+@dataclass
+class Taken:
+    """What opens the row to the person, and what takes the right away again."""
+
+    sharing: dict[str, Any]
+    take: Callable[[Kept], None]
+    give: Callable[[Kept], None] = lambda kept: None
+    scopes: tuple[str, ...] = ()
+
+
+TAKEN: dict[str, Taken] = {
+    "a withdrawn share": Taken(
+        {"_shared_scope": "private", "_grants": "{person}"},
+        lambda kept: kept.write(_shared_scope="private", _grants="usr:somebody-else"),
+    ),
+    "a denial of the source": Taken(
+        {
+            "source_access_public": False,
+            "source_classification": "internal",
+            "source_access_read_roles": ["suite:kept-reader"],
+        },
+        lambda kept: kept.write(
+            source_access_public=False,
+            source_classification="internal",
+            source_access_read_roles=["suite:somebody-else"],
+        ),
+        lambda kept: kept.register(roles=("suite:kept-reader",)),
+    ),
+    "a marking": Taken({}, lambda kept: kept.write(_markings=[MARKING])),
+    "an ended role": Taken(
+        {"_shared_scope": "private", "_grants": "role:suite:kept-reader"},
+        lambda kept: kept.register(),
+        lambda kept: kept.register(roles=("suite:kept-reader",)),
+    ),
+}
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R770.9")
+@pytest.mark.parametrize("why", TAKEN)
+def test_a_withdrawn_share_ends_every_kept_answer(why: str) -> None:
+    """No way gives an answer that rests on a right the person has no longer.
+
+    A stored query with a period is kept over later writes, so it is the way on which
+    a right could outlive its end the longest.
+    """
+    case = TAKEN[why]
+    with _kept() as kept:
+        register_marking(kept.system, MARKING)
+        sharing = {
+            key: value.format(person=kept.person) if isinstance(value, str) else value
+            for key, value in case.sharing.items()
+        }
+        kept.write(**sharing)
+        case.give(kept)
+        asked = Asked(kept, kept.reader())
+        asked.store()
+        assert asked.told() == EVERY_WAY
+        case.take(kept)
+        assert asked.told() == set(), why
+        # The right that comes back is seen as soon as the one that went.
+        kept.write(**sharing)
+        case.give(kept)
+        assert asked.told() == EVERY_WAY
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R770.9")
+@pytest.mark.parametrize("why", ["a removed person", "a new denial"])
+def test_nobody_without_the_right_to_the_graph_is_told_a_kept_answer(why: str) -> None:
+    with _kept() as kept:
+        kept.write()
+        role = f"suite:kept-{kept.word}"
+        kept.register(roles=(role,))
+        asked = Asked(kept, kept.reader())
+        asked.store()
+        assert asked.told() == EVERY_WAY
+        denial = (role, {"Graph": "__commons__"}, "Read", "Deny")
+        if why == "a new denial":
+            kept.system.rbac.add_role(role)
+            kept.system.rbac.add_grant(*denial)
+        else:
+            _remove_person(kept)
+        try:
+            for way in STORED:
+                with pytest.raises(EngineResponseError) as refused:
+                    _call(asked.client, f"q_{way}_{kept.word}")
+                assert f"row-{kept.word}" not in str(refused.value)
+            assert kept.told(asked.client) == set()
+        finally:
+            if why == "a new denial":
+                kept.system.rbac.remove_grant(*denial)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R770.9")
+def test_a_kept_answer_stays_while_only_contents_are_written() -> None:
+    """The opposite: a write that takes no right away ends no kept result."""
+    with _kept() as kept:
+        kept.write()
+        asked = Asked(kept, kept.reader())
+        asked.store()
+        assert asked.told() == EVERY_WAY
+        before = asked.stored()
+        for count in range(2):
+            other = f"other-{kept.word}"
+            kept.system.nodes.add(other, {"type": "Other", "n": count})
+        after = asked.stored()
+        for way in STORED:
+            times = [told[way]["refreshed_at_ms"] for told in (before, after)]
+            assert times[0] == times[1], way
+        kept.system.nodes.remove(f"other-{kept.word}")
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R770.9")
+@pytest.mark.parametrize(
+    "refresh", [{"kind": "period", "seconds": 3600}, {"kind": "on_change"}], ids=str
+)
+def test_an_answer_from_another_graph_ends_with_the_right_to_that_graph(
+    refresh: dict[str, Any],
+) -> None:
+    """Both graphs are judged, though the query is stored in one of them only."""
+    with _kept() as kept:
+        other, role = f"urn:kept:{kept.word}", f"suite:kept-{kept.word}"
+        kept.system.apply_mutation(
+            "sparql_http_update_v1",
+            f"INSERT DATA {{ GRAPH <{other}> "
+            f"{{ <urn:row-{kept.word}> <urn:p> '{kept.word}' }} }}",
+        )
+        kept.system.rbac.add_role(role)
+        kept.system.rbac.add_grant(role, {"Graph": other}, "Read")
+        kept.register(roles=(role,))
+        client, name = kept.reader(), f"q_other_{kept.word}"
+        text = f"SELECT ?s WHERE {{ GRAPH <{other}> {{ ?s ?p '{kept.word}' }} }}"
+        _store(client, name, "sparql", text, refresh)
+        for _ in range(2):
+            assert f"row-{kept.word}" in _text(_call(client, name)["rows"])
+        kept.system.rbac.remove_grant(role, {"Graph": other}, "Read")
+        for _ in range(2):
+            try:
+                answer = _text(_call(client, name)["rows"])
+            except EngineResponseError as refused:
+                answer = str(refused)
+            assert f"row-{kept.word}" not in answer

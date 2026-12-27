@@ -349,7 +349,7 @@ impl VerifiedRequestContext {
     /// The refusal of a method whose `action` the request may not take: the missing scope, or the
     /// missing capability of a person whose token would administer.
     pub fn scope_refusal(&self, action: &str) -> String {
-        if administers(action) && self.holds_administrator_scope() {
+        if administers(action) && !self.administrator && self.holds_administrator_scope() {
             return self.administrator_missing().refusal(action);
         }
         format!("ACCESS_DENIED: verified request context lacks required scope '{action}'")
@@ -1544,6 +1544,9 @@ mod administrator_tests {
                 assert!(refusal.contains("ADMIN_RIGHT_MISSING"), "{refusal}");
                 assert!(refusal.contains("no administrator capability"), "{refusal}");
             }
+            // An administrator who lacks a right that no aggregate scope holds is told that.
+            let refusal = with.scope_refusal("identity:delegate");
+            assert!(refusal.contains("lacks required scope"), "{refusal}");
             // The rest of the scope stays: the rights to each graph decide there.
             assert!(without.allows_method("node:write", true));
             let carrier = CarrierAuthority::from_verified(&without).unwrap();

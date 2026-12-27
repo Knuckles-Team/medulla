@@ -43,6 +43,8 @@ class Shift:
         self.item, self.now = f"work-item:{uuid.uuid4().hex}", int(time.time() * 1000)
         request = _submit_request(self.item, self.now)
         request["context"].update(subject_id=desk.ada, agent_id=desk.ada)
+        # A lease that ends takes an attempt, so work with a single one is not ready again.
+        request["max_attempts"] = 2
         self.ada.work_items.submit(request)
         claim = self.ada.work_items.claim(
             {**_claim_request(self.item, self.now + 1), "worker_ref": desk.ada},

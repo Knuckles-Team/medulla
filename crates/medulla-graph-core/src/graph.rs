@@ -49,6 +49,7 @@ mod core_stream_enqueue;
 pub mod core_test_access;
 mod core_trajectory;
 mod node_history;
+mod rights_mark;
 mod rows;
 mod rows_image;
 mod snapshot;
@@ -671,6 +672,10 @@ pub struct GraphCore {
     version_commits: VersionCommitLog,
     /// The rows written per version, held while a [`WriteWatch`] asks for them.
     write_log: write_watch::WriteLog,
+    /// Ends the answers that were kept under rights somebody may have lost since.
+    rights_mark: Arc<rights_mark::RightsMark>,
+    /// The mark of the graph this image is a working copy of, from before it was read.
+    carried_rights: std::sync::OnceLock<Option<String>>,
     /// BUG A1 follow-up (2026-08-12): count of ledger entries permanently
     /// dropped from the FRONT of [`Self::ledger`] over this `GraphCore`
     /// instance's lifetime, by [`Self::push_ledger`]'s drop-oldest-half cap.

@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from _decision_resident_fixture import publication
 from _run_delegation import record_for
 from conftest import (
     TEST_TENANT,
@@ -21,6 +22,7 @@ from conftest import (
 )
 
 from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.decision_stat import feature, feature_schema_body, text_bm25
 
 BY_NAME = "MEDULLA-IDENTITY-R760.36"
 SERVICE = "MEDULLA-IDENTITY-R760.37"
@@ -127,6 +129,23 @@ def test_an_administrator_holds_every_right_but_the_release_of_an_order(
             method,
             said,
         )
+
+
+@pytest.mark.spec(BY_NAME)
+def test_an_administrator_publishes_what_the_engine_decides_by(
+    sessions: Sessions,
+) -> None:
+    """The feature schema of a plan is published with ``kg:admin`` and the capability."""
+    register_administrators(sessions.names["ann"])
+    schema = feature_schema_body([feature("text", text_bm25("summary", "query"))])
+    params = publication(f"schema-{sessions.word}", "feature_schema", schema)
+    assert refusal(sessions.of("ann", "kg:admin"), "AgentComponent", params) == ""
+    right = "admin:decision-catalog"
+    said = refusal(sessions.of("bob", *ORDINARY), "AgentComponent", params)
+    assert f"required scope '{right}'" in said
+    # The scope of an administrator without the capability is refused for the capability.
+    said = refusal(sessions.of("bob", "kg:admin"), "AgentComponent", params)
+    assert "ADMIN_RIGHT_MISSING" in said and right in said
 
 
 @pytest.mark.spec(BY_NAME)

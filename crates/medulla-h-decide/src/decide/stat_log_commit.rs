@@ -8,6 +8,7 @@ use medulla_h_decide_base::decide::stat_support::refusal;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::record_key;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     crate::decide::stat_replay_hi::replay_with_view,
     medulla_h_decide_base::decide::stat_replay_lo::GraphSnapshots,
@@ -62,7 +63,11 @@ pub(super) fn commit(
         )
         .map_err(|refusal| refusal.message())?;
         // Who commits here made the decision, so the approval is that of somebody else.
-        let own = |approval: &RecordedApproval| approval.reviewer_principal == reader.principal;
+        // The approval keeps the name, the log the persistence id of it.
+        let own = |approval: &RecordedApproval| {
+            VerifiedRequestContext::persistence_id_of(&approval.reviewer_principal)
+                == reader.principal
+        };
         if approved.approval.as_ref().is_some_and(own) {
             return Err(
                 "ACCESS_DENIED: another person approves a decision, not who made it".into(),

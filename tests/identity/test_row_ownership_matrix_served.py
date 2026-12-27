@@ -1,7 +1,8 @@
 """Every way to write a row, against every kind of row, with the one expected answer.
 
-MEDULLA-IDENTITY-R760.5 and R760.9: a caller changes a row exactly when it may read it.
-A write of a row it may not read changes nothing. It answers as for an absent row, or is
+MEDULLA-IDENTITY-R760.35 and R760.45: a caller changes a row exactly when it is its own or
+its owner opened it for changes. A row it only reads stays as it is, and the refusal says so.
+R760.5 and R760.9: a write of a row it may not read changes nothing. It answers as for an absent row, or is
 refused with the text of an absent row. R760.4: only its owner removes a row or changes its
 access keys. A plain replacement by somebody else keeps every stored access key.
 """
@@ -41,41 +42,75 @@ except ModuleNotFoundError:  # package-root import
     from tests.conftest import register_commons_agents, request_context
 
 pytestmark = pytest.mark.spec(
-    "MEDULLA-IDENTITY-R760.4", "MEDULLA-IDENTITY-R760.5", "MEDULLA-IDENTITY-R760.9"
+    "MEDULLA-IDENTITY-R760.4",
+    "MEDULLA-IDENTITY-R760.5",
+    "MEDULLA-IDENTITY-R760.9",
+    "MEDULLA-IDENTITY-R760.35",
+    "MEDULLA-IDENTITY-R760.45",
 )
 
 WRITER, OTHER = "matrix-writer", "matrix-other"
 #: Replacements that name no access key and therefore keep the stored ones.
 KEEP_ACCESS = frozenset({"node-add", "batch-add", "many-graphs-add"})
 REPLACES = CREATES.keys() - ADDS_TO_A_ROW - KEEP_ACCESS
-ACCESS_KEYS = ("_owner_id", "_owner", "_shared_scope", "_grants", "_visibility")
+ACCESS_KEYS = (
+    "_owner_id",
+    "_owner",
+    "_shared_scope",
+    "_grants",
+    "_grant_rights",
+    "_visibility",
+)
 
-#: Row kinds: who stores the row, its access keys, and whether the writer reads it.
-ROWS: dict[str, tuple[str, dict[str, object], bool]] = {
-    "own": ("writer", {}, True),
-    "own private": ("writer", {"_shared_scope": "private"}, True),
-    "of another agent": ("other", {}, True),
-    "shared with all": ("other", {"_shared_scope": "commons"}, True),
-    "granted": ("other", {"_shared_scope": "private", "_grants": WRITER}, True),
+#: What the writer may do with a row: change it, read it, or not know of it.
+CHANGES_IT, READS_IT, HIDDEN = "changes", "reads", "hidden"
+#: Row kinds: who stores the row, its access keys, and what the writer may do with it.
+ROWS: dict[str, tuple[str, dict[str, object], str]] = {
+    "own": ("writer", {}, CHANGES_IT),
+    "own private": ("writer", {"_shared_scope": "private"}, CHANGES_IT),
+    "of another agent": ("other", {}, READS_IT),
+    "shared with all": ("other", {"_shared_scope": "commons"}, READS_IT),
+    "opened for all": (
+        "other",
+        {"_shared_scope": "commons", "_grant_rights": {"*": "write"}},
+        CHANGES_IT,
+    ),
+    "granted": ("other", {"_shared_scope": "private", "_grants": WRITER}, READS_IT),
     "granted to a third": (
         "other",
         {"_shared_scope": "private", "_grants": "matrix-third"},
-        False,
+        HIDDEN,
     ),
-    "shared by name": ("other", {"_shared_scope": "org", "_grants": [WRITER]}, True),
+    "shared by name": (
+        "other",
+        {"_shared_scope": "org", "_grants": [WRITER]},
+        READS_IT,
+    ),
+    "opened by name": (
+        "other",
+        {
+            "_shared_scope": "org",
+            "_grants": [WRITER],
+            "_grant_rights": {WRITER: "write"},
+        },
+        CHANGES_IT,
+    ),
     "shared by name with a third": (
         "other",
         {"_shared_scope": "org", "_grants": ["matrix-third"]},
-        False,
+        HIDDEN,
     ),
-    "private of another agent": ("other", {"_shared_scope": "private"}, False),
-    "of the system": ("system", {}, False),
-    "of the system, for all": ("system", {"_shared_scope": "commons"}, True),
+    "private of another agent": ("other", {"_shared_scope": "private"}, HIDDEN),
+    "of the system": ("system", {}, HIDDEN),
+    # Nobody owns it, so everybody who reads it changes it.
+    "of the system, for all": ("system", {"_shared_scope": "commons"}, CHANGES_IT),
 }
 
 
 #: The refusal of a row the caller may not read: the text of an absent one.
 UNREADABLE = "refused: INVALID_ARGUMENT: node 'ROW' does not exist"
+#: The refusal of a row the caller reads and may not change.
+READING = "shared with you for reading"
 #: The refusal of a write that takes the access keys of another owner's row away.
 NOT_ITS_OWNER = (
     "node 'ROW' confers authority: only its owner may change its access keys"
@@ -153,7 +188,7 @@ def _answer(call: Callable[[], object], *names: str) -> str:
 
 @pytest.mark.parametrize("kind", sorted(ROWS))
 @pytest.mark.parametrize("write", sorted(CREATES | CHANGES | MERGES | REMOVALS))
-def test_a_row_changes_exactly_when_its_writer_may_read_it(
+def test_a_row_changes_exactly_when_its_writer_may_change_it(
     scene: Scene, write: str, kind: str
 ) -> None:
     run = (CREATES | CHANGES | MERGES | REMOVALS)[write]
@@ -162,12 +197,17 @@ def test_a_row_changes_exactly_when_its_writer_may_read_it(
     assert before is not None
     answer = _answer(lambda: run(scene.writer, target), target.node, target.key)
     after = scene.stored(target)
-    author, _, readable = ROWS[kind]
-    if readable and author != "writer" and write in REPLACES | set(REMOVALS):
-        assert NOT_ITS_OWNER in answer
+    author, _, right = ROWS[kind]
+    if right == READS_IT:
+        assert READING in answer or NOT_ITS_OWNER in answer, answer
         assert after == before
         return
-    if readable:
+    changes = right == CHANGES_IT
+    if changes and author != "writer" and write in REPLACES | set(REMOVALS):
+        assert NOT_ITS_OWNER in answer or READING in answer, answer
+        assert after == before
+        return
+    if changes:
         assert not answer.startswith("refused"), answer
         assert (after is None) if write in REMOVALS else (after != before)
         if after is not None:
@@ -194,14 +234,14 @@ def test_a_create_leaves_a_stored_row_as_it_is(
     answer = _answer(lambda: CREATES_ONLY[write](scene.writer, target), target.node)
     assert scene.stored(target) == before
     if write in REFUSES_A_TAKEN_ID:
-        readable = ROWS[kind][2]
+        readable = ROWS[kind][2] != HIDDEN
         assert answer.startswith("refused"), answer
         assert ("NODE_ID_EXISTS" in answer) == readable, answer
 
 
 @pytest.mark.parametrize("kind", sorted(ROWS))
 @pytest.mark.parametrize("write", sorted(EDGES))
-def test_an_edge_changes_exactly_when_its_writer_may_read_both_ends(
+def test_an_edge_changes_when_its_writer_may_change_the_source_and_read_the_target(
     scene: Scene, write: str, kind: str
 ) -> None:
     for side in ("source", "target"):
@@ -228,7 +268,11 @@ def test_an_edge_changes_exactly_when_its_writer_may_read_both_ends(
         before = sorted(map(str, scene.system.edges.list()))
         answer = run(end)
         after = sorted(map(str, scene.system.edges.list()))
-        if ROWS[kind][2]:
+        right = ROWS[kind][2]
+        if right == READS_IT and side == "source":
+            assert READING in answer, answer
+            assert after == before
+        elif right != HIDDEN:
             assert not answer.startswith("refused"), (side, answer)
             assert after != before, side
         else:

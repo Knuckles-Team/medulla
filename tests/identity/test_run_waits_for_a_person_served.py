@@ -197,7 +197,10 @@ def test_only_an_open_question_of_this_run_moves_the_end_away(office: Office) ->
     with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
         run.move(office.ask(run.run_id), remaining=FIRST_MS + 1)
     # Without a question the end only comes nearer.
-    assert run.move(remaining=FIRST_MS)["expires_at_ms"] == run.first_end
+    # (The engine counts the lifetime from its own clock, a moment after the test does.)
+    remaining = FIRST_MS - 500
+    time.sleep(max(0, run.first_end - remaining + 100 - _now()) / 1000)
+    assert run.move(remaining=remaining)["expires_at_ms"] == run.first_end
     run.past_its_first_end()
     assert not run.works()
 

@@ -1521,3 +1521,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: OUTBOUND_TARGET_DENIED for every credential that is not named for the tenant and the address.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_source_credentials.py -q`.
+- [ ] T3727 [US1] MEDULLA-FEDERATED-QUERY-R770.9 A kept answer ends with the right it rested on.
+  - Files: `crates/medulla-graph-core/src/graph/rights_mark.rs`, `crates/medulla-h-query/src/query/stored_query.rs`, `crates/medulla-source-types/src/stored_query.rs`, `crates/medulla-server-mutation/src/mutation/conditional.rs`.
+  - Outcome: The test must take a share, a role, a marking, a person and the right to the graph away, and no way may tell the row afterwards.
+  - Refusal triggers: ACCESS_DENIED for a caller without the right to the graph.
+  - Release: 3.3.6.
+  - Accept: `pytest tests/identity/test_kept_answers_served.py -q`.

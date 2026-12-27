@@ -26,8 +26,8 @@ use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_source_types::catalog_queries::HIDDEN_PARAM;
 use medulla_source_types::stored_query::{
     args_digest, decode_list_cursor, encode_list_cursor, lint_stored_query, needs_run, refuse,
-    serve_materialized, staleness_s, Served, StoredCall, StoredParamType, StoredQuery,
-    StoredQueryLanguage, StoredQueryListEntry, StoredQueryPage, StoredQueryReceipt,
+    serve_materialized, staleness_s, RefreshPolicy, Served, StoredCall, StoredParamType,
+    StoredQuery, StoredQueryLanguage, StoredQueryListEntry, StoredQueryPage, StoredQueryReceipt,
     StoredQueryRefusal, StoredQueryRetireReason, StoredQueryRetired, StoredQueryTombstone,
     StoredQueryView, StoredQueryWarning, StoredResult, ACCESS_DENIED, MAX_STORED_QUERY_LIST_LIMIT,
     STORED_QUERY_IMMUTABLE, STORED_QUERY_INVALID, STORED_QUERY_NOT_FOUND,
@@ -50,6 +50,9 @@ const REFERENCES_PROPERTY: &str = "references";
 const RETIRED_PROPERTY: &str = "retired";
 /// The property of a kept result that holds the moment from which it is not served.
 const KEPT_UNTIL_PROPERTY: &str = "kept_until_ms";
+/// The property of a kept result that holds the mark of the rights it was made under
+/// (`GraphCore::rights_mark`).
+const RIGHTS_PROPERTY: &str = "rights_mark";
 
 fn query_node(name: &str, version: u32) -> String {
     format!("stored_query:{name}:{version}")
@@ -253,6 +256,11 @@ fn load_result(
     now: u64,
 ) -> Option<StoredResult> {
     let props = props_of(core, &result_node(name, version, digest))?;
+    // A right that was taken away since then may be one the rows rest on.
+    let mark = core.rights_mark()?;
+    if props.get(RIGHTS_PROPERTY).and_then(Value::as_str) != Some(mark.as_str()) {
+        return None;
+    }
     // The engine names no owner in what it keeps, so a row with one was written by somebody.
     if ["_owner", "_owner_id"]
         .iter()
@@ -806,6 +814,29 @@ async fn run_uql(
     }
 }
 
+/// Whether every row `query` reads is one of the graph it is stored in, as its text says. What
+/// is not known to stay in the graph counts as another place.
+fn reads_only_this_graph(query: &StoredQuery, bound: &BTreeMap<String, Value>) -> bool {
+    match query.language {
+        StoredQueryLanguage::Uql => medulla_uql::parse_with(&query.text, &uql_params(bound))
+            .is_ok_and(|plan| medulla_query_types::wire::reads_one_graph(&plan.ops)),
+        StoredQueryLanguage::Sql => {
+            let tables = query_references(query);
+            !tables.is_empty()
+                && tables.iter().all(|table| {
+                    let name = table.rsplit('.').next().unwrap_or(table);
+                    !table.contains('.') && ["nodes", "edges"].contains(&name)
+                })
+        }
+        StoredQueryLanguage::Sparql => {
+            let text = query.text.to_ascii_uppercase();
+            !["GRAPH", "FROM", "SERVICE"]
+                .iter()
+                .any(|word| text.contains(word))
+        }
+    }
+}
+
 /// Run one stored query in its own language through the served handler of that language.
 /// SQL rows and SPARQL bindings become one object per row keyed by column, like UQL rows.
 async fn run_stored(
@@ -958,8 +989,10 @@ pub(crate) async fn handle_stored_call(
     // The lint runs before each run; it warns and never stops the run.
     let warnings = lint_version(ctx, &recorded_references(ctx.core, name, version));
     // The rows of a source written out in full are answered and not kept, so none stay behind
-    // for a caller who loses the right.
-    if !query.materialize || written {
+    // for a caller who loses the right. Neither are rows of anything beside this graph, where
+    // no mark tells that a right was taken away.
+    let kept_over_writes = matches!(query.refresh, RefreshPolicy::Period { .. });
+    if !query.materialize || written || kept_over_writes && !reads_only_this_graph(query, &bound) {
         let (columns, rows, generation) =
             run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
         let row_count = rows.as_array().map_or(0, |rows| rows.len() as u64);
@@ -979,6 +1012,7 @@ pub(crate) async fn handle_stored_call(
     let digest = result_digest(ctx, &bound);
     let prior = load_result(ctx.core, (name, version), &digest, now);
     let mut closes = None;
+    let rights = ctx.core.rights_mark();
     let outcome = if needs_run(query.refresh, prior.as_ref(), now) {
         let before = closes_at_ms(ctx);
         let outcome = run_stored(ctx, query, &bound).await.map_err(run_refusal)?;
@@ -1001,6 +1035,7 @@ pub(crate) async fn handle_stored_call(
             "args_digest": digest,
             "result": serde_json::to_value(&result).map_err(internal)?,
             (KEPT_UNTIL_PROPERTY): closes,
+            (RIGHTS_PROPERTY): rights,
             (medulla_types::tenant_identity::NODE_TENANT_PROPERTY): reader_of(ctx).tenant,
         });
         write_node(ctx.core, result_node(name, version, &digest), &props)?;
@@ -1194,6 +1229,7 @@ mod tests {
             let props = json!({
                 "result": serde_json::to_value(&result).unwrap(),
                 (KEPT_UNTIL_PROPERTY): until,
+                (RIGHTS_PROPERTY): core.rights_mark(),
             });
             write_node(&core, result_node("q", 1, "digest"), &props).unwrap();
             load_result(&core, ("q", 1), "digest", now).is_some()
@@ -1201,5 +1237,36 @@ mod tests {
         assert!(kept(Value::Null, u64::MAX));
         assert!(kept(json!(100), 99));
         assert!(!kept(json!(100), 100));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R770.9
+    #[test]
+    fn a_result_is_kept_over_writes_only_when_it_stays_in_its_graph() {
+        let stays = |language: &str, text: &str| {
+            let query: StoredQuery = serde_json::from_value(json!({
+                "name": "q", "version": 1, "language": language, "text": text, "params": {},
+                "materialize": true, "refresh": {"kind": "period", "seconds": 3600},
+            }))
+            .unwrap();
+            reads_only_this_graph(&query, &BTreeMap::new())
+        };
+        assert!(stays("uql", "MATCH (:Doc) |> LIMIT 1"));
+        assert!(stays("sparql", "SELECT ?s WHERE { ?s ?p ?o }"));
+        for beyond in [
+            "SELECT ?s WHERE { GRAPH <urn:other> { ?s ?p ?o } }",
+            "SELECT ?s FROM <urn:other> WHERE { ?s ?p ?o }",
+            "SELECT ?s WHERE { SERVICE <urn:other> { ?s ?p ?o } }",
+        ] {
+            assert!(!stays("sparql", beyond), "{beyond}");
+        }
+        #[cfg(feature = "federation-sql")]
+        {
+            assert!(stays("sql", "SELECT id FROM nodes"));
+            assert!(!stays("sql", "SELECT id FROM warehouse"));
+            assert!(!stays(
+                "sql",
+                "SELECT n.id FROM nodes n JOIN lake.nodes l ON l.id = n.id"
+            ));
+        }
     }
 }

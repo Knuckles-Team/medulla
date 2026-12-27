@@ -433,6 +433,7 @@ where
     F: FnOnce(Arc<GraphCore>) -> Fut,
     Fut: std::future::Future<Output = Result<ResultPayload, String>>,
 {
+    let rights = ctx.core.rights_mark();
     let (base_snapshot, source_version) =
         resolve_authoritative_base_snapshot(ctx, persistence, fname).await?;
     let base_snapshot_for_delta = base_snapshot.clone();
@@ -447,6 +448,7 @@ where
     };
     let rows = super::row_write_guard::statement_rows(ctx, method, staged)
         .map_err(|error| Response::err(ctx.req_id, error))?;
+    rows.core().carry_rights_mark(rights);
     let payload = match apply(Arc::clone(rows.core())).await {
         Ok(payload) => payload,
         Err(error) => return Err(Response::err(ctx.req_id, error)),

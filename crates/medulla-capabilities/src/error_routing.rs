@@ -2477,6 +2477,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("DeferWorkItem", &["LEASE_HELD_BY_ANOTHER"]),
     ("CasWorkItemMetadata", &["LEASE_HELD_BY_ANOTHER"]),
     ("IssueControlLease", &["LEASE_HELD_BY_ANOTHER"]),
+    ("ReserveDevelopmentLane", &["LEASE_HELD_BY_ANOTHER"]),
+    ("RenewDevelopmentLane", &["LEASE_HELD_BY_ANOTHER"]),
+    ("ObserveDevelopmentLane", &["LEASE_HELD_BY_ANOTHER"]),
+    ("FinishDevelopmentLane", &["LEASE_HELD_BY_ANOTHER"]),
+    ("CleanupDevelopmentLane", &["LEASE_HELD_BY_ANOTHER"]),
     // MEDULLA-DURABLE-KERNEL-R820.4 uncertain-effect refusals.
     (
         "MarkWorkItemEffectStarted",
