@@ -77,7 +77,9 @@ def _changed(capability: bytes) -> bytes:
 
 
 @pytest.mark.parametrize(
-    "change", [_changed, lambda _: b"", lambda whole: whole[:8]], ids=str
+    "change",
+    [_changed, lambda _: b"", lambda whole: whole[:8]],
+    ids=["one-bit-changed", "empty", "cut-short"],
 )
 def test_another_capability_is_not_verified(
     scene: Scene, change: Callable[[bytes], bytes]

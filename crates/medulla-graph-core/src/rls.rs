@@ -80,7 +80,6 @@ pub const RLS_OWNER_KEY: &str = "_owner";
 #[cfg(feature = "security")]
 pub const RLS_VISIBILITY_KEY: &str = "_visibility";
 
-#[cfg(feature = "security")]
 pub const RLS_GRANTS_KEY: &str = "_grants";
 
 /// The row key that says what a name in [`RLS_GRANTS_KEY`] may do besides reading the row: a map
