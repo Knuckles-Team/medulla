@@ -66,7 +66,6 @@ READ_A_GRAPH = {
     "record_session_note",
     "move_pointer",
 }
-TEMPLATE = "template:one-step"
 TEMPLATE_KEYS = (
     "graph_id",
     "entry_revision",
@@ -144,7 +143,8 @@ def graph(owner: SyncMedullaClient) -> str:
 @pytest.fixture
 def template(owner: SyncMedullaClient) -> dict[str, Any]:
     """A published agent graph, which a question about a topology names."""
-    pins = publication(TEMPLATE, "skill", {})["op"]["request"]["component"]
+    name = f"template:{uuid.uuid4().hex}"
+    pins = publication(name, "skill", {})["op"]["request"]["component"]
     scope = {
         "tenant_id": TEST_TENANT,
         "actor_scope": pins["actor_scope"],
@@ -152,7 +152,7 @@ def template(owner: SyncMedullaClient) -> dict[str, Any]:
         "policy_digest": pins["policy_digest"],
     }
     context = {
-        **publication(TEMPLATE, "skill", {})["op"]["request"]["context"],
+        **publication(name, "skill", {})["op"]["request"]["context"],
         **scope,
         "attempt_nonce": uuid.uuid4().hex * 2,
     }
@@ -160,7 +160,7 @@ def template(owner: SyncMedullaClient) -> dict[str, Any]:
     end |= {"deps_contract": None, "output_contract": None}
     shape = {"entry_node": "done", "nodes": [end], "edges": [], "max_iterations": 1}
     drafted = {
-        "graph_id": TEMPLATE,
+        "graph_id": name,
         "version": "1.0.0",
         "shape": shape,
         "synthesis_evidence": None,

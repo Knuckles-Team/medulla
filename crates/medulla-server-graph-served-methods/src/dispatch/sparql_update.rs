@@ -976,8 +976,8 @@ async fn rebase_created_graphs(
 
 /// The graphs that an earlier attempt of this same update has moved, so their version is no
 /// longer the planned one: a graph with the receipt of this update, whose commit is replayed, and
-/// an empty graph that the caller itself owns and the plan was to create. In a graph of somebody
-/// else, and in one that somebody has written, the planned version stands.
+/// an empty graph that the caller itself created and the plan was to create. In a graph of
+/// somebody else, and in one that somebody has written, the planned version stands.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 async fn moved_by_this_update(
     coord: &SparqlUpdateCoordination<'_>,
@@ -989,20 +989,44 @@ async fn moved_by_this_update(
         if created.contains(&update.graph) {
             continue;
         }
-        let left_empty = || async {
-            let current = timed_read(coord.state).await;
-            current.registry.get(&update.graph).is_some_and(|entry| {
-                entry.owner.as_deref() == Some(coord.verified_actor)
-                    && entry.core.node_count() == 0
-                    && entry.core.edge_count() == 0
-            })
-        };
         let written = written_version(coord, coord.parent_id, &update.graph).await?;
-        if written.is_some() || !update.existed_before && left_empty().await {
+        if written.is_some() || !update.existed_before && left_empty(coord, &update.graph).await? {
             moved.push(update.graph.clone());
         }
     }
     Ok(moved)
+}
+
+/// Whether the caller of this update created `graph` and nobody has written a row to it.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn left_empty(
+    coord: &SparqlUpdateCoordination<'_>,
+    graph: &str,
+) -> Result<bool, Box<Response>> {
+    use medulla_server_api_knob_config::{carrier, mutation_batch::identity_metadata};
+    let refused = |error: String| Box::new(Response::err(coord.req_id, error));
+    let empty = {
+        let current = timed_read(coord.state).await;
+        current
+            .registry
+            .get(graph)
+            .is_some_and(|entry| entry.core.node_count() == 0 && entry.core.edge_count() == 0)
+    };
+    if !empty {
+        return Ok(false);
+    }
+    let caller =
+        carrier::CarrierAuthority::from_verified(coord.verified_context).map_err(refused)?;
+    let created_by = coord
+        .redb
+        .graph_creator(&medulla_kernel::persist::sanitize(graph))
+        .await
+        .map_err(refused)?;
+    // A plan that the engine finishes names its caller by the id of the ledgers only.
+    Ok(created_by.is_some_and(|creator| {
+        creator == caller.actor_scope()
+            || identity_metadata::principal_persistence_id(&creator) == caller.actor_scope()
+    }))
 }
 
 /// Roll forward: create the plan's new graphs, commit every after-image, and on

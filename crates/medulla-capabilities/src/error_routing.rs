@@ -355,8 +355,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-TYPED-PACKS-R106.14: a node pins a template of a pack that starts nothing.
     (
         "AgentGraph",
-        &["TEMPLATE_NOT_STARTABLE", "TOPOLOGY_SHAPE_INVALID"],
+        &[
+            "STALE_AGENT_LIBRARY_REVISION",
+            "TEMPLATE_NOT_STARTABLE",
+            "TOPOLOGY_SHAPE_INVALID",
+        ],
     ),
+    ("AgentTemplate", &["STALE_AGENT_LIBRARY_REVISION"]),
     // MEDULLA-DURABLE-KERNEL-R862.11: the check of a backup or restore that failed.
     ("Backup", &["BACKUP_REFUSED"]),
     ("Restore", &["BACKUP_REFUSED"]),
@@ -4486,6 +4491,14 @@ mod tests {
         assert!(method_allows_error("KgDelegate", "AGENT_PROMPT_RETIRED"));
         assert!(method_allows_error("KgDelegate", "AGENT_LIMITS_TIGHTENED"));
         assert!(method_allows_error("AgentGraph", "TEMPLATE_NOT_STARTABLE"));
+        for method in [
+            "AgentGraph",
+            "AgentTemplate",
+            "AgentLibrary",
+            "AgentComponent",
+        ] {
+            assert!(method_allows_error(method, "STALE_AGENT_LIBRARY_REVISION"));
+        }
         for code in medulla_agent_types::agent_template::REFUSALS {
             for method in ["AgentTemplate", "AgentLibrary"] {
                 assert!(

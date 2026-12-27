@@ -5391,19 +5391,21 @@ impl WireSession {
         // made every wire-native graph-node commit fail this recheck whenever
         // `security` is on and no raft consensus is active (`consensus_apply_is_authorized`
         // is false, so the recheck always runs).
-        match self
-            .txn_api()
-            .await?
-            .commit_cross_modal_txn_with_nonce(
-                &self.state,
-                request_id,
-                Some(authority.agent_id()),
-                &coordinator_id,
-                txn,
-                attempt_nonce,
-            )
-            .await
-        {
+        let api = self.txn_api().await?;
+        let work = api.commit_cross_modal_txn_with_nonce(
+            &self.state,
+            request_id,
+            Some(authority.agent_id()),
+            &coordinator_id,
+            txn,
+            attempt_nonce,
+        );
+        // The record names the caller of the session, also when the engine finishes the commit.
+        let work = medulla_server_ops::api::admin::saga::scope_admin_saga_authority(
+            authority.clone(),
+            work,
+        );
+        match work.await {
             Ok(true) => Ok(()),
             Ok(false) => Err(WireError {
                 code: "40001".to_string(),
