@@ -122,8 +122,7 @@ fn enforce_controller_scope(
     let Some(required_scope) = required_scope else {
         return Ok(());
     };
-    if verified_context.allows_action(required_scope) || verified_context.allows_action("kg:admin")
-    {
+    if verified_context.allows_action(required_scope) || verified_context.is_administrator() {
         return Ok(());
     }
     medulla_kernel::metrics::process().access_denied();
@@ -181,8 +180,7 @@ fn enforce_bus_scope(
             )));
         }
     }
-    if verified_context.allows_action(required_scope) || verified_context.allows_action("kg:admin")
-    {
+    if verified_context.allows_action(required_scope) || verified_context.is_administrator() {
         return Ok(());
     }
     medulla_kernel::metrics::process().access_denied();
@@ -217,8 +215,7 @@ fn enforce_memory_scope(
     let Some(required_scope) = required_memory_scope(&req.method) else {
         return Ok(());
     };
-    if verified_context.allows_action(required_scope) || verified_context.allows_action("kg:admin")
-    {
+    if verified_context.allows_action(required_scope) || verified_context.is_administrator() {
         return Ok(());
     }
     medulla_kernel::metrics::process().access_denied();
@@ -268,7 +265,7 @@ async fn check_resource_and_capacity_scope(
                 | Method::VerifyWorkItemClaimCapability { .. }
         ) {
             let capability_authorized = verified_context.allows_action("work:claim-capability")
-                || verified_context.allows_action("kg:admin");
+                || verified_context.is_administrator();
             if !capability_authorized {
                 medulla_kernel::metrics::process().access_denied();
                 return Err(Box::new(Response::err(
@@ -335,7 +332,7 @@ fn requested_tenant_ref(method: &Method) -> Option<&str> {
 /// Only `kg:admin`, or an explicitly privileged aggregate READER on the two
 /// reconciliation surfaces, may name a tenant other than the verified one.
 fn cross_tenant_access_allowed(method: &Method, verified_context: &VerifiedRequestContext) -> bool {
-    verified_context.allows_action("kg:admin")
+    verified_context.is_administrator()
         || (matches!(
             method,
             Method::QueryWorkItemReservation { .. } | Method::ResourceReservationStatus { .. }
@@ -469,7 +466,7 @@ pub async fn check_scope_and_admin_authority(
         );
         return Err(Box::new(Response::err(
             req.id,
-            format!("ACCESS_DENIED: verified request context lacks required scope '{action}'"),
+            verified_context.scope_refusal(action),
         )));
     }
     check_batch_inner_scopes(req, verified_context, authority)?;

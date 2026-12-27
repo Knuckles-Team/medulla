@@ -1,6 +1,6 @@
 //! Verified carrier and graph-read authority: tenant, actor and row-level visibility derived from a [`VerifiedRequestContext`].
 
-use crate::authority_context::VerifiedRequestContext;
+use crate::authority_context::{AdminRightMissing, VerifiedRequestContext, ADMIN_SCOPE};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 #[cfg(feature = "security")]
@@ -46,7 +46,8 @@ pub struct CarrierAuthority {
     acting_run: Option<crate::authority_context::AgentRun>,
     /// Whether a service or an agent signed the request, not a person.
     loop_principal: bool,
-    admin: bool,
+    /// What a carrier without the administrator right lacks; `None` for an administrator.
+    admin_missing: Option<AdminRightMissing>,
     can_read: bool,
     can_write: bool,
     /// Whether the verified token may list the components of its tenant.
@@ -130,11 +131,20 @@ impl CarrierAuthority {
             authority_fields.push(b"eg/carrier-acting-host/v1");
             authority_fields.push(host.as_bytes());
         }
+        if context.is_administrator() {
+            // A phase opened by an administrator does not go on after the right is withdrawn.
+            authority_fields.push(b"eg/carrier-administrator/v1");
+        }
         let authority_digest = Digest256::framed(b"eg/carrier-authority/v1", &authority_fields)?;
         let scopes = &context.claims().scopes;
-        let admin = scopes
-            .iter()
-            .any(|scope| scope == "*" || scope == "kg:admin");
+        // The right as it was decided for the request (MEDULLA-IDENTITY-R945), no word of the token.
+        let admin = context.is_administrator();
+        let admin_missing = (!admin).then(|| context.administrator_missing());
+        let covers = |verb: &str| {
+            scopes
+                .iter()
+                .any(|scope| scope == verb || scope == "*" || scope == ADMIN_SCOPE)
+        };
         // Coarse per-verb capability, independent of `admin`: every existing
         // carrier-minting site (SigV4, KV-cache, native SQL, broker, ...) mints
         // BOTH `kg:read` and `kg:write` unconditionally, so these two remain
@@ -145,8 +155,8 @@ impl CarrierAuthority {
         // `kg:read`-only bearer now yields `can_write() == false` here, closing
         // the P0 privilege escalation where every Iceberg-REST bearer silently
         // received write authority regardless of what it was actually issued.
-        let can_read = admin || scopes.iter().any(|scope| scope == "kg:read");
-        let can_write = admin || scopes.iter().any(|scope| scope == "kg:write");
+        let can_read = admin || covers("kg:read");
+        let can_write = admin || covers("kg:write");
         Ok(Self {
             log_owner: (
                 context.tenant().to_string(),
@@ -163,7 +173,7 @@ impl CarrierAuthority {
             acting_host_scope,
             acting_run: context.acting_host().and_then(|host| host.run.clone()),
             loop_principal: context.is_loop_principal(),
-            admin,
+            admin_missing,
             can_read,
             can_write,
             reads_components: context.allows_method("agent:component-read", false),
@@ -257,8 +267,9 @@ impl CarrierAuthority {
         self.tenant_scope == tenant_scope && self.actor_scope == actor_scope
     }
 
+    /// Whether the request may administer (MEDULLA-IDENTITY-R945).
     pub fn is_admin(&self) -> bool {
-        self.admin
+        self.admin_missing.is_none()
     }
 
     /// Every field of this authority that decides which tables and rows a read may see, as
@@ -271,7 +282,7 @@ impl CarrierAuthority {
             self.actor_scope,
             self.owner_scope,
             self.agent_id,
-            self.admin,
+            self.is_admin(),
             self.can_read,
             self.scopes.join(","),
             self.identity_actor_key()
@@ -331,10 +342,10 @@ impl CarrierAuthority {
 
     /// Whether the verified token may read the full provenance of a schema source
     /// (importer principals, approval lease ids, shadow-report digests): the
-    /// `security:admin` scope, its `security:*` wildcard, or an admin carrier
+    /// `security:admin` scope, its `security:*` wildcard, or an administrator
     /// (MEDULLA-TYPED-PACKS-R813.4). Every other scope reads the redacted view.
     pub fn reads_schema_provenance(&self) -> bool {
-        self.admin
+        self.is_admin()
             || self
                 .scopes
                 .iter()
@@ -360,15 +371,13 @@ impl CarrierAuthority {
         self.can_write
     }
 
+    /// Require the administrator right for `domain`, which has no owner for each row.
     pub fn require_admin(&self, domain: &str) -> Result<(), String> {
-        if self.admin {
-            Ok(())
-        } else {
-            medulla_kernel::metrics::process().access_denied();
-            Err(format!(
-                "ACCESS_DENIED: {domain} has no per-row ownership and requires kg:admin"
-            ))
-        }
+        let Some(missing) = self.admin_missing else {
+            return Ok(());
+        };
+        medulla_kernel::metrics::process().access_denied();
+        Err(missing.refusal(domain))
     }
 }
 

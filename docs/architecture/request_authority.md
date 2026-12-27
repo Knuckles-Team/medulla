@@ -17,7 +17,7 @@ are evaluated first. Arbora may also issue three stable aggregate scopes:
 |---|---|
 | `kg:read` | Non-mutating, non-administrative methods |
 | `kg:write` | Non-administrative mutations and their precondition reads |
-| `kg:admin` | Aggregate administrative access |
+| `kg:admin` | Aggregate administrative access, for a person who also holds the administrator capability in the engine; reads and writes for everybody else |
 
 `kg:write` cannot authorize `admin:*`, `security:*`, `*:admin`, or
 `*:control`. Administrative methods still pass the engine's isolation/RBAC

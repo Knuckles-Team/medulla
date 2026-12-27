@@ -17,28 +17,30 @@ pub fn refusal() -> String {
     )
 }
 
-/// The right of one administrator to write sources into queries. It exists only for a caller
-/// whose scopes admit [`REGISTER_ACTION`], so there is no way to switch the check off.
+/// The right of one administrator to write sources into queries. It exists only for a caller who
+/// may administer or whose scopes name [`REGISTER_ACTION`], so there is no way to switch the
+/// check off.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InlineSourceGrant {
     administrator: String,
 }
 
 impl InlineSourceGrant {
-    /// The grant of `agent`, or `None` when its verified `scopes` do not admit
-    /// [`REGISTER_ACTION`]. The rule is the one the registration itself is admitted by.
+    /// The grant of `agent`, whom the request's one verdict found to be an administrator
+    /// (MEDULLA-IDENTITY-R945).
+    pub fn for_administrator(agent: &str) -> Self {
+        Self {
+            administrator: agent.to_string(),
+        }
+    }
+
+    /// The grant of `agent`, or `None` when its verified `scopes` do not name
+    /// [`REGISTER_ACTION`]. A scope that covers everything is asked as the administrator right.
     pub fn for_scopes<S: AsRef<str>>(agent: &str, scopes: &[S]) -> Option<Self> {
         scopes
             .iter()
-            .any(|scope| {
-                matches!(
-                    scope.as_ref(),
-                    "*" | "kg:admin" | "federation:*" | REGISTER_ACTION
-                )
-            })
-            .then(|| Self {
-                administrator: agent.to_string(),
-            })
+            .any(|scope| matches!(scope.as_ref(), "federation:*" | REGISTER_ACTION))
+            .then(|| Self::for_administrator(agent))
     }
 
     /// The agent that holds the right.
@@ -54,7 +56,7 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R942
     #[test]
     fn only_a_caller_who_may_register_a_source_gets_the_grant() {
-        for scope in ["*", "kg:admin", "federation:*", "federation:admin"] {
+        for scope in ["federation:*", "federation:admin"] {
             let grant = InlineSourceGrant::for_scopes("operator", &["kg:read", scope]);
             assert_eq!(grant.expect(scope).administrator(), "operator");
         }
@@ -62,6 +64,7 @@ mod tests {
             &[][..],
             &["kg:read", "kg:write", "query:unified", "sparql:read"][..],
             &["federation:read", "federation", "federation:admin:x"][..],
+            &["*", "kg:admin"][..],
         ] {
             assert_eq!(InlineSourceGrant::for_scopes("reader", scopes), None);
         }

@@ -59,8 +59,8 @@
 //! bundle was generated for**, and its **effective request-time role set** —
 //! never a read of `IsolationLayer`'s `agents: HashMap<String, AgentIdentity>`
 //! (`rbac.redb`, M7's own store), and **never a caller-supplied map**. The role
-//! set is the UNION of a verified token's `roles` (realm + every
-//! `resource_access.*` client role) and `scopes`/`scp` claims — see
+//! set is the UNION of a verified token's `roles` (realm + the
+//! `resource_access.*` roles of the named clients) and `scopes`/`scp` claims — see
 //! [`crate::oidc::JwtValidator::validate_claims`] and this module's
 //! `tests::live_token_proves_caller_roles_are_claims_derived_not_rbac_redb`
 //! for the literal proof (a real RS256-signed, issuer/audience/expiry-verified
@@ -89,34 +89,11 @@
 //! consumer is forced to re-read the contract at that point rather than
 //! silently widening (RF-ADR-001: no field retained "just in case").
 //!
-//! ## The `"*"` vs `kg:admin` asymmetry (DEC-CA-04, unresolved, picked here)
+//! ## Who may export
 //!
-//! eg treats a `"*"` scope as admin-equivalent everywhere it checks admin at
-//! all: [`crate::access::CarrierAuthority::from_verified`] computes
-//! `admin = scopes.contains("*") || scopes.contains("kg:admin")`, and
-//! [`crate::auth::VerifiedRequestContext::allows_action`] checks
-//! `scope_index.contains("*")` first. au's `permissioning.py` only ever
-//! checks `_PRIVILEGED_ROLES = frozenset({"kg:admin"})` — `"*"` alone is NOT
-//! privileged to au. **This module picks eg's own definition (`"*"` OR
-//! `kg:admin`) for gating `/policy/export`**,
-//! because that is the definition every OTHER admin-tier decision in this
-//! crate already uses (self-consistency), and documents it here rather than
-//! resolving the asymmetry (out of scope — DEC-CA-04 leaves it open,
-//! "not measured against a live token"). A caller minting only `"*"` is
-//! therefore admin to this bundle's exporter and to eg's own RLS decisions,
-//! but would be refused by au's `permissioning.py` for the SAME action — a
-//! real, live gap this lane surfaces rather than silently inherits.
-//!
-//! ## A second, previously-unrecorded admin-gate asymmetry found while wiring this
-//!
-//! `server::dispatch`'s generic pre-match gate does NOT uniformly use the
-//! claims-based definition above. Any `authz_action` for which
-//! `server::access::is_admin_authz_action` returns true (`"security:admin"` or
-//! an `"admin:"`-prefixed action) additionally requires
-//! `IsolationLayer::has_admin_capability` — a **pre-registered agent** in
-//! `agents: HashMap` with an explicit RBAC `Admin` grant, i.e. `rbac.redb`
-//! (M7), NOT the token's own claims. The HTTP surface performs its own
-//! claims-derived `"*"`/`"kg:admin"` check and never consults `rbac.redb`.
+//! An administrator: the token holds an administrator scope and the engine gives its subject the
+//! administrator capability. The page asks the one verdict every other surface uses
+//! ([`medulla_server_api_knob_config::authority_context::VerifiedRequestContext::judged`]).
 //!
 //! # Bundle scope: one bundle per tenant, `graphs: [...]` (DEC-CA-04 A3)
 //!
@@ -498,19 +475,26 @@ fn compute_epoch(
     format!("epoch:sha256:{}", hex::encode(hasher.finalize()))
 }
 
-/// eg's own admin definition (module doc's "`*` vs `kg:admin`" section):
-/// `"*"` OR `"kg:admin"` present in either the token's roles or its scopes.
-/// Used ONLY by the standalone `/policy/export` HTTP surface, which bypasses
-/// `server::dispatch`'s generic `Method` gate entirely and therefore needs its
-/// own explicit check.
-fn is_admin_claims(
-    roles: &std::collections::HashSet<String>,
-    scopes: &std::collections::HashSet<String>,
+/// Whether the bearer of `claims` may administer: the one verdict of MEDULLA-IDENTITY-R945, asked
+/// here because the page does not pass the request boundary. Roles and scopes of a token are
+/// interchangeable at that boundary, so both count as its scopes.
+#[cfg(feature = "oidc")]
+fn may_administer(
+    claims: &medulla_server_api_knob_config::oidc::VerifiedTokenClaims,
+    isolation: &medulla_isolation::isolation::IsolationLayer,
 ) -> bool {
-    const ADMIN_TOKENS: [&str; 2] = ["*", "kg:admin"];
-    ADMIN_TOKENS
-        .iter()
-        .any(|token| roles.contains(*token) || scopes.contains(*token))
+    let request = medulla_identity_core_types::acl::RequestContextClaims {
+        principal: claims.subject.clone(),
+        agent_id: claims.subject.clone(),
+        scopes: claims.roles.union(&claims.scopes).cloned().collect(),
+        ..Default::default()
+    };
+    medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
+        request,
+        String::new(),
+    )
+    .judged(|agent| isolation.has_admin_capability(agent))
+    .is_administrator()
 }
 
 // ── `/policy/export` HTTP surface (mirrors `server::sparql_http`/`server::kvcache_http`'s
@@ -518,13 +502,15 @@ fn is_admin_claims(
 
 #[cfg(feature = "oidc")]
 mod http {
-    use super::{generate_bundle, is_admin_claims, BundleCaller, GenerateBundleInput, MarkingDef};
+    use super::{generate_bundle, may_administer, BundleCaller, GenerateBundleInput, MarkingDef};
+    use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::http1;
     use medulla_server_api_knob_config::http1::RequestLimits;
     use std::collections::BTreeMap;
     use std::sync::Arc;
     use tokio::io::AsyncWriteExt;
     use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::RwLock;
 
     const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -555,6 +541,7 @@ mod http {
     async fn handle(
         stream: &mut TcpStream,
         validator: Option<Arc<medulla_server_api_knob_config::oidc::JwtValidator>>,
+        state: &RwLock<ServerState>,
     ) {
         let Ok(Some(req)) =
             tokio::time::timeout(READ_TIMEOUT, http1::read_request(stream, HTTP_LIMITS)).await
@@ -601,12 +588,12 @@ mod http {
             .await;
             return;
         };
-        if !is_admin_claims(&claims.roles, &claims.scopes) {
+        if !may_administer(&claims, &state.read().await.isolation) {
             write_response(
                 stream,
                 403,
                 "Forbidden",
-                "{\"error\":\"ACCESS_DENIED: /policy/export requires '*' or 'kg:admin'\"}",
+                "{\"error\":\"ACCESS_DENIED: ADMIN_RIGHT_MISSING: /policy/export needs the administrator scope and the administrator capability\"}",
             )
             .await;
             return;
@@ -676,7 +663,7 @@ mod http {
     /// this endpoint needs REAL claims (a subject + role/scope set) to
     /// populate the bundle's `caller` block and to gate admin, which a shared
     /// static secret cannot provide.
-    pub async fn serve(listener: TcpListener) {
+    pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
         if let Err(error) =
             medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)
         {
@@ -706,8 +693,9 @@ mod http {
                 continue;
             };
             let validator = validator.clone();
+            let state = state.clone();
             tokio::spawn(async move {
-                handle(&mut stream, validator).await;
+                handle(&mut stream, validator, &state).await;
             });
         }
     }
@@ -720,7 +708,10 @@ pub use http::serve;
 /// practice — `policy_export` implies `security` implies `oidc` — but keeps
 /// this module compiling standalone if that implication is ever loosened).
 #[cfg(not(feature = "oidc"))]
-pub async fn serve(_listener: tokio::net::TcpListener) {
+pub async fn serve(
+    _listener: tokio::net::TcpListener,
+    _state: std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+) {
     tracing::error!(
         "policy-export listener requires the `oidc` feature (implied by `security`/`policy_export`); refusing to serve"
     );
@@ -976,33 +967,6 @@ mod tests {
         );
     }
 
-    /// Acceptance gate 5 (known-bad, function level): a caller lacking `*`/
-    /// `kg:admin` in either its roles or scopes is not admin under this
-    /// module's own definition. The HTTP surface's 403 branch and
-    /// `server::dispatch`'s generic `policy:export`/`kg:admin` gate both rest
-    /// on this same claims shape -- see the module doc's admin-gate sections.
-    #[test]
-    fn non_admin_claims_are_not_admin() {
-        let mut roles = std::collections::HashSet::new();
-        roles.insert("kg:read".to_string());
-        let mut scopes = std::collections::HashSet::new();
-        scopes.insert("kg:write".to_string());
-        assert!(!is_admin_claims(&roles, &scopes));
-
-        scopes.insert("kg:admin".to_string());
-        assert!(is_admin_claims(&roles, &scopes));
-
-        let mut roles2 = std::collections::HashSet::new();
-        roles2.insert("*".to_string());
-        let scopes2 = std::collections::HashSet::new();
-        assert!(
-            is_admin_claims(&roles2, &scopes2),
-            "eg's own admin definition honours '*' -- see the module doc's asymmetry note; \
-             au's permissioning.py does NOT, a live, unresolved gap this module documents \
-             rather than silently inherits"
-        );
-    }
-
     // ── Live-token proof (DEC-CA-04 A2): the `caller` block is claims-derived,
     // never `IsolationLayer.agents`/`rbac.redb` ───────────────────────────────
 
@@ -1080,7 +1044,7 @@ mod tests {
                     "kg:read".to_string(),
                     "kg:write".to_string(),
                 ],
-                "the effective role set is the union of realm roles, every resource_access \
+                "the effective role set is the union of realm roles, the named \
                  client's roles, and the scope claim -- exactly what reached rbac.redb: nothing"
             );
 
@@ -1099,46 +1063,35 @@ mod tests {
                 "the bundle's caller block is exactly the live token's effective role set"
             );
 
-            // Admin definition proof, against the SAME live claims: this
-            // token carries neither `*` nor `kg:admin` in either roles or
-            // scopes, so it is correctly NOT admin under this module's gate.
-            assert!(!is_admin_claims(
-                &verified_claims.roles,
-                &verified_claims.scopes
-            ));
+            assert!(!super::super::may_administer(&verified_claims, &isolation));
         }
 
-        /// The `"*"` vs `kg:admin` asymmetry (module doc), proven against a
-        /// live signed token rather than asserted in prose: a token minting
-        /// only `"*"` clears eg's OWN admin gate (this module's
-        /// `is_admin_claims`, and `CarrierAuthority`/`allows_action`
-        /// elsewhere in this crate all agree). au's `permissioning.py`
-        /// `_PRIVILEGED_ROLES = frozenset({"kg:admin"})` would NOT grant this
-        /// same token privilege -- not re-provable in this Rust suite (au is
-        /// Python, a separate repo), cited here as the concrete, live-token
-        /// counterexample this lane's report names.
+        // spec: MEDULLA-IDENTITY-R945
         #[test]
-        fn wildcard_scope_is_admin_to_eg_a_live_token_proof() {
-            let subject = "svc:wildcard-caller";
-            let token = sign(
-                KID,
-                &serde_json::json!({
-                    "sub": subject,
-                    "iss": ISSUER,
-                    "aud": AUDIENCE,
-                    "exp": now() + 300,
-                    "scope": "*",
-                }),
-            );
-            let verified_claims = validator()
-                .validate_claims(&token)
-                .expect("valid signed token verifies");
-            assert!(verified_claims.scopes.contains("*"));
-            assert!(!verified_claims.roles.contains("kg:admin"));
-            assert!(
-                is_admin_claims(&verified_claims.roles, &verified_claims.scopes),
-                "eg's own admin gate honours a bare '*' scope"
-            );
+        fn the_page_needs_the_scope_and_the_capability() {
+            use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+            let mut isolation = IsolationLayer::new();
+            for (agent, role) in [("root", AgentRole::System), ("person", AgentRole::Agent)] {
+                isolation.register_agent(AgentIdentity {
+                    agent_id: agent.to_string(),
+                    role,
+                    teams: vec![],
+                    roles: vec![],
+                });
+            }
+            let may = |subject: &str, scope: &str| {
+                let claims = serde_json::json!({
+                    "sub": subject, "iss": ISSUER, "aud": AUDIENCE, "exp": now() + 300,
+                    "scope": scope,
+                });
+                let claims = validator().validate_claims(&sign(KID, &claims)).unwrap();
+                super::super::may_administer(&claims, &isolation)
+            };
+            for scope in ["*", "kg:admin"] {
+                assert!(may("root", scope), "{scope}");
+                assert!(!may("person", scope), "{scope}");
+            }
+            assert!(!may("root", "kg:read kg:write"));
         }
     }
 }

@@ -374,6 +374,29 @@ pub fn principal_may_access(
         && isolation.check_access(agent_id, graph_name, graph_type, graph_owner, level)
 }
 
+/// Whether an answer about the whole engine may name `graph_name` to `agent_id`: only a graph it
+/// may read. Leaving a graph out is no refusal, so nothing is recorded.
+pub fn may_see_graph(
+    state: &medulla_server_api::state::ServerState,
+    agent_id: &str,
+    graph_name: &str,
+) -> bool {
+    state
+        .registry
+        .catalog_record(graph_name)
+        .is_some_and(|record| {
+            !importing::hides(record.importing.as_deref())
+                && principal_may_access(
+                    &state.isolation,
+                    agent_id,
+                    graph_name,
+                    record.graph_type,
+                    record.owner.as_deref(),
+                    medulla_identity_core_types::acl::AccessCheck::Read,
+                )
+        })
+}
+
 /// Deny an unregistered/unauthenticated caller (or an unprovisioned isolation
 /// policy) BEFORE the target graph's existence is resolved.
 ///

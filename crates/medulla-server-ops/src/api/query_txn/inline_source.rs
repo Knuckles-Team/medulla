@@ -15,6 +15,9 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 /// that carries no verified tenant authority.
 pub fn grant_of(caller: Option<&CarrierAuthority>) -> Option<InlineSourceGrant> {
     let caller = caller?;
+    if caller.is_admin() {
+        return Some(InlineSourceGrant::for_administrator(caller.agent_id()));
+    }
     InlineSourceGrant::for_scopes(caller.agent_id(), caller.scopes())
 }
 

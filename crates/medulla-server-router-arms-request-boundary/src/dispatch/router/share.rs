@@ -12,9 +12,6 @@ use medulla_isolation::isolation::share::{
     share_transition, ShareActor, ShareOp, ShareState, GRANTS_KEY, OWNER_ID_KEY, SHARED_SCOPE_KEY,
 };
 
-/// The scope that lets a caller change any node's share.
-pub const ADMIN_SCOPE: &str = "kg:admin";
-
 pub type Properties = serde_json::Map<String, serde_json::Value>;
 
 fn encode(value: &Properties) -> Result<Vec<u8>, String> {
@@ -55,7 +52,7 @@ pub fn node_absent(node_id: &str) -> String {
     format!("INVALID_ARGUMENT: node '{node_id}' does not exist")
 }
 
-/// Whether the actor may see the node: its owner, a `kg:admin` holder, a named
+/// Whether the actor may see the node: its owner, an administrator, a named
 /// grantee, or anyone when the node is shared with the whole tenant.
 pub fn visible_to(state: &ShareState, actor: &ShareActor) -> bool {
     actor.admin
@@ -197,7 +194,7 @@ async fn share_op_outcome(
     let current = state_of(&node_id, &properties);
     let actor = ShareActor {
         principal_id: verified_context.principal().to_string(),
-        admin: verified_context.allows_action(ADMIN_SCOPE),
+        admin: verified_context.is_administrator(),
         delegation: None,
     };
     if !visible_to(&current, &actor) {

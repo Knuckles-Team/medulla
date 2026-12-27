@@ -40,6 +40,32 @@ pub struct VerifiedRequestContext {
     /// (MEDULLA-IDENTITY-R744); `None` for every request that acts as itself. Set only by
     /// [`VerifiedRequestContext::acting_under_delegation`], never caller-set.
     acting_host: Option<ActingHost>,
+    /// Whether this request may administer (MEDULLA-IDENTITY-R945). False until
+    /// [`Self::judged`] decides it, and true from the start only for the two origins that are not
+    /// a person: the owner of an engine without sign-in and the replay of a decided entry.
+    administrator: bool,
+}
+
+/// What a verified request lacks to administer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminRightMissing {
+    /// The token holds none of the administrator scopes.
+    Scope,
+    /// The engine gives the person no administrator capability.
+    Capability,
+}
+
+impl AdminRightMissing {
+    /// The refusal of `action`. `ADMIN_RIGHT_MISSING` is stable; clients show it.
+    pub fn refusal(self, action: &str) -> String {
+        let missing = match self {
+            Self::Scope => "the token has no administrator scope",
+            Self::Capability => "the person has no administrator capability in the engine",
+        };
+        format!(
+            "ACCESS_DENIED: ADMIN_RIGHT_MISSING: {action} needs the administrator right: {missing}"
+        )
+    }
 }
 
 /// The signer of a request that acts for another principal under an agent-run delegation: the
@@ -84,24 +110,38 @@ impl ScopeGrants {
         }
     }
 
-    fn action(&self, action: &str) -> bool {
-        self.exact.contains("*")
-            || self.exact.contains(action)
+    /// Whether the list grants `action`. The global scope covers an administrator's action only
+    /// for an `administrator` (MEDULLA-IDENTITY-R945).
+    fn action(&self, action: &str, administrator: bool) -> bool {
+        self.exact.contains(action)
+            || (self.exact.contains("*") && (administrator || !administers(action)))
             || action
                 .match_indices(':')
                 .any(|(offset, _)| self.wildcard_domains.contains(&action[..offset]))
     }
 
-    fn method(&self, action: &str, mutates: bool) -> bool {
-        if self.action(action) || self.exact.contains("kg:admin") {
+    fn method(&self, action: &str, mutates: bool, administrator: bool) -> bool {
+        if administrator || self.action(action, administrator) {
             return true;
         }
-        if coarse_kg_admin_only(action) || explicit_scope_only(action) {
+        if administers(action) {
             return false;
         }
-        // A write workflow may perform non-mutating precondition reads on
-        // the same graph. This does not widen it into another write domain.
-        self.exact.contains("kg:write") || (!mutates && self.exact.contains("kg:read"))
+        // The scope of an administrator covers what `kg:read` and `kg:write` cover, also for a
+        // person who is no administrator here: the rights to each graph still decide. A write
+        // workflow may perform non-mutating precondition reads on the same graph. This does not
+        // widen it into another write domain.
+        self.covers("kg:write") || (!mutates && self.covers("kg:read"))
+    }
+
+    /// Whether the list names `scope` or the scope of an administrator.
+    fn covers(&self, scope: &str) -> bool {
+        self.exact.contains(scope) || self.exact.contains(ADMIN_SCOPE)
+    }
+
+    /// Whether the list holds a scope that lets an administrator administer.
+    fn administrator(&self) -> bool {
+        self.exact.contains("*") || self.exact.contains(ADMIN_SCOPE)
     }
 }
 
@@ -139,6 +179,7 @@ impl VerifiedRequestContext {
             Some(nonce),
         );
         context.origin = AuthorityOrigin::AnonymousLocal;
+        context.administrator = true;
         context
     }
 
@@ -247,6 +288,56 @@ impl VerifiedRequestContext {
             grants,
             within: None,
             acting_host: None,
+            administrator: false,
+        }
+    }
+
+    /// Decide once for the request whether it may administer: the token holds an administrator
+    /// scope AND the engine gives its effective agent the administrator capability
+    /// (`IsolationLayer::has_admin_capability`). Nothing else in the engine reads a scope for that
+    /// question. An engine without sign-in keeps its owner the administrator.
+    #[must_use]
+    pub fn judged(mut self, has_capability: impl FnOnce(&str) -> bool) -> Self {
+        self.administrator = self.origin == AuthorityOrigin::AnonymousLocal
+            || self.holds_administrator_scope() && has_capability(self.agent_id());
+        self
+    }
+
+    /// Whether the token holds a scope that lets an administrator administer. It is one half of
+    /// the right; ask [`Self::is_administrator`].
+    fn holds_administrator_scope(&self) -> bool {
+        self.granted(ScopeGrants::administrator)
+    }
+
+    /// Whether this request may administer, as [`Self::judged`] decided it.
+    pub fn is_administrator(&self) -> bool {
+        self.administrator
+    }
+
+    /// Require the administrator right for `action`.
+    pub fn require_administrator(&self, action: &str) -> Result<(), String> {
+        if self.administrator {
+            return Ok(());
+        }
+        medulla_kernel::metrics::process().access_denied();
+        Err(self.administrator_missing().refusal(action))
+    }
+
+    /// The refusal of a method whose `action` the request may not take: the missing scope, or the
+    /// missing capability of a person whose token would administer.
+    pub fn scope_refusal(&self, action: &str) -> String {
+        if administers(action) && self.holds_administrator_scope() {
+            return self.administrator_missing().refusal(action);
+        }
+        format!("ACCESS_DENIED: verified request context lacks required scope '{action}'")
+    }
+
+    /// The half of the administrator right a request without it lacks.
+    pub fn administrator_missing(&self) -> AdminRightMissing {
+        if self.holds_administrator_scope() {
+            AdminRightMissing::Capability
+        } else {
+            AdminRightMissing::Scope
         }
     }
 
@@ -321,15 +412,16 @@ impl VerifiedRequestContext {
         let is_marking =
             |scope: &str| scope.starts_with(medulla_graph_core::rls::MARKING_SCOPE_PREFIX);
         // The list for those who read single scopes: what one side names and the other covers. A
-        // marking is held by its own name only, so none comes from the delegation.
+        // marking is held by its own name only, so none comes from the delegation. Whether the
+        // request may administer is judged later, of both lists.
         let named = self
             .claims
             .scopes
             .iter()
-            .filter(|scope| is_marking(scope) || bounds.action(scope));
+            .filter(|scope| is_marking(scope) || bounds.action(scope, true));
         let covered = operations
             .iter()
-            .filter(|scope| !is_marking(scope) && self.grants.action(scope));
+            .filter(|scope| !is_marking(scope) && self.grants.action(scope, true));
         let scopes: std::collections::BTreeSet<String> = named.chain(covered).cloned().collect();
         let mut narrowed = self.clone();
         narrowed.acting_host = Some(ActingHost {
@@ -396,7 +488,7 @@ impl VerifiedRequestContext {
         authority: &crate::RaftMutationContext,
     ) -> Result<Self, String> {
         let policy = server.request_policy()?;
-        Ok(Self::from_verified_claims_with_nonce(
+        let mut replayed = Self::from_verified_claims_with_nonce(
             RequestContextClaims {
                 principal: authority.principal_fingerprint.clone(),
                 tenant: authority.tenant_scope.clone(),
@@ -412,7 +504,9 @@ impl VerifiedRequestContext {
             },
             authority.batch_id.clone(),
             authority.attempt_nonce,
-        ))
+        );
+        replayed.administrator = true;
+        Ok(replayed)
     }
 
     pub fn agent_id(&self) -> &str {
@@ -523,16 +617,21 @@ impl VerifiedRequestContext {
 
     /// Scope gate for capability-ledger actions. A verified context must carry an exact scope,
     /// a domain wildcard (`graph:*`), or the global `*` scope.
+    ///
+    /// The global scope covers an administrator's action only for an administrator, and
+    /// [`ADMIN_SCOPE`] is asked as the right, never as a word of the token
+    /// (MEDULLA-IDENTITY-R945).
     pub fn allows_action(&self, action: &str) -> bool {
-        self.granted(|grants| grants.action(action))
+        if action == ADMIN_SCOPE {
+            return self.administrator;
+        }
+        self.granted(|grants| grants.action(action, self.administrator))
     }
 
     /// Dedicated authority for remote analytics worker leases. A general
     /// `kg:write` grant cannot read job payloads or publish results.
     pub fn allows_analytics_worker(&self) -> bool {
-        self.granted(|grants| {
-            grants.action("analytics:worker") || grants.exact.contains("kg:admin")
-        })
+        self.administrator || self.granted(|grants| grants.action("analytics:worker", false))
     }
 
     /// Whether every list of scopes this request is bounded by grants it.
@@ -556,7 +655,10 @@ impl VerifiedRequestContext {
     /// bit. Administrative/control-plane actions are never implied by
     /// ``kg:write``; they require ``kg:admin`` or an exact primitive scope.
     pub fn allows_method(&self, action: &str, mutates: bool) -> bool {
-        self.granted(|grants| grants.method(action, mutates))
+        if action == ADMIN_SCOPE {
+            return self.administrator;
+        }
+        self.granted(|grants| grants.method(action, mutates, self.administrator))
     }
 
     #[allow(dead_code)]
@@ -591,6 +693,8 @@ impl VerifiedRequestContext {
         derived
     }
 
+    /// A context for a test. Every constructor `verified_for_test*` stands for a person the engine
+    /// knows as an administrator, so its scopes alone decide what it may do.
     #[cfg(any(test, feature = "test-support"))]
     pub fn verified_for_test(agent_id: &str) -> Self {
         Self::verified_for_test_in_tenant(agent_id, "tenant-shared")
@@ -610,6 +714,7 @@ impl VerifiedRequestContext {
             },
             format!("test:{agent_id}"),
         )
+        .judged(|_| true)
     }
 
     /// Same shape as [`Self::verified_for_test_in_tenant`] but carrying the given
@@ -629,6 +734,7 @@ impl VerifiedRequestContext {
             },
             format!("test:{agent_id}"),
         )
+        .judged(|_| true)
     }
 
     /// As [`Self::verified_for_test_with_roles`] under an idempotency key of its own per context:
@@ -655,6 +761,7 @@ impl VerifiedRequestContext {
             },
             format!("test:{agent_id}:{attempt}"),
         )
+        .judged(|_| true)
     }
 
     /// Same shape as [`Self::verified_for_test_in_tenant`] but with an explicit
@@ -685,6 +792,7 @@ impl VerifiedRequestContext {
             },
             idempotency_key.to_string(),
         )
+        .judged(|_| true)
     }
 
     /// Same shape as [`Self::verified_for_test_in_tenant`] but with an explicit
@@ -705,6 +813,7 @@ impl VerifiedRequestContext {
             },
             format!("test:{agent_id}"),
         )
+        .judged(|_| true)
     }
 
     /// As [`Self::verified_for_test_with_scopes`] for a caller whose verified principal IS its
@@ -724,6 +833,7 @@ impl VerifiedRequestContext {
             },
             format!("test:{agent_id}"),
         )
+        .judged(|_| true)
     }
 
     /// As [`Self::verified_for_test_with_scopes`] under an idempotency key of its own: a fixture
@@ -767,6 +877,7 @@ impl VerifiedRequestContext {
             },
             idempotency_key.to_string(),
         )
+        .judged(|_| true)
     }
 
     /// Build the authenticated in-process context used only after an auxiliary broker
@@ -1189,6 +1300,15 @@ pub fn iceberg_bearer_scopes(claimed: &HashSet<String>) -> Result<Vec<String>, S
         .collect())
 }
 
+/// The scope an identity provider gives to administrators. It is one half of the right
+/// (MEDULLA-IDENTITY-R945); the other half is the capability the engine holds.
+pub const ADMIN_SCOPE: &str = "kg:admin";
+
+/// Whether `action` needs its own scope or the administrator right: no coarse scope covers it.
+fn administers(action: &str) -> bool {
+    coarse_kg_admin_only(action) || explicit_scope_only(action)
+}
+
 /// Actions that a coarse ``kg:write`` grant must never authorize.
 ///
 /// Exact fine-grained scopes still work, and ``kg:admin`` remains the explicit
@@ -1312,5 +1432,178 @@ mod explicit_scope_tests {
         let admin =
             VerifiedRequestContext::verified_for_test_with_scopes("a", "tenant-a", &["kg:admin"]);
         assert!(admin.allows_method("source:read", false));
+    }
+}
+
+#[cfg(test)]
+mod administrator_tests {
+    use super::*;
+    use crate::carrier::CarrierAuthority;
+
+    fn person(scopes: &[&str], capability: bool) -> VerifiedRequestContext {
+        let claims = RequestContextClaims {
+            principal: "person".to_string(),
+            tenant: "tenant-a".to_string(),
+            agent_id: "person".to_string(),
+            scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
+            ..RequestContextClaims::default()
+        };
+        VerifiedRequestContext::from_verified_claims(claims, "key".to_string()).judged(|agent| {
+            assert_eq!(agent, "person");
+            capability
+        })
+    }
+
+    // spec: MEDULLA-IDENTITY-R945
+    #[test]
+    fn an_administrator_has_the_scope_and_the_capability() {
+        const ADMINISTER: [&str; 7] = [
+            "kg:admin",
+            "graph:admin",
+            "service:control",
+            "security:admin",
+            "admin:backup",
+            "observe:read",
+            "source:read",
+        ];
+        for scopes in [&["*"][..], &["kg:admin"], &["kg:read", "kg:admin"]] {
+            let (without, with) = (person(scopes, false), person(scopes, true));
+            assert!(!without.is_administrator() && with.is_administrator());
+            for action in ADMINISTER {
+                assert!(!without.allows_method(action, true), "{scopes:?} {action}");
+                assert!(with.allows_method(action, true), "{scopes:?} {action}");
+                let refusal = without.scope_refusal(action);
+                assert!(refusal.contains("ADMIN_RIGHT_MISSING"), "{refusal}");
+                assert!(refusal.contains("no administrator capability"), "{refusal}");
+            }
+            // The rest of the scope stays: the rights to each graph decide there.
+            assert!(without.allows_method("node:write", true));
+            let carrier = CarrierAuthority::from_verified(&without).unwrap();
+            assert!(!carrier.is_admin() && carrier.can_read() && carrier.can_write());
+            let refusal = carrier
+                .require_admin("blob garbage collection")
+                .unwrap_err();
+            assert!(refusal.contains("ADMIN_RIGHT_MISSING"), "{refusal}");
+            let admin = CarrierAuthority::from_verified(&with).unwrap();
+            assert!(admin.require_admin("blob garbage collection").is_ok());
+            assert_ne!(admin.visibility_key(), carrier.visibility_key());
+            assert_ne!(admin.authority_digest(), carrier.authority_digest());
+        }
+        let capable = person(&["kg:read", "kg:write"], true);
+        assert!(!capable.is_administrator() && !capable.allows_method("graph:admin", true));
+        let refusal = capable.require_administrator("a backup").unwrap_err();
+        assert!(refusal.contains("no administrator scope"), "{refusal}");
+        // An action a token names itself needs no administrator.
+        assert!(person(&["service:control"], false).allows_method("service:control", true));
+        assert!(!person(&["kg:*"], false).allows_action(ADMIN_SCOPE));
+    }
+
+    // spec: MEDULLA-IDENTITY-R945
+    #[test]
+    fn nobody_is_an_administrator_before_it_is_judged() {
+        let claims = RequestContextClaims {
+            scopes: vec!["*".to_string()],
+            ..RequestContextClaims::default()
+        };
+        let context = VerifiedRequestContext::from_verified_claims(claims, "key".to_string());
+        assert!(!context.is_administrator());
+        // The owner of an engine without sign-in keeps every function.
+        let owner = VerifiedRequestContext::anonymous_local(None);
+        assert!(owner.is_administrator() && owner.judged(|_| false).is_administrator());
+        // A principal a sandbox names is a person like every other.
+        let guest = VerifiedRequestContext::sandbox_tenant(
+            "sandbox:p",
+            "sandbox:t",
+            vec!["*".to_string()],
+            "key".to_string(),
+        );
+        assert!(!guest.judged(|_| false).is_administrator());
+    }
+
+    /// The lines of `source` that are no test and no comment, each with its number.
+    fn product_lines(source: &str) -> Vec<(usize, &str)> {
+        let mut lines = Vec::new();
+        let mut until: Option<String> = None;
+        for (number, line) in source.lines().enumerate() {
+            let code = line.trim_start();
+            if let Some(end) = &until {
+                if line == end.as_str() || line == format!("{end};") {
+                    until = None;
+                }
+                continue;
+            }
+            if code.starts_with("#[cfg(") && code.contains("test") && !code.contains("not(") {
+                until = Some(format!("{}}}", &line[..line.len() - code.len()]));
+            } else if !code.starts_with("//") {
+                lines.push((number + 1, line));
+            }
+        }
+        lines
+    }
+
+    fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            // Tests and what builds them ask for what they like.
+            if name.contains("test") || name.contains("fixture") || name.contains("harness") {
+                continue;
+            }
+            if path.is_dir() {
+                sources(&path, found);
+            } else if name.ends_with(".rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// The scope of an administrator is read in one place, [`VerifiedRequestContext::judged`]. A
+    /// line elsewhere that names it, or that takes the scope of everything for an answer, fails.
+    // spec: MEDULLA-IDENTITY-R945
+    #[test]
+    fn nobody_else_asks_a_scope_for_the_administrator() {
+        // Where the scope is a word of a list and no question: the two files of the verdict, the
+        // tables of methods and scopes, and the scopes a job or a session records and holds.
+        const LISTS: [&str; 9] = [
+            "medulla-server-api-knob-config/src/authority_context.rs",
+            "medulla-server-api-knob-config/src/carrier.rs",
+            "medulla-capabilities/src/domains/",
+            "medulla-capabilities/src/scopes.rs",
+            "medulla-identity-core-types-store/src/store/modes.rs",
+            "medulla-jobs/src/model.rs",
+            "medulla-h-jobs-executor-quality/src/jobs/job_authority.rs",
+            // `*` stands beside `cdc:read`, which is no right of an administrator.
+            "medulla-h-graph/src/graph_ops/graph_change_feed.rs",
+            "medulla-server/src/identity_mode_offline.rs",
+        ];
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let mut files = Vec::new();
+        sources(crates, &mut files);
+        assert!(files.len() > 1000, "the sources are found: {}", files.len());
+        let mut wrong = Vec::new();
+        for file in files {
+            let name = file.strip_prefix(crates).unwrap().to_string_lossy();
+            if LISTS.iter().any(|list| name.starts_with(list)) {
+                continue;
+            }
+            let source = std::fs::read_to_string(&file).unwrap();
+            let lines = product_lines(&source);
+            for (at, (number, line)) in lines.iter().enumerate() {
+                let near = &lines[at.saturating_sub(3)..lines.len().min(at + 3)];
+                let of_scopes = near.iter().any(|(_, line)| line.contains("scope"));
+                let asks = line.contains("\"kg:admin\"")
+                    || line.contains("ADMIN_SCOPE)") && line.contains("allows_action(ADMIN")
+                    || of_scopes && line.contains("\"*\"");
+                if asks {
+                    wrong.push(format!("{name}:{number}: {}", line.trim()));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "ask `is_administrator()` or `is_admin()`, the one verdict of the request: {wrong:#?}"
+        );
     }
 }

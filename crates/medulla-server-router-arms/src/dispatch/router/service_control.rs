@@ -44,7 +44,7 @@ pub async fn dispatch_service_control_methods(
             ),
         ),
 
-        Method::Health => dispatch_boxed(health_response(state, req.id)).await,
+        Method::Health => dispatch_boxed(health_response(state, verified_context, req.id)).await,
 
         // MEDULLA-INGEST-WORKER-R001.18: the ingest worker series, read from the metrics registry.
         Method::IngestWorkerStatus => Response::ok(
@@ -87,7 +87,11 @@ pub async fn dispatch_service_control_methods(
 }
 
 /// `Health`: liveness, graph materialization counts, and the served operation set.
-pub async fn health_response(state: &Arc<RwLock<ServerState>>, req_id: u64) -> Response {
+pub async fn health_response(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    req_id: u64,
+) -> Response {
     // MEDULLA-OBSERVE-R007.3: the report never waits for the state without bound. A read that
     // does not come within `observe.health_deadline_ms` answers a report whose readiness holds
     // the blocker `STATE_LOCK_BUSY` and names the holder of the lock.
@@ -139,6 +143,10 @@ pub async fn health_response(state: &Arc<RwLock<ServerState>>, req_id: u64) -> R
                 .is_some_and(|backend| backend.supports_native_work_item_submission()),
         )
     };
+    // MEDULLA-OBSERVE-R007.8: the caller sees the graphs it may read.
+    let readiness = medulla_observe::report::readiness_report(None).shown_to(|graph| {
+        medulla_server_auth::access::may_see_graph(&state, verified.agent_id(), graph)
+    });
     // The state is read; the rest of the report needs no lock.
     drop(state);
     let uptime_s = 0; // you can capture start time in ServerState
@@ -160,7 +168,7 @@ pub async fn health_response(state: &Arc<RwLock<ServerState>>, req_id: u64) -> R
                 build_profile: build_profile().to_string(),
                 graph_lifecycle: lifecycle,
                 ops: served_ops.into_iter().map(str::to_string).collect(),
-                readiness: Some(medulla_observe::report::readiness_report(None)),
+                readiness: Some(readiness),
             },
         ),
     )
@@ -175,6 +183,8 @@ fn busy_health_response(req_id: u64) -> Response {
         .into_iter()
         .find(|site| site.name == "server_state")
         .and_then(|site| site.holder);
+    // Without the state nobody can say which graphs the caller may see.
+    let readiness = medulla_observe::report::readiness_report(Some(holder)).shown_to(|_| false);
     Response::ok(
         req_id,
         ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Health>(
@@ -193,7 +203,7 @@ fn busy_health_response(req_id: u64) -> Response {
                         all_resident_materializations_valid: false,
                     },
                 ops: Vec::new(),
-                readiness: Some(medulla_observe::report::readiness_report(Some(holder))),
+                readiness: Some(readiness),
             },
         ),
     )

@@ -489,7 +489,8 @@ pub struct GraphReadiness {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct Blocker {
-    /// The graph the blocker belongs to; empty when it belongs to the process. With the reason
+    /// The graph the blocker belongs to; empty when it belongs to the process, or to a graph the
+    /// reader may not see. With the reason
     /// `STORAGE_FAULT_LATCHED` it is the file name of the faulted store.
     pub graph: String,
     /// The stored text of the graph's state; the wire key stays `state`
@@ -513,7 +514,7 @@ pub struct Blocker {
 pub struct ReadinessReport {
     /// True when no graph blocks and the state lock answered in time.
     pub ready: bool,
-    /// Every catalog graph's readiness, ascending by graph name.
+    /// The readiness of every catalog graph the reader may see, ascending by graph name.
     pub graphs: Vec<GraphReadiness>,
     /// The blockers, ascending by graph name; a process blocker comes first.
     pub blockers: Vec<Blocker>,
@@ -528,6 +529,35 @@ pub struct ReadinessReport {
     /// engine that reports true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub certification_posture: bool,
+}
+
+/// The name of the warm-up entry that says the stored vectors of a graph cannot be read, before
+/// the name of the graph.
+pub const VECTORS_OF: &str = "vectors:";
+
+impl ReadinessReport {
+    /// The report for one reader. A graph is named only when `may_see` admits it. What blocks
+    /// another graph stays and is counted, without the name of the graph and of its task
+    /// (MEDULLA-OBSERVE-R007.8).
+    #[must_use]
+    pub fn shown_to(mut self, may_see: impl Fn(&str) -> bool) -> Self {
+        self.graphs.retain(|row| may_see(&row.graph));
+        for blocker in &mut self.blockers {
+            // This blocker names a store file and no graph.
+            let of_a_store = blocker.reason_code == crate::storage_faults::STORAGE_FAULT_LATCHED;
+            if !of_a_store && !blocker.graph.is_empty() && !may_see(&blocker.graph) {
+                blocker.graph.clear();
+                blocker.task = None;
+            }
+        }
+        for entry in &mut self.warmups {
+            let graph = entry.name.strip_prefix(VECTORS_OF);
+            if graph.is_some_and(|graph| !may_see(graph)) {
+                entry.name = VECTORS_OF.trim_end_matches(':').to_string();
+            }
+        }
+        self
+    }
 }
 
 /// One background warm-up of the process.
@@ -557,4 +587,62 @@ pub struct Warmup {
     /// The refusal when it failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+#[cfg(test)]
+mod shown_to_tests {
+    use super::*;
+
+    fn blocker(graph: &str, reason_code: &str) -> Blocker {
+        Blocker {
+            graph: graph.to_string(),
+            state_text: "materializing".to_string(),
+            reason_code: reason_code.to_string(),
+            since_unix_ms: 1,
+            task: Some(format!("task:{graph}")),
+        }
+    }
+
+    // spec: MEDULLA-OBSERVE-R007.8
+    #[test]
+    fn a_reader_sees_that_a_graph_blocks_and_not_which() {
+        let row = |graph: &str| GraphReadiness {
+            graph: graph.to_string(),
+            state_text: "materializing".to_string(),
+            reason_code: None,
+            since_unix_ms: 1,
+        };
+        let vectors = Warmup {
+            name: format!("{VECTORS_OF}theirs"),
+            state_text: "failed".to_string(),
+            since_unix_ms: 0,
+            took_ms: None,
+            waiting: 0,
+            waited_calls: 0,
+            waited_ms: 0,
+            gave_up: 0,
+            reason: None,
+        };
+        let report = ReadinessReport {
+            ready: false,
+            graphs: vec![row("mine"), row("theirs")],
+            blockers: vec![
+                blocker("", "STATE_LOCK_BUSY"),
+                blocker("cost.redb", crate::storage_faults::STORAGE_FAULT_LATCHED),
+                blocker("mine", "MATERIALIZING"),
+                blocker("theirs", "MATERIALIZING"),
+            ],
+            warmups: vec![vectors],
+            certification_posture: false,
+        };
+        assert_eq!(report.clone().shown_to(|_| true), report);
+        let shown = report.shown_to(|graph| graph == "mine");
+        assert_eq!(shown.graphs, [row("mine")]);
+        assert_eq!(shown.blockers.len(), 4);
+        assert_eq!(shown.blockers[0], blocker("", "STATE_LOCK_BUSY"));
+        assert_eq!(shown.blockers[1].graph, "cost.redb");
+        assert_eq!(shown.blockers[2], blocker("mine", "MATERIALIZING"));
+        let text = serde_json::to_string(&shown).unwrap();
+        assert!(!shown.ready && !text.contains("theirs"), "{text}");
+    }
 }

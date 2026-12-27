@@ -245,14 +245,21 @@ async fn dispatch_inner(
 
     // MEDULLA-IDENTITY-R760.8: whether the writer may write governance records is decided here,
     // once, from the verified identity. A replicated apply keeps what its leader decided.
-    let records = if state_machine_authorized {
-        medulla_kernel::kernel::dispatch_support::record_writes()
+    // MEDULLA-IDENTITY-R945: so is whether the request may administer; nothing after this reads a
+    // scope of the token for that question.
+    let (records, verified_context) = if state_machine_authorized {
+        (
+            medulla_kernel::kernel::dispatch_support::record_writes(),
+            verified_context,
+        )
     } else {
         let current = timed_read(state).await;
-        RecordWrites::of_system(medulla_server_mutation::mutation::writer_is_system(
+        let records = RecordWrites::of_system(medulla_server_mutation::mutation::writer_is_system(
             &current.isolation,
             req.agent_id.as_deref(),
-        ))
+        ));
+        let judged = verified_context.judged(|agent| current.isolation.has_admin_capability(agent));
+        (records, judged)
     };
     let answer = medulla_kernel::kernel::dispatch_support::with_record_writes(
         records,

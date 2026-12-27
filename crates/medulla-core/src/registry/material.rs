@@ -129,7 +129,10 @@ pub fn load_vectors(graph: &str, bytes: &[u8]) -> medulla_semantic_index::semant
         "the stored vectors of this graph can not be read; vector reads and writes refuse"
     );
     medulla_semantic_index::unreadable::count_one();
-    let name = format!("vectors:{graph}");
+    let name = format!(
+        "{}{graph}",
+        medulla_types_contract::readiness_report::VECTORS_OF
+    );
     let report = medulla_types_contract::readiness_report::Warmup {
         name: name.clone(),
         state_text: "failed".to_string(),

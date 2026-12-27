@@ -1010,8 +1010,8 @@ fn bind_verified_identity(
     // Why: the IdP is free to express any given capability as a realm/client
     // role or as an OAuth2 scope — that is an IdP-side modeling choice, not a
     // security boundary, and `oidc.rs`'s `validate_claims` already treats it
-    // that way on the verification side: `realm_access.roles` and every
-    // `resource_access.*.roles` are unconditionally folded into
+    // that way on the verification side: `realm_access.roles` and the roles of the
+    // clients that are named in the setting are folded into
     // `verified.roles` (see `JwtValidator::validate_claims`,
     // `src/server/oidc.rs:427-434`), so `verified.roles` is already a merged,
     // IdP-shape-agnostic set by the time it reaches here. agent-utilities
@@ -2412,6 +2412,10 @@ mod tests {
         assert!(!write.allows_method("admin:cluster-read", false));
 
         let admin = context_for("kg:admin", 512, "kg-admin");
+        // The scope covers reads and writes; to administer takes the capability too.
+        assert!(admin.allows_method("node:write", true));
+        assert!(!admin.allows_method("graph:admin", true));
+        let admin = admin.judged(|agent| agent == "agent:planner");
         assert!(admin.allows_method("graph:admin", true));
         assert!(admin.allows_method("service:control", true));
 

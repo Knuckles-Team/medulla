@@ -12,7 +12,7 @@
 
 use super::share::{
     commit_share, node_absent, read_node, record_share_event, state_of, visible_to, Properties,
-    ShareEvent, SharePhase, ADMIN_SCOPE,
+    ShareEvent, SharePhase,
 };
 use super::*;
 use medulla_core::stewardship::{reviewers, TargetScopes};
@@ -209,7 +209,7 @@ async fn register(
         return Err(invalid("the contract names another product"));
     }
     // The owner of a product registers it; a kg:admin holder registers on any owner's behalf.
-    if product.owner != verified.agent_id() && !verified.allows_action(ADMIN_SCOPE) {
+    if product.owner != verified.agent_id() && !verified.is_administrator() {
         return Err(format!(
             "{}: only the product owner or a kg:admin holder registers a product",
             ServerErrorCode::StewardRoleMissing.as_str()
@@ -400,7 +400,7 @@ async fn plan_dataset_share(
     }
     let actor = ShareActor {
         principal_id: verified.principal().to_string(),
-        admin: verified.allows_action(ADMIN_SCOPE),
+        admin: verified.is_administrator(),
         delegation: Some(delegation.clone()),
     };
     if !visible_to(&current, &actor) {

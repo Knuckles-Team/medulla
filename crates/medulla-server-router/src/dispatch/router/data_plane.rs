@@ -550,6 +550,7 @@ async fn dispatch_served_modality_method(ctx: DispatchCtx<'_>, method: Method) -
                     match medulla_h_ingest_repository::modality::ModalityAuthority::from_verified(
                         &auth_secret,
                         verified_context.claims(),
+                        verified_context.is_administrator(),
                     ) {
                         Ok(authority) => authority,
                         Err(error) => return Response::err(req_id, error),

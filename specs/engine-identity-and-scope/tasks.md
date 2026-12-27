@@ -20,6 +20,18 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Out of scope: wires that take a password derived from the shared secret; they take no token.
   - Docs: `docs/deployment.md`, `CHANGELOG.md`.
   - Accept: `pytest tests/test_token_audience_served.py`.
+- [ ] T3412 [US1] MEDULLA-IDENTITY-R001.2 Count only the roles of named clients
+  - Files: `crates/medulla-server-api-knob-config/src/oidc.rs`, `docs/deployment.md`.
+  - Types: `role_clients`, `JwtValidator`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: none added.
+  - Machine: n/a: a check without state.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Flags: cargo feature `oidc`; setting `MEDULLA_OIDC_ROLE_CLIENTS`.
+  - Observability: a log line with the number of ignored clients.
+  - Out of scope: the names of the roles, which the identity provider gives.
+  - Docs: `docs/deployment.md`, `CHANGELOG.md`.
+  - Accept: `cargo test -p medulla-server-api-knob-config --lib oidc`.
 - [ ] T002 [US1] MEDULLA-IDENTITY-R002 Identity and RBAC writes recompute roles and audit atomically
 - [ ] T003 [US3] MEDULLA-IDENTITY-R003.1 Explicit isolated anonymous store authority (native TCP qualification)
 - [ ] T004 [US3] MEDULLA-IDENTITY-R003.2 Measured anonymous admission budget
@@ -497,6 +509,27 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: ACCESS_DENIED.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_graph_right_served.py tests/test_branch_graph_right.py -q`.
+- [ ] T3413 [US1] MEDULLA-IDENTITY-R779.4 Name only readable graphs in answers about the engine (after T3410)
+  - Files: `crates/medulla-persistence-auxiliary-stores/src/cost/mod.rs`, `crates/medulla-server-auth/src/access.rs`.
+  - Types: `may_see_graph`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: none added.
+  - Machine: n/a: a check without state.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Out of scope: the readiness report (MEDULLA-OBSERVE-R007.8).
+  - Docs: `CHANGELOG.md`.
+  - Accept: `pytest tests/identity/test_graph_right_served.py`.
+- [ ] T3414 [US1] MEDULLA-IDENTITY-R945 Decide once whether a request may administer (after T3413)
+  - Files: `crates/medulla-server-api-knob-config/src/authority_context.rs`, `crates/medulla-server-api-knob-config/src/carrier.rs`, `crates/medulla-server-router/src/dispatch/request_boundary.rs`, `crates/medulla-wire-core/src/wire/mod.rs`, `crates/medulla-server-lake/src/policy_export/mod.rs`.
+  - Types: `VerifiedRequestContext::judged`, `AdminRightMissing`, `CarrierAuthority::is_admin`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: ADMIN_RIGHT_MISSING: the scope or the capability of an administrator is missing.
+  - Machine: n/a: a check without state.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Observability: the counter of refused accesses.
+  - Out of scope: who gives the capability, which the identity store decides.
+  - Docs: `CHANGELOG.md`, `docs/architecture/request_authority.md`.
+  - Accept: `pytest tests/identity/test_administrator_served.py`.
 - [ ] T3192 [US1] MEDULLA-IDENTITY-R763.7 Admit the three reads of an own run at the graph gate
   - Files: `crates/medulla-server-auth/src/access/control_work_items.rs`, `tests/control_workitem_tenant_isolation_served.rs`.
   - Outcome: through the served dispatch, a person with only a tenant role submits a run and reads its admission, usage and plan; a second person of the tenant and a person of another tenant get no record from the same ids, or a refusal; a call that names another tenant is refused; and every other method on the control graph is refused as before

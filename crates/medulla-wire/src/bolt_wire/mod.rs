@@ -478,6 +478,11 @@ fn authorize_cypher(
         },
         view: None,
     };
+    // MEDULLA-IDENTITY-R945: judged for each statement, so a withdrawn right closes at the next one.
+    let judged = verified
+        .clone()
+        .judged(|agent| context.isolation.has_admin_capability(agent));
+    let verified = &judged;
     let action = medulla_capabilities::policy(&method).authz_action;
     if !verified.allows_method(action, is_write) {
         medulla_kernel::metrics::process().access_denied();

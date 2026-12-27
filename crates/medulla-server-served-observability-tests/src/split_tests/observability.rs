@@ -560,6 +560,16 @@ async fn health_names_the_blocking_graph_and_reason() {
     let served = Served::new().await;
     let opening = "observe:health-opening";
     let degraded = "observe:health-degraded";
+    for graph in [opening, degraded] {
+        let made = Method::CreateGraph {
+            graph_name: graph.to_string(),
+            graph_type: GraphType::Agent,
+        };
+        let answer = served.call(graph, made).await;
+        assert!(answer.error.is_none(), "{:?}", answer.error);
+        // The graph starts again at the first state of its machine.
+        medulla_observe::readiness().remove(graph);
+    }
     medulla_observe::readiness().open(opening);
     medulla_observe::readiness()
         .degrade(
@@ -603,6 +613,21 @@ async fn health_names_the_blocking_graph_and_reason() {
         readiness.blockers.len() <= medulla_types_contract::readiness_report::MAX_HEALTH_BLOCKERS
     );
 
+    // spec: MEDULLA-OBSERVE-R007.8
+    // A caller without the right to read them learns how many graphs block, and no name.
+    let response = medulla_server_router_arms::dispatch::router::service_control::health_response(
+        &served.state,
+        &VerifiedRequestContext::verified_for_test("observe-stranger"),
+        next_id(),
+    )
+    .await;
+    let others: medulla_protocol_types_result_contract::result_contract::cluster::HealthReport =
+        decoded("Health", response);
+    let others = others.readiness.expect("Health carries readiness");
+    assert_eq!(others.blockers.len(), readiness.blockers.len());
+    let text = serde_json::to_string(&others).unwrap();
+    assert!(!others.ready && !text.contains("observe:health"), "{text}");
+
     // A graph that finished materializing no longer blocks.
     medulla_observe::readiness()
         .apply(
@@ -632,6 +657,7 @@ async fn health_answers_degraded_when_state_lock_is_held() {
     let started = std::time::Instant::now();
     let response = medulla_server_router_arms::dispatch::router::service_control::health_response(
         &served.state,
+        &VerifiedRequestContext::verified_for_test("observer"),
         next_id(),
     )
     .await;

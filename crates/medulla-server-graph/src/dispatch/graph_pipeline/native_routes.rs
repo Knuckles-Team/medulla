@@ -544,7 +544,7 @@ fn refuse_foreign_native_writes(ctx: GraphOpRouting<'_>, method: &Method) -> Opt
     }
     let verified = ctx.verified_context;
     let fleet_authority =
-        if verified.allows_action(FLEET_EVENT_ACTION) || verified.allows_action("kg:admin") {
+        if verified.allows_action(FLEET_EVENT_ACTION) || verified.is_administrator() {
             FleetAuthority::Held
         } else {
             FleetAuthority::Absent

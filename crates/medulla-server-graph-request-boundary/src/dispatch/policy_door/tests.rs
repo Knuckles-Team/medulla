@@ -144,7 +144,7 @@ fn nothing_reads_proposes_or_writes_before_the_door() {
     }
 }
 
-const INNER_STEPS: [&str; 27] = [
+const INNER_STEPS: [&str; 29] = [
     "admit_sandbox_agent",
     "admitted_rights",
     "agent_id",
@@ -154,10 +154,12 @@ const INNER_STEPS: [&str; 27] = [
     "cfg",
     "dispatch_authorized",
     "err",
+    "has_admin_capability",
     "hop",
     "is_authenticated",
     "is_replicated_apply",
     "is_sandbox_tenant",
+    "judged",
     "judged_after",
     "not",
     "of_system",

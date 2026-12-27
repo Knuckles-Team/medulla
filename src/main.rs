@@ -722,7 +722,7 @@ async fn spawn_optional_service_listeners(
 ) -> Result<(), Box<dyn std::error::Error>> {
     spawn_metrics_listener(args.metrics_addr.as_deref()).await?;
     spawn_sparql_listener(state, args.sparql_addr.as_deref()).await?;
-    spawn_policy_export_listener(args.policy_export_addr.as_deref()).await?;
+    spawn_policy_export_listener(state, args.policy_export_addr.as_deref()).await?;
     run_fuseki_startup_health_check();
     spawn_federated_listener(state, args.federated_addr.as_deref()).await?;
     spawn_graphql_listener(
@@ -832,6 +832,7 @@ async fn spawn_sparql_listener(
 }
 #[cfg(feature = "security")]
 async fn spawn_policy_export_listener(
+    state: &Arc<tokio::sync::RwLock<ServerState>>,
     policy_export_addr_arg: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // ── CA-16 (DEC-CA-04) `/policy/export` HTTP listener ────────────────────────
@@ -846,10 +847,13 @@ async fn spawn_policy_export_listener(
             "policy-export: serving the CA-16/DEC-CA-04 M1 policy bundle on http://{}/policy/export",
             policy_export_addr
         );
+        let state = state.clone();
         tokio::spawn(async move {
-            medulla_server_lake::policy_export::serve(listener).await;
+            medulla_server_lake::policy_export::serve(listener, state).await;
         });
     }
+    #[cfg(not(feature = "policy_export"))]
+    let _ = state;
     #[cfg(not(feature = "policy_export"))]
     if policy_export_addr.is_some() {
         tracing::warn!(

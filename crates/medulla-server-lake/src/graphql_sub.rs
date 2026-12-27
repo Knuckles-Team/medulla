@@ -202,6 +202,10 @@ async fn handle_conn(
             return write_simple(&mut stream, "401 Unauthorized", "authentication required").await;
         }
     };
+    let verified = {
+        let state = state.read().await;
+        verified.judged(|agent| state.isolation.has_admin_capability(agent))
+    };
 
     // `Method::GraphQl` is a query-or-mutation family in the capability ledger. A
     // successfully parsed LiveQuery below is provably read-only, so apply the ledger's

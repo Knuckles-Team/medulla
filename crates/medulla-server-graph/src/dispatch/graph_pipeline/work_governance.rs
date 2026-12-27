@@ -104,7 +104,7 @@ pub async fn dispatch_op_resource_reservation_query(
         }
         medulla_protocol_types::protocol::Method::ResourceReservationStatus { request } => {
             let aggregate_reader = verified_context.allows_action("resource:read:aggregate")
-                || verified_context.allows_action("kg:admin");
+                || verified_context.is_administrator();
             match backend
                 .read_resource_reservation_status(&fname, request)
                 .await

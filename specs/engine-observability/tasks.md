@@ -151,6 +151,16 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_health_names_failed_service.py::test_a_monitoring_store_that_does_not_open_is_named -q`.
+- [ ] T266 [US1] MEDULLA-OBSERVE-R007.8 Name a graph in the report only to who may read it.
+  - Files: `crates/medulla-types-contract/src/readiness_report.rs`, `crates/medulla-server-router-arms/src/dispatch/router/service_control.rs`, `crates/medulla-server-obs/src/obs/http/mod.rs`.
+  - Types: `ReadinessReport::shown_to`.
+  - Wire: no field changes; `graph` of a blocker can be empty for a graph. Wire change: no.
+  - Refusal triggers: none added.
+  - Machine: n/a: the readiness machine does not change.
+  - Storage: n/a: nothing is stored. Migration: none.
+  - Out of scope: `Introspect`, which only an operator may call.
+  - Docs: `CHANGELOG.md`.
+  - Accept: `cargo test -p medulla-types-contract --lib shown_to`.
 - [ ] T266 [US1] MEDULLA-OBSERVE-R014 Log the time of each start phase.
   - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_start_phase_times.py`.
   - Outcome: The test must compare the sum with a measured time.

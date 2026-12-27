@@ -129,10 +129,11 @@ pub async fn handle_usage(
             format!("{CATALOG_ASSET_NOT_FOUND}: no usage is recorded for this asset"),
         );
     };
-    let show_principals = carrier
-        .scopes()
-        .iter()
-        .any(|scope| scope == CATALOG_USAGE_PRINCIPALS_SCOPE || scope == "*");
+    let show_principals = carrier.is_admin()
+        || carrier
+            .scopes()
+            .iter()
+            .any(|scope| scope == CATALOG_USAGE_PRINCIPALS_SCOPE);
     let series = match read_usage_series(ctx, carrier.tenant_scope(), &asset).await {
         Ok(series) => series,
         Err(refusal) => return Response::err(ctx.req_id, refusal),

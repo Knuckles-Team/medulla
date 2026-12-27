@@ -367,12 +367,12 @@ fn control_response(method: &str, path: &str) -> Option<(&'static str, &'static 
     }
     // MEDULLA-OBSERVE-R007.4: `/readyz` answers readiness; `/healthz` stays liveness. The
     // report comes from the readiness registry alone, so the probe answers while the server
-    // state lock is held, within `observe.health_deadline_ms`. The body holds graph names,
-    // state names and reason codes only.
+    // state lock is held, within `observe.health_deadline_ms`. A probe has no person, so the
+    // body holds the number of the blockers with their state names and reason codes and names no
+    // graph (MEDULLA-OBSERVE-R007.8).
     if path == "/readyz" && method == "GET" {
-        return Some(readyz_response(&medulla_observe::report::readiness_report(
-            None,
-        )));
+        let report = medulla_observe::report::readiness_report(None).shown_to(|_| false);
+        return Some(readyz_response(&report));
     }
     None
 }
@@ -613,10 +613,11 @@ mod readyz_tests {
         let blocker = report
             .blockers
             .iter()
-            .find(|blocker| blocker.graph == graph)
+            .find(|blocker| blocker.reason_code == "OPENING")
             .expect("the opening graph blocks");
         assert_eq!(blocker.state_text, "opening");
-        assert_eq!(blocker.reason_code, "OPENING");
+        // spec: MEDULLA-OBSERVE-R007.8
+        assert!(blocker.graph.is_empty() && !body.contains(graph), "{body}");
         // The body is the report and nothing else: no token, no payload.
         let value: serde_json::Value = serde_json::from_str(&body).unwrap();
         let mut keys: Vec<&str> = value
@@ -641,10 +642,7 @@ mod readyz_tests {
         let report: ReadinessReport = serde_json::from_str(&body).unwrap();
         assert!(report.ready);
         assert!(report.blockers.is_empty());
-        assert!(report
-            .graphs
-            .iter()
-            .any(|row| row.graph == graph && row.state_text == "ready"));
+        assert!(report.graphs.is_empty(), "a probe has no person");
         medulla_observe::readiness().remove(graph);
     }
 }

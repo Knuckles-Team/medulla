@@ -1693,6 +1693,27 @@ impl WireSession {
         self.statement_cancel.lock().clone().unwrap_or_default()
     }
 
+    /// `context` with the verdict whether it may administer, from the rights as they are now
+    /// (MEDULLA-IDENTITY-R945).
+    async fn judged(
+        &self,
+        context: medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    ) -> medulla_server_api_knob_config::authority_context::VerifiedRequestContext {
+        let state = self.state.read().await;
+        context.judged(|agent| state.isolation.has_admin_capability(agent))
+    }
+
+    /// The authority the next statement runs with. A native login stands for the whole session, so
+    /// an administrator's is judged again: after a withdrawal the session refuses to go on.
+    async fn statement_authority(&self) -> WireResult<()> {
+        let bound = self.carrier_authority()?;
+        let native = self.native_protocol.lock().is_some();
+        if native && bound.is_admin() {
+            self.login_context().await?;
+        }
+        Ok(())
+    }
+
     /// Verify and bind a current signed request for an auxiliary SQL carrier.
     /// The first request fixes the connection actor; later requests must carry
     /// the same verified actor and current graph.
@@ -1709,6 +1730,7 @@ impl WireSession {
                     message,
                 }
             })?;
+        let context = self.judged(context).await;
         let verified_authority = CarrierAuthority::from_verified(&context).map_err(|message| {
             medulla_kernel::metrics::process().access_denied();
             WireError {
@@ -1722,10 +1744,7 @@ impl WireSession {
             medulla_kernel::metrics::process().access_denied();
             return Err(WireError {
                 code: "42501".to_string(),
-                message: format!(
-                    "verified request context lacks required scope '{}'",
-                    policy.authz_action
-                ),
+                message: context.scope_refusal(policy.authz_action),
             });
         }
         if request.graph != self.current_graph() {
@@ -1760,6 +1779,7 @@ impl WireSession {
             code: "28000".to_string(),
             message,
         })?;
+        let context = self.judged(context).await;
         let authority = CarrierAuthority::from_verified(&context).map_err(|message| WireError {
             code: "28000".to_string(),
             message,
@@ -1961,6 +1981,7 @@ impl WireSession {
                 code: "28000".to_string(),
                 message,
             })?;
+        let context = self.judged(context).await;
         let derived = CarrierAuthority::from_verified(&context).map_err(|message| WireError {
             code: "28000".to_string(),
             message,
@@ -6354,7 +6375,7 @@ impl WireSession {
         // No SQL statement, transaction-control command, graph switch, or catalog
         // probe may touch state until a current signed request or a verified native
         // SQL proxy handshake has bound tenant+actor authority to the connection.
-        self.carrier_authority()?;
+        self.statement_authority().await?;
         // NE-005: `SET TRANSACTION ISOLATION LEVEL …` / `SET SESSION
         // CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL …` — neither has a
         // `sqlparser` AST node this classifier recognizes (see

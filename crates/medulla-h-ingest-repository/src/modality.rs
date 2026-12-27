@@ -57,6 +57,7 @@ impl ModalityAuthority {
     pub fn from_verified(
         server_secret: &str,
         claims: &RequestContextClaims,
+        administrator: bool,
     ) -> Result<Self, String> {
         if server_secret.is_empty() || claims.tenant.is_empty() || claims.policy_version.is_empty()
         {
@@ -84,17 +85,14 @@ impl ModalityAuthority {
             "lexeme-key",
             &[&claims.tenant, &claims.policy_version, "served-modality-v1"],
         )?;
-        let maximum_classification = if has_scope(claims, "kg:admin")
-            || has_scope(claims, "*")
-            || has_scope(claims, "modality:classification:restricted")
-        {
-            Classification::Restricted
-        } else if has_scope(claims, "modality:classification:confidential") {
-            Classification::Confidential
-        } else {
-            Classification::Internal
-        };
-        let can_manage = has_scope(claims, "kg:admin") || has_scope(claims, "*");
+        let maximum_classification =
+            if administrator || has_scope(claims, "modality:classification:restricted") {
+                Classification::Restricted
+            } else if has_scope(claims, "modality:classification:confidential") {
+                Classification::Confidential
+            } else {
+                Classification::Internal
+            };
         Ok(Self {
             scope: ServedPolicyScope {
                 tenant_ref: OpaqueRef::scoped("tenant", &tenant_token)
@@ -105,7 +103,7 @@ impl ModalityAuthority {
                     .map_err(|_| "failed to derive modality authority".to_string())?,
                 maximum_classification,
             },
-            can_manage,
+            can_manage: administrator,
             partition_token,
             lexeme_key,
             cipher: ValueCipher::from_key_material(&key_material),
@@ -911,7 +909,8 @@ mod tests {
             policy_version: "v1".to_string(),
             ..Default::default()
         };
-        ModalityAuthority::from_verified("bug-017-test-secret", &claims).expect("valid authority")
+        ModalityAuthority::from_verified("bug-017-test-secret", &claims, true)
+            .expect("valid authority")
     }
 
     fn document_value(authority: &ModalityAuthority) -> DocumentData {
