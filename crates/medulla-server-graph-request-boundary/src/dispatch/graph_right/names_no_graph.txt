@@ -8,15 +8,25 @@ AddTriples trig: the graph of each quad is asked about where it is parsed
 AgentAssemble request.primitive_edges.consumer: a part of an agent
 AgentAssemble request.prompts.values.name: a part of an agent
 AgentAssemble request.templates: the graph is a program of agent steps, not a stored graph
+AgentAssemble request.tool_set: a name of a tool or of its server
 AgentComponent op.receipt.scope: a part of an agent of the tenant
 AgentComponent op.repository: a value of the record the request writes or compares
 AgentComponent op.request.component.facts.cost.price_source.reference: a part of an agent of the tenant
+AgentComponent op.request.component.facts.reasoning_controls: a value a model takes, no graph
 AgentComponent op.request.envelope.entry.facts.cost.price_source.reference: a part of an agent of the tenant
+AgentComponent op.request.envelope.entry.facts.reasoning_controls: a value a model takes, no graph
 AgentComponent op.request.new_contract.name: a part of an agent of the tenant
 AgentComponent op.request.previous_contract.name: a part of an agent of the tenant
 AgentExecutionAnswer request.assembly: the graph is a program of agent steps, not a stored graph
 AgentGraph op: the graph is a program of agent steps, not a stored graph
+AgentLibrary op.request.entry.runtime.conduct: a text about how the agent works; the engine enforces none of it
+AgentTemplate op.request.template.base.runtime.conduct: a text about how the agent works; the engine enforces none of it
+AgentTemplate op.request.template.goal: a text for people
+AgentTemplate op.request.template.missing_skills: a name of a skill
+AgentTemplate op.request.template.missing_tools: a name of a tool
+AgentTemplate op.request.template.origin.prompt: a prompt of the tenant
 AgentTemplate op.request.template.params.name: a part of an agent of the tenant
+AgentTemplate op.request.template.unknown_words: a word of the goal
 AnalyticsJob op.ScheduleCreate.name: the name of a schedule of the graph the request names
 AnalyticsJob op.ScheduleDelete.name: the name of a schedule of the graph the request names
 AnalyticsJob op.ScheduleGet.name: the name of a schedule of the graph the request names
@@ -66,6 +76,7 @@ BrokerConsume consumer: the name of a consumer of a queue
 BrokerNackTag consumer: the name of a consumer of a queue
 BrokerRenewTag consumer: the name of a consumer of a queue
 BundleImport target_graph_prefix: the name of a graph this request creates
+CapabilityCoverage request.tool_set: a name of a tool or of its server
 CatalogAssign graph: only an administrator of the cluster asks, before any graph is looked at
 CatalogRead op.target: a node or a value of the graph the request is addressed to
 CatalogReassign graph: only an administrator of the cluster asks, before any graph is looked at
@@ -80,10 +91,12 @@ ColumnLineage op.sql: a statement that is parsed and never run
 ColumnLineage op.target: a node or a value of the graph the request is addressed to
 CompetencyCheck request.questions.sparql: the questions read the graph the request is addressed to
 ConceptLineage op.repository: a value of the record the request writes or compares
+ConnectorPack op.request.index.pages.entries.annotations.model.reasoning_controls: a value a model takes, no graph
 ConnectorPack op.request.index.pages.entries.name: a part of the pack
 ConnectorPack op.request.index.pages.entries.references.uri: a part of the pack
 ConnectorPack op.request.index.pages.entries.uri: a part of the pack
 ConnectorPack op.request.index.producer.name: a part of the pack
+ConnectorPack op.request.index.server.annotations.model.reasoning_controls: a value a model takes, no graph
 ConnectorPack op.request.index.server.name: a part of the pack
 ConnectorPack op.request.index.server.references.uri: a part of the pack
 ConnectorPack op.request.index.server.uri: a part of the pack
@@ -160,6 +173,7 @@ GoalPut goal.targets: the repository is a value of a row of the graph the reques
 GovernedChange op.request.target: the change an administrator of rights asks for
 GraphQl query: the statement reads the graph the request is addressed to
 Identity op: an administrator of the rights names what a right covers, also before it exists
+Identity stamp: what the engine verified itself; a stamp of the caller is written over
 IndexRepository scope: the repository is a value of a row of the graph the request is addressed to
 IngestEnqueue envelope.target: the address of what is ingested
 KgDelegate request.context.graph: the graph the request is addressed to; another one is refused
@@ -182,6 +196,7 @@ LineageIngest events.outputs.namespace: a dataset or a statement of a system out
 LineageIngest events.sql_text: a dataset or a statement of a system outside this engine
 MatchOntologyTerms query: words to search the graph for
 MemoryRecall request.scope: a node or a value of the graph the request is addressed to
+MemoryRemember request.links.target: a row of the graph the request is addressed to
 MineAnomaly plan: the graph of a source outside this engine
 MineClassifyFit plan: the graph of a source outside this engine
 MineClassifyPredict plan: the graph of a source outside this engine
@@ -306,7 +321,10 @@ UnifiedQuery code_map: the repository is a value of a row of the graph the reque
 UnifiedQuery plan: the graph of a source outside this engine
 UnshareForeignSource name: a source outside this engine
 UpdateResourceHost request.target_alias: a host of the tenant
+Usage op.records.reasoning: a value a model takes, no graph
 VerifySourceQueryApproval request.approved_query.request.sql: a source outside this engine
 VerifySourceQueryApproval source_approval.registration.resource_uri: a source outside this engine
 Viz op.Render.dataset_ref: the content of the request
 WorkOfferPut request.offer.repository_scope: a value of the record the request writes or compares
+WorkflowRegistry op.registration.questions: a text for people
+WorkflowRegistry op.registration.steps.prompt: a prompt of the workflow

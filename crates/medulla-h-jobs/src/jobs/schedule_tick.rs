@@ -204,7 +204,7 @@ async fn tick_once(
         return;
     }
     let from = std::mem::replace(last_ms, now + 1);
-    if let Err(error) = tick_pass(state, host, cache, from, now, poll_s).await {
+    if let Err(error) = Box::pin(tick_pass(state, host, cache, from, now, poll_s)).await {
         eprintln!("schedule tick pass failed: {error}");
     }
 }
@@ -241,22 +241,28 @@ async fn tick_pass(
         )
         .await?;
         if graph == medulla_server_api_knob_config::knob_config::default_ingest_graph() {
-            recover_drains(state, &graph, &core, &store, host, now_ms, poll_s).await?;
+            Box::pin(recover_drains(
+                state, &graph, &core, &store, host, now_ms, poll_s,
+            ))
+            .await?;
             // MEDULLA-DECISION-ENGINE-R073.6: a claim event whose publish was interrupted after
             // the claim store committed is published now. The publisher leases each row under one
             // consumer and its graph write replays by row, so concurrent or repeated passes
             // publish each row once.
             #[cfg(feature = "statechart")]
-            if let Err(error) = crate::memory_event_publisher::publish_claim_events(state).await {
+            if let Err(error) =
+                Box::pin(crate::memory_event_publisher::publish_claim_events(state)).await
+            {
                 eprintln!("MEMORY_EVENT_RECOVERY_FAILED: {error}");
             }
             // MEDULLA-DURABLE-KERNEL-R877.3: the graphs of a bundle import that stopped before
             // it was `ready` are deleted, and its record is set `aborted`.
-            if let Err(error) =
+            if let Err(error) = Box::pin(
                 medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports(
                     state, now_ms,
-                )
-                .await
+                ),
+            )
+            .await
             {
                 eprintln!("BUNDLE_IMPORT_RECOVERY_FAILED: {error}");
             }
@@ -378,7 +384,7 @@ async fn tick_pass(
             let (mut outcome, mut reason) = (decided.as_str(), decided.reason().to_string());
             let mut job_id = String::new();
             if decided == TickOutcome::Fired {
-                match submit_scheduled_job(state, &graph, &record, window).await {
+                match Box::pin(submit_scheduled_job(state, &graph, &record, window)).await {
                     Ok(submitted) => {
                         job_id = submitted;
                         run.active_job = Some(job_id.clone());

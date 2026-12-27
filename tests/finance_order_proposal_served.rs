@@ -59,18 +59,22 @@ fn leverage_limits(approvers: &[&str]) -> Value {
     json!([{"instrument_id": "AAPL", "approvers": approvers, "cfd_unavailable_us_retail": true}])
 }
 
-fn policy() -> TradingPolicy {
+fn policy_of(approvers: &[&str]) -> TradingPolicy {
     TradingPolicy {
         tenant_id: TENANT.to_string(),
         revision: 3,
-        leverage_limits: leverage_limits(&[common::TEST_AGENT, ABSENT_APPROVER]),
+        leverage_limits: leverage_limits(approvers),
         risk_limits: risk_limits(),
-        designated_approvers: vec![common::TEST_AGENT.to_string(), ABSENT_APPROVER.to_string()],
+        designated_approvers: approvers.iter().map(ToString::to_string).collect(),
     }
 }
 
+fn policy_digest_of(approvers: &[&str]) -> String {
+    digest::of_json("finance.trading_policy.v1", &policy_of(approvers))
+}
+
 fn policy_digest() -> String {
-    digest::of_json("finance.trading_policy.v1", &policy())
+    policy_digest_of(&[common::TEST_AGENT, ABSENT_APPROVER])
 }
 
 /// The DecisionRecord committed under the test tenant that every staged snapshot binds.
@@ -546,10 +550,12 @@ async fn promote_refuses_each_case_without_writes() {
 async fn an_order_is_released_by_a_designated_person_who_holds_the_right() {
     const RIGHT: &str = "finance:approve-live-order";
     let mut served = Served::without_policy().await;
-    let first = snapshot(&served.decision, 1, None, &order(100, 20_000));
+    let mut first = snapshot(&served.decision, 1, None, &order(100, 20_000));
+    first.policy_digest = policy_digest_of(&[ABSENT_APPROVER]);
     let digest_1 = seal(&first);
     served.put_policy(&[ABSENT_APPROVER]).await;
-    assert!(served.stage(first, None, None).await.error.is_none());
+    let staged = served.stage(first, None, None).await;
+    assert!(staged.error.is_none(), "{:?}", staged.error_detail);
     let before = served.nodes().await;
     let ask = || promote_request(1, &digest_1, None);
     let with = |scopes: &[&str]| {

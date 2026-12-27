@@ -352,7 +352,13 @@ impl VerifiedRequestContext {
         if administers(action) && !self.administrator && self.holds_administrator_scope() {
             return self.administrator_missing().refusal(action);
         }
-        format!("ACCESS_DENIED: verified request context lacks required scope '{action}'")
+        // MEDULLA-FEDERATED-QUERY-R058.7: a correction has a refusal of its own.
+        let code = if action == medulla_query_types::nl_query::NL_CERTIFY_SCOPE {
+            medulla_query_types::nl_query::NL_CORRECTION_UNAUTHORIZED
+        } else {
+            "ACCESS_DENIED"
+        };
+        format!("{code}: verified request context lacks required scope '{action}'")
     }
 
     /// The half of the administrator right a request without it lacks.
@@ -1254,8 +1260,23 @@ impl VerifiedRequestContext {
     }
 }
 
+/// The scopes of a test member that is no administrator of its engine. The global scope covers
+/// what a member may do; what only an administrator may do otherwise is named action by action
+/// (MEDULLA-IDENTITY-R945).
+#[cfg(any(test, feature = "test-support"))]
+pub const TEST_MEMBER_SCOPES: &[&str] = &[
+    "*",
+    "channel:admin",
+    "federation:admin",
+    "graph:admin",
+    "retention:run",
+    "stewardship:write",
+    "txn:control",
+    "udf:admin",
+];
+
 /// The signed request-context claims the server test harnesses issue for `agent` in the
-/// deployment's one tenant (wildcard scope): the native, sqlite and wire front-end
+/// deployment's one tenant ([`TEST_MEMBER_SCOPES`]): the native, sqlite and wire front-end
 /// tests all sign with exactly these.
 #[cfg(any(test, feature = "test-support"))]
 pub fn signed_test_claims(agent: &str) -> RequestContextClaims {
@@ -1265,7 +1286,7 @@ pub fn signed_test_claims(agent: &str) -> RequestContextClaims {
         audience: "medulla-test".to_string(),
         agent_id: agent.to_string(),
         roles: vec!["test".to_string()],
-        scopes: vec!["*".to_string()],
+        scopes: TEST_MEMBER_SCOPES.iter().map(|s| s.to_string()).collect(),
         policy_version: "policy-test".to_string(),
         delegation: Vec::new(),
         node: None,

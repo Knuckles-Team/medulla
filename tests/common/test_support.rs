@@ -183,6 +183,20 @@ pub async fn wait_for_listener_ready(addr: &str) {
     }
 }
 
+/// The workers a served listener runs on, with the stack the engine gives its own.
+#[cfg(feature = "pgwire")]
+pub fn engine_runtime() -> &'static tokio::runtime::Runtime {
+    static ENGINE: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    ENGINE.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+            .enable_all()
+            .build()
+            .expect("the engine workers start")
+    })
+}
+
 #[cfg(feature = "pgwire")]
 pub async fn spawn_pgwire_listener(
     state: SharedState,
@@ -190,7 +204,7 @@ pub async fn spawn_pgwire_listener(
 ) -> String {
     let addr_s = ephemeral_listener_addr().await;
     let serve_addr = addr_s.clone();
-    tokio::spawn(async move {
+    engine_runtime().spawn(async move {
         let _ = medulla_wire::pgwire::serve_with_auth(&serve_addr, state, mode).await;
     });
     wait_for_listener_ready(&addr_s).await;

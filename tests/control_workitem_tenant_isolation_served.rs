@@ -514,7 +514,7 @@ async fn claimed_run(state: &test_support::SharedState) -> (String, ClaimWorkIte
         "schema_version": "1", "tenant_ref": TENANT_A, "work_item_id": made.work_item_id,
         "queue_ref": null, "resource_class": null, "fairness_group": null,
         "worker_ref": WORKER, "now_ms": now_ms(), "lease_ms": 600_000,
-        "max_tenant_in_flight": 64
+        "max_tenant_in_flight": 64, "expected_submitter": format!("principal:{}", principal(TENANT_A))
     }))
     .expect("a claim");
     let held: ClaimWorkItemResult = raw(
@@ -752,7 +752,7 @@ async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim
         }
     };
 
-    // The owner with the live claim stores both, twice, and reads the checkpoint back.
+    // The process that claimed the run for the owner stores both, twice; the owner reads them.
     let (first, second) = (r#"{"step":1}"#, r#"{"step":2}"#);
     for method in [
         plan_write(TENANT_A, &live, 0, &[]),
@@ -761,7 +761,7 @@ async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim
         checkpoint_write(TENANT_A, &item, &live, Some(1), second),
     ] {
         let label = format!("{method:?}");
-        let answer = read_as(&state, &owner, TENANT_A, method).await;
+        let answer = work(&state, method).await;
         assert_eq!(answer.refusal_text(), None, "{label}");
     }
     assert_eq!(plan_of("owner").await, Some((1, 1)));
@@ -770,7 +770,7 @@ async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim
         Ok(Some(second.into()))
     );
 
-    // What nobody but the owner with the live claim may do, and what stays as it was after it.
+    // What nobody but the holder of the lease may do, and what stays as it was after it.
     let refused = |agent: String, tenant: &'static str, lease: Lease| {
         let (state, item) = (&state, &item);
         async move {
@@ -784,12 +784,21 @@ async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim
             }
         }
     };
-    // The owner whose claim is not the live one: another worker, an older lease, another fence.
+    // The owner did not claim the run, so its live claim writes nothing in the owner's hand.
+    refused(owner.clone(), TENANT_A, live.clone()).await;
+    // A claim that is not the live one: another worker, an older lease, another fence.
     for stale in [
         ("another-worker".to_string(), epoch, token),
         (WORKER.to_string(), epoch + 1, token),
         (WORKER.to_string(), epoch, token + 1),
     ] {
+        for method in [
+            plan_write(TENANT_A, &stale, 2, &["forged"]),
+            checkpoint_write(TENANT_A, &item, &stale, Some(2), r#"{"step":"forged"}"#),
+        ] {
+            let answer = work(&state, method).await;
+            assert!(answer.refusal_text().is_some(), "{stale:?}");
+        }
         refused(owner.clone(), TENANT_A, stale.clone()).await;
         let read = restored(&state, &owner, &item, &stale).await;
         assert!(
@@ -817,14 +826,14 @@ async fn a_person_stores_plan_and_checkpoint_of_the_own_run_under_its_live_claim
         TENANT_A,
         "checkpoint of another tenant",
     );
-    // A plan and a checkpoint above their limits are refused, also for the owner.
+    // A plan and a checkpoint above their limits are refused, also for the holder.
     let long = "x".repeat(1024 * 1024 + 1);
     let content = serde_json::json!({ "step": long }).to_string();
     for method in [
         plan_write(TENANT_A, &live, 2, &[long.as_str()]),
         checkpoint_write(TENANT_A, &item, &live, Some(2), &content),
     ] {
-        let answer = read_as(&state, &owner, TENANT_A, method).await;
+        let answer = work(&state, method).await;
         assert!(answer.refusal_text().is_some());
     }
     assert_eq!(plan_of("owner").await, Some((1, 1)));

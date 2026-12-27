@@ -263,6 +263,7 @@ DecisionEval/timeline
 DecisionFit/status
 DecisionFit/submit
 DecisionLog/aggregate
+DecisionLog/approve
 DecisionLog/approve_rule
 DecisionLog/capability_outcome
 DecisionLog/commit
@@ -298,6 +299,7 @@ DegreeCentrality
 DegreeCentralityAll
 DeleteExchange
 DeleteGraph
+DeleteRunCheckpoints
 DeliveryFeedback
 DeliveryList
 DeliveryOpen
@@ -817,6 +819,7 @@ RecordDeployment
 RecordEffectReceipt
 RecordGateVerdict
 RecordRelease
+RecoverWorkItemLease
 RefreshMatView
 RegimeForecast
 RegimeSizingInput

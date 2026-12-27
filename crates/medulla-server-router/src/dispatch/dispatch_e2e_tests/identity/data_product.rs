@@ -3,6 +3,7 @@
 //! path, and a caller with neither role or another tenant is refused.
 
 use super::*;
+use medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES;
 use medulla_types::access_request_machine::AccessRequestState;
 use {
     medulla_catalog_source_types::data_product::AccessRequest,
@@ -94,7 +95,7 @@ async fn add_node(state: &Arc<RwLock<ServerState>>, node_id: &str, value: serde_
         .to_string();
     let created = send_method(
         state,
-        context(&writer, &["*"]),
+        context(&writer, TEST_MEMBER_SCOPES),
         Method::AddNode {
             node_id: node_id.to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&value).expect("encode"),
@@ -159,7 +160,7 @@ async fn register(state: &Arc<RwLock<ServerState>>, id: &str, dataset: &str) {
     let (product, contract) = product(id, dataset);
     let registered = send_method(
         state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::DataProductRegister {
             tenant: TENANT.to_string(),
             product,
@@ -173,7 +174,7 @@ async fn register(state: &Arc<RwLock<ServerState>>, id: &str, dataset: &str) {
 async fn open(state: &Arc<RwLock<ServerState>>, id: &str) {
     let opened = send_method(
         state,
-        context(CONSUMER, &["*"]),
+        context(CONSUMER, TEST_MEMBER_SCOPES),
         Method::AccessRequestOpen {
             tenant: TENANT.to_string(),
             request: request(id),
@@ -218,7 +219,7 @@ async fn request_grants_access_after_steward_approval() {
     register(&state, "orders", "ds-stewarded").await;
     let assigned = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::Stewardship {
             op: Box::new(StewardshipOp::Assign {
                 assignment: StewardshipAssignment {
@@ -235,7 +236,12 @@ async fn request_grants_access_after_steward_approval() {
     open(&state, "orders").await;
 
     // A caller with neither role is refused and nothing changes.
-    let refused = send_method(&state, context(CONSUMER, &["*"]), decide("revenue", true)).await;
+    let refused = send_method(
+        &state,
+        context(CONSUMER, TEST_MEMBER_SCOPES),
+        decide("revenue", true),
+    )
+    .await;
     assert!(
         refused
             .refusal_text()
@@ -246,7 +252,12 @@ async fn request_grants_access_after_steward_approval() {
     assert_eq!(grants_of(&state, "ds-owned").await, serde_json::Value::Null);
 
     // The product owner approves: the dataset's grants name the consumer.
-    let approved = send_method(&state, context(OWNER, &["*"]), decide("revenue", true)).await;
+    let approved = send_method(
+        &state,
+        context(OWNER, TEST_MEMBER_SCOPES),
+        decide("revenue", true),
+    )
+    .await;
     assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-owned").await,
@@ -254,7 +265,12 @@ async fn request_grants_access_after_steward_approval() {
     );
 
     // A steward of the dataset approves the other product.
-    let approved = send_method(&state, context(STEWARD, &["*"]), decide("orders", true)).await;
+    let approved = send_method(
+        &state,
+        context(STEWARD, TEST_MEMBER_SCOPES),
+        decide("orders", true),
+    )
+    .await;
     assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-stewarded").await,
@@ -262,7 +278,12 @@ async fn request_grants_access_after_steward_approval() {
     );
 
     // An approved request is not decided twice.
-    let again = send_method(&state, context(OWNER, &["*"]), decide("revenue", false)).await;
+    let again = send_method(
+        &state,
+        context(OWNER, TEST_MEMBER_SCOPES),
+        decide("revenue", false),
+    )
+    .await;
     assert!(
         again
             .refusal_text()
@@ -582,7 +603,7 @@ async fn product_methods_refuse_another_tenant() {
     let (product, contract) = product("revenue", "ds-owned");
     let foreign = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::DataProductRegister {
             tenant: "tenant-other".to_string(),
             product,
@@ -612,7 +633,7 @@ async fn a_product_version_change_opens_a_change_request_for_the_dataset_steward
     register(&state, "revenue", "ds-owned").await;
     let assigned = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::Stewardship {
             op: Box::new(StewardshipOp::Assign {
                 assignment: StewardshipAssignment {
@@ -630,7 +651,7 @@ async fn a_product_version_change_opens_a_change_request_for_the_dataset_steward
     contract.schema_digest = format!("sha256:{}", "c".repeat(64));
     let registered = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::DataProductRegister {
             tenant: TENANT.to_string(),
             product: next,
@@ -641,7 +662,7 @@ async fn a_product_version_change_opens_a_change_request_for_the_dataset_steward
     assert!(registered.error.is_none(), "{:?}", registered.error);
     let listed = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, TEST_MEMBER_SCOPES),
         Method::GetNodesByLabel {
             label: "cat:CatalogChangeRequest".to_string(),
             after: None,
@@ -678,7 +699,7 @@ async fn product_refusals() {
     empty.purpose = "  ".to_string();
     let refused = send_method(
         &state,
-        context(CONSUMER, &["*"]),
+        context(CONSUMER, TEST_MEMBER_SCOPES),
         Method::AccessRequestOpen {
             tenant: TENANT.to_string(),
             request: empty,
@@ -690,7 +711,12 @@ async fn product_refusals() {
         "{:?}",
         refused.error
     );
-    let unstored = send_method(&state, context(OWNER, &["*"]), decide("revenue", true)).await;
+    let unstored = send_method(
+        &state,
+        context(OWNER, TEST_MEMBER_SCOPES),
+        decide("revenue", true),
+    )
+    .await;
     assert!(
         refusal_of(&unstored).contains("no access request"),
         "{:?}",
@@ -726,12 +752,12 @@ async fn product_refusals() {
             contract,
         }
     };
-    let minor = send_method(&state, context(OWNER, &["*"]), broken("1.1.0")).await;
+    let minor = send_method(&state, context(OWNER, TEST_MEMBER_SCOPES), broken("1.1.0")).await;
     assert!(
         refusal_of(&minor).contains("CONTRACT_SCHEMA_BREAK"),
         "{:?}",
         minor.error
     );
-    let major = send_method(&state, context(OWNER, &["*"]), broken("2.0.0")).await;
+    let major = send_method(&state, context(OWNER, TEST_MEMBER_SCOPES), broken("2.0.0")).await;
     assert!(major.error.is_none(), "{:?}", major.error);
 }

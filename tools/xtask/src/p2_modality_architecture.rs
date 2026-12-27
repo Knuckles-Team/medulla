@@ -138,11 +138,21 @@ fn call_offset(body: &str, name: &str) -> Option<usize> {
         .map(|m| m.start())
 }
 
-/// `graph_denial`, the question every route asks about a graph, must decide by the graph ACL check.
+/// `graph_right_refusal`, the question every route asks about a graph, must decide by the graph
+/// ACL check for a graph that exists (`graph_denial`) and for a name nobody has created
+/// (`foreign_graph_denial`).
 fn require_graph_denial_checks_access(access: &str) -> Result<(), String> {
-    let denial = reachable_source(&code_mask(access)?, "graph_denial");
-    if call_offset(&denial, "check_graph_access").is_none() {
-        return Err("graph_denial no longer performs the graph ACL check".into());
+    let code = code_mask(access)?;
+    let fns = top_level_fns(&code);
+    let asked = fns.get("graph_right_refusal").cloned().unwrap_or_default();
+    for denial in ["graph_denial", "foreign_graph_denial"] {
+        if call_offset(&asked, denial).is_none()
+            || call_offset(&reachable_source(&code, denial), "check_graph_access").is_none()
+        {
+            return Err(format!(
+                "{denial} no longer performs the graph ACL check of graph_right_refusal"
+            ));
+        }
     }
     Ok(())
 }
@@ -173,7 +183,7 @@ fn require_graph_dispatch_ordering(dispatch: &str) -> Result<(), String> {
     }
     if call_offset(
         &reachable_source(&code, "capture_graph_dispatch"),
-        "graph_denial",
+        "graph_right_refusal",
     )
     .is_none()
     {
@@ -317,11 +327,11 @@ mod tests {
     #[test]
     fn a_graph_gate_without_its_acl_check_is_refused() {
         let dispatch = graph_dispatch();
-        assert!(
-            require_graph_dispatch_ordering(&dispatch.replace("graph_denial(", "no_denial("))
-                .unwrap_err()
-                .contains("no longer performs the graph ACL check")
-        );
+        assert!(require_graph_dispatch_ordering(
+            &dispatch.replace("graph_right_refusal(", "no_denial(")
+        )
+        .unwrap_err()
+        .contains("no longer performs the graph ACL check"));
         let access = module_tree::read(&workspace_root(), GRAPH_ACCESS, false).unwrap();
         require_graph_denial_checks_access(&access).unwrap();
         assert!(require_graph_denial_checks_access(

@@ -205,7 +205,7 @@ mod admin_scope_tests {
         assert_eq!(response.error.as_deref(), Some("ACCESS_DENIED"));
         let detail = response.error_detail.as_deref().unwrap_or_default();
         assert!(
-            detail.contains("admin capability"),
+            detail.contains("ADMIN_RIGHT_MISSING"),
             "unexpected denial message: {detail}"
         );
     }
@@ -555,7 +555,7 @@ mod admin_scope_tests {
         assert_eq!(response.error.as_deref(), Some("ACCESS_DENIED"));
         let error = response.error_detail.as_deref().unwrap_or_default();
         assert!(
-            error.contains("admin capability"),
+            error.contains("ADMIN_RIGHT_MISSING"),
             "unexpected denial: {error}"
         );
         assert!(!error.contains("GetIdentity requires the __commons__ graph"));

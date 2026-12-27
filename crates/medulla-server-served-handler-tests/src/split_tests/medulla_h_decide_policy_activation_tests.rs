@@ -29,6 +29,10 @@ fn sha256_hex(text: &str) -> String {
 }
 
 async fn dispatch_as(h: &Harness, tenant: &str, method: Method) -> Response {
+    dispatch_by(h, tenant, "decider", method).await
+}
+
+async fn dispatch_by(h: &Harness, tenant: &str, caller: &str, method: Method) -> Response {
     let method = rmp_serde::from_slice(&rmp_serde::to_vec_named(&method).unwrap()).unwrap();
     Box::pin(
         medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
@@ -37,12 +41,12 @@ async fn dispatch_as(h: &Harness, tenant: &str, method: Method) -> Response {
                 id: 806,
                 graph: GRAPH.into(),
                 auth_token: String::new(),
-                agent_id: Some("decider".into()),
+                agent_id: Some(caller.into()),
                 method,
                 trace_id: None,
             },
-            VerifiedRequestContext::verified_for_test_with_scopes_unique(
-                "decider",
+            session(
+                caller,
                 tenant,
                 &[
                     "kg:read",
@@ -56,6 +60,45 @@ async fn dispatch_as(h: &Harness, tenant: &str, method: Method) -> Response {
         ),
     )
     .await
+}
+
+/// The session of a person, who is its own agent; `decider` is an agent of another principal.
+fn session(caller: &str, tenant: &str, scopes: &[&str]) -> VerifiedRequestContext {
+    if caller == "decider" {
+        return VerifiedRequestContext::verified_for_test_with_scopes_unique(
+            caller, tenant, scopes,
+        );
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let attempt = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    VerifiedRequestContext::from_verified_claims(
+        medulla_identity_core_types::acl::RequestContextClaims {
+            principal: caller.to_string(),
+            tenant: tenant.to_string(),
+            audience: "medulla".to_string(),
+            agent_id: caller.to_string(),
+            roles: Vec::new(),
+            scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
+            policy_version: "policy-test".to_string(),
+            delegation: Vec::new(),
+            node: None,
+            priority: None,
+            delegation_id: None,
+        },
+        format!("test:{caller}:{attempt}"),
+    )
+}
+
+/// Record `review` as `caller`.
+async fn record(h: &Harness, caller: &str, review: &PolicyReview) -> Response {
+    let op = DecisionLogOp::Learn {
+        tenant_id: TENANT.to_string(),
+        write: LearningWrite::RecordPolicyReview {
+            graph: GRAPH.to_string(),
+            review: Box::new(review.clone()),
+        },
+    };
+    dispatch_by(h, TENANT, caller, Method::DecisionLog { op: Box::new(op) }).await
 }
 
 /// Index one candidate node of the set `set` into the request graph.
@@ -123,7 +166,10 @@ fn activation(tenant: &str, change: PolicyChange, source: &str, receipt: &str) -
 // spec: MEDULLA-ORCH-VOCAB-R806
 #[tokio::test]
 async fn activation_requires_a_matching_receipt() {
-    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let h = Harness::with_isolation(ServerState::test_isolation_for(
+        ["decider", "alice", "bob"].map(str::to_string),
+    ))
+    .await;
     let set = {
         let mut digests = [sha256_hex("no-secrets"), sha256_hex("no-force-push")];
         digests.sort();
@@ -146,22 +192,16 @@ async fn activation_requires_a_matching_receipt() {
     let missing = missing.unwrap_err();
     assert!(missing.starts_with("POLICY_REVIEW_MISSING"), "{missing}");
 
+    // An agent reviews nothing, and nobody reviews in the name of somebody else.
+    for caller in ["decider", "alice"] {
+        let refused = record(&h, caller, &reviewed).await;
+        let text = refused.refusal_text().unwrap_or_default();
+        assert!(text.starts_with("ACCESS_DENIED"), "{caller}: {refused:?}");
+    }
+
     // The review is recorded once against the indexed candidates.
-    let recorded: LearningRecorded = decode(
-        log(
-            &h,
-            TENANT,
-            DecisionLogOp::Learn {
-                tenant_id: TENANT.to_string(),
-                write: LearningWrite::RecordPolicyReview {
-                    graph: GRAPH.to_string(),
-                    review: Box::new(reviewed.clone()),
-                },
-            },
-        )
-        .await,
-    )
-    .expect("the review records");
+    let recorded: LearningRecorded =
+        decode(record(&h, "bob", &reviewed).await).expect("the review records");
     assert!(matches!(recorded, LearningRecorded::PolicyReview(_)));
 
     // Another tenant holds no such receipt; another repository's source does not match it;
@@ -220,21 +260,8 @@ async fn activation_requires_a_matching_receipt() {
 
     // A review by the author alone is not recorded as an approval the gate admits.
     let selfie = review(&set, "self", Some(&format!("policyset:{set}")), "alice");
-    let _: LearningRecorded = decode(
-        log(
-            &h,
-            TENANT,
-            DecisionLogOp::Learn {
-                tenant_id: TENANT.to_string(),
-                write: LearningWrite::RecordPolicyReview {
-                    graph: GRAPH.to_string(),
-                    review: Box::new(selfie.clone()),
-                },
-            },
-        )
-        .await,
-    )
-    .expect("the review records");
+    let _: LearningRecorded =
+        decode(record(&h, "alice", &selfie).await).expect("the review records");
     let refused: Result<PolicyActivated, String> = decode(
         log(
             &h,
@@ -252,21 +279,8 @@ async fn activation_requires_a_matching_receipt() {
 
     // Retiring the active set withdraws it, behind a review made against that revision.
     let retiring = review(&set, "retire", Some(&format!("policyset:{set}")), "bob");
-    let _: LearningRecorded = decode(
-        log(
-            &h,
-            TENANT,
-            DecisionLogOp::Learn {
-                tenant_id: TENANT.to_string(),
-                write: LearningWrite::RecordPolicyReview {
-                    graph: GRAPH.to_string(),
-                    review: Box::new(retiring.clone()),
-                },
-            },
-        )
-        .await,
-    )
-    .expect("the review records");
+    let _: LearningRecorded =
+        decode(record(&h, "bob", &retiring).await).expect("the review records");
     let retired: PolicyActivated = decode(
         log(
             &h,

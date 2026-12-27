@@ -123,10 +123,10 @@ mod tests {
             };
             let response = handle(1, method);
             assert_eq!(response.refusal_text(), None);
-            let Some(ResultPayload::Raw(body)) = response.result else {
-                panic!("a typed page");
+            let Some(ResultPayload::Json(body)) = response.result else {
+                panic!("a typed page: {:?}", response.result);
             };
-            let page: DescribeContractPage = rmp_serde::from_slice(&body).expect("a page");
+            let page: DescribeContractPage = serde_json::from_value(body).expect("a page");
             assert_eq!(page.scopes.is_empty(), !first);
             if first {
                 let scope = page.scopes.iter().find(|row| row.scope == "service:read");

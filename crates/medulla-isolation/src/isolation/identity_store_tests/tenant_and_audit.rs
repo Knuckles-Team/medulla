@@ -124,7 +124,9 @@ fn managed_tenant_provisioning_does_not_import_existing_projected_roles() {
     let mut layer = seeded();
     let mut forged = layer.get_identity("usr:alice").unwrap().clone();
     forged.roles.push("unrelated-admin".to_string());
-    layer.try_register_agent(forged).unwrap();
+    // The older registration can not change a principal of the identity store.
+    let refused = layer.try_register_agent(forged).unwrap_err();
+    assert!(refused.starts_with("IDENTITY_STORE_MANAGED"), "{refused}");
     provision(&mut layer);
     assert!(!layer
         .get_identity("usr:alice")

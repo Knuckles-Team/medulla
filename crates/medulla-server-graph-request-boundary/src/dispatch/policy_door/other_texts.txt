@@ -13,6 +13,7 @@ access_policy_ref
 account
 account_id
 acl_policy_ref
+acting_under
 action
 action_id
 action_msgpack (bytes)
@@ -53,6 +54,7 @@ algorithm_id
 algorithm_ref
 alias
 aliases
+allowed_values
 alt_labels
 alternatives
 analyzer_config_digest
@@ -79,6 +81,7 @@ applies_to
 applies_to_class
 approval
 approval_id
+approval_ids
 approval_lease_id
 approval_ref
 approval_required
@@ -146,6 +149,7 @@ before_digest
 behavior_text
 benchmark
 beneficiary
+best_attempt
 binding_digest
 binding_id
 bindings
@@ -207,6 +211,7 @@ categories
 cautions
 cell_id
 cells
+cells_cursor
 center
 certificate_digest
 challenge
@@ -229,6 +234,7 @@ checker_id
 child_id
 child_ids
 child_run_id
+chosen
 citation_id
 cited
 cited_row_ids
@@ -365,6 +371,7 @@ declared_required_capabilities
 def_id
 def_msgpack (bytes)
 default_arm
+default_value
 defect_id
 deficiency
 definition
@@ -549,6 +556,7 @@ flag
 flag_id
 flag_ids
 fleet_topics
+for_agent
 forecast_digest
 format
 frame_id
@@ -710,6 +718,7 @@ mapping_id
 mapping_ref
 mapping_reference
 marker
+markings
 match_ids
 match_kind
 matched_records
@@ -778,6 +787,7 @@ new_password
 new_text
 new_ticker
 next
+next_agent_id
 next_cursor
 next_stage_id
 next_state_ref
@@ -967,6 +977,7 @@ producer
 producer_id
 producer_revision
 product
+profile_digest
 profile_id
 profile_name
 profile_version
@@ -1048,6 +1059,7 @@ receipt_ref
 reconciliation_procedure
 record_digest
 record_id
+record_owner
 record_ref
 recorded_by
 records
@@ -1120,7 +1132,6 @@ rev
 revealed_seed
 review_receipt_digest
 reviewer
-reviewer_principal
 revision
 revision_id
 revision_ref
@@ -1202,6 +1213,7 @@ server
 server_name
 server_package_version
 server_version
+servers
 service_iri
 serving_principal
 session
@@ -1302,6 +1314,7 @@ status
 step
 step_id
 step_ids
+steps_digest
 stop_sequences
 strategy
 strategy_id
@@ -1309,6 +1322,7 @@ strategy_ref
 stream
 stream_id
 streams
+strengths
 sub
 subclass_relations
 subject
@@ -1459,12 +1473,14 @@ uql
 uri
 url
 usage_refs
+used
 user_id
 username
 username_hint
 value
 value (bytes)
 value_msgpack (bytes)
+values
 var
 variables
 variables_digest
@@ -1493,6 +1509,7 @@ withdraw
 withdraw_reason
 withheld
 wkt
+words
 work_item_fence
 work_item_id
 worker_id
@@ -1506,6 +1523,7 @@ workload_iri
 workspace
 workspace_ref
 worktree_locator
+writers
 writes
 x_axis
 x_name

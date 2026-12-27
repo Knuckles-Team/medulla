@@ -1,8 +1,8 @@
 medulla-h-decide-base/src/decide/capacity_premise.rs read_capacity_headroom 1: asks the right to read the graph of the cells
-medulla-h-decide-base/src/decide/stat_designation.rs open_graphs 1: the pack graphs of the tenant, which no request names
+medulla-h-decide-base/src/decide/stat_designation.rs open_pack_graphs 1: the pack graphs of the tenant, which no request names
 medulla-h-decide-base/src/decide/stat_support.rs ensure_graph_resident 1: asks the right the caller of it states
 medulla-h-decide-base/src/decide/stat_support.rs registry.get 1: asks the right the caller of it states
-medulla-h-decide-base/src/decide/stat_usage_guidance.rs open_graphs 1: the pack graphs of the tenant, which no request names
+medulla-h-decide-base/src/decide/stat_usage_guidance.rs open_pack_graphs 1: the pack graphs of the tenant, which no request names
 medulla-h-decide-base/src/decide/topology_read.rs ensure_graph_resident 1: asks the right to read
 medulla-h-decide-base/src/decide/topology_read.rs registry.loaded 1: asks the right to read
 medulla-h-decide-commit/src/decide/claims.rs registry.get 1: the graph the request is addressed to, which the door asks about
@@ -13,5 +13,5 @@ medulla-h-decide-runlog-policy-activation/src/decide/stat_generation_space.rs re
 medulla-h-decide-runlog/src/decide/assemble.rs registry.get 1: the graph whose audit entry was written before
 medulla-h-decide/src/decide/belief_revise.rs open_graphs 1: the graph in its own field, which the door asks about
 medulla-h-decide/src/decide/belief_revise.rs registry.get 1: the graph in its own field, which the door asks about
-medulla-h-decide/src/decide/execution_answer.rs open_graphs 1: the pack graphs of the tenant, which no request names
+medulla-h-decide/src/decide/execution_answer.rs open_pack_graphs 1: the pack graphs of the tenant, which no request names
 medulla-h-decide/src/decide/stat_learning.rs commit_capacity_lease_published 2: the learning write asks the right to write each graph it leases in

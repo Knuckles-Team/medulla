@@ -476,7 +476,16 @@ async fn a_right_that_is_taken_away_while_a_write_waits_does_not_count() {
     drop(lane);
     let late = waiting.await.unwrap();
     assert_eq!(left().await, kept, "{late:?}");
-    assert_eq!(refusals(&late).len(), refusals(&as_agent).len());
+    // The write was admitted for the System identity, so it is told that it lost this right; sent
+    // again it is answered as every write of the agent.
+    let told = refusals(&late);
+    assert!(
+        matches!(told[..], [text] if text.starts_with("WRITE_CONFLICT")),
+        "{late:?}"
+    );
+    let again = send(&state, 805, std::slice::from_ref(&change)).await;
+    assert_eq!(left().await, kept, "{again:?}");
+    assert_eq!(refusals(&again), refusals(&as_agent));
 
     role(AgentRole::System).await;
     let written = send(&state, 804, &[change]).await;

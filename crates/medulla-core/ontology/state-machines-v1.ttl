@@ -13175,6 +13175,11 @@
     rdfs:comment "An event of the checkpoint content machine."@en ;
     rdfs:subClassOf :TransitionEvent .
 
+:CheckpointContentGuard a owl:Class ;
+    rdfs:label "Checkpoint content Guard"@en ;
+    rdfs:comment "A guard of the checkpoint content machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
 :CheckpointContentMachine a :StateMachine ;
     rdfs:label "Checkpoint content machine"@en ;
     :initialState :CheckpointContentMachine_Kept ;
@@ -13224,6 +13229,11 @@
     rdfs:label "Delegation Event"@en ;
     rdfs:comment "An event of the delegation machine."@en ;
     rdfs:subClassOf :TransitionEvent .
+
+:DelegationGuard a owl:Class ;
+    rdfs:label "Delegation Guard"@en ;
+    rdfs:comment "A guard of the delegation machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
 
 :DelegationMachine a :StateMachine ;
     rdfs:label "Delegation machine"@en ;

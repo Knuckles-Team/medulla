@@ -204,9 +204,19 @@ async fn two_person_elevation_through_the_request_boundary() {
         "{:?}",
         own.error
     );
+    // The scope of everything reaches no operation of an administrator without that right, and
+    // beside the scope of the method it still makes nobody an approver.
     let wildcard = send(
         &state,
         context("bob", &["*"], &[]),
+        approve_op(&state).await,
+        None,
+    )
+    .await;
+    assert!(refused_with(&wildcard, "ACCESS_DENIED"), "{wildcard:?}");
+    let wildcard = send(
+        &state,
+        context("bob", &["*", REQUEST_SCOPE], &[]),
         approve_op(&state).await,
         None,
     )

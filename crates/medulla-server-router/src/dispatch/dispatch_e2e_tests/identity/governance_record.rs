@@ -43,7 +43,15 @@ async fn call(
     who: &str,
     method: Method,
 ) -> medulla_protocol_types_result_contract::support_04::Response {
-    send_method(state, context(who, &["*"]), method).await
+    send_method(
+        state,
+        context(
+            who,
+            medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES,
+        ),
+        method,
+    )
+    .await
 }
 
 fn add(id: &str, row: serde_json::Value) -> Method {

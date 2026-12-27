@@ -540,6 +540,8 @@ fn checkpoint_replacement_purges_private_capability_state_and_requires_new_claim
             for key in [
                 "lease_owner",
                 "last_lease_owner",
+                "lease_holder",
+                "lease_for_submitter",
                 "worker_ref",
                 "session",
                 "idempotency_key",

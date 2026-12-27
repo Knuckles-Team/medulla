@@ -50,9 +50,10 @@ fn unavailable(error: impl std::fmt::Display) -> DuckdbReadError {
 fn settings() -> duckdb::Result<Config> {
     Config::default()
         .access_mode(AccessMode::ReadOnly)?
+        // DuckDB refuses to change this one once external access is off.
+        .with("temp_directory", "")?
         .enable_external_access(false)?
-        .enable_autoload_extension(false)?
-        .with("temp_directory", "")
+        .enable_autoload_extension(false)
 }
 
 /// Open the DuckDB file read-only and closed in itself. The settings are part of the open call,

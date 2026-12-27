@@ -842,7 +842,12 @@ async fn concurrent_serializable_phantom_conflict_eg392() {
 /// filter to that agent's visible rows (dispatch threads `req.agent_id` → `caller`).
 #[cfg(feature = "security")]
 fn req_as(id: u64, agent: &str, method: Method) -> Request {
-    common::signed_request_as(SECRET, id, "__commons__", agent, method)
+    let scopes = medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let context = common::context_with_scopes(agent, scopes);
+    common::signed_request_with_context(SECRET, id, "__commons__", context, method)
 }
 
 /// Registers `agent_id` with the `"commons-user"` RBAC role ([`commons_isolation`]) so

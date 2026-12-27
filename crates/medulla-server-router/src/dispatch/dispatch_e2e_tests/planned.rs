@@ -34,7 +34,16 @@ fn state() -> State {
 }
 
 async fn call(state: &State, method: Method) -> Response {
-    send(state, verified(WRITER, &["*"], &[]), method).await
+    send(
+        state,
+        verified(
+            WRITER,
+            medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES,
+            &[],
+        ),
+        method,
+    )
+    .await
 }
 
 async fn done(state: &State, method: Method) -> serde_json::Value {

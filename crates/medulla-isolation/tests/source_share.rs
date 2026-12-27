@@ -16,11 +16,12 @@ use medulla_isolation::isolation::{AuditActor, IsolationLayer};
 const NOW: u64 = 1_800_000_000_000;
 const SYSTEM: &str = "engine-root";
 
-struct NoScopes;
+/// Every scope of the built-in roles is declared, and none has an approver group.
+struct Declared;
 
-impl ScopeClassifier for NoScopes {
+impl ScopeClassifier for Declared {
     fn class_of(&self, _scope: &str) -> Option<ScopeClass> {
-        None
+        Some(ScopeClass::Admin)
     }
 
     fn approver_group_of(&self, _scope: &str) -> Option<&'static str> {
@@ -44,7 +45,7 @@ fn apply(layer: &mut IsolationLayer, op: IdentityOp, scope: &str) {
         scopes: BTreeSet::from([scope.to_string()]),
     });
     layer
-        .try_apply_identity(&op, &stamp, NOW, &NoScopes)
+        .try_apply_identity(&op, &stamp, NOW, &Declared)
         .unwrap();
 }
 

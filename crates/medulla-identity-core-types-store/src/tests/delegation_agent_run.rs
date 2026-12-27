@@ -14,9 +14,23 @@ fn agent_run(principal: &str) -> DelegationRecord {
         kind: DelegationKind::AgentRun,
         run_id: Some("run-1".to_string()),
         agent: None,
-        operations: ["graph:read".to_string()].into_iter().collect(),
+        operations: ["kg:read".to_string()].into_iter().collect(),
         ..DelegationRecord::default()
     }
+}
+
+/// A person who holds what [`agent_run`] lends.
+fn reader(store: &mut IdentityStore, name: &str) -> String {
+    use super::access::{bind, role};
+    let person = create(store, name, UserKind::Human).unwrap();
+    let role_id = format!("reader-{name}");
+    for op in [
+        role(&role_id, &["kg:read"]),
+        bind(&person, &role_id, BindingChange::Add),
+    ] {
+        apply_kept(store, &op, &admin(), NOW).unwrap();
+    }
+    person
 }
 
 /// The row of `id`: these tests keep every delegation lent.
@@ -52,7 +66,7 @@ fn an_agent_run_record_needs_its_run_a_bounded_operation_set_and_a_future_expiry
         Err(IdentityRefusal::InvalidRequest)
     );
     assert_eq!(
-        refused(&|bad| bad.tool = "graph:read".to_string()),
+        refused(&|bad| bad.tool = "kg:read".to_string()),
         Err(IdentityRefusal::InvalidRequest),
         "an agent run names operations, never a tool scope"
     );
@@ -374,7 +388,7 @@ fn move_end(
 #[test]
 fn a_run_that_waits_for_a_person_moves_the_end_of_its_own_delegation_up_to_the_bound() {
     let mut store = store_in(AuthMode::Local);
-    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
+    let alice = reader(&mut store, "alice");
     let ends = NOW + 60_000;
     store
         .apply(
@@ -444,8 +458,8 @@ fn a_run_that_waits_for_a_person_moves_the_end_of_its_own_delegation_up_to_the_b
 #[test]
 fn nobody_else_moves_the_end_of_a_delegation_and_nothing_longer_is_asked() {
     let mut store = store_in(AuthMode::Local);
-    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
-    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    let alice = reader(&mut store, "alice");
+    let bob = reader(&mut store, "bob");
     for id in [DELEGATION, "delegation:run-2"] {
         store
             .apply(&record(id, agent_run(&alice)), &admin(), &ctx_at(NOW))
@@ -497,8 +511,8 @@ fn every_run_of_a_person_ends_when_the_person_signs_out_everywhere_or_is_disable
         })
     };
     let mut store = store_in(AuthMode::Local);
-    let alice = create(&mut store, "alice", UserKind::Human).unwrap();
-    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    let alice = reader(&mut store, "alice");
+    let bob = reader(&mut store, "bob");
     for (id, who) in [("d:alice", &alice), ("d:bob", &bob)] {
         store
             .apply(&record(id, agent_run(who)), &admin(), &ctx_at(NOW))

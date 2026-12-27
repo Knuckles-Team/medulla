@@ -203,6 +203,32 @@ fn only_kept(shard: &Shard) -> Vec<String> {
         .collect()
 }
 
+/// The tables where a graph that was just created holds a row that a graph of that name in a store
+/// without any graph before it does not hold. A new graph writes that its list entries are whole.
+fn found_by_the_new_graph(shard: &Shard) -> Vec<String> {
+    let first = open(&medulla_store::redb_store::temp_path(
+        "medulla-delete",
+        "first",
+    ));
+    lifecycle(&first, "create", create());
+    let own = read_graph_table_rows(&first, GRAPH).unwrap();
+    let rows = read_graph_table_rows(shard, GRAPH).unwrap();
+    only_kept(shard)
+        .into_iter()
+        .filter(|name| {
+            let of = |tables: &[_]| -> Option<_> {
+                let mut tables = tables.iter();
+                tables
+                    .find(|table: &&medulla_storage_recovery::tables::TableRows| {
+                        table.table == *name
+                    })
+                    .cloned()
+            };
+            of(&own).is_none() || of(&own) != of(&rows)
+        })
+        .collect()
+}
+
 // spec: MEDULLA-DURABLE-KERNEL-R007.3
 #[test]
 fn every_way_to_delete_a_graph_empties_every_table_of_that_graph_only() {
@@ -236,7 +262,7 @@ fn every_way_to_delete_a_graph_empties_every_table_of_that_graph_only() {
         );
 
         lifecycle(&shard, "create-again", create());
-        let rows = only_kept(&shard);
+        let rows = found_by_the_new_graph(&shard);
         if !rows.is_empty() {
             left.push(format!("after {way} a new graph finds {rows:?}"));
         }
@@ -256,7 +282,7 @@ fn a_new_graph_starts_without_the_rows_an_earlier_version_left() {
     medulla_store::redb_store::remove_graph_catalog_row(&shard, GRAPH).unwrap();
 
     lifecycle(&shard, "create", create());
-    assert_eq!(only_kept(&shard), Vec::<String>::new());
+    assert_eq!(found_by_the_new_graph(&shard), Vec::<String>::new());
 
     // A create of a graph that exists removes nothing.
     seed(&shard, GRAPH, "seed-live");

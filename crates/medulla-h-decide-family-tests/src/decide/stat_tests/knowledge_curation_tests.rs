@@ -291,14 +291,14 @@ async fn propose_records_an_evaluated_revision() {
     assert_eq!(revisions[0].subject_kind, "knowledge_entry");
     assert_eq!(revisions[0].digest, digest(body));
 
-    // A replay answers the same revision and plans nothing new.
-    let replay = run(
-        &h,
-        &who,
-        propose_op(epoch, proposal("p1", &[&flag], None, "v2", body), body),
-    )
-    .await
-    .expect("replays");
+    // A replay answers the same revision. It plans the same graph write again until that has
+    // reached the graph, and nothing after.
+    let again = || propose_op(epoch, proposal("p1", &[&flag], None, "v2", body), body);
+    let replay = run(&h, &who, again()).await.expect("replays");
+    assert_eq!(replay.operations, admitted.operations);
+    assert_eq!(reply::<CurationAdmitted>(&replay), answer);
+    commit(&core, &admitted);
+    let replay = run(&h, &who, again()).await.expect("replays");
     assert!(replay.operations.is_empty());
     assert_eq!(reply::<CurationAdmitted>(&replay), answer);
 }

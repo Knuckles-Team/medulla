@@ -883,8 +883,25 @@ async fn a_run_reads_back_by_id_and_a_foreign_run_refuses_like_an_absent_one() {
 }
 
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R792
-#[tokio::test]
-async fn the_action_list_names_each_registered_action_with_its_parameter_schema() {
+#[test]
+fn the_action_list_names_each_registered_action_with_its_parameter_schema() {
+    // The registration dispatches twice, one inside the other, on the stack the engine has.
+    let driver = medulla_server::spawn_engine_driver(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(action_list())
+    });
+    medulla_kernel::bounded_join::join_within(
+        driver.expect("spawn the engine test driver thread"),
+        "the action list on the stack of the engine",
+        std::time::Duration::from_secs(60),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+}
+
+async fn action_list() {
     let served = served().await;
     let empty: ActionList = ok(
         "list none",

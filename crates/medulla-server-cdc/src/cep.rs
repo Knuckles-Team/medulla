@@ -759,7 +759,11 @@ mod tests {
         let unsubscribe = |sub_id| Method::CepUnsubscribe { sub_id };
 
         let denied = try_handle(&state, 1, &authority(&["kg:read"]), unsubscribe(1)).await;
-        assert!(error_of(denied).unwrap().starts_with("CEP subscriptions"));
+        let denied = error_of(denied).unwrap();
+        assert!(
+            denied.starts_with("ADMIN_RIGHT_MISSING: CEP subscriptions"),
+            "{denied}"
+        );
         assert!(matches!(
             try_handle(&state, 2, &admin, Method::Ping).await,
             Err(Method::Ping)

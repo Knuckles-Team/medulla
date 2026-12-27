@@ -24,7 +24,15 @@ fn started(dir: &std::path::Path) -> State {
 }
 
 async fn ok(state: &State, agent: &str, method: Method) -> Response {
-    let response = send_method(state, context(agent, &["*"]), method).await;
+    let response = send_method(
+        state,
+        context(
+            agent,
+            medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES,
+        ),
+        method,
+    )
+    .await;
     assert!(response.error.is_none(), "{response:?}");
     response
 }

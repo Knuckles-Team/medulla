@@ -447,7 +447,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     // MEDULLA-INGEST-WORKER-R002.14: revise a proposed ontology.
     entry("ontology:propose", User, "engine", Kg),
     entry("ops:admin", ScopeClass::Admin, "graph-os", Coverage::Admin),
-    entry("ops:read", ScopeClass::Admin, "graph-os", Kg),
+    entry("ops:read", ScopeClass::Admin, "graph-os", Coverage::Admin),
     entry("owl:read", User, "engine", Kg),
     entry("participant:read", User, "engine", Kg),
     entry("participant:write", User, "engine", Kg),

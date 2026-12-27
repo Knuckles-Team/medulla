@@ -144,7 +144,7 @@ fn nothing_reads_proposes_or_writes_before_the_door() {
     }
 }
 
-const INNER_STEPS: [&str; 29] = [
+const INNER_STEPS: [&str; 30] = [
     "admit_sandbox_agent",
     "admitted_rights",
     "agent_id",
@@ -166,6 +166,7 @@ const INNER_STEPS: [&str; 29] = [
     "one_entry_for_each_use",
     "policy",
     "process",
+    "reads_in_turn",
     "record_writes",
     "request_authority",
     "requires_write",

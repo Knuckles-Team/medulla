@@ -149,7 +149,7 @@ impl NativeLaneFixture {
             batch_id: batch_id.clone(),
             envelope: medulla_store::redb_store::store_graph_names::fixture_operation_envelope(
                 &identity,
-                &format!("principal:sha256:{}", "a".repeat(64)),
+                &lane_worker(),
                 committed_at_ms,
                 &format!("{prefix}-idem:{batch_suffix}"),
             ),
@@ -478,6 +478,7 @@ impl NativeLaneFixture {
             "status": "running",
             "lease_owner": "cleanup-controller",
             "last_lease_owner": "cleanup-controller",
+            "lease_holder": lane_worker(),
             "attempt": 1,
             "lease_epoch": 1,
             "fencing_token": 1,

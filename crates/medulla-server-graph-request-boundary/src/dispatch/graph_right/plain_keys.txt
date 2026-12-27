@@ -5,6 +5,7 @@ accepted_gap
 access_policy_ref
 account
 account_id
+acting_under
 action
 action_id
 activated_at
@@ -148,6 +149,7 @@ catalog_source
 categories
 cell_id
 cells
+cells_cursor
 champion_revision_ref
 change_id
 change_request
@@ -401,6 +403,7 @@ flag
 flag_id
 flag_ids
 fleet_topics
+for_agent
 forecast_digest
 format
 four_family_digest
@@ -521,6 +524,7 @@ mapping_id
 mapping_ref
 mapping_reference
 marker
+markings
 match_ids
 media_kind
 media_type
@@ -555,6 +559,7 @@ model_identity
 model_iri
 model_key
 model_path
+model_profile
 model_profile_digest
 model_ref
 model_revision
@@ -608,6 +613,7 @@ ordered_state_ids
 origin
 origin_as_of
 original_query
+outbox_digest
 outbox_id
 outcome
 outcome_ref
@@ -773,6 +779,7 @@ reconciliation_procedure
 record_digest
 record_id
 record_identity_digest
+record_owner
 record_ref
 recorded_by
 records
@@ -792,8 +799,8 @@ relationship
 relevant
 removal_proof_ref
 renamed_from
-replaced_by
 replace_vectors
+replaced_by
 replacement
 replaces
 represents
@@ -954,6 +961,7 @@ state_ref
 statement
 status
 step_id
+steps_digest
 stop_sequences
 strategy
 strategy_digest

@@ -2,8 +2,8 @@
 //! without write access is refused on both methods.
 //!
 //! Every request goes through the real dispatch chokepoint (`dispatch_verified_request`).
-//! The reader holds the write scope but no grant on the graph, so the refusal is the graph
-//! write check of the stage handlers, not the scope check.
+//! The reader holds the write scope but no grant on the graph, so the refusal is about
+//! the right on the graph, not about the scope.
 
 use std::sync::Arc;
 
@@ -94,7 +94,10 @@ async fn a_caller_without_the_write_scope_is_refused_on_both_methods() {
     for (id, method) in [(1, chunk(0)), (2, commit())] {
         let response = send(&state, READER, id, method).await;
         let text = response.refusal_text().expect("a refusal");
-        assert!(text.contains("SPARQL_UPDATE_FORBIDDEN"), "{text}");
+        assert!(
+            text.contains("ACCESS_DENIED: verified principal lacks Write access to graph"),
+            "{text}"
+        );
     }
     assert!(!dir.path().join("rdf-stage").exists());
 

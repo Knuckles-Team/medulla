@@ -640,6 +640,14 @@ async fn a_service_carries_out_a_promotion_that_a_person_approved() {
     let core = graph_core(&h).await;
     put_skill(&core, "someone-else");
     member(&h, "ana", "support").await;
+    h.state.write().await.isolation.register_agent(
+        medulla_identity_core_types::acl::AgentIdentity {
+            agent_id: "service:deployer".to_owned(),
+            role: medulla_identity_core_types::acl::AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        },
+    );
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
     let service = caller("service:deployer");

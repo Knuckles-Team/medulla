@@ -6,6 +6,7 @@ use medulla_identity_core_types::acl::{
     AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector,
 };
 use medulla_kernel::test_rendezvous::RENDEZVOUS_TIMEOUT;
+use medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES;
 
 const WRITER: &str = "usr:writer";
 const GRAPH: &str = "__commons__";
@@ -80,7 +81,7 @@ async fn waited_for(
     let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
     let mut sent = tokio::spawn({
         let state = Arc::clone(state);
-        async move { send_method(&state, context(WRITER, &["*"]), method).await }
+        async move { send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), method).await }
     });
     let site = format!("lock_graph:{graph}");
     tokio::time::timeout(RENDEZVOUS_TIMEOUT, async {
@@ -141,7 +142,7 @@ async fn a_write_that_waited_stores_nothing_for_a_caller_that_lost_a_right() {
     );
     assert!(!stored(&state, "n1").await);
     // The write sent again is judged on what is stored now, and does not meet itself.
-    let again = send_method(&state, context(WRITER, &["*"]), add("n1")).await;
+    let again = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), add("n1")).await;
     assert_eq!(again.refusal_text(), None);
     assert!(stored(&state, "n1").await);
 
@@ -152,7 +153,7 @@ async fn a_write_that_waited_stores_nothing_for_a_caller_that_lost_a_right() {
         let text = refused.refusal_text().unwrap_or_default();
         assert!(text.starts_with("ACCESS_DENIED"), "{text}");
         assert!(!text.contains("Sent again"), "the right is gone: {text}");
-        let again = send_method(&state, context(WRITER, &["*"]), add("n2")).await;
+        let again = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), add("n2")).await;
         let text = again.refusal_text().unwrap_or_default();
         assert!(text.starts_with("ACCESS_DENIED"), "{text}");
     }
@@ -192,7 +193,7 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
             graph_name: graph_name.to_string(),
             graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Tenant,
         };
-        let created = send_method(&state, context(WRITER, &["*"]), created).await;
+        let created = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), created).await;
         assert_eq!(created.refusal_text(), None);
         grant(&state, graph_name).await;
     }
@@ -226,7 +227,7 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
     assert!(!stored_in_graph(&state, "kept-two", "step").await);
 
     hold_roles(&state, &[MEMBER, "editor"]).await;
-    let repeated = report(send_method(&state, context(WRITER, &["*"]), write()).await);
+    let repeated = report(send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), write()).await);
     assert!(repeated.errors.is_empty(), "{repeated:?}");
     for graph in graphs {
         let state = state.read().await;
@@ -236,7 +237,7 @@ async fn a_request_that_lost_a_right_between_its_steps_says_what_is_stored_and_c
 
     // Without any role each graph is refused by itself.
     hold_roles(&state, &[]).await;
-    let refused = send_method(&state, context(WRITER, &["*"]), write()).await;
+    let refused = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), write()).await;
     match refused.refusal_text() {
         Some(text) => assert!(text.starts_with("ACCESS_DENIED"), "{text}"),
         None => {
@@ -262,12 +263,17 @@ async fn a_graph_is_deleted_on_the_grant_that_ends_with_it_and_kept_when_that_is
         graph_name: graph.to_string(),
     };
     for graph in ["own-one", "own-two"] {
-        let created = send_method(&state, context(WRITER, &["*"]), create(graph)).await;
+        let created = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), create(graph)).await;
         assert_eq!(created.refusal_text(), None);
         grant(&state, graph).await;
     }
     // The only right on the graph is the grant that names it, and it ends with the graph.
-    let deleted = send_method(&state, context(WRITER, &["*"]), delete("own-one")).await;
+    let deleted = send_method(
+        &state,
+        context(WRITER, TEST_MEMBER_SCOPES),
+        delete("own-one"),
+    )
+    .await;
     assert_eq!(deleted.refusal_text(), None);
     assert!(state.read().await.registry.get("own-one").is_none());
 
@@ -287,7 +293,7 @@ async fn a_graph_that_was_written_after_its_clean_up_was_decided_is_kept() {
         graph_name: MADE.to_string(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
     };
-    let created = send_method(&state, context(WRITER, &["*"]), created).await;
+    let created = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), created).await;
     assert_eq!(created.refusal_text(), None);
     grant(&state, MADE).await;
     let version = async || {
@@ -303,13 +309,16 @@ async fn a_graph_that_was_written_after_its_clean_up_was_decided_is_kept() {
     let write = Method::MultiGraphBatchUpdate {
         batches_msgpack: rmp_serde::to_vec_named(&[(MADE, operations)]).expect("encode"),
     };
-    let written = send_method(&state, context(WRITER, &["*"]), write).await;
+    let written = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), write).await;
     assert_eq!(written.refusal_text(), None);
     let delete = |at| {
         let method = Method::DeleteGraph {
             graph_name: MADE.to_string(),
         };
-        deleting_at_version(at, send_method(&state, context(WRITER, &["*"]), method))
+        deleting_at_version(
+            at,
+            send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), method),
+        )
     };
     let kept = delete(decided_at).await;
     let text = kept.refusal_text().unwrap_or_default();
@@ -336,7 +345,7 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
     // The request makes the named graph; a member is let into it beforehand.
     grant(&state, NAMED).await;
     hold_roles(&state, &[MEMBER, "editor"]).await;
-    let held = send_method(&state, context(WRITER, &["*"]), quads("held")).await;
+    let held = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), quads("held")).await;
     assert_eq!(held.refusal_text(), None);
     let before = state
         .read()
@@ -387,16 +396,25 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     let state = durable_state().await;
     grant(&state, "urn:kept:mine").await;
     type Way<'a> = &'a dyn Fn(&str) -> Method;
-    let ways: [(&str, Way<'_>); 2] = [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
-    for (graph, way) in ways {
+    let ways: [(&str, Way<'_>, &str); 2] = [
+        (
+            "urn:kept:quads",
+            &quads,
+            "RDF_DATASET_GRAPH_MISMATCH: a quad names a graph the caller cannot write",
+        ),
+        (
+            "urn:kept:update",
+            &update,
+            "SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: ",
+        ),
+    ];
+    for (graph, way, words) in ways {
         // The same answer again: the first one left nothing behind.
         for _ in 0..2 {
-            let refused = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+            let refused =
+                send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), way(graph)).await;
             let text = refused.refusal_text().unwrap_or_default();
-            assert!(
-                text.contains("SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: "),
-                "{text}"
-            );
+            assert!(text.contains(words), "{text}");
             assert!(!text.contains("compensation"), "{text}");
             let state = state.read().await;
             assert!(!state.registry.exists(graph), "{graph} was made");
@@ -406,7 +424,7 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
             );
         }
         grant(&state, graph).await;
-        let written = send_method(&state, context(WRITER, &["*"]), way(graph)).await;
+        let written = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), way(graph)).await;
         assert_eq!(written.refusal_text(), None, "{graph}");
     }
 }
@@ -427,7 +445,7 @@ fn verify() -> Method {
 async fn a_read_in_the_turn_of_the_writer_is_answered_on_the_rights_held_then() {
     let state = durable_state().await;
     hold_roles(&state, &[MEMBER, "editor"]).await;
-    let answer = send_method(&state, context(WRITER, &["*"]), verify()).await;
+    let answer = send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), verify()).await;
     assert_eq!(
         answer.refusal_text().as_deref(),
         Some("ACCESS_DENIED: WorkItem claim capability not verified")
@@ -465,7 +483,13 @@ async fn a_coordinated_rdf_write_is_held_to_the_same_rights() {
     };
     for event in [SPARQL_HTTP_UPDATE_EVENT, RDF_GRAPH_WRITE_EVENT] {
         let state = durable_state().await;
-        let send = |node| send_method(&state, context(WRITER, &["*"]), coordinated(event, node));
+        let send = |node| {
+            send_method(
+                &state,
+                context(WRITER, TEST_MEMBER_SCOPES),
+                coordinated(event, node),
+            )
+        };
         let is_stored = async |node: &str| stored(&state, &format!("<urn:kept:{node}>")).await;
 
         hold_roles(&state, &[MEMBER, "editor"]).await;
@@ -521,7 +545,7 @@ async fn what_was_judged_before_the_rights_changed_is_not_stored() {
         };
         let sent = tokio::spawn({
             let state = Arc::clone(&state);
-            async move { send_method(&state, context(WRITER, &["*"]), record).await }
+            async move { send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), record).await }
         });
         for _ in 0..turns {
             held = medulla_kernel::test_rendezvous::one_turn(&state, held).await;

@@ -690,6 +690,8 @@ async fn run_admission_replay_returns_the_original_result_and_conflicts_on_chang
 }
 
 /// Claim a newly admitted run through its authenticated native request path.
+/// Claim a run for its submitter: the agent that holds the lease is not the principal the run
+/// belongs to, so the claim names whom it works for (MEDULLA-IDENTITY-R760.41).
 async fn claim_admitted_run(
     state: &test_support::SharedState,
     admitted: &SubmitWorkItemResult,
@@ -702,6 +704,7 @@ async fn claim_admitted_run(
         request.work_item_id = Some(admitted.work_item_id.clone());
         request.now_ms = now_secs() * 1000;
         request.lease_ms = 60_000;
+        request.expected_submitter = Some(common::TEST_AGENT.into());
     }
     decode_raw(
         &test_support::dispatch(state, signed_run_request(request_id, claim, envelope_key)).await,

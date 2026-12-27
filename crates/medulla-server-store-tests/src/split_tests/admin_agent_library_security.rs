@@ -371,7 +371,7 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
     let directory = tempfile::tempdir().unwrap();
     let mut server_state = medulla_server::seams_install::new_state_for_test(
         secret,
-        medulla_isolation::isolation::IsolationLayer::new(),
+        medulla_server_api::state::ServerState::test_isolation("caller-a"),
     );
     server_state.persist_dir = Some(directory.path().to_string_lossy().into_owned());
     let state = Arc::new(RwLock::new(server_state));
@@ -850,7 +850,7 @@ async fn signed_public_dispatch_lists_the_tenants_library_in_cursor_pages() {
     let directory = tempfile::tempdir().unwrap();
     let mut server_state = medulla_server::seams_install::new_state_for_test(
         secret,
-        medulla_isolation::isolation::IsolationLayer::new(),
+        medulla_server_api::state::ServerState::test_isolation("caller-a"),
     );
     server_state.persist_dir = Some(directory.path().to_string_lossy().into_owned());
     let state = Arc::new(RwLock::new(server_state));
@@ -1033,7 +1033,7 @@ async fn signed_public_dispatch_lists_and_gets_the_tool_library_beside_the_agent
     let directory = tempfile::tempdir().unwrap();
     let mut server_state = medulla_server::seams_install::new_state_for_test(
         secret,
-        medulla_isolation::isolation::IsolationLayer::new(),
+        medulla_server_api::state::ServerState::test_isolation("caller-a"),
     );
     server_state.persist_dir = Some(directory.path().to_string_lossy().into_owned());
     let state = Arc::new(RwLock::new(server_state));

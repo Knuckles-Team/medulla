@@ -188,7 +188,7 @@ async fn spawn_listener_abortable(
     provision_text_embedder_once();
     let addr_s = test_support::ephemeral_listener_addr().await;
     let serve_addr = addr_s.clone();
-    let handle = tokio::spawn(async move {
+    let handle = test_support::engine_runtime().spawn(async move {
         let _ = pgwire::serve_with_auth(&serve_addr, state, pgwire::PgWireAuthMode::Scram).await;
     });
     test_support::wait_for_listener_ready(&addr_s).await;

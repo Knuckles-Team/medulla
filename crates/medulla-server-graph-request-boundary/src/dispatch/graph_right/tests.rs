@@ -351,10 +351,11 @@ fn a_form_that_uses_the_graph_asks_for_it() {
 }
 
 /// Where the decision crates look at a graph or its ledger, and how often.
-const LOOKS: [&str; 6] = [
+const LOOKS: [&str; 7] = [
     "commit_capacity_lease_published",
     "ensure_graph_resident",
     "open_graphs",
+    "open_pack_graphs",
     "read_capacity_headroom",
     "registry.get",
     "registry.loaded",

@@ -1779,7 +1779,9 @@ mod tests {
             assert!(
                 refusal.contains("lost the role")
                     || refusal.contains("cannot access the graph")
-                    || refusal == "ACCESS_DENIED",
+                    || refusal == "ACCESS_DENIED"
+                    || refusal.starts_with("ACCESS_DENIED: ")
+                        && refusal.contains("lacks Write access"),
                 "after {turns} turns: {refusal}"
             );
             if waited {

@@ -103,7 +103,7 @@ impl Served {
             ScopedTestCaller {
                 principal: ADMIN,
                 tenant: TENANT,
-                scopes: &["*"],
+                scopes: medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES,
                 nonce: &format!("geosparql-bench-nonce-{id}"),
                 idempotency_key: &format!("{key}:{id}"),
             },

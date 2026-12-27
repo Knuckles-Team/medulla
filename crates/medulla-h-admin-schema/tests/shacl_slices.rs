@@ -1,5 +1,4 @@
 //! MEDULLA-TYPED-PACKS-R023.3: SHACL validation runs in bounded ontology slices.
-#![cfg(all(feature = "owl", feature = "shacl"))]
 
 use medulla_catalog_types::connector_pack::PackViolationCode;
 use medulla_h_admin_schema::admin::connector_pack::import::validation::validate_shapes_union_bounded;

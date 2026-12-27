@@ -296,7 +296,7 @@ async fn documents(
 #[tokio::test]
 async fn monitor_update_schedules_one_plan() {
     assert!(install() || discover_signals().is_some());
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let ledger = tempfile::tempdir().unwrap();
     with_ledger(&h, ledger.path()).await;
     let tenant =

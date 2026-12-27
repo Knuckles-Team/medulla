@@ -167,7 +167,7 @@ fn nothing_written(h: &Harness) -> bool {
 #[tokio::test]
 async fn refresh_reads_the_virtual_graph_and_marks_one_region() {
     let _gate = GATE.lock().await;
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let source = RecordedSource::new(vec![hit("a")], 1);
     register_search_source_port(source.clone());
 
@@ -207,7 +207,7 @@ async fn refresh_reads_the_virtual_graph_and_marks_one_region() {
 #[tokio::test]
 async fn freshness_refusals() {
     let _gate = GATE.lock().await;
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let source = RecordedSource::new(three_hits(), 5);
     register_search_source_port(source.clone());
 
@@ -245,7 +245,7 @@ async fn freshness_refusals() {
 #[tokio::test]
 async fn result_provenance_and_receipt() {
     let _gate = GATE.lock().await;
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let source = RecordedSource::new(three_hits(), 2);
     register_search_source_port(source.clone());
 
@@ -297,7 +297,7 @@ async fn result_provenance_and_receipt() {
 #[tokio::test]
 async fn search_refresh_dedupes_and_feeds_drift_refresh() {
     let _gate = GATE.lock().await;
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let source = RecordedSource::new(three_hits(), 1);
     register_search_source_port(source.clone());
 

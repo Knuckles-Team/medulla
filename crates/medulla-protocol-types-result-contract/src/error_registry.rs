@@ -93,8 +93,9 @@ mod tests {
         // The codes their rows name outside the `IDENTITY_` family
         // (MEDULLA-IDENTITY-R003.4 mode transitions, R709 session liveness,
         // R003.6 stale session epoch, R702 policy bundle binding, MEDULLA-ENGINE-PARITY-R007.4
-        // wire login grant and revoke).
-        const NAMED_OUTSIDE_FAMILY: [&str; 14] = [
+        // wire login grant and revoke, MEDULLA-IDENTITY-R742.5 the end of a delegation).
+        const NAMED_OUTSIDE_FAMILY: [&str; 15] = [
+            "DELEGATION_INVALID",
             "MODE_TRANSITION_FORBIDDEN",
             "SESSION_REFERENCE_UNKNOWN",
             "SESSION_EPOCH_STALE",

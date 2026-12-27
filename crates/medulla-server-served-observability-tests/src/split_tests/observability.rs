@@ -553,6 +553,17 @@ async fn health(
     decoded("Health", served.call("__commons__", Method::Health).await)
 }
 
+/// Make `graph`, since the health names the graphs that exist, and start its readiness anew.
+async fn made(served: &Served, graph: &str) {
+    let create = Method::CreateGraph {
+        graph_name: graph.to_string(),
+        graph_type: GraphType::Agent,
+    };
+    let answer = served.call(graph, create).await;
+    assert!(answer.error.is_none(), "{:?}", answer.error);
+    medulla_observe::readiness().remove(graph);
+}
+
 // spec: MEDULLA-OBSERVE-R007.2
 #[tokio::test(flavor = "multi_thread")]
 async fn health_names_the_blocking_graph_and_reason() {
@@ -561,14 +572,7 @@ async fn health_names_the_blocking_graph_and_reason() {
     let opening = "observe:health-opening";
     let degraded = "observe:health-degraded";
     for graph in [opening, degraded] {
-        let made = Method::CreateGraph {
-            graph_name: graph.to_string(),
-            graph_type: GraphType::Agent,
-        };
-        let answer = served.call(graph, made).await;
-        assert!(answer.error.is_none(), "{:?}", answer.error);
-        // The graph starts again at the first state of its machine.
-        medulla_observe::readiness().remove(graph);
+        made(&served, graph).await;
     }
     medulla_observe::readiness().open(opening);
     medulla_observe::readiness()
@@ -698,6 +702,7 @@ async fn stalled_materialization_degrades_graph_readiness() {
     use medulla_observe::registry::tasks::{ProgressCursor, TaskKind, TaskRegistry, TaskSpec};
     let served = Served::new().await;
     let graph = "observe:stalled";
+    made(&served, graph).await;
     medulla_observe::readiness().open(graph);
     // An isolated task registry keeps the scan to this test's own task; the readiness registry
     // is the process-wide one `Introspect` and `Health` read.
@@ -1546,6 +1551,7 @@ async fn chaos_stalled_task_and_spinning_loop_are_named() {
     // takes the clock as an argument, so the test waits on none.
     let graph = "observe:chaos-stall";
     let task = format!("lazy-page-in:{graph}");
+    made(&served, graph).await;
     medulla_observe::readiness().open(graph);
     let stalled = medulla_observe::chaos::stall_task(&task);
     let at = stalled.row().last_progress_unix_ms;

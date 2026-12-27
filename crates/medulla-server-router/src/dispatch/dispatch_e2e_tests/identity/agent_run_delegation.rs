@@ -156,7 +156,7 @@ async fn a_work_item_under_a_revoked_a_foreign_or_an_unknown_delegation_is_refus
         let refused = gate(&state, &submit(tenant, id)).await;
         let refused = refused.expect_err("the item is refused");
         assert_eq!(
-            refused.error.as_deref(),
+            refused.refusal_text().as_deref(),
             Some("DELEGATION_INVALID: the agent-run delegation is not active"),
             "{tenant} {id}: {refused:?}"
         );
@@ -398,8 +398,14 @@ fn a_delegation_of_its_own_only_takes_rights_away_from_a_session() {
                     "{case}: {action}"
                 );
             }
+            // The scope of an administrator is a name until the engine gives the person the
+            // capability, and then the session itself holds it.
+            let of_an_administrator = whole.clone().judged(|_| true);
             for scope in &run.claims().scopes {
-                assert!(whole.allows_action(scope), "{case} adds {scope}");
+                assert!(
+                    of_an_administrator.allows_action(scope),
+                    "{case} adds {scope}"
+                );
             }
             let markings = |context: &VerifiedRequestContext| {
                 medulla_graph_core::rls::markings_of_scopes(&context.claims().scopes)

@@ -103,6 +103,24 @@ mod tests {
         Arc::new(core)
     }
 
+    /// [`image`] where alice lets bob change `shared` as well.
+    fn image_to_write() -> Arc<GraphCore> {
+        let core = image();
+        core.add_node(
+            "shared".into(),
+            blob(
+                json!({"_owner_id": "alice", "text": "two", "_grants": ["bob"],
+                "_grant_rights": {"bob": "write"}}),
+            ),
+        );
+        core
+    }
+
+    /// The answer to a change of a row that is shared for reading.
+    fn read_only(id: &str) -> String {
+        format!("ACCESS_DENIED: the row '{id}' is shared with you for reading")
+    }
+
     fn open<'a>(
         authority: &'a GraphReadAuthority,
         owner: Option<&'a str>,
@@ -273,7 +291,7 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R760.9
     #[test]
     fn an_edge_needs_the_right_to_read_both_ends() {
-        let (bob, core) = (authority("bob"), image());
+        let (bob, core) = (authority("bob"), image_to_write());
         core.add_edge("shared".into(), "private".into(), blob(json!({})))
             .unwrap();
         let writer = bob.row_writer().unwrap();
@@ -286,6 +304,15 @@ mod tests {
             writer.refuse(&core, &add("shared", "private")).unwrap_err(),
             edge_endpoint_not_found("Target", "private")
         );
+        // The links of a row that is only read are not changed, and the answer is the same
+        // whether or not the other end is there.
+        let only_read = image();
+        for target in ["private", "none"] {
+            assert_eq!(
+                writer.refuse(&only_read, &add("shared", target)),
+                Err(read_only("shared"))
+            );
+        }
         // A missing end is refused by the write itself.
         writer.refuse(&core, &add("shared", "none")).unwrap();
         let remove = Method::RemoveEdge {
@@ -380,7 +407,7 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R760.9
     #[test]
     fn a_link_to_an_unreadable_row_leaves_that_row_as_it_is() {
-        let (bob, core) = (authority("bob"), image());
+        let (bob, core) = (authority("bob"), image_to_write());
         let before = row(&core, "private");
         let link = open(&bob, None, &core);
         link.core().add_node("private".into(), Vec::new());
@@ -478,9 +505,12 @@ mod tests {
                 };
                 let refused = put(vec![0xc1, 0x00]).unwrap_err();
                 assert!(refused.ends_with("are not a property map"), "{refused}");
-                assert_eq!(put(blob(json!({"_owner_id": "alice"}))).is_ok(), {
-                    writer.agent == "root" || id == "shared"
-                });
+                let root = writer.agent == "root";
+                assert_eq!(put(blob(json!({"_owner_id": "alice"}))).is_ok(), root);
+                assert_eq!(
+                    put(blob(json!({"_owner_id": "bob"}))).is_ok(),
+                    root || id == "new"
+                );
             }
         }
     }
@@ -796,7 +826,7 @@ mod tests {
         use medulla_kernel::kernel::dispatch_support::with_marked_row_work;
         let relation = medulla_types::ontology_iri!("catalog#inBusinessDomain").to_string();
         let edge = |relation: &str| blob(json!({ "relationship": relation }));
-        let core = image();
+        let core = image_to_write();
         for domain in ["domain", "other-domain"] {
             core.add_node(domain.into(), blob(json!({"_owner_id": "bob"})));
         }
@@ -1123,7 +1153,7 @@ mod tests {
     // spec: MEDULLA-IDENTITY-R760.5
     #[test]
     fn a_staged_difference_changes_no_row_its_writer_cannot_read() {
-        let core = image();
+        let core = image_to_write();
         core.add_node("engine".into(), blob(json!({"type": "Queue", "next": 1})));
         let bob = authority("bob");
         let bob = bob.row_writer().unwrap();
@@ -1159,6 +1189,10 @@ mod tests {
         assert_eq!(
             bob.refuse_changed_rows(&core, &[taken, put("new")], EngineRows::Nothing),
             Ok(())
+        );
+        assert_eq!(
+            bob.refuse_changed_rows(&image(), &[put("shared")], EngineRows::Nothing),
+            Err(read_only("shared"))
         );
         // To read a row gives no say in who else may: its owner alone removes it or its keys.
         let removed = Method::RemoveNode {

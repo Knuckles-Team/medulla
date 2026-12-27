@@ -108,7 +108,7 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         "crates/medulla-server-api-knob-config/src/authority_context.rs",
         &[
             r#"allows_analytics_worker"#,
-            r#"allows_action("analytics:worker")"#,
+            r#"grants.action("analytics:worker", false)"#,
         ],
     ),
     (

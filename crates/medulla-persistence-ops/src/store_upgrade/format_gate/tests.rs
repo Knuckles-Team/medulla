@@ -1,7 +1,9 @@
 //! A directory with a store of another format, and one with a damaged store, against every way in.
 
 use super::super::discover::store_identity;
-use super::super::tests::{confirmed, data_dir, file_digest, identity, inspect, old_agent_library};
+use super::super::tests::{
+    confirmed, data_dir, file_digest, identity, inspect, old_agent_library, put,
+};
 use super::super::{admit_engine, apply, catalog_rebuild, CatalogRebuildOptions, EXIT_FAILED};
 use super::*;
 use medulla_core_lifecycle::persist_lock::acquire;
@@ -234,20 +236,17 @@ fn rewrite(
     table: redb::TableDefinition<&'static str, &'static [u8]>,
     change: impl FnOnce(&mut Vec<u8>),
 ) {
-    use redb::ReadableTable;
+    use redb::{ReadableDatabase, ReadableTable};
 
-    let database = redb::Database::open(path).unwrap();
-    let write = database.begin_write().unwrap();
-    {
-        let mut open = write.open_table(table).unwrap();
-        let (key, mut row) = {
-            let (key, row) = open.iter().unwrap().next().unwrap().unwrap();
-            (key.value().to_string(), row.value().to_vec())
-        };
-        change(&mut row);
-        open.insert(key.as_str(), row.as_slice()).unwrap();
-    }
-    write.commit().unwrap();
+    let (key, mut row) = {
+        let database = redb::Database::open(path).unwrap();
+        let read = database.begin_read().unwrap();
+        let open = read.open_table(table).unwrap();
+        let (key, row) = open.iter().unwrap().next().unwrap().unwrap();
+        (key.value().to_string(), row.value().to_vec())
+    };
+    change(&mut row);
+    put(path, table, &key, &row);
 }
 
 /// Leave the file as a process leaves it that is killed while the store is open.

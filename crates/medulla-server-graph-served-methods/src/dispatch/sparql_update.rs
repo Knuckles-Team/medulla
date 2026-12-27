@@ -2599,6 +2599,24 @@ mod tests {
         assert!(answer.error.is_none(), "{answer:?}");
     }
 
+    /// Another update moves the release pointer to `v2`, so the version a plan holds is no longer
+    /// the one of the graph.
+    async fn move_pointer(state: &Arc<RwLock<ServerState>>, req_id: u64) {
+        let context =
+            VerifiedRequestContext::verified_for_test_with_scopes(ACTOR, "tenant", &["*"]);
+        let moved = coordinated_sparql_http_update(
+            state,
+            req_id,
+            Some(ACTOR),
+            &context,
+            GRAPH,
+            guarded("v2"),
+            None,
+        )
+        .await;
+        assert!(moved.error.is_none(), "{moved:?}");
+    }
+
     fn refusal_of(outcome: SparqlForwardOutcome) -> (String, String) {
         match outcome {
             SparqlForwardOutcome::Settled(response) => (
@@ -2626,17 +2644,7 @@ mod tests {
                 .map_err(|r| r.error)
                 .unwrap();
         let log = log_update(&plan).graph.clone();
-        let moved = coordinated_sparql_http_update(
-            &state,
-            13,
-            Some(ACTOR),
-            &context,
-            GRAPH,
-            guarded("v2"),
-            None,
-        )
-        .await;
-        assert!(moved.error.is_none(), "{moved:?}");
+        move_pointer(&state, 13).await;
         let core = state.read().await.registry.get(&log).unwrap().core.clone();
         let version = core.version();
 
@@ -2648,6 +2656,41 @@ mod tests {
             notes(&state, &log, &["first-note", "second-note"]).await,
             [true, false]
         );
+    }
+
+    /// An update that ended after its first graph is finished when no planned graph was moved by
+    /// somebody else, and a change of another writer to the written graph stays.
+    // spec: MEDULLA-FEDERATED-QUERY-R749.1
+    #[tokio::test]
+    async fn an_update_that_was_cut_off_is_finished() {
+        let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, context) = state_with_pointer(dir.path()).await;
+        write_note(&state, &context, 2, "first-note").await;
+        let backend = state.read().await.persistence.clone().unwrap();
+        let redb = backend.as_redb().unwrap();
+        let update = coordination(&state, &context, redb, ("parent-b", "comp-b"), 12);
+        let (saga, plan) =
+            build_sparql_update_plan(&update, &guarded_with_note("v3", "second-note"), GRAPH)
+                .await
+                .map_err(|r| r.error)
+                .unwrap();
+        let log = log_update(&plan).graph.clone();
+        cut_before_pointer(&update, &plan).await;
+        write_note(&state, &context, 13, "foreign-note").await;
+
+        match try_sparql_forward_commit(&update, &plan, saga).await {
+            SparqlForwardOutcome::Settled(response) => {
+                assert!(response.error.is_none(), "{response:?}")
+            }
+            SparqlForwardOutcome::Compensate(_) => panic!("the update must be finished"),
+        }
+
+        assert_eq!(
+            notes(&state, &log, &["first-note", "second-note", "foreign-note"]).await,
+            [true, true, true]
+        );
+        assert_eq!(notes(&state, GRAPH, &["v1", "v3"]).await, [false, true]);
     }
 
     /// A refused update takes back the graph it has written.
@@ -2678,6 +2721,7 @@ mod tests {
         let reader = medulla_graph_core::graph::GraphCore::new();
         reader.from_msgpack(&core.to_msgpack().unwrap()).unwrap();
         cut_before_pointer(&update, &plan).await;
+        move_pointer(&state, 14).await;
         assert_eq!(notes(&state, &log, &["second-note"]).await, [true]);
 
         let (code, _) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
@@ -2722,6 +2766,7 @@ mod tests {
             .unwrap();
         let log = log_update(&plan).graph.clone();
         cut_before_pointer(&update, &plan).await;
+        move_pointer(&state, 14).await;
         write_note(&state, &context, 13, "foreign-note").await;
 
         let (code, detail) = refusal_of(try_sparql_forward_commit(&update, &plan, saga).await);
@@ -2761,6 +2806,7 @@ mod tests {
             .map_err(|r| r.error)
             .unwrap();
         cut_before_pointer(&update, &plan).await;
+        move_pointer(&state, 14).await;
         let written: Vec<_> = plan.graphs.iter().filter(|g| g.graph != GRAPH).collect();
         let [archive, log] = written[..] else {
             panic!("the update writes two graphs before the pointer");

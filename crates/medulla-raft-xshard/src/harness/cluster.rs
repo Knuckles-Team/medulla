@@ -112,39 +112,34 @@ fn cluster_start_lock() -> &'static tokio::sync::Mutex<()> {
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
+/// The ports a cluster listens on. They stand below the range the kernel takes the ports of
+/// outgoing connections from: a member that is up dials the ones that are not, and such a
+/// connection could otherwise hold the port of the next member.
+const LISTENER_PORTS: std::ops::Range<u16> = 20_000..32_000;
+
 /// Pick `n` currently-free localhost ports. `Cluster::start` holds the process-wide
 /// startup lock until every selected port is occupied by its real Raft listener,
 /// eliminating the parallel in-process allocator race without presenting probe
-/// listeners that peers could mistake for Raft endpoints.
+/// listeners that peers could mistake for Raft endpoints. Test processes beside this one begin
+/// at another place of the range.
 fn free_ports(n: usize) -> Result<Vec<u16>, String> {
-    for _attempt in 0..PORT_ALLOCATION_ATTEMPTS {
-        let mut listeners = Vec::with_capacity(n);
-        let mut ports = Vec::with_capacity(n);
-        let mut failed = false;
-        for _ in 0..n {
-            match std::net::TcpListener::bind("127.0.0.1:0") {
-                Ok(listener) => match listener.local_addr() {
-                    Ok(address) => {
-                        ports.push(address.port());
-                        listeners.push(Some(listener));
-                    }
-                    Err(_) => {
-                        failed = true;
-                        break;
-                    }
-                },
-                Err(_) => {
-                    failed = true;
-                    break;
-                }
-            }
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let own = std::process::id() as usize * 16;
+    let mut ports = Vec::with_capacity(n);
+    for _ in 0..LISTENER_PORTS.len() {
+        if ports.len() == n {
+            break;
         }
-        if !failed && ports.len() == n {
-            return Ok(ports);
+        let at = own + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let port = LISTENER_PORTS.start + (at % LISTENER_PORTS.len()) as u16;
+        if port_is_free(port) {
+            ports.push(port);
         }
-        // The listeners are dropped here before trying the next allocation set.
     }
-    Err(format!("unable to reserve {n} localhost Raft port(s)"))
+    if ports.len() == n {
+        return Ok(ports);
+    }
+    Err(format!("unable to find {n} free localhost Raft port(s)"))
 }
 
 /// A freshly created harness root that removes itself unless it is claimed.

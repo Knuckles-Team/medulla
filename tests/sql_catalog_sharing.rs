@@ -481,12 +481,17 @@ fn check_graph_access_precedes_query_and_rdf_try_handle_in_dispatch() {
     let (refusal_path, refusal_source) = defining_source("fn graph_refusal");
     assert!(
         item_body(&refusal_source, "fn graph_refusal", &refusal_path)
-            .contains("medulla_server_auth::access::graph_denial("),
-        "graph_refusal must ask graph_denial"
+            .contains("medulla_server_auth::access::graph_right_refusal("),
+        "graph_refusal must ask graph_right_refusal"
     );
     let denial_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/medulla-server-auth/src/access.rs");
     let denial_source = fs::read_to_string(&denial_path).expect("the access gate source");
+    let right = item_body(&denial_source, "fn graph_right_refusal", &denial_path);
+    assert!(
+        right.contains(" graph_denial(") && right.contains("foreign_graph_denial("),
+        "graph_right_refusal must judge a graph that exists and one that does not"
+    );
     let denial = item_body(&denial_source, "fn graph_denial", &denial_path);
     assert!(
         denial.contains("check_graph_access(") && denial.contains("catalog_record("),

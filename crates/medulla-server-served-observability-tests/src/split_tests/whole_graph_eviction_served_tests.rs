@@ -66,7 +66,7 @@ fn verified(who: &str) -> VerifiedRequestContext {
     let scopes: &[&str] = if who == ROOT {
         &["*", "marking:sealed"]
     } else {
-        &["*"]
+        medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES
     };
     VerifiedRequestContext::verified_for_test_with_scopes_unique(who, TENANT, scopes)
 }

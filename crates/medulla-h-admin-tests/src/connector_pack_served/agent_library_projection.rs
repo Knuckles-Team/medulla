@@ -43,7 +43,8 @@ pub(super) const MEMBER: &str = "projection-served-member";
 pub(super) const SECOND_MEMBER: &str = "projection-served-second-member";
 /// A registered principal without any role.
 const STRANGER: &str = "projection-served-stranger";
-pub(super) const SCOPES: &[&str] = &["*"];
+pub(super) const SCOPES: &[&str] =
+    medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES;
 
 pub(super) async fn register(served: &Served, agent_id: &str, roles: Vec<String>) {
     let identity = AgentIdentity {
@@ -116,12 +117,13 @@ async fn entry(served: &Served, agent_id: &str, nonce_base: u8) -> AgentLibraryE
     draft
 }
 
-async fn publish(
+/// Publish the entry as `principal` in the graph of the tenant, where it is cataloged.
+async fn try_publish(
     served: &Served,
     principal: &str,
     draft: &AgentLibraryEntryDraft,
     expected_revision: u64,
-) -> AgentLibraryEntry {
+) -> Response {
     let key = format!("publish:{}:{expected_revision}", draft.agent_id);
     let mut context = context(&key);
     context.expected_revision = Some(expected_revision);
@@ -131,9 +133,19 @@ async fn publish(
             entry: draft.clone(),
         }),
     };
-    let response = served
-        .call_as(principal, SCOPES, &key, Method::AgentLibrary { op })
-        .await;
+    let method = Method::AgentLibrary { op };
+    served
+        .call_as_on(&tenant_graph(), principal, SCOPES, &key, method)
+        .await
+}
+
+async fn publish(
+    served: &Served,
+    principal: &str,
+    draft: &AgentLibraryEntryDraft,
+    expected_revision: u64,
+) -> AgentLibraryEntry {
+    let response = try_publish(served, principal, draft, expected_revision).await;
     let written: AgentLibraryWriteResult = ok("Publish", response);
     written.entry
 }
@@ -287,7 +299,16 @@ async fn an_originator_without_a_role_ends_as_one_rejected_row() {
     let subscribed = AtomicBool::new(false);
     let refused_entry = entry(&served, "stranger-agent", 50).await;
     let member_entry = entry(&served, "member-agent", 60).await;
+    // Who has no right to the graph publishes nothing in it. The rows are those of a principal
+    // that lost its role after it had published.
+    let refusal = refused(
+        "a publish without a role",
+        try_publish(&served, STRANGER, &refused_entry, 0).await,
+    );
+    assert!(refusal.starts_with("ACCESS_DENIED"), "{refusal}");
+    register(&served, STRANGER, vec![member_role()]).await;
     publish(&served, STRANGER, &refused_entry, 0).await;
+    register(&served, STRANGER, Vec::new()).await;
     let projected = publish(&served, MEMBER, &member_entry, 0).await;
 
     // One sweep resolves both rows: the refused one is not redelivered and holds nothing up.

@@ -623,6 +623,11 @@ async fn a_commit_the_engine_gives_up_answers_the_same_refusal_to_every_repeat()
 
     let authority = lifecycle_authority("half", [9; 32]);
     let tenant = Some(authority.tenant_scope());
+    // Who is still gone is told nothing of it.
+    let gone = commit(&state, 1, Some(CALLER), "half", None, None, tenant);
+    let gone = saga_scope(&authority, gone).await;
+    assert_eq!(gone.error.as_deref(), Some("ACCESS_DENIED"), "{gone:?}");
+    state.write().await.isolation = ServerState::test_isolation(CALLER);
     for _ in 0..2 {
         let work = commit(&state, 1, Some(CALLER), "half", None, None, tenant);
         let repeat = saga_scope(&authority, work).await;

@@ -945,7 +945,10 @@ mod placement_admin_wire_rpc {
             audience: "medulla-test".to_string(),
             agent_id: agent.to_string(),
             roles: Vec::new(),
-            scopes: vec!["*".to_string()],
+            scopes: medulla_server_api_knob_config::authority_context::TEST_MEMBER_SCOPES
+                .iter()
+                .map(|scope| scope.to_string())
+                .collect(),
             policy_version: "policy-test".to_string(),
             delegation: Vec::new(),
             node: None,

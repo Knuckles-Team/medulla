@@ -30,6 +30,11 @@ pub(super) fn shard_write<R>(
     }
 }
 
+/// The verified caller of every batch of the fixture, who claimed the item of the lane.
+pub(super) fn lane_worker() -> String {
+    format!("principal:sha256:{}", "a".repeat(64))
+}
+
 pub(super) fn seed_lane_work_item(
     shard: &Shard,
     request: &DevelopmentLaneReserveRequest,
@@ -42,6 +47,7 @@ pub(super) fn seed_lane_work_item(
         "status": "running",
         "lease_owner": request.owner_id,
         "last_lease_owner": request.owner_id,
+        "lease_holder": lane_worker(),
         "attempt": request.attempt,
         // Keep the native retry regression below on the pre-DLQ path.
         "max_attempts": 2,

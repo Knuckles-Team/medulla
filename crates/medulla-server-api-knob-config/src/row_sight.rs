@@ -112,8 +112,9 @@ impl<'a> RowReads<'a> {
                     piece.is_current(&row) && self.sight(document, &row) == RowSight::Full
                 })
             });
-            // As in the bulk filter, a tenant or a marking of the piece itself still counts.
-            if !open || !self.tenant_admits(blob) {
+            // As in the bulk filter, the tenant of the piece, whom it is kept for and its markings
+            // still count.
+            if !open || !self.tenant_admits(blob) || !authority.reader().sees_blob(blob) {
                 return RowSight::Hidden;
             }
         } else if !authority.row_admitted(self.core, &self.rights, id, blob) {

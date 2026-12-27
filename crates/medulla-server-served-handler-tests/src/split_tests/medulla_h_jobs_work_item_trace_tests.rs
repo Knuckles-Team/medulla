@@ -305,12 +305,70 @@ fn commit_method_with(
     }
 }
 
+/// Record the delegation the item names: a run of an active person who holds what it lends.
+fn record_delegation(isolation: &mut medulla_isolation::isolation::IsolationLayer) {
+    use medulla_identity_core_types::identity::*;
+    let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let person = "usr:owner";
+    let ops = [
+        (
+            IDENTITY_AUTHENTICATE_SCOPE,
+            IdentityOp::Config(ConfigOp::Initialize {
+                request: InitializeRequest {
+                    mode: AuthMode::None,
+                    admin_username: None,
+                    admin_password: Secret::default(),
+                },
+            }),
+        ),
+        (
+            IDENTITY_ADMIN_SCOPE,
+            medulla_identity_core_types::identity_fixtures::identity::create_administrator_op(
+                "owner", person,
+            ),
+        ),
+        (
+            IDENTITY_ADMIN_SCOPE,
+            IdentityOp::Delegation(DelegationOp::Record {
+                request: DelegationRecordWrite {
+                    work_item_id: "delegation:terminal".to_string(),
+                    record: DelegationRecord {
+                        tenant: TENANT.to_string(),
+                        principal: person.to_string(),
+                        expires_at: now + 3_600_000,
+                        kind: DelegationKind::AgentRun,
+                        run_id: Some("run:terminal".to_string()),
+                        operations: [IDENTITY_ADMIN_SCOPE.to_string()].into(),
+                        ..DelegationRecord::default()
+                    },
+                },
+            }),
+        ),
+    ];
+    for (scope, op) in ops {
+        let stamp = IdentityStamp::for_actor(IdentityActor {
+            principal_id: ISSUER.to_string(),
+            delegated: false,
+            scopes: [scope.to_string()].into(),
+        });
+        isolation
+            .try_apply_identity(
+                &op,
+                &stamp,
+                now,
+                &medulla_capabilities::scopes::ScopeRegistry,
+            )
+            .unwrap();
+    }
+}
+
 async fn fixture() -> (tempfile::TempDir, Arc<RwLock<ServerState>>) {
     let dir = tempfile::tempdir().unwrap();
     let mut state = medulla_server::seams_install::new_state_for_test(
         SECRET,
         ServerState::test_isolation(ISSUER),
     );
+    record_delegation(&mut state.isolation);
     state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
     let backend =
         RedbBackend::open(dir.path().join("graphs").to_string_lossy().into_owned(), 64).unwrap();

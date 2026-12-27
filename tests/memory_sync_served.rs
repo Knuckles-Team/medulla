@@ -1273,9 +1273,11 @@ async fn a_save_keeps_the_owner_and_the_sharing_and_a_reader_does_not_save() {
     let first = submit("a1", None, "alpha text");
     let _: SyncOutcome = json_of(send_as(&state, CLIENT_ALPHA, 2, GRAPH, first).await);
     let team = serde_json::json!([format!("team:{SYNC_GROUP}"), CLIENT_OUTSIDE]);
+    let rights = serde_json::json!({ format!("team:{SYNC_GROUP}"): "write" });
     change_head(&state, |row| {
         row.insert("_shared_scope".into(), "org".into());
         row.insert("_grants".into(), team);
+        row.insert("_grant_rights".into(), rights);
     })
     .await;
     let access = head_access(&state).await;
@@ -1316,6 +1318,7 @@ async fn a_save_keeps_the_owner_and_the_sharing_and_a_reader_does_not_save() {
     // The same for a document every member of the tenant reads.
     change_head(&state, |row| {
         row.remove("_grants");
+        row.remove("_grant_rights");
     })
     .await;
     let before = memory_rows(&state).await;
@@ -1413,6 +1416,7 @@ async fn a_withdrawn_share_closes_every_row_of_the_document() {
 
     change_head(&state, |row| {
         row.remove("_grants");
+        row.remove("_grant_rights");
     })
     .await;
     let direct = rows_read_directly(&state, CLIENT_BETA, 200).await;
