@@ -167,3 +167,148 @@ fn a_reader_pages_through_one_state_beside_two_writers() {
     drop(shard);
     let _ = std::fs::remove_file(&path);
 }
+
+const KILLED: &str = "MEDULLA_STORED_ROWS_KILL_CHILD";
+const KILLS: u64 = 60;
+
+/// Write `n` of the kill test: it replaces a row and changes with whom it is shared, adds a node
+/// with an edge, and takes an older node away with its edges.
+fn write(n: u64) -> Vec<Method> {
+    let shared = |id: String, with: u64| Method::AddNode {
+        node_id: id,
+        properties_msgpack: row(serde_json::json!({
+            "type": format!("Kind{}", n % 3), "at": n, "_grants": [format!("person{with}")],
+        })),
+    };
+    let hub = format!("hub{}", n % 23);
+    let mut methods = vec![
+        shared(hub.clone(), n % 5),
+        shared(format!("item{n}"), n % 7),
+        edge(&format!("item{n}"), &hub),
+        node("clock", &format!("At{n}")),
+    ];
+    if n > 40 && n % 3 == 0 {
+        methods.push(Method::RemoveNode {
+            node_id: format!("item{}", n - 40),
+        });
+    }
+    methods
+}
+
+/// How many writes the store holds.
+fn written(shard: &Shard) -> u64 {
+    let clock = open(shard).get("clock").expect("read").expect("a write");
+    let clock: serde_json::Value = rmp_serde::from_slice(&clock).expect("the clock");
+    let last = clock["type"].as_str().and_then(|at| at.strip_prefix("At"));
+    1 + last
+        .and_then(|at| at.parse::<u64>().ok())
+        .expect("a number")
+}
+
+/// Every node, every edge and every count of a store, a repeated one as often as it comes.
+fn told(shard: &Shard) -> Vec<String> {
+    let rows = open(shard);
+    let mut told = Vec::new();
+    let mut from = String::new();
+    loop {
+        let page = rows.next(&from, 100).expect("nodes");
+        for (id, content) in &page {
+            let content = content.as_ref().expect("a row");
+            let content: serde_json::Value = rmp_serde::from_slice(content).expect("a row");
+            told.push(format!("node {id} {content}"));
+        }
+        match page.last() {
+            Some((id, _)) if page.len() == 100 => from = format!("{id}\0"),
+            _ => break,
+        }
+    }
+    rows.each_edge(|source, target, edge| {
+        told.push(format!("edge {source} {target} {}", edge.ordinal));
+        Ok(())
+    })
+    .expect("edges");
+    let text = |symbol| rows.symbol_text(symbol).expect("a symbol");
+    let label =
+        |label| String::from_utf8_lossy(&rows.label_keys(label).expect("keys")).into_owned();
+    for count in rows.counts().expect("counts") {
+        told.push(match count {
+            Count::Nodes(of, n) => format!("nodes {} {n}", label(of)),
+            Count::Edges(of, n) => format!("edges {} {n}", label(of)),
+            Count::Type(kind, of, n) => format!("type {} {} {n}", text(kind), label(of)),
+            Count::Relation(relation, n) => format!("relation {} {n}", text(relation)),
+            Count::Values(property, form, n) => format!("values {} {form} {n}", text(property)),
+        });
+    }
+    told.sort();
+    told
+}
+
+/// Child half of the test below: it writes until it is killed and says which write is durable.
+#[test]
+fn stored_rows_kill_child() {
+    let Ok(path) = std::env::var(KILLED) else {
+        return;
+    };
+    let shard = Shard::open(std::path::Path::new(&path)).expect("open");
+    for n in written(&shard).. {
+        commit(&shard, &format!("write{n}"), write(n));
+        println!("durable {n}");
+    }
+}
+
+/// A process that is killed 60 times at any moment, also while it folds the pieces of a part,
+/// loses no write it answered and leaves none twice: rows, edges and the counts of each label are
+/// those of a store that was never killed.
+// spec: MEDULLA-FEDERATED-QUERY-R768.7
+#[test]
+fn a_store_killed_sixty_times_holds_each_write_once() {
+    use std::io::{BufRead as _, BufReader};
+
+    let path = temp_path("medulla-reads", "killed");
+    commit(&Shard::open(&path).expect("open"), "write0", write(0));
+    let mut answered = None;
+    for kill in 0..KILLS {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--nocapture", "--exact"])
+            .arg("redb_store::stored_reads_tests::stored_rows_kill_child")
+            .env(KILLED, &path)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("a child");
+        let mut said = BufReader::new(child.stdout.take().expect("its words")).lines();
+        let durable = |line: &str| line.rsplit_once("durable ")?.1.parse::<u64>().ok();
+        let first = said
+            .by_ref()
+            .find_map(|line| durable(&line.expect("a line")));
+        assert!(first.is_some(), "the child of kill {kill} wrote nothing");
+        std::thread::sleep(std::time::Duration::from_micros(kill * 7_919 % 90_000));
+        child.kill().expect("the kill");
+        child.wait().expect("its end");
+        let rest = said.map_while(Result::ok);
+        answered = rest.filter_map(|line| durable(&line)).last().or(first);
+    }
+    let killed = Shard::open(&path).expect("the store opens");
+    let writes = written(&killed);
+    let answered = answered.expect("answered writes");
+    assert!(
+        (answered + 1..=answered + 2).contains(&writes),
+        "{answered} {writes}"
+    );
+    assert!(writes > 10 * KILLS, "too few writes to fold: {writes}");
+
+    let whole = temp_path("medulla-reads", "whole");
+    let never_killed = Shard::open(&whole).expect("open");
+    for n in 0..writes {
+        commit(&never_killed, &format!("write{n}"), write(n));
+    }
+    let (found, expected) = (told(&killed), told(&never_killed));
+    let differs = found
+        .iter()
+        .zip(&expected)
+        .find(|(found, expected)| found != expected);
+    assert_eq!((found.len(), differs), (expected.len(), None));
+    drop((killed, never_killed));
+    for path in [path, whole] {
+        let _ = std::fs::remove_file(path);
+    }
+}
