@@ -81,7 +81,8 @@ async fn review(
 
 fn receipts(h: &Harness) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, REVIEW_KEY_PREFIX, 100)
+        .decision_rows(TENANT, REVIEW_KEY_PREFIX)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

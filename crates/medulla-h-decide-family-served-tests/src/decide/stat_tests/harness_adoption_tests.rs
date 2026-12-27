@@ -122,7 +122,8 @@ async fn adopt(h: &Harness, write: HarnessAdoptionWrite) -> Result<HarnessAdopti
 
 fn rows(h: &Harness, prefix: &str) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, prefix, 1_000)
+        .decision_rows(TENANT, prefix)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }
@@ -154,7 +155,8 @@ async fn adoption_contrast_and_lesson_commit_together() {
     // The adoption is an Evaluated revision of the agent's harness bundle.
     let revisions = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "revision:", 10)
+        .decision_rows(TENANT, "revision:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(revisions.len(), 1);
     let revision: RevisionRow = decode_stored(&revisions[0].1);
@@ -168,7 +170,8 @@ async fn adoption_contrast_and_lesson_commit_together() {
 
     let adoption_rows = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "harness-adopted:", 10)
+        .decision_rows(TENANT, "harness-adopted:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     let adoption: AdoptedHarness = decode_stored(&adoption_rows[0].1);
     assert_eq!(adoption.node_id(), stored.adopted_harness_ref);
@@ -179,7 +182,8 @@ async fn adoption_contrast_and_lesson_commit_together() {
     );
     let contrast_rows = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "harness-contrast:", 10)
+        .decision_rows(TENANT, "harness-contrast:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     let contrast: HarnessContrast = decode_stored(&contrast_rows[0].1);
     assert_eq!(contrast.node_id(), stored.contrast_ref);
@@ -187,7 +191,8 @@ async fn adoption_contrast_and_lesson_commit_together() {
     assert_eq!(contrast.run_b_trace_id, "trace:b");
     let lesson_rows = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "harness-lesson:", 10)
+        .decision_rows(TENANT, "harness-lesson:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     let lesson: HarnessLesson = decode_stored(&lesson_rows[0].1);
     assert_eq!(lesson.node_id(), stored.lesson_ref);
@@ -233,7 +238,8 @@ async fn adoption_writes_no_supersession_edge() {
     // a Champion: only a pointer move makes one current.
     let revisions = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "revision:", 10)
+        .decision_rows(TENANT, "revision:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(revisions.len(), 2);
     for (_, bytes) in &revisions {

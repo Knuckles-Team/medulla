@@ -117,6 +117,14 @@ pub enum StatisticalOutcome {
 }
 
 impl StatisticalOutcome {
+    /// The option this outcome executed; none for an advisory and an abstention.
+    pub fn executed_option(&self) -> Option<&str> {
+        match self {
+            Self::Acted { option_id, .. } | Self::Explored { option_id, .. } => Some(option_id),
+            Self::Advisory { .. } | Self::Abstained { .. } => None,
+        }
+    }
+
     /// An advisory over `scores` alone: every ranked candidate is scored, so
     /// `ranked_total` is the number of scores.
     pub fn advisory(scores: BoundedVec<ScoredOption, 64>, calibrated: bool) -> Self {

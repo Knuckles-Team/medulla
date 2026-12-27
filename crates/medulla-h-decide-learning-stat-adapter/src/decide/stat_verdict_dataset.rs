@@ -30,9 +30,6 @@ use {
 use medulla_h_decide_base::decide::run_record::ladder_of_entry;
 use medulla_h_decide_base::decide::stat_support::refusal;
 
-/// Verdict rows one fit reads.
-const MAX_VERDICTS: usize = 4096;
-
 /// One labelled item per stored verdict of `tenant_id`, under the feature
 /// schema whose digest is `schema_digest`.
 pub fn verdict_dataset(
@@ -41,9 +38,8 @@ pub fn verdict_dataset(
     schema_digest: &str,
 ) -> Result<LabelledDataset, String> {
     let mut items = Vec::new();
-    for (_, bytes) in
-        store.decision_artifacts_with_prefix(tenant_id, VERDICT_PREFIX, MAX_VERDICTS)?
-    {
+    for row in store.decision_rows(tenant_id, VERDICT_PREFIX) {
+        let (_, bytes) = row?;
         let verdict: PairedVerdict = decode_artifact(&bytes, "paired verdict")?;
         let Some(held) = store.decision_artifact(tenant_id, &record_key(&verdict.decision_id))?
         else {

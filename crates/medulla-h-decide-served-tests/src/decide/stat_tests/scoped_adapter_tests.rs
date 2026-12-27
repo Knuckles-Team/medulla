@@ -913,7 +913,8 @@ async fn fit_and_rollback_receipts_and_verdict_field() {
     let prefix = format!("adapter-monitor:{}:", fitted.adapter_digest);
     let stored = h
         .store
-        .decision_artifacts_with_prefix(&served_tenant(), &prefix, 8)
+        .decision_rows(&served_tenant(), &prefix)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(stored.len(), 1, "one rollback receipt");
     let rollback: AdapterMonitored = decode_artifact(&stored[0].1, "rollback receipt").unwrap();

@@ -10,6 +10,7 @@
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
+use medulla_h_decide_base::decide::stat_log_reader::held_in_memory;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_types::evidence_class::EvidenceClass;
 use {
@@ -49,7 +50,6 @@ use {
     medulla_decision_statistical_types::decision::program_store::replay::ProgramDemoted,
     medulla_decision_statistical_types::decision::program_store::replay::ReplayKnobs,
     medulla_decision_statistical_types::decision::program_store::replay::StoredReplay,
-    medulla_decision_statistical_types::decision::program_store::replay::MAX_REPLAY_ROWS,
 };
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
@@ -192,16 +192,11 @@ fn demotion(
     task_signature: &str,
     program: &CompiledProgram,
 ) -> Result<(Option<Executed>, Vec<FamilyPremise>), String> {
-    let rows: Vec<StoredReplay> = ctx
-        .store
-        .decision_artifacts_with_prefix(
-            ctx.tenant_id,
-            &replay_prefix(task_signature),
-            MAX_REPLAY_ROWS,
-        )?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact(&bytes, "program replay"))
-        .collect::<Result<_, _>>()?;
+    let rows: Vec<StoredReplay> = held_in_memory(
+        ctx.store
+            .decision_rows(ctx.tenant_id, &replay_prefix(task_signature))
+            .map(|row| decode_artifact(&row?.1, "program replay")),
+    )?;
     let verdict = replay_verdict(
         &rows,
         &program.program_digest,

@@ -5150,6 +5150,7 @@ class DecisionLogCompacted(BaseModel):
     compacted: Annotated[int, Field(ge=0)]
     expired: Annotated[int, Field(ge=0)] | None = None
     more: bool
+    recounted: Annotated[int, Field(ge=0)] | None = None
     retired: Annotated[int, Field(ge=0)]
 
 
@@ -5203,6 +5204,7 @@ class DecisionLogOpCompact(BaseModel):
     limit: Annotated[int, Field(ge=0)]
     op: Literal["compact"]
     policy: DecisionPolicyRef
+    recount: bool | None = None
     tenant_id: str
 
 
@@ -5498,6 +5500,7 @@ class LifecycleRecordQuery(BaseModel):
 class LifecycleRecordsFound(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    more: bool = False
     record_kind: LifecycleRecordKind
     scenario_runs: list[StoredScenarioRun] = []
     would_dispatch: list[StoredWouldDispatch] = []
@@ -19360,6 +19363,8 @@ class ScmFeedbackEvent(BaseModel):
 class DeliveryListRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    cursor: str | None = None
+    limit: Annotated[int, Field(ge=0)] | None = None
     repo: str | None = None
 
 
@@ -19495,7 +19500,9 @@ class ProposalDecideRequest(BaseModel):
 class ProposalListRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    cursor: str | None = None
     kind: LifecycleProposalKind | None = None
+    limit: Annotated[int, Field(ge=0)] | None = None
     repo: str
     state: LifecycleProposalState | None = None
 
@@ -19646,6 +19653,8 @@ class SchemaDriftRef(BaseModel):
 class SchemaDriftListRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    cursor: str | None = None
+    limit: Annotated[int, Field(ge=0)] | None = None
     stream: str | None = None
 
 
@@ -47006,6 +47015,7 @@ class ConsolidationPlan(BaseModel):
 
     held: list[str]
     merges: list[MergeGroup]
+    more: bool | None = None
     promotions: list[PromotionGroup]
     prune_candidates: list[str]
 
@@ -47041,6 +47051,7 @@ class MemoryRecallResult(BaseModel):
 class MemoryExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    cursor: str | None = None
     limit: Annotated[int, Field(ge=0)] | None = None
 
 
@@ -47057,6 +47068,7 @@ class MemoryExportResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     manifest: MemoryExportManifest
+    next_cursor: str | None = None
     records: list[MemoryRecord]
 
 

@@ -133,7 +133,8 @@ async fn job_stores_results_and_report() {
     // Each result links to its run trace and is stored with the report.
     assert_eq!(outcome.results[7].run_trace_id.as_deref(), Some("trace-7"));
     let rows = store
-        .decision_artifacts_with_prefix(TENANT, "skill-eval-result:", 100)
+        .decision_rows(TENANT, "skill-eval-result:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(rows.len(), 20);
     assert!(store
@@ -144,7 +145,8 @@ async fn job_stores_results_and_report() {
     run(&store, &request(0, 700_000)).expect("reruns");
     assert_eq!(
         store
-            .decision_artifacts_with_prefix(TENANT, "skill-eval-result:", 100)
+            .decision_rows(TENANT, "skill-eval-result:")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len(),
         20
@@ -176,7 +178,8 @@ async fn uncalibrated_judge_and_dirty_run_refused() {
     // None of the four refused results is stored.
     assert_eq!(outcome.results.len(), 16);
     let rows = store
-        .decision_artifacts_with_prefix(TENANT, "skill-eval-result:", 100)
+        .decision_rows(TENANT, "skill-eval-result:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(rows.len(), 16);
     assert!(rows.iter().all(|(key, _)| !key.ends_with("case-3")));

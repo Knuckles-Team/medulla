@@ -39,14 +39,6 @@ pub fn executed_forecast(
         .map(|index| probabilities[index]))
 }
 
-/// One resolved forecast of `forecaster`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ResolvedForecast {
-    pub forecaster: String,
-    pub probability: f64,
-    pub success: bool,
-}
-
 /// A forecaster's track record: its proper scores, or `None` below the gate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackRecord {
@@ -57,58 +49,61 @@ pub struct TrackRecord {
     pub scores: Option<ProperScores>,
 }
 
-/// Score every forecaster's resolved forecasts, in forecaster order; below `gate` a
-/// forecaster gets no scores (a small record is not a track record).
-pub fn track_records(
-    forecasts: &[ResolvedForecast],
-    gate: SampleGate,
-) -> StatResult<Vec<TrackRecord>> {
-    let mut by: BTreeMap<&str, (Vec<f64>, Vec<bool>)> = BTreeMap::new();
-    for forecast in forecasts {
-        let slot = by.entry(forecast.forecaster.as_str()).or_default();
-        slot.0.push(forecast.probability);
-        slot.1.push(forecast.success);
+/// The resolved forecasts of each forecaster, while the log is walked: a probability and an
+/// outcome each, never a record.
+#[derive(Default)]
+pub struct Forecasts(BTreeMap<String, (Vec<f64>, Vec<bool>)>);
+
+impl Forecasts {
+    /// Add one resolved forecast of `forecaster`.
+    pub fn add(&mut self, forecaster: &str, probability: f64, success: bool) {
+        if !self.0.contains_key(forecaster) {
+            self.0.insert(forecaster.to_string(), Default::default());
+        }
+        if let Some((probabilities, outcomes)) = self.0.get_mut(forecaster) {
+            probabilities.push(probability);
+            outcomes.push(success);
+        }
     }
-    let floor = ProbabilityFloor::new(1e-6)?;
-    let bins = BinCount::new(10)?;
-    by.into_iter()
-        .map(|(forecaster, (probabilities, outcomes))| {
-            let n = probabilities.len() as u64;
-            let scores = gate
-                .admits(n)
-                .then(|| binary_proper_scores(&probabilities, &outcomes, floor, bins))
-                .transpose()?;
-            Ok(TrackRecord {
-                forecaster: forecaster.to_string(),
-                n,
-                successes: outcomes.iter().filter(|&&y| y).count() as u64,
-                scores,
+
+    /// Score every forecaster, in forecaster order; below `gate` a forecaster gets no scores
+    /// (a small record is not a track record).
+    pub fn track_records(self, gate: SampleGate) -> StatResult<Vec<TrackRecord>> {
+        let floor = ProbabilityFloor::new(1e-6)?;
+        let bins = BinCount::new(10)?;
+        self.0
+            .into_iter()
+            .map(|(forecaster, (probabilities, outcomes))| {
+                let n = probabilities.len() as u64;
+                let scores = gate
+                    .admits(n)
+                    .then(|| binary_proper_scores(&probabilities, &outcomes, floor, bins))
+                    .transpose()?;
+                Ok(TrackRecord {
+                    forecaster,
+                    n,
+                    successes: outcomes.iter().filter(|&&y| y).count() as u64,
+                    scores,
+                })
             })
-        })
-        .collect()
+            .collect()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn forecast(forecaster: &str, probability: f64, success: bool) -> ResolvedForecast {
-        ResolvedForecast {
-            forecaster: forecaster.into(),
-            probability,
-            success,
-        }
-    }
-
     #[test]
     fn records_are_scored_per_forecaster_and_gated() {
-        let forecasts = vec![
-            forecast("h1", 0.9, true),
-            forecast("h1", 0.8, true),
-            forecast("h1", 0.3, false),
-            forecast("h2", 0.6, true),
-        ];
-        let records = track_records(&forecasts, SampleGate::new(2).unwrap()).unwrap();
+        let mut forecasts = Forecasts::default();
+        forecasts.add("h1", 0.9, true);
+        forecasts.add("h1", 0.8, true);
+        forecasts.add("h1", 0.3, false);
+        forecasts.add("h2", 0.6, true);
+        let records = forecasts
+            .track_records(SampleGate::new(2).unwrap())
+            .unwrap();
         assert_eq!(records.len(), 2);
         let h1 = records[0].scores.unwrap();
         let brier = (0.01 + 0.04 + 0.09) / 3.0;

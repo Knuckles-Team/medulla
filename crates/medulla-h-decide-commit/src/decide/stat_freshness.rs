@@ -46,8 +46,6 @@ const REVISION_PREFIX: &str = "freshness:revision:";
 const NODE_TYPE: &str = "Document";
 /// Shards a graph's refreshed rows spread over.
 pub(super) const REGION_SHARDS: u32 = 64;
-/// Most held rows one refresh reads back to deduplicate against.
-const MAX_HELD_ROWS: usize = 100_000;
 
 /// The name a tenant registers its web search source under: the search source of
 /// every graph of the tenant (MEDULLA-DECISION-ENGINE-R174.9.3.1).
@@ -174,10 +172,8 @@ fn refresh_id(request: &FreshnessRefresh, now_ms: u64, sequence: u64) -> String 
 fn held_digests(ctx: &ExecutionContext, graph: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{ROW_PREFIX}{graph}:");
     let mut held = BTreeMap::new();
-    for (_, bytes) in
-        ctx.store
-            .decision_artifacts_with_prefix(ctx.tenant_id, &prefix, MAX_HELD_ROWS)?
-    {
+    for row in ctx.store.decision_rows(ctx.tenant_id, &prefix) {
+        let (_, bytes) = row?;
         let row: StoredFreshRow = decode_artifact(&bytes, "freshness row")?;
         held.insert(row.canonical_url, row.result.content_digest);
     }
@@ -192,10 +188,8 @@ pub fn held_rows(
 ) -> Result<BTreeMap<String, StoredFreshRow>, String> {
     let prefix = format!("{ROW_PREFIX}{graph}:");
     let mut rows = BTreeMap::new();
-    for (_, bytes) in
-        ctx.store
-            .decision_artifacts_with_prefix(ctx.tenant_id, &prefix, MAX_HELD_ROWS)?
-    {
+    for row in ctx.store.decision_rows(ctx.tenant_id, &prefix) {
+        let (_, bytes) = row?;
         let row: StoredFreshRow = decode_artifact(&bytes, "freshness row")?;
         rows.insert(row.canonical_url.clone(), row);
     }

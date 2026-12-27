@@ -13,9 +13,6 @@ use serde_json::Value;
 
 use crate::source_ingestion::spec_projection::{changeset_node_id, requirement_node_id};
 
-/// The most nodes of one type a status read takes.
-pub const MAX_STATUS_NODES: usize = 200_000;
-
 fn visible_node(
     core: &GraphCore,
     node_id: &str,
@@ -54,7 +51,7 @@ pub fn spec_status_view(
     can_see: &dyn Fn(&[u8], bool) -> bool,
 ) -> SpecStatusView {
     let mut view = SpecStatusView::default();
-    for (node_id, blob) in core.get_nodes_by_label("Requirement", MAX_STATUS_NODES) {
+    for (node_id, blob) in core.each_node_by_label("Requirement") {
         let Some(node) = visible_node(core, &node_id, &blob, tenant, repo, can_see) else {
             continue;
         };
@@ -89,7 +86,7 @@ pub fn spec_status_view(
     }
     let mut cites: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     let mut changesets: Vec<(String, StatusChangeset)> = Vec::new();
-    for (node_id, blob) in core.get_nodes_by_label("Changeset", MAX_STATUS_NODES) {
+    for (node_id, blob) in core.each_node_by_label("Changeset") {
         let Some(node) = visible_node(core, &node_id, &blob, tenant, repo, can_see) else {
             continue;
         };

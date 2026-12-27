@@ -469,36 +469,22 @@ impl JobStore {
     /// Per-queue load of the tasks that require `tenant_capability`
     /// (MEDULLA-PLACEMENT-R002.4): for each queue name, the number of tasks
     /// holding a live lease (running) and the number ready for scheduling
-    /// (queued). One read transaction over the job table, bounded by
-    /// `MAX_JOB_LIST_ITEMS`; nothing is cached.
+    /// (queued). One read transaction over the open jobs; nothing is cached. A queue whose tasks
+    /// are all finished is not named.
     pub fn task_lane_counts(
         &self,
         tenant_capability: &str,
         now_ms: i64,
     ) -> Result<std::collections::BTreeMap<String, (u32, u32)>> {
-        let read = self.scoped_read()?;
-        let table = read.open_owner_table(JOBS).map_err(redb_err)?;
         let mut counts: std::collections::BTreeMap<String, (u32, u32)> =
             std::collections::BTreeMap::new();
-        let mut scanned = 0usize;
-        for entry in table.iter().map_err(redb_err)? {
-            scanned = scanned
-                .checked_add(1)
-                .filter(|count| *count <= MAX_JOB_LIST_ITEMS)
-                .ok_or_else(|| codec_err("task lane count scan exceeds limits"))?;
-            let (_, value) = entry.map_err(redb_err)?;
-            let job = decode_job(value.value())?;
+        self.for_each_open_job(|job| {
             let Some(queue) = job.algo.family.strip_prefix(TASK_FAMILY_PREFIX) else {
-                continue;
+                return;
             };
-            if !job
-                .policy
-                .placement
-                .required_capabilities
-                .iter()
-                .any(|capability| capability == tenant_capability)
-            {
-                continue;
+            let capabilities = &job.policy.placement.required_capabilities;
+            if !capabilities.iter().any(|held| held == tenant_capability) {
+                return;
             }
             let live_lease = job
                 .state
@@ -508,10 +494,10 @@ impl JobStore {
             if live_lease {
                 entry.0 = entry.0.saturating_add(1);
             }
-            if job_is_ready_for_scheduling(&job, live_lease, now_ms) {
+            if job_is_ready_for_scheduling(job, live_lease, now_ms) {
                 entry.1 = entry.1.saturating_add(1);
             }
-        }
+        })?;
         Ok(counts)
     }
 

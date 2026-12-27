@@ -37,13 +37,16 @@ fn coded(code: RefusalCode, detail: impl std::fmt::Display) -> String {
 
 /// The highest source revision already stored for `event_id`.
 fn highest_stored_revision(ctx: &ExecutionContext, event_id: &str) -> Result<u64, String> {
-    Ok(ctx
+    let mut highest = 0;
+    for row in ctx
         .store
-        .decision_artifacts_with_prefix(ctx.tenant_id, &feedback_prefix(event_id), 100_000)?
-        .iter()
-        .filter_map(|(key, _)| key.rsplit('/').next()?.parse::<u64>().ok())
-        .max()
-        .unwrap_or(0))
+        .decision_rows(ctx.tenant_id, &feedback_prefix(event_id))
+    {
+        let (key, _) = row?;
+        let revision = key.rsplit('/').next().and_then(|r| r.parse::<u64>().ok());
+        highest = highest.max(revision.unwrap_or(0));
+    }
+    Ok(highest)
 }
 
 /// Join one feedback event to its committed retrieval-plan record and store it.

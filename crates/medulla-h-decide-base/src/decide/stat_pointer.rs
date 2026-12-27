@@ -35,9 +35,6 @@ pub struct Qualified {
     pub receipt_digest: String,
 }
 
-/// Most pointers one tenant's relation lists.
-const MAX_POINTERS: usize = 4_096;
-
 fn bounded_push(
     list: &BoundedVec<PointerEvent, MAX_POINTER_HISTORY>,
     event: PointerEvent,
@@ -157,7 +154,8 @@ pub fn pointer_events(
     tenant: &str,
 ) -> Result<Vec<(String, usize, bool, PointerEvent)>, String> {
     let mut rows = Vec::new();
-    for (_, bytes) in store.decision_artifacts_with_prefix(tenant, "pointer:", MAX_POINTERS)? {
+    for row in store.decision_rows(tenant, "pointer:") {
+        let (_, bytes) = row?;
         let state: PointerState = decode_artifact(&bytes, "pointer state")?;
         let last = state.history.len().saturating_sub(1);
         let active = state.active.is_some();

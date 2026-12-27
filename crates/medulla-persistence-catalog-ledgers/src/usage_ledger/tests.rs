@@ -59,7 +59,8 @@ fn catalog() -> PriceCatalog {
 
 fn row_count(store: &AgentLibraryStore, prefix: &str) -> usize {
     store
-        .decision_artifacts_with_prefix(TENANT, prefix, 100_000)
+        .decision_rows(TENANT, prefix)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }
@@ -191,7 +192,8 @@ fn append_writes_one_audit_line() {
         .unwrap();
     assert_eq!(receipt.appended, 2);
     let lines = store
-        .decision_artifacts_with_prefix(TENANT, "usage-audit:", 100)
+        .decision_rows(TENANT, "usage-audit:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(lines.len(), 1);
     let line: UsageAuditLine = serde_json::from_slice(&lines[0].1).unwrap();

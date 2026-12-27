@@ -23,8 +23,6 @@ use {
 
 use super::stat_executor::ExecutionContext;
 
-/// The most stored rows of one kind a read scans.
-const MAX_SCAN_ROWS: usize = 100_000;
 const KEY_PREFIX: &str = "lifecycle-record:";
 
 fn kind_prefix(kind: LifecycleRecordKind) -> String {
@@ -109,50 +107,63 @@ pub fn read(
     ctx: &ExecutionContext,
     query: &LifecycleRecordQuery,
 ) -> Result<LifecycleRecordsFound, String> {
-    let rows = ctx.store.decision_artifacts_with_prefix(
-        ctx.tenant_id,
-        &kind_prefix(query.record_kind),
-        MAX_SCAN_ROWS,
-    )?;
+    let prefix = kind_prefix(query.record_kind);
+    let rows = ctx.store.decision_rows(ctx.tenant_id, &prefix);
     let mut found = LifecycleRecordsFound {
         record_kind: query.record_kind,
         would_dispatch: Vec::new(),
         scenario_runs: Vec::new(),
+        more: false,
     };
     match query.record_kind {
         LifecycleRecordKind::WouldDispatch => {
-            for (_, bytes) in rows {
-                found
-                    .would_dispatch
-                    .push(decode_artifact::<StoredWouldDispatch>(
-                        &bytes,
-                        "would-dispatch record",
-                    )?);
-            }
-            found
-                .would_dispatch
-                .sort_by(|a, b| b.recorded_ms.cmp(&a.recorded_ms).then(a.id.cmp(&b.id)));
-            found.would_dispatch.truncate(MAX_LIFECYCLE_RECORDS_READ);
+            let kept = rows.map(|row| {
+                decode_artifact::<StoredWouldDispatch>(&row?.1, "would-dispatch record").map(Some)
+            });
+            (found.would_dispatch, found.more) =
+                newest(kept, |row| (row.recorded_ms, row.id.clone()))?;
         }
         LifecycleRecordKind::ScenarioRun => {
-            for (_, bytes) in rows {
-                let stored = decode_artifact::<StoredScenarioRun>(&bytes, "scenario run")?;
-                if matches_query(&stored.run, query) {
-                    found.scenario_runs.push(stored);
-                }
-            }
-            found
-                .scenario_runs
-                .sort_by(|a, b| b.recorded_ms.cmp(&a.recorded_ms).then(a.id.cmp(&b.id)));
-            found.scenario_runs.truncate(MAX_LIFECYCLE_RECORDS_READ);
+            let kept = rows.map(|row| {
+                let stored = decode_artifact::<StoredScenarioRun>(&row?.1, "scenario run")?;
+                Ok(matches_query(&stored.run, query).then_some(stored))
+            });
+            (found.scenario_runs, found.more) =
+                newest(kept, |row| (row.recorded_ms, row.id.clone()))?;
         }
     }
     Ok(found)
 }
 
+/// The newest [`MAX_LIFECYCLE_RECORDS_READ`] of `rows` and whether older ones exist. Never more
+/// than twice as many are held while the rows are walked.
+fn newest<T>(
+    rows: impl Iterator<Item = Result<Option<T>, String>>,
+    order: impl Fn(&T) -> (u64, String),
+) -> Result<(Vec<T>, bool), String> {
+    let mut held: Vec<T> = Vec::new();
+    let mut more = false;
+    let mut shorten = |held: &mut Vec<T>| {
+        held.sort_by_cached_key(|row| {
+            let (at, id) = order(row);
+            (std::cmp::Reverse(at), id)
+        });
+        more |= held.len() > MAX_LIFECYCLE_RECORDS_READ;
+        held.truncate(MAX_LIFECYCLE_RECORDS_READ);
+    };
+    for row in rows {
+        held.extend(row?);
+        if held.len() == 2 * MAX_LIFECYCLE_RECORDS_READ {
+            shorten(&mut held);
+        }
+    }
+    shorten(&mut held);
+    Ok((held, more))
+}
+
 fn matches_query(run: &ScenarioRun, query: &LifecycleRecordQuery) -> bool {
     query
-        .phase
+        .phase_name
         .as_ref()
         .is_none_or(|phase| &run.phase_name == phase)
         && query

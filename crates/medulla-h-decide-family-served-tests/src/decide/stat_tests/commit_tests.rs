@@ -227,7 +227,8 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
         .clone();
     let logged = |h: &Harness| {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 100_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };

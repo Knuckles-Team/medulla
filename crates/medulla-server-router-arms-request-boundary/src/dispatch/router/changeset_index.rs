@@ -34,9 +34,6 @@ use {
     medulla_h_ingest_repository::repository_index::enrich::fingerprint::stored_fingerprint,
 };
 
-/// The most file nodes of one repository graph the stored-index read lists.
-const MAX_FILES: usize = 10_000_000;
-
 fn decode(blob: &[u8]) -> Option<Value> {
     medulla_types::msgpack::decode_property_value(blob).ok()
 }
@@ -114,8 +111,7 @@ impl StoredLookup for CoreLookup<'_> {
     fn file_paths(&self) -> Result<Vec<String>, String> {
         Ok(self
             .0
-            .get_nodes_by_label("FILE", MAX_FILES)
-            .into_iter()
+            .each_node_by_label("FILE")
             .filter_map(|(id, _)| id.strip_prefix("file:").map(str::to_string))
             .collect())
     }

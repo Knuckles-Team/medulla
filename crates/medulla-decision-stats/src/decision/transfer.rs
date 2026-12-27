@@ -67,62 +67,73 @@ pub struct SkillRow<'a> {
 pub struct SkillKnobs {
     pub after_successes: u64,
     pub min_rollouts: u64,
-    pub fidelity_floor: TraceFidelityLevel,
 }
 
 #[derive(Default)]
 struct SkillTally {
     successes: u64,
-    records: BTreeSet<String>,
+    /// Distinct records, and the last one counted: the rows of a record come together.
+    records: u64,
+    last_record: String,
     first_evaluation: Option<String>,
 }
 
-/// The options that earned a skill under one question: at least
-/// `knobs.after_successes` independent successful labels (the one rule of
-/// [`label_use`]) from at least `knobs.min_rollouts` distinct records.
-/// Self-reported, claim, below-floor and censored evaluations never count.
-/// Rows come out in (question, option) order; the read writes nothing.
-pub fn skill_candidates(rows: &[SkillRow], knobs: &SkillKnobs) -> Vec<SkillCandidateRow> {
-    let mut tallies: BTreeMap<(&str, &str), SkillTally> = BTreeMap::new();
-    for row in rows {
-        let LabelUse::Label(true) = label_use(row.stored, row.decider, knobs.fidelity_floor) else {
-            continue;
+/// The options that earned a skill under one question, while their evaluations are read: at
+/// least `after_successes` independent successful labels (the one rule of [`label_use`]) from
+/// at least `min_rollouts` distinct records. Self-reported, claim, below-floor and censored
+/// evaluations never count.
+#[derive(Default)]
+pub struct SkillCandidates {
+    tallies: BTreeMap<(String, String), SkillTally>,
+}
+
+impl SkillCandidates {
+    /// Count one evaluation; the evaluations of one record are added one after the other.
+    pub fn add(&mut self, row: &SkillRow, fidelity_floor: TraceFidelityLevel) {
+        let LabelUse::Label(true) = label_use(row.stored, row.decider, fidelity_floor) else {
+            return;
         };
-        let tally = tallies.entry((row.question_id, row.option_id)).or_default();
+        let key = (row.question_id.to_string(), row.option_id.to_string());
+        let tally = self.tallies.entry(key).or_default();
+        let evaluation = &row.stored.evaluation;
+        if tally.records == 0 || tally.last_record != evaluation.record_id {
+            tally.records += 1;
+            tally.last_record.clone_from(&evaluation.record_id);
+        }
         tally.successes += 1;
-        tally
-            .records
-            .insert(row.stored.evaluation.record_id.clone());
-        let evaluation_id = &row.stored.evaluation.evaluation_id;
         if tally
             .first_evaluation
             .as_ref()
-            .is_none_or(|first| evaluation_id < first)
+            .is_none_or(|first| evaluation.evaluation_id < *first)
         {
-            tally.first_evaluation = Some(evaluation_id.clone());
+            tally.first_evaluation = Some(evaluation.evaluation_id.clone());
         }
     }
-    tallies
-        .into_iter()
-        .filter(|(_, t)| {
-            t.successes >= knobs.after_successes && t.records.len() as u64 >= knobs.min_rollouts
-        })
-        .map(|((question_id, option_id), t)| SkillCandidateRow {
-            question_id: question_id.to_string(),
-            option_id: option_id.to_string(),
-            successes: t.successes,
-            distinct_records: t.records.len() as u64,
-            premise: PremiseRef {
-                subject: option_id.to_string(),
-                fact: format!("transfer.skill_candidate:{option_id}"),
-                class: PremiseClass::Observation,
-                provenance: PremiseProvenance::Observation {
-                    evaluation_id: t.first_evaluation.unwrap_or_default(),
+
+    /// The options that reach `knobs`, in (question, option) order.
+    pub fn rows(self, knobs: &SkillKnobs) -> Vec<SkillCandidateRow> {
+        self.tallies
+            .into_iter()
+            .filter(|(_, t)| {
+                t.successes >= knobs.after_successes && t.records >= knobs.min_rollouts
+            })
+            .map(|((question_id, option_id), t)| SkillCandidateRow {
+                question_id,
+                successes: t.successes,
+                distinct_records: t.records,
+                premise: PremiseRef {
+                    subject: option_id.clone(),
+                    fact: format!("transfer.skill_candidate:{option_id}"),
+                    class: PremiseClass::Observation,
+                    provenance: PremiseProvenance::Observation {
+                        evaluation_id: t.first_evaluation.unwrap_or_default(),
+                    },
+                    trust_tier: None,
                 },
-                trust_tier: None,
-            },
-        })
-        .collect()
+                option_id,
+            })
+            .collect()
+    }
 }
 
 #[derive(Default)]
@@ -433,8 +444,15 @@ mod tests {
         SkillKnobs {
             after_successes: 3,
             min_rollouts: 3,
-            fidelity_floor: TraceFidelityLevel::FullStep,
         }
+    }
+
+    fn skill_candidates(rows: &[SkillRow], knobs: &SkillKnobs) -> Vec<SkillCandidateRow> {
+        let mut found = SkillCandidates::default();
+        for row in rows {
+            found.add(row, TraceFidelityLevel::FullStep);
+        }
+        found.rows(knobs)
     }
 
     fn skill_rows<'a>(

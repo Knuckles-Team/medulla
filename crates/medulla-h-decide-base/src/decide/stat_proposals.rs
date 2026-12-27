@@ -18,10 +18,6 @@ use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifac
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-/// Most revision rows one tenant's relation lists when retiring a superseded
-/// champion.
-const MAX_REVISIONS: usize = 65_536;
-
 /// Page the verified tenant's revision rows. `graph` is the request graph whose run traces,
 /// as the caller may read them, are the evidence of a row that names a measurement.
 pub async fn handle_revision_proposal_list(
@@ -227,9 +223,8 @@ fn retire_champions(
     tenant: &str,
     taking: &RevisionRow,
 ) -> Result<(), String> {
-    for (key, bytes) in
-        store.decision_artifacts_with_prefix(tenant, REVISION_KEY_PREFIX, MAX_REVISIONS)?
-    {
+    for row in store.decision_rows(tenant, REVISION_KEY_PREFIX) {
+        let (key, bytes) = row?;
         let mut held: RevisionRow = decode_artifact(&bytes, "revision row")?;
         let same_subject =
             held.subject_kind == taking.subject_kind && held.subject_ref == taking.subject_ref;

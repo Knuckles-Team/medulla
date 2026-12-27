@@ -445,7 +445,8 @@ async fn each_refusal_returns_its_code_and_no_tools() {
     // The refusals wrote nothing: no decision-log row of any kind exists.
     assert_eq!(
         h.store
-            .decision_artifacts_with_prefix(TENANT, "run_record/", 100)
+            .decision_rows(TENANT, "run_record/")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len(),
         0

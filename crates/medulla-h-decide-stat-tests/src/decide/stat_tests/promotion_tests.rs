@@ -932,7 +932,8 @@ async fn harness_component_current_is_the_champion() {
     // the second version holds the one `Champion` row and the first is `Retired`.
     let rows: Vec<RevisionRow> = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "revision:", 100)
+        .decision_rows(TENANT, "revision:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .iter()
         .map(|(_, bytes)| {

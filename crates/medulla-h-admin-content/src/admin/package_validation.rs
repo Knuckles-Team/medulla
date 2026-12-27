@@ -59,12 +59,9 @@ fn publish(
         return decode_artifact(&stored, "package publication receipt");
     }
     // (3) The tenant's own run history, in ascending run id order.
-    let rows = store
-        .decision_artifacts_with_prefix(tenant, &package_run_prefix(&digest), MAX_PACKAGE_RUNS)
-        .map_err(|error| format!("{}: {error}", PACKAGE_RUN_SET_INVALID.as_str()))?;
-    let history = rows
-        .iter()
-        .map(|(_, bytes)| decode_artifact::<RunHistoryEntry>(bytes, "package run"))
+    let history = store
+        .decision_rows(tenant, &package_run_prefix(&digest))
+        .map(|row| decode_artifact::<RunHistoryEntry>(&row?.1, "package run"))
         .collect::<Result<Vec<_>, String>>()?;
     // (4) The pure validation; a refusal returns its code and writes nothing.
     let validation = validate_rendered_package(&request.package, &history)

@@ -424,7 +424,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
 - [ ] T3133 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config.
-- [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake
+- [ ] T340 MEDULLA-DURABLE-KERNEL-R880 Each connection between cluster members has fresh keys, and only version 2 is spoken
 - [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R078.2 One time unit for the four stamps
   - Files: `crates/medulla-types/src/types.rs`, `crates/medulla-uql/src/grammar.rs`, `crates/medulla-uql/src/parser/basic.rs`, `crates/medulla-exec/src/exec.rs`, `crates/medulla-server-api/src/mutation_apply.rs`, `crates/medulla-core/src/registry.rs`, `crates/medulla-types/src/contract/server_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs`, `src/offline_tools.rs`, new: `src/offline_tools/migrate_stamps.rs`, `tests/bitemporal_served.rs`, new: `tests/migrate_stamps_cli.rs`, `tests/integration.rs`, `docs/uql.md`.
   - Types: `NodeData::new(id: String, node_type: String) -> NodeData` sets `valid_from: Some(now_ms)` and `tx_from: Some(now_ms)` with `now_ms: u64 = SystemTime::now().duration_since(UNIX_EPOCH).as_millis() as u64`, and keeps `created_at` and `updated_at` as `as_secs`; `pub const MIN_ABSOLUTE_MS_LITERAL: u64 = 100_000_000_000;` in `crates/medulla-uql/src/grammar.rs`; private `fn as_of_millis(&self, raw: f64, digits: usize, seconds_suffix: bool, now_ms: Option<f64>) -> Result<f64, UqlError>` in the parser; `pub struct MigrateStampsReport { pub graphs: u64, pub nodes_rewritten: u64, pub edges_rewritten: u64 }` and `pub fn run(persist_dir: &std::path::Path) -> Result<MigrateStampsReport, String>` in `src/offline_tools/migrate_stamps.rs`; new `ServerErrorCode` variants `TimeUnitAmbiguous` and `StampUnitUpgradeRequired`.
@@ -1449,6 +1449,36 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: PARTIAL_MATERIALIZATION.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-work-store listings`.
+- [ ] T3720 [US1] MEDULLA-DURABLE-KERNEL-R103 No number of stored rows ends an answer.
+  - Files: the files of the children.
+  - Outcome: An answer must be whole or say what is missing.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-types the_pages_of_a_list_give_each_entry_once_and_in_order`.
+- [ ] T3721 [US1] MEDULLA-DURABLE-KERNEL-R103.1 The state of the jobs costs the open jobs.
+  - Files: `crates/medulla-jobs/src/store.rs`, `crates/medulla-jobs/src/store/task_queue.rs`.
+  - Outcome: The cost must not follow the number of finished jobs.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-jobs the_state_of_the_jobs_reads_no_finished_job`.
+- [ ] T3722 [US1] MEDULLA-DURABLE-KERNEL-R103.2 Every list answers a page and says when more follows.
+  - Files: `crates/medulla-types/src/list_page.rs`, the served lists.
+  - Outcome: No entry must be left out in silence.
+  - Refusal triggers: none.
+  - Release: 3.3.6.
+  - Accept: `cargo test -p medulla-types the_pages_of_a_list_give_each_entry_once_and_in_order`.
+- [ ] T3723 [US1] MEDULLA-DURABLE-KERNEL-R103.3 Finished jobs leave by age when the administrator says so.
+  - Files: `crates/medulla-jobs/src/store.rs`.
+  - Outcome: The clean-up must remove it and nothing younger.
+  - Refusal triggers: none.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p medulla-jobs finished_jobs_leave_by_age`.
+- [ ] T3724 [US1] MEDULLA-DURABLE-KERNEL-R103.4 A fixed number on a read of stored rows fails the check.
+  - Files: new: `scripts/check_read_limits.py`.
+  - Outcome: The check must name the line of the number.
+  - Refusal triggers: none.
+  - Release: 3.3.7.
+  - Accept: `cargo test -p test_no_fixed_read_limits.py::test_a_fixed_number_on_a_read_is_named test_a_fixed_number_on_a_read_is_named`.
 - [ ] T3562 [US1] MEDULLA-DURABLE-KERNEL-R028.11 Every other paged list fills its page too.
   - Files: `crates/medulla-persistence-records/src/agent_library/list.rs`, `crates/medulla-persistence-records/src/agent_component.rs`, `crates/medulla-transaction/src/outbox/dead_letters.rs`, `crates/medulla-h-query/src/query/stored_query.rs`, `crates/medulla-lane-store/src/redb_store/development_lane/status.rs`, `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`.
   - Outcome: A page that is not full is the last one.

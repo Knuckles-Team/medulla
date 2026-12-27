@@ -29,8 +29,6 @@ use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
 
-/// Most revision rows one tenant's relation lists while a review looks one up.
-const MAX_REVISIONS: usize = 65_536;
 /// The longest reason a review carries, in characters.
 const MAX_REASON_CHARS: usize = 1_024;
 
@@ -62,11 +60,8 @@ fn newest_row(
     revision_id: &str,
 ) -> Result<Option<(RevisionRow, Vec<u8>)>, String> {
     let mut newest: Option<(RevisionRow, Vec<u8>)> = None;
-    for (_, bytes) in ctx.store.decision_artifacts_with_prefix(
-        ctx.tenant_id,
-        REVISION_KEY_PREFIX,
-        MAX_REVISIONS,
-    )? {
+    for row in ctx.store.decision_rows(ctx.tenant_id, REVISION_KEY_PREFIX) {
+        let (_, bytes) = row?;
         let row: RevisionRow = decode_artifact(&bytes, "revision row")?;
         if row.id == revision_id
             && newest

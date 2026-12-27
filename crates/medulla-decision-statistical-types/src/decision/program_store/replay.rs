@@ -50,9 +50,6 @@ pub const DEMOTE_FALLBACK_RATE: KnobSpec = KnobSpec {
     safety: KnobSafety::Tunable,
 };
 
-/// The most replay rows one lookup reads.
-pub const MAX_REPLAY_ROWS: usize = 4096;
-
 /// The key prefix of every replay row of `task_signature`.
 pub fn replay_prefix(task_signature: &str) -> String {
     format!("run_record/program_replay/{task_signature}/")

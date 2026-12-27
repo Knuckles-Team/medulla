@@ -610,12 +610,12 @@ fn payload(out: Out) -> Result<ResultPayload, String> {
     }
 }
 
-/// Most participant nodes one read scans.
-const PARTICIPANT_SCAN_CAP: usize = 100_000;
-
 /// Every participant `tenant_scope` stores, in node-id order. A node of another tenant never
 /// decodes under this scope, so it is never listed.
-fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Participant)> {
+fn stored_participants<'a>(
+    core: &'a GraphCore,
+    tenant_scope: &str,
+) -> impl Iterator<Item = (String, Participant)> + 'a {
     // One tenant has one identity (MEDULLA-IDENTITY-R078.3, MEDULLA-DECISION-
     // ENGINE-R651.4): callers spell the verified tenant raw or opaque, the
     // surface stores the canonical carrier scope every Participant write
@@ -623,18 +623,10 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
     // comparison. `tenant_scope_of` is idempotent for a canonical scope, so
     // the surface's own callers change nothing.
     let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant_scope);
-    let mut nodes: Vec<String> = core
-        .get_nodes_by_label(PARTICIPANT_NODE_TYPE, PARTICIPANT_SCAN_CAP)
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect();
-    nodes.sort();
-    nodes
-        .into_iter()
-        .filter_map(|id| {
+    core.each_node_by_label(PARTICIPANT_NODE_TYPE)
+        .filter_map(move |(id, _)| {
             read_participant(core, &id, &tenant_scope).map(|participant| (id, participant))
         })
-        .collect()
 }
 
 /// One participant node when its stored tenant scope names the same canonical
@@ -673,7 +665,6 @@ pub fn readable_participants(
     principal: &str,
 ) -> Vec<Participant> {
     stored_participants(core, tenant_scope)
-        .into_iter()
         .map(|(_, participant)| participant)
         .filter(|participant| participant.acts_as.iter().any(|name| name == principal))
         .collect()
@@ -682,7 +673,6 @@ pub fn readable_participants(
 /// Whether `tenant_scope` stores a participant with this slug in any workspace.
 pub fn participant_exists(core: &GraphCore, tenant_scope: &str, slug: &ParticipantId) -> bool {
     stored_participants(core, tenant_scope)
-        .iter()
         .any(|(_, participant)| &participant.participant_id == slug)
 }
 
@@ -702,7 +692,6 @@ pub fn sessions_of_participant(
     slug: &ParticipantId,
 ) -> BTreeSet<String> {
     stored_participants(core, tenant_scope)
-        .into_iter()
         .filter(|(_, participant)| &participant.participant_id == slug)
         .flat_map(|(iri, _)| sessions_of(core, &iri))
         .collect()
@@ -716,7 +705,6 @@ pub fn sessions_visible_to(
     principal: &str,
 ) -> BTreeSet<String> {
     stored_participants(core, tenant_scope)
-        .into_iter()
         .filter(|(_, participant)| participant.acts_as.iter().any(|name| name == principal))
         .flat_map(|(iri, _)| sessions_of(core, &iri))
         .collect()
@@ -753,7 +741,6 @@ pub fn principal_view(
 ) -> Result<PrincipalView, String> {
     let not_permitted = |why: &str| refuse("OBSERVER_NOT_PERMITTED", why);
     let acting: Vec<(String, Participant)> = stored_participants(core, tenant_scope)
-        .into_iter()
         .filter(|(_, participant)| participant.acts_as.iter().any(|name| name == principal))
         .collect();
     let chosen = match requested {

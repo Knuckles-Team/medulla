@@ -143,7 +143,10 @@ pub async fn handle(
                 );
             }
             let engine = engine_state(state).await;
-            let record: Option<VizProvenanceRecord> = engine.provenance.get(&result_ref);
+            let record: Option<VizProvenanceRecord> = match engine.provenance.get(&result_ref) {
+                Ok(record) => record,
+                Err(message) => return Response::err(req_id, message),
+            };
             let record = record.map(provenance_result);
             Response::ok(
                 req_id,

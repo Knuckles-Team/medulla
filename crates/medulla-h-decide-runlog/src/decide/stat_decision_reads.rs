@@ -24,7 +24,6 @@ use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entries,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 
 /// A page filter: the optional narrowing fields of `List`.
@@ -75,9 +74,11 @@ pub fn list(
         }
     }
     let after = filter.cursor.as_deref().map(parse_cursor).transpose()?;
-    let mut items: Vec<DecisionListItem> = visible_entries(store, reader)?
-        .into_iter()
-        .map(|entry| DecisionListItem {
+    let limit = filter.limit as usize;
+    let mut page = NewestPage::new(filter, after, limit + 1);
+    for entry in visible_entries(store, reader) {
+        let entry = entry?;
+        page.offer(DecisionListItem {
             record_id: entry.record.record_id.clone(),
             record_kind: RecordKind::Statistical,
             question_kind: Some(entry.record.question.kind),
@@ -87,37 +88,22 @@ pub fn list(
             decided_at_ms: entry.record.created_at_ms,
             record_digest: entry.record.record_digest.clone(),
             inputs: InputsState::from(&entry.inputs),
-        })
-        .collect();
-    // Assembly records are tenant-visible, like the library they decided over.
-    for (_, body) in store.decision_record_bodies(&reader.tenant_id, MAX_LOG_ROWS)? {
-        let record: DecisionRecord =
-            medulla_persistence_records::previous_decision_form::decode_decision_body(&body)
-                .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
-        items.push(assembly_item(&record));
-    }
-    items.retain(|item| {
-        filter
-            .question_kind
-            .is_none_or(|k| item.question_kind == Some(k))
-            && filter
-                .resolution_kind
-                .is_none_or(|k| k == item.resolution_kind)
-            && filter.from_ms.is_none_or(|from| item.decided_at_ms >= from)
-            && filter.to_ms.is_none_or(|to| item.decided_at_ms <= to)
-    });
-    items.sort_by(|a, b| {
-        b.decided_at_ms
-            .cmp(&a.decided_at_ms)
-            .then_with(|| a.record_id.cmp(&b.record_id))
-    });
-    if let Some((at, id)) = &after {
-        items.retain(|item| {
-            item.decided_at_ms < *at
-                || (item.decided_at_ms == *at && item.record_id.as_str() > id.as_str())
         });
     }
-    let limit = filter.limit as usize;
+    // Assembly records are tenant-visible, like the library they decided over.
+    let mut last = String::new();
+    loop {
+        let bodies = store.decision_record_page(&reader.tenant_id, &last, ASSEMBLY_PAGE)?;
+        let Some((id, _)) = bodies.last() else { break };
+        last.clone_from(id);
+        for (_, body) in &bodies {
+            let record: DecisionRecord =
+                medulla_persistence_records::previous_decision_form::decode_decision_body(body)
+                    .map_err(|error| format!("DECISION_RECORD_UNREADABLE: {error}"))?;
+            page.offer(assembly_item(&record));
+        }
+    }
+    let mut items = page.finish();
     let more = items.len() > limit;
     items.truncate(limit);
     let next_cursor = more
@@ -128,6 +114,69 @@ pub fn list(
         records: items,
         next_cursor,
     })
+}
+
+/// Assembly records read at once while a list is made.
+const ASSEMBLY_PAGE: usize = 256;
+
+/// The page of a list while the log is walked: the first `most` items of its order, and never
+/// more than twice as many.
+struct NewestPage<'a> {
+    filter: &'a ListFilter,
+    after: Option<(u64, String)>,
+    most: usize,
+    items: Vec<DecisionListItem>,
+}
+
+impl<'a> NewestPage<'a> {
+    fn new(filter: &'a ListFilter, after: Option<(u64, String)>, most: usize) -> Self {
+        Self {
+            filter,
+            after,
+            most,
+            items: Vec::new(),
+        }
+    }
+
+    fn wants(&self, item: &DecisionListItem) -> bool {
+        let filter = self.filter;
+        let at = item.decided_at_ms;
+        filter
+            .question_kind
+            .is_none_or(|k| item.question_kind == Some(k))
+            && filter
+                .resolution_kind
+                .is_none_or(|k| k == item.resolution_kind)
+            && filter.from_ms.is_none_or(|from| at >= from)
+            && filter.to_ms.is_none_or(|to| at <= to)
+            && self.after.as_ref().is_none_or(|(last, id)| {
+                at < *last || (at == *last && item.record_id.as_str() > id.as_str())
+            })
+    }
+
+    fn offer(&mut self, item: DecisionListItem) {
+        if !self.wants(&item) {
+            return;
+        }
+        self.items.push(item);
+        if self.items.len() >= 2 * self.most {
+            self.shorten();
+        }
+    }
+
+    fn shorten(&mut self) {
+        self.items.sort_by(|a, b| {
+            b.decided_at_ms
+                .cmp(&a.decided_at_ms)
+                .then_with(|| a.record_id.cmp(&b.record_id))
+        });
+        self.items.truncate(self.most);
+    }
+
+    fn finish(mut self) -> Vec<DecisionListItem> {
+        self.shorten();
+        self.items
+    }
 }
 
 /// The list item of one committed assembly record. Its inputs are always held

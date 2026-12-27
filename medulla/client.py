@@ -21017,16 +21017,17 @@ class MedullaClient:
             raise TypeError("ProposalPut returned a non-object result")
         return result
 
-    async def proposal_list(self, request: dict[str, Any]) -> list[dict[str, Any]]:
-        """List the proposals of one project for review (MEDULLA-SDLC-R017.6).
+    async def proposal_list(self, request: dict[str, Any]) -> dict[str, Any]:
+        """One page of the proposals of a project for review (MEDULLA-SDLC-R017.6).
 
         ``request`` carries ``repo`` and optionally ``state`` (``open``,
-        ``approved``, ``rejected`` or ``landed``) and ``kind``. Each entry holds
-        ``id``, ``kind``, ``target``, ``evidence`` and ``state``.
+        ``approved``, ``rejected`` or ``landed``), ``kind``, ``cursor`` and
+        ``limit`` (at most 500). Each entry of ``proposals`` holds ``id``, ``kind``,
+        ``target``, ``evidence`` and ``state``; ``next_cursor`` asks for the next page.
         """
         result = await self._send("ProposalList", {"request": request}, None)
-        if not isinstance(result, list):
-            raise TypeError("ProposalList returned a non-list result")
+        if not isinstance(result, dict):
+            raise TypeError("ProposalList returned a non-object result")
         return result
 
     async def proposal_decide(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -21163,10 +21164,18 @@ class MedullaClient:
         return await self._delivery("DeliveryStatus", {"request": request}, graph)
 
     async def delivery_list(
-        self, graph: str, repo: str | None = None
+        self,
+        graph: str,
+        repo: str | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
     ) -> dict[str, Any]:
-        """List the deliveries of the tenant, optionally of one repository."""
-        return await self._delivery("DeliveryList", {"request": {"repo": repo}}, graph)
+        """One page of the deliveries of the tenant, optionally of one repository.
+
+        ``next_cursor`` of the answer is the ``cursor`` of the next page.
+        """
+        request = {"repo": repo, "cursor": cursor, "limit": limit}
+        return await self._delivery("DeliveryList", {"request": request}, graph)
 
     async def delivery_stop(self, delivery_id: str, graph: str) -> dict[str, Any]:
         """Stop one delivery: it ends ``stopped``."""
@@ -21219,12 +21228,18 @@ class MedullaClient:
         return result
 
     async def schema_drift_list(
-        self, graph: str | None = None, stream: str | None = None
+        self,
+        graph: str | None = None,
+        stream: str | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
     ) -> dict[str, Any]:
-        """List the quarantined schema drifts of the tenant (R806)."""
-        return await self._drift(
-            "SchemaDriftList", {"request": {"stream": stream}}, graph
-        )
+        """One page of the quarantined schema drifts of the tenant (R806).
+
+        ``next_cursor`` of the answer is the ``cursor`` of the next page.
+        """
+        request = {"stream": stream, "cursor": cursor, "limit": limit}
+        return await self._drift("SchemaDriftList", {"request": request}, graph)
 
     async def schema_drift_get(
         self, drift_id: str, graph: str | None = None

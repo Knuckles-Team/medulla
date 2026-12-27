@@ -90,7 +90,8 @@ fn upgrade_request(pin: &ComponentDependency, upgrade: SkillUpgradeRequest) -> D
 
 fn artifact_count(h: &Harness) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "", 100_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

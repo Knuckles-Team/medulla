@@ -26,9 +26,6 @@ use {
 
 use super::stat_support::edges_named;
 
-/// The most skills one tenant's tier rows are read for.
-const MAX_TIER_ROWS: usize = 100_000;
-
 fn tier_key(skill_ref: &str) -> String {
     format!("{TIER_KEY_PREFIX}{skill_ref}")
 }
@@ -67,9 +64,8 @@ pub fn read_tiers(
     tenant: &str,
 ) -> Result<BTreeMap<String, SkillTier>, String> {
     let mut tiers = BTreeMap::new();
-    for (key, bytes) in
-        store.decision_artifacts_with_prefix(tenant, TIER_KEY_PREFIX, MAX_TIER_ROWS)?
-    {
+    for row in store.decision_rows(tenant, TIER_KEY_PREFIX) {
+        let (key, bytes) = row?;
         if let Some(skill_ref) = key.strip_prefix(TIER_KEY_PREFIX) {
             tiers.insert(
                 skill_ref.to_string(),

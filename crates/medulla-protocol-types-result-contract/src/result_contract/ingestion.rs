@@ -180,7 +180,7 @@ method_results! {
     SchemaRepairApprove(SchemaRepairApprove) => Raw<medulla_source_types_machine::schema_drift_methods::SchemaRepairApproved>;
     SpecStatus(SpecStatus) => Raw<medulla_source_types::lifecycle::SpecStatusAnswer>;
     SpecQuestion(SpecQuestion) => Raw<medulla_source_types::spec_question::SpecQuestionAnswer>;
-    ProposalList(ProposalList) => Raw<Vec<medulla_source_types::lifecycle::ProposalListEntry>>;
+    ProposalList(ProposalList) => Raw<medulla_source_types::lifecycle::ProposalListAnswer>;
     PutObservation(PutObservation) => Raw<medulla_work_types_orchestration::orchestration::visual_observation::VisualObservationReceipt>;
     LandingPolicyPut(LandingPolicyPut) => Raw<medulla_source_types::gate_verdict::LandingPolicyReceipt>;
     FileDefect(FileDefect) => Raw<medulla_source_types::lifecycle::FileDefectReceipt>;

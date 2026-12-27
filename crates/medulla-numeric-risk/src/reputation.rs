@@ -21,12 +21,13 @@ use super::pooling::{
 use super::sample_gate::SampleGate;
 use medulla_numeric::detkernel::{math, Level, StatResult};
 
-/// One independent outcome of a subject.
+/// Independent outcomes of a subject that are of one age.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Observation<'a> {
     pub subject: &'a str,
     pub at_ms: u64,
-    pub success: bool,
+    pub trials: u64,
+    pub successes: u64,
 }
 
 /// How reputations are learned.
@@ -106,12 +107,10 @@ fn tallies<'a>(
     for observation in observations {
         let tally = out.entry(observation.subject).or_default();
         let weight = discount(rules, observation.at_ms);
-        tally.trials += 1;
-        tally.successes += u64::from(observation.success);
-        tally.weight += weight;
-        if observation.success {
-            tally.weighted_successes += weight;
-        }
+        tally.trials += observation.trials;
+        tally.successes += observation.successes;
+        tally.weight += weight * observation.trials as f64;
+        tally.weighted_successes += weight * observation.successes as f64;
     }
     out
 }
@@ -235,7 +234,8 @@ mod tests {
             out.push(Observation {
                 subject,
                 at_ms: 1_000_000,
-                success: i < successes,
+                trials: 1,
+                successes: u64::from(i < successes),
             });
         }
         out
@@ -290,7 +290,8 @@ mod tests {
             .map(|k| Observation {
                 subject: "s",
                 at_ms: 1_000_000 - k * 100,
-                success: true,
+                trials: 1,
+                successes: 1,
             })
             .collect();
         let row = &learn_reputation(&obs, &rules(Some(half_life), 1)).unwrap()[0];
@@ -302,6 +303,56 @@ mod tests {
             row.weight
         );
         assert_eq!(row.trials, 200);
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R066.6
+    #[test]
+    fn outcomes_of_one_age_count_as_well_together_as_one_by_one() {
+        let alone = learn_reputation(&outcomes("a", 7, 3), &rules(Some(1_000), 1)).unwrap();
+        let together = [Observation {
+            subject: "a",
+            at_ms: 1_000_000,
+            trials: 10,
+            successes: 7,
+        }];
+        let together = learn_reputation(&together, &rules(Some(1_000), 1)).unwrap();
+        assert_eq!(alone, together);
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R066.6
+    #[test]
+    fn every_outcome_of_a_day_counts_and_only_its_age_is_that_of_the_day() {
+        const DAY: u64 = 86_400_000;
+        let rules = ReputationRules {
+            now_ms: 100 * DAY,
+            ..rules(Some(30 * DAY), 1)
+        };
+        // Who worked once, who worked a hundred times on one day, and the same work over ten days.
+        let day = |subject, days_ago: u64, successes| Observation {
+            subject,
+            at_ms: (100 - days_ago) * DAY,
+            trials: successes,
+            successes,
+        };
+        let mut seen = vec![day("once", 0, 1), day("often", 0, 100)];
+        seen.extend((0..10).map(|ago| day("spread", ago, 10)));
+        let rows = learn_reputation(&seen, &rules).unwrap();
+        let of = |subject: &str| rows.iter().find(|row| row.subject == subject).unwrap();
+        let (once, often, spread) = (of("once"), of("often"), of("spread"));
+        assert_eq!((once.trials, once.weight), (1, 1.0));
+        assert_eq!((often.trials, often.weight), (100, 100.0));
+        let width = |row: &SubjectReputation| {
+            let known = estimated(row);
+            known.upper - known.lower
+        };
+        assert!(width(often) < width(once));
+        // The same count, and less weight by the age of each day alone.
+        let aged: f64 = (0..10)
+            .map(|ago| 10.0 * 0.5_f64.powf(ago as f64 / 30.0))
+            .sum();
+        assert_eq!(spread.trials, 100);
+        assert!((spread.weight - aged).abs() < 1e-6);
+        assert!(aged > 90.0 && aged < 100.0);
     }
 
     #[test]

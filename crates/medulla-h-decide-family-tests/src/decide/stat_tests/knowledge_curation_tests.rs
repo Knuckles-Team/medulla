@@ -278,7 +278,8 @@ async fn propose_records_an_evaluated_revision() {
     assert_eq!(answer.revision_stage, "evaluated");
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let rows = store
-        .decision_artifacts_with_prefix(TENANT, "revision:", 100)
+        .decision_rows(TENANT, "revision:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     let revisions: Vec<RevisionRow> = rows
         .iter()
@@ -463,7 +464,8 @@ async fn adoption_closes_the_addressed_flags() {
     // the next status closes both flags and links each to the proposal.
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let (_, bytes) = store
-        .decision_artifacts_with_prefix(TENANT, "revision:", 100)
+        .decision_rows(TENANT, "revision:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .into_iter()
         .next()

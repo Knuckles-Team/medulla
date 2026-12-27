@@ -76,7 +76,6 @@ use {
 use {
     medulla_decision_stats_records::decision::entity_resolution::accept_rate_drift,
     medulla_decision_stats_records::decision::entity_resolution::proposal_option_id,
-    medulla_decision_stats_records::decision::entity_resolution::tier_evaluation,
     medulla_decision_stats_records::decision::entity_resolution::tier_of_option,
     medulla_decision_stats_records::decision::entity_resolution::tier_token,
     medulla_decision_stats_records::decision::entity_resolution::AcceptDrift,
@@ -86,6 +85,8 @@ use {
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
+use medulla_persistence_records::decision_log_counts::CountOf;
+use medulla_persistence_records::decision_log_index::LogFamily;
 use {
     medulla_h_decide_base::decide::family::support::invalid,
     medulla_h_decide_base::decide::family::support::text_param,
@@ -95,9 +96,9 @@ use {
     medulla_h_decide_base::decide::stat_executor::Pinned,
 };
 use {
-    medulla_h_decide_base::decide::stat_log::recent_labels_where,
+    medulla_h_decide_base::decide::stat_log::labels_of,
+    medulla_h_decide_base::decide::stat_log::OutcomeLabel,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 
 /// Most identity premises one decision records.
@@ -603,50 +604,66 @@ fn review_params(
     verified: &VerifiedRequestContext,
 ) -> Result<Vec<TypedParam>, String> {
     let reader = LogReader::of(verified);
-    let labels = recent_labels_where(
-        store,
-        &reader,
-        |option| tier_of_option(option).is_some(),
-        MAX_LOG_ROWS,
-    )?;
-    let Some(newest) = labels.first() else {
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let window = usize::try_from(knobs.er_drift_window).map_err(invalid)?;
+    let max_ppm = u32::try_from(knobs.er_drift_max_ppm).map_err(invalid)?;
+    let two_windows = window.saturating_mul(2).max(1);
+    // Every review is counted beside the log; only those of the two drift windows are read.
+    let kept = store.outcome_counts(&reader.tenant_id, &reader.principal, CountOf::OptionClass)?;
+    let counts = TIERS.map(|tier| {
+        let count = kept.get(&format!("er:{}", tier_token(tier)));
+        let of = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        count.map_or((tier, 0, 0), |count| {
+            (
+                tier,
+                of(count.successes),
+                of(count.trials - count.successes),
+            )
+        })
+    });
+    let mut newest: Vec<OutcomeLabel> = Vec::new();
+    let mut refused = 0;
+    for label in labels_of(store, &reader, LogFamily::OptionsNamed("er"), &mut refused) {
+        let label = label?;
+        if tier_of_option(&label.option_id).is_none() {
+            continue;
+        }
+        let same_time = newest.last().map(|last| last.recorded_at_ms) == Some(label.recorded_at_ms);
+        if newest.len() >= two_windows && !same_time {
+            break;
+        }
+        newest.push(label);
+    }
+    newest.sort_by(|a, b| {
+        (b.recorded_at_ms, &b.evaluation_id).cmp(&(a.recorded_at_ms, &a.evaluation_id))
+    });
+    newest.truncate(two_windows);
+    let Some(latest) = newest.first() else {
         return Ok(Vec::new());
     };
     let mut params = vec![TypedParam {
         name: PARAM_LATEST.to_string(),
-        value: TypedValue::Text(newest.evaluation_id.clone()),
+        value: TypedValue::Text(latest.evaluation_id.clone()),
     }];
+    for (tier, accepted, rejected) in counts {
+        if accepted + rejected == 0 {
+            continue;
+        }
+        params.push(count_param(tier_param(PARAM_ACCEPTED, tier), accepted));
+        params.push(count_param(tier_param(PARAM_REJECTED, tier), rejected));
+    }
     // Oldest first: the arrival order the drift windows read.
-    let reviews: Vec<(String, ReviewOutcome)> = labels
+    let outcomes: Vec<ReviewOutcome> = newest
         .iter()
         .rev()
         .map(|label| {
-            let outcome = if label.success {
+            if label.success {
                 ReviewOutcome::Accepted
             } else {
                 ReviewOutcome::Rejected
-            };
-            (label.option_id.clone(), outcome)
+            }
         })
         .collect();
-    for tier in TIERS {
-        let evaluation = tier_evaluation(tier, &reviews);
-        if evaluation.accepted + evaluation.rejected == 0 {
-            continue;
-        }
-        params.push(count_param(
-            tier_param(PARAM_ACCEPTED, tier),
-            evaluation.accepted,
-        ));
-        params.push(count_param(
-            tier_param(PARAM_REJECTED, tier),
-            evaluation.rejected,
-        ));
-    }
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    let outcomes: Vec<ReviewOutcome> = reviews.iter().map(|(_, outcome)| *outcome).collect();
-    let window = usize::try_from(knobs.er_drift_window).map_err(invalid)?;
-    let max_ppm = u32::try_from(knobs.er_drift_max_ppm).map_err(invalid)?;
     let (state, change_ppm) = match accept_rate_drift(&outcomes, window, max_ppm) {
         AcceptDrift::Insufficient { .. } => return Ok(params),
         AcceptDrift::Stable { change_ppm, .. } => ("stable", change_ppm),

@@ -213,7 +213,8 @@ async fn incomplete_drafts_refuse() {
     let schema = pins(&h, TENANT).0;
     let rows = |h: &Harness| {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 100_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };

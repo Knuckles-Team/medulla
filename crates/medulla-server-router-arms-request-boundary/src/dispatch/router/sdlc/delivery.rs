@@ -44,9 +44,9 @@ use medulla_source_types::gate_verdict::{
 };
 use medulla_source_types::lifecycle::{DefectIntake, FileDefectRequest};
 use medulla_source_types::proposal_machine::ProposalEvent as ProposalReviewEvent;
+use medulla_types::list_page::ListPage;
 use medulla_types_contract::transition_refused::MachineState;
 
-const MAX_DELIVERIES_READ: usize = 100_000;
 const FEEDBACK_EVENT_TYPE: &str = "FeedbackEvent";
 const CONNECTOR_TYPE: &str = "Connector";
 
@@ -176,21 +176,27 @@ fn stored_delivery(
     Ok(delivery)
 }
 
+/// Every delivery of the tenant the caller can see.
+fn each_delivery<'a>(
+    core: &'a GraphCore,
+    authority: &'a medulla_server_api_knob_config::carrier::GraphReadAuthority,
+    tenant: &'a str,
+) -> impl Iterator<Item = Delivery> + 'a {
+    core.each_node_by_label(DELIVERY_TYPE)
+        .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
+        .filter_map(|(id, blob)| {
+            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), delivery_of)
+        })
+        .filter(move |delivery| delivery.tenant == tenant)
+}
+
 /// Every delivery of the tenant the caller can see, ordered by id.
 fn load_deliveries(
     core: &GraphCore,
     authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
 ) -> Vec<Delivery> {
-    let mut deliveries: Vec<Delivery> = core
-        .get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
-        .into_iter()
-        .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
-        .filter_map(|(id, blob)| {
-            medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), delivery_of)
-        })
-        .filter(|delivery| delivery.tenant == tenant)
-        .collect();
+    let mut deliveries: Vec<Delivery> = each_delivery(core, authority, tenant).collect();
     deliveries.sort_by(|left, right| left.id.cmp(&right.id));
     deliveries
 }
@@ -223,7 +229,7 @@ fn registered_connectors(
     tenant: &str,
 ) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    for (id, blob) in core.get_nodes_by_label(CONNECTOR_TYPE, MAX_DELIVERIES_READ) {
+    for (id, blob) in core.each_node_by_label(CONNECTOR_TYPE) {
         let Some(node) = decode_visible(core, authority, &id, &blob, tenant) else {
             continue;
         };
@@ -248,7 +254,7 @@ fn sealed_gate_verdicts(
     tenant: &str,
 ) -> Vec<(String, GateVerdictRecord)> {
     let mut sealed = Vec::new();
-    for (id, blob) in core.get_nodes_by_label(GATE_VERDICT_TYPE, MAX_DELIVERIES_READ) {
+    for (id, blob) in core.each_node_by_label(GATE_VERDICT_TYPE) {
         let Some(node) = decode_visible(core, authority, &id, &blob, tenant) else {
             continue;
         };
@@ -284,8 +290,7 @@ fn rows_of_type(
     label: &str,
 ) -> Vec<(String, Map<String, Value>)> {
     let mut rows: Vec<(String, Map<String, Value>)> = core
-        .get_nodes_by_label(label, MAX_DELIVERIES_READ)
-        .into_iter()
+        .each_node_by_label(label)
         .filter_map(|(id, blob)| {
             let node = decode_visible(core, authority, &id, &blob, tenant)?;
             Some((id, node))
@@ -487,8 +492,7 @@ pub(in crate::dispatch::router) async fn boot_delivery_candidates(
     let Some(core) = core else {
         return Vec::new();
     };
-    core.get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
-        .into_iter()
+    core.each_node_by_label(DELIVERY_TYPE)
         .filter_map(|(id, blob)| {
             let delivery = medulla_graph_core::unreadable::listed(&id, &blob, None, delivery_of)?;
             (delivery
@@ -899,7 +903,7 @@ pub(super) async fn status(
     typed_response::<DeliveryStatusResult>(target.req_id, result)
 }
 
-/// `DeliveryList` (MEDULLA-SDLC-R019.14): the deliveries of the tenant, by id.
+/// `DeliveryList` (MEDULLA-SDLC-R019.14): one page of the deliveries of the tenant, by id.
 pub(super) async fn list(
     state: &Arc<RwLock<ServerState>>,
     target: SdlcTarget<'_>,
@@ -908,23 +912,25 @@ pub(super) async fn list(
     let result = async {
         require_tenant(&target)?;
         let (core, authority) = read_graph(state, &target).await?;
-        let deliveries = load_deliveries(&core, &authority, target.verified.tenant())
-            .into_iter()
-            .filter(|delivery| {
-                request
-                    .repo
-                    .as_ref()
-                    .is_none_or(|repo| &delivery.repo == repo)
-            })
-            .map(|delivery| DeliveryListEntry {
-                stage: derive_stage(&delivery),
-                id: delivery.id,
-                repo: delivery.repo,
-                slice_root: delivery.slice_root,
-                ended: delivery.ended,
-            })
-            .collect();
-        Ok(DeliveryListAnswer { deliveries })
+        let mut page = ListPage::new(request.cursor, request.limit);
+        for delivery in each_delivery(&core, &authority, target.verified.tenant()) {
+            let repo = request.repo.as_ref();
+            if repo.is_none_or(|repo| &delivery.repo == repo) && page.wants(&delivery.id) {
+                let entry = DeliveryListEntry {
+                    stage: derive_stage(&delivery),
+                    id: delivery.id,
+                    repo: delivery.repo,
+                    slice_root: delivery.slice_root,
+                    ended: delivery.ended,
+                };
+                page.offer(entry.id.clone(), entry);
+            }
+        }
+        let (deliveries, next_cursor) = page.finish();
+        Ok(DeliveryListAnswer {
+            deliveries,
+            next_cursor,
+        })
     }
     .await;
     typed_response::<DeliveryListResult>(target.req_id, result)

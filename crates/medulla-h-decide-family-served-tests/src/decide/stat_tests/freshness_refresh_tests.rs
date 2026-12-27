@@ -156,7 +156,8 @@ fn ctx<'a>(h: &'a Harness, tenant: &'a str) -> ExecutionContext<'a> {
 
 fn nothing_written(h: &Harness) -> bool {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "freshness:", 10)
+        .decision_rows(TENANT, "freshness:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .is_empty()
 }

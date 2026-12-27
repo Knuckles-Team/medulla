@@ -119,7 +119,8 @@ fn request(pin: &ComponentDependency, defect_id: &str) -> TriageDefectRequest {
 
 fn artifact_rows(h: &Harness) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "", 100_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

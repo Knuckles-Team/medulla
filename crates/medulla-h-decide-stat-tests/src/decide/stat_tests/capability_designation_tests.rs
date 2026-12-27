@@ -391,7 +391,8 @@ async fn capability_designation_refusals() {
     let base = || question(&[1.0, 0.0, 0.0], 2, weights(Q32_ONE, 0));
     let artifacts = |h: &Harness| {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 10_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };
@@ -662,7 +663,8 @@ async fn capability_outcome_updates_reward_and_refuses() {
     // Typed refusals, none of which writes.
     let artifacts = |h: &Harness| {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 10_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };
@@ -907,7 +909,8 @@ async fn pack_target_refusals() {
     let index = shared_capability_index(&*h.state.read().await);
     let artifacts = |h: &Harness| {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 10_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };
@@ -1489,7 +1492,8 @@ async fn closure_projection_is_served_and_bounded_by_its_knob() {
     };
     let artifacts = || {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 10_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };

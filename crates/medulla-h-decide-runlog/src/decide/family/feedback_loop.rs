@@ -47,12 +47,13 @@ use {
 
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::decision_log_index::LogFamily;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,
 };
 use {
-    medulla_h_decide_base::decide::stat_log_reader::visible_entries,
+    medulla_h_decide_base::decide::stat_log_reader::newest_entries,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
 };
 
@@ -136,11 +137,13 @@ pub fn latest_continuation(
     reader: &LogReader,
     loop_id: &str,
 ) -> Result<Option<Continuation>, String> {
-    Ok(visible_entries(store, reader)?
-        .iter()
-        .filter_map(|entry| continuation_of(&entry.record))
-        .filter(|continuation| continuation.loop_id == loop_id)
-        .max_by_key(|continuation| continuation.round))
+    for found in newest_entries(store, reader, LogFamily::Loop(loop_id), u64::MAX) {
+        let latest = continuation_of(&found?.0.record);
+        if let Some(latest) = latest.filter(|latest| latest.loop_id == loop_id) {
+            return Ok(Some(latest));
+        }
+    }
+    Ok(None)
 }
 
 /// The feedback record a committed record sealed, when it is a feedback round.
@@ -333,13 +336,18 @@ fn conclude(
     // A round already committed under this loop id with other content is a
     // replayed key; the same content is an idempotent repeat.
     if let Some(reader) = ctx.reader {
-        let conflicting = visible_entries(ctx.store, reader)?.iter().any(|entry| {
-            feedback_of(&entry.record).is_some_and(|committed| {
-                committed.loop_id == record.loop_id
-                    && committed.round == record.round
-                    && committed != record
-            })
-        });
+        let round = u64::from(record.round);
+        let mut conflicting = false;
+        for found in newest_entries(ctx.store, reader, LogFamily::Loop(&record.loop_id), round) {
+            let (entry, _) = found?;
+            let Some(committed) = feedback_of(&entry.record) else {
+                continue;
+            };
+            if committed.round != record.round {
+                break;
+            }
+            conflicting |= committed.loop_id == record.loop_id && committed != record;
+        }
         if conflicting {
             return Err(coded(
                 FEEDBACK_REPLAYED_KEY,

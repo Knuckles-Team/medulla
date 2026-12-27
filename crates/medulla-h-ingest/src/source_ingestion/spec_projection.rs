@@ -1810,9 +1810,7 @@ pub fn stored_artifacts(
     core: &medulla_graph_core::graph::GraphCore,
     repo: &str,
 ) -> BTreeMap<String, StoredArtifact> {
-    const MAX_ARTIFACT_FILES: usize = 1_000_000;
-    core.get_nodes_by_label("SpecArtifactFile", MAX_ARTIFACT_FILES)
-        .into_iter()
+    core.each_node_by_label("SpecArtifactFile")
         .filter_map(|(_, properties)| {
             let node = medulla_types::msgpack::decode_property_value(&properties).ok()?;
             let text = |key: &str| node.get(key).and_then(|v| v.as_str()).map(str::to_owned);

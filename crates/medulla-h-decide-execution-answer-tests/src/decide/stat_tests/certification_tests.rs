@@ -83,7 +83,8 @@ async fn certify(h: &Harness, who: &str, request: LocalCertificationRequest) -> 
 
 fn stored_count(h: &Harness, tenant: &str) -> usize {
     h.store
-        .decision_artifacts_with_prefix(tenant, PREFIX, 100)
+        .decision_rows(tenant, PREFIX)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

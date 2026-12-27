@@ -24,7 +24,7 @@ pub struct SelectedInsight {
 }
 
 /// Lower-case and collapse whitespace: the consolidation key of an insight.
-fn text_key(text: &str) -> String {
+pub fn text_key(text: &str) -> String {
     text.split_whitespace()
         .map(str::to_lowercase)
         .collect::<Vec<_>>()
@@ -99,6 +99,14 @@ fn q32_ratio(numerator: u64, denominator: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
+/// Whether `insight` matches `context_signature` by at least `knobs.min_match_micros`: exact
+/// integer arithmetic.
+pub fn matches_context(insight: &Insight, context_signature: &str, knobs: &InsightKnobs) -> bool {
+    let (intersection, union) = jaccard(&insight.context_signature, context_signature);
+    let min_match = u64::try_from(knobs.min_match_micros).unwrap_or(0);
+    union > 0 && u128::from(intersection) * 1_000_000 >= u128::from(min_match) * u128::from(union)
+}
+
 /// Consolidate `insights`, then pick those whose context matches
 /// `context_signature` by at least `knobs.min_match_micros`, at most
 /// `knobs.max_selected`. Order: match descending, `success_count` descending,
@@ -112,11 +120,7 @@ pub fn select_insights(
         .into_iter()
         .filter_map(|insight| {
             let (intersection, union) = jaccard(&insight.context_signature, context_signature);
-            let min_match = u64::try_from(knobs.min_match_micros).unwrap_or(0);
-            let meets = union > 0
-                && u128::from(intersection) * 1_000_000
-                    >= u128::from(min_match) * u128::from(union);
-            meets.then(|| {
+            matches_context(&insight, context_signature, knobs).then(|| {
                 let match_q32 = q32_ratio(intersection, union);
                 (intersection, union, SelectedInsight { insight, match_q32 })
             })

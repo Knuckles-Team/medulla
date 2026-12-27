@@ -64,8 +64,6 @@ use {
 /// The request parameter that selects distilled ranking.
 const PARAM: &str = "distilled_scorer";
 const MANIFEST: &str = "manifest";
-/// More batch rows than this under one scorer revision refuse the read.
-const MAX_BATCH_ROWS: usize = 65_536;
 
 fn prefix(scorer_id: &str, revision: u64) -> String {
     format!("distilled/{scorer_id}/{revision}/")
@@ -145,11 +143,8 @@ fn stored_scores(
 ) -> Result<BTreeMap<String, TeacherJudgment>, String> {
     let manifest = manifest_key(scorer_id, revision);
     let mut scores = BTreeMap::new();
-    for (key, bytes) in store.decision_artifacts_with_prefix(
-        tenant,
-        &prefix(scorer_id, revision),
-        MAX_BATCH_ROWS,
-    )? {
+    for row in store.decision_rows(tenant, &prefix(scorer_id, revision)) {
+        let (key, bytes) = row?;
         if key == manifest {
             continue;
         }

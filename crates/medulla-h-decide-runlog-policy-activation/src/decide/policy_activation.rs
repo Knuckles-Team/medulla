@@ -63,9 +63,6 @@ const REVIEW_PREFIX: &str = "policy-review:";
 /// The label of the candidate nodes the repository index writes (R012.7.2).
 const CANDIDATE_LABEL: &str = "PolicyCandidate";
 
-/// The most candidate nodes one review reads.
-const MAX_CANDIDATES: usize = 4_096;
-
 /// The request parameter that asks a `Decide` to record the active policy it loaded
 /// (MEDULLA-ORCH-VOCAB-R012.7.4): the repository whose policy applies.
 pub(super) const PARAM_POLICY_REPOSITORY: &str = "policy_repository";
@@ -382,8 +379,7 @@ fn evidence_of(stored: &StoredPolicyReview) -> HeldOutEvidence {
 fn candidates_of_core(vectors: &GraphVectors) -> Vec<CandidateNode> {
     vectors
         .core()
-        .get_nodes_by_label(CANDIDATE_LABEL, MAX_CANDIDATES)
-        .into_iter()
+        .each_node_by_label(CANDIDATE_LABEL)
         .filter_map(|(id, _)| vectors.visible_properties(&id))
         .filter_map(|properties| properties.as_object().and_then(CandidateNode::read))
         .collect()

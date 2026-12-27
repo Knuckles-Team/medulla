@@ -144,14 +144,17 @@ mod served {
                 transition, at_ms, ..
             } => {
                 let store = state.write().await.ensure_agent_library()?;
-                let revisions: BTreeSet<String> = store
-                    .decision_artifacts_with_prefix(tenant, "revision:", 100_000)?
-                    .into_iter()
-                    .filter_map(|(_, bytes)| {
-                        decode_artifact::<RevisionRow>(&bytes, "revision").ok()
-                    })
-                    .map(|row| row.id)
-                    .collect();
+                // Whether the named evidence is one of the tenant's revisions.
+                let mut revision_held = false;
+                if let Some(reference) = transition.evidence_ref.as_deref() {
+                    for row in store.decision_rows(tenant, "revision:") {
+                        let row = decode_artifact::<RevisionRow>(&row?.1, "revision");
+                        if row.is_ok_and(|row| row.id == reference) {
+                            revision_held = true;
+                            break;
+                        }
+                    }
+                }
                 // The held-out receipt and the regression verdict resolve in this tenant's
                 // decision store; a missing and a foreign reference both stay absent here.
                 let mut stored: BTreeSet<String> = BTreeSet::new();
@@ -166,7 +169,10 @@ mod served {
                         }
                     }
                 }
-                let known = Known { revisions, stored };
+                let known = Known {
+                    revision_held,
+                    stored,
+                };
                 advance(graph, &view, verified, transition, at_ms, &known)
             }
             FrictionOp::Group {
@@ -215,7 +221,7 @@ mod served {
 
     /// What the decision store holds that a move's evidence may name.
     struct Known {
-        revisions: BTreeSet<String>,
+        revision_held: bool,
         /// The store keys, among the evidence's candidates, that exist for the caller's tenant.
         stored: BTreeSet<String>,
     }
@@ -511,7 +517,7 @@ mod served {
             _ => {
                 let bad = match kind {
                     EvidenceKind::FailurePattern => !view.node_properties.contains_key(evidence),
-                    EvidenceKind::Revision => !known.revisions.contains(evidence),
+                    EvidenceKind::Revision => !known.revision_held,
                     EvidenceKind::HumanPrincipal => evidence != verified.principal_persistence_id(),
                     EvidenceKind::MeasureWindows => {
                         let windows: Vec<&str> = evidence.split(',').collect();

@@ -164,7 +164,8 @@ async fn evaluate_only_leaves_no_committed_records() {
     }
     assert!(h
         .store
-        .decision_artifacts_with_prefix(TENANT, "record:", 100)
+        .decision_rows(TENANT, "record:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .is_empty());
 }

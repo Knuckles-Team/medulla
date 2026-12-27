@@ -1041,6 +1041,23 @@ pub struct ProposalListRequest {
     pub state: Option<ProposalState>,
     #[serde(default)]
     pub kind: Option<ProposalKind>,
+    /// The `next_cursor` of the previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// How many entries the page holds, at most and without a word 500.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// The answer of `ProposalList`, ordered by proposal id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ProposalListAnswer {
+    pub proposals: Vec<ProposalListEntry>,
+    /// The cursor of the next page; there exactly when another entry follows.
+    #[serde(default)]
+    pub next_cursor: Option<String>,
 }
 
 /// One entry of the `ProposalList` answer: what a reviewer needs to decide.

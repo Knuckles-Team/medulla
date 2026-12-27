@@ -227,7 +227,8 @@ async fn validation_evidence_binds() {
 
     // The run history digest recomputes from the stored `package_run/<digest>/` rows.
     let rows = store
-        .decision_artifacts_with_prefix(TENANT, &package_run_prefix(&digest), 100)
+        .decision_rows(TENANT, &package_run_prefix(&digest))
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     let history: Vec<RunHistoryEntry> = rows
         .iter()

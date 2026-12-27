@@ -47,7 +47,8 @@ async fn send(h: &Harness, event: FeedbackEvent) -> Result<LearningRecorded, Str
 
 fn rows(h: &Harness, tenant: &str) -> usize {
     h.store
-        .decision_artifacts_with_prefix(tenant, "feedback/", 100)
+        .decision_rows(tenant, "feedback/")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

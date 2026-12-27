@@ -1286,7 +1286,7 @@ dispatch tests in `crates/medulla-h-admin-tests/src/connector_pack_served/concep
 - R882.1: startup refuses a fault outside the posture; the earlier text that ignored the fault with one stderr line was rejected because a production process that carries a fault specification is a mis-deployment and must fail loudly.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R880 -->
-- R880: version 2 is added beside version 1 with a one-time re-dial fallback; replacing v1 outright was rejected because a rolling upgrade of a cluster would partition during the mixed-version window.
+- R880: version 2 replaces version 1; the members of a cluster are of one version, so no second version is kept.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R880 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
 R886.1 rejects reading the platform verifier for roots: it would make trust depend on the host, and the bundled roots plus the operator CA file give one reproducible trust set. R886.1 rejects installing a process-wide default provider: two clients with different needs would race on the first install.

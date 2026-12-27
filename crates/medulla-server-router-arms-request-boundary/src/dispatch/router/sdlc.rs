@@ -50,13 +50,14 @@ use medulla_source_types::lifecycle::{
     FileDefectRequest, GetDefectReceipt, GetDefectRequest, Goal, GoalReceipt, GoalWrite,
     LifecycleRefusal, ProjectMode, ProjectModeApproval, ProjectModeGetRequest, ProjectModeReceipt,
     ProjectModeSet, ProjectModeWrite, Proposal, ProposalDecideReceipt, ProposalDecideRequest,
-    ProposalDecision, ProposalEvidence, ProposalKind, ProposalListEntry, ProposalListRequest,
-    ProposalReceipt, ProposalState, ProposalWrite, PullRequestError, PullRequestTarget, Release,
-    ReleaseReceipt, SourceConnection, TransitionDefectRequest, DEFECT_TYPE, MAX_PROPOSAL_EVIDENCE,
-    OPEN_PULL_REQUEST_TOOL, REPOSITORY_NODE_TYPE,
+    ProposalDecision, ProposalEvidence, ProposalKind, ProposalListAnswer, ProposalListEntry,
+    ProposalListRequest, ProposalReceipt, ProposalState, ProposalWrite, PullRequestError,
+    PullRequestTarget, Release, ReleaseReceipt, SourceConnection, TransitionDefectRequest,
+    DEFECT_TYPE, MAX_PROPOSAL_EVIDENCE, OPEN_PULL_REQUEST_TOOL, REPOSITORY_NODE_TYPE,
 };
 use medulla_source_types::proposal_machine::PROPOSAL_MACHINE;
 use medulla_source_types::source_changeset::{commit_node_id, COMMIT_TYPE};
+use medulla_types::list_page::ListPage;
 use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::step_verdict::VerificationVerdict;
 use medulla_work_types_orchestration::orchestration::visual_observation::{
@@ -78,10 +79,6 @@ const PROJECT_MODE_TYPE: &str = "ProjectMode";
 const PROPOSAL_TYPE: &str = "Proposal";
 /// The property holding the canonical JSON of the release record.
 const RELEASE_RECORD_PROPERTY: &str = "release_record";
-const MAX_RELEASES_READ: usize = 100_000;
-const MAX_PROPOSALS_READ: usize = 100_000;
-const MAX_DEFECTS_READ: usize = 100_000;
-const MAX_SPEC_VIEW_READ: usize = 200_000;
 const MAX_CHAIN: usize = 200_000;
 const MAX_BATCH_OPERATIONS: usize = 50_000;
 
@@ -736,7 +733,7 @@ fn spec_graph_view(
     use medulla_sdlc::spec_artifact_questions::{SpecGraphView, ViewNode};
     let mut view = SpecGraphView::default();
     for node_type in SPEC_VIEW_TYPES {
-        for (id, blob) in core.get_nodes_by_label(node_type, MAX_SPEC_VIEW_READ) {
+        for (id, blob) in core.each_node_by_label(node_type) {
             if !authority.can_see_node(&blob, core.is_schema_node(&id)) {
                 continue;
             }
@@ -933,8 +930,7 @@ async fn load_defects(
     };
     let tenant = target.verified.tenant();
     let mut defects: Vec<Defect> = core
-        .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
-        .into_iter()
+        .each_node_by_label(DEFECT_TYPE)
         .filter(|(node_id, blob)| authority.can_see_node(blob, core.is_schema_node(node_id)))
         .filter_map(|(id, blob)| {
             medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
@@ -1493,11 +1489,12 @@ fn proposal_of(node_id: &str, node: &Value, tenant: &str) -> Option<StoredPropos
     })
 }
 
-/// The verified tenant's proposals the caller can see, by node id.
-async fn visible_proposals(
+/// Give `visit` every proposal of the verified tenant that the caller can see.
+async fn each_visible_proposal(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
-) -> Result<Vec<StoredProposal>, String> {
+    visit: impl FnMut(StoredProposal),
+) -> Result<(), String> {
     let tenant = target.verified.tenant();
     if tenant.trim().is_empty() {
         return Err("TENANT_SCOPE_REQUIRED".to_string());
@@ -1512,16 +1509,13 @@ async fn visible_proposals(
             &format!("GRAPH_NOT_FOUND: {}", target.graph),
         )?
     };
-    let mut proposals: Vec<StoredProposal> = core
-        .get_nodes_by_label(PROPOSAL_TYPE, MAX_PROPOSALS_READ)
-        .into_iter()
+    core.each_node_by_label(PROPOSAL_TYPE)
         .filter(|(node_id, properties)| {
             authority.can_see_node(properties, core.is_schema_node(node_id))
         })
         .filter_map(|(node_id, properties)| stored_proposal(&node_id, &properties, tenant))
-        .collect();
-    proposals.sort_by(|a, b| a.entry.id.cmp(&b.entry.id));
-    Ok(proposals)
+        .for_each(visit);
+    Ok(())
 }
 
 /// The provenance guard of `SubmitChangeset` (MEDULLA-SDLC-R017.4). A changeset the verified
@@ -1552,11 +1546,15 @@ pub(super) async fn check_spec_edit_provenance(
         verified,
     };
     // A named proposal is read in the repository graph; an unnamed one needs no read.
-    let stored = if named.is_empty() {
-        Vec::new()
-    } else {
-        visible_proposals(state, &target).await?
-    };
+    let mut stored = Vec::new();
+    if !named.is_empty() {
+        each_visible_proposal(state, &target, |held| {
+            if named.iter().any(|id| *id == held.entry.id) {
+                stored.push(held);
+            }
+        })
+        .await?;
+    }
     let bindings: Vec<medulla_sdlc::lifecycle::proposals::StoredBinding<'_>> = stored
         .iter()
         .map(|held| medulla_sdlc::lifecycle::proposals::StoredBinding {
@@ -1583,22 +1581,22 @@ async fn proposal_list(
     request: ProposalListRequest,
 ) -> Response {
     let result = async {
-        let proposals = visible_proposals(state, &target).await?;
-        Ok(proposals
-            .into_iter()
-            .filter(|stored| stored.project == request.repo)
-            .filter(|stored| {
-                request
-                    .state
-                    .is_none_or(|wanted| stored.entry.state == wanted)
-            })
-            .filter(|stored| {
-                request
-                    .kind
-                    .is_none_or(|wanted| stored.entry.kind == wanted)
-            })
-            .map(|stored| stored.entry)
-            .collect::<Vec<_>>())
+        let mut page = ListPage::new(request.cursor, request.limit);
+        each_visible_proposal(state, &target, |stored| {
+            let entry = stored.entry;
+            if stored.project == request.repo
+                && request.state.is_none_or(|wanted| entry.state == wanted)
+                && request.kind.is_none_or(|wanted| entry.kind == wanted)
+            {
+                page.offer(entry.id.clone(), entry);
+            }
+        })
+        .await?;
+        let (proposals, next_cursor) = page.finish();
+        Ok(ProposalListAnswer {
+            proposals,
+            next_cursor,
+        })
     }
     .await;
     typed_response::<ProposalListResult>(target.req_id, result)
@@ -1619,10 +1617,15 @@ async fn proposal_decide(
     request: ProposalDecideRequest,
 ) -> Response {
     let result = async {
-        let proposals = visible_proposals(state, &target).await?;
-        let stored = proposals
-            .iter()
-            .find(|stored| stored.entry.id == request.id)
+        let mut found = None;
+        each_visible_proposal(state, &target, |stored| {
+            if stored.entry.id == request.id {
+                found = Some(stored);
+            }
+        })
+        .await?;
+        let stored = found
+            .as_ref()
             .ok_or_else(|| LifecycleRefusal::ProposalNotFound(request.id.clone()).to_string())?;
         let next =
             handle_proposal_decide(stored.entry.state, &request).map_err(|e| e.to_string())?;
@@ -1713,8 +1716,7 @@ async fn repository_connection(
         })?
     };
     let node = core
-        .get_nodes_by_label(REPOSITORY_NODE_TYPE, MAX_PROPOSALS_READ)
-        .into_iter()
+        .each_node_by_label(REPOSITORY_NODE_TYPE)
         .filter(|(node_id, properties)| {
             authority.can_see_node(properties, core.is_schema_node(node_id))
         })
@@ -2100,8 +2102,7 @@ async fn load_releases(
         )?
     };
     let releases = core
-        .get_nodes_by_label(RELEASE_TYPE, MAX_RELEASES_READ)
-        .into_iter()
+        .each_node_by_label(RELEASE_TYPE)
         .filter(|(node_id, properties)| {
             authority.can_see_node(properties, core.is_schema_node(node_id))
         })

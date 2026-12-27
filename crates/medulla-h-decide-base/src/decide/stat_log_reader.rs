@@ -10,14 +10,12 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::record_key;
+use medulla_persistence_records::decision_log_index::LogFamily;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
     medulla_decision_run_types::decision::statistical::log::RecordVisibility,
 };
-
-/// Most log rows one read walks before refusing as unbounded.
-pub const MAX_LOG_ROWS: usize = 100_000;
 
 /// Who is reading or writing the log.
 pub struct LogReader {
@@ -66,16 +64,55 @@ impl LogReader {
     }
 }
 
-pub fn visible_entries(
-    store: &AgentLibraryStore,
-    reader: &LogReader,
-) -> Result<Vec<DecisionLogEntry>, String> {
+/// The records of the log the reader may see, in record id order, read as they are walked:
+/// however many the log holds, one page of them is in memory (MEDULLA-DECISION-ENGINE-R066.5).
+pub fn visible_entries<'a>(
+    store: &'a AgentLibraryStore,
+    reader: &'a LogReader,
+) -> impl Iterator<Item = Result<DecisionLogEntry, String>> + 'a {
     store
-        .decision_artifacts_with_prefix(&reader.tenant_id, "record:", MAX_LOG_ROWS)?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact::<DecisionLogEntry>(&bytes, "decision log entry"))
+        .decision_rows(&reader.tenant_id, "record:")
+        .map(|row| decode_artifact::<DecisionLogEntry>(&row?.1, "decision log entry"))
         .filter(|entry| !matches!(entry, Ok(e) if !reader.sees(e)))
-        .collect()
+}
+
+/// The records `family` leads to that are not younger than `newest`, newest first. Each is
+/// loaded and judged for the reader: one it may not see is passed over and takes no place.
+/// The id beside a record names the outcome that led to it.
+pub fn newest_entries<'a>(
+    store: &'a AgentLibraryStore,
+    reader: &'a LogReader,
+    family: LogFamily<'_>,
+    newest: u64,
+) -> impl Iterator<Item = Result<(DecisionLogEntry, Option<String>), String>> + 'a {
+    store
+        .log_refs(&reader.tenant_id, family, newest)
+        .filter_map(move |led| {
+            let led = match led {
+                Ok(led) => led,
+                Err(error) => return Some(Err(error)),
+            };
+            visible_entry(store, reader, &led.record_id)
+                .map(|entry| entry.map(|entry| (entry, led.evaluation_id)))
+                .transpose()
+        })
+}
+
+/// All of `rows` at once, for a reader that needs them together: a relation of a SQL query, a
+/// fit, a reputation. More than `decision_log.rows_in_memory` is refused by name.
+pub fn held_in_memory<T>(rows: impl Iterator<Item = Result<T, String>>) -> Result<Vec<T>, String> {
+    let most = medulla_server_api_knob_config::knob_config::knobs().decision_log_rows_in_memory;
+    let mut out = Vec::new();
+    for row in rows {
+        if out.len() as u64 == most {
+            return Err(format!(
+                "DECISION_LOG_TOO_LARGE: more than {most} rows are needed at once; the bound is \
+                 the setting decision_log.rows_in_memory"
+            ));
+        }
+        out.push(row?);
+    }
+    Ok(out)
 }
 
 /// One earlier decision that shares the current decision's context.

@@ -75,9 +75,18 @@ pub(super) fn dispatch(
         DecisionLogOp::Aggregate { request } => ResultPayload::of::<DecisionLogAggregate>(
             aggregate_log(ctx.store, reader, &request, read.correction_labels)?,
         ),
-        DecisionLogOp::Compact { policy, limit, .. } => ResultPayload::of::<DecisionLogCompact>(
-            compact(ctx, &reader.retention, &policy, limit)?,
-        ),
+        DecisionLogOp::Compact {
+            policy,
+            limit,
+            recount,
+            ..
+        } => {
+            let mut done = compact(ctx, &reader.retention, &policy, limit)?;
+            if recount {
+                done.recounted = ctx.store.recount_outcomes(ctx.tenant_id)?;
+            }
+            ResultPayload::of::<DecisionLogCompact>(done)
+        }
         DecisionLogOp::Resolve { resolution, .. } => {
             ResultPayload::of::<DecisionLogResolve>(resolve(ctx, reader, resolution)?)
         }

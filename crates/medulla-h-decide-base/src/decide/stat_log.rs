@@ -14,10 +14,10 @@ use super::SharedState;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_stats::decision::features::outcome_rate_key;
 use medulla_decision_stats::decision::transfer::{
-    robust_transfer, skill_candidates, SkillKnobs, SkillRow, TransferKnobs, TransferRow,
+    robust_transfer, SkillCandidates, SkillKnobs, SkillRow, TransferKnobs, TransferRow,
 };
 use medulla_decision_stats::{
-    decision::aggregate::aggregate, decision::aggregate::AggregateRules,
+    decision::aggregate::AggregateRules, decision::aggregate::Aggregation,
     decision::aggregate::JoinedRecord,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
@@ -26,14 +26,15 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
+use medulla_persistence_records::decision_log_index::LogFamily;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use {
-    super::stat_log_reader::store_once, super::stat_log_reader::visible_entries,
-    super::stat_log_reader::LogReader, super::stat_log_reader::MatchedTrajectory,
-    super::stat_log_reader::MAX_LOG_ROWS,
+    super::stat_log_reader::newest_entries, super::stat_log_reader::store_once,
+    super::stat_log_reader::visible_entries, super::stat_log_reader::LogReader,
+    super::stat_log_reader::MatchedTrajectory,
 };
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
@@ -43,6 +44,7 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::OutcomeEvaluation,
     medulla_decision_policy_types::decision::statistical::dataset::PropensitySource,
     medulla_decision_policy_types::decision::statistical::dataset::LABELLED_DATASET_SCHEMA_VERSION,
+    medulla_decision_policy_types::decision::statistical::dataset::MAX_LABELLED_ITEMS,
 };
 use {
     medulla_decision_policy_types::decision::transfer::is_digest,
@@ -56,6 +58,7 @@ use {
 use {
     medulla_decision_run_types::decision::jobs::RecordWindow,
     medulla_decision_statistical_types::decision::QuantScaleTag,
+    medulla_decision_types::decision::instruction_disclosure::DisclosureEvent,
     medulla_decision_types::decision::record::CandidateSourceRecord,
 };
 use {
@@ -77,11 +80,7 @@ use {
 };
 
 pub fn executed_option(outcome: &StatisticalOutcome) -> Option<&str> {
-    match outcome {
-        StatisticalOutcome::Acted { option_id, .. }
-        | StatisticalOutcome::Explored { option_id, .. } => Some(option_id),
-        StatisticalOutcome::Advisory { .. } | StatisticalOutcome::Abstained { .. } => None,
-    }
+    outcome.executed_option()
 }
 
 /// The digest two decisions share exactly when they ask the same question
@@ -128,31 +127,23 @@ pub fn matched_trajectories(
     window: MatchWindow,
 ) -> Result<Vec<MatchedTrajectory>, String> {
     let earliest = window.now_ms.saturating_sub(window.window_ms);
-    let mut matched: Vec<(u64, MatchedTrajectory)> = visible_entries(store, reader)?
-        .into_iter()
-        .filter(|entry| {
-            let record = &entry.record;
-            record.caller_principal == reader.principal
-                && record.inputs.context_digest.as_deref() == Some(context_digest)
-                && (earliest..=window.now_ms).contains(&record.created_at_ms)
-        })
-        .filter_map(|entry| {
-            let option_id = executed_option(&entry.record.outcome)?.to_string();
-            Some((
-                entry.record.created_at_ms,
-                MatchedTrajectory {
-                    record_id: entry.record.record_id.clone(),
-                    option_id,
-                },
-            ))
-        })
-        .collect();
-    matched.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| a.1.record_id.cmp(&b.1.record_id))
-    });
-    matched.truncate(window.max_matched);
-    let mut out: Vec<MatchedTrajectory> = matched.into_iter().map(|(_, m)| m).collect();
+    let family = LogFamily::Context {
+        principal: &reader.principal,
+        context: context_digest,
+    };
+    let mut out: Vec<MatchedTrajectory> = Vec::new();
+    for found in newest_entries(store, reader, family, window.now_ms) {
+        let record = found?.0.record;
+        if out.len() >= window.max_matched || record.created_at_ms < earliest {
+            break;
+        }
+        if let Some(option_id) = executed_option(&record.outcome) {
+            out.push(MatchedTrajectory {
+                option_id: option_id.to_string(),
+                record_id: record.record_id.clone(),
+            });
+        }
+    }
     out.sort_by(|a, b| a.record_id.cmp(&b.record_id));
     Ok(out)
 }
@@ -167,42 +158,43 @@ pub fn latest_disclosure(
     reader: &LogReader,
     set_id: &str,
     scan_limit: usize,
-) -> Result<Option<medulla_decision_types::decision::instruction_disclosure::DisclosureEvent>, String>
-{
-    use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-    let mut entries: Vec<DecisionLogEntry> = visible_entries(store, reader)?
-        .into_iter()
-        .filter(|entry| entry.record.question.kind == QuestionKind::InstructionDisclosure)
-        .collect();
-    entries.sort_by(|a, b| {
-        b.record
-            .created_at_ms
-            .cmp(&a.record.created_at_ms)
-            .then_with(|| a.record.record_id.cmp(&b.record.record_id))
-    });
-    entries.truncate(scan_limit);
-    Ok(entries
-        .iter()
-        .filter_map(|entry| entry.record.answer.as_ref()?.disclosure_event())
-        .filter(|event| event.set_id == set_id)
-        .max_by_key(|event| event.version)
-        .cloned())
+) -> Result<Option<DisclosureEvent>, String> {
+    let mut latest: Option<DisclosureEvent> = None;
+    for found in newest_entries(store, reader, LogFamily::Disclosures, u64::MAX).take(scan_limit) {
+        let (entry, _) = found?;
+        let event = entry
+            .record
+            .answer
+            .as_ref()
+            .and_then(|answer| answer.disclosure_event());
+        if let Some(event) = event.filter(|event| event.set_id == set_id) {
+            // Of two events of one version the older record's stands.
+            if latest
+                .as_ref()
+                .is_none_or(|held| event.version >= held.version)
+            {
+                latest = Some(event.clone());
+            }
+        }
+    }
+    Ok(latest)
 }
 
+/// The stored evaluations of one record, in evaluation id order.
 pub fn evaluations_of(
     store: &AgentLibraryStore,
     tenant_id: &str,
     record_id: &str,
 ) -> Result<Vec<StoredEvaluation>, String> {
-    store
-        .decision_artifacts_with_prefix(
-            tenant_id,
-            &format!("evaluation:{record_id}:"),
-            MAX_LOG_ROWS,
-        )?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact(&bytes, "decision outcome evaluation"))
-        .collect()
+    let mut out = Vec::new();
+    for row in store.decision_rows(tenant_id, &evaluation_key(record_id, "")) {
+        let stored: StoredEvaluation = decode_artifact(&row?.1, "decision outcome evaluation")?;
+        // The key of a longer record id may begin with this one.
+        if stored.evaluation.record_id == record_id {
+            out.push(stored);
+        }
+    }
+    Ok(out)
 }
 
 pub fn visibility_of(record: &StatisticalDecisionRecord, principal: &str) -> RecordVisibility {
@@ -295,27 +287,55 @@ pub fn evaluate(
     })
 }
 
+/// One visible, executed record with its evaluations.
+pub type Joined = (DecisionLogEntry, Vec<StoredEvaluation>);
+
 /// Visible, executed records of `question_id` (or of every question) inside
-/// the window, each with its evaluations.
-pub fn joined(
+/// the window, each with its evaluations, in record id order. The whole log is
+/// walked and none of it is kept.
+pub fn joined<'a>(
+    store: &'a AgentLibraryStore,
+    reader: &'a LogReader,
+    question_id: Option<&'a str>,
+    window: Option<RecordWindow>,
+) -> impl Iterator<Item = Result<Joined, String>> + 'a {
+    visible_entries(store, reader)
+        .filter(move |entry| {
+            let Ok(entry) = entry else { return true };
+            let record = &entry.record;
+            question_id.is_none_or(|q| q == record.question.question_id)
+                && window.is_none_or(|w| (w.from_ms..=w.to_ms).contains(&record.created_at_ms))
+                && executed_option(&record.outcome).is_some()
+        })
+        .map(|entry| with_evaluations(store, reader, entry?))
+}
+
+/// The records of [`joined`] for one question that have an outcome, newest first: only the
+/// rows of that question are read.
+pub fn judged<'a>(
+    store: &'a AgentLibraryStore,
+    reader: &'a LogReader,
+    question_id: &str,
+    window: RecordWindow,
+) -> impl Iterator<Item = Result<Joined, String>> + 'a {
+    let family = LogFamily::OutcomeQuestion(question_id);
+    newest_entries(store, reader, family, window.to_ms)
+        .take_while(move |found| {
+            !matches!(found, Ok((entry, _)) if entry.record.created_at_ms < window.from_ms)
+        })
+        .filter(|found| {
+            !matches!(found, Ok((entry, _)) if executed_option(&entry.record.outcome).is_none())
+        })
+        .map(|found| with_evaluations(store, reader, found?.0))
+}
+
+fn with_evaluations(
     store: &AgentLibraryStore,
     reader: &LogReader,
-    question_id: Option<&str>,
-    window: Option<RecordWindow>,
-) -> Result<Vec<(DecisionLogEntry, Vec<StoredEvaluation>)>, String> {
-    let mut out = Vec::new();
-    for entry in visible_entries(store, reader)? {
-        let record = &entry.record;
-        let in_question = question_id.is_none_or(|q| q == record.question.question_id);
-        let in_window =
-            window.is_none_or(|w| (w.from_ms..=w.to_ms).contains(&record.created_at_ms));
-        if !in_question || !in_window || executed_option(&record.outcome).is_none() {
-            continue;
-        }
-        let evaluations = evaluations_of(store, &reader.tenant_id, &record.record_id)?;
-        out.push((entry, evaluations));
-    }
-    Ok(out)
+    entry: DecisionLogEntry,
+) -> Result<Joined, String> {
+    let evaluations = evaluations_of(store, &reader.tenant_id, &entry.record.record_id)?;
+    Ok((entry, evaluations))
 }
 
 /// The real-world outcome aggregate the caller may read.
@@ -327,52 +347,68 @@ pub fn aggregate_log(
     request: &OutcomeAggregateRequest,
     correction_labels: &[CorrectionLabel],
 ) -> Result<OutcomeAggregate, String> {
-    let rows = joined(
-        store,
-        reader,
-        request.question_id.as_deref(),
-        Some(request.window),
-    )?;
-    let records: Vec<JoinedRecord> = rows
-        .iter()
-        .filter(|(entry, _)| !entry.record.synthetic_evidence)
-        .filter_map(|(entry, evaluations)| {
-            Some(JoinedRecord {
-                option_id: executed_option(&entry.record.outcome)?,
-                question_id: &entry.record.question.question_id,
-                policy_digest: &entry.record.inputs.policy_digest,
-                decider: &entry.record.caller_principal,
-                evaluations,
-            })
-        })
-        .collect();
-    let slates = evaluated_slates(
-        store,
-        &reader.tenant_id,
-        request.question_id.as_deref(),
-        (request.window.from_ms, request.window.to_ms),
-        MAX_LOG_ROWS,
-    )?;
-    let records: Vec<JoinedRecord> = records
-        .into_iter()
-        .chain(slates.iter().map(|(slate, evaluations)| JoinedRecord {
+    let policy = default_statistical_policy();
+    let mut counted = Aggregation::new(AggregateRules {
+        min_support: policy.min_support,
+        fidelity_floor: policy.min_outcome_fidelity,
+        cross_question: request.question_id.is_none(),
+    });
+    let mut skills = SkillCandidates::default();
+    let mut of_skill: Vec<(String, StoredEvaluation)> = Vec::new();
+    let question = request.question_id.as_deref();
+    for row in joined(store, reader, question, Some(request.window)) {
+        let (entry, evaluations) = row?;
+        let record = &entry.record;
+        let Some(option_id) =
+            executed_option(&record.outcome).filter(|_| !record.synthetic_evidence)
+        else {
+            continue;
+        };
+        counted.add(&JoinedRecord {
+            option_id,
+            question_id: &record.question.question_id,
+            policy_digest: &record.inputs.policy_digest,
+            decider: &record.caller_principal,
+            evaluations: &evaluations,
+        });
+        for stored in &evaluations {
+            skills.add(
+                &SkillRow {
+                    question_id: &record.question.question_id,
+                    option_id,
+                    decider: &record.caller_principal,
+                    stored,
+                },
+                policy.min_outcome_fidelity,
+            );
+        }
+        if let Some(asked) = &request.transfer {
+            of_skill.extend(
+                evaluations
+                    .into_iter()
+                    .filter(|stored| {
+                        let bound = stored.evaluation.backbone.as_ref();
+                        bound.is_some_and(|binding| binding.skill_key == asked.skill_key)
+                    })
+                    .map(|stored| (record.caller_principal.clone(), stored)),
+            );
+        }
+    }
+    let range = (request.window.from_ms, request.window.to_ms);
+    for row in evaluated_slates(store, &reader.tenant_id, question, range) {
+        let (slate, evaluations) = row?;
+        counted.add(&JoinedRecord {
             option_id: &slate.option_id,
             question_id: SLATE_QUESTION,
             policy_digest: &slate.policy_digest,
             decider: &slate.decider,
-            evaluations,
-        }))
-        .collect();
-    let policy = default_statistical_policy();
-    let rules = AggregateRules {
-        min_support: policy.min_support,
-        fidelity_floor: policy.min_outcome_fidelity,
-        cross_question: request.question_id.is_none(),
-    };
+            evaluations: &evaluations,
+        });
+    }
     let transfer = request
         .transfer
         .as_ref()
-        .map(|asked| transfer_estimate(&rows, asked, policy.min_outcome_fidelity))
+        .map(|asked| transfer_estimate(&of_skill, asked, policy.min_outcome_fidelity))
         .transpose()?;
     let attribution = request
         .attribution
@@ -381,14 +417,13 @@ pub fn aggregate_log(
             super::stat_slate_attribution::attribute_slate(store, reader, split, request.window)
         })
         .transpose()?;
-    let skills = skill_candidate_rows(&rows, policy.min_outcome_fidelity)?;
     Ok(OutcomeAggregate {
         schema_version: DECISION_LOG_SCHEMA_VERSION,
         min_support: policy.min_support,
-        rows: aggregate(&records, &rules).map_err(|r| r.render())?,
+        rows: counted.finish().map_err(|r| r.render())?,
         attribution,
         transfer,
-        skill_candidates: skills,
+        skill_candidates: skill_candidate_rows(skills)?,
         correction_labels: BoundedVec::new(correction_labels.to_vec())
             .map_err(|_| "the correction labels exceed the aggregate bound".to_string())?,
     })
@@ -429,35 +464,86 @@ pub fn recent_labels(
     option_id: &str,
     n: usize,
 ) -> Result<Vec<OutcomeLabel>, String> {
-    recent_labels_where(store, reader, |executed| executed == option_id, n)
+    let mut refused = 0;
+    newest_labels(
+        labels_of(store, reader, LogFamily::Option(option_id), &mut refused),
+        n,
+    )
 }
 
-/// The latest `n` labels of every option `wanted` accepts, newest first, under
-/// the one label rule (MEDULLA-DECISION-ENGINE-R706.3).
-pub fn recent_labels_where(
-    store: &AgentLibraryStore,
-    reader: &LogReader,
-    wanted: impl Fn(&str) -> bool,
+/// The first `n` of `labels`, which come newest first; of labels recorded at one time the one
+/// with the higher evaluation id comes first.
+fn newest_labels(
+    labels: impl Iterator<Item = Result<OutcomeLabel, String>>,
     n: usize,
 ) -> Result<Vec<OutcomeLabel>, String> {
-    Ok(recent_label_set_where(store, reader, wanted, n)?.labels)
+    let mut out: Vec<OutcomeLabel> = Vec::new();
+    if n == 0 {
+        return Ok(out);
+    }
+    for label in labels {
+        let label = label?;
+        if out.len() >= n && out[n - 1].recorded_at_ms != label.recorded_at_ms {
+            break;
+        }
+        out.push(label);
+    }
+    out.sort_by(|a, b| {
+        (b.recorded_at_ms, &b.evaluation_id).cmp(&(a.recorded_at_ms, &a.evaluation_id))
+    });
+    out.truncate(n);
+    Ok(out)
 }
 
-/// The labels of [`recent_labels_where`] with the count of evaluations that
-/// did not count: claims, self-reports and traces below the fidelity floor
-/// (`LabelUse::Refused`).
-pub(super) struct LabelSet {
-    /// The latest labels, newest first.
-    pub(super) labels: Vec<OutcomeLabel>,
-    /// Evaluations of the accepted options that are refused as labels.
-    pub(super) refused: usize,
+/// The one label read (MEDULLA-DECISION-ENGINE-R706.3): every outcome `family` leads to that
+/// counts as a label, newest first, read as it is walked. `refused` counts the evaluations met
+/// on the way that are refused as labels: claims, self-reports and traces below the fidelity
+/// floor (`LabelUse::Refused`).
+pub fn labels_of<'a>(
+    store: &'a AgentLibraryStore,
+    reader: &'a LogReader,
+    family: LogFamily<'_>,
+    refused: &'a mut usize,
+) -> impl Iterator<Item = Result<OutcomeLabel, String>> + 'a {
+    use medulla_decision_stats::decision::aggregate::{label_use, LabelUse};
+    let floor = default_statistical_policy().min_outcome_fidelity;
+    newest_entries(store, reader, family, u64::MAX).filter_map(move |found| {
+        let (entry, evaluation_id) = match found {
+            Ok(found) => found,
+            Err(error) => return Some(Err(error)),
+        };
+        let record = &entry.record;
+        let option_id = executed_option(&record.outcome).filter(|_| !record.synthetic_evidence)?;
+        let key = evaluation_key(&record.record_id, &evaluation_id?);
+        let stored: StoredEvaluation = match store.decision_artifact(&reader.tenant_id, &key) {
+            Ok(bytes) => match decode_artifact(&bytes?, "decision outcome evaluation") {
+                Ok(stored) => stored,
+                Err(error) => return Some(Err(error)),
+            },
+            Err(error) => return Some(Err(error)),
+        };
+        match label_use(&stored, &record.caller_principal, floor) {
+            LabelUse::Label(success) => Some(Ok(OutcomeLabel {
+                option_id: option_id.to_string(),
+                recorded_at_ms: stored.recorded_at_ms,
+                evaluation_id: stored.evaluation.evaluation_id.clone(),
+                success,
+            })),
+            LabelUse::Refused => {
+                *refused += 1;
+                None
+            }
+            LabelUse::Censored => None,
+        }
+    })
 }
 
 /// The labels of [`recent_evaluations`] with the refused count of one option.
 pub struct RecentLabels {
     /// The latest labels, newest first; `true` is a success.
     pub labels: Vec<bool>,
-    /// Evaluations of the option that are refused as labels.
+    /// Evaluations of the option that are refused as labels, down to the oldest label read:
+    /// all of them where the option has no label at all.
     pub refused: usize,
 }
 
@@ -469,59 +555,22 @@ pub fn recent_labels_counted(
     option_id: &str,
     n: usize,
 ) -> Result<RecentLabels, String> {
-    let set = recent_label_set_where(store, reader, |executed| executed == option_id, n)?;
+    let mut refused = 0;
+    let labels = newest_labels(
+        labels_of(store, reader, LogFamily::Option(option_id), &mut refused),
+        n,
+    )?;
     Ok(RecentLabels {
-        labels: set.labels.into_iter().map(|label| label.success).collect(),
-        refused: set.refused,
+        labels: labels.into_iter().map(|label| label.success).collect(),
+        refused,
     })
-}
-
-/// The one label read: the latest `n` labels of every option `wanted` accepts
-/// and the count of refused evaluations (MEDULLA-DECISION-ENGINE-R706.3).
-fn recent_label_set_where(
-    store: &AgentLibraryStore,
-    reader: &LogReader,
-    wanted: impl Fn(&str) -> bool,
-    n: usize,
-) -> Result<LabelSet, String> {
-    use medulla_decision_stats::decision::aggregate::{label_use, LabelUse};
-    let floor = default_statistical_policy().min_outcome_fidelity;
-    let mut labels: Vec<OutcomeLabel> = Vec::new();
-    let mut refused = 0usize;
-    for (entry, evaluations) in joined(store, reader, None, None)? {
-        let record = &entry.record;
-        let Some(option_id) = executed_option(&record.outcome).filter(|id| wanted(id)) else {
-            continue;
-        };
-        if record.synthetic_evidence {
-            continue;
-        }
-        for stored in &evaluations {
-            match label_use(stored, &record.caller_principal, floor) {
-                LabelUse::Label(success) => labels.push(OutcomeLabel {
-                    option_id: option_id.to_string(),
-                    recorded_at_ms: stored.recorded_at_ms,
-                    evaluation_id: stored.evaluation.evaluation_id.clone(),
-                    success,
-                }),
-                LabelUse::Refused => refused += 1,
-                LabelUse::Censored => {}
-            }
-        }
-    }
-    labels.sort_by(|a, b| {
-        (b.recorded_at_ms, &b.evaluation_id).cmp(&(a.recorded_at_ms, &a.evaluation_id))
-    });
-    labels.truncate(n);
-    Ok(LabelSet { labels, refused })
 }
 
 /// Options of the caller's visible, non-synthetic log that earned a skill
 /// (MEDULLA-DECISION-ENGINE-R059.2). Writes nothing; the knobs are the
 /// resolved registry values.
 fn skill_candidate_rows(
-    rows: &[(DecisionLogEntry, Vec<StoredEvaluation>)],
-    fidelity_floor: medulla_decision_statistical_types::decision::TraceFidelityLevel,
+    found: SkillCandidates,
 ) -> Result<
     BoundedVec<medulla_decision_policy_types::decision::transfer::SkillCandidateRow, 1024>,
     String,
@@ -530,23 +579,8 @@ fn skill_candidate_rows(
     let knobs = SkillKnobs {
         after_successes: resolved.transfer_skill_after_successes,
         min_rollouts: resolved.transfer_min_rollouts,
-        fidelity_floor,
     };
-    let evidence: Vec<SkillRow> = rows
-        .iter()
-        .filter(|(entry, _)| !entry.record.synthetic_evidence)
-        .filter_map(|(entry, evaluations)| {
-            let option_id = executed_option(&entry.record.outcome)?;
-            Some(evaluations.iter().map(move |stored| SkillRow {
-                question_id: &entry.record.question.question_id,
-                option_id,
-                decider: &entry.record.caller_principal,
-                stored,
-            }))
-        })
-        .flatten()
-        .collect();
-    BoundedVec::new(skill_candidates(&evidence, &knobs))
+    BoundedVec::new(found.rows(&knobs))
         .map_err(|detail| refusal(StatisticalErrorCode::ParameterInvalid, detail))
 }
 
@@ -555,7 +589,7 @@ fn skill_candidate_rows(
 /// knobs are the resolved registry values; the refusals are the registered
 /// `transfer::REFUSALS` codes.
 fn transfer_estimate(
-    rows: &[(DecisionLogEntry, Vec<StoredEvaluation>)],
+    of_skill: &[(String, StoredEvaluation)],
     request: &TransferRequest,
     fidelity_floor: medulla_decision_statistical_types::decision::TraceFidelityLevel,
 ) -> Result<TransferEstimate, String> {
@@ -576,15 +610,9 @@ fn transfer_estimate(
         min_samples: resolved.transfer_min_samples,
         fidelity_floor,
     };
-    let evidence: Vec<TransferRow> = rows
+    let evidence: Vec<TransferRow> = of_skill
         .iter()
-        .filter(|(entry, _)| !entry.record.synthetic_evidence)
-        .flat_map(|(entry, evaluations)| {
-            evaluations.iter().map(move |stored| TransferRow {
-                decider: &entry.record.caller_principal,
-                stored,
-            })
-        })
+        .map(|(decider, stored)| TransferRow { decider, stored })
         .collect();
     let mut estimate = robust_transfer(&evidence, request, &knobs).map_err(|r| r.render())?;
     let class = match estimate.evidence_class {
@@ -690,7 +718,16 @@ pub fn logged_dataset(
     let mut items = Vec::new();
     let mut names = Vec::new();
     let mut synthetic = false;
-    for (entry, evaluations) in joined(store, reader, Some(question_id), None)? {
+    for row in judged(
+        store,
+        reader,
+        question_id,
+        RecordWindow {
+            from_ms: 0,
+            to_ms: u64::MAX,
+        },
+    ) {
+        let (entry, evaluations) = row?;
         let pin = &entry.record.inputs.feature_schema;
         let schema = pinned_entry(
             store,
@@ -710,7 +747,14 @@ pub fn logged_dataset(
         }
         synthetic |= record.synthetic_evidence;
         items.extend(logged_item(&entry, &record, stored));
+        if items.len() > MAX_LABELLED_ITEMS {
+            return Err(refusal(
+                StatisticalErrorCode::DatasetInvalid,
+                format!("{question_id} has more than {MAX_LABELLED_ITEMS} labelled decisions"),
+            ));
+        }
     }
+    items.sort_by(|a: &LabelledItem, b| a.item_id.cmp(&b.item_id));
     if items.is_empty() {
         return Err(refusal(
             StatisticalErrorCode::NoAdmissibleLabels,

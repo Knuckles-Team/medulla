@@ -40,6 +40,10 @@ pub mod connector_pack_rows;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod decision_jobs;
 #[cfg(feature = "redb")]
+pub mod decision_log_counts;
+#[cfg(feature = "redb")]
+pub mod decision_log_index;
+#[cfg(feature = "redb")]
 pub mod decision_retry_allowance;
 #[cfg(feature = "redb")]
 pub mod previous_decision_form;

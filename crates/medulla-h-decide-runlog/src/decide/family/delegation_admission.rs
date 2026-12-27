@@ -37,7 +37,7 @@ use {
     medulla_h_decide_base::decide::stat_executor::FamilyPremiseSource,
 };
 use {
-    medulla_h_decide_base::decide::stat_log::joined,
+    medulla_h_decide_base::decide::stat_log::judged,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
 };
 
@@ -104,7 +104,8 @@ fn counted_outcomes(
         to_ms: body.window_end_ms,
     };
     let mut out = Vec::new();
-    for (entry, evaluations) in joined(ctx.store, &reader, Some(&body.task_class), Some(window))? {
+    for row in judged(ctx.store, &reader, &body.task_class, window) {
+        let (entry, evaluations) = row?;
         if entry.record.synthetic_evidence {
             continue;
         }

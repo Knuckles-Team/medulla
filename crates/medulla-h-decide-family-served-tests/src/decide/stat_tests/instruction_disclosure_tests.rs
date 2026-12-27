@@ -468,6 +468,7 @@ fn logged_rows(h: &Harness) -> usize {
         packs: medulla_isolation::isolation::PackSight::nothing(),
     };
     medulla_h_decide_base::decide::stat_log_reader::visible_entries(&h.store, &reader)
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

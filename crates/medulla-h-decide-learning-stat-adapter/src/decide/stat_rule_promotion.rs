@@ -30,6 +30,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::{BoundedVec, Nonce};
+use std::collections::BTreeMap;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
@@ -42,7 +43,6 @@ use {
     medulla_h_decide_base::decide::stat_log_reader::store_once,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 
 /// One audited promotion decision (MEDULLA-DECISION-ENGINE-R129.5): the rule,
@@ -63,19 +63,20 @@ fn named_resolutions(
     reader: &LogReader,
     resolution_ids: &BoundedVec<String, 64>,
 ) -> Result<Vec<StoredResolution>, String> {
-    let stored: Vec<StoredResolution> = ctx
-        .store
-        .decision_artifacts_with_prefix(ctx.tenant_id, "resolution:", MAX_LOG_ROWS)?
-        .into_iter()
-        .map(|(_, bytes)| {
-            medulla_persistence_records::decision_jobs::decode_artifact(&bytes, "resolution")
-        })
-        .collect::<Result<_, String>>()?;
+    // Only the named rows are kept; of two of one id the first stored counts.
+    let mut stored: BTreeMap<String, StoredResolution> = BTreeMap::new();
+    for row in ctx.store.decision_rows(ctx.tenant_id, "resolution:") {
+        let row: StoredResolution =
+            medulla_persistence_records::decision_jobs::decode_artifact(&row?.1, "resolution")?;
+        let id = &row.resolution.resolution_id;
+        if resolution_ids.iter().any(|asked| asked == id) && !stored.contains_key(id) {
+            stored.insert(id.clone(), row);
+        }
+    }
     let mut named = Vec::new();
     for id in resolution_ids.iter() {
         let found = stored
-            .iter()
-            .find(|row| row.resolution.resolution_id == *id)
+            .get(id)
             .filter(|row| {
                 matches!(
                     visible_entry(ctx.store, reader, &row.resolution.record_id),
@@ -351,35 +352,31 @@ fn load_history(
     ctx: &ExecutionContext,
     rule_id: &str,
 ) -> Result<(Vec<RuleProposal>, Vec<RuleTransition>), String> {
-    let rows = |prefix: String| -> Result<Vec<Vec<u8>>, String> {
-        Ok(ctx
-            .store
-            .decision_artifacts_with_prefix(ctx.tenant_id, &prefix, MAX_LOG_ROWS)?
-            .into_iter()
-            .map(|(_, bytes)| bytes)
-            .collect())
-    };
-    let proposals = rows(format!("rule-version:{rule_id}:"))?
-        .iter()
-        .map(|bytes| {
-            medulla_persistence_records::decision_jobs::decode_artifact(bytes, "rule proposal")
-        })
-        .collect::<Result<Vec<RuleProposal>, String>>()?;
-    let transitions = rows(format!("rule-transition:{rule_id}:"))?
-        .iter()
-        .map(|bytes| {
-            medulla_persistence_records::decision_jobs::decode_artifact(bytes, "rule transition")
-        })
-        .collect::<Result<Vec<RuleTransition>, String>>()?;
-    // A rule id may hold the colon of another's prefix; keep only this rule's rows.
-    let proposals = proposals
-        .into_iter()
-        .filter(|row| row.version.rule_id == rule_id)
-        .collect();
-    let transitions = transitions
-        .into_iter()
-        .filter(|step| step.rule_id == rule_id)
-        .collect();
+    // A rule id may hold the colon of another's prefix; only this rule's rows are kept.
+    let mut proposals: Vec<RuleProposal> = Vec::new();
+    for row in ctx
+        .store
+        .decision_rows(ctx.tenant_id, &format!("rule-version:{rule_id}:"))
+    {
+        let row: RuleProposal =
+            medulla_persistence_records::decision_jobs::decode_artifact(&row?.1, "rule proposal")?;
+        if row.version.rule_id == rule_id {
+            proposals.push(row);
+        }
+    }
+    let mut transitions: Vec<RuleTransition> = Vec::new();
+    for row in ctx
+        .store
+        .decision_rows(ctx.tenant_id, &format!("rule-transition:{rule_id}:"))
+    {
+        let step: RuleTransition = medulla_persistence_records::decision_jobs::decode_artifact(
+            &row?.1,
+            "rule transition",
+        )?;
+        if step.rule_id == rule_id {
+            transitions.push(step);
+        }
+    }
     Ok((proposals, transitions))
 }
 

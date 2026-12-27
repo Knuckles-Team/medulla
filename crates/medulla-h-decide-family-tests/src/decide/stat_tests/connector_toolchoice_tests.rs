@@ -329,7 +329,8 @@ async fn rank_catalog_accepts_two_thousand_and_refuses_one_more() {
 
     let before = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "", 100_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len();
     let too_large = decide(
@@ -350,7 +351,8 @@ async fn rank_catalog_accepts_two_thousand_and_refuses_one_more() {
     );
     let after = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "", 100_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len();
     assert_eq!(before, after, "a refusal logs no record");

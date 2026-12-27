@@ -67,6 +67,27 @@ impl GraphCore {
         Self::collect_by_label(index, &self.node_properties, label, after, limit)
     }
 
+    /// Every node of `label` in id order, however many there are. The rows are read page by page and
+    /// given one by one, so a walk holds one page and what its reader keeps
+    /// (MEDULLA-DURABLE-KERNEL-R103.2).
+    pub fn each_node_by_label<'a>(
+        &'a self,
+        label: &'a str,
+    ) -> impl Iterator<Item = (String, Vec<u8>)> + 'a {
+        const PAGE: usize = 1_024;
+        let mut page = Vec::new().into_iter();
+        let mut after: Option<String> = None;
+        std::iter::from_fn(move || {
+            if let Some(row) = page.next() {
+                return Some(row);
+            }
+            let rows = self.get_nodes_by_label_page(label, after.as_deref(), PAGE);
+            after = Some(rows.last()?.0.clone());
+            page = rows.into_iter();
+            page.next()
+        })
+    }
+
     /// Build the index of sorted ids unless it is there.
     fn build_node_id_index(&self) {
         // Build and publish while holding the topology read guard. Every

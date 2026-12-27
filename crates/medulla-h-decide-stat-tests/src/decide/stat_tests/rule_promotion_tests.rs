@@ -210,7 +210,8 @@ async fn contradicting_rule_is_rejected_and_compatible_rule_promotes() {
 
     let stored = || {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "rule_promotion:", 100)
+            .decision_rows(TENANT, "rule_promotion:")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .into_iter()
             .map(|(_, bytes)| {
@@ -308,7 +309,8 @@ async fn rejected_rule_is_audited_not_active() {
     // The rejection is audited as one stored record naming the invariant.
     let records: Vec<RulePromotionRecord> = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "rule_promotion:", 100)
+        .decision_rows(TENANT, "rule_promotion:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .into_iter()
         .map(|(_, bytes)| {
@@ -477,7 +479,8 @@ async fn rule_versions_move_through_approval_supersession_and_revocation() {
     assert!(again.unwrap_err().starts_with("RULE_NOT_ACTIVE"));
     let transitions = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "rule-transition:rule:tier:", 100)
+        .decision_rows(TENANT, "rule-transition:rule:tier:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(transitions.len(), 6, "every transition keeps its row");
 

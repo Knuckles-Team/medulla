@@ -45,9 +45,6 @@ use {
 /// The premise fact prefix every `Promotion` decision seals its reading under.
 pub const PREMISE_PREFIX: &str = "promotion.";
 
-/// Most decision-eval receipts a champion's score is searched in.
-const MAX_RECEIPTS: usize = 4_096;
-
 /// The decision artifact a rollout set is stored under, keyed by the digest
 /// that names its evidence (MEDULLA-DECISION-ENGINE-R805.9).
 pub fn rollouts_key(receipt_digest: &str) -> String {
@@ -138,11 +135,8 @@ pub fn decision_evidence(
 /// The top-1 accuracy of the real evaluation of `head` over the most items.
 fn champion_top1_ppm(sources: &EvidenceSources, head: &str) -> Result<Option<i64>, String> {
     let mut best: Option<(u64, i64)> = None;
-    for (_, bytes) in
-        sources
-            .store
-            .decision_artifacts_with_prefix(sources.tenant, "receipt:", MAX_RECEIPTS)?
-    {
+    for row in sources.store.decision_rows(sources.tenant, "receipt:") {
+        let (_, bytes) = row?;
         let receipt: DecisionEvalReceipt = decode_artifact(&bytes, "decision evaluation receipt")?;
         if receipt.head_digest != head || receipt.synthetic {
             continue;
@@ -182,9 +176,6 @@ pub fn rollout_evidence(
     Ok(evidence)
 }
 
-/// The most adoption rows a harness bundle's evidence is read from.
-const MAX_ADOPTIONS: usize = 100_000;
-
 /// The domain of the digest that names a bundle's evaluation set.
 const BUNDLE_SET_DOMAIN: &str = "eg/harness-bundle-evaluation-set/v1";
 
@@ -212,11 +203,8 @@ pub fn bundle_evidence(
     let graph = sources.graph.ok_or_else(unevaluated)?;
     let mut challenger_known = false;
     let mut contrasts: Vec<HarnessContrast> = Vec::new();
-    for (_, bytes) in sources.store.decision_artifacts_with_prefix(
-        sources.tenant,
-        ADOPTED_PREFIX,
-        MAX_ADOPTIONS,
-    )? {
+    for row in sources.store.decision_rows(sources.tenant, ADOPTED_PREFIX) {
+        let (_, bytes) = row?;
         let adopted: AdoptedHarness = decode_artifact(&bytes, "adopted harness")?;
         if format!("{}:{}", adopted.agent_ref, adopted.task_class) != definition_ref {
             continue;
@@ -513,9 +501,6 @@ pub fn promoted_tier(
     ))
 }
 
-/// The most revision rows a harness bundle target is searched in.
-const MAX_REVISION_ROWS: usize = 100_000;
-
 /// The subject checks of a harness champion (MEDULLA-ORCH-VOCAB-R801.7). A
 /// `HarnessComponent` target is a version node id of that component,
 /// `harness-component:<component_id>:sha256:<hex>`. A `HarnessBundle` target
@@ -550,9 +535,8 @@ fn harness_target_belongs(
         DefinitionKind::HarnessBundle => {
             let wanted = RevisionRow::subject_of(&subject.pointer_key());
             let held = store
-                .decision_artifacts_with_prefix(tenant, REVISION_KEY_PREFIX, MAX_REVISION_ROWS)?
-                .into_iter()
-                .map(|(_, bytes)| decode_artifact::<RevisionRow>(&bytes, "revision row"))
+                .decision_rows(tenant, REVISION_KEY_PREFIX)
+                .map(|row| decode_artifact::<RevisionRow>(&row?.1, "revision row"))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .any(|row| {

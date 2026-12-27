@@ -38,8 +38,6 @@ use medulla_stream::telemetry::incident_nodes::{
 /// Claim → entity edge relation `IncidentRelatedClaims` follows.
 pub const ABOUT: &str = "about";
 
-const MAX_INCIDENTS_READ: usize = 100_000;
-const MAX_SYMBOLS_READ: usize = 1_000_000;
 const DEFAULT_CLAIM_LIMIT: u32 = 100;
 const MAX_CLAIM_LIMIT: u32 = 1_000;
 
@@ -165,11 +163,7 @@ async fn incident_defect_operations(
     let graph = loaded.read.project_core(&loaded.core);
     let index = medulla_source_types::stack_frame::SymbolIndex::new(
         graph
-            .get_nodes_by_label(
-                medulla_source_types::stack_frame::SYMBOL_TYPE,
-                MAX_SYMBOLS_READ,
-            )
-            .into_iter()
+            .each_node_by_label(medulla_source_types::stack_frame::SYMBOL_TYPE)
             .filter_map(|(id, blob)| {
                 let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
                 medulla_source_types::stack_frame::SymbolRef::from_node(&id, &node)
@@ -212,11 +206,7 @@ async fn incident_defect_operations(
         if !stored.contains_key(&repo) {
             let mut defects: Vec<medulla_source_types::lifecycle::Defect> = loaded
                 .core
-                .get_nodes_by_label(
-                    medulla_source_types::lifecycle::DEFECT_TYPE,
-                    MAX_INCIDENTS_READ,
-                )
-                .into_iter()
+                .each_node_by_label(medulla_source_types::lifecycle::DEFECT_TYPE)
                 .filter_map(|(id, blob)| {
                     medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant), |node| {
                         medulla_source_types::lifecycle::defect_from_node(node, tenant)
@@ -296,8 +286,7 @@ async fn load(
         )?
     };
     let visible = core
-        .get_nodes_by_label(INCIDENT_TYPE, MAX_INCIDENTS_READ)
-        .into_iter()
+        .each_node_by_label(INCIDENT_TYPE)
         .filter(|(node_id, properties)| {
             authority.can_see_node(properties, core.is_schema_node(node_id))
         })

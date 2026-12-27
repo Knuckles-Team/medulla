@@ -32,8 +32,6 @@ use {
 use super::stat_executor::ExecutionContext;
 use {super::stat_log_reader::visible_entries, super::stat_log_reader::LogReader};
 
-/// The most rows of one record family a tenant's library read returns.
-const MAX_LIBRARY_ROWS: usize = 100_000;
 pub(super) const ADOPTED_PREFIX: &str = "harness-adopted:";
 const LESSON_PREFIX: &str = "harness-lesson:";
 pub(super) const CONTRAST_PREFIX: &str = "harness-contrast:";
@@ -51,9 +49,8 @@ fn load<T: DeserializeOwned>(
     noun: &str,
 ) -> Result<Vec<T>, String> {
     ctx.store
-        .decision_artifacts_with_prefix(ctx.tenant_id, prefix, MAX_LIBRARY_ROWS)?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact::<T>(&bytes, noun))
+        .decision_rows(ctx.tenant_id, prefix)
+        .map(|row| decode_artifact::<T>(&row?.1, noun))
         .collect()
 }
 
@@ -70,9 +67,11 @@ fn adopted_contrast(
 ) -> Result<(String, HarnessContrast), String> {
     let no_decision =
         |detail: &str| refuse(ImprovementLibraryRefusal::AdoptedHarnessNoDecision, detail);
-    let entry = visible_entries(ctx.store, reader)?
-        .into_iter()
-        .find(|entry| entry.record.record_digest == write.decision_record_digest)
+    let entry = visible_entries(ctx.store, reader)
+        .find(|entry| {
+            !matches!(entry, Ok(e) if e.record.record_digest != write.decision_record_digest)
+        })
+        .transpose()?
         .ok_or_else(|| no_decision("no committed record with that digest is visible"))?;
     let record = &entry.record;
     let decision = match (&record.question.kind, &record.inputs.harness_contrast) {

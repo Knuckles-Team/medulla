@@ -40,8 +40,6 @@ use {
     medulla_h_ingest_source::source_ingestion::drift_methods::QuarantineRow,
 };
 
-const MAX_QUARANTINES_READ: usize = 100_000;
-
 /// The refusal codes of `AttachApproved` that mean the approval receipt does not authorize
 /// this candidate: absent, pending, refused, expired or bound to another candidate.
 const APPROVAL_REFUSALS: [&str; 2] = ["SCHEMA_APPROVAL_REQUIRED", "SCHEMA_APPROVAL_MISMATCH"];
@@ -76,12 +74,11 @@ async fn read_graph(
 }
 
 /// Every quarantine row the caller can see, with its decoded properties.
-fn quarantine_rows(
-    core: &GraphCore,
-    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
-) -> Vec<QuarantineRow> {
-    core.get_nodes_by_label(SOURCE_QUARANTINE_TYPE, MAX_QUARANTINES_READ)
-        .into_iter()
+fn quarantine_rows<'a>(
+    core: &'a GraphCore,
+    authority: &'a medulla_server_api_knob_config::carrier::GraphReadAuthority,
+) -> impl Iterator<Item = QuarantineRow> + 'a {
+    core.each_node_by_label(SOURCE_QUARANTINE_TYPE)
         .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
         .filter_map(|(id, blob)| {
             let Ok(Value::Object(node)) = medulla_types::msgpack::decode_property_value(&blob)
@@ -90,7 +87,6 @@ fn quarantine_rows(
             };
             Some((id, node))
         })
-        .collect::<Vec<(String, Map<String, Value>)>>()
 }
 
 pub async fn drift_list(
@@ -103,7 +99,7 @@ pub async fn drift_list(
         require_tenant(verified)?;
         let (core, authority) = read_graph(state, req, verified).await?;
         let rows = quarantine_rows(&core, &authority);
-        Ok(list(&rows, verified.tenant(), request.stream.as_ref()))
+        Ok(list(rows, verified.tenant(), request))
     }
     .await;
     typed_response::<SchemaDriftListResult>(req.id, result)
@@ -118,7 +114,7 @@ pub async fn drift_get(
     let result = async {
         require_tenant(verified)?;
         let (core, authority) = read_graph(state, req, verified).await?;
-        let rows = quarantine_rows(&core, &authority);
+        let rows: Vec<QuarantineRow> = quarantine_rows(&core, &authority).collect();
         get(&rows, verified.tenant(), &request.drift_id)
     }
     .await;
@@ -183,7 +179,7 @@ pub async fn repair_propose(
         require_tenant(verified)?;
         let proposal = {
             let (core, authority) = read_graph(state, req, verified).await?;
-            let rows = quarantine_rows(&core, &authority);
+            let rows: Vec<QuarantineRow> = quarantine_rows(&core, &authority).collect();
             repair_proposal(&rows, verified.tenant(), &target)?
         };
         let response = schema_op(
@@ -238,7 +234,7 @@ pub async fn repair_approve(
         };
         let (proposal, in_force, composed) = {
             let (core, authority) = read_graph(state, req, verified).await?;
-            let rows = quarantine_rows(&core, &authority);
+            let rows: Vec<QuarantineRow> = quarantine_rows(&core, &authority).collect();
             let proposal =
                 approved_proposal(&rows, verified.tenant(), &target, &request.proposal_digest)?;
             let sources = core.schema_sources();

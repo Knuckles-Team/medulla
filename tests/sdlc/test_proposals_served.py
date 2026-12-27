@@ -222,7 +222,9 @@ async def test_mode_gates_proposals(start_medulla_server) -> None:
 
 
 async def _list(client, request: dict) -> list[dict]:
-    return _body(await client._send("ProposalList", {"request": request}, GRAPH))
+    page = _body(await client._send("ProposalList", {"request": request}, GRAPH))
+    assert page["next_cursor"] is None
+    return page["proposals"]
 
 
 async def _decide(client, proposal_id: str, decision: str) -> dict:
@@ -473,7 +475,7 @@ async def test_proposal_lands_only_through_changeset_and_gates(
                 "ProposalList", {"request": {"repo": graph, "state": "landed"}}, graph
             )
         )
-        assert [entry["id"] for entry in listed] == [proposal_id]
+        assert [entry["id"] for entry in listed["proposals"]] == [proposal_id]
     finally:
         if repo is not None:
             await repo.close()

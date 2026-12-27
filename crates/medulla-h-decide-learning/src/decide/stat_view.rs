@@ -37,9 +37,9 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 use {
     medulla_h_decide_base::decide::stat_log::evaluations_of,
+    medulla_h_decide_base::decide::stat_log_reader::held_in_memory,
     medulla_h_decide_base::decide::stat_log_reader::visible_entries,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 
 pub(super) fn text(value: Option<String>) -> Value {
@@ -166,6 +166,14 @@ pub(super) fn relation<T>(name: &str, columns: &[Col<T>], items: &[T]) -> Relati
     (schema_of(name, columns), rows)
 }
 
+/// The rows of one read, or its one refusal.
+fn each<T>(found: Result<Vec<T>, String>) -> Vec<Result<T, String>> {
+    match found {
+        Ok(rows) => rows.into_iter().map(Ok).collect(),
+        Err(error) => vec![Err(error)],
+    }
+}
+
 /// The caller's view of one tenant's decision log.
 pub struct DecisionViews {
     store: Arc<AgentLibraryStore>,
@@ -209,18 +217,13 @@ impl DecisionViews {
     }
 
     fn entries(&self) -> Result<Vec<DecisionLogEntry>, String> {
-        visible_entries(&self.store, &self.reader)
+        held_in_memory(visible_entries(&self.store, &self.reader))
     }
 
     fn resolutions_of(&self, record_id: &str) -> Result<Vec<StoredResolution>, String> {
         self.store
-            .decision_artifacts_with_prefix(
-                &self.reader.tenant_id,
-                &format!("resolution:{record_id}:"),
-                MAX_LOG_ROWS,
-            )?
-            .into_iter()
-            .map(|(_, bytes)| decode_artifact(&bytes, "abstention resolution"))
+            .decision_rows(&self.reader.tenant_id, &format!("resolution:{record_id}:"))
+            .map(|row| decode_artifact(&row?.1, "abstention resolution"))
             .collect()
     }
 }
@@ -228,13 +231,16 @@ impl DecisionViews {
 impl ReadOnlyRelations for DecisionViews {
     fn materialize(&self) -> Result<Vec<Relation>, String> {
         let entries = self.entries()?;
-        let mut evaluations = Vec::new();
-        let mut resolutions = Vec::new();
-        for entry in &entries {
-            let id = &entry.record.record_id;
-            evaluations.extend(evaluations_of(&self.store, &self.reader.tenant_id, id)?);
-            resolutions.extend(self.resolutions_of(id)?);
-        }
+        let tenant = &self.reader.tenant_id;
+        let evaluations = held_in_memory(entries.iter().flat_map(|entry| {
+            let found = evaluations_of(&self.store, tenant, &entry.record.record_id);
+            each(found)
+        }))?;
+        let resolutions = held_in_memory(
+            entries
+                .iter()
+                .flat_map(|entry| each(self.resolutions_of(&entry.record.record_id))),
+        )?;
         let mut relations = vec![
             relation("decisions", DECISION_COLUMNS, &entries),
             relation("decision_evaluations", EVALUATION_COLUMNS, &evaluations),

@@ -355,7 +355,8 @@ async fn unapproved_release_refuses_without_partial_write() {
     // (R615.5) are a separate family and are asserted by their own test.
     let stored_rows = || {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 100_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .into_iter()
             .filter(|(key, _)| !key.starts_with("writeback_audit:"))

@@ -12,9 +12,10 @@ use medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
 use medulla_catalog_types::graph_schema::drift::RepairProposal;
 use medulla_source_types_machine::schema_drift_methods::{
     DriftEvidence, DriftEvidenceRecord, DriftRecordView, DriftStreamView, SchemaDriftListAnswer,
-    SchemaRepairTarget, DRIFT_EVIDENCE_PROPERTY, DRIFT_NOT_FOUND, MAX_DRIFT_LIST,
+    SchemaDriftListRequest, SchemaRepairTarget, DRIFT_EVIDENCE_PROPERTY, DRIFT_NOT_FOUND,
     REPAIR_DIGEST_MISMATCH,
 };
+use medulla_types::list_page::ListPage;
 use medulla_types_contract::contract::ResourceId;
 
 /// One quarantine row: its node id and decoded properties.
@@ -62,23 +63,31 @@ fn view_of(row: &QuarantineRow, evidence: DriftEvidenceRecord) -> DriftRecordVie
     }
 }
 
-/// The drifts of `tenant`, ordered by id, optionally of one stream. `SchemaDriftList`.
+/// One page of the drifts of `tenant`, ordered by id, optionally of one stream. `SchemaDriftList`.
 pub fn list(
-    rows: &[QuarantineRow],
+    rows: impl Iterator<Item = QuarantineRow>,
     tenant: &str,
-    stream: Option<&ResourceId>,
+    request: SchemaDriftListRequest,
 ) -> SchemaDriftListAnswer {
-    let mut drifts: Vec<DriftRecordView> = rows
-        .iter()
-        .filter_map(|row| Some((row, evidence_of(row, tenant)?)))
-        .map(|(row, evidence)| view_of(row, evidence))
-        .filter(|view| {
-            stream.is_none_or(|wanted| view.streams.iter().any(|drift| &drift.stream == wanted))
-        })
-        .collect();
-    drifts.sort_by(|left, right| left.drift_id.cmp(&right.drift_id));
-    drifts.truncate(MAX_DRIFT_LIST);
-    SchemaDriftListAnswer { drifts }
+    let mut page = ListPage::new(request.cursor, request.limit);
+    for row in rows {
+        if !page.wants(&row.0) {
+            continue;
+        }
+        let Some(evidence) = evidence_of(&row, tenant) else {
+            continue;
+        };
+        let view = view_of(&row, evidence);
+        let wanted = request.stream.as_ref();
+        if wanted.is_none_or(|wanted| view.streams.iter().any(|drift| &drift.stream == wanted)) {
+            page.offer(row.0, view);
+        }
+    }
+    let (drifts, next_cursor) = page.finish();
+    SchemaDriftListAnswer {
+        drifts,
+        next_cursor,
+    }
 }
 
 fn not_found(drift_id: &str) -> String {
@@ -209,14 +218,17 @@ mod tests {
             row("q1", "tenant-a", "items", serde_json::json!({"name": 7})),
             row("q2", "tenant-b", "items", serde_json::json!({"name": 7})),
         ];
-        let listed = list(&rows, "tenant-a", None);
+        let of = |stream: Option<&str>| SchemaDriftListRequest {
+            stream: stream.map(|stream| ResourceId::new(stream).unwrap()),
+            cursor: None,
+            limit: None,
+        };
+        let listed = list(rows.iter().cloned(), "tenant-a", of(None));
         assert_eq!(listed.drifts.len(), 1);
         assert_eq!(listed.drifts[0].drift_id, "q1");
-        assert!(
-            list(&rows, "tenant-a", Some(&ResourceId::new("other").unwrap()))
-                .drifts
-                .is_empty()
-        );
+        assert!(list(rows.iter().cloned(), "tenant-a", of(Some("other")))
+            .drifts
+            .is_empty());
         assert!(get(&rows, "tenant-a", "q1").is_ok());
         // Another tenant's drift and an unknown id answer the same body but for the id asked.
         let other = get(&rows, "tenant-a", "q2").unwrap_err();

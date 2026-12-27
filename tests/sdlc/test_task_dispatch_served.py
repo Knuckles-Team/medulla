@@ -635,7 +635,9 @@ def test_failed_task_opens_defect_and_evidence_for_proposal(
             listed = body(
                 await owner._send("ProposalList", {"request": {"repo": graph}}, graph)
             )
-            entry = next(row for row in listed if row["id"] == raised["node_id"])
+            entry = next(
+                row for row in listed["proposals"] if row["id"] == raised["node_id"]
+            )
             # spec: MEDULLA-SDLC-R015.5
             assert [cited["record_id"] for cited in entry["evidence"]] == verdicts
             assert {cited["kind"] for cited in entry["evidence"]} == {"gate_result"}

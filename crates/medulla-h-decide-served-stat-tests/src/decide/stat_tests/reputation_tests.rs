@@ -65,6 +65,53 @@ async fn reputations_count_only_independent_outcomes_the_caller_may_read() {
     }
 }
 
+/// The counts beside the log move with each outcome and its removal, once for a repeated
+/// write, and a recount from the log finds nothing to correct.
+// spec: MEDULLA-DECISION-ENGINE-R066.6
+#[tokio::test]
+async fn the_kept_counts_follow_the_log() {
+    use medulla_persistence_records::decision_jobs::{evaluation_key, record_key};
+    use medulla_persistence_records::decision_log_counts::CountOf;
+    let h = Harness::new().await;
+    labelled(&h, 12, 9).await;
+    let decider = principal_of("decider");
+    let kept = |kind| h.store.outcome_counts(TENANT, &decider, kind).unwrap();
+    let of_option = || {
+        kept(CountOf::Option)
+            .get("plan-hyde")
+            .map(|count| (count.trials, count.successes))
+    };
+    assert_eq!(of_option(), Some((12, 9)));
+    let agents = kept(CountOf::Agent);
+    assert_eq!(agents["retriever-agent"].trials, 12);
+    let days = &agents["retriever-agent"].days;
+    assert_eq!(days.values().map(|(trials, _)| trials).sum::<u64>(), 12);
+
+    // The same outcome written again counts once.
+    let first = evaluation_key("rec-0", "");
+    let row = h.store.decision_rows(TENANT, &first).next().unwrap();
+    h.store
+        .put_decision_artifacts(TENANT, &[row.unwrap()])
+        .unwrap();
+    assert_eq!(of_option(), Some((12, 9)));
+    assert_eq!(h.store.recount_outcomes(TENANT).unwrap(), 0);
+
+    // A record that goes takes its outcome out of the counts.
+    h.store
+        .remove_decision_artifacts(TENANT, &[record_key("rec-0")], &[first])
+        .unwrap();
+    assert_eq!(of_option(), Some((11, 8)));
+    assert_eq!(h.store.recount_outcomes(TENANT).unwrap(), 0);
+
+    // Counts that are lost come back from the log.
+    h.store
+        .remove_decision_artifacts(TENANT, &[], &["log-count:".to_string()])
+        .unwrap();
+    assert_eq!(of_option(), None);
+    assert!(h.store.recount_outcomes(TENANT).unwrap() > 0);
+    assert_eq!(of_option(), Some((11, 8)));
+}
+
 #[tokio::test]
 async fn below_the_support_floor_a_reputation_has_no_numbers() {
     let h = Harness::new().await;

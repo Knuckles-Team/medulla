@@ -134,9 +134,6 @@ pub async fn active_space(
         .transpose()
 }
 
-/// Most generation cycle jobs one tenant's resolution scans.
-const MAX_CYCLE_JOBS: usize = 4_096;
-
 /// The space of the activated cycle whose shadow graph is `graph`, the
 /// generation `logical` resolves to; `None` when no cycle activated it (the
 /// logical graph itself, or a space declared by hand).
@@ -149,14 +146,9 @@ fn activated_space(
     use medulla_decision_types::decision::statistical::retrieval_generation::{
         GenerationCycleJob, GenerationCycleState,
     };
-    let jobs = store.decision_artifacts_with_prefix(
-        tenant,
-        &super::stat_generation_cycle::job_key(""),
-        MAX_CYCLE_JOBS,
-    )?;
-    for (_, bytes) in jobs {
+    for row in store.decision_rows(tenant, &super::stat_generation_cycle::job_key("")) {
         let job: GenerationCycleJob = medulla_persistence_records::decision_jobs::decode_artifact(
-            &bytes,
+            &row?.1,
             "generation cycle",
         )?;
         let cycle = &job.cycle;

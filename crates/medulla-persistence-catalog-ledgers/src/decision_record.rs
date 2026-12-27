@@ -241,12 +241,12 @@ pub trait DecisionRecordExt {
         record_id: &str,
     ) -> Result<Option<Vec<u8>>, String>;
 
-    /// Every committed record body of `tenant_id`, ordered by record id. A
-    /// tenant holding more than `limit` bodies is refused by name rather than
-    /// listed partially.
-    fn decision_record_bodies(
+    /// At most `limit` committed record bodies of `tenant_id` after record id `after`
+    /// (exclusive), ordered by record id.
+    fn decision_record_page(
         &self,
         tenant_id: &str,
+        after: &str,
         limit: usize,
     ) -> Result<Vec<(String, Vec<u8>)>, String>;
 
@@ -310,29 +310,27 @@ impl DecisionRecordExt for AgentLibraryStore {
             .map(|row| row.value().to_vec()))
     }
 
-    fn decision_record_bodies(
+    fn decision_record_page(
         &self,
         tenant_id: &str,
+        after: &str,
         limit: usize,
     ) -> Result<Vec<(String, Vec<u8>)>, String> {
         let read = self.read()?;
         let table = read.open_owner_table(medulla_storage::DECISION_RECORDS)?;
         let mut out = Vec::new();
         for row in table
-            .range((tenant_id, "")..)
+            .range((tenant_id, after)..)
             .map_err(|error| error.to_string())?
         {
             let (key, value) = row.map_err(|error| error.to_string())?;
             let (row_tenant, record_id) = key.value();
-            if row_tenant != tenant_id {
+            if row_tenant != tenant_id || out.len() >= limit {
                 break;
             }
-            if out.len() == limit {
-                return Err(format!(
-                    "DECISION_LOG_TOO_LARGE: more than {limit} assembly records"
-                ));
+            if record_id != after {
+                out.push((record_id.to_string(), value.value().to_vec()));
             }
-            out.push((record_id.to_string(), value.value().to_vec()));
         }
         Ok(out)
     }

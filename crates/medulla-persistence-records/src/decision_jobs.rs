@@ -89,6 +89,7 @@ fn put_absent(
     mutable: &[String],
 ) -> Result<(), String> {
     let mut table = owner.open_table(DECISION_ARTIFACTS)?;
+    let mut fresh: Vec<&str> = Vec::new();
     for (key, bytes) in rows {
         if mutable.contains(key) {
             table
@@ -111,7 +112,18 @@ fn put_absent(
                 table
                     .insert((tenant_id, key.as_str()), bytes.as_slice())
                     .map_err(|error| error.to_string())?;
+                fresh.push(key);
             }
+        }
+    }
+    // A replay writes nothing, so it counts nothing.
+    let fresh = fresh.into_iter();
+    super::decision_log_counts::move_counts(owner, &mut table, tenant_id, fresh, true)?;
+    for (key, _) in rows {
+        for (index_key, value) in super::decision_log_index::rows_of(&table, tenant_id, key)? {
+            table
+                .insert((tenant_id, index_key.as_str()), value.as_slice())
+                .map_err(|error| error.to_string())?;
         }
     }
     Ok(())
@@ -201,6 +213,21 @@ impl AgentLibraryStore {
                 }
             }
             doomed.extend(keys.iter().cloned());
+            doomed.sort_unstable();
+            doomed.dedup();
+            let gone = doomed.iter().map(String::as_str);
+            super::decision_log_counts::move_counts(owner, &mut table, tenant_id, gone, false)?;
+            // The rows that lead to a removed row go with it.
+            let mut leading: Vec<String> = Vec::new();
+            for key in &doomed {
+                let found = super::decision_log_index::rows_of(&table, tenant_id, key)?;
+                leading.extend(found.into_iter().map(|(key, _)| key));
+            }
+            for key in &leading {
+                table
+                    .remove((tenant_id, key.as_str()))
+                    .map_err(|error| error.to_string())?;
+            }
             for key in doomed {
                 if table
                     .remove((tenant_id, key.as_str()))
@@ -276,15 +303,18 @@ impl AgentLibraryStore {
         })
     }
 
-    /// Every decision artifact of `tenant_id` whose key starts with `prefix`,
-    /// in key order. Refuses rather than truncates past `limit`.
-    pub fn decision_artifacts_with_prefix(
-        &self,
-        tenant_id: &str,
-        prefix: &str,
-        limit: usize,
-    ) -> Result<Vec<(String, Vec<u8>)>, String> {
-        self.scan_decision_artifacts(tenant_id, prefix, None, limit, true)
+    /// The decision artifacts of `tenant_id` whose key starts with `prefix`, in key order,
+    /// read page by page while the caller walks them: any number of rows is read to its end
+    /// and no more than one page of them is held (MEDULLA-DECISION-ENGINE-R066.5).
+    pub fn decision_rows<'a>(&'a self, tenant_id: &str, prefix: &str) -> DecisionRows<'a> {
+        DecisionRows {
+            store: self,
+            tenant_id: tenant_id.to_string(),
+            prefix: prefix.to_string(),
+            after: None,
+            page: Vec::new().into_iter(),
+            ended: false,
+        }
     }
 
     /// Read at most `limit` tenant rows after an exclusive key cursor. The
@@ -295,17 +325,6 @@ impl AgentLibraryStore {
         prefix: &str,
         after: Option<&str>,
         limit: usize,
-    ) -> Result<Vec<(String, Vec<u8>)>, String> {
-        self.scan_decision_artifacts(tenant_id, prefix, after, limit, false)
-    }
-
-    fn scan_decision_artifacts(
-        &self,
-        tenant_id: &str,
-        prefix: &str,
-        after: Option<&str>,
-        limit: usize,
-        reject_truncation: bool,
     ) -> Result<Vec<(String, Vec<u8>)>, String> {
         let read = self.read()?;
         let table = read.open_owner_table(DECISION_ARTIFACTS)?;
@@ -322,15 +341,10 @@ impl AgentLibraryStore {
             if after == Some(row_key) {
                 continue;
             }
-            if reject_truncation && out.len() == limit {
-                return Err(format!(
-                    "DECISION_LOG_TOO_LARGE: more than {limit} rows under {prefix}"
-                ));
-            }
-            out.push((row_key.to_string(), value.value().to_vec()));
-            if !reject_truncation && out.len() == limit {
+            if out.len() >= limit {
                 break;
             }
+            out.push((row_key.to_string(), value.value().to_vec()));
         }
         Ok(out)
     }
@@ -350,8 +364,56 @@ impl AgentLibraryStore {
 /// committed retrieval-plan record by the decision log's outcome join.
 pub const RETRIEVAL_OUTCOME_PREFIX: &str = "retrieval:";
 
-/// Rows read per page while scanning retrieval outcomes.
-const OUTCOME_PAGE_ROWS: usize = 1_000;
+/// Rows one page of [`DecisionRows`] holds.
+const ROWS_PER_PAGE: usize = 256;
+
+/// The rows of one key family, read page by page: see [`AgentLibraryStore::decision_rows`].
+pub struct DecisionRows<'a> {
+    store: &'a AgentLibraryStore,
+    tenant_id: String,
+    prefix: String,
+    after: Option<String>,
+    page: std::vec::IntoIter<(String, Vec<u8>)>,
+    ended: bool,
+}
+
+impl DecisionRows<'_> {
+    /// Start after `key` (exclusive) instead of at the first row of the family.
+    pub fn starting_after(mut self, key: String) -> Self {
+        self.after = Some(key);
+        self
+    }
+}
+
+impl Iterator for DecisionRows<'_> {
+    type Item = Result<(String, Vec<u8>), String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(row) = self.page.next() {
+            return Some(Ok(row));
+        }
+        if self.ended {
+            return None;
+        }
+        let read = self.store.decision_artifacts_page(
+            &self.tenant_id,
+            &self.prefix,
+            self.after.as_deref(),
+            ROWS_PER_PAGE,
+        );
+        let page = match read {
+            Ok(page) => page,
+            Err(error) => {
+                self.ended = true;
+                return Some(Err(error));
+            }
+        };
+        self.ended = page.len() < ROWS_PER_PAGE;
+        self.after = page.last().map(|(key, _)| key.clone());
+        self.page = page.into_iter();
+        self.page.next().map(Ok)
+    }
+}
 
 impl AgentLibraryStore {
     /// The distinct span ids that retrieval outcomes of `tenant_id` recorded as
@@ -363,30 +425,14 @@ impl AgentLibraryStore {
         since_ms: u64,
     ) -> Result<std::collections::BTreeSet<String>, String> {
         let mut cited = std::collections::BTreeSet::new();
-        let mut after: Option<String> = None;
-        loop {
-            let page = self.decision_artifacts_page(
-                tenant_id,
-                RETRIEVAL_OUTCOME_PREFIX,
-                after.as_deref(),
-                OUTCOME_PAGE_ROWS,
-            )?;
-            let Some((last, _)) = page.last() else {
-                return Ok(cited);
-            };
-            after = Some(last.clone());
-            let full = page.len() == OUTCOME_PAGE_ROWS;
-            for (_, bytes) in &page {
-                let stored: medulla_decision_run_types::decision::statistical::retrieval::StoredRetrievalOutcome =
-                    decode_artifact(bytes, "retrieval outcome")?;
-                if stored.recorded_at_ms >= since_ms {
-                    cited.extend(stored.outcome.cited.as_slice().iter().cloned());
-                }
-            }
-            if !full {
-                return Ok(cited);
+        for row in self.decision_rows(tenant_id, RETRIEVAL_OUTCOME_PREFIX) {
+            let stored: medulla_decision_run_types::decision::statistical::retrieval::StoredRetrievalOutcome =
+                decode_artifact(&row?.1, "retrieval outcome")?;
+            if stored.recorded_at_ms >= since_ms {
+                cited.extend(stored.outcome.cited.as_slice().iter().cloned());
             }
         }
+        Ok(cited)
     }
 }
 

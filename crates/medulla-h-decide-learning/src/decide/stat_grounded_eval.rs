@@ -38,9 +38,6 @@ use {
 use super::stat_jobs::{ArtifactRows, JobRun};
 use medulla_h_decide_base::decide::stat_support::resolve_policy;
 
-/// The most stored revisions of one input set a scan reads.
-const PIN_SCAN_LIMIT: usize = 4096;
-
 fn refused(code: &str, detail: impl std::fmt::Display) -> String {
     format!("{code}: {detail}")
 }
@@ -134,9 +131,8 @@ fn check_scorer(request: &GroundedAnswerRequest) -> Result<(), String> {
 fn check_pins(store: &AgentLibraryStore, request: &GroundedAnswerRequest) -> Result<(), String> {
     for (role, pinned) in request.bindings() {
         let prefix = grounded_pin_prefix(&pinned.id);
-        let stored =
-            store.decision_artifacts_with_prefix(&request.tenant_id, &prefix, PIN_SCAN_LIMIT)?;
-        for (key, bytes) in stored {
+        for row in store.decision_rows(&request.tenant_id, &prefix) {
+            let (key, bytes) = row?;
             let suffix = &key[prefix.len()..];
             let Ok(revision) = suffix.parse::<u32>() else {
                 continue;

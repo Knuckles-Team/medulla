@@ -346,8 +346,6 @@ const TIERS: [MemoryTier; 4] = [
 ];
 /// The tiers `MemoryExport` returns.
 const EXPORT_TIERS: [MemoryTier; 2] = [MemoryTier::Procedural, MemoryTier::Semantic];
-/// Most nodes one tier scan reads.
-const SCAN_CAP_PER_TIER: usize = 50_000;
 /// Most records one consolidation plan covers.
 const PLAN_RECORD_CAP: usize = 2_048;
 /// Most neighbours kept per record for the plan.
@@ -474,8 +472,7 @@ pub struct SessionTurn {
 /// The turns `tenant` holds for `session_id` that name a speaker, oldest first. A record of
 /// another tenant never counts, even when it names the same session id.
 pub fn session_turns(core: &GraphCore, tenant: &str, session_id: &str) -> Vec<SessionTurn> {
-    let mut turns: Vec<SessionTurn> = load(core, tenant, &TIERS)
-        .into_iter()
+    let mut turns: Vec<SessionTurn> = each_memory(core, tenant, &TIERS)
         .map(|stored| stored.record)
         .filter(|record| !record.forgotten)
         .filter(|record| {
@@ -524,7 +521,7 @@ pub fn read_usage(core: &GraphCore, tenant: &str) -> Option<u64> {
 fn scan_usage(core: &GraphCore, tenant: &str) -> u64 {
     TIERS
         .iter()
-        .flat_map(|tier| core.get_nodes_by_label(tier.node_type(), SCAN_CAP_PER_TIER))
+        .flat_map(|tier| core.each_node_by_label(tier.node_type()))
         .filter(|(_, blob)| decode(blob, tenant).is_some())
         .map(|(_, blob)| blob.len() as u64)
         .sum()
@@ -621,8 +618,7 @@ fn read_episode(core: &GraphCore, tenant: &str, episode_id: &str) -> Option<Epis
 
 /// Every episode of `tenant` whose row `reads` admits.
 fn load_episodes(core: &GraphCore, tenant: &str, reads: &dyn Fn(&str) -> bool) -> Vec<Episode> {
-    core.get_nodes_by_label(EPISODE_TYPE, SCAN_CAP_PER_TIER)
-        .into_iter()
+    core.each_node_by_label(EPISODE_TYPE)
         .filter(|(id, _)| reads(id))
         .filter_map(|(_, blob)| decode_episode(&blob, tenant))
         .collect()
@@ -783,20 +779,18 @@ fn batch_of(operations: Vec<serde_json::Value>) -> Result<Method, String> {
     Ok(Method::BatchUpdate { operations_msgpack })
 }
 
-/// Every record of `tenant` in the named tiers, in `memory_id` order per tier.
-fn load(core: &GraphCore, tenant: &str, tiers: &[MemoryTier]) -> Vec<Stored> {
-    let mut stored: Vec<Stored> = tiers
+/// Every record of `tenant` in the named tiers, tier by tier and in `memory_id` order in each.
+/// The walk holds one page of rows, so a reader keeps only what it takes.
+fn each_memory<'a>(
+    core: &'a GraphCore,
+    tenant: &'a str,
+    tiers: &'a [MemoryTier],
+) -> impl Iterator<Item = Stored> + 'a {
+    TIERS
         .iter()
-        .flat_map(|tier| core.get_nodes_by_label(tier.node_type(), SCAN_CAP_PER_TIER))
+        .filter(|tier| tiers.contains(tier))
+        .flat_map(|tier| core.each_node_by_label(tier.node_type()))
         .filter_map(|(_, blob)| decode(&blob, tenant))
-        .collect();
-    stored.sort_by(|a, b| {
-        a.record
-            .tier
-            .cmp(&b.record.tier)
-            .then_with(|| a.record.memory_id.as_str().cmp(b.record.memory_id.as_str()))
-    });
-    stored
 }
 
 /// The one answer for a memory record the caller cannot see, whether it is absent or another
@@ -1471,7 +1465,7 @@ fn raise_by_derivations(
     } else {
         &request.tiers
     };
-    for stored in load(core, tenant, tiers) {
+    for stored in each_memory(core, tenant, tiers) {
         if !searched_by_request(&stored) {
             continue;
         }
@@ -1869,41 +1863,53 @@ pub fn recall(
         if request.include_media {
             raise_by_derivations(core, tenant, request, &searched_by_request, &mut candidates);
         }
-    } else if has_keywords {
-        candidates = load(core, tenant, tiers)
-            .into_iter()
-            .filter(|stored| searched_by_request(stored))
-            .map(|stored| (0.0, stored))
-            .collect();
     }
-    let mut ranked: Vec<(f64, Stored)> = candidates
-        .into_iter()
-        .map(|(semantic, stored)| {
-            let lexical = keyword_overlap(core, &stored.record, &keywords);
-            let score = match (has_embedding, has_keywords) {
-                (true, true) => SEMANTIC_WEIGHT * semantic + KEYWORD_WEIGHT * lexical,
-                (true, false) => semantic,
-                _ => lexical,
-            };
-            (score, stored)
-        })
-        .filter(|(score, _)| *score > 0.0)
-        .collect();
-    ranked.sort_by(|a, b| {
-        b.0.total_cmp(&a.0).then_with(|| {
-            a.1.record
-                .memory_id
-                .as_str()
-                .cmp(b.1.record.memory_id.as_str())
-        })
-    });
+    let score_of = |semantic: f64, stored: &Stored| {
+        let lexical = keyword_overlap(core, &stored.record, &keywords);
+        match (has_embedding, has_keywords) {
+            (true, true) => SEMANTIC_WEIGHT * semantic + KEYWORD_WEIGHT * lexical,
+            (true, false) => semantic,
+            _ => lexical,
+        }
+    };
+    // A keyword may match every record, so the ranking holds the score, the id and the cost of a
+    // match. The record itself is read when it is a hit.
+    let rank_of = |semantic: f64, stored: &Stored| {
+        let score = score_of(semantic, stored);
+        let cost = kernel::record_tokens(&stored.record);
+        let id = stored.record.memory_id.as_str().to_owned();
+        (score > 0.0 && cost <= request.budget).then_some((score, id, cost))
+    };
+    let mut ranked: Vec<(f64, String, u32)> = if has_embedding {
+        let found = candidates.iter();
+        found
+            .filter_map(|(semantic, stored)| rank_of(*semantic, stored))
+            .collect()
+    } else if has_keywords {
+        each_memory(core, tenant, tiers)
+            .filter(|stored| searched_by_request(stored))
+            .filter_map(|stored| rank_of(0.0, &stored))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    drop(candidates);
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut hits = Vec::new();
     let mut tokens_used: u32 = 0;
-    for (score, stored) in ranked {
-        let cost = kernel::record_tokens(&stored.record);
+    for (score, memory_id, cost) in ranked {
+        if tokens_used == request.budget {
+            break;
+        }
         if tokens_used.saturating_add(cost) > request.budget {
             continue;
         }
+        let Some(stored) = core
+            .get_node_properties(&node_id(tenant, &memory_id))
+            .and_then(|blob| decode(&blob, tenant))
+        else {
+            continue;
+        };
         tokens_used += cost;
         hits.push(MemoryHit {
             record: stored.record,
@@ -1915,8 +1921,7 @@ pub fn recall(
     let mementos = match &request.prime_session {
         None => Vec::new(),
         Some(session) => {
-            let records: Vec<MemoryRecord> = load(core, tenant, &TIERS)
-                .into_iter()
+            let records: Vec<MemoryRecord> = each_memory(core, tenant, &TIERS)
                 .filter(visible)
                 .filter(|stored| stored.record.session_id.as_ref() == Some(session))
                 .map(|stored| stored.record)
@@ -1927,10 +1932,10 @@ pub fn recall(
     };
 
     let plan = request.include_plan.then(|| {
-        let searched: Vec<MemoryRecord> = load(core, tenant, tiers)
-            .into_iter()
+        let searched: Vec<MemoryRecord> = each_memory(core, tenant, tiers)
             .filter(|stored| searched_by_request(stored))
             .map(|stored| stored.record)
+            .take(PLAN_RECORD_CAP + 1)
             .collect();
         plan_over(core, tenant, &searched)
     });
@@ -2003,12 +2008,14 @@ fn plan_over(
             neighbours.insert(record.memory_id.clone(), near);
         }
     }
-    kernel::plan_consolidation(
+    let mut plan = kernel::plan_consolidation(
         covered,
         &neighbours,
         merge_cosine,
         knob_decimal(&kernel::IMPORTANCE_FLOOR),
-    )
+    );
+    plan.more = searched.len() > covered.len();
+    plan
 }
 
 /// Domain of the manifest digest (MEDULLA-DECISION-ENGINE-R651.5).
@@ -2028,11 +2035,38 @@ fn hex_digest(domain: &str, canonical: &[u8]) -> String {
         .collect()
 }
 
-/// SHA-256 over the canonical JSON of `records` in order, 64 lowercase hex characters.
-fn manifest_digest(records: &[MemoryRecord]) -> Result<String, String> {
-    let canonical = serde_json::to_vec(records)
-        .map_err(|error| refuse("INTERNAL", format!("manifest encoding: {error}")))?;
-    Ok(hex_digest(MANIFEST_DIGEST_DOMAIN, &canonical))
+/// SHA-256 over the canonical JSON of all exported records in order, 64 lowercase hex characters.
+/// The records are taken one by one: the bytes are those of the whole JSON array.
+struct ManifestDigest {
+    hasher: Sha256,
+    records: u32,
+}
+
+impl ManifestDigest {
+    fn new() -> Self {
+        let mut hasher = Sha256::new();
+        hasher.update(MANIFEST_DIGEST_DOMAIN.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(b"[");
+        Self { hasher, records: 0 }
+    }
+
+    fn take(&mut self, record: &MemoryRecord) -> Result<(), String> {
+        let canonical = serde_json::to_vec(record)
+            .map_err(|error| refuse("INTERNAL", format!("manifest encoding: {error}")))?;
+        if self.records > 0 {
+            self.hasher.update(b",");
+        }
+        self.hasher.update(&canonical);
+        self.records = self.records.saturating_add(1);
+        Ok(())
+    }
+
+    fn finish(mut self) -> String {
+        self.hasher.update(b"]");
+        let digest = self.hasher.finalize();
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
 }
 
 /// SHA-256 over the canonical recall plan: the query, the filters, the scope
@@ -2075,9 +2109,11 @@ fn manifest_drift(
     tenant: &str,
     previous: &str,
 ) -> Result<MemoryDriftReport, String> {
-    let current = export(core, tenant, &MemoryExportRequest::default())?
-        .manifest
-        .manifest_digest;
+    let mut manifest = ManifestDigest::new();
+    for record in each_exported(core, tenant) {
+        manifest.take(&record)?;
+    }
+    let current = manifest.finish();
     Ok(MemoryDriftReport {
         cka_q16: None,
         psi_q16: None,
@@ -2087,7 +2123,24 @@ fn manifest_drift(
     })
 }
 
-/// Answer one export for `tenant`.
+/// Every record an export holds, in export order.
+fn each_exported<'a>(
+    core: &'a GraphCore,
+    tenant: &'a str,
+) -> impl Iterator<Item = MemoryRecord> + 'a {
+    each_memory(core, tenant, &EXPORT_TIERS)
+        .map(|stored| stored.record)
+        .filter(|record| !record.forgotten)
+}
+
+/// The place of `record` in the export, as a cursor: the number of its tier, then its id.
+fn export_cursor(record: &MemoryRecord) -> String {
+    let tier = EXPORT_TIERS.iter().position(|tier| *tier == record.tier);
+    format!("{}:{}", tier.unwrap_or_default(), record.memory_id.as_str())
+}
+
+/// Answer one page of the export of `tenant`. The manifest speaks of the whole export, so it is
+/// the same on every page as long as no record changed.
 pub fn export(
     core: &GraphCore,
     tenant: &str,
@@ -2099,22 +2152,34 @@ pub fn export(
         .map_or(knob_integer(&kernel::EXPORT_MAX_RECORDS), i64::from)
         .clamp(min, max);
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    let mut records: Vec<MemoryRecord> = load(core, tenant, &EXPORT_TIERS)
-        .into_iter()
-        .filter(|stored| !stored.record.forgotten)
-        .map(|stored| stored.record)
-        .collect();
-    let truncated = records.len() > limit;
-    records.truncate(limit);
-    let manifest_digest = manifest_digest(&records)?;
+    let after = request.cursor.as_deref();
+    if after.is_some_and(|cursor| !cursor.starts_with("0:") && !cursor.starts_with("1:")) {
+        return Err(invalid("cursor is not the next_cursor of an export page"));
+    }
+    let mut manifest = ManifestDigest::new();
+    let mut records: Vec<MemoryRecord> = Vec::new();
+    let mut truncated = false;
+    for record in each_exported(core, tenant) {
+        manifest.take(&record)?;
+        if after.is_some_and(|after| export_cursor(&record).as_str() <= after) {
+            continue;
+        }
+        if records.len() < limit {
+            records.push(record);
+        } else {
+            truncated = true;
+        }
+    }
+    let next_cursor = records.last().filter(|_| truncated).map(export_cursor);
     Ok(MemoryExportResult {
         manifest: MemoryExportManifest {
             tiers: EXPORT_TIERS.to_vec(),
-            record_count: u32::try_from(records.len()).unwrap_or(u32::MAX),
-            manifest_digest,
+            record_count: manifest.records,
+            manifest_digest: manifest.finish(),
             truncated,
         },
         records,
+        next_cursor,
     })
 }
 
@@ -2130,8 +2195,7 @@ fn resolve_memory_scope(
         return Ok(None);
     };
     let agent_id = ctx.read_authority.verified_actor()?.to_string();
-    let visible: BTreeSet<String> = load(ctx.core, tenant, &TIERS)
-        .into_iter()
+    let visible: BTreeSet<String> = each_memory(ctx.core, tenant, &TIERS)
         .filter_map(|stored| {
             stored
                 .record

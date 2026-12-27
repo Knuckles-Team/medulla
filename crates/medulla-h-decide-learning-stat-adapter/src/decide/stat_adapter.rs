@@ -33,6 +33,7 @@ use medulla_decision_types::decision::statistical::retrieval_generation::IndexAd
 use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
 use medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
+use medulla_h_decide_base::decide::stat_log_reader::held_in_memory;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -150,17 +151,10 @@ fn judged_item(
 
 /// Every stored feedback event of `tenant`, in key order.
 fn feedback_events(store: &AgentLibraryStore, tenant: &str) -> Result<Vec<FeedbackEvent>, String> {
-    store
-        .decision_artifacts_with_prefix(tenant, FEEDBACK_PREFIX, MAX_FEEDBACK_ROWS)?
-        .iter()
-        .map(|(_, bytes)| {
-            decode_artifact::<StoredFeedback>(bytes, "feedback event").map(|row| row.event)
-        })
-        .collect()
+    held_in_memory(store.decision_rows(tenant, FEEDBACK_PREFIX).map(|row| {
+        decode_artifact::<StoredFeedback>(&row?.1, "feedback event").map(|row| row.event)
+    }))
 }
-
-/// Most stored feedback events one fit reads.
-const MAX_FEEDBACK_ROWS: usize = 100_000;
 
 pub fn held_out(record_id: &str, per_mille: u16) -> bool {
     let digest = digest_text(HOLDOUT_DOMAIN, &record_id);
@@ -260,9 +254,6 @@ fn receipt_of(
     }
 }
 
-/// Most run receipts one fit reads.
-const MAX_RUN_RECEIPTS: usize = 100_000;
-
 /// Whether a judged retrieval belongs to `scope`: the graph scope covers every
 /// retrieval, a corpus scope the retrievals whose plan anchored on that corpus
 /// class, a capability scope those made for that task class.
@@ -280,9 +271,8 @@ fn in_scope(outcome: &RetrievalOutcome, scope: &AdapterScope) -> bool {
 /// The decisions a stored run receipt credits with at least one positive.
 fn credited_decisions(store: &AgentLibraryStore, tenant: &str) -> Result<BTreeSet<String>, String> {
     let mut out = BTreeSet::new();
-    for (_, bytes) in
-        store.decision_artifacts_with_prefix(tenant, "run_credit/run/", MAX_RUN_RECEIPTS)?
-    {
+    for row in store.decision_rows(tenant, "run_credit/run/") {
+        let (_, bytes) = row?;
         let receipt: RunCreditReceipt = decode_artifact(&bytes, "run credit receipt")?;
         if receipt.positive_count > 0 {
             out.extend(receipt.decision_ids.iter().cloned());
@@ -562,9 +552,6 @@ pub fn qualified_index(
     Ok(fitted)
 }
 
-/// Most adapter pointers one tenant's activation check reads.
-const MAX_ADAPTER_POINTERS: usize = 4_096;
-
 /// Refuse an activation that would leave more active adapters than
 /// `adapter.max_per_tenant`. Re-activating a pointer already active does not
 /// add one.
@@ -574,9 +561,8 @@ pub fn ensure_room(
     pointer_key: &str,
 ) -> Result<(), String> {
     let mut active: u64 = 0;
-    for (_, bytes) in
-        store.decision_artifacts_with_prefix(tenant, "pointer:adapter:", MAX_ADAPTER_POINTERS)?
-    {
+    for row in store.decision_rows(tenant, "pointer:adapter:") {
+        let (_, bytes) = row?;
         let state: PointerState = decode_artifact(&bytes, "pointer state")?;
         if state.active.is_some() && state.key != pointer_key {
             active += 1;

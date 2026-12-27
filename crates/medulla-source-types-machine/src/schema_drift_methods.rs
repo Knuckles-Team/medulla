@@ -27,9 +27,6 @@ pub const REPAIR_APPROVAL_MISSING: &str = "REPAIR_APPROVAL_MISSING";
 /// The approved digest is not the digest of the candidate the drift derives.
 pub const REPAIR_DIGEST_MISMATCH: &str = "REPAIR_DIGEST_MISMATCH";
 
-/// Most drift records one list answers.
-pub const MAX_DRIFT_LIST: usize = 500;
-
 /// One drifted stream of a quarantined delivery: the classification and the inferred shape.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +85,12 @@ pub struct SchemaDriftListRequest {
     /// Keep only the drifts of this stream.
     #[serde(default)]
     pub stream: Option<ResourceId>,
+    /// The `next_cursor` of the previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// How many entries the page holds, at most and without a word 500.
+    #[serde(default)]
+    pub limit: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +100,9 @@ pub struct SchemaDriftListRequest {
 pub struct SchemaDriftListAnswer {
     /// The quarantined drifts, each with its drifted streams.
     pub drifts: Vec<DriftRecordView>,
+    /// The cursor of the next page; there exactly when another entry follows.
+    #[serde(default)]
+    pub next_cursor: Option<String>,
 }
 
 /// `SchemaDriftGet`.

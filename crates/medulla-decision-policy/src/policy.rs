@@ -21,7 +21,6 @@ use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_statistical_types::decision::QuantisedValue,
     medulla_decision_statistical_types::decision::StatisticalPolicy,
-    medulla_decision_statistical_types::decision::TraceFidelityLevel,
     medulla_decision_statistical_types::decision::UnitRationalWire,
 };
 
@@ -78,7 +77,8 @@ pub fn default_statistical_policy() -> StatisticalPolicy {
             scale: QuantScaleTag::Q32,
             value: 50 << 32,
         },
-        min_outcome_fidelity: TraceFidelityLevel::ToolCalls,
+        min_outcome_fidelity:
+            medulla_decision_run_types::decision::statistical::label::DEFAULT_OUTCOME_FIDELITY,
         tenant_public_features: false,
         audit_sample: unit_rational(1, 20),
         approved_commit_principals: BoundedVec::default(),

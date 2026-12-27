@@ -460,8 +460,50 @@ fn remember_recall_consolidate_and_export_round_trip() {
     );
     assert_eq!(exported.manifest.manifest_digest.len(), 64);
     assert!(!exported.manifest.truncated);
-    let limited = export(&core, "tenant-a", &MemoryExportRequest { limit: Some(1) }).unwrap();
-    assert_eq!(limited.records.len(), 100.min(exported.records.len()));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R103.2
+#[test]
+fn an_export_larger_than_a_page_is_whole_over_its_pages() {
+    let core = GraphCore::new();
+    for n in 0..250 {
+        let tier = if n % 2 == 0 {
+            MemoryTier::Semantic
+        } else {
+            MemoryTier::Procedural
+        };
+        let id = format!("m:{n:03}");
+        store(
+            &core,
+            "tenant-a",
+            &remember(record("tenant-a", &id, tier, "a fact"), vec![1.0, 0.0]),
+        );
+    }
+    let whole = export(&core, "tenant-a", &MemoryExportRequest::default()).unwrap();
+    assert_eq!(whole.records.len(), 250);
+    assert_eq!(whole.next_cursor, None);
+    let mut asked = MemoryExportRequest {
+        limit: Some(100),
+        cursor: None,
+    };
+    let (mut records, mut pages) = (Vec::new(), Vec::new());
+    loop {
+        let page = export(&core, "tenant-a", &asked).unwrap();
+        assert_eq!(page.manifest.record_count, 250);
+        assert_eq!(
+            page.manifest.manifest_digest,
+            whole.manifest.manifest_digest
+        );
+        assert_eq!(page.manifest.truncated, page.next_cursor.is_some());
+        pages.push(page.records.len());
+        records.extend(page.records);
+        asked.cursor = page.next_cursor;
+        if asked.cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(pages, [100, 100, 50]);
+    assert_eq!(records, whole.records);
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R154.2, MEDULLA-DECISION-ENGINE-R154.6

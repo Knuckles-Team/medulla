@@ -358,7 +358,8 @@ fn answered(record: &StatisticalDecisionRecord) -> Result<CompiledProgram, Vec<S
 #[cfg(test)]
 fn stored_rows(h: &Harness, tenant: &str) -> usize {
     h.store
-        .decision_artifacts_with_prefix(tenant, "run_record/", 100)
+        .decision_rows(tenant, "run_record/")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

@@ -19,8 +19,6 @@ use tokio::sync::RwLock;
 
 /// The `terminationReason` of a run that ended well.
 const FINAL_ANSWER: &str = "final_answer";
-/// The most stored defects one filing reads.
-const MAX_DEFECTS_READ: usize = 100_000;
 
 /// The filing of a failed run, when `props` is a failed `RunTrace` node.
 pub fn failed_run_filing(
@@ -106,8 +104,7 @@ pub async fn plan_failed_run(
         .ok_or_else(|| "INGEST_SEAM_UNAVAILABLE: the defect book is not installed".to_string())?;
     let mut existing: Vec<Defect> = ctx
         .core
-        .get_nodes_by_label(DEFECT_TYPE, MAX_DEFECTS_READ)
-        .into_iter()
+        .each_node_by_label(DEFECT_TYPE)
         .filter_map(|(id, blob)| {
             medulla_graph_core::unreadable::listed(&id, &blob, Some(tenant_id), |node| {
                 defect_from_node(node, tenant_id)

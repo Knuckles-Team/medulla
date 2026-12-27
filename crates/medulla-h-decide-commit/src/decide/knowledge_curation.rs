@@ -40,7 +40,7 @@ pub async fn handle_knowledge_curation(
 
 #[cfg(all(feature = "decide", feature = "redb"))]
 mod served {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
@@ -113,7 +113,6 @@ mod served {
     /// The cycle marker key prefix: one row per `Propose`, ordered by time.
     const CYCLE_PREFIX: &str = "knowledge-curation-cycle:";
     /// The most rows one store scan reads.
-    const SCAN_LIMIT: usize = 100_000;
     /// Proposal node to each flag it addresses.
     const ADDRESSES: &str = "addresses";
     /// Proposal node to each trace the curator read.
@@ -245,17 +244,16 @@ mod served {
         store: &medulla_persistence_records::agent_library::AgentLibraryStore,
         tenant: &str,
     ) -> Result<Option<u64>, String> {
-        Ok(store
-            .decision_artifacts_with_prefix(tenant, CYCLE_PREFIX, SCAN_LIMIT)?
-            .into_iter()
-            .filter_map(|(key, _)| {
-                key.strip_prefix(CYCLE_PREFIX)?
-                    .split(':')
-                    .next()?
-                    .parse::<u64>()
-                    .ok()
-            })
-            .max())
+        let mut last = None;
+        for row in store.decision_rows(tenant, CYCLE_PREFIX) {
+            let (key, _) = row?;
+            let at = key
+                .strip_prefix(CYCLE_PREFIX)
+                .and_then(|rest| rest.split(':').next())
+                .and_then(|at| at.parse::<u64>().ok());
+            last = last.max(at);
+        }
+        Ok(last)
     }
 
     /// Each flag of the caller's tenant with its stored row.
@@ -516,41 +514,60 @@ mod served {
         store: &medulla_persistence_records::agent_library::AgentLibraryStore,
         tenant: &str,
     ) -> Result<Vec<(ProposalRecord, RevisionStage)>, String> {
-        let mut out = Vec::new();
-        for (_, bytes) in
-            store.decision_artifacts_with_prefix(tenant, PROPOSAL_PREFIX, SCAN_LIMIT)?
-        {
-            let record: ProposalRecord = decode_artifact(&bytes, "knowledge proposal")?;
-            let stage = revision_stage(store, tenant, &record)?;
-            out.push((record, stage));
+        let mut records = Vec::new();
+        for row in store.decision_rows(tenant, PROPOSAL_PREFIX) {
+            let record: ProposalRecord = decode_artifact(&row?.1, "knowledge proposal")?;
+            records.push(record);
         }
-        Ok(out)
+        let stages = revision_stages(store, tenant, &records)?;
+        records
+            .into_iter()
+            .map(|record| {
+                let stage = stages
+                    .get(&record.revision_id)
+                    .map(|(_, stage)| *stage)
+                    .ok_or_else(|| missing_revision(&record))?;
+                Ok((record, stage))
+            })
+            .collect()
     }
 
-    /// The stage of the newest revision row of the proposal's revision id: a champion move
-    /// writes a new row of the same id (R805.3), so the row with the latest `created_ms` stands.
+    /// The stage of the newest revision row of each proposal's revision id, with the time it
+    /// was written: a champion move writes a new row of the same id (R805.3), so the row with
+    /// the latest `created_ms` stands. The revisions are walked once.
+    fn revision_stages(
+        store: &medulla_persistence_records::agent_library::AgentLibraryStore,
+        tenant: &str,
+        records: &[ProposalRecord],
+    ) -> Result<BTreeMap<String, (u64, RevisionStage)>, String> {
+        let wanted: BTreeSet<&str> = records.iter().map(|r| r.revision_id.as_str()).collect();
+        let mut newest: BTreeMap<String, (u64, RevisionStage)> = BTreeMap::new();
+        for row in store.decision_rows(tenant, "revision:") {
+            let row: RevisionRow = decode_artifact(&row?.1, "revision")?;
+            let held = newest.get(&row.id);
+            if wanted.contains(row.id.as_str()) && held.is_none_or(|(at, _)| row.created_ms > *at) {
+                newest.insert(row.id, (row.created_ms, row.stage));
+            }
+        }
+        Ok(newest)
+    }
+
     fn revision_stage(
         store: &medulla_persistence_records::agent_library::AgentLibraryStore,
         tenant: &str,
         record: &ProposalRecord,
     ) -> Result<RevisionStage, String> {
-        let mut newest: Option<RevisionRow> = None;
-        for (_, bytes) in store.decision_artifacts_with_prefix(tenant, "revision:", SCAN_LIMIT)? {
-            let row: RevisionRow = decode_artifact(&bytes, "revision")?;
-            if row.id == record.revision_id
-                && newest
-                    .as_ref()
-                    .is_none_or(|held| row.created_ms > held.created_ms)
-            {
-                newest = Some(row);
-            }
-        }
-        newest.map(|row| row.stage).ok_or_else(|| {
-            format!(
-                "CORRUPT_DECISION_ARTIFACT: revision {} is missing",
-                record.revision_id
-            )
-        })
+        revision_stages(store, tenant, std::slice::from_ref(record))?
+            .remove(&record.revision_id)
+            .map(|(_, stage)| stage)
+            .ok_or_else(|| missing_revision(record))
+    }
+
+    fn missing_revision(record: &ProposalRecord) -> String {
+        format!(
+            "CORRUPT_DECISION_ARTIFACT: revision {} is missing",
+            record.revision_id
+        )
     }
 
     fn proposal_node_id(proposal_id: &str) -> String {

@@ -828,6 +828,12 @@ pub struct DeliveryRetryRequest {
 pub struct DeliveryListRequest {
     #[serde(default)]
     pub repo: Option<String>,
+    /// The `next_cursor` of the previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// How many entries the page holds, at most and without a word 500.
+    #[serde(default)]
+    pub limit: Option<u32>,
 }
 
 /// One row of the delivery list.
@@ -848,4 +854,7 @@ pub struct DeliveryListEntry {
 #[serde(deny_unknown_fields)]
 pub struct DeliveryListAnswer {
     pub deliveries: Vec<DeliveryListEntry>,
+    /// The cursor of the next page; there exactly when another entry follows.
+    #[serde(default)]
+    pub next_cursor: Option<String>,
 }

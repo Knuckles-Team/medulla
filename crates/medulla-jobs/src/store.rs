@@ -132,7 +132,8 @@ const MAX_JOB_LIST_ITEMS: usize = 100_000;
 const MAX_JOB_LIST_BYTES: usize = 64 * 1024 * 1024;
 const MAX_JOB_REBUILD_BYTES: usize = 512 * 1024 * 1024;
 const MAX_JOB_REBUILD_ITEMS: usize = 1_000_000;
-const MAX_SCHEDULER_RECONCILE_ITEMS: usize = 100_000;
+/// How many due jobs one sweep of the scheduler takes.
+const RECONCILE_PAGE: usize = 10_000;
 
 /// Per-tenant admission limit applied when a worker claims work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -823,7 +824,7 @@ impl JobStore {
         for entry in table.iter().map_err(redb_err)? {
             let (k, _) = entry.map_err(redb_err)?;
             let id = k.value();
-            if id.is_empty() || id.len() > MAX_JOB_ID_BYTES || out.len() >= MAX_JOB_LIST_ITEMS {
+            if id.is_empty() || id.len() > MAX_JOB_ID_BYTES {
                 return Err(codec_err("analytics-job list exceeds response limits"));
             }
             bytes = bytes
@@ -837,19 +838,10 @@ impl JobStore {
 
     /// Aggregate durable queue state without exposing job, tenant or worker ids.
     pub fn metric_counts(&self, now_ms: i64) -> Result<(i64, i64, i64)> {
-        let read = self.scoped_read()?;
-        let table = read.open_owner_table(JOBS).map_err(redb_err)?;
         let mut ready = 0_i64;
         let mut active = 0_i64;
         let mut publishing = 0_i64;
-        let mut scanned = 0usize;
-        for entry in table.iter().map_err(redb_err)? {
-            scanned = scanned
-                .checked_add(1)
-                .filter(|count| *count <= MAX_JOB_LIST_ITEMS)
-                .ok_or_else(|| codec_err("analytics-job metric scan exceeds limits"))?;
-            let (_, value) = entry.map_err(redb_err)?;
-            let job = decode_job(value.value())?;
+        self.for_each_open_job(|job| {
             let live_lease = job
                 .state
                 .lease()
@@ -860,11 +852,34 @@ impl JobStore {
             if matches!(&job.state, JobState::Publishing { .. }) {
                 publishing = publishing.saturating_add(1);
             }
-            if job_is_ready_for_scheduling(&job, live_lease, now_ms) {
+            if job_is_ready_for_scheduling(job, live_lease, now_ms) {
                 ready = ready.saturating_add(1);
             }
-        }
+        })?;
         Ok((ready, active, publishing))
+    }
+
+    /// Give `visit` every job that waits for a worker or is leased to one. The ids come from the
+    /// scheduler indexes, where each such job stands exactly once, so finished jobs cost nothing
+    /// (MEDULLA-DURABLE-KERNEL-R103.1).
+    fn for_each_open_job(&self, mut visit: impl FnMut(&AnalyticsJob)) -> Result<()> {
+        let read = self.scoped_read()?;
+        let jobs = read.open_owner_table(JOBS).map_err(redb_err)?;
+        let mut open = |job_id: &str| -> Result<()> {
+            let row = jobs.get(job_id).map_err(redb_err)?;
+            let row = row.ok_or_else(|| codec_err("a scheduler index names an absent job"))?;
+            visit(&decode_job(row.value())?);
+            Ok(())
+        };
+        let ready = read.open_owner_table(JOB_READY).map_err(redb_err)?;
+        for row in ready.iter().map_err(redb_err)? {
+            open(row.map_err(redb_err)?.0.value().2)?;
+        }
+        let leased = read.open_owner_table(JOB_LEASE_EXPIRY).map_err(redb_err)?;
+        for row in leased.iter().map_err(redb_err)? {
+            open(row.map_err(redb_err)?.0.value().1)?;
+        }
+        Ok(())
     }
 
     /// How many unfinished jobs carry no authority record, as a job does that an earlier
@@ -2566,15 +2581,10 @@ fn select_ready_for_worker(
         .map_err(redb_err)?;
     let jobs = wtx.open_read_table(JOBS).map_err(redb_err)?;
     let mut best: Option<((u32, i64, String), AnalyticsJob)> = None;
-    let mut examined = 0usize;
     for anchor in anchors {
         let low = (anchor.as_str(), u32::MIN, i64::MIN, "");
         let high = (anchor.as_str(), u32::MAX, i64::MAX, "\u{10ffff}");
         for row in ready.range_inclusive(low, high).map_err(redb_err)? {
-            examined = examined
-                .checked_add(1)
-                .filter(|count| *count <= MAX_SCHEDULER_RECONCILE_ITEMS)
-                .ok_or_else(|| codec_err("scheduler ready scan exceeds limits"))?;
             let (key, _) = row.map_err(redb_err)?;
             let (_, rank, created_at_ms, job_id) = key.value();
             if only_job.is_some_and(|only| only != job_id) {
@@ -2683,9 +2693,6 @@ fn collect_cancellation_ids(wtx: &AdmittedMutation<'_, JobsOwner>) -> Result<Vec
     let mut ids = Vec::new();
     for row in table.iter().map_err(redb_err)? {
         let (key, _) = row.map_err(redb_err)?;
-        if ids.len() >= MAX_SCHEDULER_RECONCILE_ITEMS {
-            return Err(codec_err("scheduler reconciliation exceeds limits"));
-        }
         ids.push(key.value().to_string());
     }
     Ok(ids)
@@ -2738,8 +2745,8 @@ fn collect_expired_lease_ids(
 }
 
 /// The job ids in a `(timestamp, job_id)`-keyed scheduler index whose timestamp is at or
-/// before `now_ms`, in key order. Refuses to return more than one reconciliation batch's
-/// worth, so a corrupted or runaway index cannot make a sweep unbounded.
+/// before `now_ms`, in key order, at most one page of them. A sweep moves each of them out of the
+/// index, so the next sweep reads the next page.
 fn collect_due_ids(
     wtx: &AdmittedMutation<'_, JobsOwner>,
     index: TableDefinition<'static, (i64, &str), ()>,
@@ -2752,10 +2759,10 @@ fn collect_due_ids(
         .map_err(redb_err)?
     {
         let (key, _) = row.map_err(redb_err)?;
-        if ids.len() >= MAX_SCHEDULER_RECONCILE_ITEMS {
-            return Err(codec_err("scheduler reconciliation exceeds limits"));
-        }
         ids.push(key.value().1.to_string());
+        if ids.len() == RECONCILE_PAGE {
+            break;
+        }
     }
     Ok(ids)
 }
@@ -4952,6 +4959,39 @@ mod tests {
             store.get(&expired.job_id).unwrap().state,
             JobState::Failed { ref reason, .. } if reason == "deadline_exceeded"
         ));
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R103.1
+    #[test]
+    fn the_state_of_the_jobs_reads_no_finished_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let now = now_ms();
+        let mut late = spec("g1", 1);
+        late.policy.deadline_unix_ms = Some(now.saturating_sub(1));
+        let finished = store.submit(late).unwrap().job_id;
+        let claim = |now| {
+            let quota = TenantJobQuota::default();
+            store.claim_next("worker:one", &[], now, 30_000, quota)
+        };
+        assert!(claim(now).unwrap().is_none(), "the late job has failed");
+        store.submit(spec("g1", 2)).unwrap();
+        store.submit(spec("g1", 3)).unwrap();
+        // Whoever reads the record of the finished job fails.
+        store
+            .maintain("test-unreadable-finished-job", |wtx| {
+                let mut jobs = wtx.open_table(JOBS).map_err(redb_err)?;
+                let unreadable: &[u8] = &[0xff];
+                jobs.insert(finished.as_str(), unreadable)
+                    .map_err(redb_err)?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(store.get(&finished).is_err());
+
+        assert_eq!(store.metric_counts(now).unwrap(), (2, 0, 0));
+        assert!(claim(now).unwrap().is_some());
+        assert_eq!(store.metric_counts(now).unwrap(), (1, 1, 0));
     }
 
     #[test]

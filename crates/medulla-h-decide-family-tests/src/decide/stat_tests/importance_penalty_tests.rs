@@ -367,7 +367,8 @@ async fn invalid_importance_refuses() {
     ];
     let before = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "", 10_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     for (n, (code, features)) in cases.into_iter().enumerate() {
         let mut request =
@@ -384,7 +385,8 @@ async fn invalid_importance_refuses() {
     }
     let after = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "", 10_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(
         before.len(),

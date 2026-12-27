@@ -9,10 +9,14 @@
 //! matches no stored insight, abstains with `UNKNOWN_CONTEXT_SIGNATURE`.
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_decision_stats_records::decision::insight::select_insights;
+use medulla_decision_stats_records::decision::insight::{
+    matches_context, select_insights, text_key,
+};
 use medulla_graph_core::graph::GraphView;
 use medulla_persistence_records::decision_jobs::decode_artifact;
+use medulla_query_types::solve_scalar::digest_text;
 use medulla_types::evidence_class::EvidenceClass;
+use std::collections::BTreeMap;
 use {
     medulla_decision_statistical_types::decision::program_store::insight::Insight,
     medulla_decision_statistical_types::decision::program_store::insight::InsightKnobs,
@@ -53,8 +57,6 @@ pub const INSIGHT_OPTION: &str = "insight";
 pub const PARAM_CONTEXT_SIGNATURE: &str = "context_signature";
 /// The prefix of an answer option that names one selected insight.
 pub const ANSWER_PREFIX: &str = "insight:";
-/// Most stored insights one selection reads; a tenant past it refuses rather than truncates.
-pub const MAX_STORED_INSIGHTS: usize = 10_000;
 
 /// The family of the `insight_selection` question kind.
 pub struct InsightSelectionFamily;
@@ -63,17 +65,39 @@ fn signature(request: &DecideRequest) -> Result<&str, String> {
     Ok(text_param(request, PARAM_CONTEXT_SIGNATURE)?.unwrap_or(""))
 }
 
-/// Every insight stored for the caller's tenant.
-fn stored(ctx: &ExecutionContext) -> Result<Vec<Insight>, String> {
-    ctx.store
-        .decision_artifacts_with_prefix(ctx.tenant_id, INSIGHT_KEY_PREFIX, MAX_STORED_INSIGHTS)?
-        .into_iter()
-        .map(|(_, bytes)| {
-            let insight: Insight = decode_artifact(&bytes, "insight")?;
-            insight
-                .validate()
-                .map_err(|error| invalid(format!("the stored insight is unreadable: {error}")))?;
-            Ok(insight)
+/// The insights stored for the caller's tenant that can be selected in `context_signature`:
+/// those whose text has a survivor that matches it. The rows are walked twice, and between the
+/// walks only the id of each text's survivor is held.
+fn stored(
+    ctx: &ExecutionContext,
+    context_signature: &str,
+    knobs: &InsightKnobs,
+) -> Result<Vec<Insight>, String> {
+    let walk = || {
+        ctx.store
+            .decision_rows(ctx.tenant_id, INSIGHT_KEY_PREFIX)
+            .map(|row| {
+                let insight: Insight = decode_artifact(&row?.1, "insight")?;
+                insight.validate().map_err(|error| {
+                    invalid(format!("the stored insight is unreadable: {error}"))
+                })?;
+                Ok::<_, String>(insight)
+            })
+    };
+    let text = |insight: &Insight| digest_text("medulla/insight-text", &text_key(&insight.text));
+    let mut survivors: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    for insight in walk() {
+        let insight = insight?;
+        let lowest = survivors.get(&text(&insight));
+        if lowest.is_none_or(|(id, _)| insight.insight_id < *id) {
+            let matches = matches_context(&insight, context_signature, knobs);
+            survivors.insert(text(&insight), (insight.insight_id, matches));
+        }
+    }
+    walk()
+        .filter(|insight| match insight {
+            Ok(insight) => survivors.get(&text(insight)).is_some_and(|held| held.1),
+            Err(_) => true,
         })
         .collect()
 }
@@ -121,7 +145,11 @@ impl DecisionFamily for InsightSelectionFamily {
                 return Ok(unknown());
             }
             let knobs = InsightKnobs::from_policy(policy);
-            let selected = select_insights(&stored(ctx)?, context_signature, &knobs);
+            let selected = select_insights(
+                &stored(ctx, context_signature, &knobs)?,
+                context_signature,
+                &knobs,
+            );
             if selected.is_empty() {
                 return Ok(unknown());
             }

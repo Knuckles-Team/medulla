@@ -166,7 +166,8 @@ fn admission_request(pin: &ComponentDependency, plan: PlanningAdmissionRequest) 
 
 fn artifact_count(h: &Harness) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "", 100_000)
+        .decision_rows(TENANT, "")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

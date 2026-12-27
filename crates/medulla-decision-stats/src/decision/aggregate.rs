@@ -22,12 +22,10 @@ use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
+use medulla_decision_run_types::decision::statistical::label::fidelity_rank;
+pub use medulla_decision_run_types::decision::statistical::label::{label_use, LabelUse};
 use medulla_numeric_risk::{
     pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree, PooledNode,
-};
-use {
-    medulla_decision_stats_records::decision::admission::fidelity_rank,
-    medulla_decision_stats_records::decision::admission::floor_rank,
 };
 use {
     medulla_decision_stats_records::decision::refusal::Refusal,
@@ -63,46 +61,6 @@ struct Tally {
     by_fidelity: FidelityCounts,
 }
 
-fn independent(stored: &StoredEvaluation, decider: &str) -> bool {
-    let e = &stored.evaluation;
-    stored.producer != e.selected_agent
-        && stored.producer != e.lease_holder
-        && stored.producer != decider
-}
-
-/// What one evaluation is to the outcome statistics (the ONE label rule the
-/// aggregate and the learned reputation view both read).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelUse {
-    /// Untraced or neither success nor failure: no label, no refusal.
-    Censored,
-    /// A claim, a self-report (by the selected agent, its lease holder or the
-    /// decider), or traced below the fidelity floor.
-    Refused,
-    /// An independent observation: the outcome.
-    Label(bool),
-}
-
-/// Classify `stored` as a label of a record `decider` decided.
-pub fn label_use(
-    stored: &StoredEvaluation,
-    decider: &str,
-    fidelity_floor: TraceFidelityLevel,
-) -> LabelUse {
-    let e = &stored.evaluation;
-    let (Some(rank), Some(success)) = (fidelity_rank(e.fidelity), e.success) else {
-        return LabelUse::Censored;
-    };
-    let label = e.class != EvidenceClass::Claim
-        && independent(stored, decider)
-        && rank <= floor_rank(fidelity_floor);
-    if label {
-        LabelUse::Label(success)
-    } else {
-        LabelUse::Refused
-    }
-}
-
 impl Tally {
     fn add(&mut self, stored: &StoredEvaluation, decider: &str, rules: &AggregateRules) {
         match fidelity_rank(stored.evaluation.fidelity) {
@@ -134,17 +92,61 @@ fn keys(record: &JoinedRecord, rules: &AggregateRules) -> Vec<RowKey> {
     keys
 }
 
-fn tallies(records: &[JoinedRecord], rules: &AggregateRules) -> BTreeMap<RowKey, Tally> {
-    let mut rows: BTreeMap<RowKey, Tally> = BTreeMap::new();
-    for record in records {
-        for key in keys(record, rules) {
-            let tally = rows.entry(key).or_default();
+/// The aggregate while its records are read: a tally per option, never a record.
+pub struct Aggregation {
+    rules: AggregateRules,
+    rows: BTreeMap<RowKey, Tally>,
+}
+
+impl Aggregation {
+    /// An aggregate that has read nothing.
+    pub fn new(rules: AggregateRules) -> Self {
+        Self {
+            rules,
+            rows: BTreeMap::new(),
+        }
+    }
+
+    /// Count the evaluations of one record.
+    pub fn add(&mut self, record: &JoinedRecord) {
+        for key in keys(record, &self.rules) {
+            let tally = self.rows.entry(key).or_default();
             for stored in record.evaluations {
-                tally.add(stored, record.decider, rules);
+                tally.add(stored, record.decider, &self.rules);
             }
         }
     }
-    rows
+
+    /// The aggregate rows, in key order, at or above `min_support`.
+    pub fn finish(self) -> RefusalResult<BoundedVec<OptionAggregate, 1024>> {
+        let Self { rules, rows } = self;
+        let per_question = pooled(&rows, false)?;
+        let cross = pooled(&rows, true)?;
+        let mut out = Vec::new();
+        for (key, tally) in &rows {
+            if tally.trials < rules.min_support.max(1) {
+                continue;
+            }
+            let root = if key.1.is_some() {
+                per_question.as_ref()
+            } else {
+                cross.as_ref()
+            };
+            let rate = pooled_mean(root, key).map(q32).transpose()?;
+            out.push(OptionAggregate {
+                option_id: key.0.clone(),
+                question_id: key.1.clone(),
+                policy_digest: key.2.clone(),
+                trials: tally.trials,
+                successes: tally.successes,
+                refused: tally.refused,
+                by_fidelity: tally.by_fidelity,
+                pooled_rate: rate,
+            });
+        }
+        BoundedVec::new(out)
+            .map_err(|detail| Refusal::new(StatisticalErrorCode::ParameterInvalid, detail))
+    }
 }
 
 /// Pool the labelled rows of one kind (per-question or cross-question):
@@ -194,40 +196,6 @@ fn pooled_mean(root: Option<&PooledNode>, key: &RowKey) -> Option<f64> {
         .map(|leaf| leaf.posterior.mean())
 }
 
-/// The aggregate rows, in key order, at or above `min_support`.
-pub fn aggregate(
-    records: &[JoinedRecord],
-    rules: &AggregateRules,
-) -> RefusalResult<BoundedVec<OptionAggregate, 1024>> {
-    let rows = tallies(records, rules);
-    let per_question = pooled(&rows, false)?;
-    let cross = pooled(&rows, true)?;
-    let mut out = Vec::new();
-    for (key, tally) in &rows {
-        if tally.trials < rules.min_support.max(1) {
-            continue;
-        }
-        let root = if key.1.is_some() {
-            per_question.as_ref()
-        } else {
-            cross.as_ref()
-        };
-        let rate = pooled_mean(root, key).map(q32).transpose()?;
-        out.push(OptionAggregate {
-            option_id: key.0.clone(),
-            question_id: key.1.clone(),
-            policy_digest: key.2.clone(),
-            trials: tally.trials,
-            successes: tally.successes,
-            refused: tally.refused,
-            by_fidelity: tally.by_fidelity,
-            pooled_rate: rate,
-        });
-    }
-    BoundedVec::new(out)
-        .map_err(|detail| Refusal::new(StatisticalErrorCode::ParameterInvalid, detail))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +232,17 @@ mod tests {
             decider: "decider-1",
             evaluations,
         }
+    }
+
+    fn aggregate(
+        records: &[JoinedRecord],
+        rules: &AggregateRules,
+    ) -> RefusalResult<BoundedVec<OptionAggregate, 1024>> {
+        let mut counted = Aggregation::new(*rules);
+        for record in records {
+            counted.add(record);
+        }
+        counted.finish()
     }
 
     fn rules(min_support: u64) -> AggregateRules {

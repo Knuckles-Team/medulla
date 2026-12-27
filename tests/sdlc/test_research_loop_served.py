@@ -489,7 +489,7 @@ async def test_unknown_triggers_research_and_cited_entry_lands(
         listed = _body(
             await client._send("ProposalList", {"request": {"repo": graph}}, graph)
         )
-        entry = next(row for row in listed if row["id"] == receipt["node_id"])
+        entry = next(row for row in listed["proposals"] if row["id"] == receipt["node_id"])
         assert entry["target"] == f"research:{unknown_id}"
         assert entry["evidence"][0]["kind"] == "research_citation"
         assert entry["evidence"][0]["record_id"] == source_id

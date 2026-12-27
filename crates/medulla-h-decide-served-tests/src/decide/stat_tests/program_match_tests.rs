@@ -118,7 +118,8 @@ async fn replay_row_is_stored_once() {
 
 fn run_rows(h: &Harness) -> usize {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "run_record/", 100)
+        .decision_rows(TENANT, "run_record/")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .len()
 }

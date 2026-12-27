@@ -6,8 +6,9 @@
 //! * `option` — an executed option (a candidate, a source, an assembly slate), and
 //!   `agent` — the agent an executed option ran as: the success probability learned from
 //!   the independent evaluations of its runs, pooled empirical-Bayes across its kind's
-//!   population and discounted by age (half-life [`HALF_LIFE_MS`]), measured at the
-//!   newest outcome the reader can see so every reader of one log state agrees;
+//!   population and discounted by age in whole days (half-life [`HALF_LIFE_MS`]), measured at
+//!   the day of the newest outcome the reader can see so every reader of one log state agrees.
+//!   They come from the counts kept beside the log (MEDULLA-DECISION-ENGINE-R066.6);
 //! * `forecaster` — a fitted decision head: its proper scores (Brier with the Murphy
 //!   decomposition, log loss, ECE) over the executions it forecast, each forecast
 //!   re-read from the record's own inputs.
@@ -33,11 +34,10 @@ use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_decision_stats::decision::features::FeatureMatrix;
 use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
 use medulla_decision_stats::{
-    decision::track_record::executed_forecast, decision::track_record::track_records,
-    decision::track_record::ResolvedForecast, decision::track_record::TrackRecord,
+    decision::track_record::executed_forecast, decision::track_record::Forecasts,
+    decision::track_record::TrackRecord,
 };
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_h_decide_base::decide::stat_slate::evaluated_slates;
 use medulla_numeric::calibration::ProperScores;
 use medulla_numeric::detkernel::Level;
 use medulla_numeric_risk::{
@@ -45,6 +45,7 @@ use medulla_numeric_risk::{
     SampleGate, SubjectReputation,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::decision_log_counts::{CountOf, OutcomeCount, DAY_MS};
 use medulla_tables::schema::ColumnType;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -56,7 +57,6 @@ use {
     medulla_h_decide_base::decide::stat_log::executed_option,
     medulla_h_decide_base::decide::stat_log::joined,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 use {
     medulla_h_decide_base::decide::stat_support::default_statistical_policy,
@@ -67,32 +67,32 @@ use {
 /// Outcomes lose half their weight every 30 days.
 pub(super) const HALF_LIFE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
-/// One independent outcome, owned.
-struct Outcome {
-    subject: String,
-    at_ms: u64,
-    success: bool,
-}
-
 /// The labelled evidence of the visible log.
-#[derive(Default)]
 struct Evidence {
-    options: Vec<Outcome>,
-    agents: Vec<Outcome>,
-    forecasts: Vec<ResolvedForecast>,
+    options: BTreeMap<String, OutcomeCount>,
+    agents: BTreeMap<String, OutcomeCount>,
 }
 
 impl Evidence {
-    /// The one instant every reader of this log evaluates it at: the newest outcome
+    fn of(store: &AgentLibraryStore, reader: &LogReader) -> Result<Self, String> {
+        let counts = |kind| store.outcome_counts(&reader.tenant_id, &reader.principal, kind);
+        Ok(Self {
+            options: counts(CountOf::Option)?,
+            agents: counts(CountOf::Agent)?,
+        })
+    }
+
+    /// The one instant every reader of this log evaluates it at: the day of the newest outcome
     /// the reader can see. Outcomes are discounted by their age at that instant, not at
     /// the clock of the read, so every reader of one log state (the relation, UQL,
     /// `EpistemicStatus`, `RankByProvenance`) gets the same value, and a replay of the
     /// log gets it again (MEDULLA-DECISION-ENGINE-R118.1.2.1).
     fn evaluated_at_ms(&self) -> u64 {
         self.options
-            .iter()
-            .chain(&self.agents)
-            .map(|outcome| outcome.at_ms)
+            .values()
+            .chain(self.agents.values())
+            .filter_map(|count| count.days.last_key_value())
+            .map(|(day, _)| day * DAY_MS)
             .max()
             .unwrap_or(0)
     }
@@ -238,80 +238,34 @@ fn forecast_of(
     reader: &LogReader,
     heads: &mut Heads,
     entry: &DecisionLogEntry,
-    success: bool,
-) -> Option<ResolvedForecast> {
+) -> Option<(String, f64)> {
     let executed = executed_option(&entry.record.outcome)?;
     let matrix = matrix_of(entry)?;
     let (head, digest) = head_of(store, reader, heads, entry)?;
     let probability = executed_forecast(head, &matrix, executed).ok()??;
-    Some(ResolvedForecast {
-        forecaster: digest.clone(),
-        probability,
-        success,
-    })
+    Some((digest.clone(), probability))
 }
 
-fn gather(store: &AgentLibraryStore, reader: &LogReader) -> Result<Evidence, String> {
+/// The forecasts of the visible log: a walk over it that keeps two numbers of a record.
+fn forecasts(store: &AgentLibraryStore, reader: &LogReader) -> Result<Forecasts, String> {
     let floor = default_statistical_policy().min_outcome_fidelity;
-    let mut evidence = Evidence::default();
+    let mut out = Forecasts::default();
     let mut heads = Heads::new();
-    for (entry, evaluations) in joined(store, reader, None, None)? {
+    for row in joined(store, reader, None, None) {
+        let (entry, evaluations) = row?;
         // Synthetic forecasts and outcomes cannot establish real-world reliability.
-        if entry.record.synthetic_evidence {
+        if entry.record.synthetic_evidence || entry.record.inputs.head.is_none() {
             continue;
         }
         let decider = entry.record.caller_principal.as_str();
-        let Some(option) = executed_option(&entry.record.outcome) else {
+        let Some(success) = first_label(&evaluations, decider, floor) else {
             continue;
         };
-        for stored in &evaluations {
-            if let LabelUse::Label(success) = label_use(stored, decider, floor) {
-                let at_ms = stored.recorded_at_ms;
-                evidence.options.push(Outcome {
-                    subject: option.to_string(),
-                    at_ms,
-                    success,
-                });
-                let agent = stored.evaluation.selected_agent.clone();
-                evidence.agents.push(Outcome {
-                    subject: agent,
-                    at_ms,
-                    success,
-                });
-            }
-        }
-        if let Some(success) = first_label(&evaluations, decider, floor) {
-            evidence
-                .forecasts
-                .extend(forecast_of(store, reader, &mut heads, &entry, success));
+        if let Some((head, probability)) = forecast_of(store, reader, &mut heads, &entry) {
+            out.add(&head, probability, success);
         }
     }
-    gather_slates(store, reader, floor, &mut evidence)?;
-    Ok(evidence)
-}
-
-/// Assembly slates (EH-012) are options too: `slate:<graph digest>`.
-fn gather_slates(
-    store: &AgentLibraryStore,
-    reader: &LogReader,
-    floor: TraceFidelityLevel,
-    evidence: &mut Evidence,
-) -> Result<(), String> {
-    for (slate, evaluations) in
-        evaluated_slates(store, &reader.tenant_id, None, (0, u64::MAX), MAX_LOG_ROWS)?
-    {
-        for stored in &evaluations {
-            if let LabelUse::Label(success) = label_use(stored, &slate.decider, floor) {
-                let at_ms = stored.recorded_at_ms;
-                evidence.options.push(Outcome {
-                    subject: slate.option_id.clone(),
-                    at_ms,
-                    success,
-                });
-            }
-        }
-    }
-    Ok(())
+    Ok(out)
 }
 
 /// The pooling rules; the sample gate is the `reputation.min_support` knob
@@ -329,17 +283,32 @@ fn rules(now_ms: u64) -> Result<ReputationRules, String> {
 }
 
 fn learned(
-    outcomes: &[Outcome],
+    counts: &BTreeMap<String, OutcomeCount>,
     rules: &ReputationRules,
 ) -> Result<Vec<SubjectReputation>, String> {
-    let observations: Vec<Observation> = outcomes
-        .iter()
-        .map(|o| Observation {
-            subject: &o.subject,
-            at_ms: o.at_ms,
-            success: o.success,
-        })
-        .collect();
+    let mut observations: Vec<Observation> = Vec::new();
+    for (subject, count) in counts {
+        let (mut trials, mut successes) = (count.trials, count.successes);
+        for (day, of_day) in &count.days {
+            trials = trials.saturating_sub(of_day.0);
+            successes = successes.saturating_sub(of_day.1);
+            observations.push(Observation {
+                subject,
+                at_ms: day * DAY_MS,
+                trials: of_day.0,
+                successes: of_day.1,
+            });
+        }
+        // The days that are no longer kept apart weigh nothing and still count.
+        if trials > 0 {
+            observations.push(Observation {
+                subject,
+                at_ms: 0,
+                trials,
+                successes,
+            });
+        }
+    }
     learn_reputation(&observations, rules).map_err(|e| e.to_string())
 }
 
@@ -372,7 +341,7 @@ fn forecaster_row(record: TrackRecord, n_min: u64) -> ReputationRow {
 
 /// Every `reputation` row the reader may see, options then agents then forecasters.
 pub fn rows(store: &AgentLibraryStore, reader: &LogReader) -> Result<Vec<ReputationRow>, String> {
-    let evidence = gather(store, reader)?;
+    let evidence = Evidence::of(store, reader)?;
     let rules = rules(evidence.evaluated_at_ms())?;
     let mut out: Vec<ReputationRow> = Vec::new();
     for (kind, outcomes) in [("option", &evidence.options), ("agent", &evidence.agents)] {
@@ -382,7 +351,9 @@ pub fn rows(store: &AgentLibraryStore, reader: &LogReader) -> Result<Vec<Reputat
                 .map(|row| subject_row(kind, row)),
         );
     }
-    let records = track_records(&evidence.forecasts, rules.gate).map_err(|e| e.to_string())?;
+    let records = forecasts(store, reader)?
+        .track_records(rules.gate)
+        .map_err(|e| e.to_string())?;
     let n_min = rules.gate.n_min();
     out.extend(
         records
@@ -402,7 +373,7 @@ pub fn learned_reliability(
     reader: &LogReader,
     subject: &str,
 ) -> Result<SourceReliability, String> {
-    let evidence = gather(store, reader)?;
+    let evidence = Evidence::of(store, reader)?;
     let rules = rules(evidence.evaluated_at_ms())?;
     let mut sparse: Option<SourceReliability> = None;
     for outcomes in [&evidence.options, &evidence.agents] {

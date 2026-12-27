@@ -63,7 +63,8 @@ async fn attested_decision(h: &Harness) {
 
 fn rows(h: &Harness) -> Vec<(String, Vec<u8>)> {
     h.store
-        .decision_artifacts_with_prefix(TENANT, "run_credit/", 10_000)
+        .decision_rows(TENANT, "run_credit/")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
 }
 

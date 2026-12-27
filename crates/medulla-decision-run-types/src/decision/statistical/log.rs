@@ -161,6 +161,9 @@ pub struct DecisionLogCompacted {
     /// (R066.4). Counted for the calling tenant only.
     #[serde(default)]
     pub expired: u32,
+    /// Kept counts of outcomes that differed from the log and were corrected.
+    #[serde(default)]
+    pub recounted: u64,
     /// True when the per-call bound stopped the pass; call again.
     pub more: bool,
 }
@@ -444,6 +447,9 @@ pub enum DecisionLogOp {
         tenant_id: String,
         policy: DecisionPolicyRef,
         limit: u32,
+        /// Also build the kept counts of outcomes again from the log.
+        #[serde(default)]
+        recount: bool,
     },
     /// Re-verify one logged record against its (possibly compacted) inputs.
     Verify {

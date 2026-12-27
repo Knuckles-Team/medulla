@@ -780,6 +780,10 @@ pub struct ConsolidationPlan {
     pub prune_candidates: Vec<ResourceId>,
     /// Records under legal hold or referenced by a live node; never touched.
     pub held: Vec<ResourceId>,
+    /// More records are stored than one plan covers. Once this plan is applied, the next one
+    /// goes on.
+    #[serde(default)]
+    pub more: bool,
 }
 
 /// One entry of a trajectory memory (MEDULLA-DECISION-ENGINE-R651.2.3).
@@ -1089,6 +1093,9 @@ pub struct MemoryExportRequest {
     /// above the knob maximum is clamped to it.
     #[serde(default)]
     pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 /// What an export holds.
@@ -1097,11 +1104,12 @@ pub struct MemoryExportRequest {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct MemoryExportManifest {
     pub tiers: Vec<MemoryTier>,
+    /// How many records the whole export holds, over all its pages.
     pub record_count: u32,
-    /// SHA-256 over the canonical records in export order, 64 lowercase hex
+    /// SHA-256 over the canonical records of the whole export in order, 64 lowercase hex
     /// characters (MEDULLA-DECISION-ENGINE-R651.5).
     pub manifest_digest: String,
-    /// True when the limit cut the export short.
+    /// True when another page follows.
     pub truncated: bool,
 }
 
@@ -1112,6 +1120,9 @@ pub struct MemoryExportManifest {
 pub struct MemoryExportResult {
     pub manifest: MemoryExportManifest,
     pub records: Vec<MemoryRecord>,
+    /// The cursor of the next page; there exactly when one follows.
+    #[serde(default)]
+    pub next_cursor: Option<String>,
 }
 
 /// A search run's state, saved so it survives context eviction

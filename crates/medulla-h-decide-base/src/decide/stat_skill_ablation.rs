@@ -52,8 +52,6 @@ const NOISE_PREFIX: &str = "noise-band:";
 const COMPILE_PREFIX: &str = "model-compile:";
 /// The store key prefix of the model revision in force, `model-revision:<model_ref>`.
 const REVISION_PREFIX: &str = "model-revision:";
-/// Most compiled rows of one model that a change marks stale.
-const MAX_COMPILE_ROWS: usize = 10_000;
 
 /// The store key of the noise band of `skill_ref`.
 pub(super) fn noise_key(skill_ref: &str) -> String {
@@ -214,9 +212,8 @@ pub fn record_model_compile(
     let prefix = format!("{COMPILE_PREFIX}{}:", compile.model_ref);
     let rows: Vec<ModelCompile> = ctx
         .store
-        .decision_artifacts_with_prefix(ctx.tenant_id, &prefix, MAX_COMPILE_ROWS)?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact(&bytes, "model compile"))
+        .decision_rows(ctx.tenant_id, &prefix)
+        .map(|row| decode_artifact(&row?.1, "model compile"))
         .collect::<Result<_, _>>()?;
     let stale = if changed {
         stale_after_change(&rows, &compile.model_ref, &compile.skill_ref)

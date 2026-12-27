@@ -40,7 +40,7 @@
 - R882.1: the seam is `crates/medulla-protocol-types/src/mutation_batch/fault.rs:56` (`armed`) and the readiness report is built at `crates/medulla-observe/src/report.rs:70`; the campaign flag already exists in `tests/release_campaigns/campaign_runner.py:38`.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R882.1 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R880 -->
-- R880: the v1 hello constants are at `crates/medulla-raft/src/raft/network.rs:163`, the session key derivation at `crates/medulla-raft/src/raft/network.rs:282` and the dial site at `crates/medulla-raft/src/raft/network.rs:688`.
+- R880: the code speaks version 1 only (`RAFT_WIRE_VERSION` in `crates/medulla-raft/src/raft/network.rs`); the row replaces its constants, the derivation of the session key and the hello of both sides.
 <!-- /frag:MEDULLA-DURABLE-KERNEL-R880 -->
 <!-- frag:MEDULLA-DURABLE-KERNEL-R886.1 -->
 - The crate `crates/medulla-outbound-tls` does not exist at the branch head; row MEDULLA-DURABLE-KERNEL-R886.1 creates it, and the parked work is recorded in specs/durable-graph-kernel/research.md row R860.7.

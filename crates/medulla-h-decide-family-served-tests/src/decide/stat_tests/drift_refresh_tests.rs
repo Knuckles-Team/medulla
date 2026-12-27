@@ -359,7 +359,8 @@ async fn monitor_update_schedules_one_plan() {
     );
     let stored = h
         .store
-        .decision_artifacts_with_prefix(TENANT, "drift-plan:", 16)
+        .decision_rows(TENANT, "drift-plan:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap();
     assert_eq!(stored.len(), 1);
 
@@ -405,7 +406,8 @@ async fn refresh_refusals() {
     assert!(missing.unwrap_err().starts_with("DRIFT_POLICY_MISSING"));
     assert!(h
         .store
-        .decision_artifacts_with_prefix(TENANT, "drift-plan:", 16)
+        .decision_rows(TENANT, "drift-plan:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .is_empty());
 
@@ -424,7 +426,8 @@ async fn refresh_refusals() {
     assert!(over.unwrap_err().starts_with("REFRESH_REGION_BUDGET"));
     assert!(h
         .store
-        .decision_artifacts_with_prefix(TENANT, "drift-plan:", 16)
+        .decision_rows(TENANT, "drift-plan:")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
         .is_empty());
 

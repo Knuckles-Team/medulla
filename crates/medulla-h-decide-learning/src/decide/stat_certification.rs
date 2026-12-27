@@ -18,7 +18,6 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 
 use super::stat_jobs::JobRun;
-use medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS;
 
 /// The decision-artifact key prefix of stored attestations.
 const CERTIFICATION_PREFIX: &str = "local_certification/";
@@ -34,9 +33,8 @@ fn stored_attestations(
     tenant_id: &str,
 ) -> Result<Vec<LocalCertificationAttestation>, String> {
     store
-        .decision_artifacts_with_prefix(tenant_id, CERTIFICATION_PREFIX, MAX_LOG_ROWS)?
-        .into_iter()
-        .map(|(_, bytes)| decode_artifact(&bytes, "local certification"))
+        .decision_rows(tenant_id, CERTIFICATION_PREFIX)
+        .map(|row| decode_artifact(&row?.1, "local certification"))
         .collect()
 }
 

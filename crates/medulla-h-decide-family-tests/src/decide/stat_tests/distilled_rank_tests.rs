@@ -48,7 +48,8 @@ async fn send(h: &Harness, write: LearningWrite) -> Result<DistilledScorerManife
 
 fn rows(h: &Harness, tenant: &str) -> Vec<(String, Vec<u8>)> {
     h.store
-        .decision_artifacts_with_prefix(tenant, "distilled/", 10_000)
+        .decision_rows(tenant, "distilled/")
+        .collect::<Result<Vec<_>, String>>()
         .unwrap()
 }
 

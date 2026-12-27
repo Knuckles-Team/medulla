@@ -110,12 +110,12 @@ fn recommend(
     let digest = catalog.digest_hex();
     let key = encoder_key(&ask.catalog_ref, &digest);
     let Some(bytes) = ctx.store.decision_artifact(ctx.tenant_id, &key)? else {
-        let fitted = ctx.store.decision_artifacts_with_prefix(
-            ctx.tenant_id,
-            &encoder_prefix(&ask.catalog_ref),
-            1,
-        )?;
-        return if fitted.is_empty() {
+        let fitted = ctx
+            .store
+            .decision_rows(ctx.tenant_id, &encoder_prefix(&ask.catalog_ref))
+            .next()
+            .transpose()?;
+        return if fitted.is_none() {
             abstain(ENCODER_MISSING, "no encoder was fitted for the catalog")
         } else {
             abstain(

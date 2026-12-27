@@ -185,7 +185,8 @@ async fn feedback_refusals_do_not_advance() {
     };
     let artifacts = || {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 100_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };

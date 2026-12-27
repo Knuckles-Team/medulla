@@ -32,10 +32,10 @@ use medulla_query_types::solve_scalar::digest_text;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 
+use super::stat_log_reader::LogReader;
 use super::stat_slate::{evaluated_slates, Slate, SLATE_QUESTION};
 use super::stat_support::default_statistical_policy;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use {super::stat_log_reader::LogReader, super::stat_log_reader::MAX_LOG_ROWS};
 
 /// Digest domain of a slate split.
 const SLATE_ATTRIBUTION_DOMAIN: &str = "eg/slate-attribution/v1";
@@ -64,22 +64,26 @@ fn mask_of(slate: &Slate, players: &[(String, String)]) -> Option<u64> {
     })
 }
 
-fn tally(slates: &[(Slate, Vec<StoredEvaluation>)], players: &[(String, String)]) -> Tallies {
+fn tally(
+    slates: impl Iterator<Item = Result<(Slate, Vec<StoredEvaluation>), String>>,
+    players: &[(String, String)],
+) -> Result<Tallies, String> {
     let floor = default_statistical_policy().min_outcome_fidelity;
     let mut out = Tallies::new();
-    for (slate, evaluations) in slates {
-        let Some(mask) = mask_of(slate, players) else {
+    for row in slates {
+        let (slate, evaluations) = row?;
+        let Some(mask) = mask_of(&slate, players) else {
             continue;
         };
         let slot = out.entry(mask).or_default();
-        for stored in evaluations {
+        for stored in &evaluations {
             if let LabelUse::Label(success) = label_use(stored, &slate.decider, floor) {
                 slot.0 += u64::from(success);
                 slot.1 += 1;
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// Observed coalition values: success rates at `min_support`.
@@ -140,22 +144,19 @@ pub fn attribute_slate(
     window: RecordWindow,
 ) -> Result<SlateAttribution, String> {
     let range = (window.from_ms, window.to_ms);
-    let slates = evaluated_slates(
-        store,
-        &reader.tenant_id,
-        Some(SLATE_QUESTION),
-        range,
-        MAX_LOG_ROWS,
-    )?;
+    let slates = || evaluated_slates(store, &reader.tenant_id, Some(SLATE_QUESTION), range);
     let wanted = format!("slate:{}", request.graph_digest);
-    let Some((target, _)) = slates.iter().find(|(s, _)| s.option_id == wanted) else {
+    let target = slates()
+        .find(|row| !matches!(row, Ok((slate, _)) if slate.option_id != wanted))
+        .transpose()?;
+    let Some((target, _)) = target else {
         return Err(format!(
             "UNSUPPORTED_COALITION: no evaluated slate {wanted} in the window"
         ));
     };
-    let players = players(target);
+    let players = players(&target);
     let values = observed(
-        &tally(&slates, &players),
+        &tally(slates(), &players)?,
         default_statistical_policy().min_support,
     );
     let game = LoggedGame::new(players.len(), values.clone()).map_err(|e| e.to_string())?;

@@ -3045,10 +3045,18 @@ class DecisionClient:
         )
         return _payload(result)
 
-    async def memory_export(self, limit: int | None = None) -> Any:
-        """Send ``MemoryExport``: the procedural and semantic tiers with a manifest."""
+    async def memory_export(
+        self, limit: int | None = None, cursor: str | None = None
+    ) -> Any:
+        """Send ``MemoryExport``: one page of the procedural and semantic tiers.
+
+        The manifest covers the whole export and is the same on every page.
+        ``next_cursor`` of the answer is the ``cursor`` of the next page.
+        """
         result = await self.client._send(
-            "MemoryExport", {"request": {"limit": limit}}, self.graph
+            "MemoryExport",
+            {"request": {"limit": limit, "cursor": cursor}},
+            self.graph,
         )
         return _payload(result)
 

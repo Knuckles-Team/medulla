@@ -61,7 +61,7 @@ async fn read(h: &Harness, query: LifecycleRecordQuery) -> LifecycleRecordsFound
 fn scenario_query(phase: Option<&str>) -> LifecycleRecordQuery {
     LifecycleRecordQuery {
         record_kind: LifecycleRecordKind::ScenarioRun,
-        phase: phase.map(str::to_string),
+        phase_name: phase.map(str::to_string),
         branch: None,
     }
 }
@@ -195,7 +195,7 @@ async fn a_would_dispatch_decision_is_a_log_record() {
         &h,
         LifecycleRecordQuery {
             record_kind: LifecycleRecordKind::WouldDispatch,
-            phase: None,
+            phase_name: None,
             branch: None,
         },
     )

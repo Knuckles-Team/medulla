@@ -10,6 +10,7 @@
 //! admitted unless an LLM resolved it. The two regimes never mix.
 
 use medulla_decision_run_types::decision::jobs::LabelExclusions;
+pub use medulla_decision_run_types::decision::statistical::label::{fidelity_rank, floor_rank};
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
@@ -17,7 +18,6 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,
     medulla_decision_policy_types::decision::statistical::dataset::LoggedOutcome,
-    medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity,
     medulla_decision_policy_types::decision::statistical::dataset::PropensitySource,
 };
 use {
@@ -62,28 +62,6 @@ pub enum Exclusion {
 pub struct Admitted<'a> {
     pub items: Vec<&'a LabelledItem>,
     pub exclusions: LabelExclusions,
-}
-
-/// How complete an outcome's trace is, 0 = full step; `None` for an outcome
-/// that carries no usable trace. Shared with the outcome aggregate.
-pub fn fidelity_rank(fidelity: OutcomeFidelity) -> Option<u8> {
-    match fidelity {
-        OutcomeFidelity::FullStep => Some(0),
-        OutcomeFidelity::ToolCalls => Some(1),
-        OutcomeFidelity::FinalOutput => Some(2),
-        OutcomeFidelity::TraceIncomplete
-        | OutcomeFidelity::OutcomeUncertain
-        | OutcomeFidelity::Cancelled => None,
-    }
-}
-
-/// The least-complete trace a policy's fidelity floor still admits.
-pub fn floor_rank(floor: TraceFidelityLevel) -> u8 {
-    match floor {
-        TraceFidelityLevel::FullStep => 0,
-        TraceFidelityLevel::ToolCalls => 1,
-        TraceFidelityLevel::FinalOutput => 2,
-    }
 }
 
 type LoggedCheck = fn(&LabelledItem, &LoggedOutcome, &AdmissionRules) -> Option<Exclusion>;

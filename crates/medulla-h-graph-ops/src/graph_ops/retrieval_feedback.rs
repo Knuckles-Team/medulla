@@ -176,21 +176,34 @@ pub async fn load_implicit_events(
     tenant: &str,
     knobs: &FeedbackKnobs,
 ) -> Vec<RetrievalFeedback> {
-    use medulla_decision_run_types::decision::statistical::retrieval::StoredRetrievalOutcome;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+    let store = state.read().await.agent_library();
+    store.map_or_else(Vec::new, |store| implicit_events_of(&store, tenant, knobs))
+}
+
+/// The events of the newest stored outcomes, as many as the setting takes. The number of
+/// outcomes beside them neither ends nor slows the read.
+#[cfg(feature = "redb")]
+fn implicit_events_of(
+    store: &medulla_persistence_records::agent_library::AgentLibraryStore,
+    tenant: &str,
+    knobs: &FeedbackKnobs,
+) -> Vec<RetrievalFeedback> {
+    use medulla_decision_run_types::decision::statistical::retrieval::StoredRetrievalOutcome;
     use medulla_persistence_records::decision_jobs::{decode_artifact, RETRIEVAL_OUTCOME_PREFIX};
-    let Some(store) = state.read().await.agent_library() else {
-        return Vec::new();
-    };
-    let Ok(rows) = store.decision_artifacts_with_prefix(
-        tenant,
-        RETRIEVAL_OUTCOME_PREFIX,
-        knobs.implicit_outcomes,
-    ) else {
-        return Vec::new();
-    };
+    use medulla_persistence_records::decision_log_index::LogFamily;
+    let newest = store
+        .log_refs(tenant, LogFamily::Retrievals, u64::MAX)
+        .take(knobs.implicit_outcomes);
     let mut events = Vec::new();
-    for (_, bytes) in rows {
+    for led in newest {
+        let stored = led.and_then(|led| {
+            store.decision_artifact(
+                tenant,
+                &format!("{RETRIEVAL_OUTCOME_PREFIX}{}", led.record_id),
+            )
+        });
+        let Ok(Some(bytes)) = stored else { continue };
         let Ok(stored) = decode_artifact::<StoredRetrievalOutcome>(&bytes, "retrieval outcome")
         else {
             continue;
@@ -332,6 +345,60 @@ mod tests {
                 .node_id()
                 .unwrap()
         );
+    }
+
+    // spec: MEDULLA-DECISION-ENGINE-R066.5
+    #[cfg(feature = "redb")]
+    #[test]
+    fn feedback_goes_on_above_the_number_of_outcomes_it_reads() {
+        use medulla_decision_run_types::decision::statistical::retrieval::{
+            RetrievalOutcome, ReturnedEvidence, StoredRetrievalOutcome,
+        };
+        use medulla_persistence_records::decision_jobs::{
+            encode_artifact, RETRIEVAL_OUTCOME_PREFIX,
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().to_str().unwrap();
+        let store =
+            medulla_persistence_records::agent_library::AgentLibraryStore::open(path).unwrap();
+        let knobs = FeedbackKnobs {
+            events_per_doc: 10,
+            implicit_outcomes: 16,
+            cited_weight: 0.05,
+            ignored_weight: -0.02,
+        };
+        // Ids that do not follow the time, so the newest are not the last keys.
+        for n in 0..40_u64 {
+            let unit = ReturnedEvidence {
+                evidence_id: format!("doc-{n}"),
+                content_class: None,
+                raw_score_ppm: None,
+                source: None,
+            };
+            let outcome = StoredRetrievalOutcome {
+                outcome: RetrievalOutcome {
+                    record_id: format!("run-{:02}", (n * 7) % 40),
+                    returned: medulla_types_contract::contract::BoundedVec::new(vec![unit])
+                        .unwrap(),
+                    cited: medulla_types_contract::contract::BoundedVec::new(vec![format!(
+                        "doc-{n}"
+                    )])
+                    .unwrap(),
+                    query: None,
+                    path: None,
+                    scorer_version: None,
+                },
+                producer: "alice".into(),
+                recorded_at_ms: 1_000 * (n + 1),
+            };
+            let key = format!("{RETRIEVAL_OUTCOME_PREFIX}{}", outcome.outcome.record_id);
+            let row = (key, encode_artifact(&outcome).unwrap());
+            store.put_decision_artifacts("t1", &[row]).unwrap();
+        }
+        let events = implicit_events_of(&store, "t1", &knobs);
+        let documents: Vec<&str> = events.iter().map(|e| e.document_ref.as_str()).collect();
+        let newest: Vec<String> = (24..40).rev().map(|n| format!("doc-{n}")).collect();
+        assert_eq!(documents, newest);
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R705.3

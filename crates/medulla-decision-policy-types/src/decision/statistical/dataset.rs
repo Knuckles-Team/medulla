@@ -130,6 +130,9 @@ pub struct LabelledItem {
     pub audit_inclusion: Option<UnitRationalWire>,
 }
 
+/// Most items one labelled dataset holds.
+pub const MAX_LABELLED_ITEMS: usize = 4096;
+
 /// A labelled dataset, pinned by digest in every job that reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,7 +143,7 @@ pub struct LabelledDataset {
     pub feature_schema_digest: String,
     pub feature_names: BoundedVec<String, 32>,
     pub scale: QuantScaleTag,
-    pub items: BoundedVec<LabelledItem, 4096>,
+    pub items: BoundedVec<LabelledItem, MAX_LABELLED_ITEMS>,
     /// Synthetic evidence is labelled as such, always.
     pub synthetic: bool,
 }

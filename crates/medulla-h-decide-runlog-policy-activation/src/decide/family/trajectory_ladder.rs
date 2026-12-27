@@ -61,8 +61,6 @@ pub const LADDER_OPTION: &str = "ladder";
 pub const ANSWER_PREFIX: &str = "choice:";
 /// The request parameter carrying the ladder.
 pub const PARAM_LADDER: &str = "ladder";
-/// The most verdicts one decision reads.
-const MAX_VERDICTS: usize = 4096;
 
 /// The family of the `trajectory_ladder` question kind.
 pub struct TrajectoryLadderFamily;
@@ -135,15 +133,19 @@ impl DecisionFamily for TrajectoryLadderFamily {
                 })
                 .transpose()?;
             if let Some(rung) = &asked.improvement_claim {
-                let mut verdicts = Vec::new();
-                for (_, bytes) in ctx.store.decision_artifacts_with_prefix(
-                    ctx.tenant_id,
-                    VERDICT_PREFIX,
-                    MAX_VERDICTS,
-                )? {
-                    verdicts.push(decode_artifact::<PairedVerdict>(&bytes, "paired verdict")?);
+                let mut proven = false;
+                for row in ctx.store.decision_rows(ctx.tenant_id, VERDICT_PREFIX) {
+                    let verdict: PairedVerdict = decode_artifact(&row?.1, "paired verdict")?;
+                    proven = improvement_proven(
+                        std::slice::from_ref(&verdict),
+                        rung,
+                        &asked.input_snapshot_digest,
+                    );
+                    if proven {
+                        break;
+                    }
                 }
-                if !improvement_proven(&verdicts, rung, &asked.input_snapshot_digest) {
+                if !proven {
                     return Err(format!(
                         "{TRAJECTORY_IMPROVEMENT_UNPROVEN}: no stored verdict has `{rung}` beating the baseline on this snapshot"
                     ));

@@ -45,7 +45,8 @@ async fn package_run_is_written_once() {
     let digest = Digest256::sha256(b"package");
     let rows = |tenant: &str| {
         h.store
-            .decision_artifacts_with_prefix(tenant, &package_run_prefix(&digest), 100)
+            .decision_rows(tenant, &package_run_prefix(&digest))
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
     };
 

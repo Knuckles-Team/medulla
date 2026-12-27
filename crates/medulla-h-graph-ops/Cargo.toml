@@ -119,6 +119,7 @@ traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-server-api/traces"
 server = ["medulla-kernel/server", "medulla-server-api/server"]
 
 [dev-dependencies]
+tempfile = "3"
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 # `discover_generation_tests` exports and adopts an index generation, which `ann` holds.

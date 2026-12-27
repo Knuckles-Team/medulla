@@ -14,7 +14,6 @@
 //! entries are kept for ever (R066.1).
 
 use super::stat_executor::ExecutionContext;
-use super::stat_log_reader::MAX_LOG_ROWS;
 use super::stat_resolve::resolution_prefix;
 use super::stat_support::{refusal, resolve_policy};
 use medulla_agent_types::agent_component::DecisionPolicyRef;
@@ -309,12 +308,11 @@ pub fn compact(
         compacted: 0,
         retired: 0,
         expired: 0,
+        recounted: 0,
         more: false,
     };
-    for (key, bytes) in
-        ctx.store
-            .decision_artifacts_with_prefix(ctx.tenant_id, "record:", MAX_LOG_ROWS)?
-    {
+    for row in ctx.store.decision_rows(ctx.tenant_id, "record:") {
+        let (key, bytes) = row?;
         let entry: DecisionLogEntry = decode_artifact(&bytes, "decision log entry")?;
         let Some(step) = due(&entry, &policy, expire_after, ctx.now_ms) else {
             continue;

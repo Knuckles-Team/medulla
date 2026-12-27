@@ -27,6 +27,42 @@ fn reader(agent: &str, tenant: &str) -> LogReader {
     ))
 }
 
+/// One executed decision of `principal`, as the log stores it.
+fn history_row(
+    tenant: &str,
+    base: &StatisticalDecisionRecord,
+    id: &str,
+    principal: &str,
+    context: &str,
+    created_at_ms: u64,
+    visibility: RecordVisibility,
+) -> (String, Vec<u8>) {
+    let mut record = base.clone();
+    record.record_id = format!("decision:{id}");
+    record.tenant_id = tenant.to_string();
+    record.caller_principal = principal.to_string();
+    record.created_at_ms = created_at_ms;
+    record.inputs.context_digest = Some(context.to_string());
+    record.outcome = StatisticalOutcome::Explored {
+        option_id: "tool-a".to_string(),
+        propensity: rational(1, 2),
+    };
+    let entry = DecisionLogEntry {
+        schema_version:
+            medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+        visibility,
+        committed_by: principal.to_string(),
+        committed_at_ms: record.created_at_ms,
+        record: Box::new(record.clone()),
+        inputs: EntryInputs::Inline,
+        approval: None,
+    };
+    (
+        record_key(&record.record_id),
+        encode_artifact(&entry).unwrap(),
+    )
+}
+
 /// Log `base` as another executed decision of `principal` in `tenant`.
 fn write_history(
     h: &Harness,
@@ -50,35 +86,158 @@ fn write_history_at(
     context: &str,
     created_at_ms: u64,
 ) {
-    let mut record = base.clone();
-    record.record_id = format!("decision:{id}");
-    record.tenant_id = tenant.to_string();
-    record.caller_principal = principal.to_string();
-    record.created_at_ms = created_at_ms;
-    record.inputs.context_digest = Some(context.to_string());
-    record.outcome = StatisticalOutcome::Explored {
-        option_id: "tool-a".to_string(),
-        propensity: rational(1, 2),
-    };
-    let entry = DecisionLogEntry {
-        schema_version:
-            medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
-        visibility: RecordVisibility::Tenant,
-        committed_by: principal.to_string(),
-        committed_at_ms: record.created_at_ms,
-        record: Box::new(record.clone()),
-        inputs: EntryInputs::Inline,
-        approval: None,
-    };
-    h.store
-        .put_decision_artifacts(
-            tenant,
-            &[(
-                record_key(&record.record_id),
-                encode_artifact(&entry).unwrap(),
-            )],
+    let row = history_row(
+        tenant,
+        base,
+        id,
+        principal,
+        context,
+        created_at_ms,
+        RecordVisibility::Tenant,
+    );
+    h.store.put_decision_artifacts(tenant, &[row]).unwrap();
+}
+
+/// Records of other contexts written before the second measurement: more than one read of the
+/// whole log used to accept.
+const OTHER_RECORDS: usize = 100_500;
+
+/// The median time of a decision, of eleven.
+async fn decision_time(h: &Harness, asked: &DecideRequest) -> std::time::Duration {
+    let mut times = Vec::new();
+    for _ in 0..11 {
+        let start = std::time::Instant::now();
+        decide(h, asked.clone()).await.unwrap();
+        times.push(start.elapsed());
+    }
+    times.sort();
+    times[5]
+}
+
+fn resident_bytes() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let line = status.lines().find_map(|line| line.strip_prefix("VmRSS:"));
+    let kib: u64 = line
+        .and_then(|rest| rest.trim().split(' ').next()?.parse().ok())
+        .unwrap();
+    kib * 1_024
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R066.5
+#[tokio::test]
+async fn a_decision_costs_the_same_whatever_the_log_holds() {
+    let h = Harness::new().await;
+    h.publish_test_component(
+        "tool-a",
+        AgentComponentKind::Tool,
+        "web search",
+        None::<&()>,
+        None,
+    )
+    .unwrap();
+    let schema_pin = h
+        .publish_test_component(
+            "schema",
+            AgentComponentKind::FeatureSchema,
+            "features",
+            Some(&schema()),
+            None,
         )
         .unwrap();
+    let policy = h.publish_policy("policy-explore", &ordinary_exploration_policy());
+    let asked = request(
+        &schema_pin,
+        None,
+        DecisionPolicyRef::Pinned { component: policy },
+        QuestionSafety::Ordinary,
+    );
+    let digest = context_digest_of(&asked.question.question_id, asked.params.as_slice());
+    let base = decide(&h, asked.clone()).await.unwrap().records.as_slice()[0].clone();
+    let mine = reader("decider", TENANT);
+    let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+
+    // Two of mine in this context, and a newer one I may not see.
+    for (id, age) in [("mine-1", 3_000), ("mine-2", 2_000)] {
+        write_history_at(&h, TENANT, &base, id, &mine.principal, &digest, now - age);
+    }
+    let hidden = history_row(
+        TENANT,
+        &base,
+        "hidden",
+        &mine.principal,
+        &digest,
+        now - 1_000,
+        RecordVisibility::Principal {
+            principal: "somebody-else".to_string(),
+        },
+    );
+    h.store.put_decision_artifacts(TENANT, &[hidden]).unwrap();
+    let matched = |most| -> Vec<String> {
+        let window = MatchWindow {
+            now_ms: now,
+            window_ms: WINDOW,
+            max_matched: most,
+        };
+        matched_trajectories(&h.store, &mine, &digest, window)
+            .unwrap()
+            .into_iter()
+            .map(|found| found.record_id)
+            .collect()
+    };
+    // The one that is not shown takes no place.
+    assert_eq!(matched(2), ["decision:mine-1", "decision:mine-2"]);
+    assert_eq!(matched(1), ["decision:mine-2"]);
+
+    let small = decision_time(&h, &asked).await;
+    for batch in 0..OTHER_RECORDS / 1_500 {
+        let rows: Vec<(String, Vec<u8>)> = (0..1_500)
+            .map(|n| {
+                history_row(
+                    TENANT,
+                    &base,
+                    &format!("other-{batch}-{n}"),
+                    &mine.principal,
+                    &format!("sha256:other-{}", n % 7),
+                    now - 500,
+                    RecordVisibility::Tenant,
+                )
+            })
+            .collect();
+        h.store.put_decision_artifacts(TENANT, &rows).unwrap();
+    }
+    let large = decision_time(&h, &asked).await;
+    assert!(
+        large <= small * 2 + std::time::Duration::from_millis(5),
+        "a decision took {small:?} over a small log and {large:?} over a large one"
+    );
+    assert_eq!(matched(2), ["decision:mine-1", "decision:mine-2"]);
+
+    // The list answers its page over the same log, says that more follows and holds no log.
+    // One walk before it fills the cache of the storage file, which has a size of its own.
+    let walked = h.store.decision_rows(TENANT, "").map(Result::unwrap);
+    assert!(walked.count() > OTHER_RECORDS);
+    let before = resident_bytes();
+    let page = medulla_h_decide_runlog::decide::stat_decision_reads::list(
+        &h.store,
+        &mine,
+        &medulla_h_decide_runlog::decide::stat_decision_reads::ListFilter {
+            question_kind: None,
+            resolution_kind: None,
+            from_ms: None,
+            to_ms: None,
+            limit: 10,
+            cursor: None,
+        },
+    )
+    .unwrap();
+    let grown = resident_bytes().saturating_sub(before);
+    assert_eq!(page.records.len(), 10);
+    assert!(page.next_cursor.is_some());
+    println!("decide {small:?} -> {large:?}; the list grew the process by {grown} bytes");
+    assert!(
+        grown < 64 << 20,
+        "the list grew the process by {grown} bytes"
+    );
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R020.1.1

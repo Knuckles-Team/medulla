@@ -28,10 +28,10 @@ use medulla_persistence_records::decision_jobs::{decode_artifact, RETRIEVAL_OUTC
 use {
     medulla_h_decide_base::decide::stat_log::evaluations_of,
     medulla_h_decide_base::decide::stat_log::executed_option,
+    medulla_h_decide_base::decide::stat_log_reader::held_in_memory,
     medulla_h_decide_base::decide::stat_log_reader::store_once,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
-    medulla_h_decide_base::decide::stat_log_reader::MAX_LOG_ROWS,
 };
 use {
     medulla_h_decide_base::decide::stat_support::default_statistical_policy,
@@ -134,26 +134,25 @@ pub fn judged_outcomes(
     scope: Scope<'_>,
 ) -> Result<Vec<JudgedOutcome>, String> {
     let floor = default_statistical_policy().min_outcome_fidelity;
-    let mut out = Vec::new();
-    for (_, bytes) in store.decision_artifacts_with_prefix(
-        &reader.tenant_id,
-        RETRIEVAL_OUTCOME_PREFIX,
-        MAX_LOG_ROWS,
-    )? {
-        let stored: StoredRetrievalOutcome = decode_artifact(&bytes, "retrieval outcome")?;
+    let judged = |row: Result<(String, Vec<u8>), String>| -> Result<Option<JudgedOutcome>, String> {
+        let stored: StoredRetrievalOutcome = decode_artifact(&row?.1, "retrieval outcome")?;
         let Some(entry) = visible_entry(store, reader, &stored.outcome.record_id)? else {
-            continue;
+            return Ok(None);
         };
         if !scope.covers(&entry) {
-            continue;
+            return Ok(None);
         }
         let evaluations = evaluations_of(store, &reader.tenant_id, &entry.record.record_id)?;
         let verdict = verdict(&evaluations, &stored.producer, floor);
-        out.push(JudgedOutcome {
+        Ok(Some(JudgedOutcome {
             entry,
             stored,
             verdict,
-        });
-    }
-    Ok(out)
+        }))
+    };
+    held_in_memory(
+        store
+            .decision_rows(&reader.tenant_id, RETRIEVAL_OUTCOME_PREFIX)
+            .filter_map(|row| judged(row).transpose()),
+    )
 }

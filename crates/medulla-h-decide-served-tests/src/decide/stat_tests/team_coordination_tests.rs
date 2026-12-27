@@ -274,7 +274,8 @@ async fn team_refusals() {
     let nodes = |view: &medulla_graph_core::graph::GraphView| view.node_properties.len();
     let artifacts = || {
         h.store
-            .decision_artifacts_with_prefix(TENANT, "", 100_000)
+            .decision_rows(TENANT, "")
+            .collect::<Result<Vec<_>, String>>()
             .unwrap()
             .len()
     };

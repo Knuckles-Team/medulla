@@ -721,10 +721,8 @@ fn canary(
 fn stale_compiles(ctx: &ExecutionContext, skill_ref: &str) -> Result<usize, String> {
     use medulla_persistence_records::decision_jobs::decode_artifact;
     let mut stale = 0;
-    for (_, bytes) in
-        ctx.store
-            .decision_artifacts_with_prefix(ctx.tenant_id, "model-compile:", 10_000)?
-    {
+    for row in ctx.store.decision_rows(ctx.tenant_id, "model-compile:") {
+        let (_, bytes) = row?;
         let row: ModelCompile = decode_artifact(&bytes, "model compile")?;
         if row.skill_ref == skill_ref && row.state == CompileState::Stale {
             stale += 1;

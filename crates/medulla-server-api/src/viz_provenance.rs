@@ -20,9 +20,10 @@
 //! not require adopting that machinery to be useful today.) It persists ONE
 //! record per distinct `result_ref` in a small durable side-store — the SAME
 //! shape `persistence::tenant_catalog::TenantCatalog` already establishes for
-//! a non-graph durable map (`catalog.redb`): an in-memory authoritative view,
-//! optionally backed by its own small redb file, durability strictly opt-in
-//! and never required for this module to function.
+//! a non-graph durable map (`catalog.redb`): its own small redb file when a
+//! directory is configured, and a map in memory otherwise. With a file, every
+//! record is read from the file and none is held in memory, so any number of
+//! records is found again after a restart (MEDULLA-DURABLE-KERNEL-R103).
 //!
 //! **Idempotent, not append-only.** `result_ref` is already content-derived
 //! (a render of byte-identical spec+dataset+canvas+format always computes the
@@ -50,6 +51,7 @@ const PROVENANCE_SCOPE_RESOURCE: &str = "viz-provenance";
 #[cfg(feature = "redb")]
 const PROVENANCE_SCOPE_INCARNATION: &str = "viz-provenance:v1";
 
+/// Most records a store without a file holds in memory.
 const MAX_ENTRIES: usize = 100_000;
 const MAX_RESULT_REF_BYTES: usize = 512;
 
@@ -93,11 +95,9 @@ fn validate_key(key: &str) -> Result<(), String> {
     }
 }
 
-/// Durable (optionally) render-provenance store. Mirrors
-/// `persistence::tenant_catalog::TenantCatalog`'s "in-memory authoritative view,
-/// optional redb backing" shape, but does not live under `persistence/` — that
-/// module is themed around the authoritative GRAPH store, which viz explicitly
-/// is not (see `handlers::viz`'s "NOT graph-scoped" doc).
+/// Render-provenance store: a file, or a bounded map when no directory is configured. It does
+/// not live under `persistence/` — that module is themed around the authoritative GRAPH store,
+/// which viz explicitly is not (see `handlers::viz`'s "NOT graph-scoped" doc).
 pub struct VizProvenanceStore {
     entries: RwLock<HashMap<String, VizProvenanceRecord>>,
     #[cfg(feature = "redb")]
@@ -118,9 +118,8 @@ impl VizProvenanceStore {
     }
 
     /// Open (or create) a durable store at `viz_provenance.redb` under
-    /// `persist_dir` and load every existing record into memory. Only
-    /// available with the `redb` feature; callers without it (or without a
-    /// configured persist dir) use [`Self::in_memory`] instead.
+    /// `persist_dir`. Only available with the `redb` feature; callers without
+    /// it (or without a configured persist dir) use [`Self::in_memory`] instead.
     #[cfg(feature = "redb")]
     pub(crate) fn open(persist_dir: &str) -> Result<Self, String> {
         let path = std::path::Path::new(persist_dir).join("viz_provenance.redb");
@@ -131,32 +130,8 @@ impl VizProvenanceStore {
             PROVENANCE_SCOPE_INCARNATION,
             medulla_kernel::store_authority::process_authority(),
         )?;
-        let mut entries = HashMap::new();
-        {
-            let read = durable.read()?;
-            let table = read.open_owner_table(PROVENANCE_TABLE)?;
-            for row in table.iter().map_err(|e| e.to_string())? {
-                if entries.len() >= MAX_ENTRIES {
-                    return Err("viz provenance store exceeds resource limits".to_string());
-                }
-                let (k, v) = row.map_err(|e| e.to_string())?;
-                validate_key(k.value())?;
-                let record: VizProvenanceRecord = medulla_types::msgpack::decode_bounded(
-                    v.value(),
-                    medulla_types::msgpack::MsgpackLimits::new(
-                        2048,
-                        32,
-                        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-                    ),
-                )
-                .map_err(|_| {
-                    "viz provenance row is invalid or exceeds resource limits".to_string()
-                })?;
-                entries.insert(k.value().to_string(), record);
-            }
-        }
         Ok(VizProvenanceStore {
-            entries: RwLock::new(entries),
+            entries: RwLock::new(HashMap::new()),
             durable: Some(durable),
         })
     }
@@ -168,33 +143,60 @@ impl VizProvenanceStore {
     /// concurrent duplicate submit — both harmless no-ops here).
     pub fn put_if_absent(&self, record: VizProvenanceRecord) -> Result<bool, String> {
         validate_key(&record.result_ref)?;
-        {
-            let entries = self.entries.read();
-            if entries.contains_key(&record.result_ref) {
-                return Ok(false);
-            }
-        }
         #[cfg(feature = "redb")]
         if let Some(durable) = &self.durable {
+            if self.get(&record.result_ref)?.is_some() {
+                return Ok(false);
+            }
             let bytes = rmp_serde::to_vec_named(&record).map_err(|e| e.to_string())?;
+            let mut inserted = false;
             durable.maintain("viz_provenance_record", |owner| {
-                owner
-                    .open_table(PROVENANCE_TABLE)?
-                    .insert(record.result_ref.as_str(), bytes.as_slice())
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
+                let mut table = owner.open_table(PROVENANCE_TABLE)?;
+                // Two renders of one view at the same time: the first one stays.
+                let key = record.result_ref.as_str();
+                if table.get(key).map_err(|e| e.to_string())?.is_none() {
+                    table
+                        .insert(key, bytes.as_slice())
+                        .map_err(|e| e.to_string())?;
+                    inserted = true;
+                }
+                Ok(())
             })?;
+            return Ok(inserted);
         }
         let mut entries = self.entries.write();
-        if entries.len() >= MAX_ENTRIES && !entries.contains_key(&record.result_ref) {
+        if entries.contains_key(&record.result_ref) {
+            return Ok(false);
+        }
+        if entries.len() >= MAX_ENTRIES {
             return Err("viz provenance store exceeds resource limits".to_string());
         }
-        let inserted = entries.insert(record.result_ref.clone(), record).is_none();
-        Ok(inserted)
+        entries.insert(record.result_ref.clone(), record);
+        Ok(true)
     }
 
-    pub fn get(&self, result_ref: &str) -> Option<VizProvenanceRecord> {
-        self.entries.read().get(result_ref).cloned()
+    /// The record of the render `result_ref` names.
+    pub fn get(&self, result_ref: &str) -> Result<Option<VizProvenanceRecord>, String> {
+        #[cfg(feature = "redb")]
+        if let Some(durable) = &self.durable {
+            let read = durable.read()?;
+            let table = read.open_owner_table(PROVENANCE_TABLE)?;
+            let row = table.get(result_ref).map_err(|e| e.to_string())?;
+            return row
+                .map(|row| {
+                    medulla_types::msgpack::decode_bounded(
+                        row.value(),
+                        medulla_types::msgpack::MsgpackLimits::new(
+                            2048,
+                            32,
+                            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+                        ),
+                    )
+                    .map_err(|_| "viz provenance row is invalid".to_string())
+                })
+                .transpose();
+        }
+        Ok(self.entries.read().get(result_ref).cloned())
     }
 
     #[cfg(test)]
@@ -230,7 +232,7 @@ mod tests {
     fn put_then_get_round_trips_in_memory() {
         let store = VizProvenanceStore::in_memory();
         assert!(store.put_if_absent(sample("r1")).unwrap());
-        let got = store.get("r1").unwrap();
+        let got = store.get("r1").unwrap().unwrap();
         assert_eq!(got, sample("r1"));
     }
 
@@ -248,7 +250,7 @@ mod tests {
     #[test]
     fn get_of_unknown_result_ref_is_none() {
         let store = VizProvenanceStore::in_memory();
-        assert!(store.get("nonexistent").is_none());
+        assert!(store.get("nonexistent").unwrap().is_none());
     }
 
     #[test]
@@ -268,7 +270,7 @@ mod tests {
         }
         {
             let reopened = VizProvenanceStore::open(&dir).unwrap();
-            assert_eq!(reopened.get("r1").unwrap(), sample("r1"));
+            assert_eq!(reopened.get("r1").unwrap().unwrap(), sample("r1"));
         }
         std::fs::remove_dir_all(&dir).ok();
     }

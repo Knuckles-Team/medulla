@@ -74,9 +74,9 @@ pub struct LifecycleRecordStored {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct LifecycleRecordQuery {
     pub record_kind: LifecycleRecordKind,
-    /// Only scenario runs of this phase.
-    #[serde(default)]
-    pub phase: Option<String>,
+    /// Only scenario runs of the phase of this name.
+    #[serde(default, rename = "phase")]
+    pub phase_name: Option<String>,
     /// Only scenario runs on this branch.
     #[serde(default)]
     pub branch: Option<String>,
@@ -103,4 +103,7 @@ pub struct LifecycleRecordsFound {
     pub would_dispatch: Vec<StoredWouldDispatch>,
     #[serde(default)]
     pub scenario_runs: Vec<StoredScenarioRun>,
+    /// Older records of the kind exist beyond the ones listed.
+    #[serde(default)]
+    pub more: bool,
 }

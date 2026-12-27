@@ -167,6 +167,7 @@ async fn compact_with(
         tenant_id: TENANT.to_string(),
         policy: DecisionPolicyRef::Pinned { component: pin },
         limit: 16,
+        recount: false,
     };
     decode(log_op(h, "decider", op).await).unwrap()
 }

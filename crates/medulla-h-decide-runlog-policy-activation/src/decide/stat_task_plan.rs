@@ -24,6 +24,7 @@ use medulla_h_decide_families::decide::family::task_context::{
     BODY_PARAM, DIGEST_PARAM, REPO_PARAM, ROW_PARAM,
 };
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
+use medulla_persistence_records::decision_log_index::LogFamily;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
 use medulla_types_contract::reasoning::choose_setting;
@@ -97,7 +98,7 @@ use {
 use {
     medulla_h_decide_base::decide::stat_log::context_digest_of,
     medulla_h_decide_base::decide::stat_log::evaluations_of,
-    medulla_h_decide_base::decide::stat_log_reader::visible_entries,
+    medulla_h_decide_base::decide::stat_log_reader::newest_entries,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
 };
@@ -452,17 +453,15 @@ fn outcome_evidence(
         };
     let mut out = Vec::new();
     if pins.is_empty() {
-        let mut matching: Vec<_> = visible_entries(ctx.store, reader)?
-            .into_iter()
-            .filter(|entry| shares_context(&entry.record))
-            .map(|entry| (entry.record.created_at_ms, entry.record.record_id.clone()))
-            .collect();
-        matching.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        for (_, record_id) in matching {
+        let family = LogFamily::OutcomeContext {
+            principal: &reader.principal,
+            context,
+        };
+        for found in newest_entries(ctx.store, reader, family, u64::MAX) {
             if out.len() == MAX_OUTCOME_REFS {
                 break;
             }
-            out.extend(record_outcomes(ctx, &record_id)?);
+            out.extend(record_outcomes(ctx, &found?.0.record.record_id)?);
         }
         return Ok(out);
     }

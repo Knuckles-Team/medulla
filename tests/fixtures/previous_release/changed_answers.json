@@ -352,6 +352,7 @@
   "DecisionLogOpCapabilityOutcome.policy can be DecisionPolicyRefChampion",
   "DecisionLogOpCommit.approval is new",
   "DecisionLogOpCompact.policy can be DecisionPolicyRefChampion",
+  "DecisionLogOpCompact.recount is new",
   "DecisionLogOpLearn.write can be LearningWriteFitCalibration",
   "DecisionLogOpLearn.write can be LearningWriteFitCatalogEncoder",
   "DecisionLogOpLearn.write can be LearningWritePackageRun",
@@ -1372,11 +1373,13 @@
  ],
  "decode_sparql": [
   "SparqlResult.graph_body is new",
+  "SparqlResult.read_from is new",
   "SparqlResult.rows can be SparqlTerm",
   "SparqlWitnessTriple.source is new"
  ],
  "decode_sparql_virtual": [
   "SparqlResult.graph_body is new",
+  "SparqlResult.read_from is new",
   "SparqlResult.rows can be SparqlTerm",
   "SparqlWitnessTriple.source is new"
  ],
