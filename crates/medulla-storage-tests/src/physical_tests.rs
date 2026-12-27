@@ -1075,10 +1075,77 @@ fn clean_marker_crash_child() {
     std::process::abort();
 }
 
+const CREATION_ENV: &str = "MEDULLA_CREATION_CRASH_CHILD";
+
+/// Child half of the test below: it ends at the named step of the creation.
+#[test]
+fn creation_crash_child() {
+    let Ok(spec) = std::env::var(CREATION_ENV) else {
+        return;
+    };
+    let (last, path) = spec.split_once(':').unwrap();
+    let last = last.to_string();
+    medulla_storage::physical::creation::hook_steps(Path::new(path), move |step| {
+        if format!("{step:?}") == last {
+            std::process::abort();
+        }
+    });
+    create_and_close(Path::new(path));
+    unreachable!("the creation ends the process");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R006.13
+#[test]
+fn a_process_killed_at_any_step_of_a_creation_leaves_no_half_store() {
+    use medulla_storage::physical::creation::{unfinished_path, Step};
+
+    for step in [Step::Database, Step::Tables, Step::Committed, Step::Named] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("created.redb");
+        crash_child(
+            "creation_crash_child",
+            CREATION_ENV,
+            format!("{step:?}"),
+            &path,
+        );
+        assert_eq!(path.exists(), step == Step::Named, "{step:?}");
+        if !path.exists() {
+            assert!(unfinished_path(&path).exists(), "{step:?}");
+            create_and_close(&path);
+        }
+        assert!(!unfinished_path(&path).exists(), "{step:?}");
+        reopen_store(&path).unwrap_or_else(|error| panic!("{step:?}: {error}"));
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R006.13
+#[test]
+fn a_database_without_a_root_is_refused_and_left_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rootless.redb");
+    drop(redb::Database::create(&path).unwrap());
+    let Err(refusal) = reopen_store(&path) else {
+        panic!("a database without a root is no store");
+    };
+    assert!(refusal.contains("without the root of a store"), "{refusal}");
+    let left = redb::Database::open(&path).unwrap();
+    let read = redb::ReadableDatabase::begin_read(&left).unwrap();
+    assert_eq!(read.list_tables().unwrap().count(), 0);
+}
+
 fn run_crash_child(mode: &str, path: &Path) {
+    crash_child(
+        "clean_marker_crash_child",
+        CRASH_ENV,
+        mode.to_string(),
+        path,
+    );
+}
+
+fn crash_child(test: &str, variable: &str, mode: String, path: &Path) {
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "physical_tests::clean_marker_crash_child"])
-        .env(CRASH_ENV, format!("{mode}:{}", path.display()))
+        .args(["--exact", &format!("physical_tests::{test}")])
+        .env(variable, format!("{mode}:{}", path.display()))
         .status()
         .unwrap();
     assert!(!status.success(), "the child must die uncleanly");

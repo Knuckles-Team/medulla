@@ -466,6 +466,12 @@ const NOT_ITS_OWN_FILE: &str = "mutation store root incarnation mismatch: this f
      the store and is not bound to its new place; stop the engine and run `medulla-server \
      store-upgrade rebind <directory of the file> --confirm`";
 
+/// The refusal of a database without the root of a store. A creation never leaves one, so rows may
+/// be lost here and nothing is created in its place.
+const NO_ROOT: &str = "the file is a database without the root of a store: it is damaged or was \
+     not written by this engine; put it back from a backup, or move it away if nothing in it is \
+     needed";
+
 /// Transactional initialization seam for owner bootstrap rows.
 pub(crate) fn initialize_in(
     wtx: &WriteTransaction,
@@ -521,9 +527,10 @@ pub(crate) fn validate_incarnation_read(
             .map_err(|error| error.to_string())?
             .map(|table| table.name().to_string()),
     )?;
-    let root = rtx
-        .open_table(STORE_ROOT)
-        .map_err(|error| error.to_string())?;
+    let root = rtx.open_table(STORE_ROOT).map_err(|error| match error {
+        redb::TableError::TableDoesNotExist(_) => NO_ROOT.to_string(),
+        error => error.to_string(),
+    })?;
     if require_persisted_root(&root)? != *expected {
         return Err(NOT_ITS_OWN_FILE.to_string());
     }

@@ -78,6 +78,10 @@ impl LatchedFile<FileBackend> {
             return Err(io_error(io::ErrorKind::InvalidData.into()));
         }
         let file = FileBackend::new(file).map_err(|error| error.to_string())?;
+        // What an ended process left in a new file goes, now that no other holds its lock.
+        if create {
+            file.set_len(0).map_err(io_error)?;
+        }
         Ok(Self { file, latch })
     }
 }

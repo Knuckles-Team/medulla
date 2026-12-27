@@ -15,6 +15,7 @@ use crate::owner::{
     write_new_manifest,
 };
 use crate::physical::binding::{bind_scope_in, scope_binding_is_current};
+use crate::physical::creation;
 use crate::physical::fault_latch::{LatchedFile, OpenedFile, StorageFaultLatch};
 use crate::physical::manifest::{OwnerManifest, OwnerManifestDigest};
 use crate::physical::root::{
@@ -150,22 +151,23 @@ impl StoreOpenOptions {
         builder
     }
 
-    fn create_database(&self, path: &Path) -> Result<OpenedFile, String> {
-        self.database(path, true)
+    /// A new database for the store at `path` in `file`, which is another one until it is complete.
+    fn create_database(&self, path: &Path, file: &Path) -> Result<OpenedFile, String> {
+        self.database(path, file, true)
     }
 
     fn open_database(&self, path: &Path) -> Result<OpenedFile, String> {
-        self.database(path, false)
+        self.database(path, path, false)
     }
 
     /// The database over a file that sets the latch of the store at its first I/O error, and a
     /// second handle of the file for copies of it when it loses its name.
-    fn database(&self, path: &Path, create: bool) -> Result<OpenedFile, String> {
+    fn database(&self, path: &Path, file: &Path, create: bool) -> Result<OpenedFile, String> {
         let fault = Arc::new(StorageFaultLatch::new(path.to_path_buf()));
         let (file, image) = if self.unnamed {
-            LatchedFile::open_private(path, create, fault.clone())?
+            LatchedFile::open_private(file, create, fault.clone())?
         } else {
-            (LatchedFile::open(path, create, fault.clone())?, None)
+            (LatchedFile::open(file, create, fault.clone())?, None)
         };
         let database = medulla_storage_recovery::physical::read_only::opened(|| {
             self.builder().create_with_backend(file)
@@ -806,11 +808,23 @@ pub(crate) fn create_physical_prebound_with(
         }
         permit_reserved_name(layout, identity)?;
     }
-    if path.exists() {
-        return Err("mutation store create target already exists".to_string());
+    // MEDULLA-DURABLE-KERNEL-R006.13: the file gets its name when it is complete, so a process
+    // that ends in between leaves no store. The unfinished file is locked while it is written. A
+    // file that loses its name is never opened again and needs none.
+    creation::refuse_existing(path)?;
+    let unfinished = match options.unnamed {
+        true => path.to_path_buf(),
+        false => creation::unfinished_path(path),
+    };
+    let (database, fault, image) = options.create_database(path, &unfinished)?;
+    creation::reached(path, creation::Step::Database);
+    if !options.unnamed {
+        if let Err(refusal) = creation::refuse_existing(path) {
+            let _ = std::fs::remove_file(&unfinished);
+            return Err(refusal);
+        }
     }
-    let (database, fault, image) = options.create_database(path)?;
-    let (incarnation, physical_path) = StoreIncarnation::derive(path)?;
+    let (incarnation, physical_path) = StoreIncarnation::derive(&unfinished)?;
     let unnamed = image.map(|image| UnnamedFile::of(image, path));
     let manifest = OwnerManifest::new(physical_identity, layout)?;
     let mut wtx = database.begin_write().map_err(|error| error.to_string())?;
@@ -822,6 +836,7 @@ pub(crate) fn create_physical_prebound_with(
     for (identity, initial_version) in scopes {
         bind_scope_in(&handle, &wtx, identity, *initial_version)?;
     }
+    creation::reached(path, creation::Step::Tables);
     wtx.commit().map_err(|error| error.to_string())?;
     if let Some(file) = unnamed {
         let store =
@@ -829,6 +844,10 @@ pub(crate) fn create_physical_prebound_with(
         let store = store.with_fault(fault).with_options(options);
         return Ok(store.without_name(file));
     }
+    creation::reached(path, creation::Step::Committed);
+    creation::name_finished(&unfinished, path)?;
+    creation::reached(path, creation::Step::Named);
+    let physical_path = std::fs::canonicalize(path).map_err(|error| error.to_string())?;
     // A created file's content has not been through the recovery scan, so its
     // close validates it before writing a marker.
     let marker = crate::physical::clean_marker::CleanMarker::new(

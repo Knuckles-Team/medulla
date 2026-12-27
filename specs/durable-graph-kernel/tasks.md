@@ -1682,6 +1682,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Outcome: A stop and a start after a kill read each batch once, with several threads and the same refusals.
   - Accept: `cargo nextest run -p medulla-transaction-tests recovery_binding`.
 - [ ] T3411 [US1] MEDULLA-DURABLE-KERNEL-R006.12 Walk a cleanly closed store while it serves
+- [x] T3661 [US1] MEDULLA-DURABLE-KERNEL-R006.13 Give a new store file its name when it is complete
   - Files: `crates/medulla-storage/src/physical/clean_marker.rs`, `crates/medulla-storage/src/kernel.rs`.
   - Outcome: The time of a stop does not depend on the size of the store.
   - Condition: a stop of a real store takes more than 10 seconds.
