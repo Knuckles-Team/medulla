@@ -10,7 +10,7 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_source_types::lifecycle::{
-    defect_from_node, handle_file_defect, Defect, DefectFileOutcome, DefectIntake,
+    defect_from_node, defect_node_id, handle_file_defect, Defect, DefectFileOutcome, DefectIntake,
     FileDefectRequest, DEFECT_TYPE,
 };
 use serde_json::{json, Map, Value};
@@ -117,8 +117,13 @@ pub async fn plan_failed_run(
     // A row that is no readable defect refuses no trace, and the filing leaves it as it is
     // (MEDULLA-DURABLE-KERNEL-R086.13).
     let write = seam
-        .file_defect(existing, request)
+        .file_defect(existing.clone(), request)
         .under_free_number(|id| ctx.core.is_stored(id))?;
+    let defect_id = write.node_id();
+    if let Some(stored) = defect_of_others(ctx, &defect_id, &existing) {
+        let counted = write.counted_on(stored)?;
+        return fold_trace_and_defect(node_id, &props, &defect_id, counted).map(Some);
+    }
     let mut properties = write.node_properties()?;
     properties.insert("tenant_id".into(), tenant_id.into());
     // The person whose run opened the defect owns it; a later failure leaves the owner.
@@ -129,6 +134,23 @@ pub async fn plan_failed_run(
         properties.insert("_owner".into(), owner.into());
     }
     fold_trace_and_defect(node_id, &props, &write.node_id(), properties).map(Some)
+}
+
+/// The stored defect `id`, when the caller of `ctx` may only read it. A run counts it up and
+/// changes nothing else of it.
+fn defect_of_others<'d>(
+    ctx: &MutationCtx<'_>,
+    id: &str,
+    stored: &'d [Defect],
+) -> Option<&'d Defect> {
+    let caller = ctx.caller?;
+    let row = ctx.core.get_node_properties(id)?;
+    if ctx.isolation.changes_open_row(caller, id, &row) {
+        return None;
+    }
+    stored
+        .iter()
+        .find(|defect| defect_node_id(&defect.repo, &defect.id) == id)
 }
 
 /// A committed folded batch answers as the `AddNode` the caller sent.

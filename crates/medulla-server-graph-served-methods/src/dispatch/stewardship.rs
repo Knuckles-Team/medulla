@@ -836,7 +836,7 @@ async fn move_request(
         updates_msgpack: encode(&updates)?,
     };
     let committed =
-        with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, update)).await?;
+        with_marked_row_work(MarkedRowWork::ReviewDecision, write(state, target, update)).await?;
     if !took_effect(&committed) {
         return Err(invalid(format!(
             "change request '{id}' changed since it was read"
@@ -1054,7 +1054,7 @@ async fn certify_asset(
         node_id: id.clone(),
         properties_msgpack: encode(&properties)?,
     };
-    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
+    with_marked_row_work(MarkedRowWork::ReviewDecision, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, Some(certification)).await
 }
 
@@ -1164,7 +1164,7 @@ async fn mark_critical(
         node_id: id.clone(),
         properties_msgpack: encode(&properties)?,
     };
-    with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, record)).await?;
+    with_marked_row_work(MarkedRowWork::ReviewDecision, write(state, target, record)).await?;
     receipt(state, target, id, &scopes, None, None).await
 }
 

@@ -22,12 +22,14 @@ from medulla.client import EngineResponseError, SyncMedullaClient
 
 try:
     from conftest import (
+        NAMED_ACTIONS,
         register_commons_agents,
         request_context,
         tenant_request_context,
     )
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import (
+        NAMED_ACTIONS,
         register_commons_agents,
         request_context,
         tenant_request_context,
@@ -331,7 +333,7 @@ def test_nobody_clears_a_graph_with_a_marking_the_request_lacks(
 @pytest.mark.parametrize("by", ["holder", "administrator"])
 def test_only_an_administrator_deletes_a_graph_with_a_marking_it_lacks(by: str) -> None:
     graph, marking = f"medulla-marked-{uuid.uuid4().hex}", f"delete-{uuid.uuid4().hex}"
-    holds = ["*", f"marking:{marking}"]
+    holds = ["*", *NAMED_ACTIONS, f"marking:{marking}"]
     with (
         _connect(graph, request_context()) as admin,
         _connect(graph, request_context(agent_id=OWNER)) as member,

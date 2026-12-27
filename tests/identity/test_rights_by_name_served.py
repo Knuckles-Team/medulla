@@ -12,7 +12,13 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
-from conftest import TEST_TENANT, register_commons_agents, request_context
+from _run_delegation import record_for
+from conftest import (
+    TEST_TENANT,
+    register_administrators,
+    register_commons_agents,
+    request_context,
+)
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -113,6 +119,7 @@ def test_a_right_to_decide_needs_its_own_name(sessions: Sessions, method: str) -
 def test_an_administrator_holds_every_right_but_the_release_of_an_order(
     sessions: Sessions,
 ) -> None:
+    register_administrators(sessions.names["ann"])
     admin = sessions.of("ann", "kg:admin")
     for method, (params, right) in DECIDING.items():
         said = refusal(admin, method, params)
@@ -130,18 +137,19 @@ def test_the_name_of_the_right_alone_releases_no_order(sessions: Sessions) -> No
 
 @pytest.mark.spec(SERVICE)
 def test_the_state_is_read_without_the_right_to_interfere(sessions: Sessions) -> None:
+    register_administrators(sessions.names["ann"])
     for right in ("service:read", "service:control", "kg:admin"):
         reader = sessions.of("ann", right)
         for method in STATE:
             assert not refusal(reader, method, {}), (right, method)
-    ordinary = sessions.of("ann", *ORDINARY)
+    ordinary = sessions.of("bob", *ORDINARY)
     for method in STATE:
         assert "required scope 'service:read'" in refusal(ordinary, method, {})
     cancel = ("CancelRequest", {"target_req_id": 1})
-    watcher = sessions.of("ann", "service:read")
+    watcher = sessions.of("bob", "service:read")
     assert "required scope 'request:cancel'" in refusal(watcher, *cancel)
     assert not refusal(ordinary, *cancel)
-    assert "required scope" in refusal(sessions.of("ann", "kg:read"), *cancel)
+    assert "required scope" in refusal(sessions.of("bob", "kg:read"), *cancel)
 
 
 @pytest.mark.spec(SERVICE)
@@ -169,10 +177,7 @@ def test_a_person_reads_the_delegations_made_for_them_only(sessions: Sessions) -
         "operations": ["node:read"],
         "expires_at": int(time.time() * 1000) + 600_000,
     }
-    recorder = sessions.of("ann", "*")
-    request = {"work_item_id": name, "record": record}
-    op = {"family": "delegation", "op": "record", "request": request}
-    recorder._send("Identity", {"op": op}, GRAPH)
+    record_for(sessions.names["ann"], name, record)
     asked = ("GetDelegationRecord", {"work_item_id": name})
     assert not refusal(ann, *asked)
     foreign = refusal(bob, *asked)

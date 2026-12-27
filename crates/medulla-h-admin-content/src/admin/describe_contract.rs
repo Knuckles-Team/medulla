@@ -106,3 +106,38 @@ fn serve_page(req_id: u64, cursor: Option<&str>, limit: Option<u16>) -> Response
         >(page),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-CONTRACT-R054
+    #[test]
+    fn every_page_is_answered_and_the_first_one_names_the_scopes() {
+        let mut cursor = None;
+        loop {
+            let first = cursor.is_none();
+            let method = Method::DescribeContract {
+                cursor: cursor.take(),
+                limit: None,
+            };
+            let response = handle(1, method);
+            assert_eq!(response.refusal_text(), None);
+            let Some(ResultPayload::Raw(body)) = response.result else {
+                panic!("a typed page");
+            };
+            let page: DescribeContractPage = rmp_serde::from_slice(&body).expect("a page");
+            assert_eq!(page.scopes.is_empty(), !first);
+            if first {
+                let scope = page.scopes.iter().find(|row| row.scope == "service:read");
+                let scope = scope.expect("a registered scope");
+                assert_eq!(scope.covered_by, ["kg:admin"]);
+                assert_eq!(scope.held_by.as_deref(), Some("service:control"));
+            }
+            cursor = page.next_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+    }
+}

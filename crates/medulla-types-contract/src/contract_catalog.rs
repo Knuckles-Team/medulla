@@ -56,6 +56,10 @@ pub struct ContractScopeRow {
     pub class: String,
     pub owner: String,
     pub approver_group: Option<String>,
+    /// The aggregate scopes that hold the scope (MEDULLA-IDENTITY-R760.36).
+    pub covered_by: Vec<String>,
+    /// The stronger scope that holds it too, for the few that have one.
+    pub held_by: Option<String>,
 }
 
 /// One bounded page of the served engine contract.

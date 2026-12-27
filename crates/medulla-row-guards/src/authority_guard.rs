@@ -31,7 +31,9 @@ use medulla_graph_core::graph::{props_carry_label, NODE_LABEL_KEYS};
 use medulla_graph_core::rls::ACCESS_KEYS;
 use medulla_types_contract::transition_refused::MachineState;
 
-use crate::kernel::dispatch_support::{marked_row_work, MarkedRowWork};
+use crate::kernel::dispatch_support::{
+    is_landing_work, is_review_work, marked_row_work, MarkedRowWork,
+};
 use crate::protocol::Method;
 use crate::sealed_guard::{
     created_row, decode_row, node_writes, row_after, NodeWrite, StoredNodeRows,
@@ -475,8 +477,7 @@ fn changes_a_review(current: Option<&Row>, after: Option<&Row>) -> bool {
     if proposed(now) && current.is_none_or(proposed) {
         return false;
     }
-    changes_a_record(&REVIEWED_RECORDS, current, now)
-        && marked_row_work() != Some(MarkedRowWork::ReviewRecord)
+    changes_a_record(&REVIEWED_RECORDS, current, now) && !is_review_work()
 }
 
 /// Whether a write makes a row one of `records` or changes a key that says what one decides.
@@ -576,10 +577,8 @@ fn changes_what_was_given(current: Option<&Row>, after: Option<&Row>) -> bool {
         return false;
     }
     changes_a_record(&GIVEN_RECORDS, current, now)
-        && !matches!(
-            marked_row_work(),
-            Some(MarkedRowWork::SourceSync | MarkedRowWork::ReviewRecord)
-        )
+        && marked_row_work() != Some(MarkedRowWork::SourceSync)
+        && !is_review_work()
 }
 
 /// Whether a write outside a review gives a row an approved description, which a synchronisation
@@ -590,10 +589,8 @@ fn claims_an_approval(current: Option<&Row>, after: Option<&Row>) -> bool {
             .cloned()
     };
     approved(after).is_some_and(|now| approved(current) != Some(now))
-        && !matches!(
-            marked_row_work(),
-            Some(MarkedRowWork::ReviewRecord | MarkedRowWork::SourceSync)
-        )
+        && marked_row_work() != Some(MarkedRowWork::SourceSync)
+        && !is_review_work()
 }
 
 /// Whether a write ends the legal hold of a row or removes a row that is under one
@@ -751,7 +748,7 @@ fn landing_refusal(
                 || (is_any(row, &["AssignmentLease", "AssignmentEffect"])
                     && row.contains_key("assignment_id"))
         });
-    if kept && marked_row_work() != Some(MarkedRowWork::LandingRecord) {
+    if kept && !is_landing_work() {
         return Some("only its operation of the development lifecycle writes it");
     }
     // A changeset of a proposal can end it as superseded, and a connector is the one whose events

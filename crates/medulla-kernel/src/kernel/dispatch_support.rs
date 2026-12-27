@@ -53,10 +53,24 @@ pub enum MarkedRowWork {
     /// An operation of the stewardship opens a change request or moves one, or one of the glossary
     /// writes a term and its history, after its own check (MEDULLA-TYPED-PACKS-R802.10, R801.9).
     ReviewRecord,
-    /// An operation changes a record that several persons keep, after its own check: a dashboard,
-    /// a classification claim, the defect of a failed run or the wait of a changeset for its
-    /// requirement (MEDULLA-IDENTITY-R760.45). It opens no other row of somebody else.
+    /// As [`Self::ReviewRecord`], after the operation found its caller among the owners and
+    /// stewards who govern the target. It changes the open row of somebody else
+    /// (MEDULLA-IDENTITY-R760.45).
+    ReviewDecision,
+    /// An operation changes a record whose stored grants or review role name its caller: a
+    /// dashboard or a classification claim (MEDULLA-IDENTITY-R760.45). It opens no other row.
     JudgedRecord,
+    /// The engine files the defect of a failed run: it counts up a defect that somebody else's run
+    /// opened (MEDULLA-SDLC-R003.3).
+    FailedRun,
+    /// As [`Self::LandingRecord`], for the failed verdict of a gate and the defect it files.
+    FailedGate,
+    /// As [`Self::LandingRecord`], for a proposal and the links from the records it cites. Such a
+    /// link starts at a record of somebody else and leaves it as it is.
+    CitedEvidence,
+    /// A requirement arrived and releases one changeset that waited for it, after the rights of
+    /// who submitted that changeset were asked again (MEDULLA-SDLC-R001.3).
+    ReleasedChangeset,
     /// A method of stored queries writes a version, the head of its name or a kept result
     /// (MEDULLA-IDENTITY-R760.47).
     StoredQuery,
@@ -81,6 +95,24 @@ pub async fn with_marked_row_work<F: std::future::Future>(
 /// [`with_marked_row_work`] for a judgement that waits for nothing.
 pub fn judged_as_marked_row_work<T>(work: MarkedRowWork, judge: impl FnOnce() -> T) -> T {
     MARKED_ROW_WORK.sync_scope(work, judge)
+}
+
+/// Whether the current task runs an operation of the stewardship or of the glossary.
+pub fn is_review_work() -> bool {
+    matches!(
+        marked_row_work(),
+        Some(MarkedRowWork::ReviewRecord | MarkedRowWork::ReviewDecision)
+    )
+}
+
+/// Whether the current task runs an operation of the development lifecycle.
+pub fn is_landing_work() -> bool {
+    matches!(
+        marked_row_work(),
+        Some(
+            MarkedRowWork::LandingRecord | MarkedRowWork::FailedGate | MarkedRowWork::CitedEvidence
+        )
+    )
 }
 
 /// The named work on marked rows the current task runs, if any.
@@ -144,10 +176,8 @@ pub fn record_writes() -> RecordWrites {
     let records = RECORD_WRITES
         .try_with(|records| *records)
         .unwrap_or_default();
-    match (records.states(), marked_row_work()) {
-        (StateWrites::Judged, Some(MarkedRowWork::LandingRecord)) => {
-            records.with_states(StateWrites::ByMachine)
-        }
+    match (records.states(), is_landing_work()) {
+        (StateWrites::Judged, true) => records.with_states(StateWrites::ByMachine),
         _ => records,
     }
 }

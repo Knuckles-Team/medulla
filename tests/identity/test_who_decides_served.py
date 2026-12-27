@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "orchestration"))
 
 import pytest
 from _decision_resident_fixture import publication, publish, request, schema_body
+from _run_delegation import record_for
 from conftest import (
     TEST_AGENT_ID,
     TEST_TENANT,
@@ -146,7 +147,8 @@ def test_a_receipt_in_the_request_approves_no_record(session: Session) -> None:
     }
     with pytest.raises(EngineResponseError, match="APPROVAL_MISSING"):
         client._send("DecisionLog", {"op": dc.commit_op(record)})
-    with pytest.raises(EngineResponseError):
+    # The client refuses the old form of the request before it is sent.
+    with pytest.raises((EngineResponseError, ValueError)):
         client._send(
             "DecisionLog", {"op": {**dc.commit_op(record), "approval": receipt}}
         )
@@ -225,9 +227,7 @@ def _record_delegation(
         "operations": operations,
         "expires_at": int(time.time() * 1000) + 600_000,
     }
-    request = {"work_item_id": name, "record": record}
-    op = {"family": "delegation", "op": "record", "request": request}
-    session.person(session.ann)._send("Identity", {"op": op}, GRAPH)
+    record_for(session.ann, name, record)
     return {**request_context(agent_id=session.service, **more), "delegation_id": name}
 
 
@@ -486,7 +486,7 @@ def test_a_service_names_no_approver_of_a_skill(session: Session) -> None:
     answer = ask(plain)
     assert "TIER_REVIEW_MISSING" in json.dumps(answer["outcome"]), answer["outcome"]
     receipt = log["receipt_digest"]
-    named = {**plain, "approver": session.bob}
+    named = {**plain, "approver": session.bob, "teams": [team]}
     approved = ask(_approved(named, skill, "revision:one", receipt))
     assert approved["outcome"]["outcome"] != "abstained", approved["outcome"]
 

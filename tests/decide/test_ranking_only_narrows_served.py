@@ -449,7 +449,11 @@ def test_a_denied_pack_gives_the_tool_search_nothing(
     setup.system.rbac.add_grant(role, denied, "Read", "Deny")
     setup.register_reader(role)
     record = connectors.ask(setup.reader, *both)
-    assert connectors.best not in str(record)
+    # The record repeats the question, which names the server; no answer does.
+    answer = {key: value for key, value in record.items() if key != "inputs"}
+    assert connectors.best not in str(answer)
+    asked = str(record["inputs"])
+    assert asked.count(connectors.best) == asked.count(connectors.other) == 1
     alone = connectors.ask(setup.reader, connectors.other)
     assert _told_of_tools(record) == _told_of_tools(alone)
 

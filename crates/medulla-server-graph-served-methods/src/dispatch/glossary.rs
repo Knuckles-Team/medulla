@@ -841,8 +841,11 @@ async fn review_description(
         conditions_msgpack: encode(&conditions)?,
         updates_msgpack: encode(&updates)?,
     };
-    let committed =
-        with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, decision)).await?;
+    let committed = with_marked_row_work(
+        MarkedRowWork::ReviewDecision,
+        write(state, target, decision),
+    )
+    .await?;
     if !took_effect(&committed) {
         return Err(invalid(format!(
             "proposal '{id}' changed since it was read"
@@ -867,9 +870,11 @@ async fn review_description(
             conditions_msgpack: encode(&Properties::new())?,
             updates_msgpack: encode(&updates)?,
         };
-        let described =
-            with_marked_row_work(MarkedRowWork::ReviewRecord, write(state, target, approved))
-                .await?;
+        let described = with_marked_row_work(
+            MarkedRowWork::ReviewDecision,
+            write(state, target, approved),
+        )
+        .await?;
         if !took_effect(&described) {
             return Err(invalid(format!("target '{subject}' no longer exists")));
         }

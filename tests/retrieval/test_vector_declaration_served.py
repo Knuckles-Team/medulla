@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
+import msgpack
 import pytest
 from conftest import (
     TEST_AGENT_ID,
@@ -31,7 +32,8 @@ def graph(clean_graph: SyncMedullaClient) -> Iterator[str]:
 
 
 def _embed(client: Any, graph: str, node: str, vector: list[float]) -> None:
-    client._send("AddNode", {"node_id": node, "properties": {"type": "Doc"}}, graph)
+    row = msgpack.packb({"type": "Doc"})
+    client._send("AddNode", {"node_id": node, "properties_msgpack": row}, graph)
     client._send("AddEmbedding", {"node_id": node, "embedding": vector}, graph)
 
 

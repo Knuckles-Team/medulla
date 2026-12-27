@@ -85,6 +85,7 @@ def _entries(connector: str) -> list[ConnectorPackEntryContent]:
             name=name,
             media_type=media,
             body=body.encode(),
+            output_schema=b'{"type":"string"}' if scheme == "resource" else None,
             annotations=PackAnnotations(),
         )
         for kind, scheme, name, media, body in (

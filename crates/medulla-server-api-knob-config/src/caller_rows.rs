@@ -363,8 +363,12 @@ impl RowWriter<'_> {
                 }
                 return Err(absent(&node_id));
             }
-            let keeps =
-                keeps || !matches!(shape, WriteShape::Removal) && changes_a_judged_record(&node_id);
+            let keeps = keeps
+                || if matches!(shape, WriteShape::Removal) {
+                    ends_a_wait(&node_id)
+                } else {
+                    changes_a_judged_record(&node_id)
+                };
             if !keeps && right == RowRight::Reads {
                 return Err(shared_for_reading(&node_id));
             }
@@ -784,7 +788,12 @@ impl RowWriter<'_> {
         if reader.source_verdict(before) == Some(false) || !reader.tenant_admits(before) {
             return RowRight::Hidden;
         }
-        let judged = right == RowRight::Reads && !removes && changes_a_judged_record(id);
+        let judged = right == RowRight::Reads
+            && if removes {
+                ends_a_wait(id)
+            } else {
+                changes_a_judged_record(id)
+            };
         if keeps || judged {
             RowRight::Writes
         } else {
@@ -1100,7 +1109,7 @@ impl<'a> RowReader<'a> {
             return false;
         };
         !self.works_on(id, &stored)
-            && !changes_a_judged_record(id)
+            && !links_from_others()
             && self.reads(id, &stored)
             && !self.owns(&stored)
             && !self.writer.follows_the_source(&stored)
@@ -1537,28 +1546,35 @@ fn is_a_claim_stamp(before: &[u8], written: Option<&[u8]>) -> bool {
 }
 
 /// The records several persons keep, which an operation changes after its own check of the caller.
-const JUDGED_PREFIXES: [&str; 4] = [
-    "dashboard:",
-    "classification_claim:",
-    "defect:",
-    "unresolved:",
-];
-
-/// Whether `id` is the id of a record that several persons keep.
-pub fn names_a_judged_record(id: &str) -> bool {
-    JUDGED_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
-}
+const JUDGED_PREFIXES: [&str; 2] = ["dashboard:", "classification_claim:"];
 
 /// Whether the operation being served has judged its caller for the row `id`, so a row that is
-/// open for reading is changed by it (MEDULLA-IDENTITY-R760.45). A review and a landing write only
-/// the records they keep. The row stays hidden from whoever may not read it, and nobody removes it
+/// open for reading is changed by it (MEDULLA-IDENTITY-R760.45). The row stays hidden from whoever may not read it, and nobody removes it
 /// or changes who reads it by this.
 fn changes_a_judged_record(id: &str) -> bool {
     match marked_row_work() {
-        Some(MarkedRowWork::ReviewRecord | MarkedRowWork::LandingRecord) => true,
-        Some(MarkedRowWork::JudgedRecord | MarkedRowWork::ClaimStamp) => names_a_judged_record(id),
+        Some(MarkedRowWork::ReviewDecision) => true,
+        Some(MarkedRowWork::JudgedRecord | MarkedRowWork::ClaimStamp) => {
+            JUDGED_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+        }
+        // The filing changes nothing but the symptoms of the defect.
+        Some(MarkedRowWork::FailedRun | MarkedRowWork::FailedGate) => id.starts_with("defect:"),
         _ => false,
     }
+}
+
+/// Whether the operation being served sets links that start at open rows of somebody else: from
+/// the evidence of a proposal, or from a changeset that waited, whose submitter it judged.
+fn links_from_others() -> bool {
+    matches!(
+        marked_row_work(),
+        Some(MarkedRowWork::CitedEvidence | MarkedRowWork::ReleasedChangeset)
+    )
+}
+
+/// Whether the operation being served removes the row `id` in which nothing waits any more.
+fn ends_a_wait(id: &str) -> bool {
+    marked_row_work() == Some(MarkedRowWork::ReleasedChangeset) && id.starts_with("unresolved:")
 }
 
 /// Whether a write of `fields` on the stored row `id` is one an operation of the server registry
@@ -1958,6 +1974,14 @@ fn is_edge_operation(operation: &Value) -> bool {
 }
 
 fn absent(node_id: &str) -> String {
+    // The batch names the stream itself, so the refusal tells it nothing (MEDULLA-INGEST-WORKER-R936).
+    if marked_row_work() == Some(MarkedRowWork::SourceSync)
+        && node_id.starts_with("source-live-set:")
+    {
+        return "ACCESS_DENIED: only the identity that first moved the position of this stream, \
+                or an administrator, moves it"
+            .to_string();
+    }
     format!("INVALID_ARGUMENT: node '{node_id}' does not exist")
 }
 
@@ -2704,10 +2728,13 @@ impl RowJudge<'_> {
     /// statement writes no content to a row it could not see, whatever its writer may do: the
     /// merge would drop the values it never read (MEDULLA-IDENTITY-R760.9).
     fn node(&self, id: &str, blob: &[u8]) -> Result<Option<Vec<u8>>, String> {
+        // The marker of the graph is the engine's own row, and it never changes.
+        if is_marker(id, self.graph) && self.image.has_node(id) {
+            return Ok(None);
+        }
         if self.collides(id) {
-            // A link names its target without writing it, and the marker of the graph is the
-            // engine's own row.
-            if decode(blob).unwrap_or_default().is_empty() || is_marker(id, self.graph) {
+            // A link names its target without writing it.
+            if decode(blob).unwrap_or_default().is_empty() {
                 return Ok(None);
             }
             return Err(absent(id));

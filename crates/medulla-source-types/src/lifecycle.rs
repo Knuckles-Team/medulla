@@ -1492,6 +1492,28 @@ impl DefectWrite {
         Ok(properties)
     }
 
+    /// The properties by which a run or a gate counts up `stored`, the defect of somebody else:
+    /// its own symptom, with the time, and the number of them. Title, status and severity stay
+    /// as they are, also when the defect was resolved before.
+    pub fn counted_on(
+        &self,
+        stored: &Defect,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+        let counted = Defect {
+            symptoms: self.defect.symptoms.clone(),
+            ..stored.clone()
+        };
+        let body = serde_json::to_string(&counted)
+            .map_err(|_| "defect record encoding failed".to_string())?;
+        Ok(serde_json::Map::from_iter([
+            (DEFECT_RECORD_PROPERTY.to_string(), body.into()),
+            (
+                "symptom_count".to_string(),
+                (counted.symptoms.len() as u64).into(),
+            ),
+        ]))
+    }
+
     /// The receipt of this filing.
     pub fn receipt(&self) -> FileDefectReceipt {
         FileDefectReceipt {

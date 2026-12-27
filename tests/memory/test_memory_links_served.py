@@ -42,7 +42,14 @@ SECRET = "synthetic-memory-links-secret"  # nosec B105
 # What a person of the desk may do. Nobody of them is an administrator.
 RIGHTS = [
     *("kg:read", "graph:read", "edge:read", "edge:write", "identity:self"),
-    *("memory:read", "memory:write", "node:read", "node:write", "query:read"),
+    *(
+        "memory:read",
+        "memory:write",
+        "node:read",
+        "node:write",
+        "query:read",
+        "query:unified",
+    ),
 ]
 UNKNOWN = "MEMORY_LINK_TARGET_UNKNOWN"
 

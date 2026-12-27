@@ -326,6 +326,7 @@ fn operations(
     writes: &ChangesetWrites,
     verified: &VerifiedRequestContext,
     node_exists: bool,
+    waited_in: &dyn Fn(&str) -> bool,
 ) -> Vec<Value> {
     let node: &ChangesetNodeWrite = &writes.node;
     let mut properties: Map<String, Value> = node
@@ -345,19 +346,22 @@ fn operations(
             .iter()
             .map(|edge| edge_operation(edge, verified)),
     );
-    // A reference whose record is not ingested yet waits in its bucket.
+    // A reference whose record is not ingested yet waits in its bucket. A bucket that others
+    // wait in stays as it is: the changeset waits beside theirs.
     for reference in &writes.unresolved {
         let bucket = reference.bucket_id();
-        operations.push(json!({
-            "op": "upsert_node",
-            "id": bucket,
-            "properties": {
-                "type": UNRESOLVED_TYPE,
-                "target": reference.missing,
-                "tenant_id": verified.tenant(),
-                "_owner": verified.agent_id(),
-            },
-        }));
+        if !waited_in(&bucket) {
+            operations.push(json!({
+                "op": "upsert_node",
+                "id": bucket,
+                "properties": {
+                    "type": UNRESOLVED_TYPE,
+                    "target": reference.missing,
+                    "tenant_id": verified.tenant(),
+                    "_owner": verified.agent_id(),
+                },
+            }));
+        }
         let mut properties: Map<String, Value> = reference
             .waiting_properties()
             .into_iter()
@@ -415,18 +419,14 @@ async fn apply(
     // content purpose — never as a duplicated attempt of the caller's. A
     // re-presented call re-derives the same identities.
     let derived = verified.with_derived_attempt(&write_attempt_purpose(&method));
-    let commit = Box::pin(dispatch_graph_op(
+    let response = Box::pin(dispatch_graph_op(
         state,
         repo,
         req_id,
         Some(verified.agent_id()),
         &derived,
         method,
-    ));
-    let response = medulla_kernel::kernel::dispatch_support::with_marked_row_work(
-        medulla_kernel::kernel::dispatch_support::MarkedRowWork::JudgedRecord,
-        commit,
-    )
+    ))
     .await;
     match response.refusal_text() {
         Some(refusal) => Err(refusal),
@@ -435,9 +435,10 @@ async fn apply(
 }
 
 /// Resolve the references that wait on the records `records` (graph node ids) now that they
-/// are ingested: each waiting edge whose two endpoints exist is written as its derived edge,
-/// then its bucket is removed. A reference whose other endpoint is still absent keeps
-/// waiting. `Ok(())` when there is no such graph or nothing waits.
+/// are ingested. Each waiting changeset is released by itself and only while the rights of who
+/// submitted it still hold: its waiting edges whose two endpoints exist are written as their
+/// derived edges. One that cannot be released keeps waiting and stops no other. A bucket nothing
+/// waits in any more is removed. `Ok(())` when there is no such graph or nothing waits.
 pub async fn resolve_waiting(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
@@ -454,48 +455,125 @@ pub async fn resolve_waiting(
     let Ok((core, authority)) = resolved else {
         return Ok(());
     };
-    let mut operations = Vec::new();
     for record in records {
         let bucket = unresolved_node_id(record);
-        if visible(&core, &authority, record).is_none() {
+        if visible(&core, &authority, record).is_none()
+            || visible(&core, &authority, &bucket).is_none()
+        {
             continue;
         }
         let mut drained = true;
         for waiter in core.get_predecessors(&bucket).unwrap_or_default() {
-            for blob in core.get_edge_properties(&waiter, &bucket) {
-                let Ok(properties) = medulla_types::msgpack::decode_property_value(&blob) else {
-                    continue;
-                };
-                if properties.get("relationship").and_then(Value::as_str) != Some(AWAITS) {
-                    continue;
-                }
-                let get = |key: &str| {
-                    properties
-                        .get(key)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                };
-                let Some(edge) = UnresolvedReference::resolve(&get) else {
-                    continue;
-                };
-                let both = [&edge.from, &edge.to]
+            let waiting = waiting_edges(&core, verified.tenant(), &waiter, &bucket);
+            if waiting.is_empty() {
+                continue;
+            }
+            let ready = waiting.iter().all(|edge| {
+                [&edge.from, &edge.to]
                     .iter()
-                    .all(|id| visible(&core, &authority, id).is_some());
-                if both {
-                    operations.push(edge_operation(&edge, verified));
-                } else {
-                    drained = false;
-                }
+                    .all(|id| visible(&core, &authority, id).is_some())
+            });
+            if !ready || !submitter_may_link(state, verified, repo, &core, &waiter, &waiting).await
+            {
+                drained = false;
+                continue;
+            }
+            let mut operations: Vec<Value> = waiting
+                .iter()
+                .map(|edge| edge_operation(edge, verified))
+                .collect();
+            operations.push(json!({
+                "op": "remove_edge", "source": waiter, "target": bucket, "relationship": AWAITS,
+            }));
+            if let Err(refusal) = release(state, verified, req_id, repo, operations).await {
+                tracing::warn!(
+                    target: "medulla::lifecycle",
+                    %refusal,
+                    "a changeset keeps waiting for its record"
+                );
+                drained = false;
             }
         }
         if drained {
-            operations.push(json!({"op": "remove_node", "id": bucket}));
+            let emptied = vec![json!({"op": "remove_node", "id": bucket})];
+            release(state, verified, req_id, repo, emptied).await?;
         }
     }
-    if operations.is_empty() {
-        return Ok(());
+    Ok(())
+}
+
+/// [`apply`] of one step of a resolution.
+async fn release(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    req_id: u64,
+    repo: &str,
+    operations: Vec<Value>,
+) -> Result<(), String> {
+    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
+    let step = apply(state, verified, req_id, repo, operations);
+    with_marked_row_work(MarkedRowWork::ReleasedChangeset, step).await
+}
+
+/// The derived edges `waiter` keeps in `bucket` for the verified tenant.
+fn waiting_edges(core: &GraphCore, tenant: &str, waiter: &str, bucket: &str) -> Vec<DerivedEdge> {
+    core.get_edge_properties(waiter, bucket)
+        .iter()
+        .filter_map(|blob| medulla_types::msgpack::decode_property_value(blob).ok())
+        .filter_map(|properties| {
+            let get = |key: &str| {
+                properties
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            };
+            (get("relationship").as_deref() == Some(AWAITS)
+                && get("tenant_id").as_deref() == Some(tenant))
+            .then(|| UnresolvedReference::resolve(&get))
+            .flatten()
+        })
+        .collect()
+}
+
+/// Whether the owner of the changeset `waiter` may still set `edges` itself: it writes to the
+/// graph, changes the row each edge starts at and reads the row it ends at. Without `security`
+/// everybody is the owner of the installation.
+async fn submitter_may_link(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    repo: &str,
+    core: &GraphCore,
+    waiter: &str,
+    edges: &[DerivedEdge],
+) -> bool {
+    let Some(row) = core.get_node_properties(waiter) else {
+        return false;
+    };
+    let Some(owner) = medulla_graph_core::rls::row_visibility(&row).owner else {
+        return true;
+    };
+    if owner == verified.agent_id() {
+        return true;
     }
-    apply(state, verified, req_id, repo, operations).await
+    let state = state.read().await;
+    let Ok(Some(entry)) = state.registry.loaded(repo) else {
+        return false;
+    };
+    let writes_the_graph = state.isolation.check_access(
+        &owner,
+        repo,
+        entry.graph_type,
+        entry.owner.as_deref(),
+        medulla_isolation::isolation::AccessLevel::Write,
+    );
+    let stored = |id: &str| core.get_node_properties(id);
+    writes_the_graph
+        && edges.iter().all(|edge| {
+            stored(&edge.from)
+                .is_some_and(|row| state.isolation.changes_open_row(&owner, &edge.from, &row))
+                && stored(&edge.to)
+                    .is_some_and(|row| state.isolation.reads_open_row(&owner, &edge.to, &row))
+        })
 }
 
 /// An accepted changeset with where it sits: carried at `seq` of its chain on `branch`.
@@ -564,6 +642,13 @@ pub async fn accept_edges(
         &known,
     )
     .map_err(|e| e.to_string())?;
-    let operations = operations(&writes, verified, existing.is_some());
+    let waited_in = |bucket: &str| {
+        let row = visible(&core, &authority, bucket);
+        row.is_some_and(|row| {
+            row.get("type").and_then(Value::as_str) == Some(UNRESOLVED_TYPE)
+                && row.get("tenant_id").and_then(Value::as_str) == Some(verified.tenant())
+        })
+    };
+    let operations = operations(&writes, verified, existing.is_some(), &waited_in);
     apply(state, verified, req_id, &repo, operations).await
 }

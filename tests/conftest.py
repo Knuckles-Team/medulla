@@ -294,6 +294,37 @@ def provision_pack_admin_agent(
     return PACK_ADMIN_AGENT
 
 
+def register_administrators(
+    *agent_ids: str,
+    socket_path: str | None = None,
+    auth_secret: str | None = None,
+    graph: str = "__commons__",
+    teams: tuple[str, ...] = (),
+) -> None:
+    """Register each agent with the Admin capability, the engine's half of the right to
+    administer (MEDULLA-IDENTITY-R945). It reads and writes `graph` like any member."""
+    with SyncMedullaClient.connect(
+        socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
+        auth_secret=auth_secret,
+        verified_context=request_context(),
+    ) as system:
+        role = "commons-access" if graph == "__commons__" else f"graph-access:{graph}"
+        for name in (role, PACK_ADMIN_CAP_ROLE):
+            system.rbac.add_role(name)
+        for action in ("Read", "Write"):
+            system.rbac.add_grant(role, {"Graph": graph}, action)
+        system.rbac.add_grant(PACK_ADMIN_CAP_ROLE, "All", "Admin", "Allow")
+        for agent_id in agent_ids:
+            system.consensus.register_identity(
+                agent_id,
+                "Agent",
+                sorted(teams),
+                [role, PACK_ADMIN_CAP_ROLE],
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+
+
 def person_session(person: str, *teams: str) -> SyncMedullaClient:
     """A client of ``person`` in a session of their own, who holds the Admin capability.
     ``teams``: the teams the administrator registers the person in.
@@ -302,28 +333,9 @@ def person_session(person: str, *teams: str) -> SyncMedullaClient:
     the verified caller only (MEDULLA-IDENTITY-R760.39), so a served test
     signs in as them.
     """
-    socket_path = os.environ["GRAPH_SERVICE_SOCKET"]
-    system = SyncMedullaClient.connect(
-        socket_path=socket_path, verified_context=request_context()
-    )
-    try:
-        for role in ("commons-access", PACK_ADMIN_CAP_ROLE):
-            system.rbac.add_role(role)
-        for action in ("Read", "Write"):
-            system.rbac.add_grant("commons-access", {"Graph": "__commons__"}, action)
-        system.rbac.add_grant(PACK_ADMIN_CAP_ROLE, "All", "Admin", "Allow")
-        system.consensus.register_identity(
-            person,
-            "Agent",
-            sorted(teams),
-            ["commons-access", PACK_ADMIN_CAP_ROLE],
-            signer_id=TEST_AGENT_ID,
-            signer_key=TEST_SIGNER_KEY,
-        )
-    finally:
-        system.close()
+    register_administrators(person, teams=teams)
     return SyncMedullaClient.connect(
-        socket_path=socket_path,
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         graph_name="__commons__",
         verified_context=request_context(agent_id=person),
     )

@@ -270,6 +270,10 @@ pub fn triples_to_methods(
 /// one marker. `graph_name` is the registry key (the named-graph IRI/name).
 pub fn register_named_graph(core: &GraphCore, graph_name: &str) {
     let id = format!("__named_graph__:{graph_name}");
+    // The first writer made the row; a later one leaves it and its owner as they are.
+    if core.has_node(&id) {
+        return;
+    }
     let blob = rmp_serde::to_vec_named(&serde_json::json!({
         "type": NAMED_GRAPH_MARKER,
         "graph_name": graph_name,

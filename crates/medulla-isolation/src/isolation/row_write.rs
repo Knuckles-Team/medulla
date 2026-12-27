@@ -51,6 +51,18 @@ impl IsolationLayer {
         self.row_right(agent_id, node_id, stored, shape, assignments) != RowRight::Hidden
     }
 
+    /// Whether `agent_id` may read the stored node `node_id`.
+    pub fn reads_open_row(&self, agent_id: &str, node_id: &str, stored: &[u8]) -> bool {
+        let none = Vec::<Vec<u8>>::new;
+        self.row_right(agent_id, node_id, stored, WriteShape::Whole, none) != RowRight::Hidden
+    }
+
+    /// Whether `agent_id` may change the stored node `node_id`, not only read it.
+    pub fn changes_open_row(&self, agent_id: &str, node_id: &str, stored: &[u8]) -> bool {
+        let none = Vec::<Vec<u8>>::new;
+        self.row_right(agent_id, node_id, stored, WriteShape::Whole, none) == RowRight::Writes
+    }
+
     /// What `agent_id` may do with the stored node `node_id`, whose stored properties are
     /// `stored`, by a write of `shape`. Who sees the row by a share, with a name or with
     /// everybody, may do what the row states for it; nothing stated is reading

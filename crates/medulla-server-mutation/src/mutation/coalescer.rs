@@ -520,7 +520,12 @@ where
                 | MarkedRowWork::ParticipantRecord
                 | MarkedRowWork::LandingRecord
                 | MarkedRowWork::ReviewRecord
+                | MarkedRowWork::ReviewDecision
                 | MarkedRowWork::JudgedRecord
+                | MarkedRowWork::FailedRun
+                | MarkedRowWork::FailedGate
+                | MarkedRowWork::CitedEvidence
+                | MarkedRowWork::ReleasedChangeset
         )
     });
 

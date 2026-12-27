@@ -17,7 +17,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from conftest import TEST_TENANT, register_commons_agents, request_context
+from conftest import (
+    NAMED_ACTIONS,
+    TEST_TENANT,
+    register_commons_agents,
+    request_context,
+)
 
 from medulla.client import SyncMedullaClient
 
@@ -119,7 +124,8 @@ def row_sight_setup() -> Iterator[RowSightSetup]:
     try:
         register_commons_agents(author, reader)
         register_marking(system, MARKING)
-        marked = ["*", f"marking:{MARKING}"]
+        # `*` names no action of an administrator, so the others are named beside it.
+        marked = ["*", *NAMED_ACTIONS, f"marking:{MARKING}"]
         contexts = (
             request_context(agent_id=reader),
             request_context(agent_id=reader, scopes=marked),

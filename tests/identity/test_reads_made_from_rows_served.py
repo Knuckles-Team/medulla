@@ -19,7 +19,7 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import register_commons_agents, request_context
+from conftest import NAMED_ACTIONS, register_commons_agents, request_context
 
 from identity.row_sight_setup import MARKING, _text, register_marking
 from medulla.client import EngineResponseError, SyncMedullaClient
@@ -70,7 +70,7 @@ def people(start_medulla_server: object) -> Iterator[People]:
     word = uuid.uuid4().hex[:12]
     graph = f"made-from-rows-{word}"
     names = [f"usr:{who}-{word}" for who in ("author", "reader", "stranger")]
-    marked = ["*", f"marking:{MARKING}"]
+    marked = ["*", *NAMED_ACTIONS, f"marking:{MARKING}"]
     system = _connect(graph, scopes=marked)
     system.tenants.create(graph)
     register_marking(system, MARKING)

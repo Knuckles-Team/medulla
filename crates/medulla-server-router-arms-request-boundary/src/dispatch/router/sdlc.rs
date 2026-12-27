@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
 use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
     ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult,
@@ -427,8 +428,27 @@ async fn record_gate_verdict(
                 observed_at: recorded_at,
                 text: format!("gate {} failed", write.record.gate_id),
             };
-            let filed = file_defect_write(state, &target, filing).await?;
-            operations.extend(defect_operations(&filed, &target)?);
+            let (core, existing) = load_defects(state, &target, &filing.repo).await?;
+            let filed =
+                medulla_h_ingest_repository::defect_intake::file_defect(existing.clone(), filing)
+                    .under_free_number(|id| core.is_stored(id))?;
+            let defect_id = filed.node_id();
+            let of_others = match core.get_node_properties(&defect_id) {
+                Some(row) => !timed_read(state).await.isolation.changes_open_row(
+                    target.verified.agent_id(),
+                    &defect_id,
+                    &row,
+                ),
+                None => false,
+            };
+            let held = existing.iter().find(|held| held.id == filed.defect.id);
+            // The defect of somebody else is counted up, and nothing else of it changes.
+            match held.filter(|_| of_others) {
+                Some(held) => operations.extend(bounded(vec![json!({
+                    "op": "upsert_node", "id": defect_id, "properties": filed.counted_on(held)?,
+                })])?),
+                None => operations.extend(defect_operations(&filed, &target)?),
+            }
         }
         // A replayed verdict writes nothing: the sealed row is create-only
         // (MEDULLA-DURABLE-KERNEL-R057), and this batch's fresh recorded_at_ms would
@@ -436,7 +456,7 @@ async fn record_gate_verdict(
         // (EH-558) would refuse the replay it is meant to allow. The receipt carries
         // the original seal. Same pattern as landing_policy_put and put_observation.
         if !write.replayed {
-            commit_landing(state, &target, operations).await?;
+            commit_as(MarkedRowWork::FailedGate, state, &target, operations).await?;
         }
         Ok(GateVerdictReceipt {
             node_id: write.node_id,
@@ -1325,7 +1345,7 @@ async fn proposal_put(
         let held = visible_node(state, &target, &write.node_id).await?;
         let held = held.and_then(|row| proposal_of(&write.node_id, &row, target.verified.tenant()));
         let operations = proposal_operations(&write, held.is_none(), &target)?;
-        commit_landing(state, &target, operations).await?;
+        commit_as(MarkedRowWork::CitedEvidence, state, &target, operations).await?;
         Ok(ProposalReceipt {
             node_id: write.node_id,
             evidence: write.proposal.evidence.len() as u64,
@@ -2274,12 +2294,17 @@ async fn commit_landing(
     target: &SdlcTarget<'_>,
     operations: Vec<Value>,
 ) -> Result<(), String> {
-    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    with_marked_row_work(
-        MarkedRowWork::LandingRecord,
-        commit(state, target, operations),
-    )
-    .await
+    commit_as(MarkedRowWork::LandingRecord, state, target, operations).await
+}
+
+/// [`commit`] under the named `work`.
+async fn commit_as(
+    work: MarkedRowWork,
+    state: &Arc<RwLock<ServerState>>,
+    target: &SdlcTarget<'_>,
+    operations: Vec<Value>,
+) -> Result<(), String> {
+    with_marked_row_work(work, commit(state, target, operations)).await
 }
 
 /// [`commit`] of a connection to a source or of its mapping, which only its operation writes: both
@@ -2289,12 +2314,7 @@ async fn commit_review(
     target: &SdlcTarget<'_>,
     operations: Vec<Value>,
 ) -> Result<(), String> {
-    use medulla_kernel::kernel::dispatch_support::{with_marked_row_work, MarkedRowWork};
-    with_marked_row_work(
-        MarkedRowWork::ReviewRecord,
-        commit(state, target, operations),
-    )
-    .await
+    commit_as(MarkedRowWork::ReviewRecord, state, target, operations).await
 }
 
 /// Commit `operations` as ONE `BatchUpdate` through the ordinary graph gateway.
