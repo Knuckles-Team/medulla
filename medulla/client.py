@@ -7690,7 +7690,7 @@ class GraphOperationsClient:
         *,
         after: str | None = None,
         limit: int = 100,
-    ) -> _models.EmbeddingSpaceReport:
+    ) -> _gen.models.EmbeddingSpaceReport:
         """What the graph declares about its vectors, and one page of the rows whose
         vector was taken out and that wait for a new one
         (MEDULLA-FEDERATED-QUERY-R039.1.8)."""

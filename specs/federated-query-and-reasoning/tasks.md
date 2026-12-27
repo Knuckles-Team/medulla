@@ -89,6 +89,30 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [x] T080 [P] [US1] MEDULLA-FEDERATED-QUERY-R039.1.5 Multimodal space: evidence
 - [ ] T081 [P] [US1] MEDULLA-FEDERATED-QUERY-R039.1.6 Multimodal space: hot-path proof
 - [ ] T462 [US1] MEDULLA-FEDERATED-QUERY-R039.1.7 Multimodal space: served declaration
+- [ ] T3645 [US1] MEDULLA-FEDERATED-QUERY-R039.1.8 Keep one declaration of the vectors of a graph
+  - Files: `crates/medulla-semantic-index/src/declaration.rs`, `crates/medulla-semantic-index/src/semantic.rs`, `crates/medulla-store/src/redb_store/store_read.rs`, `crates/medulla-h-graph-ops/src/graph_ops/semantic.rs`.
+  - Types: `VectorDeclaration`, `DeclarationOrigin`, `EmbeddingSpaceReport`.
+  - Wire: `EmbeddingSpaceGet`; `Health` has `undeclared_vector_graphs`.
+  - Machine: none.
+  - Storage: one optional field of the semantic store row.
+  - Outcome: The graph must hold vectors of one length only.
+  - Refusal triggers: none.
+  - Out of scope: to embed the waiting rows again.
+  - Release: 3.3.6.
+  - Docs: none.
+  - Accept: `pytest tests/retrieval/test_vector_declaration_served.py -q`.
+- [ ] T3646 [US1] MEDULLA-FEDERATED-QUERY-R039.1.9 Replace the embedding space of a graph
+  - Files: `crates/medulla-semantic-index/src/semantic.rs`, `crates/medulla-server-api-knob-config/src/caller_rows.rs`, `crates/medulla-store-apply/src/redb_store/method_rows.rs`.
+  - Types: none.
+  - Wire: `DeclareEmbeddingSpace` takes `replace_vectors`.
+  - Machine: none.
+  - Storage: none.
+  - Outcome: The graph must hold the new space and no vector of the old one.
+  - Refusal triggers: EMBEDDING_SPACE_INCOMPATIBLE, ACCESS_DENIED.
+  - Out of scope: to embed the waiting rows again.
+  - Release: 3.3.6.
+  - Docs: none.
+  - Accept: `pytest tests/retrieval/test_vector_declaration_served.py -q`.
 - [ ] T082 [P] [US1] MEDULLA-FEDERATED-QUERY-R040.1.1 Model of Hard entity and relationship constraints
 - [x] T083 [P] [US1] MEDULLA-FEDERATED-QUERY-R040.1.2 Constraints: behavior (L2 compiler test only; served carrier is R040.1.7)
 - [x] T513 [US1] MEDULLA-FEDERATED-QUERY-R040.1.7 Served retrieval request: add `RetrievalRequest`/`TopicRequest`/`ModalityPair` in `crates/medulla-index-types/src/retrieval_request.rs`, the `retrieval` field on `Method::UnifiedQuery`, validation and cache-key salting in `handle_unified_query`, and the `PlanCtx` binding in `run_unified_with`; register `CONSTRAINT_INVALID` and `TOPIC_WEIGHT_INVALID`
