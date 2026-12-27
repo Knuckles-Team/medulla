@@ -176,7 +176,8 @@ async fn retire(served: &Served, principal: &str, agent_id: &str, expected_revis
     let _: AgentLibraryWriteResult = ok("Retire", response);
 }
 
-/// The triples of `graph` that name `needle`, and the graph version they were read at.
+/// The triples of `graph` that name `needle`, and the graph version they were read at. The rows
+/// with which the publication itself catalogs an entry in this graph are not of the projection.
 async fn triples(served: &Served, graph: &str, needle: &str) -> (Vec<String>, u64) {
     let state = served.state.read().await;
     let core = &state.registry.get(graph).expect("the graph exists").core;
@@ -184,7 +185,7 @@ async fn triples(served: &Served, graph: &str, needle: &str) -> (Vec<String>, u6
         .unwrap()
         .iter()
         .map(ToString::to_string)
-        .filter(|triple| triple.contains(needle))
+        .filter(|triple| triple.contains(needle) && !triple.starts_with("<urn:medulla:asset:"))
         .collect();
     held.sort();
     (held, core.version())

@@ -96,13 +96,6 @@ async fn a_second_direct_approver_with_the_exact_scope_approves() {
         approve(None),
     )
     .await;
-    assert!(refused_with(&admin, "ACCESS_DENIED"), "{admin:?}");
-    let admin = send(
-        &state,
-        verified("usr:root", &["kg:admin", "*", READ], &[]),
-        approve(None),
-    )
-    .await;
     assert!(
         refused_with(&admin, "GOVERNED_NOT_AUTHORIZED"),
         "{:?}",

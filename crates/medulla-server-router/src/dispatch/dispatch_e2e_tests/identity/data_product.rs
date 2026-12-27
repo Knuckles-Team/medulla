@@ -255,12 +255,7 @@ async fn request_grants_access_after_steward_approval() {
     );
 
     // A steward of the dataset approves the other product.
-    let approved = send_method(
-        &state,
-        context(STEWARD, TEST_MEMBER_SCOPES),
-        decide("orders", true),
-    )
-    .await;
+    let approved = send_method(&state, context(STEWARD, MEMBER), decide("orders", true)).await;
     assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-stewarded").await,

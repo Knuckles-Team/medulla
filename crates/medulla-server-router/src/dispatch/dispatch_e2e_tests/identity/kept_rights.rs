@@ -375,8 +375,20 @@ async fn quads_that_waited_are_held_to_the_same_rights() {
 
 // spec: MEDULLA-FEDERATED-QUERY-R749.4
 #[cfg(feature = "sparql-http")]
-#[tokio::test(flavor = "multi_thread")]
-async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
+#[test]
+fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
+    // The engine serves a request on a worker with this stack, and an unoptimized build needs it.
+    let engine = tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+        .enable_all()
+        .build()
+        .expect("the engine workers start");
+    let served = engine.spawn(refused_quads_make_no_graph());
+    engine.block_on(served).expect("the checks hold");
+}
+
+#[cfg(feature = "sparql-http")]
+async fn refused_quads_make_no_graph() {
     use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
     let quads = |graph: &str| Method::AddTriples {
         turtle: String::new(),
@@ -395,7 +407,7 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     };
     let state = durable_state().await;
     grant(&state, "urn:kept:mine").await;
-    type Way<'a> = &'a dyn Fn(&str) -> Method;
+    type Way<'a> = &'a (dyn Fn(&str) -> Method + Sync);
     let ways: [(&str, Way<'_>); 2] = [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
     for (graph, way) in ways {
         // The same answer again: the first one left nothing behind.
