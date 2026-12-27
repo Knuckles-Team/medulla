@@ -13150,3 +13150,53 @@
     :fromState :SealedWriteMachine_Running ;
     :toState :SealedWriteMachine_Refused ;
     :firedBy :SealedWriteMachine_Event_GiveUp .
+
+# spec: MEDULLA-DURABLE-KERNEL-R028.1.8
+# The checkpoint content machine. The Rust edge table CHECKPOINT_CONTENT_MACHINE is the same
+# table; the ontology test asserts equal edge sets.
+
+:CheckpointContentState a owl:Class ;
+    rdfs:label "Checkpoint content State"@en ;
+    rdfs:comment "A state of the checkpoint content machine."@en ;
+    rdfs:subClassOf :State .
+
+:CheckpointContentTerminalState a owl:Class ;
+    rdfs:label "Checkpoint content Terminal State"@en ;
+    rdfs:comment "A terminal state of the checkpoint content machine."@en ;
+    rdfs:subClassOf :TerminalState, :CheckpointContentState .
+
+:CheckpointContentTransition a owl:Class ;
+    rdfs:label "Checkpoint content Transition"@en ;
+    rdfs:comment "A transition of the checkpoint content machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:CheckpointContentEvent a owl:Class ;
+    rdfs:label "Checkpoint content Event"@en ;
+    rdfs:comment "An event of the checkpoint content machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:CheckpointContentMachine a :StateMachine ;
+    rdfs:label "Checkpoint content machine"@en ;
+    :initialState :CheckpointContentMachine_Kept ;
+    :hasState :CheckpointContentMachine_Kept, :CheckpointContentMachine_Deleted .
+
+:CheckpointContentMachine_Kept a :CheckpointContentState ;
+    rdfs:label "Checkpoint content Kept"@en ;
+    rdfs:comment "The content can be read by the owner of the run."@en ;
+    :storedForm "kept" .
+
+:CheckpointContentMachine_Deleted a :CheckpointContentTerminalState ;
+    rdfs:label "Checkpoint content Deleted"@en ;
+    rdfs:comment "The content is gone; revision, time and digest stay."@en ;
+    :storedForm "deleted" .
+
+:CheckpointContentMachine_Event_Delete a :CheckpointContentEvent ;
+    rdfs:label "Checkpoint content Delete"@en ;
+    rdfs:comment "The run has ended and is not continued, or its owner asks for it."@en .
+
+:CheckpointContentMachine_E01 a :CheckpointContentTransition ;
+    rdfs:label "Checkpoint content E01"@en ;
+    :edgeId "E01" ;
+    :fromState :CheckpointContentMachine_Kept ;
+    :toState :CheckpointContentMachine_Deleted ;
+    :firedBy :CheckpointContentMachine_Event_Delete .

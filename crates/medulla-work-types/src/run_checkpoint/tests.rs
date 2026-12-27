@@ -158,3 +158,32 @@ fn publication_receipt_does_not_expose_content_or_claim_credentials() {
     wire["fencing_token"] = 9.into();
     assert!(serde_json::from_value::<RunCheckpointPublished>(wire).is_err());
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.1.8
+#[test]
+fn the_content_goes_once_and_the_rest_stays() {
+    let mut snapshot = RunCheckpointSnapshot {
+        revision: 3,
+        state: CheckpointState::Kept,
+        written_at_ms: 7,
+        content: "{}".into(),
+        payload_digest: "digest".into(),
+        short_term: Vec::new(),
+        long_term: Vec::new(),
+    };
+    for edge in CHECKPOINT_CONTENT_MACHINE.edges {
+        assert_eq!(edge.from.apply(edge.event), Ok(edge.to), "{}", edge.id);
+    }
+    assert!(snapshot.delete_content());
+    assert_eq!(snapshot.state, CheckpointState::Deleted);
+    assert_eq!(
+        (snapshot.content.as_str(), snapshot.payload_digest.as_str()),
+        ("", "digest")
+    );
+    assert_eq!((snapshot.revision, snapshot.written_at_ms), (3, 7));
+    let refused = CheckpointState::Deleted
+        .apply(CheckpointEvent::Delete)
+        .unwrap_err();
+    assert_eq!(refused.code().as_str(), "TRANSITION_REFUSED");
+    assert!(!snapshot.delete_content());
+}

@@ -1,4 +1,7 @@
 //! Private, owner-bound run checkpoints committed with the native WorkItem fence.
+use medulla_types_contract::transition_refused::{
+    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -78,7 +81,7 @@ pub struct RunCheckpointPublished {
 
 /// Whether the content of a stored checkpoint revision is still there
 /// (MEDULLA-DURABLE-KERNEL-R028.1.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum CheckpointState {
@@ -86,6 +89,55 @@ pub enum CheckpointState {
     Kept,
     /// The content is gone; revision, time and digest stay.
     Deleted,
+}
+
+impl MachineState for CheckpointState {
+    fn stored(self) -> &'static str {
+        match self {
+            Self::Kept => "kept",
+            Self::Deleted => "deleted",
+        }
+    }
+}
+
+/// The closed event set of the checkpoint content machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckpointEvent {
+    /// The run has ended and is not continued, or its owner asks for it.
+    Delete,
+}
+
+impl MachineEvent for CheckpointEvent {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Delete => "Delete",
+        }
+    }
+}
+
+/// The machine of the content of one stored checkpoint revision.
+pub const CHECKPOINT_CONTENT_MACHINE: MachineDef<CheckpointState, CheckpointEvent, &'static str> =
+    MachineDef {
+        name: "CheckpointContentMachine",
+        states: &[CheckpointState::Kept, CheckpointState::Deleted],
+        initial: CheckpointState::Kept,
+        terminals: &[CheckpointState::Deleted],
+        events: &[CheckpointEvent::Delete],
+        guards: &[],
+        edges: &[Edge {
+            id: "E01",
+            from: CheckpointState::Kept,
+            event: CheckpointEvent::Delete,
+            guard: None,
+            to: CheckpointState::Deleted,
+        }],
+    };
+
+impl CheckpointState {
+    /// The one transition function: the next state, or the typed refusal.
+    pub fn apply(self, event: CheckpointEvent) -> Result<Self, TransitionRefused> {
+        transition(&CHECKPOINT_CONTENT_MACHINE, self, event, |_| true).map(|edge| edge.to)
+    }
 }
 
 /// The answer to `DeleteRunCheckpoints`.
@@ -113,6 +165,21 @@ pub struct RunCheckpointSnapshot {
     pub payload_digest: String,
     pub short_term: Vec<CheckpointMemoryRef>,
     pub long_term: Vec<CheckpointMemoryRef>,
+}
+
+impl RunCheckpointSnapshot {
+    /// Take the content out; the state, the times and the digest stay
+    /// (MEDULLA-DURABLE-KERNEL-R028.1.8). `false` when it is gone already.
+    pub fn delete_content(&mut self) -> bool {
+        let Ok(next) = self.state.apply(CheckpointEvent::Delete) else {
+            return false;
+        };
+        self.state = next;
+        self.content.clear();
+        self.short_term.clear();
+        self.long_term.clear();
+        true
+    }
 }
 
 impl CheckpointContent {

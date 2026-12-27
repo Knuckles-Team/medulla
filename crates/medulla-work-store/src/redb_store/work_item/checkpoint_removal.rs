@@ -7,7 +7,7 @@
 //! content whatever its age.
 
 use medulla_types_contract::contract::ServerErrorCode;
-use medulla_work_types::run_checkpoint::{CheckpointState, RunCheckpointsDeleted};
+use medulla_work_types::run_checkpoint::RunCheckpointsDeleted;
 use medulla_work_types_orchestration::{
     native_control::WORK_ITEM_LIFECYCLE_REVISION, work_item_machine::WorkItemStatus,
 };
@@ -74,13 +74,9 @@ fn remove_content(
                 .ok_or("checkpoint snapshot is missing")?;
             decode_durable(&crypto.unseal(bytes.value())?)?
         };
-        if stored.snapshot.state == CheckpointState::Deleted {
+        if !stored.snapshot.delete_content() {
             continue;
         }
-        stored.snapshot.state = CheckpointState::Deleted;
-        stored.snapshot.content.clear();
-        stored.snapshot.short_term.clear();
-        stored.snapshot.long_term.clear();
         let bytes = rmp_serde::to_vec_named(&stored).map_err(|e| e.to_string())?;
         tables
             .run_checkpoints
