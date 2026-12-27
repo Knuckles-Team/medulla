@@ -822,3 +822,185 @@ Measured with 257 MiB of N-Triples (3.3 million triples) on a release build, one
 - What only the memory has: the set of schema nodes, and the policy of the server. The first is taken while the serving graph has the version of the read, compared before and after; the second is compared at the end of the read.
 - Rejected: a second set of rules that judges stored rows, since two sets drift apart. Rejected: a hidden second version of the graph for the time of an import, since it needs a second read route.
 - The estimate that decides, 1,200 bytes for a node and 800 for an edge, is the measured size of view and index over the number of nodes, rounded up. It is no bound of the memory a query uses; that is counted where it is held.
+
+## One read path over segments (replaces the choice of R768.6; the stored form is built, reading from it is not)
+
+**Today.** The serving graph keeps every row in memory, each reader gets a copy of its topology, SPARQL builds an index of that copy, and about 300 places take a whole copy (`analysis_snapshot`). The store holds rows under long text keys and no order but that of the ids. So the time and the memory of a question follow the graph.
+
+### Stored form (changes once)
+
+One sorted map per graph, in blocks. The first byte of a key names its family.
+
+| Family | Key | Value |
+| --- | --- | --- |
+| NEXT | none | the next free numbers |
+| SYMBOL, SYMBOL_TEXT | digest of the text; number | number; text of a relation, key or type |
+| NAME | id | number of the node, given in order, never used again |
+| ROW | number | id, version that wrote it, label, properties |
+| VALUE | key, order prefix and digest of the value, number | none; the row confirms the value. A node is found by a key or a type here too |
+| OUT, IN | subject or object, relation, other end, ordinal | version; properties of the edge (OUT) |
+| RELATION | relation, subject, object, ordinal | none |
+| LABEL, LABEL_KEYS | digest; number | the rights keys of a row, once for each different set |
+| CONTENTS | relation, key or type, label | entries |
+
+Three tables hold it: sealed blocks of about 4 KiB (rows 16 KiB), a directory for each part, and the pieces. A write appends one piece to the part it touches. A read merges the block with its pieces. A part has at most 32 pieces or 32 KiB of them, and the write that reaches the bound folds the part it touched and no other. No worker in the background is needed for this.
+
+- **Removal.** A write that means removal folds its part at once: a removed node or edge, a property taken away, a changed label, and every command of the list `REMOVALS` (erasure, retention, eviction, withdrawal). An ordinary replaced value goes with the next fold, at the latest with the scrub of the graph or the backup.
+- **History** keeps what a declared history policy keeps, in its own table. Nothing else outlives the fold.
+- **Free pages.** The store file may hold the sealed bytes of a dropped block until the page is used again. They are sealed when the store has a key. A restored backup is a new file without them; nothing else clears them early.
+- **Counts** are entries. Different subjects and objects are not counted; the explanation calls such a number estimated.
+- **Other copies.** Backup: takes blocks and directories after a fold. Restore and moving to other shards: take the three tables as they are. Copy, branch and merge of a graph: write the rows again through the one writer, so numbers differ. Scrub: opens every block and folds. Repair of one graph: builds the map from its rows.
+
+No graph is served without its tables. A store of an older form is refused by name. The tables are private to one module, so a write past it does not compile.
+
+### Reading
+
+- **One path.** A question takes blocks from the cache or, when absent, from the store. A small graph is wholly in memory after its first questions; a large one keeps what is asked for. One budget for the server, least used goes first. The time follows the entries found.
+- **State.** A block in the cache is valid from the version that wrote it to the version that replaced it. A reader takes the blocks of its version; the writer hands the new blocks over before the version is shown. No answer mixes two versions, and no reader stops a writer.
+- **Hierarchy.** tenant, graph, relation or key or type, block. The contents of all graphs stay in memory (about 20 bytes for each relation of a graph). A pattern asks them first: graphs and relations without a match are never opened, joins begin at the smallest, `COUNT` is answered from them when the reader sees every label.
+- **Rights: per label, not per segment.** The direction was to keep filtered segments for each reader. That multiplies the memory by the readers and is thrown away by each write. Most rows of a graph share a few sets of rights keys. So the one filter judges each label once for a reader (shown, notice, hidden, until when), and a block is read through that verdict. The filter gets a row made of the label alone. A label takes every key that begins with `_` and the listed rights keys; the comparison over generated graphs proves that the filter says the same of the label as of the row. Rows judged by another row (text pieces, records, stewardship, tenant tree) are looked up by number. A withdrawn right changes the key of the verdict and counts at the next question. In the worst case each row has a label of its own; that is the work of today, on the same path.
+- **Joins over graphs.** Numbers belong to one graph. A value that goes from one graph to another is looked up by its id once.
+
+### What it gives
+
+| | Now | Expected | Basis |
+| --- | --- | --- | --- |
+| Import of 257 MiB | 246 s, transaction 116 s, judging 29 s, shown 18 s | 80 to 110 s | sorted packed blocks instead of a tree insert per edge; one verdict per label; to be proven in step 0 |
+| Memory of the import | 2,647 MiB | under 1 GiB beside the resident graph | sorting with spilling, no image |
+| First count | 24.8 s | under 0.1 s | contents |
+| By relation | 20 to 22 s | the entries found | blocks |
+| Incident save | about 630 ms | not enough for 25 ms alone | removes the search for the time (69 ms) and the writes per reading; the lane, the checks and the sync to disk remain; step 0 measures what a bare transaction of 200 rows and 100 edges takes |
+
+**R958** needs no other form: a row names the version and the change that wrote it from the start, and bodies, lines and receipts are tables of their own. So R958 can follow without a new load, and code of it is not needed now.
+
+### The other languages
+
+| Today | Then |
+| --- | --- |
+| `LabelIndex`, `PropertyEqIndex`, JSON path index, edge key index, node id index, visibility index (`medulla-graph-core/src/index.rs`, `graph/core.rs`), `TripleIndex` of a view, column index of SQL (`sql/providers/pushdown_registry.rs`) | go; blocks |
+| Kept filtered views, `StoredSource`, right rows, the choice by size | go |
+| Views for Cypher, GraphQL, UQL and SQL `nodes`/`edges` | read blocks; GraphView stays for graph algorithms that need the whole graph, built from blocks under the budget |
+| Text, vectors, time series, spatial, transitive relations | stay: other kinds of search. They must be complete before a graph is served |
+| Index of work items (`open_items.rs`) | same crate. New entries: type and end of the lease; conversation and end time, newest first |
+| Rows and topology in `GraphCore` | go last |
+
+### Steps
+
+| Step | Content | Hours | Stands alone |
+| --- | --- | --- | --- |
+| 0 | Prototype of tables and builder on the 257 MiB file and the incident shape: time, bytes, memory, sync | 3 | decides block size, or stops the plan |
+| 1 | Tables, labels, contents, one writer, repair of one graph, private to one crate; every write compared with a build from the rows | 13 | yes, nobody reads them yet |
+| 2 | Cache, verdicts, SPARQL on blocks; choice, views and right rows of SPARQL go | 8 | yes |
+| 3 | Import by the builder; bound of R747.6 with the default and with 1 GiB | 5 | yes |
+| 4 | UQL on blocks; the other languages become doors to it, see the next section | see there | yes |
+| 5 | Rows and topology leave `GraphCore`; copies go | 12 | yes |
+| | Work items: `states` and end of lease 2, conversation 2; who holds a right or role 3 | 7 | each |
+
+Basis: the flowing evaluator took about 3 hours for 900 lines, the store source about 6 for 1,900 lines, with rounds of 30 minutes. Review and the whole gate add about 4 hours.
+
+**Thrown away:** `StoredSource`, `Choice`, `right_rows`, `stored_rows.rs`, about 1,300 lines. **Kept:** the flowing evaluator and its budget, the end of a request, the places, the generated graphs and questions and both comparisons, `row_beside`, the lane of the import.
+
+**Largest risk:** a row changed and its blocks not. It is not a slow answer but a wrong one. Private tables, one writer, the comparison after every write in tests and a check of one graph at a time in the scrub answer it. Second: small writes rewrite up to six blocks for each edge; step 0 measures it on the save of an incident and on a claim.
+
+### Other places that take a slower or poorer way without saying so
+
+1. Vectors: a cold or small index is answered by comparing every vector (`medulla-semantic-index/src/semantic_ann_query.rs:12`, `semantic_store_ann.rs:50`).
+2. SQL nearest neighbours without a matching index compare every row (`medulla-sql/src/sql/mod.rs:49`, `ann_pushdown.rs:41`).
+3. SQL filter on a column above the number of indexed columns reads the table (`medulla-sql/src/sql/providers/pushdown_registry.rs:119`), a point read that misses reads it as well (`provider.rs:733`).
+4. Properties and JSON paths above a fixed number get no index (`medulla-graph-core/src/graph/core_property_queries.rs:113`, `core_path_queries.rs:73`).
+5. A text or time-series leg without its index gives **no rows and no error** (`medulla-exec-incremental/src/exec.rs:82` and `:119`). This is the worst one: a wrong answer.
+6. A spatial search builds its index for each question while the kept one is absent or incomplete (`exec.rs:205`, `medulla-h-retrieve/src/secondary_indexes.rs:27`).
+7. A write whose changed fields are not known drops all indexes of the graph; the next question builds them (`core_index_changes.rs:95`), and a removal without its old row searches all entries (`index/change_set.rs:140`).
+8. A continuous view that can not be kept up to date is computed anew at each read (`medulla-exec-incremental/src/lib.rs:41`, `medulla-h-txn/src/dist_compute.rs:516`, which logs it).
+9. A graph algorithm without a kept projection projects the graph anew (`graph/view.rs:133`).
+10. The planner uses fixed guesses where it has no counts (`medulla-exec/src/cost.rs:835`); the contents replace them.
+11. A list of work items by `metadata_match` reads every row of its kind (KERNEL-R028.10).
+12. A stopped run whose connection stays open is worked on until the limit of the request (`medulla/client.py:20227`).
+13. After a commit whose change is not listed, the index of justifications is built from a copy of the whole graph (`medulla-epistemic/src/incremental/wakeup.rs:274`); measured 15 s of work after the import.
+14. The plan of downtime work reads every row of a graph to find its job types while the label index is cold (`medulla-server/src/downtime.rs`, `plan_from_graph`); measured 10 s after the import.
+
+This list comes from a search for the words of such places and from reading each hit; it may be incomplete.
+
+## One engine behind every query language (design; not built)
+
+**Rule.** UQL is the language of the engine. SPARQL, openCypher, SQL and GraphQL are doors: each has a parser and a lowering to the one plan, and nothing that reads. One plan, one judge of rights, one budget, one cancel, one explanation. Writes stay typed commands (`MEDULLA-DURABLE-KERNEL-R023`).
+
+### What runs today
+
+| Door | Executor | Lines without tests |
+| --- | --- | --- |
+| UQL | the plan (`medulla-exec`, `medulla-exec-incremental`) over a view | 25,222 |
+| SPARQL | its own flowing evaluator over a view or the store | 6,832 and 13,526 in the handler |
+| openCypher | its own walk over a view (`cypher/exec.rs`, 7,734 lines) | 14,227 |
+| GraphQL | its own resolver over a view | 6,492 |
+| SQL | the relational library (DataFusion 54). Our 11,191 lines are its sources, vector and index operators, and caches; 14,813 classify statements | 26,004 |
+
+So SQL has no relational engine of ours. The library parses, plans, joins, sorts and spills. Its sources hand it whole tables in memory.
+
+### Shape
+
+1. **Row.** `RowSet` has named, typed columns already (`MEDULLA-FEDERATED-QUERY-R737`). A variable of a pattern becomes a column with the number of the node. Ids, names and properties are read when a later step or the answer needs them. A SPARQL term is a value with its datatype and language.
+2. **Relational part.** The library becomes the inside of the plan: its operators for join, group, window, sort, set and spill run as streams of batches. Its choice of a plan goes. We lower each `Op` to one operator and choose access and join order from the contents. The rules of the library that only give meaning stay: names, types and the turning of a nested query into a join.
+3. **Sources.** One leaf reads blocks through the verdict of the reader. One leaf reads user tables and stored logs in pages (`MEDULLA-ENGINE-PARITY-R024`); the relations of the decision log are three of them. One leaf reads foreign sources: each source states what it can take over (filter, projection, limit, sum, join inside the source), the plan hands it over, and the rights of the reader go with it or the work stays here (`MEDULLA-UNIFIED-DATA-PLANE-R006.1`). No leaf collects its rows first, so the limit of 100,000 rows or 64 MiB on a scan goes.
+4. **Graph part.** Expand, path, shortest path, reasoning, ranking, belief and the rest stay our operators, over batches.
+5. **Once for all doors.** Depth and size are judged on the plan; memory comes from the one pool; a cancel ends the stream. Masks and row filters are a rewrite of the plan. The answer cache is keyed by the plan and the verdict, and errors have one table for each wire.
+6. **UQL text.** Every plan can be printed as UQL and parsed back to an equal plan. The explanation of each door shows it.
+
+### Operators: what the plan has and what is missing
+
+| Door | Has | Missing |
+| --- | --- | --- |
+| all | scan, filter, expand, group, order, skip, limit, union, joins by id, shortest path | several variables in one pattern; a scalar expression with functions; join by columns; distinct |
+| openCypher | expand with one relation and a direction | several relations and an open upper bound in a path; `OPTIONAL MATCH` (left join); `WITH` (project and filter); `UNWIND`; `collect`; path values; quantified groups; `CALL` of a procedure as a source |
+| SQL | group, order, window over time | window by partition, `HAVING`, `INTERSECT`, `EXCEPT`, nested and recursive queries, `VALUES`, user tables, system relations |
+| GraphQL | order and limit | limit for each parent, nesting of rows as a list, cursor as the last key |
+| SPARQL | `Op::SparqlBgp`, which runs its own evaluator | left join where an unbound value agrees with any; `MINUS`; path closures; aggregates of typed numbers; `GRAPH` as a column; `CONSTRUCT` as a projection |
+
+The new spellings of UQL, their functions and what differs between the languages stand in [contracts/uql-spellings.md](contracts/uql-spellings.md). Each has one production in the grammar table, one printer arm and one refusal when it is misused.
+
+### Writes
+
+A write statement of openCypher, SQL or GraphQL has two halves. The reading half is a plan. The writing half lowers its rows to typed commands of one `MutationBatch`, with the judgement and the receipt of any other batch. The direct writes into the serving graph (`exec_cypher_write`, `mutation::execute`) go.
+
+### Proof
+
+The executors of today are the comparison: the same generated graphs and questions run through both, and each difference is explained in the row of its door. The generated graphs and questions of the SPARQL comparison are the base, with one generator for each door. Then the old executor is deleted in the same release; there is no switch. After that the plan is compared with a second, slow evaluation in the tests, which knows only nested loops. Bolt drivers, SQL tools and dashboards run as clients in the served tests.
+
+### Order and hours
+
+Basis: 1,900 lines of store source took 6 hours and 900 lines of evaluator 3, rounds included, so about 300 lines an hour. An hour is an hour of one builder.
+
+| Step | Content | Lines | Hours | Needs |
+| --- | --- | --- | --- | --- |
+| E0 | Trial, which may end the plan: count, relation, join of three and a point question through streams over blocks. Marks: a point question 1 ms or less, a relation of a million 130 ms or less, no copy above the budget | 600 | 3 | step 1 |
+| E1 | Row with variables, scalar expression, lowering of each `Op`, leaf over blocks | 3,000 | 10 | E0 |
+| E2 | The missing operators and spellings, printer, check of depth on the plan | 2,400 | 8 | E1 |
+| E3 | SPARQL as a door | 1,800 | 6 | E2 |
+| E4 | openCypher as a door, procedures as sources | 1,800 | 6 | E2 |
+| E5 | GraphQL as a door | 900 | 3 | E2 |
+| E6 | SQL: leaf over pages, lowering of the analysed statement, system relations | 2,400 | 8 | E1 |
+| E6b | Foreign sources as providers: description, renderer with the rights, explanation for each source | 1,200 | 5 | E1 |
+| E7 | Writes of three doors as typed commands | 1,200 | 4 | E3 to E6 |
+| E8 | Comparisons for each door, clients, deletion of the old executors | 1,800 | 8 | each door |
+| | Together | 17,100 | 61 | |
+
+With one builder the order is E1, E2, E3, E4. The grammar table comes before the code of E2, because arbora writes against it.
+
+**A second builder** takes E6 after E1 (`medulla-sql`, `medulla-sql-lang`), then E5 (`medulla-graphql`), and the writes. The first keeps the plan, SPARQL and openCypher. The common files are the plan type and the grammar table, which only the first changes. Two builders need about 37 hours of the clock instead of 61.
+
+**Deleted:** the walk of openCypher (about 7,700), the resolver of GraphQL (about 2,400), the evaluator of SPARQL with its views and choice (about 5,500), the sources and caches of SQL that hold whole tables (about 4,000), together about 19,600 lines.
+
+**Largest risk:** meaning, not speed. An unbound value, a null, a duplicate row and the order of mixed types differ between the four languages. So these four are a property of the operator, set by the door and shown in the text, and each has a comparison of its own. Second: the start of a stream may cost more than a point question may take; E0 decides that before anything is built on it.
+### Conditions
+
+Each has a test of its own, before the door that needs it is served.
+
+1. **Rights before expressions.** The leaf gives out only rows that the verdict lets through. The library may hand a filter down only to choose blocks; a filter, function, cast or join key of the question runs on rows after the verdict. Test: a predicate that fails on a hidden row (division by zero, wrong cast, slow function) changes neither answer, error nor count.
+2. **One state.** All pages, tables and joins of a statement are read at one version of the store, beside writers and during a fold. How long a read may hold old pages is a named setting. Test: a statement of many pages beside writers that move an amount between two rows.
+3. **Reading before writing.** A statement that reads and writes reads the state before its own writes, except where its language says otherwise (`MERGE` sees what it has made). The transactions of SQL over several statements keep what they have today; E6 begins with the list of it.
+4. **Spilled files** are sealed, lie in the protected folder of the server, and are gone with the statement and at the next start after a kill.
+5. **The library has one version,** pinned with the others. The rules that stay are listed by name. A test compares the list with the rules that run, so a new version that adds one turns it red.
+6. **The library is always in.** There is no build in which a door is missing or a second evaluator stays. The size of the wheel and the time of the build are measured before and after.
+7. **The explanation and the UQL text** show no value and no name that the reader may not see.
+8. **The four differences** (unbound, null, duplicates, order of mixed types) are declared once for each language in the grammar table, and the lowering reads them there.
+9. **Two places stay open for the next release.** The choice of a copy by its age enters where the plan chooses a leaf, and the class of the load enters where a statement takes its memory. Their unused files go now.

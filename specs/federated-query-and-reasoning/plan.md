@@ -1283,6 +1283,10 @@ Decisions and the design rejected for each:
 
 Order: R946 and R949 first and in parallel, then R948, then R947 and R950, then R952. R951 and R953 are independent.
 
+### One read path over segments (R768.5 to R768.7, R747.6)
+
+The design is in [research.md](research.md), section "One read path over segments". It replaces the choice between view and store. Order: the stored form with one writer (R768.7), SPARQL and UQL on blocks, the import by the builder. A store of an earlier form is refused; there is no conversion. The section "One engine behind every query language" of [research.md](research.md) says how openCypher, SQL and GraphQL become doors to the same plan.
+
 ## Phase 2: Task approach
 
 The row `MEDULLA-FEDERATED-QUERY-R754` belongs to the release train after the current medulla release.

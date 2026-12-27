@@ -382,6 +382,7 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Accept: `cargo test -p medulla-stream incident_authority`; `python3 -m pytest tests/data_plane/test_incident_authority_served.py -k test_a_fleet_event_becomes_incident_evidence`.
   - Docs: n/a: the generated method catalog carries the field.
   - Depends: MEDULLA-UNIFIED-DATA-PLANE-R760.3, MEDULLA-UNIFIED-DATA-PLANE-R760.7.
+- [ ] T259 MEDULLA-UNIFIED-DATA-PLANE-R760.9 Single readings as columns.
 - [ ] T244 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.2 Arbora's twelve kinds leave the enum and register per tenant (planned, 3.3.7).
   - Files: `crates/medulla-work-types/src/work_item_kind.rs`, `crates/medulla-work-store/src/redb_store/work_item/submit.rs`, new: `crates/medulla-work-store/src/redb_store/work_item/kind_migration.rs`, `crates/medulla-work-store/src/redb_store/work_item.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`.
   - Types: `WorkItemKind` shrinks to thirteen variants and `WorkItemKind::REGISTRY` to `[WorkItemKind; 13]`; new `pub const ARBORA_REGISTERED_KINDS: [&str; 12]` in `kind_migration.rs` holds the twelve wire strings; new `pub fn migrate_arbora_kinds(txn: &mut WriteTxn, now_ms: u64) -> Result<MigrationReport, String>` and `pub struct MigrationReport { tenants: u32, registered: u32, already_present: u32 }`; the stored action uses `GovernedAction` of MEDULLA-ORCH-VOCAB-R821.4 and the kind row of R766.3.

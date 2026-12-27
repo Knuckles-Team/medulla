@@ -444,7 +444,6 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T409 [US5] MEDULLA-FEDERATED-QUERY-R708.7 Shared query workspace (rollup): the root served test, after R708.8, R708.9 and R708.11
 - [ ] T514 [US5] MEDULLA-FEDERATED-QUERY-R708.11 Refresh-period floor knob `stored_query.min_period_s` replaces `MIN_REFRESH_PERIOD_S`; `StoredQuery::validate(min_period_s)`
 - [ ] T564 [US5] MEDULLA-FEDERATED-QUERY-R708.12 Read, list and retire a stored query name
-- [ ] T652 [US5] MEDULLA-FEDERATED-QUERY-R708.13 A stored query of an earlier release belongs to its author
 - [ ] T410 [P] [US5] MEDULLA-FEDERATED-QUERY-R709.1 Model of GeoSPARQL query functions
 - [ ] T411 [US5] MEDULLA-FEDERATED-QUERY-R709.2 Behavior of GeoSPARQL query functions
 - [ ] T412 [US5] MEDULLA-FEDERATED-QUERY-R709.3 Wiring of GeoSPARQL query functions
@@ -1395,6 +1394,30 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T3623 [US1] MEDULLA-FEDERATED-QUERY-R768.5 A query over a large graph reads the stored rows and copies nothing
 - [ ] T3624 [US1] MEDULLA-FEDERATED-QUERY-R768.6 The memory a view needs decides where a query reads
 - [ ] T3625 [US1] MEDULLA-FEDERATED-QUERY-R768.7 The store finds the statements of a predicate and of an object
+- [ ] T3633 [US1] MEDULLA-FEDERATED-QUERY-R769 No answer comes from a slower or poorer way in silence (rollup)
+- [ ] T3634 [US1] MEDULLA-FEDERATED-QUERY-R769.1 A text or time series stage answers from its complete index or refuses
+- [ ] T3635 [US1] MEDULLA-FEDERATED-QUERY-R769.2 A spatial stage uses the kept index
+- [ ] T3636 [US1] MEDULLA-FEDERATED-QUERY-R769.3 Vectors are searched by segments, and an exact search is named
+- [ ] T3637 [US1] MEDULLA-FEDERATED-QUERY-R769.4 A nearest search in SQL uses the index of its metric or refuses
+- [ ] T3638 [US1] MEDULLA-FEDERATED-QUERY-R769.5 Every key of a row is found by its value
+- [ ] T3639 [US1] MEDULLA-FEDERATED-QUERY-R769.6 A change never drops an index
+- [ ] T3640 [US1] MEDULLA-FEDERATED-QUERY-R769.7 A continuous view says whether it is kept or computed
+- [ ] T3641 [US1] MEDULLA-FEDERATED-QUERY-R769.8 A graph algorithm uses the kept projection of its version
+- [ ] T3642 [US1] MEDULLA-FEDERATED-QUERY-R769.9 The order of a plan follows counted entries
+- [ ] T3643 [US1] MEDULLA-FEDERATED-QUERY-R769.10 The index of justifications follows each commit
+- [ ] T3644 [US1] MEDULLA-FEDERATED-QUERY-R769.11 The plan of downtime work reads its jobs by type
+- [ ] T3645 [US1] MEDULLA-FEDERATED-QUERY-R769.12 A question beside writes keeps its index
+- [ ] T3650 [US1] MEDULLA-FEDERATED-QUERY-R770.1 The plan reads blocks through the verdict of the reader
+- [ ] T3651 [US1] MEDULLA-FEDERATED-QUERY-R770.2 UQL has the operators and spellings that the doors need
+- [ ] T3652 [US1] MEDULLA-FEDERATED-QUERY-R770.3 SPARQL is a door
+- [ ] T3653 [US1] MEDULLA-FEDERATED-QUERY-R770.4 openCypher is a door
+- [ ] T3654 [US1] MEDULLA-FEDERATED-QUERY-R770.5 GraphQL is a door
+- [ ] T3655 [US1] MEDULLA-FEDERATED-QUERY-R770.6 SQL is a door, and a table is read in pages
+- [ ] T3656 [US1] MEDULLA-FEDERATED-QUERY-R770.7 The writes of a language become typed commands
+- [ ] T3657 [US1] MEDULLA-FEDERATED-QUERY-R770.8 Depth, memory, files and cancel are decided once
+- [ ] T3658 [US1] MEDULLA-FEDERATED-QUERY-R770.9 A kept answer ends with the right it rested on
+- [ ] T3659 [US1] MEDULLA-FEDERATED-QUERY-R770.10 What differs between the languages is declared once
+- [ ] T3660 [US1] MEDULLA-FEDERATED-QUERY-R770.11 The version and the rules of the relational library are named
 - [x] T635 [US1] MEDULLA-FEDERATED-QUERY-R043.2 Dial the judged address.
   - Files: `crates/medulla-federation-engine/src/federation_ssrf.rs`, `crates/medulla-federation-engine/src/sql_target.rs`, `Cargo.lock`.
   - Outcome: The test must use a name service that is asked once, a variable that names another address, a connection, a pool, several addresses and an answer with one refused address.

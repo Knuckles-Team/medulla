@@ -25,6 +25,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A step of a plan and of a registered workflow names its agent by id, version and definition digest,
   and whether it changes something. A plan whose agent is absent, changed or stopped is neither answered
   nor bound (MEDULLA-DECISION-ENGINE-R134.111.26, MEDULLA-DECISION-ENGINE-R166.9).
+- Reads of the identity store take no write lock and copy nothing; they no longer hold up other requests
+  (MEDULLA-IDENTITY-R781). `get_user` also answers the effective roles, groups and scopes of the person
+  (MEDULLA-IDENTITY-R781.1).
+- A registered workflow is of one person or of the tenant. A person registers for itself, and nobody else
+  reads, finds, starts or changes the workflow; the process and an administrator register for the tenant. The
+  engine computes the content digest, and a version never changes its content. Workflows registered with an
+  earlier release are registered again (MEDULLA-DECISION-ENGINE-R166.10).
 - `Decide` with `task_plan` makes the plan of a registered workflow from its identity
   (MEDULLA-DECISION-ENGINE-R134.111.29). A work item that names a step of a plan in `plan_step` starts only
   as a step of the bound plan with its agent (MEDULLA-DECISION-ENGINE-R134.111.28).
@@ -80,7 +87,9 @@ query no longer hold all of them. What a step has to hold counts into the new se
 name of the step (MEDULLA-FEDERATED-QUERY-R768.4).
 
 The readings one call adds to an incident for one series are one `HealthAnomaly` row with all of
-them, no longer one row for each reading (MEDULLA-UNIFIED-DATA-PLANE-R760.6).
+them, no longer one row for each reading. The row holds them as one text, with their form and their
+number beside it; a single reading is read through `IncidentEvidence`
+(MEDULLA-UNIFIED-DATA-PLANE-R760.6).
 
 ## Known limitation (3.3.6): an RDF import a policy judges
 

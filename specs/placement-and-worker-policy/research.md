@@ -46,8 +46,6 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 
 - Author: the crate-split spec lane, which re-pointed paths and added row clauses
 - Reviewer: independent-review-split-B
-- R-1: R781.4 marked four existing tests planned and placed the encrypted-shard tests in the step file. Closed by: MEDULLA-PLACEMENT-R781.4
-- R-2: R781.4 Trigger, Outcome, Refuses and the failure-mode reasons were checked against `reservation_tombstone.rs` and `lineage.rs`; they hold. Closed by: MEDULLA-PLACEMENT-R781.4
 ## Grounding
 
 - Placement question: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:367` serves `Method::Decide`, which reaches `crates/medulla-h-decide/src/decide/stat_decide.rs:188` (`serve`).
@@ -63,7 +61,6 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - Schedule machine: `crates/medulla-types-contract/src/schedule_machine.rs` (`ScheduleState::apply`), reached from `crates/medulla-h-jobs/src/jobs/schedules.rs:294` (`set_state`).
 - Capacity lease machine: `crates/medulla-mutation-types/src/capacity_lease.rs:234` (`CapacityLeaseState`) and `:705` (`CapacityLease::fire`), owned by MEDULLA-PLACEMENT-R782.1 and MEDULLA-PLACEMENT-R786.3.
 - Circuit breaker machine: `crates/medulla-resource/src/admission.rs:263` (`CircuitBreaker::apply`), owned by MEDULLA-PLACEMENT-R784.1.
-- Reservation upgrade: `crates/medulla-storage-recovery/src/row_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
 - Job authority: `crates/medulla-h-jobs/src/jobs/submit.rs:86` (`captured_authority`), owned by MEDULLA-PLACEMENT-R790.1.
 - Client placement: `medulla/placement.py:315` (`PlacementDirectory`) and `medulla/placement.py:191` (`Breaker`), owned by MEDULLA-PLACEMENT-R611.1.
 <!-- frag:MEDULLA-PLACEMENT-R786.10 -->
@@ -106,7 +103,6 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - observability: MEDULLA-PLACEMENT-R751.758
 - security-privacy: MEDULLA-PLACEMENT-R790.1
 - performance: MEDULLA-PLACEMENT-R700.2
-- deploy: MEDULLA-PLACEMENT-R781.4
 - non-goals: n/a: the spec places work and decides admission, and the arbora caller owns deployment actuation
 
 ## Contradictions
@@ -123,7 +119,6 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - C-6: Row MEDULLA-PLACEMENT-R751.758 lists a `refused` tick outcome. `TickOutcome` holds only `Fired` and `Skipped` (`crates/medulla-jobs/src/schedule_run.rs:177`). Resolution: decided D-1.
 - C-7: Rows MEDULLA-PLACEMENT-R780.1 to MEDULLA-PLACEMENT-R780.3 say `apply` checks the guards and no procedural check remains. Callers pass an always-true guard, and the finish path still sets `tombstone`. Resolution: decided D-1.
 - C-8: Row MEDULLA-PLACEMENT-R781.3 deletes `tombstone`, but `ResourceReservationSummary` still holds it (`crates/medulla-result-types/src/epistemic_operations/resource_status.rs:170`). Resolution: decided D-1.
-- C-9: Row MEDULLA-PLACEMENT-R781.4 says no upgrade runs at store open. By default the engine runs the declared offline upgrades when it opens the data directory. Resolution: decided D-4.
 - C-10: Row MEDULLA-PLACEMENT-R782.3 refuses an illegal control lease edge with `TRANSITION_REFUSED`. The code answers a `Conflict` outcome (`crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:125`). Resolution: decided D-2.
 - C-11: Row MEDULLA-PLACEMENT-R783.8 deletes `stage_step_is_permitted`. It remains and reads the machine edge table. Row MEDULLA-PLACEMENT-R783.10 names other event names than the drain machine. Resolution: decided D-1.
 - C-12: Row MEDULLA-PLACEMENT-R790.1 refuses a missing originator with `INVALID_ARGUMENT` at enqueue. The code drops that error, and the runner later fails the job with `JOB_AUTHORITY_REVOKED` (`crates/medulla-h-jobs/src/jobs/submit.rs:86`). Resolution: decided D-2.

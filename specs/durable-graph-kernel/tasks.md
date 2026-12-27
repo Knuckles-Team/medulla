@@ -1653,6 +1653,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3506 [US1] MEDULLA-DURABLE-KERNEL-R086.21 Latency: the memory census reads a graph again only when it changed
 - [x] T3582 MEDULLA-DURABLE-KERNEL-R068.7 Coordinated writes on different graphs do not refuse each other
 - [ ] T3583 MEDULLA-DURABLE-KERNEL-R070.8 The removal of a node reads the edges of that node only
+- [ ] T3649 MEDULLA-DURABLE-KERNEL-R070.13 An administrator rewrites a store file without its freed pages
 - [ ] T3584 MEDULLA-DURABLE-KERNEL-R028.2.4 Finished WorkItems and capacity leases leave the graph by a retention rule
 - [ ] T3585 MEDULLA-DURABLE-KERNEL-R028.2.5 A small write costs the pages of what it changes
 - [x] T3586 MEDULLA-DURABLE-KERNEL-R909.1 The identity of a request comes from what its caller sent
+- [ ] T3646 [US1] MEDULLA-DURABLE-KERNEL-R028.12 The last ended items of a conversation come from an index, newest first
+- [ ] T3647 [US1] MEDULLA-DURABLE-KERNEL-R035.8 A connection ends its own request, of every kind
+- [ ] T3648 [US1] MEDULLA-DURABLE-KERNEL-R035.9 A client sends the end of a request it no longer waits for

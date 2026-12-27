@@ -512,6 +512,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_access_after_restart_served.py -q`.
 - [ ] T3426 [US1] MEDULLA-IDENTITY-R765.10 Keep the decoded policy image while its stored bytes are the same
+- [ ] T3631 [US1] MEDULLA-IDENTITY-R781 Answer reads of the identity store from the shared state, without the write lock
+- [ ] T3632 [US1] MEDULLA-IDENTITY-R781.1 Answer the standing of a principal with its record
+- [ ] T3649 [US1] MEDULLA-IDENTITY-R782 One request answers who holds a right or a role
   - Files: `crates/medulla-isolation/src/rbac_persist.rs`, `crates/medulla-isolation/src/rbac_persist/kept_image.rs`, `crates/medulla-isolation/src/rbac_persist/revision_tests.rs`.
   - Outcome: decisions on unchanged records decode one image; a role that is withdrawn or given back counts with the next decision
   - Refusal triggers: ACCESS_DENIED.

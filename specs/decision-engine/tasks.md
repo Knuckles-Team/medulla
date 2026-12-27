@@ -2539,6 +2539,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: An active registration that names agents must have a plan.
   - Refusal triggers: WORKFLOW_NOT_STARTABLE, AGENT_UNKNOWN, AGENT_DIGEST_CHANGED, AGENT_TAKES_NO_NEW_WORK, PLAN_AGENT_INVALID, INVALID_ARGUMENT.
   - Accept: `pytest tests/orchestration/test_agent_plan_served.py::test_a_registration_that_names_agents_can_be_started_or_is_refused -q`.
+- [ ] T3590 [US1] MEDULLA-DECISION-ENGINE-R166.10 A registered workflow is of one person or of the tenant.
+  - Files: `crates/medulla-work-types-orchestration/src/orchestration/workflows.rs`, `crates/medulla-server-api-knob-config/src/seen_workflows.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/workflow_registry.rs`.
+  - Outcome: Each person finds its own workflows, those of the tenant and those shared with it, and changes only what it holds.
+  - Refusal triggers: WORKFLOW_UNAUTHORIZED, WORKFLOW_DIGEST_INVALID, WORKFLOW_IDENTITY_UNKNOWN, WRITE_CONFLICT.
+  - Accept: `pytest tests/orchestration/test_workflow_owners_served.py -q`.
 - [ ] T1175 [US1] MEDULLA-DECISION-ENGINE-R134.111.30 The parts of a task are given to agents.
   - Files: `crates/medulla-h-decide-families/src/decide/family/agent_plan.rs`, `crates/medulla-persistence-records/src/agent_library/offered.rs`, `crates/medulla-decision-statistical-types/src/decision/task_plan/agent_plan.rs`.
   - Outcome: Each step must have the most relevant agent, or the decision must abstain.
