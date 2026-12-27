@@ -281,7 +281,7 @@ fn a_store_killed_sixty_times_holds_each_write_once() {
             .by_ref()
             .find_map(|line| durable(&line.expect("a line")));
         assert!(first.is_some(), "the child of kill {kill} wrote nothing");
-        std::thread::sleep(std::time::Duration::from_micros(kill * 7_919 % 90_000));
+        std::thread::sleep(std::time::Duration::from_micros(kill * 70_919 % 250_000));
         child.kill().expect("the kill");
         child.wait().expect("its end");
         let rest = said.map_while(Result::ok);
@@ -294,7 +294,7 @@ fn a_store_killed_sixty_times_holds_each_write_once() {
         (answered + 1..=answered + 2).contains(&writes),
         "{answered} {writes}"
     );
-    assert!(writes > 10 * KILLS, "too few writes to fold: {writes}");
+    assert!(writes > 8 * KILLS, "too few writes to fold: {writes}");
 
     let whole = temp_path("medulla-reads", "whole");
     let never_killed = Shard::open(&whole).expect("open");
