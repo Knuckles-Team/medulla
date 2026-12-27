@@ -3,12 +3,10 @@
 //! `WorkflowRegistry::Read` is a graph read: this catalog admin route carries
 //! reads only and holds no write. The registration is looked up on the caller's
 //! row-level-security projection of the request graph, so a node the caller
-//! cannot see is an unknown identity, then answered through
-//! `WorkflowRegistry::read` by [`read_registration`].
+//! cannot see is an unknown identity ([`seen_workflow`]).
 
 use std::sync::Arc;
 
-use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     WorkflowRegistryRead, WorkflowRegistryTimetable,
@@ -17,24 +15,12 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::seen_workflows::{seen_workflow, workflow_reader};
 use medulla_work_types_orchestration::orchestration::workflows::{
-    read_registration, steps_timetable, TimetableSource, WorkflowIdentity,
-    WorkflowRegistrationEntry, WorkflowRegistryError, WorkflowRegistryOp, WorkflowTimetable,
+    steps_timetable, TimetableSource, WorkflowIdentity, WorkflowRegistrationEntry,
+    WorkflowRegistryOp, WorkflowTimetable,
 };
 use tokio::sync::RwLock;
-
-/// Read `identity` from the nodes of `core` the caller `caller_scope` can see.
-pub fn read_from_core(
-    core: &GraphCore,
-    caller_scope: &str,
-    identity: &WorkflowIdentity,
-) -> Result<WorkflowRegistrationEntry, WorkflowRegistryError> {
-    let node_id = WorkflowRegistrationEntry::node_id(identity);
-    let stored = core
-        .get_node_properties(&node_id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok());
-    read_registration(stored.as_ref(), caller_scope, identity)
-}
 
 /// The catalog admin route of the reads of `Method::WorkflowRegistry`.
 pub async fn handle_workflow_registry_query(
@@ -121,11 +107,12 @@ async fn read_visible(
         let authority = GraphReadAuthority::from_verified(verified, &guard.isolation)?;
         (Arc::clone(&entry.core), authority)
     };
-    let caller_scope = authority
-        .carrier()
-        .map(|carrier| carrier.tenant_scope())
-        .unwrap_or_default();
     let projected = authority.project_core(&core);
-    read_from_core(&projected, caller_scope, identity)
-        .map_err(|error| format!("{}: {identity:?}", error.code()))
+    seen_workflow(
+        &projected,
+        |_, _| true,
+        workflow_reader(&authority),
+        identity,
+    )
+    .map_err(|error| format!("{}: {identity:?}", error.code()))
 }

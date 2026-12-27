@@ -25,6 +25,7 @@ use medulla_storage_recovery::recovery::archive::{ArchiveBounds, ArchiveRefusal,
 
 use crate::redb_backend::RedbBackend;
 use medulla_persistence_shardops::backup::rfc3339_from_timestamp;
+use medulla_store::redb_store::shard::batch::changes_no_row;
 
 /// What one archive replay did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -267,6 +268,12 @@ async fn replay_into(
                 if past {
                     finished = true;
                     break;
+                }
+                if changes_no_row(&record.batch) {
+                    backend.fold_graph(graph.as_str()).await?;
+                    report.records_applied += 1;
+                    report.final_sequence.insert(scope.clone(), seq);
+                    continue;
                 }
                 let offset = restored_end.map_or(0, |end| end.saturating_sub(last_present));
                 let mut batch = record.batch.clone();

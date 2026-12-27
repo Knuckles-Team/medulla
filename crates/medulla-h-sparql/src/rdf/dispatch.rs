@@ -344,8 +344,9 @@ async fn try_handle_sparql(
             let graphs = |graphs| {
                 let (store, reader) = (persistence.clone(), &reader);
                 async move {
-                    let knobs = medulla_server_api_knob_config::knob_config::knobs();
-                    super::stored_source::Choice::new(knobs.sparql_read_max_bytes, store, *explain)
+                    let budget =
+                        medulla_server_api_knob_config::knob_config::sparql_read_max_bytes();
+                    super::stored_source::Choice::new(budget, store, *explain)
                         .of(req_id, graphs, reader)
                         .await
                         .map_err(|refused| {

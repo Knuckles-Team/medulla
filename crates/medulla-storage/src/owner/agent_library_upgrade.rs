@@ -5,17 +5,14 @@
 //! writer rechecks the pinned descriptor, byte fingerprint, table census and
 //! strict typed evidence before its one immediate durable commit.
 
-use super::domain::{
-    AgentLibraryOwner, GraphShardOwner, JobsOwner, KvOwner, RbacOwner, SemanticIndexOwner,
-};
+use super::domain::{AgentLibraryOwner, JobsOwner, KvOwner, RbacOwner, SemanticIndexOwner};
 use super::identity::PhysicalStoreIdentity;
 use super::layout::{layout_digest_over, OwnerLayout};
 use super::lineage::{
     AGENT_LIBRARY_BEFORE_CAPABILITY_REWARD, AGENT_LIBRARY_BEFORE_CONCEPT_LINEAGE,
     AGENT_LIBRARY_BEFORE_MCP_CATALOG, AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES,
-    GRAPH_SHARD_BEFORE_AUDIT_REQUESTS, GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-    GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD,
-    RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
+    JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD, RBAC_BEFORE_DATA_PRODUCTS,
+    RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
 };
 use super::persisted_layout::LayoutPredecessor;
 use super::registry::predecessor_evidence;
@@ -34,7 +31,6 @@ use medulla_storage_recovery::physical::incarnation::{
 };
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use medulla_storage_recovery::row_upgrade::problems::Problems;
-use medulla_storage_recovery::row_upgrade::{capacity_lease_state, reservation_tombstone};
 use redb::{Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle};
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -42,14 +38,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub type AgentLibraryInspectionOptions = SqlSourceCheckpointInspectionOptions;
-pub type GraphShardInspectionOptions = SqlSourceCheckpointInspectionOptions;
 
 mod commit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum UpgradeTarget {
     AgentLibrary(AgentLibrarySource),
-    GraphShard(GraphShardSource),
     /// The semantic index before the promotion-gate records.
     SemanticIndex,
     /// An RBAC store of one generation; every one ends at the current layout.
@@ -152,92 +146,10 @@ impl AgentLibrarySource {
     }
 }
 
-/// The graph-shard generation an offline upgrade starts from. Every one ends
-/// at the current layout.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphShardSource {
-    /// Before the repository-enrichment tables.
-    BeforeEnrichment,
-    /// Lacking only the operation audit-append idempotency index.
-    BeforeAuditRequests,
-    /// Before private current-plan snapshots.
-    BeforeCurrentPlans,
-    /// Before private context-bound run checkpoints.
-    BeforeRunCheckpoints,
-    /// Before work-item effect receipts and admitted requests.
-    BeforeEffectReceipts,
-    /// Before sealed coordinator-decision certificates.
-    BeforeDecisionCertificates,
-    /// Before the reservation record lost its `tombstone` field (MEDULLA-PLACEMENT-R781.4).
-    BeforeReservationTombstoneRemoval,
-    /// Before the per-graph write ledger and creator tables (MEDULLA-IDENTITY-R700.7).
-    BeforeWriteLedger,
-    /// Before the WorkItem transition ledger (MEDULLA-DURABLE-KERNEL-R028.2.1).
-    BeforeWorkItemTransitions,
-    /// Before the tenant observer event log (MEDULLA-IDENTITY-R023.16).
-    BeforeObserverEvents,
-}
-
-impl GraphShardSource {
-    fn descriptor(self) -> (&'static LayoutPredecessor, [u8; 32]) {
-        match self {
-            Self::BeforeEnrichment => (
-                &GRAPH_SHARD_BEFORE_ENRICHMENT,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_ENRICHMENT_DIGEST,
-            ),
-            Self::BeforeAuditRequests => (
-                &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_AUDIT_REQUESTS_DIGEST,
-            ),
-            Self::BeforeCurrentPlans => (
-                &GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
-            ),
-            Self::BeforeRunCheckpoints => (
-                &super::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
-            ),
-            Self::BeforeEffectReceipts => (
-                &super::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
-            ),
-            Self::BeforeDecisionCertificates => (
-                &super::lineage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_DECISION_CERTIFICATES_DIGEST,
-            ),
-            Self::BeforeReservationTombstoneRemoval => (
-                &super::lineage::GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_RESERVATION_TOMBSTONE_REMOVAL_DIGEST,
-            ),
-            Self::BeforeWriteLedger => (
-                &super::lineage::GRAPH_SHARD_BEFORE_WRITE_LEDGER,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST,
-            ),
-            Self::BeforeWorkItemTransitions => (
-                &super::lineage::GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST,
-            ),
-            Self::BeforeObserverEvents => (
-                &super::lineage::GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
-                medulla_storage_schema::predecessors::GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
-            ),
-        }
-    }
-
-    pub(crate) fn declared_generation(self) -> &'static LayoutPredecessor {
-        self.descriptor().0
-    }
-
-    pub(crate) fn frozen_digest(self) -> [u8; 32] {
-        self.descriptor().1
-    }
-}
-
 impl UpgradeTarget {
     pub fn layout(self) -> OwnerLayout {
         match self {
             Self::AgentLibrary(_) => OwnerLayout::AgentLibrary,
-            Self::GraphShard(_) => OwnerLayout::GraphShard,
             Self::SemanticIndex => OwnerLayout::SemanticIndex,
             Self::Rbac(_) => OwnerLayout::Rbac,
             Self::Kv => OwnerLayout::Kv,
@@ -248,7 +160,6 @@ impl UpgradeTarget {
     pub fn predecessor(self) -> &'static LayoutPredecessor {
         match self {
             Self::AgentLibrary(source) => source.descriptor().0,
-            Self::GraphShard(source) => source.declared_generation(),
             Self::SemanticIndex => &SEMANTIC_INDEX_BEFORE_PROMOTION,
             Self::Rbac(source) => source.descriptor().0,
             Self::Kv => &KV_BEFORE_NAMESPACE_COLD,
@@ -259,7 +170,6 @@ impl UpgradeTarget {
     pub fn pinned(self) -> [u8; 32] {
         match self {
             Self::AgentLibrary(source) => source.descriptor().1,
-            Self::GraphShard(source) => source.frozen_digest(),
             Self::SemanticIndex => {
                 medulla_storage_schema::predecessors::SEMANTIC_INDEX_PRE_PROMOTION_DIGEST
             }
@@ -277,7 +187,6 @@ pub struct ValidatedOwnerLayoutUpgrade {
     source: ValidatedUpgradeSource,
 }
 pub type ValidatedAgentLibraryUpgrade = ValidatedOwnerLayoutUpgrade;
-pub type ValidatedGraphShardUpgrade = ValidatedOwnerLayoutUpgrade;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnerLayoutUpgradeReport {
@@ -287,7 +196,6 @@ pub struct OwnerLayoutUpgradeReport {
     pub current_authority_epoch: u64,
 }
 pub type AgentLibraryUpgradeReport = OwnerLayoutUpgradeReport;
-pub type GraphShardUpgradeReport = OwnerLayoutUpgradeReport;
 
 /// Inspect an Agent Library owner file from before the known concept ids and
 /// the concept lineage edge store (MEDULLA-DURABLE-KERNEL-R094.7.1).
@@ -352,24 +260,6 @@ pub fn inspect_agent_library_retry_allowance_upgrade(
         private_integrity,
         options,
         UpgradeTarget::AgentLibrary(AgentLibrarySource::RetryAllowances),
-    )
-}
-
-/// Inspect a graph shard of the generation `source` names. A file of any
-/// other generation, the current one included, is refused.
-pub fn inspect_graph_shard_upgrade(
-    path: &Path,
-    expected_physical_identity: PhysicalStoreIdentity,
-    private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
-    options: GraphShardInspectionOptions,
-    source: GraphShardSource,
-) -> Result<ValidatedGraphShardUpgrade, String> {
-    inspect_layout_upgrade(
-        path,
-        expected_physical_identity,
-        private_integrity,
-        options,
-        UpgradeTarget::GraphShard(source),
     )
 }
 
@@ -462,8 +352,7 @@ pub(super) fn inspect_layout_upgrade(
             (manifest, evidence, source_fingerprint),
             source_bytes,
             private_integrity,
-        )
-        .with_row_cipher(options.row_cipher()),
+        ),
     })
 }
 
@@ -509,19 +398,6 @@ pub fn upgrade_agent_library_concept_lineage(
         token,
         UpgradeTarget::AgentLibrary(AgentLibrarySource::ConceptLineage),
     )
-}
-
-/// Bring an inspected graph shard to the current layout in one durable
-/// commit: every existing row is kept and each table its generation lacked is
-/// created empty. The token carries the generation it was inspected as.
-pub fn upgrade_graph_shard(
-    token: ValidatedGraphShardUpgrade,
-) -> Result<(StorageKernel, GraphShardUpgradeReport), String> {
-    let target = token.target;
-    if target.layout() != OwnerLayout::GraphShard {
-        return Err("owner layout upgrade token targets another store".into());
-    }
-    upgrade_layout(token, target)
 }
 
 /// Bring an inspected jobs file to the current layout in one durable commit. A file from before
@@ -606,12 +482,6 @@ pub(super) fn upgrade_layout(
     let options = StoreOpenOptions::default().with_cache_bytes(UPGRADE_CACHE_BYTES)?;
     let kernel = match target {
         UpgradeTarget::AgentLibrary(_) => StorageKernel::open_owner_with::<AgentLibraryOwner>(
-            &token.source.path,
-            current.physical_identity,
-            token.source.private_integrity,
-            options,
-        )?,
-        UpgradeTarget::GraphShard(_) => StorageKernel::open_owner_with::<GraphShardOwner>(
             &token.source.path,
             current.physical_identity,
             token.source.private_integrity,
@@ -717,11 +587,6 @@ fn check_conversions(
     let mut problems = Problems::default();
     if target == UpgradeTarget::Jobs(JobsSource::LegacyJobs) {
         problems.note(super::jobs_upgrade::check_job_rows(read));
-    }
-    if matches!(target, UpgradeTarget::GraphShard(_)) {
-        let cipher = options.row_cipher();
-        problems.note(reservation_tombstone::check(read, cipher.as_deref()));
-        problems.note(capacity_lease_state::check(read, cipher.as_deref()));
     }
     problems.note(options.check_content(read));
     problems.into_result()

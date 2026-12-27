@@ -123,6 +123,39 @@ fn covering_manifest_carries_forward_on_a_noop_batch() {
     );
 }
 
+/// Versions that go by without the index leave it behind: a read and the next write give it the
+/// rows it missed, and an index that is not complete takes none.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
+#[test]
+fn an_index_takes_the_rows_of_the_versions_that_passed_it_by() {
+    let kind = || manifest_probe(IndexManifest::valid(0, 0, 0), false).kind();
+    let passed_by = |manifest: IndexManifest| {
+        let g = GraphCore::new();
+        g.register_index(manifest_probe(manifest, false));
+        g.add_node("late".into(), rmp_serde::to_vec(&()).unwrap());
+        g.mark_dirty();
+        g
+    };
+    let manifest = |g: &GraphCore| g.indexes().server_manifests()[0].1;
+
+    let g = passed_by(IndexManifest::valid(0, 0, 0));
+    assert!(!manifest(&g).covers_version(g.version()));
+    assert!(g.indexes().catch_up(&g, kind()));
+    assert_eq!(manifest(&g), IndexManifest::valid(g.version(), 1, 0));
+
+    let g = passed_by(IndexManifest::valid(0, 0, 0));
+    let mut change = ChangeSet::new();
+    change.record_remove_node("gone".into());
+    let next = g.version() + 1;
+    g.indexes().commit_batch_at(&g, &change, next, 1, 0);
+    assert_eq!(manifest(&g), IndexManifest::valid(next, 1, 0));
+
+    let stale = IndexManifest::valid(0, 0, 0).marked_incomplete(IndexValidity::Stale);
+    let g = passed_by(stale);
+    assert!(!g.indexes().catch_up(&g, kind()));
+    assert_eq!(manifest(&g).validity, IndexValidity::Stale);
+}
+
 /// A real delta over a version-current manifest publishes `Valid` at the target
 /// version when the index applies it, and `Stale` when it fails; a manifest
 /// built for another version is marked stale without attempting the delta.

@@ -244,6 +244,37 @@ impl RedbBackend {
             .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?
     }
 
+    /// Fold the waiting changes of a graph into their blocks, in a commit of their own.
+    pub(crate) async fn fold_graph(&self, graph_fname: &str) -> Result<(), String> {
+        let (done, folded) = std::sync::mpsc::sync_channel(1);
+        let graph = graph_fname.to_string();
+        let command = Cmd::FoldRows { graph, done };
+        self.maintain(graph_fname, command, folded).await
+    }
+
+    /// Build the orders, counts and labels of a graph anew from its rows, in a commit of their
+    /// own.
+    pub async fn rebuild_graph(&self, graph_fname: &str) -> Result<(), String> {
+        let (done, built) = std::sync::mpsc::sync_channel(1);
+        let graph = graph_fname.to_string();
+        let command = Cmd::RebuildRows { graph, done };
+        self.maintain(graph_fname, command, built).await
+    }
+
+    async fn maintain(
+        &self,
+        graph_fname: &str,
+        command: Cmd,
+        reply: std::sync::mpsc::Receiver<Result<(), String>>,
+    ) -> Result<(), String> {
+        self.enqueue(graph_fname, command, "maintain_graph").await?;
+        tokio::task::spawn_blocking(move || {
+            medulla_persistence_shardops::writer_reply::await_writer_reply(&reply, "maintain_graph")
+        })
+        .await
+        .map_err(|error| error.to_string())??
+    }
+
     /// Run one typed MVCC read on Tokio's blocking pool. Redb snapshot reads
     /// are independent of the writer channel, but opening a snapshot and
     /// decoding rows are still synchronous work; keeping that shell here makes

@@ -104,12 +104,10 @@ pub fn reshard_report(
         graph: report.graph.clone(),
         from_shard: report.from_shard as u64,
         to_shard: report.to_shard as u64,
-        nodes: report.nodes,
-        edges: report.edges,
+        stored_rows: report.stored_rows,
         semantic: report.semantic,
         audit: report.audit,
-        delta_nodes: report.delta_nodes,
-        delta_edges: report.delta_edges,
+        delta_rows: report.delta_rows,
         no_op: report.no_op,
     }
 }

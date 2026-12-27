@@ -14,6 +14,10 @@ use medulla_types_contract::{
     contract::UtcUnixNanos,
 };
 
+/// The form of [`OperationReplayIdentity`]: which fields its digest covers, in which order. A row
+/// that holds such a digest names the form, so a later release knows how to compare it.
+pub const OPERATION_REPLAY_FORM: &str = "operation-replay-identity.v1";
+
 /// Stable effect identity. The type cannot contain nonce, request/trace IDs, or
 /// timestamps. A fresh attempt reconstructs the same value from its admitted
 /// context when the semantically stable fields are identical.
@@ -51,7 +55,7 @@ impl OperationReplayIdentity {
     ) -> Result<Self, String> {
         context.validate()?;
         Ok(Self {
-            schema_version: ResourceId::new("operation-replay-identity.v1")?,
+            schema_version: ResourceId::new(OPERATION_REPLAY_FORM)?,
             protocol_id: context.protocol_id.clone(),
             catalog_digest: context.catalog_digest,
             tenant: context.tenant.clone(),
@@ -76,7 +80,7 @@ impl OperationReplayIdentity {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version.as_str() != "operation-replay-identity.v1"
+        if self.schema_version.as_str() != OPERATION_REPLAY_FORM
             || !is_recorded_authority_protocol(self.protocol_id.as_str())
         {
             return Err("operation replay identity schema or protocol is invalid".into());

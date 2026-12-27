@@ -42,6 +42,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
     };
     let request = SubmitWorkItemRequest {
         child_input: None,
+        conversation_id: None,
         conversation: None,
         run_id: None,
         workflow: None,

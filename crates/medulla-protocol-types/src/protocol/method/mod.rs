@@ -172,6 +172,12 @@ impl Method {
         name.to_string()
     }
 
+    /// Whether the meaning of this command is that something goes.
+    pub fn is_removal(&self) -> bool {
+        let name: &'static str = self.into();
+        crate::mutation_batch::REMOVALS.contains(&name)
+    }
+
     /// Deterministic byte encoding of this method (tag + params) for the v1
     /// envelope's body-hash binding (CONCEPT:MEDULLA-KG.security.signed-request-envelope). Reuses
     /// the SAME named-map MessagePack encoder the wire transport already uses

@@ -19,6 +19,7 @@ use medulla_result_types::epistemic_operations::DevelopmentLaneHold;
 use medulla_result_types::epistemic_operations::{DevelopmentLaneHoldState, HoldEvent};
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_store::redb_store::DurableCrypto;
+use medulla_store::redb_store::NodeRows;
 
 pub fn finish_state_matches(
     terminal_state: DevelopmentLaneFinishRequestTerminalState,
@@ -367,13 +368,11 @@ pub struct FinishReplayMatches {
 /// old fence is not enough to manufacture a terminal outcome.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_retained_replay(
-    graph: &str,
     request: &DevelopmentLaneFinishRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     row: &DurableLaneHold,
     matches: FinishReplayMatches,
     policy_revision: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(Vec<u8>, bool), String> {
     // A fresh invocation against a terminal tombstone still proves the
     // current lifecycle WorkItem and its typed intent.  Only the exact
@@ -398,7 +397,6 @@ pub fn finish_retained_replay(
         };
     let work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -409,7 +407,6 @@ pub fn finish_retained_replay(
         DevelopmentLaneWorkItemKind::Lifecycle,
         true,
         request.now_ms,
-        crypto,
         None,
         None,
     ) {
@@ -451,7 +448,7 @@ pub fn finish_retained_replay(
 pub fn finish_live_hold(
     graph: &str,
     request: &DevelopmentLaneFinishRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     counters: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     pressure_index: &mut ScopedOwnerTableMut<(&str, &str, &str, &str, u64, &str), u8>,
@@ -468,7 +465,6 @@ pub fn finish_live_hold(
     }
     let work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -479,7 +475,6 @@ pub fn finish_live_hold(
         DevelopmentLaneWorkItemKind::Lifecycle,
         true,
         request.now_ms,
-        crypto,
         None,
         None,
     ) {
@@ -529,7 +524,7 @@ pub fn finish_live_hold(
 pub fn apply_finish(
     graph: &str,
     request: &DevelopmentLaneFinishRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     counters: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     pressure_index: &mut ScopedOwnerTableMut<(&str, &str, &str, &str, u64, &str), u8>,
@@ -576,7 +571,6 @@ pub fn apply_finish(
     }
     if !row.hold.active_count_charged {
         return finish_retained_replay(
-            graph,
             request,
             nodes,
             &row,
@@ -585,7 +579,6 @@ pub fn apply_finish(
                 current_tuple: current_tuple_matches,
             },
             policy_revision,
-            crypto,
         );
     }
     finish_live_hold(

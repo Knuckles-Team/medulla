@@ -18,10 +18,12 @@ use medulla_h_decide_base::decide::stat_support::{
 };
 use medulla_h_decide_base::decide::SharedState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::seen_workflows::{
+    seen_workflow, seen_workflows, workflow_reader,
+};
 use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::workflows::{
-    read_registration, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowStep,
-    WORKFLOW_NODE_TYPE,
+    WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowStep,
 };
 use std::collections::BTreeMap;
 
@@ -44,17 +46,9 @@ async fn registration(
     .await?;
     let authority = decision_authority(state, verified, &core).await?;
     let identity = start.identity();
-    let node_id = WorkflowRegistrationEntry::node_id(&identity);
-    let stored = core
-        .get_node_properties(&node_id)
-        .filter(|blob| authority.can_see_node(blob, core.is_schema_node(&node_id)))
-        .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok());
-    let scope = authority
-        .carrier()
-        .map(|carrier| carrier.tenant_scope())
-        .unwrap_or_default();
-    read_registration(stored.as_ref(), scope, &identity)
-        .map_err(|refused| invalid_parameter(format!("{}: {node_id}", refused.code())))
+    let sees = |id: &str, row: &[u8]| authority.can_see_node(row, core.is_schema_node(id));
+    seen_workflow(&core, sees, workflow_reader(&authority), &identity)
+        .map_err(|refused| invalid_parameter(format!("{}: {identity:?}", refused.code())))
 }
 
 /// Most workflows a ranking names.
@@ -68,10 +62,10 @@ fn version_key(version: &str) -> Vec<(u64, String)> {
         .collect()
 }
 
-/// Rank the workflows `entries` that can be started for `text`. Of one workflow the newest active
-/// version counts.
+/// Rank the workflows `entries` that can be started for `text`. Of one workflow of one holder the
+/// newest active version counts.
 pub fn rank_workflows(text: &str, entries: Vec<WorkflowRegistrationEntry>) -> WorkflowRanking {
-    let mut newest: BTreeMap<String, WorkflowRegistrationEntry> = BTreeMap::new();
+    let mut newest: BTreeMap<_, WorkflowRegistrationEntry> = BTreeMap::new();
     for entry in entries {
         let runs = |step: &WorkflowStep| step.agent.is_some() && step.prompt.is_some();
         if entry.lifecycle != WorkflowLifecycle::Active
@@ -87,7 +81,11 @@ pub fn rank_workflows(text: &str, entries: Vec<WorkflowRegistrationEntry>) -> Wo
                 identity.content_digest.clone(),
             )
         };
-        let id = entry.identity.workflow_id.clone();
+        let id = (
+            entry.identity.workflow_id.clone(),
+            entry.owner,
+            entry.owner_ref.clone(),
+        );
         if newest.get(&id).is_none_or(|have| key(have) < key(&entry)) {
             newest.insert(id, entry);
         }
@@ -139,20 +137,9 @@ async fn registrations(
     )
     .await?;
     let authority = decision_authority(state, verified, &core).await?;
-    let scope = authority
-        .carrier()
-        .map(|carrier| carrier.tenant_scope().to_string())
-        .unwrap_or_default();
     medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-        core.get_nodes_by_label(WORKFLOW_NODE_TYPE, usize::MAX)
-            .into_iter()
-            .filter(|(id, blob)| authority.can_see_node(blob, core.is_schema_node(id)))
-            .filter_map(|(_, blob)| {
-                let properties = medulla_types::msgpack::decode_property_object(&blob).ok()?;
-                WorkflowRegistrationEntry::from_node_properties(&properties)
-            })
-            .filter(|entry| entry.owner_scope == scope)
-            .collect()
+        let sees = |id: &str, row: &[u8]| authority.can_see_node(row, core.is_schema_node(id));
+        seen_workflows(&core, sees, workflow_reader(&authority))
     })
     .await
     .map_err(|error| format!("the read of the registered workflows failed: {error}"))
@@ -221,6 +208,8 @@ mod tests {
                 version: version.into(),
                 content_digest: format!("sha256:{}", "a".repeat(64)),
             },
+            owner: None,
+            owner_ref: None,
             owner_scope: String::new(),
             lifecycle: WorkflowLifecycle::Active,
             summary: None,

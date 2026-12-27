@@ -31,6 +31,18 @@ use medulla_server_router::dispatch::request_boundary::dispatch;
 const SECRET: &str = "served-query-completeness-secret";
 
 fn state() -> Arc<RwLock<ServerState>> {
+    let state = state_without_indexes();
+    // The factory `main.rs` installs at startup, with the text indexes in memory.
+    let indexes = medulla_h_retrieve::secondary_indexes::ServerIndexFactory::new()
+        .with_text_dir(None)
+        .into_arc();
+    let mut open = state.try_write().expect("nobody else holds a new state");
+    open.registry.set_secondary_index_factory(indexes);
+    drop(open);
+    state
+}
+
+fn state_without_indexes() -> Arc<RwLock<ServerState>> {
     let (persist_dir, persistence) = common::tempdir_persistence();
     test_support::state_with(
         SECRET,
@@ -170,41 +182,19 @@ async fn served_fuserrf_text_branch_contributes_lexical_hits() {
     );
 }
 
-/// CONCEPT:MEDULLA-KG.query.served-text-index-binding / MEDULLA-P1-4 — a served `RankText` pushes down
-/// into the MAINTAINED persistent `GraphTextIndex` (via `ServedTextIndex`) when a
-/// `ServerIndexFactory` is installed, instead of rebuilding a throwaway snapshot-derived
-/// index per query.
-///
-/// Proven DIFFERENTIALLY rather than by inspection: the persistent index derives a node's
-/// indexable body from a FIXED canonical key list (`GraphTextIndex`'s `TEXT_KEYS` —
-/// text/content/body/description/summary/title/name, see `medulla_server::secondary_indexes`),
-/// while the snapshot-derived fallback (`build_text_index_from_view`) concatenates EVERY
-/// string leaf in a node's property blob regardless of key. So a node whose only textual
-/// field lives under a NON-canonical key matches the snapshot fallback but is INVISIBLE to
-/// the persistent index. A served `RankText` for that exact phrase returning hits ONLY for
-/// the canonical-keyed doc — never the non-canonical one — is possible ONLY if the served
-/// path is genuinely searching the persistent index; a silent fallback to the
-/// snapshot-derived index (the per-scan-rebuild bug this closes) would instead match BOTH.
+/// The text fields of a row are a fixed list (`TEXT_KEYS` in `secondary_indexes`), and every one
+/// of them counts: a phrase under another key is no text of the row.
 #[tokio::test]
-async fn served_ranktext_pushes_down_into_persistent_index_not_snapshot_fallback() {
+async fn a_text_search_reads_every_text_field_and_no_other() {
     let state = state();
-    // Install the SAME server-layer secondary-index factory `main.rs` wires at startup: an
-    // in-memory persistent `GraphTextIndex` per graph, maintained incrementally by the write
-    // coalescer (CONCEPT:MEDULLA-KG.storage.incremental-text) — no on-disk dir needed for this test.
-    state.write().await.registry.set_secondary_index_factory(
-        medulla_h_retrieve::secondary_indexes::ServerIndexFactory::new()
-            .with_text_dir(None)
-            .into_arc(),
-    );
-
-    // `canonical` carries its body under the persistent index's own `text` key (matches
-    // BOTH the persistent index and a snapshot rebuild). `noncanonical` carries the exact
-    // SAME phrase under a key (`note`) the persistent index's fixed key list does not
-    // recognize — it matches ONLY a snapshot-derived rebuild.
     for (id, r) in test_support::add_nodes_with_property(
         &state,
         SECRET,
-        &[("canonical", "text"), ("noncanonical", "note")],
+        &[
+            ("canonical", "text"),
+            ("named", "name"),
+            ("noncanonical", "note"),
+        ],
         "Doc",
         "kubernetes rollout crashloop",
     )
@@ -218,16 +208,10 @@ async fn served_ranktext_pushes_down_into_persistent_index_not_snapshot_fallback
     );
     let ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
     assert!(
-        ids.contains(&"canonical"),
-        "the canonical `text`-keyed doc must hit the persistent index: {ids:?}"
+        ids.contains(&"canonical") && ids.contains(&"named"),
+        "{ids:?}"
     );
-    assert!(
-        !ids.contains(&"noncanonical"),
-        "a non-canonical-keyed doc hitting here would prove the served path silently fell \
-         back to the snapshot-derived index (which indexes EVERY string leaf) instead of the \
-         persistent one (which does not — a per-scan-rebuild regression this test guards \
-         against): {ids:?}"
-    );
+    assert!(!ids.contains(&"noncanonical"), "{ids:?}");
 }
 
 /// Add one `Doc` over the served write path, asserting success.
@@ -434,4 +418,122 @@ async fn served_multistage_uql_explain_profile_and_return_channels() {
     };
     assert_eq!(run_columns, columns);
     assert_eq!(run_rows, profile_rows, "PROFILE preserves RETURN channels");
+}
+
+const TEXT: &str = "MATCH () |> TEXT 'zebra' |> LIMIT 10";
+const BOX: &str = "SPATIAL SCAN 'Place' BBOX [0, 0, 10, 10]";
+
+async fn commons(state: &Arc<RwLock<ServerState>>) -> Arc<medulla_graph_core::graph::GraphCore> {
+    let state = state.read().await;
+    Arc::clone(&state.registry.get("__commons__").unwrap().core)
+}
+
+/// The ids of a UQL answer, or the refusal.
+async fn asked(
+    state: &Arc<RwLock<ServerState>>,
+    request: u64,
+    text: &str,
+) -> Result<Vec<String>, String> {
+    let response = served_uql(state, request, text).await;
+    if let Some(error) = &response.error {
+        return Err(format!("{error} {:?}", response.error_detail));
+    }
+    let UqlResult::Rows { rows, .. } = uql_body(&response) else {
+        panic!("rows")
+    };
+    let mut ids: Vec<String> = rows.into_iter().map(|row| row.id).collect();
+    ids.sort();
+    Ok(ids)
+}
+
+/// Mark the kept index `kind` incomplete, ask, and ask again until its rebuild is done.
+async fn refused_until_built_again(
+    state: &Arc<RwLock<ServerState>>,
+    kind: medulla_graph_core::index::IndexKind,
+    question: &str,
+    answer: &[&str],
+) {
+    use medulla_graph_core::index::IndexValidity;
+    let core = commons(state).await;
+    let wanted: Vec<String> = answer.iter().map(|id| id.to_string()).collect();
+    assert_eq!(asked(state, 900, question).await, Ok(wanted.clone()));
+    core.indexes()
+        .with_server_index(kind, |index| {
+            index.publish_manifest(index.manifest().marked_incomplete(IndexValidity::Stale));
+        })
+        .expect("the index is kept");
+    let refused = asked(state, 901, question).await.unwrap_err();
+    assert!(refused.contains("INDEX_NOT_READY"), "{refused}");
+    for wait in 0..200 {
+        match asked(state, 902 + wait, question).await {
+            Ok(ids) => return assert_eq!(ids, wanted),
+            Err(refused) => assert!(refused.contains("INDEX_NOT_READY"), "{refused}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("the index is never built again");
+}
+
+/// A graph without the index of a stage refuses by name; it answers no empty list, and it
+/// builds no index for the one question.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1, MEDULLA-FEDERATED-QUERY-R769.2
+#[tokio::test]
+async fn a_stage_without_its_index_is_refused_by_name() {
+    let state = state_without_indexes();
+    add_doc(&state, 1, "one", json!({"type": "Doc", "text": "zebra"})).await;
+    let place = json!({"type": "Place", "geometry": "POINT (1 1)"});
+    add_doc(&state, 2, "here", place).await;
+    for (request, question) in [(3, TEXT), (4, BOX)] {
+        let refused = asked(&state, request, question).await.unwrap_err();
+        assert!(refused.contains("INDEX_NOT_READY"), "{refused}");
+    }
+}
+
+/// An index that is not complete refuses, is built again, and then answers every match.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
+#[tokio::test]
+async fn a_text_index_that_is_not_complete_is_built_again() {
+    let state = state();
+    add_doc(&state, 1, "one", json!({"type": "Doc", "text": "zebra"})).await;
+    add_doc(&state, 2, "two", json!({"type": "Doc", "title": "zebra"})).await;
+    let kind = medulla_graph_core::index::IndexKind::Text;
+    refused_until_built_again(&state, kind, TEXT, &["one", "two"]).await;
+}
+
+/// As for the text index; a geometry is found under both of its keys.
+// spec: MEDULLA-FEDERATED-QUERY-R769.2
+#[tokio::test]
+async fn a_spatial_index_that_is_not_complete_is_built_again() {
+    let state = state();
+    for (request, id, key) in [(1, "one", "geometry"), (2, "two", "geom")] {
+        add_doc(
+            &state,
+            request,
+            id,
+            json!({"type": "Place", key: "POINT (1 1)"}),
+        )
+        .await;
+    }
+    let kind = medulla_graph_core::index::IndexKind::Spatial;
+    refused_until_built_again(&state, kind, BOX, &["one", "two"]).await;
+}
+
+/// A version of the graph that nobody maintained an index for makes no lasting refusal: the next
+/// question finds its rows, and so does one after the next served write.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
+#[tokio::test]
+async fn an_index_that_a_version_passed_by_takes_its_rows() {
+    let state = state();
+    let core = commons(&state).await;
+    let row = |text: &str| test_support::json_bytes(json!({"type": "Doc", "text": text}));
+    core.mark_dirty();
+    assert_eq!(asked(&state, 1, TEXT).await, Ok(vec![]));
+    core.add_node("past".into(), row("zebra"));
+    core.mark_dirty();
+    assert_eq!(asked(&state, 2, TEXT).await, Ok(vec!["past".into()]));
+    core.add_node("again".into(), row("zebra"));
+    core.mark_dirty();
+    add_doc(&state, 3, "served", json!({"type": "Doc", "text": "zebra"})).await;
+    let all = ["again", "past", "served"].map(String::from).to_vec();
+    assert_eq!(asked(&state, 4, TEXT).await, Ok(all));
 }

@@ -19,10 +19,15 @@
 //!   that cannot be opened becomes a typed [`NodeUnreadable`] finding. A
 //!   storage error (as opposed to an unreadable payload) fails the pass,
 //!   because it means the walk itself did not happen.
+//! * **An end for replaced values.** A graph whose walk is complete gets the
+//!   changes that wait outside their blocks brought in ([`fold`]), so no value
+//!   that a write replaced stays longer than a cycle of the scrub.
 
-use super::dump::{read_graph_catalog, GraphDumpNodeRow};
+use super::dump::read_graph_catalog;
 use medulla_store::{redb_store::shard::Shard, redb_store::shard::ShardWrite};
-use medulla_store::{redb_store::DurableCrypto, redb_store::NodeUnreadable, redb_store::NODES};
+use medulla_store::{
+    redb_store::DurableCrypto, redb_store::NodeUnreadable, redb_store::StoredRows,
+};
 use redb::TableDefinition;
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +64,8 @@ pub struct ScrubPass {
     pub scanned: u64,
     /// Every unreadable row the pass reached, in walk order.
     pub findings: Vec<NodeUnreadable>,
+    /// The graphs whose end the pass reached while changes waited outside their blocks.
+    pub to_fold: Vec<String>,
     /// Where the next pass starts.
     pub next: ScrubCursor,
 }
@@ -68,6 +75,49 @@ struct GraphWalk {
     scanned: usize,
     last: Option<String>,
     exhausted: bool,
+    changes_wait: bool,
+}
+
+/// The graphs of the file in which a change waits outside its block.
+pub fn graphs_to_fold(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    for (graph, _) in read_graph_catalog(shard)? {
+        let handle = shard.graph(&graph)?;
+        if StoredRows::open(&shard.read(&handle)?, crypto)?.changes_wait()? {
+            found.push(graph);
+        }
+    }
+    Ok(found)
+}
+
+/// Bring the waiting changes of `graph` into its blocks. No row changes by it.
+pub fn fold(write: &ShardWrite<'_>, graph: &str, crypto: DurableCrypto<'_>) -> Result<(), String> {
+    write.graph(graph)?.fold_rows(crypto)
+}
+
+/// Build everything that the rows of `graph` are found by anew from the rows and edges
+/// themselves, as the last commit has them. A block of theirs that can not be opened refuses it,
+/// and the graph stays as it is.
+pub fn rebuild(
+    shard: &Shard,
+    write: &ShardWrite<'_>,
+    graph: &str,
+    crypto: DurableCrypto<'_>,
+) -> Result<(), String> {
+    if medulla_store::redb_store::store_read::read_graph_identity(shard, graph)?.is_none() {
+        return Err(format!("GRAPH_NOT_FOUND: the store has no graph '{graph}'"));
+    }
+    let handle = shard.graph(graph)?;
+    let stored = StoredRows::open(&shard.read(&handle)?, crypto)?;
+    let (nodes, edges) = write.graph(graph)?.rows(crypto)?;
+    nodes.clear()?;
+    stored.each(|id, content| {
+        nodes.insert_kept(id, &content.map_err(|finding| finding.to_string())?)?;
+        Ok(true)
+    })?;
+    stored.each_edge(|source, target, edge| {
+        edges.insert_kept((&source, &target, edge.ordinal), &edge.properties)
+    })
 }
 
 /// Run one bounded pass from `start`.
@@ -106,6 +156,9 @@ pub fn scrub_pass(
             };
             return Ok(pass);
         }
+        if walk.changes_wait {
+            pass.to_fold.push(graph);
+        }
     }
     pass.next = ScrubCursor {
         graph: None,
@@ -126,32 +179,34 @@ fn scrub_graph(
 ) -> Result<GraphWalk, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
-    let rows: Box<dyn Iterator<Item = GraphDumpNodeRow>> = match after {
-        Some(last) => Box::new(nodes.scope_rows_from((graph, last))?),
-        None => Box::new(nodes.scope_rows()?),
+    let nodes = StoredRows::open(&read, crypto)?;
+    let from = after.map_or(String::new(), |last| format!("{last}\0"));
+    // One more says whether a row follows.
+    let mut page = match nodes.next_or_finding(&from, limit + 1)? {
+        Ok(page) => page,
+        Err(finding) => {
+            // Nothing behind the block can be reached, so the walk of this graph ends here.
+            findings.push(finding);
+            return Ok(GraphWalk {
+                scanned: 0,
+                last: None,
+                exhausted: true,
+                changes_wait: false,
+            });
+        }
     };
-    let mut walk = GraphWalk {
-        scanned: 0,
-        last: after.map(str::to_string),
-        exhausted: true,
+    let exhausted = page.len() <= limit;
+    page.truncate(limit);
+    let walk = GraphWalk {
+        scanned: page.len(),
+        last: page
+            .last()
+            .map(|(id, _)| id.clone())
+            .or(after.map(str::to_string)),
+        exhausted,
+        changes_wait: exhausted && nodes.changes_wait()?,
     };
-    for row in rows {
-        let (key, value) = row?;
-        let (_, id) = key.value();
-        if after == Some(id) {
-            continue;
-        }
-        if walk.scanned == limit {
-            walk.exhausted = false;
-            break;
-        }
-        if let Err(unreadable) = crypto.unseal_node(graph, id, value.value()) {
-            findings.push(unreadable);
-        }
-        walk.scanned += 1;
-        walk.last = Some(id.to_string());
-    }
+    findings.extend(page.into_iter().filter_map(|(_, content)| content.err()));
     Ok(walk)
 }
 

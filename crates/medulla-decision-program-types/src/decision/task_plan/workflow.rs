@@ -293,6 +293,8 @@ mod tests {
                 version: "1.0.0".into(),
                 content_digest: format!("sha256:{}", "a".repeat(64)),
             },
+            owner: None,
+            owner_ref: None,
             owner_scope: String::new(),
             lifecycle: WorkflowLifecycle::Active,
             summary: None,

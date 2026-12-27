@@ -3,15 +3,19 @@
 //! `reserve_graft_destination`, `export_graph_raw`, `import_graph_raw`).
 
 use medulla_kernel::test_rendezvous::{join_bounded, meet};
+use medulla_storage_recovery::shard_tables::GRAPH_BLOCKS;
 use medulla_store::redb_store::shard::{
     graph_scope_identity, Shard, ShardWrite, GRAFT_BEFORE_PROTOCOL_LOCK,
 };
 use medulla_store::redb_store::shard::{
     ShardHandle, FAIL_AFTER_GRAFT_CATALOG_CLEANUP, IMPORT_AFTER_RESERVED_STAGE,
 };
-use medulla_store::redb_store::{GRAPH_META, NODES};
+use medulla_store::redb_store::GRAPH_META;
 use medulla_transaction::GraftDestination;
 use std::sync::{Arc, Barrier, Mutex};
+
+/// The number of the block that a staged copy brings.
+const STAGED: u64 = 7;
 
 fn temp_path(tag: &str) -> std::path::PathBuf {
     medulla_store::redb_store::temp_path("medulla-shard-seam", tag)
@@ -117,8 +121,8 @@ fn unrelated_reservation_preserves_catalog_payload_and_fence() {
     destination
         .stage_reserved_graft_owner_payload(graph, |write| {
             write
-                .open_scoped_table(NODES)?
-                .insert((graph, "s2-staged"), b"payload-s2".as_slice())
+                .open_scoped_table(GRAPH_BLOCKS)?
+                .insert((graph, STAGED), b"payload-s2".as_slice())
                 .map_err(|error| error.to_string())?;
             Ok(())
         })
@@ -141,9 +145,9 @@ fn unrelated_reservation_preserves_catalog_payload_and_fence() {
     };
     let payload_before = {
         let read = destination.read(&destination_handle).unwrap();
-        read.scoped_owner_table(NODES)
+        read.scoped_owner_table(GRAPH_BLOCKS)
             .unwrap()
-            .get((graph, "s2-staged"))
+            .get((graph, STAGED))
             .unwrap()
             .map(|value| value.value().to_vec())
     };
@@ -193,9 +197,9 @@ fn unrelated_reservation_preserves_catalog_payload_and_fence() {
     assert_eq!(catalog_after, catalog_before);
     let payload_after = {
         let read = destination.read(&destination_handle).unwrap();
-        read.scoped_owner_table(NODES)
+        read.scoped_owner_table(GRAPH_BLOCKS)
             .unwrap()
-            .get((graph, "s2-staged"))
+            .get((graph, STAGED))
             .unwrap()
             .map(|value| value.value().to_vec())
     };
@@ -250,17 +254,17 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
     loser
         .stage_reserved_graft_owner_payload("graph-a", |write| {
             write
-                .open_scoped_table(NODES)?
-                .insert(("graph-a", "loser-staged"), b"staged".as_slice())
+                .open_scoped_table(GRAPH_BLOCKS)?
+                .insert(("graph-a", STAGED), b"staged".as_slice())
                 .map_err(|error| error.to_string())?;
             Ok(())
         })
         .unwrap();
     let staged = loser.read(&loser_handle).unwrap();
     assert!(staged
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(GRAPH_BLOCKS)
         .unwrap()
-        .get(("graph-a", "loser-staged"))
+        .get(("graph-a", STAGED))
         .unwrap()
         .is_some());
     drop(staged);
@@ -314,9 +318,9 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
     );
     let retained = loser.read(&loser_handle).unwrap();
     assert!(retained
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(GRAPH_BLOCKS)
         .unwrap()
-        .get(("graph-a", "loser-staged"))
+        .get(("graph-a", STAGED))
         .unwrap()
         .is_some());
     let fence = medulla_transaction::read_fences(&retained)
@@ -337,9 +341,9 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
     assert!(!loser.graft_destination_reserved("graph-a").unwrap());
     let after_cancel = loser.read(&loser_handle).unwrap();
     assert!(after_cancel
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(GRAPH_BLOCKS)
         .unwrap()
-        .get(("graph-a", "loser-staged"))
+        .get(("graph-a", STAGED))
         .unwrap()
         .is_none());
     drop(after_cancel);
@@ -368,16 +372,16 @@ fn losing_graph_reservation_retires_staged_owner_rows_before_reopening() {
     write
         .graph("graph-a")
         .unwrap()
-        .open_scoped_table(NODES)
+        .open_scoped_table(GRAPH_BLOCKS)
         .unwrap()
-        .insert(("graph-a", "loser-live"), b"live".as_slice())
+        .insert(("graph-a", STAGED + 1), b"live".as_slice())
         .unwrap();
     write.finish().unwrap();
     loser.commit_drain(group, &batches, 2).unwrap();
     let reopened = loser.read(&loser_handle).unwrap();
-    let nodes = reopened.scoped_owner_table(NODES).unwrap();
-    assert!(nodes.get(("graph-a", "loser-staged")).unwrap().is_none());
-    assert!(nodes.get(("graph-a", "loser-live")).unwrap().is_some());
+    let nodes = reopened.scoped_owner_table(GRAPH_BLOCKS).unwrap();
+    assert!(nodes.get(("graph-a", STAGED)).unwrap().is_none());
+    assert!(nodes.get(("graph-a", STAGED + 1)).unwrap().is_some());
     drop(reopened);
 
     let _ = std::fs::remove_file(&source_path);
@@ -414,11 +418,8 @@ fn reserved_import_and_loser_cleanup_are_one_graph_protocol() {
     loser
         .stage_reserved_graft_owner_payload("graph-protocol", |write| {
             write
-                .open_scoped_table(NODES)?
-                .insert(
-                    ("graph-protocol", "staged-before-import"),
-                    b"staged".as_slice(),
-                )
+                .open_scoped_table(GRAPH_BLOCKS)?
+                .insert(("graph-protocol", STAGED), b"staged".as_slice())
                 .map_err(|error| error.to_string())?;
             Ok(())
         })
@@ -543,9 +544,9 @@ fn reserved_import_and_loser_cleanup_are_one_graph_protocol() {
     assert!(stale_import.contains("lost its destination reservation"));
     let read = loser.read(&loser_handle).unwrap();
     assert!(read
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(GRAPH_BLOCKS)
         .unwrap()
-        .get(("graph-protocol", "staged-before-import"))
+        .get(("graph-protocol", STAGED))
         .unwrap()
         .is_none());
 

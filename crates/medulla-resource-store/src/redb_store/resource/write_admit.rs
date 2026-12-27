@@ -242,7 +242,7 @@ pub fn resource_admit_apply_disk_policy(
 /// Every reserve-admission refusal reports the same shape: the decision, the
 /// request, and the host snapshot it was evaluated against.
 pub fn resource_admit_reserve_host(
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
     graph: &str,
     request: &ResourceReservationRequest,
     extension: &serde_json::Map<String, serde_json::Value>,
@@ -325,7 +325,7 @@ pub fn resource_commit_reserve_admission(
     graph: &str,
     request: &ResourceReservationRequest,
     mut host: DurableResourceHost,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
 ) -> Result<Option<ResourceReservationResult>, String> {
     let mut debt = resource_load_fairness(
         tables.fairness,

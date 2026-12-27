@@ -9,10 +9,8 @@
 //!
 //! * [`layout_predecessors`] names every refused predecessor of a layout. A
 //!   predecessor file is refused with `{LAYOUT}_FORMAT_UPGRADE_REQUIRED` and its
-//!   removal step. SQL, immediate pre-MCP Agent Library, pre-enrichment
-//!   GraphShard, immediate pre-audit-request-index GraphShard and pre-current-plan
-//!   GraphShard predecessors have explicit inspected offline upgrades; ordinary opens
-//!   still refuse.
+//!   removal step. SQL and immediate pre-MCP Agent Library predecessors have
+//!   explicit inspected offline upgrades; ordinary opens still refuse.
 //! * [`validate_against_lineage`] is the check every manifest read runs --
 //!   open, recovery adoption, classification and backup restore all read the
 //!   manifest through `manifest_io::read_manifest` -- so none of them can miss
@@ -32,9 +30,10 @@ use medulla_storage_recovery::physical::format_mark::{admit_format, stored_forma
 use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use medulla_storage_schema::predecessors::{
     AGENT_LIBRARY_TABLES_BEFORE_RETRY_ALLOWANCES, GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS,
-    GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS, GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES,
-    GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS, GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT,
-    GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS, GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS,
+    GRAPH_SHARD_TABLES_BEFORE_BLOCKS, GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS,
+    GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES, GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS,
+    GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT, GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS,
+    GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS,
     GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
     GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS, GRAPH_SHARD_TABLES_BEFORE_STORAGE_SCRUB,
     GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS, GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER,
@@ -236,7 +235,7 @@ pub const GRAPH_SHARD_BEFORE_CURRENT_PLANS: LayoutPredecessor = LayoutPredecesso
     layout: OwnerLayout::GraphShard,
     label: "graph shard before private current-plan snapshots",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS,
-    data_lost: "none after the explicit offline current-plan layout upgrade. Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -244,7 +243,7 @@ pub const GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS: LayoutPredecessor = LayoutPredeces
     layout: OwnerLayout::GraphShard,
     label: "graph shard before private run checkpoints",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS,
-    data_lost: "none; an explicit offline layout upgrade is required. Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -252,7 +251,7 @@ pub const GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS: LayoutPredecessor = LayoutPredeces
     layout: OwnerLayout::GraphShard,
     label: "graph shard before work-item effect receipts and admitted requests",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -260,7 +259,7 @@ pub const GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES: LayoutPredecessor = LayoutPr
     layout: OwnerLayout::GraphShard,
     label: "graph shard before sealed coordinator-decision certificates",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -268,7 +267,7 @@ pub const GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: LayoutPredecessor = 
     layout: OwnerLayout::GraphShard,
     label: "graph shard before the reservation tombstone removal",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -296,7 +295,7 @@ pub const GRAPH_SHARD_BEFORE_WRITE_LEDGER: LayoutPredecessor = LayoutPredecessor
     layout: OwnerLayout::GraphShard,
     label: "graph shard before the per-graph write ledger and creator tables",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -306,7 +305,7 @@ pub const GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS: LayoutPredecessor = LayoutPr
     layout: OwnerLayout::GraphShard,
     label: "graph shard before the WorkItem transition ledger",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -316,15 +315,29 @@ pub const GRAPH_SHARD_BEFORE_OBSERVER_EVENTS: LayoutPredecessor = LayoutPredeces
     layout: OwnerLayout::GraphShard,
     label: "graph shard before the tenant observer event log",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS,
-    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
+
+/// A graph shard file with a row for each node and edge, from before their rows and everything
+/// they are found by were stored as sorted entries in blocks (MEDULLA-FEDERATED-QUERY-R768.7).
+pub const GRAPH_SHARD_BEFORE_BLOCKS: LayoutPredecessor = LayoutPredecessor {
+    layout: OwnerLayout::GraphShard,
+    label: "graph shard with a row for each node and edge",
+    owner_tables: GRAPH_SHARD_TABLES_BEFORE_BLOCKS,
+    data_lost: GRAPHS_LOST,
+    file_name: "graph-*.redb",
+};
+
+/// What an operator loses with a graph shard of an earlier layout: no upgrade reads one.
+const GRAPHS_LOST: &str =
+    "its graphs; load them again from their sources after moving the file aside";
 
 pub const GRAPH_SHARD_BEFORE_ENRICHMENT: LayoutPredecessor = LayoutPredecessor {
     layout: OwnerLayout::GraphShard,
     label: "graph shard before repository enrichment budgets and supersession",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT,
-    data_lost: "its graph rows require the explicit offline enrichment layout upgrade before normal open, or re-ingestion after moving the file aside",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -332,7 +345,7 @@ pub const GRAPH_SHARD_BEFORE_POLICY_REVISIONS: LayoutPredecessor = LayoutPredece
     layout: OwnerLayout::GraphShard,
     label: "graph shard before repository enrichment policy revisions",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS,
-    data_lost: "its graph rows require re-ingestion after moving the file aside; the offline enrichment upgrade only accepts the exact pre-enrichment layout",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -340,7 +353,7 @@ pub const GRAPH_SHARD_BEFORE_AUDIT_REQUESTS: LayoutPredecessor = LayoutPredecess
     layout: OwnerLayout::GraphShard,
     label: "graph shard before the operation audit-append idempotency index",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS,
-    data_lost: "its graph rows require the explicit offline audit-request-index layout upgrade before normal open, or re-ingestion after moving the file aside",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -350,7 +363,7 @@ pub const GRAPH_SHARD_BEFORE_STORAGE_SCRUB: LayoutPredecessor = LayoutPredecesso
     layout: OwnerLayout::GraphShard,
     label: "graph shard store before the background node-payload scrub",
     owner_tables: GRAPH_SHARD_TABLES_BEFORE_STORAGE_SCRUB,
-    data_lost: "its graphs are not migrated; re-ingest the sources",
+    data_lost: GRAPHS_LOST,
     file_name: "graph-*.redb",
 };
 
@@ -477,6 +490,7 @@ pub fn layout_predecessors(layout: OwnerLayout) -> &'static [LayoutPredecessor] 
             GRAPH_SHARD_BEFORE_WRITE_LEDGER,
             GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
             GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
+            GRAPH_SHARD_BEFORE_BLOCKS,
         ],
     }
 }
@@ -568,7 +582,7 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
             "0561a2a2ae13f067bf01a4c94d6cbaeb280aaefa56c68036a1f01da92cba8431"
         }
         OwnerLayout::GraphShard => {
-            "29b88c15ed16006ab3807fa13910b02e0f4099d517db27705c6c76dee8fe16a9"
+            "42373fa2e35cf7d0e4ba6465ab6532b0feb9374c4f39eed8fe08e001195c3c94"
         }
         OwnerLayout::AgentLibrary => {
             "2c95246c25f5f9a59f05d2edff2b374c369b9260c4cd704ddfbc1837182ff3a5"
@@ -650,7 +664,6 @@ pub fn render_owner_store_formats() -> String {
          Every durable owner file records the digest of its exact table layout. A file whose \
          layout is a declared predecessor below is refused on ordinary open with the named \
          error. SQL and immediate pre-MCP Agent Library predecessors have explicit offline, data-preserving upgrades. \
-         GraphShard also supports these upgrades for pre-enrichment, immediate pre-audit-request-index and pre-current-plan predecessors. \
          Other predecessors require moving files aside and recreating them. Any other digest is refused as `OWNER_STORE_FORMAT_UNKNOWN`.\n\n\
          | Store | Current layout digest | Refused predecessors |\n|---|---|---|\n",
     );

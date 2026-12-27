@@ -7,16 +7,18 @@ use super::discover::served_identity;
 use super::*;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
+use medulla_persistence_shardops::durable_stores::bundled_store_authority;
 use medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
+use medulla_storage::owner::lineage::KV_BEFORE_NAMESPACE_COLD;
+use medulla_storage::owner::registry::KV;
 use medulla_storage::{
     create_predecessor_owner_file, AgentLibraryOwner, GraphShardOwner, LayoutPredecessor,
     OwnerLayout, StorageKernel, AGENT_LIBRARY_BEFORE_MCP_CATALOG, AGENT_LIBRARY_REVISIONS,
-    BLOB_BEFORE_HOLDERS, GRAPH_SHARD_BEFORE_AUDIT_REQUESTS, GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-    GRAPH_SHARD_BEFORE_ENRICHMENT, OFFLINE_STORE_UPGRADES,
+    BLOB_BEFORE_HOLDERS, GRAPH_SHARD_BEFORE_AUDIT_REQUESTS, GRAPH_SHARD_BEFORE_BLOCKS,
+    OFFLINE_STORE_UPGRADES,
 };
 use medulla_store::redb_layout::shard_filename;
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
-use medulla_store::redb_store::NODES;
 use redb::ReadableDatabase;
 use sha2::{Digest, Sha256};
 
@@ -103,20 +105,27 @@ pub(super) fn old_agent_library(dir: &Path) -> std::path::PathBuf {
     path
 }
 
-/// A predecessor graph shard, of the generation every existing shard has,
-/// with one node row.
-pub(super) fn old_graph_shard(dir: &Path) -> std::path::PathBuf {
-    old_graph_shard_of(dir, 0, &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS)
+/// The key-value store before its cold rows moved, with one row.
+pub(super) const KV_FILE: &str = "kv.redb";
+
+pub(super) fn old_kv_store(dir: &Path) -> std::path::PathBuf {
+    let path = dir.join(KV_FILE);
+    let (name, _) = bundled_store_authority(KV_FILE).unwrap();
+    create_predecessor_owner_file(&path, identity(name), &KV_BEFORE_NAMESPACE_COLD).unwrap();
+    put(&path, KV, ("space-a", "key-a"), b"kept value");
+    path
 }
 
-fn old_graph_shard_of(
-    dir: &Path,
-    index: usize,
-    predecessor: &LayoutPredecessor,
-) -> std::path::PathBuf {
-    let path = dir.join(shard_filename(index));
+/// The row that [`old_kv_store`] has.
+pub(super) fn kv_row(path: &Path) -> Vec<u8> {
+    get(path, KV, ("space-a", "key-a"))
+}
+
+/// A graph shard of an engine that kept no record of itself.
+pub(super) fn old_graph_shard(dir: &Path) -> std::path::PathBuf {
+    let path = dir.join(shard_filename(0));
+    let predecessor = &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS;
     create_predecessor_owner_file(&path, identity(SHARD_PHYSICAL_STORE), predecessor).unwrap();
-    put(&path, NODES, ("graph-a", "node-a"), b"kept node");
     path
 }
 
@@ -238,8 +247,7 @@ fn inspect_reports_an_available_upgrade_without_changing_the_store() {
 fn apply_upgrades_each_predecessor_keeps_its_rows_and_runs_once() {
     let dir = data_dir();
     let library = old_agent_library(dir.path());
-    let shard = old_graph_shard(dir.path());
-    let older_shard = old_graph_shard_of(dir.path(), 1, &GRAPH_SHARD_BEFORE_ENRICHMENT);
+    let values = old_kv_store(dir.path());
 
     let report = apply(dir.path(), &confirmed());
 
@@ -247,21 +255,13 @@ fn apply_upgrades_each_predecessor_keeps_its_rows_and_runs_once() {
     assert_eq!(
         statuses(&report),
         [
-            ("graph-0.redb", StoreStatus::Upgraded),
-            ("graph-1.redb", StoreStatus::Upgraded),
+            (KV_FILE, StoreStatus::Upgraded),
             (AGENT_LIBRARY_FILE, StoreStatus::Upgraded)
         ]
     );
     assert!(report.stores[0]
         .detail
-        .contains(GRAPH_SHARD_BEFORE_AUDIT_REQUESTS.label));
-    assert!(report.stores[1]
-        .detail
-        .contains(GRAPH_SHARD_BEFORE_ENRICHMENT.label));
-    assert_eq!(
-        get(&older_shard, NODES, ("graph-a", "node-a")),
-        b"kept node"
-    );
+        .contains(KV_BEFORE_NAMESPACE_COLD.label));
     let line = summary(&report);
     assert_eq!(line["command"], "store-upgrade");
     assert_eq!(line["verb"], "apply");
@@ -276,25 +276,20 @@ fn apply_upgrades_each_predecessor_keeps_its_rows_and_runs_once() {
         ),
         b"kept agent revision"
     );
-    assert_eq!(get(&shard, NODES, ("graph-a", "node-a")), b"kept node");
-    drop(
-        StorageKernel::open_owner::<GraphShardOwner>(&shard, identity(SHARD_PHYSICAL_STORE), None)
-            .unwrap(),
-    );
+    assert_eq!(kv_row(&values), b"kept value");
 
-    let upgraded = (file_digest(&library), file_digest(&shard));
+    let upgraded = (file_digest(&library), file_digest(&values));
     let again = apply(dir.path(), &confirmed());
     assert_eq!(again.exit_code, EXIT_NOTHING_TO_DO, "{}", again.render());
     assert_eq!(again.outcome, "nothing_to_do");
     assert_eq!(
         statuses(&again),
         [
-            ("graph-0.redb", StoreStatus::Current),
-            ("graph-1.redb", StoreStatus::Current),
+            (KV_FILE, StoreStatus::Current),
             (AGENT_LIBRARY_FILE, StoreStatus::Current)
         ]
     );
-    assert_eq!(upgraded, (file_digest(&library), file_digest(&shard)));
+    assert_eq!(upgraded, (file_digest(&library), file_digest(&values)));
     assert_eq!(inspect(dir.path()).exit_code, EXIT_NOTHING_TO_DO);
 }
 
@@ -420,16 +415,16 @@ fn a_format_with_no_upgrade_is_reported_and_never_modified() {
 #[test]
 fn apply_changes_no_store_while_one_has_a_problem() {
     let dir = data_dir();
-    let shard = old_graph_shard(dir.path());
-    put(&shard, STRAY, "planted", b"x");
+    let values = old_kv_store(dir.path());
+    put(&values, STRAY, "planted", b"x");
     let library = old_agent_library(dir.path());
-    let before = (file_digest(&shard), file_digest(&library));
+    let before = (file_digest(&values), file_digest(&library));
 
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_FAILED, "{}", report.render());
     let expected = [
-        ("graph-0.redb", StoreStatus::Failed),
+        (KV_FILE, StoreStatus::Failed),
         (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable),
     ];
     assert_eq!(statuses(&report), expected);
@@ -438,9 +433,9 @@ fn apply_changes_no_store_while_one_has_a_problem() {
         .as_deref()
         .unwrap()
         .contains("no store was upgraded"));
-    assert_eq!(before, (file_digest(&shard), file_digest(&library)));
+    assert_eq!(before, (file_digest(&values), file_digest(&library)));
     // Both files are still exactly the predecessor generation they were.
-    assert_eq!(get(&shard, NODES, ("graph-a", "node-a")), b"kept node");
+    assert_eq!(kv_row(&values), b"kept value");
     let inspected = inspect(dir.path());
     assert_eq!(statuses(&inspected), expected);
     assert_eq!(inspected.exit_code, EXIT_FAILED);
@@ -481,25 +476,38 @@ fn the_server_refuses_an_upgradable_store_and_names_the_command() {
     drop(AgentLibraryStore::open(directory).unwrap());
 }
 
+/// No upgrade reads a graph shard of an earlier layout: it is refused by name, with what to do, and
+/// stays as it is.
+// spec: MEDULLA-DURABLE-KERNEL-R820.1
 #[test]
-fn the_graph_store_open_names_the_command_for_an_upgradable_shard() {
-    let dir = data_dir();
-    old_graph_shard(dir.path());
-    let directory = dir.path().to_str().unwrap().to_string();
+fn a_graph_shard_of_an_earlier_layout_is_refused_and_has_no_upgrade() {
+    for predecessor in [
+        &GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
+        &GRAPH_SHARD_BEFORE_BLOCKS,
+    ] {
+        let dir = data_dir();
+        let path = dir.path().join(shard_filename(0));
+        create_predecessor_owner_file(&path, identity(SHARD_PHYSICAL_STORE), predecessor).unwrap();
+        let before = file_digest(&path);
 
-    let refusal = refuse_upgradable_stores(dir.path()).unwrap_err();
-    assert!(
-        refusal.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED: "),
-        "{refusal}"
-    );
-    let opened = medulla_persistence::redb_backend::RedbBackend::open(directory, 16)
-        .err()
-        .expect("a predecessor shard must not open");
-    assert!(
-        opened.contains("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED"),
-        "{opened}"
-    );
-    assert!(opened.contains(OFFLINE_UPGRADE_APPLY_COMMAND), "{opened}");
+        let applied = apply(dir.path(), &confirmed());
+        assert_eq!(applied.exit_code, EXIT_BLOCKED, "{}", applied.render());
+        assert_eq!(
+            statuses(&applied),
+            [("graph-0.redb", StoreStatus::NoUpgrade)]
+        );
+        assert!(applied.stores[0].detail.contains(predecessor.label));
+
+        let directory = dir.path().to_str().unwrap().to_string();
+        let opened = medulla_persistence::redb_backend::RedbBackend::open(directory, 16)
+            .err()
+            .expect("a predecessor shard must not open");
+        assert!(
+            opened.contains("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED"),
+            "{opened}"
+        );
+        assert_eq!(file_digest(&path), before);
+    }
 }
 
 /// Leave `path` as an engine killed mid-flight leaves a store: its last
@@ -596,42 +604,6 @@ fn a_predecessor_left_by_an_unclean_shutdown_is_still_upgraded() {
     );
 }
 
-// spec: MEDULLA-DURABLE-KERNEL-R820.1
-#[test]
-fn pre_effect_receipts_shard_upgrades_offline_and_old_layout_refuses_open() {
-    let dir = data_dir();
-    let shard = old_graph_shard_of(dir.path(), 0, &GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS);
-    let directory = dir.path().to_str().unwrap().to_string();
-
-    // The old layout refuses to open, and the refusal names the upgrade command.
-    let refusal = refuse_upgradable_stores(dir.path()).unwrap_err();
-    assert!(
-        refusal.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED: "),
-        "{refusal}"
-    );
-    let opened = medulla_persistence::redb_backend::RedbBackend::open(directory, 16)
-        .err()
-        .expect("a pre-effect-receipts shard must not open");
-    assert!(
-        opened.contains("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED"),
-        "{opened}"
-    );
-    assert!(opened.contains(OFFLINE_UPGRADE_APPLY_COMMAND), "{opened}");
-
-    // The offline command upgrades it, keeps its rows, and the current layout opens.
-    let report = apply(dir.path(), &confirmed());
-    assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
-    assert_eq!(statuses(&report), [("graph-0.redb", StoreStatus::Upgraded)]);
-    assert!(report.stores[0]
-        .detail
-        .contains(GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS.label));
-    assert_eq!(get(&shard, NODES, ("graph-a", "node-a")), b"kept node");
-    drop(
-        StorageKernel::open_owner::<GraphShardOwner>(&shard, identity(SHARD_PHYSICAL_STORE), None)
-            .unwrap(),
-    );
-}
-
 /// The reason a directory is held for, or none when its engine serves.
 fn held_reason(dir: &Path) -> Option<String> {
     use medulla_direct_state::hold::EngineHold;
@@ -670,16 +642,9 @@ fn a_store_from_before_the_engine_record_serves() {
     assert_eq!(held_reason(new.path()), None);
     assert!(new.path().join(ENGINE_RECORD_FILE).is_file());
 
-    for by_the_command in [false, true] {
-        let earlier = data_dir();
-        old_graph_shard(earlier.path());
-        if by_the_command {
-            let report = apply(earlier.path(), &confirmed());
-            assert_eq!(report.outcome, "upgraded", "{}", report.render());
-            assert!(earlier.path().join(ENGINE_RECORD_FILE).is_file());
-        }
-        assert_eq!(held_reason(earlier.path()), None);
-    }
+    let earlier = data_dir();
+    old_graph_shard(earlier.path());
+    assert_eq!(held_reason(earlier.path()), None);
 }
 
 /// A hold does not end because its record is lost, and a copy without the record does not serve.
@@ -707,21 +672,6 @@ fn a_store_that_lost_its_engine_record_is_held() {
     assert!(held_reason(copy.path()).is_some());
 }
 
-/// A copy of a store of an earlier layout is held too, and losing its record does not end that.
-// spec: MEDULLA-DURABLE-KERNEL-R862.22
-#[test]
-fn a_copy_of_an_earlier_store_stays_held_without_its_record() {
-    use medulla_direct_state::hold::ENGINE_RECORD_FILE;
-    let source = data_dir();
-    let shard = old_graph_shard(source.path());
-    let copy = data_dir();
-    std::fs::copy(&shard, copy.path().join(shard_filename(0))).unwrap();
-    copied(copy.path(), source.path());
-    std::fs::remove_file(copy.path().join(ENGINE_RECORD_FILE)).unwrap();
-    assert!(held_reason(copy.path()).is_some());
-    assert_eq!(held_reason(source.path()), None, "the source goes on");
-}
-
 /// The files of a snapshot keep their identity, so only the person can say that it is one.
 // spec: MEDULLA-DURABLE-KERNEL-R862.22
 #[test]
@@ -735,7 +685,7 @@ fn a_snapshot_whose_stores_look_bound_is_held_when_it_is_named() {
     for earlier in [false, true] {
         let store = data_dir();
         if earlier {
-            old_graph_shard(store.path());
+            old_kv_store(store.path());
         } else {
             assert_eq!(held_reason(store.path()), None);
             current_shard(store.path());

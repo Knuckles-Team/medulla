@@ -401,7 +401,7 @@ fn predecessor_document_keeps_operator_clauses_when_splitting_sentences() {
 
 // spec: MEDULLA-DURABLE-KERNEL-R820.4
 #[test]
-fn effect_receipt_predecessor_refuses_naming_store_upgrade() {
+fn effect_receipt_predecessor_refuses_naming_the_reload() {
     let predecessor = &GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS;
     assert_eq!(predecessor.owner_tables.len(), 61);
     assert!(predecessor
@@ -421,7 +421,7 @@ fn effect_receipt_predecessor_refuses_naming_store_upgrade() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R036.105.1
@@ -451,7 +451,7 @@ fn graph_shard_before_decision_certificates_is_a_frozen_predecessor() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
     // An ordinary open of a file with that table list refuses by the same
     // named refusal and writes nothing.
     let directory = private_local_tempdir();
@@ -560,13 +560,14 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
 /// The current GraphShard census without `removed`, as a sorted set. The shared census macro
 /// fills its insertion slot with each generation's tables, so a table added to the current
 /// layout does not sit at the end of the list: a predecessor is the current set with the retired
-/// `ledger` and minus the tables its successors added, compared by name, not by position.
+/// tables and minus the tables its successors added, compared by name, not by position.
 fn graph_shard_census_without(removed: &[&str]) -> Vec<&'static str> {
     let mut tables: Vec<&'static str> = owner_table_names(OwnerLayout::GraphShard)
         .iter()
         .copied()
-        // The table every earlier generation had and the current one retired.
-        .chain(["ledger"])
+        // The tables every earlier generation had and the current one retired, and the reverse.
+        .filter(|table| !["graph_blocks", "graph_heads", "graph_pieces"].contains(table))
+        .chain(["nodes", "edges", "ledger"])
         .filter(|table| !removed.contains(table))
         .collect();
     tables.sort_unstable();
@@ -606,7 +607,7 @@ fn graph_shard_before_reservation_tombstone_removal_is_a_frozen_predecessor() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
 }
 
 // spec: MEDULLA-IDENTITY-R700.7
@@ -637,7 +638,7 @@ fn graph_shard_before_write_ledger_is_a_frozen_predecessor() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.1
@@ -666,7 +667,7 @@ fn graph_shard_before_work_item_transitions_is_a_frozen_predecessor() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
 }
 
 // spec: MEDULLA-IDENTITY-R023.16
@@ -693,7 +694,7 @@ fn graph_shard_before_observer_events_is_a_frozen_predecessor() {
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
-    assert!(error.contains("store-upgrade"), "{error}");
+    assert!(error.contains("load them again"), "{error}");
 }
 
 // spec: MEDULLA-INGEST-WORKER-R001.4.1

@@ -3,48 +3,14 @@ use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_transaction::OwnerPayloadWrite;
 
+/// Remove every node and every edge of the graph.
 pub fn clear_graph_rows(
     graph: &str,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
 ) -> Result<(), String> {
     open_items::emptied(transitions, graph)?;
-    let node_keys: Vec<String> = nodes
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            let (row_graph, node_id) = key.value();
-            if row_graph != graph {
-                return Err("graph node row escaped its scope".to_string());
-            }
-            Ok(node_id.to_string())
-        })
-        .collect::<Result<_, String>>()?;
-    for id in node_keys {
-        let _ = nodes.remove((graph, id.as_str()));
-    }
-    let edge_keys: Vec<(String, String, u32)> = edges
-        .scope_rows()
-        .map_err(|e| e.to_string())?
-        .map(|row| {
-            let (key, _) = row.map_err(|e| e.to_string())?;
-            let (row_graph, source, target, ordinal) = key.value();
-            if row_graph != graph {
-                return Err("graph edge row escaped its scope".to_string());
-            }
-            Ok((source.to_string(), target.to_string(), ordinal))
-        })
-        .collect::<Result<_, String>>()?;
-    for (s, t, o) in edge_keys {
-        let _ = edges.remove((graph, s.as_str(), t.as_str(), o));
-    }
-    // MEDULLA-029: every edge for `graph` is gone — drop all cached ordinals so a later
-    // AddEdge (incl. checkpoint re-population, which clears then re-adds) re-seeds from
-    // the post-clear state. Covers ClearGraph, purge_graph_rows, and apply_checkpoint.
-    invalidate_graph_edge_ords(graph);
-    Ok(())
+    nodes.clear()
 }
 
 // Terminal reservation rows are retained as exact lifecycle tombstones,

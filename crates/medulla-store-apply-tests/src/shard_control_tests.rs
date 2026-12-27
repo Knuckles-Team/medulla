@@ -98,12 +98,8 @@ fn every_durable_chokepoint_refuses_the_reserved_control_scope() {
     .is_err());
     let handle = shard.graph("graph-a").unwrap();
     let read = shard.read(&handle).unwrap();
-    assert!(read
-        .scoped_owner_table(medulla_store::redb_store::NODES)
-        .unwrap()
-        .get(("graph-a", "n1"))
-        .unwrap()
-        .is_none());
+    let nodes = medulla_store::redb_store::StoredRows::open(&read, DurableCrypto::none()).unwrap();
+    assert!(!nodes.holds("n1").unwrap());
 
     assert!(purge_graph_rows(&shard, SHARD_CONTROL_GRAPH).is_err());
     drop(shard);
@@ -134,7 +130,9 @@ fn the_canonical_bootstrap_matches_the_declared_shard_census() {
     // (MEDULLA-IDENTITY-R023.16).
     // 68 -> 67: the mutation ledger of a graph is kept in memory only
     // (MEDULLA-DURABLE-KERNEL-R064.8).
-    assert_eq!(declared.len(), 67);
+    // 67 -> 68: `nodes` and `edges` become `graph_blocks`, `graph_heads` and `graph_pieces`
+    // (MEDULLA-FEDERATED-QUERY-R768.7).
+    assert_eq!(declared.len(), 68);
 
     for retired in [
         "ledger",
@@ -164,11 +162,8 @@ fn the_canonical_bootstrap_matches_the_declared_shard_census() {
         .control()
         .open_table(medulla_store::redb_store::GRAPH_META)
         .unwrap();
-    write
-        .graph("graph-a")
-        .unwrap()
-        .open_scoped_table(medulla_store::redb_store::NODES)
-        .unwrap();
+    let member = write.graph("graph-a").unwrap();
+    drop(member.nodes(DurableCrypto::none()).unwrap());
     write.finish().unwrap();
     shard.commit_drain(group, &batches, 0).unwrap();
 

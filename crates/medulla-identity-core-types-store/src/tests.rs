@@ -17,6 +17,7 @@ mod mfa_totp;
 mod modes;
 mod policy_bundle;
 mod provision;
+mod reads;
 mod recovery;
 mod revocation;
 mod session_evidence;

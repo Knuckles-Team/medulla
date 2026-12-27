@@ -10,8 +10,12 @@
 //! - `(graph, "\0kept\0l\0" + type + tenant + kind + state + id, 0)`: the row by what it is.
 //! - `(graph, "\0kept\0o\0" + type + tenant and owner + kind + state + id, 0)`: the row by who
 //!   submitted it, if it says so.
+//! - `(graph, "\0kept\0e\0" + type + tenant + end of its lease + id, 0)`: a WorkItem that is
+//!   held under a lease, by the millisecond the lease ends.
+//! - `(graph, "\0kept\0c\0" + type + tenant and conversation + end, inverted + id, 0)`: a
+//!   WorkItem of a conversation that ended, so the first key is the last end.
 //!
-//! Tenant, kind and owner stand in a key as digests, so an encrypted store shows none of them.
+//! Tenant, kind, owner and conversation stand in a key as digests, so an encrypted store shows none of them.
 //! The entries are written and removed in the transaction that writes the row, so a crash leaves
 //! all or none.
 //!
@@ -46,6 +50,8 @@ const END: &str = "\0kept\u{1}";
 const RECORD: &str = "\0kept\0r\0";
 const LISTED: &str = "\0kept\0l\0";
 const OWNED: &str = "\0kept\0o\0";
+const LEASED: &str = "\0kept\0e\0";
+const ENDED: &str = "\0kept\0c\0";
 const DAMAGED: &str = "\0kept\0d\0";
 /// The last row that the pieces read so far have covered.
 const REACHED: &str = "\0kept\0b";
@@ -70,9 +76,14 @@ pub trait KeptEntries {
 }
 
 /// The node rows as a write and as a snapshot sees them.
-pub trait NodeRows {
-    fn row(&self, graph: &str, node_id: &str) -> Result<Option<Vec<u8>>, String>;
-    fn any(&self) -> Result<bool, String>;
+pub trait Nodes {
+    /// The content of a row, `None` inside when it can not be read.
+    fn row(&self, node_id: &str) -> Result<Option<Option<Vec<u8>>>, String>;
+    fn next(&self, from: &str, most: usize) -> Result<Vec<(String, NodeContent)>, String>;
+
+    fn any(&self) -> Result<bool, String> {
+        Ok(!self.next("", 1)?.is_empty())
+    }
 }
 
 macro_rules! kept_entries {
@@ -101,26 +112,26 @@ macro_rules! kept_entries {
 }
 
 macro_rules! node_rows {
-    ($table:ty) => {
-        impl NodeRows for $table {
-            fn row(&self, graph: &str, node_id: &str) -> Result<Option<Vec<u8>>, String> {
-                Ok(self.get((graph, node_id))?.map(|row| row.value().to_vec()))
+    ($rows:ty) => {
+        impl Nodes for $rows {
+            fn row(&self, node_id: &str) -> Result<Option<Option<Vec<u8>>>, String> {
+                let from = self.next(node_id, 1)?.pop();
+                let row = from.filter(|(id, _)| id == node_id);
+                Ok(row.map(|(_, content)| content.ok()))
             }
 
-            fn any(&self) -> Result<bool, String> {
-                Ok(self.scope_rows()?.next().is_some())
+            fn next(&self, from: &str, most: usize) -> Result<Vec<(String, NodeContent)>, String> {
+                <$rows>::next(self, from, most)
             }
         }
     };
 }
-node_rows!(Nodes<'_>);
-node_rows!(NodesRead);
+node_rows!(NodeRows<'_, '_>);
+node_rows!(StoredRows);
 kept_entries!(Ledger<'_>);
 kept_entries!(ScopedOwnerTable<(&'static str, &'static str, u64), &'static [u8]>);
 
 type Ledger<'t> = ScopedOwnerTableMut<'t, (&'static str, &'static str, u64), &'static [u8]>;
-type NodesRead = ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>;
-type Nodes<'t> = ScopedOwnerTableMut<'t, (&'static str, &'static str), &'static [u8]>;
 type Props = serde_json::Map<String, serde_json::Value>;
 
 /// The starts of the keys that name a row, without its id: none for a row of another type.
@@ -139,7 +150,38 @@ fn groups_of(props: &Props) -> Vec<String> {
     std::iter::once(prefix(row_type, tenant, None))
         .chain(owner.map(|owner| prefix(row_type, tenant, Some(owner))))
         .map(|start| format!("{start}{kind}\0{state}\0"))
+        .chain(lease_end(row_type, props).map(|end| leased(tenant, end)))
+        .chain(ended(row_type, tenant, props))
         .collect()
+}
+
+/// When the lease of a WorkItem ends, while it is held under one.
+fn lease_end(row_type: usize, props: &Props) -> Option<u64> {
+    let held = row_type == WORK_ITEM
+        && WorkItemStatus::from_stored(property_string(props, "status"))
+            .is_some_and(WorkItemStatus::holds_lease);
+    held.then(|| medulla_work_types_orchestration::work_item_read::lease_end_ms(props))?
+}
+
+/// The group of a WorkItem of a conversation that ended.
+fn ended(row_type: usize, tenant: &str, props: &Props) -> Option<String> {
+    let of = medulla_work_types_orchestration::work_item_read::ended_in_conversation(props);
+    let (conversation, end) = of.filter(|_| row_type == WORK_ITEM)?;
+    let newest_first = u64::MAX - end;
+    Some(format!(
+        "{}{newest_first:016x}\0",
+        conversation_start(tenant, conversation)
+    ))
+}
+
+fn conversation_start(tenant: &str, conversation: &str) -> String {
+    format!("{ENDED}{WORK_ITEM}\0{}\0", digest(&[tenant, conversation]))
+}
+
+/// The group of the WorkItems of a tenant whose lease ends at `end`. The digits have one length,
+/// so the keys stand in the order of the time.
+fn leased(tenant: &str, end: u64) -> String {
+    format!("{LEASED}{WORK_ITEM}\0{}\0{end:016x}\0", digest(&[tenant]))
 }
 
 fn digest(parts: &[&str]) -> String {
@@ -229,19 +271,17 @@ fn carries(row: &[u8], name: &str) -> bool {
     row.windows(label.len()).any(|part| part == label)
 }
 
-/// Read a stored row, and refuse a damaged one of the index by its name: left out, it would count
+/// Read a stored row, `None` for a content that can not be read, and refuse a damaged one of the index by its name: left out, it would count
 /// as finished.
 pub fn read_row(
     ledger: &impl KeptEntries,
     graph: &str,
     node_id: &str,
-    stored: &[u8],
-    crypto: DurableCrypto<'_>,
+    stored: Option<&[u8]>,
 ) -> Result<StoredRow, String> {
-    let opened = crypto.unseal(stored).ok();
-    match judge(ledger, graph, node_id, opened.as_deref())? {
+    match judge(ledger, graph, node_id, stored)? {
         StoredRow::Damaged(row_type) => {
-            Err(refuse_damaged(graph, node_id, row_type, opened.is_some()))
+            Err(refuse_damaged(graph, node_id, row_type, stored.is_some()))
         }
         row => Ok(row),
     }
@@ -416,7 +456,7 @@ fn state(ledger: &impl KeptEntries, graph: &str) -> Result<OpenEntriesState, Str
 }
 
 /// Called before the first row of a write: a graph that has no row yet is complete.
-pub fn begin(ledger: &mut Ledger<'_>, graph: &str, nodes: &Nodes<'_>) -> Result<(), String> {
+pub fn begin(ledger: &mut Ledger<'_>, graph: &str, nodes: &NodeRows<'_, '_>) -> Result<(), String> {
     if ledger.value((graph, STATE, 0))?.is_none() && !nodes.any()? {
         return fire(ledger, graph, OpenEntriesEvent::Empty, false);
     }
@@ -447,9 +487,8 @@ fn remove_entries(ledger: &mut Ledger<'_>, graph: &str, most: usize) -> Result<b
 fn require_type(
     ledger: &impl KeptEntries,
     graph: &str,
-    nodes: &impl NodeRows,
+    nodes: &impl Nodes,
     row_type: usize,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let stands = state(ledger, graph)?;
     if stands == OpenEntriesState::Complete || (is_unfinished(stands) && !nodes.any()?) {
@@ -463,9 +502,7 @@ fn require_type(
         return Ok(());
     };
     let id = key.strip_prefix(&group).unwrap_or_default();
-    let opens = nodes
-        .row(graph, id)?
-        .is_some_and(|row| crypto.unseal(&row).is_ok());
+    let opens = nodes.row(id)?.flatten().is_some();
     Err(refuse_damaged(graph, id, row_type, opens))
 }
 
@@ -492,15 +529,11 @@ pub struct Piece {
 /// graph that needs nothing. For a blocked graph the piece is what can be read again by now.
 pub fn survey(
     ledger: &ScopedOwnerTable<(&'static str, &'static str, u64), &'static [u8]>,
-    nodes: &NodesRead,
+    nodes: &StoredRows,
     graph: &str,
     most: usize,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<Piece>, String> {
-    let judge_stored = |id: &str, row: &[u8]| {
-        let opened = crypto.unseal(row).ok();
-        judge(ledger, graph, id, opened.as_deref())
-    };
+    let judge_stored = |id: &str, row: Option<&[u8]>| judge(ledger, graph, id, row);
     match state(ledger, graph)? {
         OpenEntriesState::Complete => return Ok(None),
         OpenEntriesState::Missing if !nodes.any()? => return Ok(None),
@@ -514,12 +547,14 @@ pub fn survey(
         }
         OpenEntriesState::Blocked => {
             let mut rows = Vec::new();
-            for group in groups(ledger, graph, DAMAGED, 1)? {
+            for group in groups(ledger, graph, DAMAGED, 1, &after(DAMAGED))? {
                 let mut from = group.clone();
                 while let Some(key) = ledger.first(graph, &from, &after(&group))? {
                     let id = key.strip_prefix(&group).unwrap_or_default();
-                    let row = nodes.row(graph, id)?;
-                    let judged = row.map(|row| judge_stored(id, &row)).transpose()?;
+                    let row = nodes.row(id)?;
+                    let judged = row
+                        .map(|row| judge_stored(id, row.as_deref()))
+                        .transpose()?;
                     if !matches!(judged, Some(StoredRow::Damaged(_))) {
                         rows.push(id.to_string());
                     }
@@ -541,22 +576,19 @@ pub fn survey(
         rows: Vec::new(),
         reached: None,
     };
-    let mut read = 0;
-    let mut last = from.clone();
-    for row in nodes.scope_rows_from((graph, from.as_str()))? {
-        let (key, value) = row?;
-        let id = key.value().1;
-        // The seek start is inclusive, and the first piece starts before every id.
-        if (!from.is_empty() && id == from) || is_media_row(id) {
+    // One more says whether a row follows; the start is a row that was read already.
+    let mut page = nodes.next(&from, most + 2)?;
+    page.retain(|(id, _)| from.is_empty() || *id != from);
+    if page.len() > most {
+        page.truncate(most);
+        piece.reached = page.last().map(|(id, _)| id.clone());
+    }
+    for (id, content) in page {
+        if is_media_row(&id) {
             continue;
         }
-        if read == most {
-            piece.reached = Some(last);
-            break;
-        }
-        read += 1;
-        last = id.to_string();
-        let named = match judge_stored(id, value.value())? {
+        let content = content.ok();
+        let named = match judge_stored(&id, content.as_deref())? {
             StoredRow::Readable(props) => !groups_of(&props).is_empty(),
             StoredRow::Damaged(_) => true,
             StoredRow::Undecided => {
@@ -566,7 +598,7 @@ pub fn survey(
             StoredRow::Foreign => false,
         };
         if named {
-            piece.rows.push(id.to_string());
+            piece.rows.push(id);
         }
     }
     Ok(Some(piece))
@@ -577,9 +609,8 @@ pub fn survey(
 pub fn apply_piece(
     ledger: &mut Ledger<'_>,
     graph: &str,
-    nodes: &Nodes<'_>,
+    nodes: &NodeRows<'_, '_>,
     piece: &Piece,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let stands = state(ledger, graph)?;
     if stands == OpenEntriesState::Missing {
@@ -595,8 +626,8 @@ pub fn apply_piece(
         return Ok(());
     }
     for id in &piece.rows {
-        match nodes.row(graph, id)? {
-            Some(row) => note_judged(ledger, graph, id, crypto.unseal(&row).ok().as_deref())?,
+        match nodes.row(id)? {
+            Some(row) => note_judged(ledger, graph, id, row.as_deref())?,
             None => forget(ledger, graph, id)?,
         }
     }
@@ -617,17 +648,16 @@ pub fn apply_piece(
 pub fn open_items(
     ledger: &Ledger<'_>,
     graph: &str,
-    nodes: &Nodes<'_>,
+    nodes: &NodeRows<'_, '_>,
     tenant: Option<&str>,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Vec<String>, String> {
-    require_type(ledger, graph, nodes, WORK_ITEM, crypto)?;
+    require_type(ledger, graph, nodes, WORK_ITEM)?;
     let (start, parts) = match tenant {
         Some(tenant) => (prefix(WORK_ITEM, tenant, None), 2),
         None => (format!("{LISTED}{WORK_ITEM}\0"), 3),
     };
     let mut open = Vec::new();
-    for group in groups(ledger, graph, &start, parts)? {
+    for group in groups(ledger, graph, &start, parts, &after(&start))? {
         if !is_open_word(state_of_group(&group)) {
             continue;
         }
@@ -659,16 +689,17 @@ fn state_of_group(group: &str) -> &str {
         .unwrap_or("")
 }
 
-/// The groups under `start` that hold a row: what a key says in the next `parts` parts, found
+/// The groups under `start` and before `end` that hold a row: what a key says in the next `parts` parts, found
 /// with one seek for each of them.
 fn groups(
     ledger: &impl KeptEntries,
     graph: &str,
     start: &str,
     parts: usize,
+    end: &str,
 ) -> Result<Vec<String>, String> {
-    let (mut found, mut from, end) = (Vec::new(), start.to_string(), after(start));
-    while let Some(key) = ledger.first(graph, &from, &end)? {
+    let (mut found, mut from) = (Vec::new(), start.to_string());
+    while let Some(key) = ledger.first(graph, &from, end)? {
         let rest = key.strip_prefix(start).unwrap_or_default();
         let Some((last, _)) = rest.match_indices('\0').nth(parts - 1) else {
             return Err(format!(
@@ -688,7 +719,8 @@ pub struct ListedIds<'l, L> {
     ledger: &'l L,
     graph: &'l str,
     groups: Vec<String>,
-    /// The next id of every group that has one.
+    /// What follows the start of every group in its next key, if it has one: the id, or the
+    /// time of the end and the id.
     heads: BinaryHeap<Reverse<(String, usize)>>,
 }
 
@@ -696,8 +728,7 @@ impl<'l, L: KeptEntries> ListedIds<'l, L> {
     /// The ids of `scope` that follow `resume_after`.
     pub fn new(
         ledger: &'l L,
-        nodes: &impl NodeRows,
-        crypto: DurableCrypto<'_>,
+        nodes: &impl Nodes,
         graph: &'l str,
         scope: &ListScope<'_>,
         resume_after: Option<&str>,
@@ -706,18 +737,35 @@ impl<'l, L: KeptEntries> ListedIds<'l, L> {
             .iter()
             .position(|(name, _)| *name == scope.node_type)
             .ok_or_else(|| format!("no list entries are kept of '{}'", scope.node_type))?;
-        require_type(ledger, graph, nodes, row_type, crypto)?;
-        let mut start = prefix(row_type, scope.tenant, scope.owner);
-        let mut parts = 2;
-        if let Some(kind) = scope.kind {
-            start.push_str(&digest(&[kind]));
-            start.push('\0');
-            parts = 1;
-        }
-        let mut groups = groups(ledger, graph, &start, parts)?;
-        if let Some(state) = &scope.state_word {
-            groups.retain(|group| state_of_group(group) == state);
-        }
+        require_type(ledger, graph, nodes, row_type)?;
+        let conversation = scope
+            .conversation
+            .map(|id| conversation_start(scope.tenant, id));
+        let groups = match scope.lease_ended_before_ms {
+            // One group, whose keys go on with the time of the end.
+            _ if conversation.is_some() => conversation.into_iter().collect(),
+            // A lease that ended is taken up soon, so few of them stand at a time. The reader
+            // of the rows judges kind, state and owner.
+            Some(before) => {
+                let start = format!("{LEASED}{row_type}\0{}\0", digest(&[scope.tenant]));
+                groups(ledger, graph, &start, 1, &leased(scope.tenant, before))?
+            }
+            None => {
+                let mut start = prefix(row_type, scope.tenant, scope.owner);
+                let mut parts = 2;
+                if let Some(kind) = scope.kind {
+                    start.push_str(&digest(&[kind]));
+                    start.push('\0');
+                    parts = 1;
+                }
+                let mut groups = groups(ledger, graph, &start, parts, &after(&start))?;
+                let words = &scope.state_words;
+                groups.retain(|group| {
+                    words.is_empty() || words.iter().any(|word| word == state_of_group(group))
+                });
+                groups
+            }
+        };
         let mut ids = Self {
             ledger,
             graph,
@@ -741,13 +789,14 @@ impl<'l, L: KeptEntries> ListedIds<'l, L> {
         Ok(())
     }
 
-    /// The next id.
-    pub fn next_id(&mut self) -> Result<Option<String>, String> {
-        let Some(Reverse((id, group))) = self.heads.pop() else {
+    /// The next id with its place in the order, from which a later page goes on.
+    pub fn next_id(&mut self) -> Result<Option<(String, String)>, String> {
+        let Some(Reverse((position, group))) = self.heads.pop() else {
             return Ok(None);
         };
-        self.seek(group, Some(&id))?;
-        Ok(Some(id))
+        self.seek(group, Some(&position))?;
+        let id = position.rsplit('\0').next().unwrap_or_default().to_string();
+        Ok(Some((position, id)))
     }
 }
 

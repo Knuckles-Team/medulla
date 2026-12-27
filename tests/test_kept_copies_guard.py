@@ -148,7 +148,6 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-storage/open_stores:COPIED",
         "medulla-storage/open_stores:OPENED",
         "medulla-store/shard:FAIL_AFTER_GRAFT_CATALOG_CLEANUP",
-        "medulla-store/store_rows:EDGE_ORD_CACHE",
         "medulla-types-contract/readiness_report:ENGINE_HOLD",
         "medulla-types-contract/readiness_report:SOURCE_ADDRESSES",
         "medulla-types-contract/readiness_report:UNWRITTEN_AUDITS",

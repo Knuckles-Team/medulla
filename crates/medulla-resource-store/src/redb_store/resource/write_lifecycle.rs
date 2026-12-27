@@ -201,7 +201,7 @@ pub fn resource_commit_release_or_reclaim(
     mode: ResourceLifecycleMode,
     work_item_fence: &ResourceWorkItemFence,
     props: &serde_json::Map<String, serde_json::Value>,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
 ) -> Result<Option<ResourceReservationResult>, String> {
     let Some(stored) = existing else {
         return Ok(None);

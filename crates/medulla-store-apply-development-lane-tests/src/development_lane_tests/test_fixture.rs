@@ -444,16 +444,14 @@ impl NativeLaneFixture {
         F: FnOnce(&mut serde_json::Map<String, serde_json::Value>),
     {
         self.with_write("mutate-work-item", |write| {
-            let mut nodes = write.graph(TEST_GRAPH)?.open_scoped_table(NODES)?;
+            let nodes = write.graph(TEST_GRAPH)?.nodes(DurableCrypto::none())?;
             let mut props: serde_json::Map<String, serde_json::Value> = {
-                let bytes = nodes
-                    .get((TEST_GRAPH, work_item_id))?
-                    .expect("WorkItem exists");
-                decode_durable(bytes.value()).expect("decode WorkItem")
+                let bytes = nodes.get(work_item_id)?.expect("WorkItem exists");
+                decode_durable(&bytes).expect("decode WorkItem")
             };
             mutate(&mut props);
             let encoded = rmp_serde::to_vec_named(&props).expect("encode WorkItem");
-            nodes.insert((TEST_GRAPH, work_item_id), encoded.as_slice())
+            nodes.insert(work_item_id, &encoded)
         })
         .expect("commit WorkItem mutation");
     }
@@ -493,8 +491,8 @@ impl NativeLaneFixture {
         self.with_write("seed-cleanup-work-item", |write| {
             write
                 .graph(TEST_GRAPH)?
-                .open_scoped_table(NODES)?
-                .insert((TEST_GRAPH, cleanup_work_item_id), encoded.as_slice())
+                .nodes(DurableCrypto::none())?
+                .insert(cleanup_work_item_id, &encoded)
         })
         .expect("commit cleanup WorkItem");
     }

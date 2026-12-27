@@ -176,6 +176,7 @@ pub(crate) fn lower_work_item(
 ) -> SubmitWorkItemRequest {
     SubmitWorkItemRequest {
         child_input: None,
+        conversation_id: None,
         workflow: None,
         conversation: None,
         run_id: None,

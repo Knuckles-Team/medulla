@@ -131,6 +131,9 @@ mod tests {
             submitter: None,
             include_submitter: false,
             include_lease_expiry: false,
+            states: Vec::new(),
+            lease_ended_before_ms: None,
+            conversation_id: None,
         }
     }
 

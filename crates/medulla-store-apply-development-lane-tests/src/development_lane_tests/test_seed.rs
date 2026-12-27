@@ -126,10 +126,8 @@ pub(super) fn seed_lane_work_item(
     let resource_bytes = resource_encode(&resource, DurableCrypto::none())?;
     shard_write(shard, "seed-work-item", |write| {
         let member = write.graph(TEST_GRAPH)?;
-        member.open_scoped_table(NODES)?.insert(
-            (TEST_GRAPH, request.work_item_id.as_str()),
-            node_bytes.as_slice(),
-        )?;
+        let nodes = member.nodes(DurableCrypto::none())?;
+        nodes.insert(&request.work_item_id, &node_bytes)?;
         member
             .open_scoped_table(medulla_store::redb_store::store_types::RESOURCE_RESERVATIONS)?
             .insert(

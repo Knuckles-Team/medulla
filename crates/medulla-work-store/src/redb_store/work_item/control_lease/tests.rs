@@ -69,11 +69,11 @@ fn native_call_at(
     use crate::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, tag, now_ms, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = GraphRowTables::open(member)?;
+        let mut rows = GraphRowTables::open(member, DurableCrypto::none())?;
         apply_control_lease_rows(
             GRAPH,
             method,
-            &mut rows.nodes,
+            &rows.nodes,
             &mut rows.work_item_transitions,
             &rows.native_work_items,
             now_ms,
@@ -307,15 +307,15 @@ fn native_record_consumption_checks_commit_time_and_preserves_expired_rows() {
                 now_ms,
                 |admitted| {
                     let member = admitted.graph(GRAPH).unwrap();
-                    let mut rows = GraphRowTables::open(member).unwrap();
+                    let mut rows = GraphRowTables::open(member, DurableCrypto::none()).unwrap();
                     apply_native_record_rows(NativeRecordRequest {
                         graph: GRAPH,
                         batch_id: "lease-expiry-test",
                         method: &method,
-                        nodes: &mut rows.nodes,
+                        nodes: &rows.nodes,
                         transitions: &mut rows.work_item_transitions,
                         native_work_items: &rows.native_work_items,
-                        edges: &mut rows.edges,
+                        edges: &rows.edges,
                         command_sequences: &mut rows.command_sequences,
                         committed_at_ms: now_ms,
                         crypto: DurableCrypto::none(),
@@ -371,8 +371,8 @@ fn pending_fixture(shard: &Shard) -> IssueControlLeaseRequest {
     use crate::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, "seed-native-provenance", 1_000, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = GraphRowTables::open(member)?;
-        let work = load_row(&rows.nodes, GRAPH, "work-a", DurableCrypto::none())?.unwrap();
+        let mut rows = GraphRowTables::open(member, DurableCrypto::none())?;
+        let work = load_row(&rows.nodes, "work-a")?.unwrap();
         crate::redb_store::work_item_capability::record_native_claim(
             &mut rows.native_work_items,
             GRAPH,
@@ -641,7 +641,7 @@ fn pending_consume_refuses_a_reclaimed_worker_even_with_fresh_row_revision() {
         let request = pending_fixture(&temp.shard);
         issued(&temp.shard, "register", request.clone());
         with_node_rows(&temp.shard, "reclaim", |nodes, transitions| {
-            let mut work = load_row(nodes, GRAPH, "work-a", DurableCrypto::none())?.unwrap();
+            let mut work = load_row(nodes, "work-a")?.unwrap();
             if expired {
                 work.insert("lease_expires_at".into(), 1.5.into());
             } else {
@@ -742,7 +742,7 @@ fn pending_consumption_refuses_missing_native_provenance() {
     let (temp, request) = registered_pending_fixture("pending-lost-native-claim");
     with_write(&temp.shard, "remove-native-provenance", 2_000, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = GraphRowTables::open(member)?;
+        let mut rows = GraphRowTables::open(member, DurableCrypto::none())?;
         rows.native_work_items.remove((GRAPH, "work-a"))?;
         Ok(())
     })

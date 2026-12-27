@@ -30,17 +30,9 @@ fn add_edge_method(src: &str, tgt: &str) -> Method {
 fn edge_ords(shard: &Shard, graph: &str, src: &str, tgt: &str) -> Vec<u32> {
     let handle = shard.graph(graph).unwrap();
     let read = shard.read(&handle).unwrap();
-    let edges = read.scoped_owner_table(EDGES).unwrap();
-    edges
-        .scope_rows()
-        .unwrap()
-        .map(|row| row.expect("read durable edge row"))
-        .filter(|(k, _)| {
-            let (g, s, t, _) = k.value();
-            g == graph && s == src && t == tgt
-        })
-        .map(|(k, _)| k.value().3)
-        .collect()
+    let rows = StoredRows::open(&read, DurableCrypto::none()).unwrap();
+    let edges = rows.edges_between(src, tgt).unwrap();
+    edges.into_iter().map(|edge| edge.ordinal).collect()
 }
 
 fn next_drain_id(tag: &str) -> String {
@@ -78,88 +70,30 @@ fn tamper_audit_row(shard: &Shard, graph: &str, sequence: u64) {
 }
 
 #[test]
-fn hierarchical_edge_ordinal_cache_invalidates_only_the_requested_scope() {
-    EDGE_ORD_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        cache.clear();
-        cache
-            .entry("g1".into())
-            .or_default()
-            .entry("a".into())
-            .or_default()
-            .extend([("b".into(), 2), ("c".into(), 3)]);
-        cache
-            .entry("g1".into())
-            .or_default()
-            .entry("x".into())
-            .or_default()
-            .insert("y".into(), 4);
-        cache
-            .entry("g2".into())
-            .or_default()
-            .entry("a".into())
-            .or_default()
-            .insert("b".into(), 5);
-    });
-
-    invalidate_edge_ord("g1", "a", "b");
-    EDGE_ORD_CACHE.with(|cache| {
-        let cache = cache.borrow();
-        assert!(!cache["g1"]["a"].contains_key("b"));
-        assert_eq!(cache["g1"]["a"]["c"], 3);
-        assert_eq!(cache["g2"]["a"]["b"], 5);
-    });
-
-    invalidate_node_edge_ords("g1", "a");
-    EDGE_ORD_CACHE.with(|cache| {
-        let cache = cache.borrow();
-        assert!(!cache["g1"].contains_key("a"));
-        assert_eq!(cache["g1"]["x"]["y"], 4);
-    });
-
-    invalidate_graph_edge_ords("g1");
-    EDGE_ORD_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        assert!(!cache.contains_key("g1"));
-        assert_eq!(cache["g2"]["a"]["b"], 5);
-        cache.clear();
-    });
-}
-
-#[test]
-fn edge_ordinal_cache_assigns_u32_max_once_then_fails_closed() {
-    let dir = tempdir();
-    let writer = std::thread::Builder::new()
-        .name("medulla-redb-writer-exhaustion-test".to_string())
-        .spawn(move || {
-            let db = open_db(&dir);
-            let members = db.graph_members(&["g"]).unwrap();
-            let op_id = next_drain_id("edge-space");
-            let (group, batches) = db.admit_maintenance(&members, &op_id).unwrap();
-            let write = ShardWrite::open(&db, &group, &members, &batches).unwrap();
-            let edges = write.graph("g").unwrap().open_scoped_table(EDGES).unwrap();
-            EDGE_ORD_CACHE.with(|cache| {
-                cache
-                    .borrow_mut()
-                    .entry("g".into())
-                    .or_default()
-                    .entry("a".into())
-                    .or_default()
-                    .insert("b".into(), u64::from(u32::MAX));
-            });
-
-            assert_eq!(next_edge_ordinal(&edges, "g", "a", "b").unwrap(), u32::MAX);
-            assert_eq!(
-                next_edge_ordinal(&edges, "g", "a", "b").unwrap_err(),
-                "edge ordinal space exhausted"
-            );
-            drop(edges);
-            write.finish().unwrap();
-            db.commit_drain(group, &batches, 0).unwrap();
-            EDGE_ORD_CACHE.with(|cache| cache.borrow_mut().clear());
-        })
-        .unwrap();
-    join_bounded(writer, "the edge-ordinal writer thread");
+fn the_last_edge_ordinal_is_given_once_and_then_refused() {
+    let db = open_db(&tempdir());
+    let members = db.graph_members(&["g"]).unwrap();
+    let op_id = next_drain_id("edge-space");
+    let (group, batches) = db.admit_maintenance(&members, &op_id).unwrap();
+    let write = ShardWrite::open(&db, &group, &members, &batches).unwrap();
+    {
+        let (_, edges) = write
+            .graph("g")
+            .unwrap()
+            .rows(DurableCrypto::none())
+            .unwrap();
+        let empty = [0x80];
+        edges.insert(("a", "b", u32::MAX - 1), &empty).unwrap();
+        assert_eq!(edges.next_ordinal("a", "b").unwrap(), u32::MAX);
+        edges.insert(("a", "b", u32::MAX), &empty).unwrap();
+        assert_eq!(
+            edges.next_ordinal("a", "b").unwrap_err(),
+            "edge ordinal space exhausted"
+        );
+        assert_eq!(edges.next_ordinal("b", "a").unwrap(), 0);
+    }
+    write.finish().unwrap();
+    db.commit_drain(group, &batches, 0).unwrap();
 }
 
 /// CONCEPT:MEDULLA-KG.storage.redb-store #3 — the O(1) edge-ordinal counter assigns CORRECT, strictly
@@ -299,8 +233,8 @@ fn seal_off_stores_plaintext_bytes_byte_identical() {
 
     let handle = db.graph("g").unwrap();
     let read = db.read(&handle).unwrap();
-    let nodes = read.scoped_owner_table(NODES).unwrap();
-    let stored = nodes.get(("g", "n")).unwrap().unwrap().value().to_vec();
+    let nodes = StoredRows::open(&read, crypto).unwrap();
+    let stored = nodes.get("n").unwrap().unwrap();
     assert_eq!(
         stored, pbytes,
         "encryption-off stored bytes must equal the input plaintext (seal = identity)"

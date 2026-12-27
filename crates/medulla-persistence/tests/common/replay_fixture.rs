@@ -28,8 +28,13 @@ pub fn identity() -> MutationScopeIdentity {
     )
 }
 
-/// Batch number `index` of the scope: it commits at sequence `index + 1`.
+/// Batch number `index` of a scope at version `index`.
 pub fn batch(index: u64) -> MutationBatch {
+    batch_at(index, index)
+}
+
+/// Batch number `index` of a scope at `version`: it commits at sequence `version + 1`.
+pub fn batch_at(index: u64, version: u64) -> MutationBatch {
     let identity = identity();
     let batch_id = format!("b{index}");
     let actor = format!("principal:sha256:{}", "b".repeat(64));
@@ -42,7 +47,7 @@ pub fn batch(index: u64) -> MutationBatch {
         ),
         identity,
         placement_epoch: 1,
-        version_expectation: VersionExpectation::Graph(index),
+        version_expectation: VersionExpectation::Graph(version),
         fencing_token: Some(1),
         authoritative_state: None,
         operations: vec![MutationOperation {
@@ -75,11 +80,16 @@ pub fn batch(index: u64) -> MutationBatch {
 }
 
 pub async fn commit_range(backend: &RedbBackend, range: std::ops::Range<u64>) {
+    commit_range_after(backend, range, 0).await;
+}
+
+/// The batches of `range` in a scope that holds `others` commits of the store itself.
+pub async fn commit_range_after(backend: &RedbBackend, range: std::ops::Range<u64>, others: u64) {
     for index in range {
         PersistenceBackend::commit_mutation_batch(
             backend,
             GRAPH,
-            &batch(index),
+            &batch_at(index, index + others),
             None,
             1_000 + index,
         )

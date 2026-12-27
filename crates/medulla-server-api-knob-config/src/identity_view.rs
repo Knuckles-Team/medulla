@@ -46,14 +46,14 @@ fn views() -> &'static Views {
 }
 
 /// Publish `store` as the identity view of the engine at `persist_dir`.
-pub fn publish(persist_dir: Option<&str>, store: &IdentityStore) {
+pub fn publish(persist_dir: Option<&str>, store: Arc<IdentityStore>) {
     let Some(dir) = persist_dir else {
         return;
     };
     if let Ok(mut views) = views().write() {
         // The generation moves with every publish, which follows every identity write.
         let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        views.insert(PathBuf::from(dir), (generation, Arc::new(store.clone())));
+        views.insert(PathBuf::from(dir), (generation, store));
     }
 }
 

@@ -8,8 +8,8 @@ use std::ops::ControlFlow;
 
 use super::auto_migrate::{migrate_with, parse_switch, read_journal_states, Step};
 use super::tests::{
-    confirmed as options, data_dir, file_digest as digest, get, identity, inspect, leave_unclean,
-    old_agent_library, old_graph_shard, statuses,
+    confirmed as options, data_dir, file_digest as digest, get, identity, inspect, kv_row,
+    leave_unclean, old_agent_library, old_kv_store, statuses, KV_FILE,
 };
 use super::*;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
@@ -18,7 +18,6 @@ use medulla_storage::{
     BLOB_BEFORE_HOLDERS,
 };
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
-use medulla_store::redb_store::NODES;
 
 /// A graph shard whose table set no build ever wrote: its layout digest is
 /// outside this build's lineage, as a newer build's shard is.
@@ -34,14 +33,14 @@ fn lock(dir: &Path) -> medulla_core_lifecycle::persist_lock::PersistDirLock {
     medulla_core_lifecycle::persist_lock::acquire(&dir.to_string_lossy()).unwrap()
 }
 
-/// A previous-patch data directory: one graph shard and one Agent Library,
+/// A previous-patch data directory: one key-value store and one Agent Library,
 /// each in a registered predecessor generation and holding one row.
 fn previous_patch_store(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
-    (old_graph_shard(dir), old_agent_library(dir))
+    (old_kv_store(dir), old_agent_library(dir))
 }
 
-fn assert_rows_kept(shard: &Path, library: &Path) {
-    assert_eq!(get(shard, NODES, ("graph-a", "node-a")), b"kept node");
+fn assert_rows_kept(values: &Path, library: &Path) {
+    assert_eq!(kv_row(values), b"kept value");
     assert_eq!(
         get(library, AGENT_LIBRARY_REVISIONS, ("tenant-a", "agent-a", 1)),
         b"kept agent revision"
@@ -52,11 +51,11 @@ fn assert_rows_kept(shard: &Path, library: &Path) {
 #[test]
 fn open_migrates_a_previous_patch_store_under_the_held_lock_and_keeps_rows() {
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
+    let (values, library) = previous_patch_store(dir.path());
     let held = lock(dir.path());
     assert!(refuse_upgradable_stores(dir.path())
         .unwrap_err()
-        .contains("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED"));
+        .contains("KV_FORMAT_UPGRADE_REQUIRED"));
 
     let migration = migrate_on_open(dir.path(), &held).unwrap();
 
@@ -71,11 +70,11 @@ fn open_migrates_a_previous_patch_store_under_the_held_lock_and_keeps_rows() {
     assert_eq!(
         upgraded,
         [
-            ("graph-0.redb", StoreStatus::Upgraded),
+            (KV_FILE, StoreStatus::Upgraded),
             (AGENT_LIBRARY_FILE, StoreStatus::Upgraded)
         ]
     );
-    assert_rows_kept(&shard, &library);
+    assert_rows_kept(&values, &library);
     assert_eq!(refuse_upgradable_stores(dir.path()), Ok(()));
     assert_eq!(read_journal_states(dir.path()), None, "journal is cleared");
     drop(held);
@@ -92,7 +91,7 @@ fn open_migrates_a_previous_patch_store_under_the_held_lock_and_keeps_rows() {
 #[test]
 fn the_first_open_also_migrates_a_store_that_was_not_closed_cleanly() {
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
+    let (values, library) = previous_patch_store(dir.path());
     leave_unclean(&library);
     let held = lock(dir.path());
 
@@ -106,11 +105,11 @@ fn the_first_open_also_migrates_a_store_that_was_not_closed_cleanly() {
     assert_eq!(
         upgraded,
         [
-            ("graph-0.redb", StoreStatus::Upgraded),
+            (KV_FILE, StoreStatus::Upgraded),
             (AGENT_LIBRARY_FILE, StoreStatus::Upgraded)
         ]
     );
-    assert_rows_kept(&shard, &library);
+    assert_rows_kept(&values, &library);
     assert_eq!(refuse_upgradable_stores(dir.path()), Ok(()));
 }
 
@@ -118,15 +117,15 @@ fn the_first_open_also_migrates_a_store_that_was_not_closed_cleanly() {
 #[test]
 fn open_is_idempotent_and_writes_nothing_on_a_current_store() {
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
+    let (values, library) = previous_patch_store(dir.path());
     let held = lock(dir.path());
     migrate_on_open(dir.path(), &held).unwrap();
-    let before = (digest(&shard), digest(&library));
+    let before = (digest(&values), digest(&library));
 
     let again = migrate_on_open(dir.path(), &held).unwrap();
 
     assert!(again.stores.is_empty() && again.refused.is_empty() && !again.resumed);
-    assert_eq!(before, (digest(&shard), digest(&library)));
+    assert_eq!(before, (digest(&values), digest(&library)));
     assert_eq!(read_journal_states(dir.path()), None);
 }
 
@@ -156,11 +155,11 @@ fn open_creates_nothing_in_a_fresh_data_directory() {
 #[test]
 fn an_interrupted_migration_resumes_at_the_next_open() {
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
+    let (values, library) = previous_patch_store(dir.path());
     let held = lock(dir.path());
 
     // Stop after the first store: the state a crash between two upgrades
-    // leaves. The shard is current, the library is not, the journal stays.
+    // leaves. The first store is current, the library is not, the journal stays.
     let first = migrate_with(dir.path(), &held, options(), |step| match step {
         Step::Journaled => ControlFlow::Break(()),
         _ => ControlFlow::Continue(()),
@@ -170,7 +169,7 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
     assert_eq!(
         read_journal_states(dir.path()),
         Some(vec![
-            ("graph-0.redb".to_string(), "upgraded"),
+            (KV_FILE.to_string(), "upgraded"),
             (AGENT_LIBRARY_FILE.to_string(), "pending"),
         ])
     );
@@ -179,7 +178,7 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
     assert_eq!(
         statuses(&halfway),
         [
-            ("graph-0.redb", StoreStatus::Current),
+            (KV_FILE, StoreStatus::Current),
             (AGENT_LIBRARY_FILE, StoreStatus::UpgradeAvailable)
         ]
     );
@@ -192,7 +191,7 @@ fn an_interrupted_migration_resumes_at_the_next_open() {
     assert_eq!(resumed.stores[0].file, AGENT_LIBRARY_FILE);
     assert_eq!(resumed.stores[0].outcome, StoreStatus::Upgraded);
     assert_eq!(read_journal_states(dir.path()), None);
-    assert_rows_kept(&shard, &library);
+    assert_rows_kept(&values, &library);
     drop(held);
     assert_eq!(inspect(dir.path()).exit_code, EXIT_NOTHING_TO_DO);
 }
@@ -203,7 +202,7 @@ fn a_run_stopped_after_any_step_is_finished_by_the_next_open() {
     let mut seen = Vec::new();
     for stop in 0.. {
         let dir = data_dir();
-        let (shard, library) = previous_patch_store(dir.path());
+        let (values, library) = previous_patch_store(dir.path());
         leave_unclean(&library);
         let held = lock(dir.path());
         let mut steps = Vec::new();
@@ -220,7 +219,7 @@ fn a_run_stopped_after_any_step_is_finished_by_the_next_open() {
         let next = migrate_on_open(dir.path(), &held).unwrap();
 
         assert!(next.refused.is_empty(), "{steps:?}: {:?}", next.refused);
-        assert_rows_kept(&shard, &library);
+        assert_rows_kept(&values, &library);
         assert_eq!(
             get(
                 &library,
@@ -274,6 +273,25 @@ fn a_damaged_store_stops_the_start_by_path_and_is_left_as_it_is() {
     assert_eq!(digest(&library), before);
 }
 
+/// A graph shard of this layout that holds one node.
+fn store_with_a_node(dir: &Path) {
+    let path = dir.join(SHARD_FROM_A_NEWER_BUILD.file_name);
+    let shard = medulla_store::redb_store::shard::Shard::open(&path).unwrap();
+    let row = rmp_serde::to_vec_named(&serde_json::json!({"type": "Page"})).unwrap();
+    let plain = medulla_store::redb_store::DurableCrypto::none();
+    let rows = [("node-a".to_string(), row)];
+    medulla_store_apply::redb_store::checkpoint::restore_graph_rows(
+        &shard,
+        "graph-a",
+        &rows,
+        &[],
+        &[],
+        1,
+        plain,
+    )
+    .unwrap();
+}
+
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
 #[test]
 fn an_empty_store_file_stops_the_start_only_beside_graphs_that_hold_nodes() {
@@ -284,7 +302,7 @@ fn an_empty_store_file_stops_the_start_only_beside_graphs_that_hold_nodes() {
     let first = migrate_on_open(dir.path(), &held).unwrap();
     assert!(first.refused.is_empty(), "{:?}", first.refused);
 
-    old_graph_shard(dir.path());
+    store_with_a_node(dir.path());
     let beside_data = migrate_on_open(dir.path(), &held).unwrap();
 
     let refusal = beside_data.startup_refusal().expect("an emptied store");
@@ -312,15 +330,15 @@ fn the_switch_is_on_by_default_and_off_keeps_the_named_refusal() {
     // Switch off: the engine migrates nothing, and the startup check refuses
     // with the store's named error and the manual command, as before.
     let dir = data_dir();
-    let (shard, library) = previous_patch_store(dir.path());
-    let before = (digest(&shard), digest(&library));
+    let (values, library) = previous_patch_store(dir.path());
+    let before = (digest(&values), digest(&library));
     let refusal = refuse_upgradable_stores(dir.path()).unwrap_err();
     assert!(
-        refusal.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED: "),
+        refusal.starts_with("KV_FORMAT_UPGRADE_REQUIRED: "),
         "{refusal}"
     );
     assert!(refusal.contains("store-upgrade apply"), "{refusal}");
-    assert_eq!(before, (digest(&shard), digest(&library)));
+    assert_eq!(before, (digest(&values), digest(&library)));
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
@@ -371,21 +389,21 @@ fn a_too_old_lazy_store_is_refused_by_name_and_left_to_its_own_open() {
     assert_eq!(digest(&blob), before);
 
     // Beside stores that wait for an upgrade it stops the start, and none of them is changed.
-    let (shard, library) = previous_patch_store(dir.path());
-    let waiting = (digest(&shard), digest(&library));
+    let (values, library) = previous_patch_store(dir.path());
+    let waiting = (digest(&values), digest(&library));
     let migration = migrate_on_open(dir.path(), &held).unwrap();
     assert_eq!(
         migration.startup_refusal().unwrap().code(),
         "STORE_FORMAT_TOO_OLD"
     );
     assert!(migration.stores.is_empty());
-    assert_eq!(waiting, (digest(&shard), digest(&library)));
+    assert_eq!(waiting, (digest(&values), digest(&library)));
 
     // With the file moved aside, the next start upgrades them.
     std::fs::remove_file(&blob).unwrap();
     let migration = migrate_on_open(dir.path(), &held).unwrap();
     assert_eq!(migration.stores.len(), 2);
-    assert_rows_kept(&shard, &library);
+    assert_rows_kept(&values, &library);
 }
 
 #[cfg(feature = "metrics")]

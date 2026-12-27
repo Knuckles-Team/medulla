@@ -16,6 +16,7 @@ use medulla_result_types::epistemic_operations::DevelopmentLaneRenewRequest;
 use medulla_result_types::epistemic_operations::HoldEvent;
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_store::redb_store::DurableCrypto;
+use medulla_store::redb_store::NodeRows;
 
 /// The renew tail: prove the lifecycle WorkItem and observation freshness,
 /// then extend the live hold in place.  `row` is the already-gated hold.
@@ -24,7 +25,7 @@ use medulla_store::redb_store::DurableCrypto;
 pub fn renew_live_hold(
     graph: &str,
     request: &DevelopmentLaneRenewRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     mut row: DurableLaneHold,
     global_policy: &DevelopmentLaneQuotaPolicy,
@@ -33,7 +34,6 @@ pub fn renew_live_hold(
 ) -> Result<(Vec<u8>, bool), String> {
     let work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -44,7 +44,6 @@ pub fn renew_live_hold(
         DevelopmentLaneWorkItemKind::Lifecycle,
         false,
         request.now_ms,
-        crypto,
         None,
         None,
     ) {
@@ -106,7 +105,7 @@ pub fn renew_live_hold(
 pub fn observe_live_hold(
     graph: &str,
     request: &DevelopmentLaneObserveRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     counters: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     pressure_index: &mut ScopedOwnerTableMut<(&str, &str, &str, &str, u64, &str), u8>,
@@ -117,7 +116,6 @@ pub fn observe_live_hold(
 ) -> Result<(Vec<u8>, bool), String> {
     let work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -128,7 +126,6 @@ pub fn observe_live_hold(
         DevelopmentLaneWorkItemKind::Lifecycle,
         false,
         request.now_ms,
-        crypto,
         None,
         None,
     ) {
@@ -209,7 +206,7 @@ pub fn observe_live_hold(
 pub fn apply_renew(
     graph: &str,
     request: &DevelopmentLaneRenewRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     counters: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     pressure_index: &mut ScopedOwnerTableMut<(&str, &str, &str, &str, u64, &str), u8>,
@@ -304,7 +301,7 @@ pub fn apply_renew(
 pub fn apply_observe(
     graph: &str,
     request: &DevelopmentLaneObserveRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     counters: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     pressure_index: &mut ScopedOwnerTableMut<(&str, &str, &str, &str, u64, &str), u8>,

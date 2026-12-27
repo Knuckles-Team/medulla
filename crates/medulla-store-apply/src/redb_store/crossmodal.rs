@@ -56,9 +56,8 @@ pub type VectorUpsert = (String, Vec<f32>);
 /// graph pointer that must land atomically with the node/vector/property.
 pub type BlobRefRow = (String, String);
 
-/// One graph's `nodes` (or `native_work_items`) rows opened for writing on that
-/// graph's own scope.
-type NodeRows<'a> = ScopedOwnerTableMut<'a, (&'static str, &'static str), &'static [u8]>;
+/// One graph's `native_work_items` rows opened for writing on that graph's own scope.
+type NativeRows<'a> = ScopedOwnerTableMut<'a, (&'static str, &'static str), &'static [u8]>;
 
 /// One graph's `semantic_store` row opened for writing on that graph's own
 /// scope. Its key IS the graph name, so the scope bound and the key coincide.
@@ -83,14 +82,10 @@ pub(crate) fn apply_crossmodal_blob_ref(
     graph: &str,
     node_id: &str,
     digest: &str,
-    nodes: &mut NodeRows<'_>,
-    native_work_items: &NodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
+    native_work_items: &NativeRows<'_>,
 ) -> Result<(), String> {
-    let current = nodes
-        .get((graph, node_id))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?;
+    let current = nodes.get(node_id)?;
     if native_work_items.get((graph, node_id))?.is_some()
         || current.as_ref().is_some_and(|bytes| {
             decode_durable::<serde_json::Map<String, serde_json::Value>>(bytes)
@@ -112,20 +107,18 @@ pub(crate) fn apply_crossmodal_blob_ref(
         serde_json::Value::String(digest.to_string()),
     );
     let bytes = rmp_serde::to_vec_named(&props).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal_node(node_id, &bytes)?;
-    nodes.insert((graph, node_id), sealed.as_ref())
+    nodes.insert(node_id, &bytes)
 }
 
 /// Every staged blob ref of one graph, through the one writer above.
 pub(crate) fn apply_crossmodal_blob_refs(
     graph: &str,
     blob_refs: &[BlobRefRow],
-    nodes: &mut NodeRows<'_>,
-    native_work_items: &NodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
+    native_work_items: &NativeRows<'_>,
 ) -> Result<(), String> {
     for (node_id, digest) in blob_refs {
-        apply_crossmodal_blob_ref(graph, node_id, digest, nodes, native_work_items, crypto)?;
+        apply_crossmodal_blob_ref(graph, node_id, digest, nodes, native_work_items)?;
     }
     Ok(())
 }
@@ -243,22 +236,22 @@ pub(crate) fn apply_crossmodal_blob_and_vector_rows(
 ) -> Result<(), String> {
     let member = write.graph(graph)?;
     if !blob_refs.is_empty() {
-        let mut nodes = member.open_scoped_table(NODES)?;
+        let nodes = member.nodes(crypto)?;
         let native_work_items =
             member.open_scoped_table(work_item_capability::NATIVE_WORK_ITEMS)?;
         let records = write.record_writes(graph);
         for (position, (node_id, _)) in blob_refs.iter().enumerate() {
             // A blob reference is a property of the node it is written on.
-            if !sealed_rows::edge_end_exists(graph, node_id, &nodes, (crypto, records))? {
+            if !sealed_rows::edge_end_exists(node_id, &nodes, records)? {
                 return Err(names_no_node("blob reference", position));
             }
         }
-        apply_crossmodal_blob_refs(graph, blob_refs, &mut nodes, &native_work_items, crypto)?;
+        apply_crossmodal_blob_refs(graph, blob_refs, &nodes, &native_work_items)?;
     }
     if !vectors.is_empty() {
-        let nodes = member.open_scoped_table(NODES)?;
+        let nodes = member.nodes(crypto)?;
         for (position, (node_id, _)) in vectors.iter().enumerate() {
-            if nodes.get((graph, node_id.as_str()))?.is_none() {
+            if !nodes.holds(node_id.as_str())? {
                 return Err(names_no_node("vector", position));
             }
         }
@@ -341,7 +334,7 @@ pub(crate) fn apply_crossmodal_methods(
     // One set of table handles per part, as in `apply_graph_methods`: a delete empties every
     // table, and `redb` refuses a second open of a live one.
     for (at, part) in methods.split_inclusive(is_delete).enumerate() {
-        let mut tables = GraphRowTables::open(write.graph(graph)?)?;
+        let mut tables = GraphRowTables::open(write.graph(graph)?, crypto)?;
         if clears && at == 0 {
             work_item_capability::clear_graph_rows_with_native(
                 write,

@@ -137,6 +137,7 @@ fn submit_batch(caller: &str, named_tenant: &str, work_item_id: &str) -> Method 
 fn submission(caller: &str, named_tenant: &str, work_item_id: &str) -> SubmitWorkItemRequest {
     let agent = principal(caller);
     SubmitWorkItemRequest {
+        conversation_id: None,
         conversation: None,
         run_id: None,
         child_input: None,
@@ -188,6 +189,9 @@ fn get(named_tenant: &str, work_item_id: &str) -> Method {
 
 fn list(named_tenant: &str) -> Method {
     Method::ListWorkItems {
+        states: Vec::new(),
+        lease_ended_before_ms: None,
+        conversation_id: None,
         tenant: named_tenant.to_string(),
         cursor: None,
         limit: 50,

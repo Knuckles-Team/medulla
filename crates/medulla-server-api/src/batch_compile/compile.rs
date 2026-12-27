@@ -276,7 +276,7 @@ pub fn compile_methods_with_outbox(
 }
 
 pub use engine_events::require_engine_events;
-pub use graph_source_dirty::{recorded_source_dirty_input, SourceDirtyBasis};
+pub use graph_source_dirty::SourceDirtyBasis;
 pub use relower::{
     lowered_from, replace_methods, replace_with_committed, replace_with_rows,
     submitted_payload_digest,
@@ -323,16 +323,19 @@ pub fn compile_methods_with_source_dirty(
     // node, so both share one batch.
     terminal_outbox.extend(events_of_writes(&methods)?);
     terminal_outbox.extend(additional_outbox);
+    let state_backed = ctx.authoritative_state.is_some();
     #[cfg(feature = "epistemic-tms")]
-    let reasoning_events =
-        medulla_epistemic::ReasoningProjectionWakeup::events_for_methods(&methods);
+    let reasoning_events = if state_backed {
+        source_dirty.reasoning_events(&methods)?
+    } else {
+        medulla_epistemic::ReasoningProjectionWakeup::events_for_methods(&methods)
+    };
     let semantic_source_dirty_input = graph_source_dirty::graph_source_dirty_input(
         ctx.tenant,
         ctx.graph,
         &methods,
         &source_dirty,
     );
-    let state_backed = ctx.authoritative_state.is_some();
     let operations = methods
         .into_iter()
         .enumerate()

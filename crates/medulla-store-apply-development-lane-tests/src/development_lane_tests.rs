@@ -86,7 +86,9 @@ use medulla_store::redb_store::property_string;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
 use medulla_store::redb_store::store_read::read_one_node;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto, redb_store::NODES};
+use medulla_store::{
+    redb_store::decode_durable, redb_store::DurableCrypto, redb_store::StoredRows,
+};
 use std::path::PathBuf;
 use std::sync::{Arc, Barrier};
 

@@ -781,8 +781,7 @@ fn udf_transform(ctx: &PlanCtx, input: &RowSet, id: &str) -> Result<RowSet, Stri
 }
 
 /// RANK (lexical, BM25): re-order the candidate set by BM25 relevance to `query`.
-/// With no text index configured the result is empty (degrade, never err), mirroring
-/// `Rank` over an empty embedding store.
+/// Without a text index the stage is refused (MEDULLA-FEDERATED-QUERY-R769.1).
 ///
 /// **Evaluated within the candidate set** (EH-532, CONCEPT:MEDULLA-KG.query.filtered-text-search):
 /// the index scores only the incoming candidates, so every candidate that matches
@@ -790,19 +789,19 @@ fn udf_transform(ctx: &PlanCtx, input: &RowSet, id: &str) -> Result<RowSet, Stri
 /// intersected with the candidates, which dropped candidates that ranked behind more than
 /// `n` non-candidates — a filtered text query returned 4–8 of its 10 correct hits.
 #[cfg(feature = "text")]
-fn rank_text(ctx: &PlanCtx, input: &RowSet, query: &str) -> RowSet {
-    let Some(index) = ctx.text else {
-        return RowSet::new();
-    };
+fn rank_text(ctx: &PlanCtx, input: &RowSet, query: &str) -> Result<RowSet, String> {
+    let index = ctx
+        .text
+        .ok_or_else(|| medulla_exec_incremental::exec::index_not_ready("text index", "absent"))?;
     // MEDULLA-FEDERATED-QUERY-R040.1.3: the text leg ranks the same constrained set the
     // vector leg does.
     let candidates: Vec<&str> = vector_rank::eligible_ids(ctx, input).into_iter().collect();
     let scored: Vec<(String, f32)> = index
-        .search_within(query, &candidates, candidates.len())
+        .search_within(query, &candidates, candidates.len())?
         .into_iter()
         .map(|hit| (hit.id, hit.score))
         .collect();
-    RowSet::from_scored(scored)
+    Ok(RowSet::from_scored(scored))
 }
 
 /// FUSE (hybrid): run each of the N SUB-PLAN `branches` over the SAME `input` seed
@@ -977,7 +976,7 @@ const RDF_STORAGE_KIND: &str = "rdf";
 /// when the ontology declares the class chain. The closure is read from the view's
 /// own schema sources, so a view whose composition declares no subclass axioms
 /// answers exactly the nodes it answered before.
-fn labelled_nodes<'a>(
+pub(crate) fn labelled_nodes<'a>(
     view: &'a GraphView,
     label: &'a str,
 ) -> impl Iterator<Item = (&'a String, serde_json::Value)> + 'a {
@@ -1698,41 +1697,22 @@ fn row_value(view: &GraphView, id: &str) -> Option<serde_json::Value> {
 /// [`scan_label`]) whose stored geometry's bounding box intersects `bbox`, found via
 /// medulla-geo's packed Hilbert R-tree (CONCEPT:MEDULLA-KG.ontology.singles-concept).
 ///
-/// L37 (CONCEPT:MEDULLA-KG.storage.incremental-spatial) — when `ctx.spatial` is bound (a served
-/// query with a `ServerIndexFactory`-installed `GraphSpatialIndex`, via the
-/// `ServedSpatialIndex` adapter), the bbox query pushes straight down into that
-/// MAINTAINED persistent index — no per-call rebuild. Otherwise (`ctx.spatial` is
-/// `None` — a bare test harness, or a graph created before the factory was wired) this
-/// keeps the prior v1 behavior: each node's geometry is read as a WKT string from a
-/// conventional `geometry` (or `geom`) property — a dep-free view scan, mirroring how
-/// `scan_label`/`as_of_filter` decode the blob — and an EPHEMERAL R-tree is built over
-/// the layer's geometries and queried once, exactly as before this fix.
+/// The kept index of the graph answers; without one the stage is refused
+/// (MEDULLA-FEDERATED-QUERY-R769.2).
 #[cfg(feature = "geo")]
-fn spatial_scan(ctx: &PlanCtx, layer: &str, bbox: [f64; 4]) -> RowSet {
-    if let Some(src) = ctx.spatial {
-        // The index holds every row of the graph, so its hits are cut to the rows of the reader's
-        // view, and a row whose content is withheld is no hit (MEDULLA-IDENTITY-R944).
-        return RowSet::from_ids(src.query_bbox(layer, bbox).into_iter().filter(|id| {
-            ctx.view
-                .node_properties
-                .get(id)
-                .is_some_and(|blob| !medulla_graph_core::rls::is_withheld(blob))
-        }));
-    }
-    let view = ctx.view;
-    let mut ids: Vec<String> = Vec::new();
-    let mut boxes: Vec<(usize, medulla_geo::Bbox)> = Vec::new();
-    for (id, v) in labelled_nodes(view, layer) {
-        let Some(bb) = geometry_from_value(&v).and_then(|g| g.bbox()) else {
-            continue;
-        };
-        let idx = ids.len();
-        ids.push(id.clone());
-        boxes.push((idx, bb));
-    }
-    let rtree = medulla_geo::RTree::build(&boxes);
-    let hits = rtree.query_bbox(&medulla_geo::Bbox::from_array(bbox));
-    RowSet::from_ids(hits.into_iter().map(|i| ids[i].clone()))
+fn spatial_scan(ctx: &PlanCtx, layer: &str, bbox: [f64; 4]) -> Result<RowSet, String> {
+    let index = ctx.spatial.ok_or_else(|| {
+        medulla_exec_incremental::exec::index_not_ready("spatial index", "absent")
+    })?;
+    // The index holds every row of the graph, so its hits are cut to the rows of the reader's
+    // view, and a row whose content is withheld is no hit (MEDULLA-IDENTITY-R944).
+    let hits = index.query_bbox(layer, bbox)?;
+    Ok(RowSet::from_ids(hits.into_iter().filter(|id| {
+        ctx.view
+            .node_properties
+            .get(id)
+            .is_some_and(|blob| !medulla_graph_core::rls::is_withheld(blob))
+    })))
 }
 
 /// FILTER (spatial): keep rows whose stored geometry satisfies `pred` (CONCEPT:MEDULLA-KG.ontology.singles-concept for
@@ -1884,7 +1864,7 @@ fn row_geometry(view: &GraphView, id: &str, column: &str) -> Option<medulla_geo:
 /// Read a geometry from a node's decoded blob via the conventional `geometry`/`geom`
 /// WKT property (used by the layer-wide `SpatialScan`).
 #[cfg(feature = "geo")]
-fn geometry_from_value(v: &serde_json::Value) -> Option<medulla_geo::Geometry> {
+pub(crate) fn geometry_from_value(v: &serde_json::Value) -> Option<medulla_geo::Geometry> {
     let wkt = v.get("geometry").or_else(|| v.get("geom"))?.as_str()?;
     medulla_geo::parse_wkt(wkt).ok()
 }

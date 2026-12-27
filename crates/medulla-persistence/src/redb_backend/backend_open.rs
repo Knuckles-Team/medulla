@@ -408,6 +408,7 @@ impl RedbBackend {
         let (admin_mutations, node_info, cluster_hierarchy) = sidecars?;
         #[cfg(feature = "security")]
         warn_of_a_missing_data_key(&prepared, crypto)?;
+        medulla_store::redb_layout::finish_shard_layout(std::path::Path::new(&persist_dir))?;
         // PHASE 2: every shard agreed, so commit each decided plan and start each
         // writer thread.
         let shards = spawn_shards(prepared, capacity, flush_threshold, &group_commit)?;

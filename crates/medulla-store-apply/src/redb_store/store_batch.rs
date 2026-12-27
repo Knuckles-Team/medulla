@@ -291,7 +291,7 @@ fn apply_crossmodal_graph_rows(
     rows: &CrossModalBatchRows<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
+    let mut tables = GraphRowTables::open(write.graph(graph_fname)?, crypto)?;
     let mut resource_tables = ResourceRowTables::open(write, graph_fname)?;
     if rows
         .methods

@@ -48,7 +48,6 @@ WIDE = [f"look-{index:02}" for index in range(22)]
 IDENTITY = {
     "workflow_id": "wf-report",
     "version": "1.0.0",
-    "content_digest": "sha256:" + "c" * 64,
 }
 
 
@@ -213,7 +212,8 @@ def test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents(
         stored = _register(client, steps, summary="Write a report", questions=["Why?"])
         assert (stored["summary"], stored["questions"]) == ("Write a report", ["Why?"])
 
-        asked = workflow_plan_request(TEST_TENANT, "report", GRAPH, IDENTITY, pin)
+        named = stored["identity"]
+        asked = workflow_plan_request(TEST_TENANT, "report", GRAPH, named, pin)
         record = client._send("Decide", {"request": asked})["records"][0]
         plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
         assert plan["total_tasks"] == len(steps) == 28
@@ -281,9 +281,9 @@ def test_a_workflow_is_planned_by_its_identity_and_started_by_its_agents(
         # The steps of the other agent go on.
         assert _submit(client, "start-join", step("join"))["work_item_id"]
         # The definition can be withdrawn although one of its agents has changed.
-        assert (
-            _register(client, steps, lifecycle="withdrawn")["lifecycle"] == "withdrawn"
-        )
+        texts = {"summary": "Write a report", "questions": ["Why?"]}
+        gone = _register(client, steps, lifecycle="withdrawn", **texts)
+        assert gone["lifecycle"] == "withdrawn"
         _refused("WORKFLOW_NOT_ACTIVE", client._send, "Decide", {"request": asked})
 
 
@@ -313,15 +313,18 @@ def test_a_registration_that_names_agents_can_be_started_or_is_refused(
             ),
         ):
             _refused(code, _register, client, steps)
-        read = {"op": {"op": "read", "identity": IDENTITY}}
+        absent = dict(IDENTITY, content_digest="sha256:" + "c" * 64)
+        read = {"op": {"op": "read", "identity": absent}}
         _refused("WORKFLOW_IDENTITY_UNKNOWN", client._send, "WorkflowRegistry", read)
         # Steps that only describe a definition are stored and not started.
-        assert _register(client, [{"step_id": "a"}])["steps"]
+        stored = _register(client, [{"step_id": "a"}])
+        assert stored["steps"]
+        named = stored["identity"]
         pin = publish(client, "agent-plan-schema", "feature_schema", schema_body())
-        asked = workflow_plan_request(TEST_TENANT, "report", GRAPH, IDENTITY, pin)
+        asked = workflow_plan_request(TEST_TENANT, "report", GRAPH, named, pin)
         _refused("WORKFLOW_NOT_STARTABLE", client._send, "Decide", {"request": asked})
         other = workflow_plan_request(
-            TEST_TENANT, "report", GRAPH, dict(IDENTITY, version="9.9.9"), pin
+            TEST_TENANT, "report", GRAPH, dict(named, version="9.9.9"), pin
         )
         _refused(
             "WORKFLOW_IDENTITY_UNKNOWN", client._send, "Decide", {"request": other}
@@ -406,11 +409,12 @@ def test_the_parts_of_a_task_go_to_the_agents_that_speak_of_them(tmp_path, monke
 
         nobody = {**query, "parts": [{"id": "write", "text": "Translate the manual"}]}
         assert "NO_AGENT_FOR_STEP" in (told := abstained(nobody)) and "write" in told
-        both = {**query, "parts": [{"id": "write", "text": "ledger or painter"}]}
+        part: dict[str, object] = {"id": "write", "text": "ledger or painter"}
+        both = {**query, "parts": [part]}
         told = abstained(both)
         assert "AGENT_TIE" in told
         assert "agent:ledger" in told and "agent:painter" in told
-        both["parts"][0]["agent"] = agents["painter"]
+        part["agent"] = agents["painter"]
         asked, record = ask(both)
         plan = verify_task_plan_receipt(record, asked, expected_principal=TEST_AGENT_ID)
         assert plan["tasks"][0]["agent"] == agents["painter"]

@@ -422,7 +422,8 @@ fn places() -> (GraphView, SemanticStore) {
 fn geo_vector_temporal_fusion_eg386() {
     use medulla_query_types::wire::TimeAxis;
     let (view, semantic) = places();
-    let ctx = PlanCtx::new(&view, &semantic);
+    let index = medulla_exec::fixture::ViewSpatial(&view);
+    let ctx = PlanCtx::new(&view, &semantic).with_spatial(&index);
 
     // bbox [0,0,10,10] admits near_live, near_dead, far_in_box (not `outside` at 50,50).
     let base = |ts: f64| {

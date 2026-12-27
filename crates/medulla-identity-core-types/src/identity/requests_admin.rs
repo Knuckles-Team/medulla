@@ -110,6 +110,26 @@ pub struct ListQuery {
     pub limit: u32,
 }
 
+/// `list_holders`: the holders of one right or one role, in the order of their ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HolderQuery {
+    pub of: HeldThing,
+    pub page: ListQuery,
+}
+
+/// What a holder holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum HeldThing {
+    /// A right by its name, such as `kg:read`.
+    Scope(String),
+    /// A role by its id.
+    Role(String),
+}
+
 /// `import_sql`: an administrator's dump (see `sql_dump`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

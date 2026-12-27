@@ -104,9 +104,7 @@ use medulla_store::redb_store::CHANGE_FEATURES;
 use medulla_store::redb_store::CHANGE_LINEAGE;
 use medulla_store::redb_store::CHANGE_POLICIES;
 use medulla_store::redb_store::CONTENT_VERSIONS;
-use medulla_store::redb_store::EDGES;
 use medulla_store::redb_store::GRAPH_META;
-use medulla_store::redb_store::NODES;
 #[cfg(feature = "security")]
 use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
 use medulla_store::redb_store::RESOURCE_ANTI_AFFINITY;
@@ -123,7 +121,6 @@ use medulla_store::redb_store::WORK_ITEM_COMMAND_SEQUENCE;
 use medulla_store::redb_store::WORK_ITEM_TRANSITIONS;
 use medulla_store_apply::redb_store::dump::decode_graph_meta_identity;
 use medulla_store_apply::redb_store::store_cleanup::clear_change_material_rows_in_wtx;
-use medulla_store_apply::redb_store::store_cleanup::clear_graph_rows;
 
 /// One graph's scope-bounded read of the shard's scope-prefixed owner tables.
 type GraphRead<'a> = ScopedRead<'a, GraphShardOwner>;
@@ -257,7 +254,7 @@ pub struct RawCapacityLeaseRows {
 /// see this module's doc comment — so the raw image is owner rows only, and an image
 /// still carrying a `mutation` field is refused by `deny_unknown_fields` rather than
 /// silently half-applied.
-pub(crate) const RAW_GRAPH_ROWS_SCHEMA_VERSION: u16 = 4;
+pub(crate) const RAW_GRAPH_ROWS_SCHEMA_VERSION: u16 = 5;
 
 /// One row of `WORK_ITEM_TRANSITIONS` without its graph.
 pub type TransitionRow = (String, u64, Vec<u8>);
@@ -274,10 +271,8 @@ pub struct RawGraphRows {
     /// durable identity (nothing to move — the reshard becomes a pure route flip).
     #[serde(deserialize_with = "deserialize_required_option")]
     pub meta: Option<Vec<u8>>,
-    /// `(node_id, raw_value_blob)`.
-    pub nodes: Vec<(String, Vec<u8>)>,
-    /// `(src_id, tgt_id, ordinal, raw_value_blob)`.
-    pub edges: Vec<(String, String, u32, Vec<u8>)>,
+    /// The nodes and edges as they lie in the store.
+    pub stored_rows: Vec<StoredRow>,
     /// `(key, sequence, raw_value_blob)`: the transition history of the WorkItems and the list
     /// entries of the graph, which belong to its rows.
     pub work_item_transitions: Vec<TransitionRow>,
@@ -319,8 +314,7 @@ impl Default for RawGraphRows {
         Self {
             schema_version: RAW_GRAPH_ROWS_SCHEMA_VERSION,
             meta: None,
-            nodes: Vec::new(),
-            edges: Vec::new(),
+            stored_rows: Vec::new(),
             work_item_transitions: Vec::new(),
             semantic: None,
             #[cfg(feature = "security")]
@@ -362,10 +356,7 @@ impl RawGraphRows {
             !self.audit.is_empty() || !self.provenance_anchor_members.is_empty();
         #[cfg(not(feature = "security"))]
         let has_audit_or_provenance = false;
-        !self.nodes.is_empty()
-            || !self.edges.is_empty()
-            || self.semantic.is_some()
-            || has_audit_or_provenance
+        !self.stored_rows.is_empty() || self.semantic.is_some() || has_audit_or_provenance
     }
 
     /// The subsystem row-sets, all compared against their empty default.
@@ -463,21 +454,16 @@ pub struct ReshardReport {
     pub from_shard: usize,
     /// The shard the graph moved onto.
     pub to_shard: usize,
-    /// Node rows copied.
-    pub nodes: u64,
-    /// Edge rows copied.
-    pub edges: u64,
+    /// Stored rows of nodes and edges copied.
+    pub stored_rows: u64,
     /// Semantic-store rows copied.
     pub semantic: u64,
     /// Audit-chain rows copied.
     pub audit: u64,
     /// Rows copied under the EXCLUSIVE routing quiesce (CONCEPT:MEDULLA-KG.backend.flush-pending-first, R1 delta-copy) —
     /// the work that actually pauses the moved graph's writes. For an idle graph this is
-    /// 0 (the whole graph rode the unquiesced bulk pass), so `delta_nodes + delta_edges
-    /// << nodes + edges` is the proof the snapshot+delta path shrank the pause.
-    pub delta_nodes: u64,
-    /// Edge rows copied under the exclusive routing quiesce (see `delta_nodes`).
-    pub delta_edges: u64,
+    /// 0: the whole graph rode the unquiesced bulk pass.
+    pub delta_rows: u64,
     /// Rows copied from the tables this lane found missing from the online move
     /// (WD5-BUG-04): every `resource_*`, `development_lane_*` and `capacity_*` row,
     /// plus provenance-anchor-member rows and the WorkItem command sequence — counted
@@ -510,15 +496,13 @@ impl ReshardReport {
             graph: graph.to_string(),
             from_shard: from,
             to_shard: to,
-            nodes: rows.nodes.len() as u64,
-            edges: rows.edges.len() as u64,
+            stored_rows: rows.stored_rows.len() as u64,
             semantic: rows.semantic.is_some() as u64,
             #[cfg(feature = "security")]
             audit: rows.audit.len() as u64,
             #[cfg(not(feature = "security"))]
             audit: 0,
-            delta_nodes: 0,
-            delta_edges: 0,
+            delta_rows: 0,
             capability_and_resource: rows.capability_and_resource_row_count(),
             grafted_ledger_rows: 0,
             grafted_version: 0,
@@ -538,14 +522,8 @@ impl ReshardReport {
 pub struct RawGraphDelta {
     /// `Some(blob)` to re-write `graph_meta` when it changed (rare); `None` = unchanged.
     pub meta: Option<Vec<u8>>,
-    /// Node rows written or changed since the bulk pass.
-    pub upsert_nodes: Vec<(String, Vec<u8>)>,
-    /// Node ids deleted since the bulk pass.
-    pub remove_nodes: Vec<String>,
-    /// Edge rows written or changed since the bulk pass.
-    pub upsert_edges: Vec<(String, String, u32, Vec<u8>)>,
-    /// Edge keys deleted since the bulk pass.
-    pub remove_edges: Vec<(String, String, u32)>,
+    /// The stored rows of nodes and edges that changed since the bulk pass.
+    pub stored_rows: StoredRowChanges,
     /// Replacement transition history and list entries, if any changed.
     pub replace_work_item_transitions: Option<Vec<TransitionRow>>,
     /// Semantic-store change, if it changed.
@@ -575,16 +553,6 @@ pub struct RawGraphDelta {
     pub(crate) requires_graft_reservation: bool,
 }
 
-impl RawGraphDelta {
-    /// Total node + edge rows in this delta — the work done under the exclusive quiesce.
-    fn nodes(&self) -> u64 {
-        (self.upsert_nodes.len() + self.remove_nodes.len()) as u64
-    }
-    fn edges(&self) -> u64 {
-        (self.upsert_edges.len() + self.remove_edges.len()) as u64
-    }
-}
-
 /// A single-valued row's delta entry: absent when unchanged.
 fn row_change<T: Clone + PartialEq>(bulk: &Option<T>, latest: &Option<T>) -> Option<RowChange<T>> {
     if bulk == latest {
@@ -609,8 +577,7 @@ pub(crate) fn compute_delta(bulk: &RawGraphRows, latest: &RawGraphRows) -> RawGr
         delta.meta = latest.meta.clone();
     }
 
-    diff::diff_nodes(bulk, latest, &mut delta);
-    diff::diff_edges(bulk, latest, &mut delta);
+    delta.stored_rows = StoredRowChanges::between(&bulk.stored_rows, &latest.stored_rows);
     diff::diff_audit(bulk, latest, &mut delta);
 
     if bulk.change != latest.change {
@@ -625,6 +592,8 @@ pub(crate) fn compute_delta(bulk: &RawGraphRows, latest: &RawGraphRows) -> RawGr
 /// `diff_audit`), split out so this file's graft/reshard/migration
 /// machinery has room under the KISS `lines_per_file` budget.
 mod diff;
+mod stored_rows;
+pub use stored_rows::{StoredPlace, StoredRow, StoredRowChanges, StoredTable};
 
 /// The same "replace the whole set atomically when anything in it changed" diff as
 /// `compute_delta`'s change check, extended to the tables WD5-BUG-04 found missing
@@ -916,21 +885,6 @@ fn insert_sequence_bytes(
     let mut table = write.open_scoped_table(definition)?;
     for (sequence, value) in rows {
         table.insert((graph, *sequence), value.as_slice())?;
-    }
-    Ok(())
-}
-
-fn insert_edge_rows(
-    write: &impl OwnerPayloadWrite,
-    graph: &str,
-    rows: &[(String, String, u32, Vec<u8>)],
-) -> Result<(), String> {
-    let mut table = write.open_scoped_table(EDGES)?;
-    for (source, target, ordinal, value) in rows {
-        table.insert(
-            (graph, source.as_str(), target.as_str(), *ordinal),
-            value.as_slice(),
-        )?;
     }
     Ok(())
 }
@@ -1398,15 +1352,7 @@ pub fn export_graph_raw(shard: &Shard, graph: &str) -> Result<RawGraphRows, Stri
     let read = shard.read(&handle)?;
     Ok(RawGraphRows {
         meta: read_graph_meta(shard, graph)?,
-        nodes: export_keyed_blobs(&read, NODES)?,
-        edges: export_rows(&read, EDGES, |(_, source, target, ordinal), value| {
-            (
-                source.to_string(),
-                target.to_string(),
-                ordinal,
-                value.to_vec(),
-            )
-        })?,
+        stored_rows: stored_rows::export(&read)?,
         work_item_transitions: export_rows(
             &read,
             WORK_ITEM_TRANSITIONS,
@@ -1455,15 +1401,8 @@ pub fn export_graph_raw(shard: &Shard, graph: &str) -> Result<RawGraphRows, Stri
 /// reuse/retry could make an old capability valid against a replacement image.
 fn clear_graph_scope(write: &impl OwnerPayloadWrite, graph: &str) -> Result<(), String> {
     medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
-    {
-        // `redb` refuses a second open of a table whose first handle is alive, so
-        // the three projection tables are opened once, cleared together by the
-        // shared helper, and dropped before the insert pass reopens them.
-        let mut nodes = write.open_scoped_table(NODES)?;
-        let mut edges = write.open_scoped_table(EDGES)?;
-        let mut transitions = write.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-        clear_graph_rows(graph, &mut nodes, &mut transitions, &mut edges)?;
-    }
+    stored_rows::clear(write, graph)?;
+    clear_text_sequence(write, graph, WORK_ITEM_TRANSITIONS)?;
     write.open_scoped_table(SEMANTIC)?.remove(graph)?;
     #[cfg(feature = "security")]
     {
@@ -1497,8 +1436,7 @@ fn insert_graph_scope(
     graph: &str,
     rows: &RawGraphRows,
 ) -> Result<(), String> {
-    insert_two_part_bytes(write, graph, NODES, &rows.nodes)?;
-    insert_edge_rows(write, graph, &rows.edges)?;
+    stored_rows::apply(write, graph, &rows.stored_rows, &[])?;
     import_work_item_transitions(write, graph, &rows.work_item_transitions)?;
     if let Some(blob) = &rows.semantic {
         write
@@ -1555,7 +1493,7 @@ pub fn import_graph_raw(shard: &Shard, graph: &str, rows: &RawGraphRows) -> Resu
         });
     }
     admitted_write(shard, &[graph], &attempt_id("import_raw", graph), |write| {
-        let member = write.graph(graph)?;
+        let member = &**write.graph(graph)?;
         clear_graph_scope(member, graph)?;
         insert_graph_scope(member, graph, rows)?;
         write_graph_meta(write.control(), graph, rows.meta.as_deref())
@@ -1611,27 +1549,12 @@ fn apply_graph_delta(
     // import for the same reason as on a raw import: a retry into a reused shard
     // must not leave an old capability valid against copied WorkItem rows.
     medulla_work_store::redb_store::work_item_capability::clear_graph_rows_in_payload(write)?;
-    {
-        let mut nodes = write.open_scoped_table(NODES)?;
-        for (id, blob) in &delta.upsert_nodes {
-            nodes.insert((graph, id.as_str()), blob.as_slice())?;
-        }
-        for id in &delta.remove_nodes {
-            nodes.remove((graph, id.as_str()))?;
-        }
-    }
-    {
-        let mut edges = write.open_scoped_table(EDGES)?;
-        for (source, target, ordinal, blob) in &delta.upsert_edges {
-            edges.insert(
-                (graph, source.as_str(), target.as_str(), *ordinal),
-                blob.as_slice(),
-            )?;
-        }
-        for (source, target, ordinal) in &delta.remove_edges {
-            edges.remove((graph, source.as_str(), target.as_str(), *ordinal))?;
-        }
-    }
+    stored_rows::apply(
+        write,
+        graph,
+        &delta.stored_rows.put,
+        &delta.stored_rows.remove,
+    )?;
     if let Some(change) = &delta.semantic {
         let mut semantic = write.open_scoped_table(SEMANTIC)?;
         match change {
@@ -1682,7 +1605,7 @@ pub fn import_graph_delta(shard: &Shard, graph: &str, delta: &RawGraphDelta) -> 
         &[graph],
         &attempt_id("import_delta", graph),
         |write| {
-            apply_graph_delta(write.graph(graph)?, graph, delta)?;
+            apply_graph_delta(&**write.graph(graph)?, graph, delta)?;
             match &delta.meta {
                 Some(blob) => write_graph_meta(write.control(), graph, Some(blob.as_slice())),
                 None => Ok(()),
@@ -1820,8 +1743,7 @@ pub fn delta_flip_purge(
         endpoints.destination_index,
         &latest,
     );
-    report.delta_nodes = delta.nodes();
-    report.delta_edges = delta.edges();
+    report.delta_rows = delta.stored_rows.len() as u64;
 
     // 2. Import ONLY the delta into the destination, awaiting the durable commit.
     endpoints
@@ -1888,21 +1810,8 @@ fn refuse_copy_on_destination(dest_shard: &Shard, graph: &str) -> Result<(), Str
         .into_iter()
         .map(|table| table.table)
         .collect();
-    if read
-        .scoped_owner_table(NODES)?
-        .scope_rows()?
-        .next()
-        .is_some()
-    {
-        found.push("nodes".to_string());
-    }
-    if read
-        .scoped_owner_table(EDGES)?
-        .scope_rows()?
-        .next()
-        .is_some()
-    {
-        found.push("edges".to_string());
+    if !stored_rows::export(&read)?.is_empty() {
+        found.push("nodes and edges".to_string());
     }
     if read_graph_meta(dest_shard, graph)?.is_some() {
         found.push("graph_meta".to_string());
@@ -2076,7 +1985,11 @@ pub mod tests {
         medulla_store::redb_store::temp_path("medulla-online-reshard", tag)
     }
 
-    fn image(graph: &str, nodes: &[(&str, &[u8])]) -> RawGraphRows {
+    fn stored(number: u64, row: &[u8]) -> StoredRow {
+        ((StoredTable::Pieces, 1, number), row.to_vec())
+    }
+
+    fn image(graph: &str, rows: &[(u64, &[u8])]) -> RawGraphRows {
         RawGraphRows {
             meta: Some(
                 encode_meta_with_incarnation(
@@ -2086,9 +1999,9 @@ pub mod tests {
                 )
                 .unwrap(),
             ),
-            nodes: nodes
+            stored_rows: rows
                 .iter()
-                .map(|(id, blob)| ((*id).to_string(), blob.to_vec()))
+                .map(|(number, row)| stored(*number, row))
                 .collect(),
             ..RawGraphRows::default()
         }
@@ -2103,13 +2016,13 @@ pub mod tests {
         struct WithMutationRows {
             schema_version: u16,
             meta: Option<Vec<u8>>,
-            nodes: Vec<(String, Vec<u8>)>,
+            stored_rows: Vec<StoredRow>,
             mutation: Vec<(String, String)>,
         }
         let encoded = rmp_serde::to_vec_named(&WithMutationRows {
             schema_version: RAW_GRAPH_ROWS_SCHEMA_VERSION,
             meta: None,
-            nodes: Vec::new(),
+            stored_rows: Vec::new(),
             mutation: Vec::new(),
         })
         .unwrap();
@@ -2129,11 +2042,11 @@ pub mod tests {
     fn an_import_replaces_the_destination_graphs_rows() {
         let path = temp_path("replace");
         let shard = Shard::open(&path).unwrap();
-        import_graph_raw(&shard, "graph-a", &image("graph-a", &[("n1", b"one")])).unwrap();
-        import_graph_raw(&shard, "graph-a", &image("graph-a", &[("n2", b"two")])).unwrap();
+        import_graph_raw(&shard, "graph-a", &image("graph-a", &[(1, b"one")])).unwrap();
+        import_graph_raw(&shard, "graph-a", &image("graph-a", &[(2, b"two")])).unwrap();
 
         let exported = export_graph_raw(&shard, "graph-a").unwrap();
-        assert_eq!(exported.nodes, vec![("n2".to_string(), b"two".to_vec())]);
+        assert_eq!(exported.stored_rows, vec![stored(2, b"two")]);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -2143,16 +2056,16 @@ pub mod tests {
     fn an_export_reads_only_its_own_graphs_rows() {
         let path = temp_path("bounded");
         let shard = Shard::open(&path).unwrap();
-        import_graph_raw(&shard, "graph-a", &image("graph-a", &[("n1", b"a")])).unwrap();
-        import_graph_raw(&shard, "graph-b", &image("graph-b", &[("n1", b"b")])).unwrap();
+        import_graph_raw(&shard, "graph-a", &image("graph-a", &[(1, b"a")])).unwrap();
+        import_graph_raw(&shard, "graph-b", &image("graph-b", &[(1, b"b")])).unwrap();
 
         assert_eq!(
-            export_graph_raw(&shard, "graph-a").unwrap().nodes,
-            vec![("n1".to_string(), b"a".to_vec())]
+            export_graph_raw(&shard, "graph-a").unwrap().stored_rows,
+            vec![stored(1, b"a")]
         );
         assert_eq!(
-            export_graph_raw(&shard, "graph-b").unwrap().nodes,
-            vec![("n1".to_string(), b"b".to_vec())]
+            export_graph_raw(&shard, "graph-b").unwrap().stored_rows,
+            vec![stored(1, b"b")]
         );
         let _ = std::fs::remove_file(&path);
     }
@@ -2168,7 +2081,7 @@ pub mod tests {
         let source = Shard::open(&source_path).unwrap();
         let destination = Shard::open(&destination_path).unwrap();
 
-        let rows = image("graph-a", &[("n1", b"one")]);
+        let rows = image("graph-a", &[(1, b"one")]);
         import_graph_raw(&source, "graph-a", &rows).unwrap();
         let source_version =
             medulla_transaction::version(&source.read(&source.graph("graph-a").unwrap()).unwrap())
@@ -2188,8 +2101,10 @@ pub mod tests {
             "the source still advertises a graph it no longer serves"
         );
         assert_eq!(
-            export_graph_raw(&destination, "graph-a").unwrap().nodes,
-            vec![("n1".to_string(), b"one".to_vec())]
+            export_graph_raw(&destination, "graph-a")
+                .unwrap()
+                .stored_rows,
+            vec![stored(1, b"one")]
         );
         let destination_handle = destination.graph("graph-a").unwrap();
         let destination_read = destination.read(&destination_handle).unwrap();
@@ -2219,7 +2134,7 @@ pub mod tests {
         let path = temp_path("graft-same-authority");
         let shard = Shard::open(&path).unwrap();
         let identity = medulla_store::redb_store::shard::graph_scope_identity("graph-a").unwrap();
-        let rows = image("graph-a", &[("n1", b"one")]);
+        let rows = image("graph-a", &[(1, b"one")]);
         import_graph_raw(&shard, "graph-a", &rows).unwrap();
         let before_meta = read_graph_meta(&shard, "graph-a").unwrap();
         let before_rows = export_graph_raw(&shard, "graph-a").unwrap();

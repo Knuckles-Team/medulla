@@ -208,11 +208,10 @@ pub fn scan_claim_work_item_candidates(
     graph: &str,
     request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
     now_s: f64,
-    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
-    crypto: DurableCrypto<'_>,
 ) -> Result<ClaimWorkItemScan, String> {
-    let open = open_items::open_items(transitions, graph, nodes, None, crypto)?;
+    let open = open_items::open_items(transitions, graph, nodes, None)?;
     let mut scan = ClaimWorkItemScan {
         inflight: 0,
         candidates: Vec::new(),
@@ -221,10 +220,10 @@ pub fn scan_claim_work_item_candidates(
     };
     for node_id in open {
         let node_id = node_id.as_str();
-        let Some(value) = nodes.get((graph, node_id))? else {
+        let Some(row) = open_items::Nodes::row(nodes, node_id)? else {
             continue;
         };
-        let row = open_items::read_row(transitions, graph, node_id, value.value(), crypto)?;
+        let row = open_items::read_row(transitions, graph, node_id, row.as_deref())?;
         let open_items::StoredRow::Readable(props) = row else {
             continue;
         };
@@ -341,7 +340,7 @@ pub fn claim_grant_lease(
     Ok((epoch, attempt))
 }
 
-struct ClaimWorkItemApply<'args, 'table, 'crypto> {
+struct ClaimWorkItemApply<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub request: &'args medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
     pub now_ms: u64,
@@ -352,7 +351,7 @@ struct ClaimWorkItemApply<'args, 'table, 'crypto> {
     pub node_id: String,
     pub props: serde_json::Map<String, serde_json::Value>,
     pub changed_work_item_ids: Vec<String>,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub native_work_items:
@@ -363,7 +362,7 @@ struct ClaimWorkItemApply<'args, 'table, 'crypto> {
 fn write_exhausted_claim_rows(
     graph: &str,
     exhausted: Vec<(String, serde_json::Map<String, serde_json::Value>)>,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
@@ -381,7 +380,7 @@ fn select_claim_candidate(mut candidates: Vec<ClaimCandidateRow>) -> Option<Clai
 }
 
 fn apply_claimed_work_item(
-    input: ClaimWorkItemApply<'_, '_, '_>,
+    input: ClaimWorkItemApply<'_, '_, '_, '_, '_>,
 ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let ClaimWorkItemApply {
         graph,
@@ -461,10 +460,8 @@ fn apply_claimed_work_item(
 /// (MEDULLA-IDENTITY-R763.3). It runs before the scan, so a refused claim writes nothing. An
 /// absent item, an item of another tenant and an item with no recorded submitter answer alike.
 fn require_expected_submitter(
-    graph: &str,
     request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
-    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<(), String> {
     let Some(expected) = request.expected_submitter.as_deref() else {
         return Ok(());
@@ -473,12 +470,8 @@ fn require_expected_submitter(
         return Err("INVALID_ARGUMENT: expected_submitter needs work_item_id".to_string());
     };
     let row: Option<serde_json::Map<String, serde_json::Value>> = nodes
-        .get((graph, work_item_id))?
-        .map(|value| {
-            crypto
-                .unseal(value.value())
-                .and_then(|bytes| decode_durable(&bytes))
-        })
+        .get(work_item_id)?
+        .map(|bytes| decode_durable(&bytes))
         .transpose()?;
     let matches = row
         .filter(|row| {
@@ -502,7 +495,7 @@ fn require_expected_submitter(
 pub fn apply_claim_work_item_row<'txn, 'crypto>(
     graph: &str,
     request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
-    nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
     native_work_items: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     crypto: DurableCrypto<'crypto>,
@@ -519,7 +512,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
     {
         return Err("ClaimWorkItem request violates the current protocol contract".into());
     }
-    require_expected_submitter(graph, request, nodes, crypto)?;
+    require_expected_submitter(request, nodes)?;
     let now_s = now_ms as f64 / 1000.0;
     let lease_until_s = now_s + (lease_ms as f64 / 1000.0);
     let tenant_in_flight_limit = max_tenant_in_flight as u32;
@@ -528,7 +521,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
         candidates,
         exhausted,
         changed_work_item_ids,
-    } = scan_claim_work_item_candidates(graph, request, now_s, nodes, transitions, crypto)?;
+    } = scan_claim_work_item_candidates(graph, request, now_s, nodes, transitions)?;
     write_exhausted_claim_rows(graph, exhausted, nodes, transitions, crypto)?;
     if inflight >= tenant_in_flight_limit {
         return Ok(Some(claim_not_claimed_payload(
@@ -555,7 +548,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
         node_id,
         props,
         changed_work_item_ids,
-        nodes: &mut *nodes,
+        nodes,
         transitions: &mut *transitions,
         native_work_items: &mut *native_work_items,
         crypto,
@@ -689,21 +682,18 @@ mod tests {
         let item = rmp_serde::to_vec_named(&item).unwrap();
         let temp = open("media-row");
         let scanned = with_node_rows(&temp.shard, "scan", |nodes, transitions| {
-            nodes.insert((GRAPH, media.as_str()), sealed.as_slice())?;
-            nodes.insert((GRAPH, "work-1"), item.as_slice())?;
+            nodes.insert_kept(&media, &sealed)?;
+            nodes.insert_kept("work-1", &item)?;
             for (id, row) in [(media.as_str(), &sealed), ("work-1", &item)] {
                 medulla_store::redb_store::open_items::note_encoded(transitions, GRAPH, id, row)?;
             }
-            let crypto = DurableCrypto::none();
             let request = claim_request(None);
-            let scan =
-                scan_claim_work_item_candidates(GRAPH, &request, 2.0, nodes, transitions, crypto)?;
+            let scan = scan_claim_work_item_candidates(GRAPH, &request, 2.0, nodes, transitions)?;
             let running = super::super::submit::count_submit_work_item_tenant_inflight(
                 GRAPH,
                 "tenant-a",
                 nodes,
                 transitions,
-                crypto,
             )?;
             Ok((running, scan.exhausted.len(), scan.candidates.len()))
         });

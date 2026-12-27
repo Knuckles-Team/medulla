@@ -1509,6 +1509,7 @@ pub fn optional_sweep_secs(variable: &str) -> u64 {
 }
 
 pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
+    medulla_kernel::persist::write_waiting_index_entries(&state).await;
     let over = medulla_kernel::persist::nodes_over_cap(&state, max_nodes_per_graph).await;
     if medulla_kernel::metrics::process().set_nodes_over_cap(over as u64) {
         tracing::warn!(

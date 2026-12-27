@@ -99,10 +99,14 @@ class Kept:
                 },
             )
 
-    def told(self, client: SyncMedullaClient) -> set[str]:
+    def told(
+        self,
+        client: SyncMedullaClient,
+        ways: dict[str, Callable[[SyncMedullaClient, str], Any]] | None = None,
+    ) -> set[str]:
         """The read ways that tell the row, each asked twice."""
         told = set()
-        for way, read in WAYS.items():
+        for way, read in (ways or WAYS).items():
             first, second = (self._ask(read, client) for _ in range(2))
             assert first == second, f"{way} changed its answer"
             if first:
@@ -178,6 +182,48 @@ def test_no_way_gives_the_answer_kept_under_other_rights() -> None:
             assert kept.told(session) == set(WAYS)
             kept.register()
             assert kept.told(session) == set()
+
+
+def _stored(refresh: dict[str, Any]) -> Callable[[SyncMedullaClient, str], Any]:
+    """The call of a query with a stored result; its first call stores the query."""
+
+    def read(client: SyncMedullaClient, word: str) -> Any:
+        name = f"{refresh['kind']}_{word}"
+        query = {
+            "name": name,
+            "version": 1,
+            "language": "uql",
+            "text": f"MATCH (:KeptNote) WHERE word = '{word}'",
+            "params": {},
+            "materialize": True,
+            "refresh": refresh,
+        }
+        client._send("StoredQueryPut", {"query": query}, None)
+        call = {"name": name, "version": 1, "args": {}}
+        return client._send("StoredQueryCall", call, None)
+
+    return read
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R770.9")
+def test_a_withdrawn_share_ends_every_kept_answer() -> None:
+    """Share, ask, withdraw, ask again: also a result kept for a period ends at once."""
+    ways = {
+        **WAYS,
+        "stored": _stored({"kind": "on_change"}),
+        "stored_for_a_period": _stored({"kind": "period", "seconds": 3600}),
+    }
+    with _kept() as kept:
+        kept.write(_shared_scope="private")
+        session = kept.reader()
+        rows = (f"row-{kept.word}", f"term-{kept.word}")
+        for _ in range(2):
+            for row in rows:
+                kept.system.rbac.share_grant(row, "tenant", [kept.person])
+            assert kept.told(session, ways) == set(ways)
+            for row in rows:
+                kept.system.rbac.share_revoke(row)
+            assert kept.told(session, ways) == set()
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R944")

@@ -113,6 +113,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3186 [US1] MEDULLA-DURABLE-KERNEL-R064.4 A write that names its row is staged on that row, not on a copy of the graph
 - [ ] T3310 [US1] MEDULLA-DURABLE-KERNEL-R064.5 A write that needs the whole graph copies it from memory, not from the store
 - [ ] T3591 [US1] MEDULLA-DURABLE-KERNEL-R064.9 A batch of rows is staged on the rows it names
+- [ ] T3650 [US1] MEDULLA-DURABLE-KERNEL-R064.11 A Batch that names its rows is staged on them
+- [ ] T3651 [US1] MEDULLA-DURABLE-KERNEL-R064.12 A stage reads a batch without decoding it
+- [ ] T3652 [US1] MEDULLA-DURABLE-KERNEL-R064.13 A write remembers the nodes it put
+- [ ] T3653 [US1] MEDULLA-DURABLE-KERNEL-R064.14 A write keeps the indexes in memory that it does not concern
 - [ ] T3315 [US1] MEDULLA-DURABLE-KERNEL-R064.6 A row written while the label index is built is in the index
 - [ ] T3350 [US1] MEDULLA-DURABLE-KERNEL-R064.7 The rows of a committed change envelope are published row by row, not with a copy of the graph
 - [ ] T3490 [US1] MEDULLA-DURABLE-KERNEL-R064.8 A commit stores the rows of a graph, and no copy of them in a log
@@ -1642,6 +1646,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Outcome: A stop and a start after a kill read each batch once, with several threads and the same refusals.
   - Accept: `cargo nextest run -p medulla-transaction-tests recovery_binding`.
 - [ ] T3411 [US1] MEDULLA-DURABLE-KERNEL-R006.12 Walk a cleanly closed store while it serves
+- [x] T3661 [US1] MEDULLA-DURABLE-KERNEL-R006.13 Give a new store file its name when it is complete
   - Files: `crates/medulla-storage/src/physical/clean_marker.rs`, `crates/medulla-storage/src/kernel.rs`.
   - Outcome: The time of a stop does not depend on the size of the store.
   - Condition: a stop of a real store takes more than 10 seconds.

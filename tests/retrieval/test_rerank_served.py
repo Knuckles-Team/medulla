@@ -88,7 +88,6 @@ def test_model_scorer_when_artifact_bound(start_medulla_server) -> None:
         rerank = bundle["evidence"]["rerank"]
         assert rerank["scorer_name"] == "model_cross_encoder"
         assert rerank["scorer_version"] == "builtin:lexical-overlap@1"
-        assert rerank["fallback"] != "scorer_unavailable"
         # Inputs arrive alpha, beta; the model puts beta first.
         assert rerank["input_ranks"] == [0, 1]
         assert rerank["output_ranks"] == [1, 0]

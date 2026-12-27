@@ -492,7 +492,7 @@ pub(crate) fn apply_graph_methods(
     // A delete empties every table, so the rows before it and after it are written with their own
     // table handles: `redb` refuses a second open of a table that is still open.
     for part in methods.split_inclusive(is_delete) {
-        let mut tables = GraphRowTables::open(write.graph(graph)?)?;
+        let mut tables = GraphRowTables::open(write.graph(graph)?, crypto)?;
         for method in part {
             if matches!(method, Method::ClearGraph | Method::DeleteGraph { .. }) {
                 tables.command_sequences.remove(graph)?;

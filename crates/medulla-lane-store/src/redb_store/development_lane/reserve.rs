@@ -25,6 +25,7 @@ use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
 use medulla_result_types::epistemic_operations::{DevelopmentLaneHoldState, HoldEvent};
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_store::redb_store::DurableCrypto;
+use medulla_store::redb_store::NodeRows;
 
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
 fn reserve_policy_refusal(
@@ -241,7 +242,7 @@ pub fn reserve_admission_gate(
 pub fn apply_reserve(
     graph: &str,
     request: &DevelopmentLaneReserveRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     tenant_index: &mut ScopedOwnerTableMut<(&str, &str, &str), &str>,
     lane_index: &mut ScopedOwnerTableMut<(&str, &str, &str), &str>,
@@ -286,7 +287,6 @@ pub fn apply_reserve(
 
     let work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -297,7 +297,6 @@ pub fn apply_reserve(
         DevelopmentLaneWorkItemKind::Lifecycle,
         false,
         request.now_ms,
-        crypto,
         Some(&request.intent),
         None,
     ) {

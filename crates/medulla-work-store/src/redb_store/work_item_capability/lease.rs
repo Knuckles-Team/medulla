@@ -8,6 +8,7 @@ use medulla_store::redb_store::decode_durable;
 use medulla_store::redb_store::property_f64;
 use medulla_store::redb_store::property_string;
 use medulla_store::redb_store::property_u64;
+use medulla_store::redb_store::NodeRows;
 
 use super::{
     is_work_item, native_claim_exists, AuthenticatedAuthority, CapabilityRecord, CapabilityRows,
@@ -17,14 +18,14 @@ use super::{
 type Properties = serde_json::Map<String, serde_json::Value>;
 
 pub fn read_live_lease(
-    nodes: &CapabilityRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     native_work_items: &CapabilityRows<'_>,
     graph: &str,
     work_item_id: &str,
     authority: &AuthenticatedAuthority,
     crypto: DurableCrypto<'_>,
 ) -> Result<LiveLease, Refusal> {
-    let props = read_work_item_properties(nodes, graph, work_item_id, crypto)?;
+    let props = read_work_item_properties(nodes, work_item_id)?;
     if !native_claim_exists(native_work_items, graph, work_item_id, crypto)? {
         // A generic NODES row is not a native WorkItem authority, even when it
         // happens to contain a complete plausible lease tuple.
@@ -48,16 +49,13 @@ pub fn read_live_lease(
 
 /// The decoded properties of the WorkItem control row, or why there are none.
 fn read_work_item_properties(
-    nodes: &CapabilityRows<'_>,
-    graph: &str,
+    nodes: &NodeRows<'_, '_>,
     work_item_id: &str,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Properties, Refusal> {
-    let row = nodes
-        .get((graph, work_item_id))
+    let bytes = nodes
+        .get(work_item_id)
         .map_err(|_| Refusal::NotFound)?
         .ok_or(Refusal::NotFound)?;
-    let bytes = crypto.unseal(row.value()).map_err(|_| Refusal::Malformed)?;
     let props: Properties = decode_durable(&bytes).map_err(|_| Refusal::Malformed)?;
     if !is_work_item(&props) {
         return Err(Refusal::NotFound);

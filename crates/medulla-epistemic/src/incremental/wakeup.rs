@@ -45,6 +45,11 @@ impl<'a> CommittedSource<'a> {
 }
 
 impl IncrementalReasoningIndex {
+    /// Whether the index holds a derivation of the node.
+    fn is_derived(&self, node_ref: &str) -> bool {
+        self.materializations.contains_key(node_ref) || self.has_provenance_edge_from(node_ref)
+    }
+
     pub fn apply_wakeup(
         &mut self,
         position: ProjectionPosition,
@@ -111,9 +116,15 @@ fn apply_event(
         IncrementalReasoningEvent::NodeRemoved { node_ref } => {
             apply_node_removed(index, node_ref, context)
         }
-        IncrementalReasoningEvent::NodeChanged { node_ref } => {
+        IncrementalReasoningEvent::NodeChanged {
+            node_ref,
+            names_provenance,
+        } => {
             index.stale_dependents(node_ref, context.delta)?;
-            context.touched_nodes.insert(node_ref.clone());
+            // A node that is derived, or may now be, is read again; any other one says nothing.
+            if *names_provenance || index.is_derived(node_ref) {
+                context.touched_nodes.insert(node_ref.clone());
+            }
             Ok(())
         }
         IncrementalReasoningEvent::EdgeUpserted {
@@ -142,6 +153,9 @@ fn apply_event(
             Ok(())
         }
         IncrementalReasoningEvent::CommittedRows => apply_committed_rows(index, context),
+        IncrementalReasoningEvent::Rows { events } => events
+            .iter()
+            .try_for_each(|event| apply_event(index, event, context)),
         IncrementalReasoningEvent::InvalidateAll => apply_invalidate_all(index, context),
     }
 }
@@ -184,11 +198,7 @@ fn apply_committed_rows(
         let node_ref = opaque_identity(node_id);
         index.stale_dependents(&node_ref, context.delta)?;
         let (dependencies, generator) = crate::resolve_provenance(properties.as_deref(), []);
-        if index.materializations.contains_key(&node_ref)
-            || index.has_provenance_edge_from(&node_ref)
-            || !dependencies.is_empty()
-            || generator.is_some()
-        {
+        if index.is_derived(&node_ref) || !dependencies.is_empty() || generator.is_some() {
             context.touched_nodes.insert(node_ref);
         }
     }

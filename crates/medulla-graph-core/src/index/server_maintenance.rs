@@ -3,7 +3,13 @@
 //! delta may be applied over an index's current manifest, what is published, and how a
 //! manifest is marked planner-ineligible.
 
-use super::{BatchMaintenance, ChangeSet, IndexManifest, IndexValidity, SecondaryIndex};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use super::{
+    BatchMaintenance, ChangeSet, IndexKind, IndexManager, IndexManifest, IndexValidity,
+    SecondaryIndex,
+};
 use crate::graph::GraphCore;
 
 impl IndexManifest {
@@ -49,6 +55,17 @@ pub(super) fn maintain_server_index(
     // partially materialized index as complete.
     let source_coverage_valid = delta_base_is_covered(&prior, core, change, &target);
     if idx.maintains_manifest() && !source_coverage_valid {
+        // Versions that nobody maintained the index for went by: it takes their rows as well.
+        if let Some(missed) = missed_rows(&prior, core) {
+            let applied = idx.apply_delta(core, change);
+            if applied
+                .and_then(|()| idx.apply_delta(core, &missed))
+                .is_ok()
+            {
+                idx.publish_manifest(target);
+                return ServerIndexStep::Applied;
+            }
+        }
         idx.publish_manifest(prior.marked_incomplete(IndexValidity::Stale));
         return ServerIndexStep::MarkedStale;
     }
@@ -94,4 +111,75 @@ fn delta_base_is_covered(
         // let the registry/read surfaces perform the exact tuple check.
         prior.covers_version(core.version())
     }
+}
+
+/// The rows written since the version that a complete index stands at; `None` when it is not
+/// complete, does not lag, or the rows are not known.
+fn missed_rows(prior: &IndexManifest, core: &GraphCore) -> Option<ChangeSet> {
+    let at = prior.source_snapshot_version;
+    (at < core.version() && prior.covers_version(at))
+        .then(|| core.node_changes_since(at))
+        .flatten()
+}
+
+impl IndexManager {
+    /// Bring the server index `kind` up to the rows of `core` when it only lags behind them, and
+    /// say whether it stands there now. The writers of the graph wait for as long as the missed
+    /// rows take. An index that needs all rows again gets them from [`Self::rebuild_lagging`]
+    /// (MEDULLA-FEDERATED-QUERY-R769.1).
+    pub fn catch_up(&self, core: &GraphCore, kind: IndexKind) -> bool {
+        let _one = self.healing.lock();
+        let topo = core.topo.read();
+        let (nodes, edges) = (topo.graph.node_count(), topo.graph.edge_count());
+        let target = IndexManifest::valid(core.version(), nodes as u64, edges as u64);
+        self.with_server_index(kind, |index| {
+            let prior = index.manifest();
+            if stands(&prior, &target) {
+                return true;
+            }
+            let missed = missed_rows(&prior, core);
+            let done = missed.is_some_and(|missed| index.apply_delta(core, &missed).is_ok());
+            if done {
+                index.publish_manifest(target);
+            }
+            done
+        })
+        .unwrap_or(false)
+    }
+
+    /// Build the server indexes of `core` again that are not complete, on a thread of its own
+    /// and once at a time. What is written meanwhile they take up as in [`Self::catch_up`].
+    pub fn rebuild_lagging(core: &Arc<GraphCore>) {
+        if core.indexes().rebuilding.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let graph = Arc::clone(core);
+        let started = std::thread::Builder::new()
+            .name("index-rebuild".to_string())
+            .spawn(move || {
+                let indexes = graph.indexes();
+                let target = IndexManifest::valid(
+                    graph.version(),
+                    graph.node_count() as u64,
+                    graph.edge_count() as u64,
+                );
+                // One that is being built belongs to who builds it, as while a graph is loaded.
+                indexes.rebuild_server_indexes_where(&graph, |manifest| {
+                    manifest.validity != IndexValidity::Building && !stands(manifest, &target)
+                });
+                indexes.rebuilding.store(false, Ordering::Release);
+            });
+        if let Err(error) = started {
+            tracing::error!("an index is not built again: {error}");
+            core.indexes().rebuilding.store(false, Ordering::Release);
+        }
+    }
+}
+
+fn stands(manifest: &IndexManifest, target: &IndexManifest) -> bool {
+    manifest.answers_from(
+        target.source_snapshot_version,
+        target.completeness.nodes,
+        target.completeness.edges,
+    )
 }

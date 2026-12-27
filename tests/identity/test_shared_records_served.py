@@ -129,15 +129,17 @@ def test_two_persons_keep_a_workflow_and_a_pack(
     for client, lifecycle in (
         (first, "active"),
         (first, "active"),
-        (second, "stale"),
+        (first, "stale"),
         (first, None),
+        # Another person has a registration of its own under the same names.
+        (second, "active"),
         (second, "withdrawn"),
+        (first, "withdrawn"),
     ):
         registration = {
             "identity": {
                 "workflow_id": name,
                 "version": "1.0.0",
-                "content_digest": "sha256:" + "a" * 64,
             },
             "owner_scope": "",
             "lifecycle": lifecycle or "active",

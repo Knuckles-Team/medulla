@@ -184,6 +184,14 @@ where
     // `committed_semantic` is no longer materialized eagerly — see the closure.
     let (mut view, write_set, vectors, core, _tsdb_graph) =
         run_unified_overlaid_resolve_txn(state, req_id, txn_id, read_authority).await?;
+    // MEDULLA-FEDERATED-QUERY-R769.1: the kept indexes hold the committed rows only.
+    if let Some(what) = unindexed_leg(&plan.ops, &write_set) {
+        let refusal = medulla_exec_incremental::exec::index_not_ready(
+            what,
+            "without the rows that this transaction has not committed",
+        );
+        return Err(Response::err(req_id, refusal));
+    }
     #[cfg(feature = "tsdb")]
     let tsdb_scope = served_tsdb_scope(&plan, &_tsdb_graph, read_authority)
         .map_err(|denied| Response::err(req_id, denied))?;
@@ -235,6 +243,30 @@ where
         )
     })
     .await
+}
+
+/// The index a stage of `ops` searches, when the transaction wrote a row that is not in it.
+#[cfg(feature = "query")]
+fn unindexed_leg(
+    ops: &[medulla_query_types::wire::Op],
+    write_set: &[Method],
+) -> Option<&'static str> {
+    let wrote = write_set.iter().any(|write| {
+        matches!(
+            write,
+            Method::AddNode { .. } | Method::CompareAndSetNodeFields { .. }
+        )
+    });
+    #[cfg(feature = "text")]
+    if wrote && plan_needs_text(ops) {
+        return Some("text index");
+    }
+    #[cfg(feature = "geo")]
+    if wrote && plan_needs_spatial(ops) {
+        return Some("spatial index");
+    }
+    let _ = (wrote, ops);
+    None
 }
 
 /// Run `plan` over the staged view with core indexes, committed and staged

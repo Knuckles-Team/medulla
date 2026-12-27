@@ -111,8 +111,7 @@ impl<W: OwnerPayloadWrite> GraphTableVisitor for CopyRows<'_, '_, W> {
 /// The line of the report that counts the rows of `table`.
 fn report_counter<'r>(report: &'r mut MigrationReport, table: &str) -> &'r mut u64 {
     match table {
-        "nodes" => &mut report.nodes,
-        "edges" => &mut report.edges,
+        "graph_blocks" | "graph_heads" | "graph_pieces" => &mut report.stored_rows,
         "semantic_store" => &mut report.semantic,
         "audit_chain" => &mut report.audit,
         name if name.starts_with("change_") || name == "content_versions" => &mut report.auxiliary,

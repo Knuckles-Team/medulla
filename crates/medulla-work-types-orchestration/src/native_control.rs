@@ -407,6 +407,11 @@ pub struct SubmitWorkItemRequest {
     /// Optional run identity; native admission binds its verified owner atomically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// The conversation the item belongs to, fixed at its submission; `ListWorkItems` lists the
+    /// ended items of one by it (MEDULLA-DURABLE-KERNEL-R028.12). A request with a
+    /// `conversation` belongs to that one, so another name beside it is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     /// The registered workflow definition this item runs (MEDULLA-TYPED-PACKS-R108.6). The row
     /// records it at submit; the terminal commit stamps it on the run trace it writes, so the
     /// run asset links to its definition from the row and never from the caller's trace.
@@ -436,6 +441,32 @@ pub struct SubmitWorkItemRequest {
     /// it never permits a caller to raise the hard engine maximum.
     pub max_tenant_in_flight: u64,
 }
+
+impl SubmitWorkItemRequest {
+    /// The conversation the item belongs to, refused when two are named or the name is no id.
+    pub fn belongs_to(&self) -> Result<Option<&str>, String> {
+        let reserved = self.conversation.as_deref().map(|c| c.context_id.as_str());
+        let named = self.conversation_id.as_deref().or(reserved);
+        if reserved.is_some() && named != reserved {
+            return Err("INVALID_ARGUMENT: SubmitWorkItem names two conversations".to_string());
+        }
+        if named.is_some_and(|id| !is_conversation_id(id)) {
+            return Err(
+                "INVALID_ARGUMENT: SubmitWorkItem conversation_id is outside native bounds"
+                    .to_string(),
+            );
+        }
+        Ok(named)
+    }
+}
+
+/// Whether `id` can name a conversation.
+pub fn is_conversation_id(id: &str) -> bool {
+    !id.trim().is_empty() && id.len() <= MAX_CONVERSATION_ID_BYTES
+}
+
+/// Longest id of a conversation.
+pub const MAX_CONVERSATION_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

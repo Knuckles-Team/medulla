@@ -9952,6 +9952,36 @@ class IdentityOpUserList(BaseModel):
     request: ListQuery
 
 
+class HeldThingScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    scope: str
+
+
+class HeldThingRole(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    role: str
+
+
+HeldThing = HeldThingScope | HeldThingRole
+
+
+class HolderQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    of: HeldThing
+    page: ListQuery
+
+
+class IdentityOpUserListHolders(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    family: Literal["user"]
+    op: Literal["list_holders"]
+    request: HolderQuery
+
+
 class IdentityOpUserResolve(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -9967,6 +9997,7 @@ IdentityOpUser = Annotated[
     | IdentityOpUserUnlock
     | IdentityOpUserGet
     | IdentityOpUserList
+    | IdentityOpUserListHolders
     | IdentityOpUserResolve,
     Field(discriminator="op"),
 ]
@@ -23213,12 +23244,15 @@ class MethodListWorkItemTransitionsParams(BaseModel):
 class MethodListWorkItemsParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    conversation_id: str | None = None
     cursor: str | None = None
     include_lease_expiry: bool = False
     include_submitter: bool = False
     kind: str | None = None
+    lease_ended_before_ms: Annotated[int, Field(ge=0)] | None = None
     limit: Annotated[int, Field(ge=0)]
     metadata_match: dict[str, Any] | None = None
+    states: list[str] = []
     submitter: str | None = None
     tenant: str
 
@@ -27290,6 +27324,16 @@ class ExtensionResult(BaseModel):
     semantics: str
 
 
+class UserStanding(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    groups: Annotated[list[str], AfterValidator(_eg_unique_items)]
+    mfa_enrolled: bool
+    mfa_required: bool
+    roles: Annotated[list[str], AfterValidator(_eg_unique_items)]
+    scopes: Annotated[list[str], AfterValidator(_eg_unique_items)]
+
+
 class UserStatus(str, Enum):
     ACTIVE = "active"
     DISABLED = "disabled"
@@ -28811,16 +28855,15 @@ class RestoreReceipt(BaseModel):
     audit: Annotated[int, Field(ge=0)]
     auxiliary: Annotated[int, Field(ge=0)]
     dangling_references: Annotated[int, Field(ge=0)] = 0
-    edges: Annotated[int, Field(ge=0)]
     encrypted_recovery_plans: Annotated[int, Field(ge=0)]
     global_: Annotated[int, Field(ge=0)] = Field(..., alias="global")
     graphs: Annotated[int, Field(ge=0)]
-    nodes: Annotated[int, Field(ge=0)]
     notices: list[str] = []
     prepared_parents: Annotated[int, Field(ge=0)]
     restored_shards: Annotated[int, Field(ge=0)]
     semantic: Annotated[int, Field(ge=0)]
     stage_ref: str
+    stored_rows: Annotated[int, Field(ge=0)]
     stores: dict[str, StoreEntry] = {}
     xshard_decisions: Annotated[int, Field(ge=0)]
     xshard_prepares: Annotated[int, Field(ge=0)]
@@ -31620,14 +31663,12 @@ class ShardReshardReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     audit: Annotated[int, Field(ge=0)]
-    delta_edges: Annotated[int, Field(ge=0)]
-    delta_nodes: Annotated[int, Field(ge=0)]
-    edges: Annotated[int, Field(ge=0)]
+    delta_rows: Annotated[int, Field(ge=0)]
     from_shard: Annotated[int, Field(ge=0)]
     graph: str
     no_op: bool
-    nodes: Annotated[int, Field(ge=0)]
     semantic: Annotated[int, Field(ge=0)]
+    stored_rows: Annotated[int, Field(ge=0)]
     to_shard: Annotated[int, Field(ge=0)]
 
 
@@ -32650,6 +32691,7 @@ class SubmitWorkItemRequest(BaseModel):
     command_digest: str
     context: RequestContext
     conversation: ConversationTurnAdmission | None = None
+    conversation_id: str | None = None
     deadline_unix: float | None = None
     depends_on: list[str]
     idempotency_key: str
@@ -35644,6 +35686,7 @@ class UserView(BaseModel):
     recovery_codes_left: Annotated[int, Field(ge=0)]
     roles: Annotated[list[str], AfterValidator(_eg_unique_items)]
     source: str
+    standing: UserStanding | None = None
     status: UserStatus
     totp_enrolled: bool
     username: str
@@ -41418,15 +41461,21 @@ class WalletKeyTrust(BaseModel):
 class WorkflowIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    content_digest: str
     version: str
     workflow_id: str
+    content_digest: str = ""
 
 
 class WorkflowLifecycle(str, Enum):
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
     STALE = "stale"
+
+
+class WorkflowOwner(str, Enum):
+    MINE = "mine"
+    TENANT = "tenant"
+    SHARED = "shared"
 
 
 class WorkflowStep(BaseModel):
@@ -41456,6 +41505,8 @@ class WorkflowRegistrationEntry(BaseModel):
     identity: WorkflowIdentity
     lifecycle: WorkflowLifecycle
     owner_scope: str
+    owner: WorkflowOwner | None = None
+    owner_ref: str | None = None
     questions: list[str] = Field(default_factory=list)
     skills: list[WorkflowSkill] = Field(default_factory=list)
     steps: list[WorkflowStep] = Field(default_factory=list)
@@ -47450,7 +47501,6 @@ class FailurePattern(BaseModel):
 
 
 class FallbackReason(str, Enum):
-    SCORER_UNAVAILABLE = "scorer_unavailable"
     NO_CALIBRATION = "no_calibration"
 
 
@@ -55382,6 +55432,7 @@ __all__ = [
     "UqlStageReport",
     "UserKind",
     "UserRoleChange",
+    "UserStanding",
     "UserStatus",
     "UserStatusChange",
     "UserUpdate",
@@ -55485,6 +55536,7 @@ __all__ = [
     "WorkerJobClaim",
     "WorkflowIdentity",
     "WorkflowLifecycle",
+    "WorkflowOwner",
     "WorkflowRegistrationEntry",
     "WorkflowRegistryOp",
     "WorkflowRegistryOpRead",
@@ -56740,6 +56792,11 @@ __all__ = [
     "ListPathGrantsRequest",
     "PathGrantList",
     "MethodListPathGrantsParams",
+    "HeldThing",
+    "HeldThingRole",
+    "HeldThingScope",
+    "HolderQuery",
+    "IdentityOpUserListHolders",
 ]
 
 # The decision-commit request names a type defined here; resolve it now that both

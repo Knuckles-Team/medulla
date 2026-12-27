@@ -37,8 +37,8 @@ fn read(
 
 fn change(shard: &Shard, id: &str, tag: &str, update: impl FnOnce(&mut Row)) {
     with_node_rows(shard, tag, |nodes, transitions| {
-        let bytes = nodes.get((GRAPH, id))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id)?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         update(&mut row);
         write_work_item_props(
@@ -919,8 +919,8 @@ fn session_inventory_uses_original_context_and_marks_missing_admission_partial()
 /// admitted run `id` under its own name.
 fn finished_runs(shard: &Shard, id: &str, principal: &str, count: usize) {
     with_node_rows(shard, principal, |nodes, transitions| {
-        let bytes = nodes.get((GRAPH, id))?.unwrap();
-        let admitted: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id)?.unwrap();
+        let admitted: Row = decode_durable(&bytes)?;
         drop(bytes);
         for n in 0..count {
             let run = format!("{principal}-{n:05}");

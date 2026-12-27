@@ -39,6 +39,10 @@ use crate::TextHit;
 /// 50 MB writer heap — Tantivy's documented sane floor for a small embedded index.
 const WRITER_HEAP_BYTES: usize = 50_000_000;
 
+/// The threads that write many documents together. Each has its own part of the heap and makes
+/// its own segments, so a few documents are written by one.
+const THREADS_OF_MANY: usize = 3;
+
 /// How many segments of one size the merge policy of Tantivy joins. Below that no merge runs
 /// after a commit, so the writer can be closed.
 const SEGMENTS_OF_A_MERGE: usize = 8;
@@ -61,6 +65,8 @@ pub struct TextIndex {
     f_digest: Field,
     /// Whether an upsert or delete waits for a commit.
     pending: bool,
+    /// Whether the next writer takes [`THREADS_OF_MANY`].
+    many: bool,
 }
 
 /// The reading side of a [`TextIndex`]. It needs nothing of the writing side, so a search does not
@@ -130,6 +136,7 @@ impl TextIndex {
             f_text,
             f_digest,
             pending: false,
+            many: false,
         })
     }
 
@@ -137,11 +144,26 @@ impl TextIndex {
     /// the on-disk segments WITHOUT rebuilding postings from raw text — the
     /// no-rebuild-on-load contract.
     ///
-    /// An index of this crate with an earlier schema is replaced by an empty one: it is derived
-    /// data, and the owner fills it with [`Self::reconcile`]. Any other index in `dir` is
-    /// refused and stays.
+    /// An index of this crate with an earlier schema, and one whose files are damaged or gone, is
+    /// replaced by an empty one: it is derived data, and the owner fills it with
+    /// [`Self::reconcile`]. Any other index in `dir` is refused and stays.
     pub fn open(dir: impl AsRef<std::path::Path>) -> tantivy::Result<Self> {
         let dir = dir.as_ref();
+        match Self::open_kept(dir) {
+            Err(TantivyError::DataCorruption(_) | TantivyError::OpenReadError(_)) => {
+                Self::clear(dir)?;
+                Self::open_kept(dir)
+            }
+            opened => opened,
+        }
+    }
+
+    fn clear(dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::remove_dir_all(dir)?;
+        std::fs::create_dir_all(dir)
+    }
+
+    fn open_kept(dir: &std::path::Path) -> tantivy::Result<Self> {
         let (schema, _) = Self::build_schema();
         let index = match Index::open_or_create(MmapDirectory::open(dir)?, schema.clone()) {
             Err(TantivyError::SchemaError(reason)) => {
@@ -149,8 +171,7 @@ impl TextIndex {
                 if stored.get_field("node_id").is_err() || stored.get_field("text").is_err() {
                     return Err(TantivyError::SchemaError(reason));
                 }
-                std::fs::remove_dir_all(dir)?;
-                std::fs::create_dir_all(dir)?;
+                Self::clear(dir)?;
                 Index::open_or_create(MmapDirectory::open(dir)?, schema)?
             }
             opened => opened?,
@@ -192,7 +213,9 @@ impl TextIndex {
 
     fn writer(&mut self) -> tantivy::Result<&mut IndexWriter> {
         if self.writer.is_none() {
-            let writer: IndexWriter = self.index.writer(WRITER_HEAP_BYTES)?;
+            let threads = if self.many { THREADS_OF_MANY } else { 1 };
+            let heap = WRITER_HEAP_BYTES / THREADS_OF_MANY * threads;
+            let writer: IndexWriter = self.index.writer_with_num_threads(threads, heap)?;
             let mut policy = LogMergePolicy::default();
             policy.set_min_num_segments(SEGMENTS_OF_A_MERGE);
             writer.set_merge_policy(Box::new(policy));
@@ -201,6 +224,11 @@ impl TextIndex {
         self.writer
             .as_mut()
             .ok_or_else(|| TantivyError::InternalError("the index has no writer".into()))
+    }
+
+    /// Many documents come before the next commit: several threads write them.
+    pub fn expect_many(&mut self) {
+        self.many = true;
     }
 
     /// Tombstone the document for `node_id`. Effective after [`Self::commit`].
@@ -227,6 +255,7 @@ impl TextIndex {
         if self.pending {
             self.commit()?;
         }
+        self.expect_many();
         let mut stored = match self.stored_digests() {
             Ok(stored) => stored,
             // Segments that can not be read are replaced as a whole.
@@ -315,6 +344,7 @@ impl TextIndex {
         if self.index.searchable_segment_ids()?.len() < SEGMENTS_OF_A_MERGE {
             self.writer = None;
         }
+        self.many = false;
         Ok(())
     }
 

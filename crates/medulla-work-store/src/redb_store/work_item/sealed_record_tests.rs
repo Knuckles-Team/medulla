@@ -5,7 +5,7 @@ use medulla_mutation_types::{
 };
 
 use super::*;
-use crate::redb_store::work_item::test_shard::{open, with_nodes, GRAPH};
+use crate::redb_store::work_item::test_shard::{open, with_nodes};
 
 type NodeRow = serde_json::Map<String, serde_json::Value>;
 
@@ -23,7 +23,7 @@ fn request(digest: &str) -> RetireSealedRecordRequest {
 
 fn retired(shard: &Shard, tag: &str, request: RetireSealedRecordRequest) -> SealedRecordRetirement {
     match with_nodes(shard, tag, |nodes| {
-        apply_retire_sealed_record_row(GRAPH, &request, nodes, DurableCrypto::none())
+        apply_retire_sealed_record_row(&request, nodes)
     }) {
         Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
             serde_json::from_value(value).unwrap()
@@ -35,8 +35,8 @@ fn retired(shard: &Shard, tag: &str, request: RetireSealedRecordRequest) -> Seal
 fn stored(shard: &Shard, tag: &str) -> Option<NodeRow> {
     with_nodes(shard, tag, |nodes| {
         Ok(nodes
-            .get((GRAPH, "snap"))?
-            .map(|value| decode_durable::<NodeRow>(value.value()).unwrap()))
+            .get("snap")?
+            .map(|value| decode_durable::<NodeRow>(&value).unwrap()))
     })
 }
 
@@ -50,10 +50,7 @@ fn retirement_replaces_the_record_by_its_tombstone_in_the_same_row() {
     });
     let bytes = rmp_serde::to_vec_named(&record).unwrap();
     with_nodes(&temp.shard, "seed", |nodes| {
-        nodes
-            .insert((GRAPH, "snap"), bytes.as_slice())
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        nodes.insert_kept("snap", &bytes)
     });
 
     let wrong = retired(&temp.shard, "wrong", request("sha256:ff"));

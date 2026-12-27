@@ -17,7 +17,7 @@ use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerif
 use medulla_storage::{GraphShardOwner, ScopedOwnerTableMut};
 use medulla_store::{
     redb_store::decode_durable, redb_store::property_string, redb_store::DurableCrypto,
-    redb_store::NODES,
+    redb_store::NodeRows,
 };
 use medulla_transaction::{AdmittedOwnerWrite, OwnerPayloadWrite};
 use rand::RngCore;
@@ -283,7 +283,7 @@ pub fn clear_graph_rows_with_native(
     native_work_items: &mut CapabilityRows<'_>,
 ) -> Result<(), String> {
     let rows = write.graph(graph)?;
-    purge_private_rows(rows)?;
+    purge_private_rows(&**rows)?;
     purge_within_retention(
         native_work_items,
         MAX_NATIVE_WORK_ITEM_ROWS,
@@ -530,55 +530,46 @@ fn native_claimed(
         .map(|row| row.is_some())
 }
 
-fn existing_work_item(
-    nodes: &WorkItemTable<'_>,
-    graph: &str,
-    work_item_id: &str,
-    crypto: DurableCrypto<'_>,
-) -> Result<bool, String> {
+fn existing_work_item(nodes: &NodeRows<'_, '_>, work_item_id: &str) -> Result<bool, String> {
     if crate::redb_store::work_item::is_media_row(work_item_id) {
         return Ok(false);
     }
-    let Some(row) = nodes.get((graph, work_item_id))? else {
+    let Some(bytes) = nodes.get(work_item_id)? else {
         return Ok(false);
     };
-    let bytes = crypto.unseal(row.value())?;
     let props = decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)?;
     Ok(is_work_item(&props))
 }
 
-struct GenericValidationContext<'borrow, 'txn, 'crypto> {
+struct GenericValidationContext<'borrow, 'txn, 'w, 'g> {
     pub graph: &'borrow str,
     pub node_id: &'borrow str,
-    pub tables: GenericValidationTables<'borrow, 'txn, 'crypto>,
+    pub tables: GenericValidationTables<'borrow, 'txn, 'w, 'g>,
 }
 
 #[derive(Clone, Copy)]
-struct GenericValidationTables<'borrow, 'txn, 'crypto> {
-    pub nodes: &'borrow WorkItemTable<'txn>,
+struct GenericValidationTables<'borrow, 'txn, 'w, 'g> {
+    pub nodes: &'borrow NodeRows<'w, 'g>,
     pub native_work_items: &'borrow WorkItemTable<'txn>,
-    pub crypto: DurableCrypto<'crypto>,
 }
 
-impl<'borrow, 'txn, 'crypto> GenericValidationTables<'borrow, 'txn, 'crypto> {
+impl<'borrow, 'txn, 'w, 'g> GenericValidationTables<'borrow, 'txn, 'w, 'g> {
     pub fn new(
-        nodes: &'borrow WorkItemTable<'txn>,
+        nodes: &'borrow NodeRows<'w, 'g>,
         native_work_items: &'borrow WorkItemTable<'txn>,
-        crypto: DurableCrypto<'crypto>,
     ) -> Self {
         Self {
             nodes,
             native_work_items,
-            crypto,
         }
     }
 }
 
-impl<'borrow, 'txn, 'crypto> GenericValidationContext<'borrow, 'txn, 'crypto> {
+impl<'borrow, 'txn, 'w, 'g> GenericValidationContext<'borrow, 'txn, 'w, 'g> {
     pub fn new(
         graph: &'borrow str,
         node_id: &'borrow str,
-        tables: GenericValidationTables<'borrow, 'txn, 'crypto>,
+        tables: GenericValidationTables<'borrow, 'txn, 'w, 'g>,
     ) -> Self {
         Self {
             graph,
@@ -592,17 +583,12 @@ impl<'borrow, 'txn, 'crypto> GenericValidationContext<'borrow, 'txn, 'crypto> {
     }
 
     fn existing_work_item(&self) -> Result<bool, String> {
-        existing_work_item(
-            self.tables.nodes,
-            self.graph,
-            self.node_id,
-            self.tables.crypto,
-        )
+        existing_work_item(self.tables.nodes, self.node_id)
     }
 }
 
 fn validate_generic_add_node(
-    context: GenericValidationContext<'_, '_, '_>,
+    context: GenericValidationContext<'_, '_, '_, '_>,
     properties_msgpack: &[u8],
     replacement_error: &str,
 ) -> Result<(), String> {
@@ -620,7 +606,7 @@ fn validate_generic_add_node(
 }
 
 fn validate_generic_update(
-    context: GenericValidationContext<'_, '_, '_>,
+    context: GenericValidationContext<'_, '_, '_, '_>,
     updates_msgpack: &[u8],
 ) -> Result<(), String> {
     if context.native_claimed()? {
@@ -682,7 +668,7 @@ pub fn batch_node_touches(operations_msgpack: &[u8]) -> Result<Vec<NodeTouch>, S
 fn validate_generic_batch(
     graph: &str,
     operations_msgpack: &[u8],
-    tables: GenericValidationTables<'_, '_, '_>,
+    tables: GenericValidationTables<'_, '_, '_, '_>,
 ) -> Result<(), String> {
     for touch in batch_node_touches(operations_msgpack)? {
         match touch {
@@ -714,11 +700,10 @@ fn validate_generic_batch(
 pub fn validate_generic_method(
     graph: &str,
     method: &medulla_protocol_types::protocol::Method,
-    nodes: &CapabilityRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     native_work_items: &CapabilityRows<'_>,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let tables = GenericValidationTables::new(nodes, native_work_items, crypto);
+    let tables = GenericValidationTables::new(nodes, native_work_items);
     match method {
         medulla_protocol_types::protocol::Method::AddNode {
             node_id,
@@ -794,7 +779,7 @@ pub fn mint_claim_capability(
     }
     let rows = write.graph(graph)?;
     let native_work_items = rows.open_scoped_table(NATIVE_WORK_ITEMS)?;
-    let nodes = rows.open_scoped_table(NODES)?;
+    let nodes = rows.nodes(crypto)?;
     // Control-row authorization happens before either private capability table
     // is opened/read.  This is the no-private-row-read-before-authorization
     // checkpoint required by RMDD-29.
@@ -945,7 +930,7 @@ pub fn verify_claim_capability(
     }
     let rows = write.graph(graph)?;
     let native_work_items = rows.open_scoped_table(NATIVE_WORK_ITEMS)?;
-    let nodes = rows.open_scoped_table(NODES)?;
+    let nodes = rows.nodes(crypto)?;
     // The live lease is authoritative.  The private capability table is not
     // consulted until this check succeeds, preventing a forged public tuple or
     // a scope-mismatched caller from probing private rows.

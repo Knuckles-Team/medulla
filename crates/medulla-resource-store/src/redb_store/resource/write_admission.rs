@@ -1,11 +1,7 @@
 use super::*;
 
-pub struct ResourceReservationTables<'borrow, 'table, 'crypto> {
-    pub nodes: &'borrow mut medulla_storage::ScopedOwnerTableMut<
-        'table,
-        (&'static str, &'static str),
-        &'static [u8],
-    >,
+pub struct ResourceReservationTables<'borrow, 'table, 'crypto, 'w, 'g> {
+    pub nodes: &'borrow NodeRows<'w, 'g>,
     pub reservations: &'borrow mut medulla_storage::ScopedOwnerTableMut<
         'table,
         (&'static str, &'static str),
@@ -54,14 +50,14 @@ pub struct ResourceReservationTables<'borrow, 'table, 'crypto> {
     pub crypto: DurableCrypto<'crypto>,
 }
 
-pub struct ResourceReservationApplyRequest<'borrow, 'table, 'crypto> {
+pub struct ResourceReservationApplyRequest<'borrow, 'table, 'crypto, 'w, 'g> {
     pub graph: &'borrow str,
     pub method: &'borrow Method,
-    pub tables: ResourceReservationTables<'borrow, 'table, 'crypto>,
+    pub tables: ResourceReservationTables<'borrow, 'table, 'crypto, 'w, 'g>,
 }
 
 pub fn apply_resource_reservation_rows(
-    request: ResourceReservationApplyRequest<'_, '_, '_>,
+    request: ResourceReservationApplyRequest<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let ResourceReservationApplyRequest {
         graph,
@@ -74,7 +70,7 @@ pub fn apply_resource_reservation_rows(
 fn apply_resource_reservation_operation(
     graph: &str,
     method: &Method,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     // CX-MEDULLA-05 (CCN 186 -> decomposed): the two match arms below are each a
     // literal, behaviour-preserving relocation of the original arm body into
@@ -380,7 +376,7 @@ pub fn apply_resource_reservation_lifecycle_rows(
     graph: &str,
     method: &Method,
     request: &ResourceReservationRequest,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
 ) -> Result<Option<ResourceReservationResult>, String> {
     let (mode, existing, props, work_item_fence) =
         match resource_lifecycle_precheck_and_load_work_item(method, request, tables, graph)? {
@@ -436,7 +432,7 @@ pub type ResourceLifecyclePrelude = (
 pub fn resource_lifecycle_precheck_and_load_work_item(
     method: &Method,
     request: &ResourceReservationRequest,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
     graph: &str,
 ) -> Result<ReservationLifecycleStep<ResourceLifecyclePrelude>, String> {
     let (mode, existing) = match resource_lifecycle_precheck(method, request, tables, graph)? {
@@ -446,7 +442,7 @@ pub fn resource_lifecycle_precheck_and_load_work_item(
         ReservationLifecycleStep::Continue(value) => value,
     };
     let (props, work_item_fence) =
-        match resource_load_and_validate_work_item(tables, graph, request, mode)? {
+        match resource_load_and_validate_work_item(tables, request, mode)? {
             ReservationLifecycleStep::Return(payload) => {
                 return Ok(ReservationLifecycleStep::Return(payload));
             }
@@ -471,7 +467,7 @@ pub fn resource_commit_release_or_reclaim_or_reserve_gate(
     mode: ResourceLifecycleMode,
     work_item_fence: &ResourceWorkItemFence,
     props: &serde_json::Map<String, serde_json::Value>,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
 ) -> Result<Option<ResourceReservationResult>, String> {
     if let Some(payload) = resource_commit_release_or_reclaim(
         graph,
@@ -501,7 +497,7 @@ pub fn resource_commit_release_or_reclaim_or_reserve_gate(
 /// then, only if it did not already decide the request, Phase 6
 /// (`resource_admit_reserve_host`). Pure call-site consolidation, no behaviour change.
 pub fn resource_admit_reserve_host_with_winner_check(
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
     graph: &str,
     request: &ResourceReservationRequest,
     extension: &serde_json::Map<String, serde_json::Value>,
@@ -646,7 +642,7 @@ pub fn resource_existing_reservation_precheck(
 pub fn resource_lifecycle_precheck(
     method: &Method,
     request: &ResourceReservationRequest,
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
     graph: &str,
 ) -> Result<
     ReservationLifecycleStep<(ResourceLifecycleMode, Option<DurableResourceReservation>)>,
@@ -703,16 +699,11 @@ pub type ResourceWorkItemAdmission = (
 );
 
 pub fn resource_load_and_validate_work_item(
-    tables: &mut ResourceReservationTables<'_, '_, '_>,
-    graph: &str,
+    tables: &mut ResourceReservationTables<'_, '_, '_, '_, '_>,
     request: &ResourceReservationRequest,
     mode: ResourceLifecycleMode,
 ) -> Result<ReservationLifecycleStep<ResourceWorkItemAdmission>, String> {
-    let item_bytes = tables
-        .nodes
-        .get((graph, request.work_item_id.as_str()))?
-        .map(|value| tables.crypto.unseal(value.value()))
-        .transpose()?;
+    let item_bytes = tables.nodes.get(request.work_item_id.as_str())?;
     let Some(item_bytes) = item_bytes else {
         return Ok(ReservationLifecycleStep::Return(
             resource_result_payload(

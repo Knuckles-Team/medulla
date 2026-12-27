@@ -20,7 +20,6 @@ from medulla.generated import coordination as gen
 IDENTITY = {
     "workflow_id": "wf-summarize",
     "version": "1.0.0",
-    "content_digest": "sha256:" + "a" * 64,
 }
 
 
@@ -38,7 +37,7 @@ async def _skills_journey() -> dict[str, Any]:
     )
     try:
         identity = dict(IDENTITY, workflow_id="wf-with-skills")
-        await gen.send_workflow_registry(
+        registered = await gen.send_workflow_registry(
             client,
             {
                 "op": {
@@ -52,6 +51,7 @@ async def _skills_journey() -> dict[str, Any]:
                 }
             },
         )
+        identity = registered.payload["identity"]
         read = await gen.send_workflow_registry(
             client, {"op": {"op": "read", "identity": identity}}
         )
@@ -79,10 +79,11 @@ async def _journey() -> tuple[dict[str, Any], dict[str, Any], str]:
                 }
             },
         )
+        identity = registered.payload["identity"]
         read = await gen.send_workflow_registry(
-            client, {"op": {"op": "read", "identity": IDENTITY}}
+            client, {"op": {"op": "read", "identity": identity}}
         )
-        unknown = dict(IDENTITY, version="9.9.9")
+        unknown = dict(identity, version="9.9.9")
         refusal = ""
         try:
             await gen.send_workflow_registry(
@@ -100,7 +101,9 @@ async def _journey() -> tuple[dict[str, Any], dict[str, Any], str]:
 def test_register_read_and_unknown_refusal(clean_graph):
     registered, read, refusal = asyncio.run(_journey())
     assert read == registered
+    assert read["identity"].pop("content_digest").startswith("sha256:")
     assert read["identity"] == IDENTITY
+    assert read["owner"] == "mine"
     assert read["lifecycle"] == "active"
     assert "WORKFLOW_IDENTITY_UNKNOWN" in refusal
 
@@ -147,7 +150,8 @@ def _register(identity: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str
 def test_a_registration_keeps_its_steps_and_refuses_a_plan_that_cannot_run(clean_graph):
     identity = dict(IDENTITY, workflow_id="wf-with-steps")
     registered = _register(identity, STEPS)
-    read = asyncio.run(_send({"op": "read", "identity": identity}))
+    named = registered["identity"]
+    read = asyncio.run(_send({"op": "read", "identity": named}))
     assert read == registered
     assert [step["step_id"] for step in read["steps"]] == [
         step["step_id"] for step in STEPS
@@ -155,13 +159,16 @@ def test_a_registration_keeps_its_steps_and_refuses_a_plan_that_cannot_run(clean
     assert read["steps"][1]["reasoning"] == STEPS[1]["reasoning"]
     assert read["steps"][3]["depends_on"] == ["long", "short"]
     digest = read["steps_digest"]
-    assert digest.startswith("sha256:") and digest != identity["content_digest"]
+    assert digest.startswith("sha256:") and digest != named["content_digest"]
 
     # The digest is that of the steps, whatever the order they were declared in.
     again = _register(identity, STEPS[::-1])
     assert again["steps_digest"] == digest
     slower = [dict(STEPS[0], duration_ms=11), *STEPS[1:]]
-    assert _register(identity, slower)["steps_digest"] != digest
+    # Other steps are another version: the content of a version never changes.
+    with pytest.raises(EngineResponseError, match="WORKFLOW_DIGEST_INVALID"):
+        _register(identity, slower)
+    assert _register(dict(identity, version="1.1.0"), slower)["steps_digest"] != digest
 
     for steps, named in (
         ([{"step_id": "a", "depends_on": ["gone"]}], "gone"),
@@ -179,7 +186,8 @@ def test_a_registration_keeps_its_steps_and_refuses_a_plan_that_cannot_run(clean
             _register(refused, steps)
         assert "INVALID_ARGUMENT" in str(error.value) and named in str(error.value)
         with pytest.raises(EngineResponseError, match="WORKFLOW_IDENTITY_UNKNOWN"):
-            asyncio.run(_send({"op": "read", "identity": refused}))
+            of_none = dict(refused, content_digest="sha256:" + "a" * 64)
+            asyncio.run(_send({"op": "read", "identity": of_none}))
 
 
 # spec: MEDULLA-DECISION-ENGINE-R134.111.24
@@ -192,7 +200,7 @@ def test_the_timetable_of_a_workflow_and_of_stated_steps(clean_graph):
         op = {"op": "timetable", "of": of, "places": places}
         return asyncio.run(_send(op))
 
-    stored = {"kind": "workflow", "identity": identity}
+    stored = {"kind": "workflow", "identity": registered["identity"]}
     two = timetable(stored, 2)
     assert two["steps_digest"] == registered["steps_digest"]
     run = two["timetable"]

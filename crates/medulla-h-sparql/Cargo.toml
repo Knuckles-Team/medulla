@@ -97,6 +97,7 @@ sparql = ["rdf", "dep:medulla-rdf", "medulla-kernel/sparql", "medulla-protocol-t
 sparql-fuseki = ["sparql", "medulla-server/sparql-fuseki"]
 sparql-service = ["federation", "medulla-federation/sparql-service", "medulla-server-api/sparql-service", "medulla-server-blob/sparql-service", "owl", "rdf", "security", "shacl", "sparql"]
 [dev-dependencies]
+medulla-graph-core = { path = "../medulla-graph-core", features = ["test-support"] }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

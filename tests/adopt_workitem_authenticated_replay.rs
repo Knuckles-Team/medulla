@@ -83,6 +83,7 @@ fn request_context(request_id: &str, trace_id: &str) -> RequestContext {
 fn submit_method() -> Method {
     Method::SubmitWorkItem {
         request: Box::new(SubmitWorkItemRequest {
+            conversation_id: None,
             conversation: None,
             run_id: None,
             child_input: None,

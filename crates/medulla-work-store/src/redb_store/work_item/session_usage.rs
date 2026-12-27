@@ -9,6 +9,9 @@ use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 /// The stored bytes of the runs one answer covers.
 const MAX_SESSION_USAGE_BYTES: usize = 32 * 1024 * 1024;
 
+/// How many rows are read together.
+const PAGE: usize = 256;
+
 /// One graph snapshot supplies inventory, immutable admission, ledger and outbox.
 /// The bounds hold for the finished runs of `principal` in this session, so no other row of the
 /// graph takes their place. Where a bound is reached, `inventory_complete` is false.
@@ -26,19 +29,23 @@ pub fn read_session_usage(
     }
     let handle = shard.graph(graph)?;
     let snapshot = shard.read(&handle)?;
-    let nodes = snapshot.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&snapshot, crypto)?;
     let mut expected = Vec::new();
     let mut records = Vec::new();
     let mut timings = Vec::new();
     let mut complete = true;
     let mut bytes = 0usize;
-    for item in nodes.scope_rows_from((graph, run_owner::RUN_ID_PREFIX))? {
-        let (key, value) = item?;
-        let id = key.value().1;
-        if !id.starts_with(run_owner::RUN_ID_PREFIX) {
+    let start = run_owner::RUN_ID_PREFIX;
+    let mut page = nodes.next(start, PAGE)?.into_iter();
+    while let Some((id, content)) = page.next() {
+        if page.len() == 0 {
+            page = nodes.next(&format!("{id}\0"), PAGE)?.into_iter();
+        }
+        let id = id.as_str();
+        if !id.starts_with(start) {
             break;
         }
-        let plain = crypto.unseal(value.value())?;
+        let plain = content?;
         // The binding of an own run holds the name of its owner as it is, so the row of
         // somebody else is passed over without decoding it.
         if !names(&plain, principal) {

@@ -218,56 +218,12 @@ fn is_reliability_stage(_op: &medulla_query_types::wire::Op) -> bool {
     false
 }
 
-/// Build a BM25 [`medulla_text::TextIndex`] from a graph snapshot's node blobs
-/// (CONCEPT:MEDULLA-KG.query.served-text-index-binding) — the served lexical index for `Op::RankText` /
-/// `Op::FuseRrf`. Each node's indexable text is the concatenation of every STRING leaf in its
-/// JSON property blob (so `name` / `description` / `text` / `content` / `title` / … are all
-/// searchable, matching the human-readable fields `Discover` hydrates), keyed by node id. An
-/// in-memory index (no persist dir needed — it is rebuilt per served text query off the exact
-/// queried snapshot, so it is always current with the read). Returns `None` on a build/commit
-/// error (the plan then degrades to no lexical hits — never errs), mirroring an absent index.
-#[cfg(all(feature = "query", feature = "text"))]
-pub fn build_text_index_from_view(
-    view: &medulla_graph_core::graph::GraphView,
-) -> Option<medulla_text::TextIndex> {
-    /// Append every string leaf in `v` (recursing objects/arrays) to `out`, space-separated.
-    fn collect_strings(v: &serde_json::Value, out: &mut String) {
-        match v {
-            serde_json::Value::String(s) => {
-                if !out.is_empty() {
-                    out.push(' ');
-                }
-                out.push_str(s);
-            }
-            serde_json::Value::Array(a) => a.iter().for_each(|e| collect_strings(e, out)),
-            serde_json::Value::Object(o) => o.values().for_each(|e| collect_strings(e, out)),
-            _ => {}
-        }
-    }
-    let mut index = medulla_text::TextIndex::in_memory().ok()?;
-    for (id, blob) in &view.node_properties {
-        let Ok(v) = medulla_types::msgpack::decode_property_value(blob.as_slice()) else {
-            continue;
-        };
-        let mut text = String::new();
-        collect_strings(&v, &mut text);
-        if !text.is_empty() {
-            index.upsert(id, &text);
-        }
-    }
-    index.commit().ok()?;
-    Some(index)
-}
-
 /// Bundles the served-adapter modality indexes `run_unified` pushes a plan's legs down
 /// into (CONCEPT:MEDULLA-KG.query.served-text-index-binding / CONCEPT:MEDULLA-KG.storage.incremental-spatial) — ONE parameter
 /// rather than one per modality, so `run_unified`'s argument count stays sane as more
 /// served-index modalities are added over time (L37 added spatial beside text; a future
-/// modality adds a field here, not a new top-level parameter). Each field is `Some` and
-/// `.available()` ⇒ the matching op searches the MAINTAINED persistent index directly, NO
-/// per-query rebuild; otherwise `run_unified` falls back to the prior behavior (a
-/// snapshot-derived index for text, an unbound `PlanCtx::spatial` — ephemeral R-tree — for
-/// spatial), exactly as if this bundle were never passed.
+/// modality adds a field here, not a new top-level parameter). A stage whose index is not
+/// here, or does not cover the graph, is refused (MEDULLA-FEDERATED-QUERY-R769.1).
 #[cfg(feature = "query")]
 #[derive(Default)]
 pub struct ServedIndexes<'a> {
@@ -428,19 +384,6 @@ pub fn run_unified_with<T>(
         session
     });
 
-    // CONCEPT:MEDULLA-KG.query.served-text-index-binding — bind a live BM25 lexical search surface into the
-    // served `PlanCtx` so a served `UnifiedQuery`/`Uql` whose plan carries
-    // `Op::RankText` or an `Op::FuseRrf` text branch gets REAL lexical scores (it
-    // previously always rebuilt a throwaway index from the queried snapshot on EVERY
-    // request — the MEDULLA-P1-4 gap). Preference order:
-    //   1. the MAINTAINED persistent per-graph `GraphTextIndex`, via `served_text`, when
-    //      one is registered — no per-query rebuild, and it reflects every committed
-    //      write incrementally (CONCEPT:MEDULLA-KG.storage.incremental-text);
-    //   2. a snapshot-derived `medulla_text::TextIndex` built from `view` (the PRIOR
-    //      behavior), for a graph with no `ServerIndexFactory` installed (a bare test
-    //      harness, or a graph that predates the factory).
-    // Built/bound ONLY when the plan actually references a text op, so a non-text
-    // served query pays nothing either way.
     // The GROUP stage's key-group bound is the registry knob `uql.group.max_groups`
     // (MEDULLA-FEDERATED-QUERY-R733); the integrity-shape node budget is the registry
     // knob `validate_shape.node_budget` (MEDULLA-FEDERATED-QUERY-R005.700).
@@ -478,32 +421,13 @@ pub fn run_unified_with<T>(
             i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
                 .unwrap_or(i64::MAX),
         );
+    // CONCEPT:MEDULLA-KG.query.served-text-index-binding: the kept text index of the graph is
+    // the only one a text stage reads (MEDULLA-FEDERATED-QUERY-R769.1).
     #[cfg(feature = "text")]
-    let need_text = plan_needs_text(&ops);
-    #[cfg(feature = "text")]
-    let persistent_text = served_text.filter(|st| st.available());
-    #[cfg(feature = "text")]
-    let snapshot_text_index: Option<medulla_text::TextIndex> =
-        if need_text && persistent_text.is_none() {
-            build_text_index_from_view(view)
-        } else {
-            None
-        };
-    #[cfg(feature = "text")]
-    let ctx = if !need_text {
-        ctx
-    } else if let Some(served) = persistent_text {
-        ctx.with_text(served)
-    } else if let Some(index) = snapshot_text_index.as_ref() {
-        ctx.with_text(index)
-    } else {
-        ctx
+    let ctx = match served_text {
+        Some(served) if plan_needs_text(&ops) => ctx.with_text(served),
+        _ => ctx,
     };
-    // CONCEPT:MEDULLA-KG.storage.incremental-spatial, L37 — bind a persistent spatial index into the served `PlanCtx` so a
-    // served `Op::SpatialScan` gets pushed into the MAINTAINED per-graph
-    // `GraphSpatialIndex` instead of rebuilding a throwaway packed Hilbert R-tree on
-    // EVERY request. `None` (no factory installed, or the plan has no spatial op) keeps
-    // `spatial_scan`'s prior ephemeral-build fallback — byte-for-byte the old behavior.
     #[cfg(feature = "geo")]
     let ctx = run_unified_bind_spatial(ctx, &ops, served_spatial);
     // CONCEPT:MEDULLA-KG.query.closure-backed-source — bind the caller's owner-scoped
@@ -559,22 +483,17 @@ pub fn run_unified_with<T>(
     result
 }
 
-/// The `Op::SpatialScan` leg-binding of [`run_unified_with`] (CONCEPT:MEDULLA-KG.storage.incremental-spatial, L37): bind a
-/// persistent spatial index into the served `PlanCtx` only when the plan needs one
-/// and a live, available index was supplied — otherwise keep `spatial_scan`'s
-/// prior ephemeral-build fallback, byte-for-byte the old behavior.
+/// Bind the kept spatial index when the plan needs one
+/// (CONCEPT:MEDULLA-KG.storage.incremental-spatial, MEDULLA-FEDERATED-QUERY-R769.2).
 #[cfg(feature = "geo")]
 pub fn run_unified_bind_spatial<'a>(
     ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     ops: &[medulla_query_types::wire::Op],
     served_spatial: Option<&'a medulla_h_retrieve::secondary_indexes::ServedSpatialIndex>,
 ) -> medulla_exec_incremental::exec::PlanCtx<'a> {
-    if !plan_needs_spatial(ops) {
-        return ctx;
-    }
-    match served_spatial.filter(|s| s.available()) {
-        Some(served) => ctx.with_spatial(served),
-        None => ctx,
+    match served_spatial {
+        Some(served) if plan_needs_spatial(ops) => ctx.with_spatial(served),
+        _ => ctx,
     }
 }
 

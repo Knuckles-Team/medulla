@@ -41,7 +41,6 @@ KINDS = (
     "schedules",
     "branches",
     "claims",
-    "workflows",
     "people",
 )
 
@@ -237,35 +236,6 @@ async def read_claims(stage: Any) -> None:
 
 async def change_claims(stage: Any) -> None:
     await _evidence(stage, "evidence-2", supports=False)
-
-
-def _workflow(version: str) -> dict[str, str]:
-    digest = "sha256:" + version * 64
-    return {"workflow_id": "flow", "version": version, "content_digest": digest}
-
-
-async def _register_workflow(stage: Any, version: str) -> None:
-    registration = {
-        "identity": _workflow(version),
-        "owner_scope": "",
-        "lifecycle": "active",
-    }
-    op = {"op": "register", "registration": registration}
-    await stage.ask(f"workflow {version}", "WorkflowRegistry", {"op": op})
-
-
-async def write_workflows(stage: Any) -> None:
-    await _register_workflow(stage, "1")
-
-
-async def read_workflows(stage: Any) -> None:
-    for version in ("1", "2"):
-        op = {"op": "read", "identity": _workflow(version)}
-        await stage.ask(f"read workflow {version}", "WorkflowRegistry", {"op": op})
-
-
-async def change_workflows(stage: Any) -> None:
-    await _register_workflow(stage, "2")
 
 
 async def _paper(stage: Any, name: str, **keys: str) -> None:

@@ -452,11 +452,7 @@ fn keep_batch(
     Ok(())
 }
 
-fn open_record(
-    input: &ChunkInput<'_>,
-    now_secs: u64,
-    dir: &Path,
-) -> Result<StageRecord, RdfStageRefusal> {
+fn open_record(input: &ChunkInput<'_>, now_secs: u64) -> Result<StageRecord, RdfStageRefusal> {
     let media_type = essence(input.media_type);
     if !LINE_ORIENTED.contains(&media_type.as_str()) {
         return Err(RdfStageRefusal::new(
@@ -525,7 +521,7 @@ pub fn append_chunk(
     let dir = stage_dir(root, principal, input.stage_id);
     let mut record = match read_record(&dir)? {
         Some(record) => record,
-        None if input.seq == 0 => open_record(&input, now_secs, &dir)?,
+        None if input.seq == 0 => open_record(&input, now_secs)?,
         None => {
             return Err(RdfStageRefusal::new(
                 "RDF_STAGE_NOT_FOUND",

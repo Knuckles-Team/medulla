@@ -11,6 +11,33 @@ fn blob(value: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&value).unwrap()
 }
 
+/// `method`, as an operation of a batch.
+fn in_a_batch(method: &Method) -> Method {
+    let unpack = |bytes: &[u8]| rmp_serde::from_slice::<serde_json::Value>(bytes).unwrap();
+    let operation = match method {
+        Method::AddNode {
+            node_id,
+            properties_msgpack,
+        } => json!({"op": "add_node", "id": node_id, "properties": unpack(properties_msgpack)}),
+        Method::RemoveNode { node_id } => json!({"op": "remove_node", "id": node_id}),
+        Method::AddEdge {
+            source_id,
+            target_id,
+            properties_msgpack,
+        } => json!({"op": "add_edge", "source": source_id, "target": target_id,
+            "properties": unpack(properties_msgpack)}),
+        Method::RemoveEdge {
+            source_id,
+            target_id,
+            ..
+        } => json!({"op": "remove_edge", "source": source_id, "target": target_id}),
+        other => panic!("{other:?} is no operation of a batch"),
+    };
+    Method::BatchUpdate {
+        operations_msgpack: blob(json!([operation])),
+    }
+}
+
 /// A graph and the index that follows its commits.
 struct Followed {
     core: GraphCore,
@@ -57,6 +84,16 @@ impl Followed {
     fn commit(&mut self, method: Method) -> (IncrementalDelta, u64) {
         let events = ReasoningProjectionWakeup::events_for_methods(&[method]);
         self.wake(events, None)
+    }
+
+    /// The same write by itself, in a batch of operations, and as the rows of another write.
+    fn commit_in_turn(&mut self, method: Method) {
+        let events = match self.version % 3 {
+            0 => ReasoningProjectionWakeup::events_for_methods(&[method]),
+            1 => ReasoningProjectionWakeup::events_for_methods(&[in_a_batch(&method)]),
+            _ => ReasoningProjectionWakeup::events_for_rows(&[Method::ClearGraph], &[method]),
+        };
+        self.wake(events, None);
     }
 
     /// The relations and dependencies equal those a reading of the whole graph gives.
@@ -171,7 +208,7 @@ fn a_random_sequence_leaves_the_index_a_rebuild_gives() {
                     _ => blob(json!({"invalidation_deps": [format!("item-{}", draw(20))]})),
                 };
                 graph.core.add_node(source.clone(), properties.clone());
-                graph.commit(Method::AddNode {
+                graph.commit_in_turn(Method::AddNode {
                     node_id: source.clone(),
                     properties_msgpack: properties,
                 });
@@ -179,7 +216,7 @@ fn a_random_sequence_leaves_the_index_a_rebuild_gives() {
             }
             1 => {
                 graph.core.remove_node(source.clone());
-                graph.commit(Method::RemoveNode {
+                graph.commit_in_turn(Method::RemoveNode {
                     node_id: source.clone(),
                 });
                 "remove node"
@@ -194,7 +231,7 @@ fn a_random_sequence_leaves_the_index_a_rebuild_gives() {
                 {
                     continue;
                 }
-                graph.commit(Method::AddEdge {
+                graph.commit_in_turn(Method::AddEdge {
                     source_id: source.clone(),
                     target_id: target.clone(),
                     properties_msgpack: properties,
@@ -203,7 +240,7 @@ fn a_random_sequence_leaves_the_index_a_rebuild_gives() {
             }
             4 => {
                 graph.core.remove_edge(source.clone(), target.clone());
-                graph.commit(Method::RemoveEdge {
+                graph.commit_in_turn(Method::RemoveEdge {
                     source_id: source.clone(),
                     target_id: target.clone(),
                     relationship: None,
@@ -218,4 +255,36 @@ fn a_random_sequence_leaves_the_index_a_rebuild_gives() {
         };
         graph.assert_equals_a_rebuild(&format!("step {step}: {name} {source} {target}"));
     }
+}
+
+/// A batch that adds rows nothing is derived from copies nothing, a change of a source makes what
+/// reads it stale, and an upsert keeps a derivation it does not name and takes the one it does.
+// spec: MEDULLA-INCREMENTAL-VIEWS-R018.10
+#[test]
+fn a_batch_makes_stale_what_reads_its_rows_and_nothing_else() {
+    let mut graph = work_items();
+    let upsert = |graph: &mut Followed, id: &str, properties: serde_json::Value| {
+        let fields = properties.as_object().unwrap().clone();
+        let none = serde_json::Map::new();
+        if !graph.core.compare_and_set_fields(id, &none, &fields) {
+            graph.core.add_node(id.into(), blob(properties.clone()));
+        }
+        let operations = json!([{"op": "upsert_node", "id": id, "properties": properties}]);
+        graph.commit(Method::BatchUpdate {
+            operations_msgpack: blob(operations),
+        })
+    };
+    let (delta, copies) = upsert(&mut graph, "reading", json!({"type": "Reading"}));
+    assert_eq!((delta, copies), (IncrementalDelta::default(), 0));
+    let (delta, copies) = upsert(&mut graph, "item-0", json!({"status": "done"}));
+    assert_eq!((delta.newly_stale.len(), copies), (2, 0));
+    assert_eq!(graph.index.status_of("other"), FRESH);
+    upsert(&mut graph, "summary", json!({"title": "kept"}));
+    graph.assert_equals_a_rebuild("an upsert that names no derivation");
+    upsert(
+        &mut graph,
+        "reading",
+        json!({"invalidation_deps": ["fact"]}),
+    );
+    graph.assert_equals_a_rebuild("an upsert that names one");
 }

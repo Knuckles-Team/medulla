@@ -142,11 +142,14 @@ impl GraphCore {
         rt.read_node_blob(node_id)
     }
 
-    /// Whether the filter over all stored ids is complete and does not hold `node_id`.
+    /// Whether a row that was not in memory is not stored either. While no row is out of memory,
+    /// memory says it: a row that came back meanwhile is there now. Else the filter over all ids
+    /// says it, which holds fewer of them than a graph can grow to.
     fn is_known_absent(&self, node_id: &str) -> bool {
         self.bloom_complete
             .load(std::sync::atomic::Ordering::Acquire)
-            && !self.node_bloom.read().might_contain(node_id)
+            && (self.holds_every_row() && !self.node_properties.contains_key(node_id)
+                || !self.node_bloom.read().might_contain(node_id))
     }
 
     /// Mark `node_bloom` as reflecting the COMPLETE known durable node-id set for

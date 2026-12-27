@@ -17,7 +17,7 @@
 //! (clear, snapshot replace, adopted materialization) also raises the floor: the
 //! history before it describes a different image.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -213,6 +213,24 @@ impl NodeHistory {
             return Ok(prior.clone());
         }
         Ok(live())
+    }
+
+    /// The nodes that were written after `version`, those no version covers yet included; `None`
+    /// when the history does not reach back that far.
+    pub(crate) fn written_since(&self, version: u64) -> Option<BTreeSet<String>> {
+        if self.is_off() || NODE_HISTORY_LIMIT.load(Ordering::Acquire) == 0 {
+            return None;
+        }
+        let inner = self.inner.lock();
+        let later = inner
+            .order
+            .iter()
+            .rev()
+            .take_while(|(stamp, _)| *stamp > version);
+        let ids = later
+            .map(|(_, id)| id)
+            .chain(inner.pending.iter().map(|(id, _)| id));
+        (version >= inner.floor).then(|| ids.cloned().collect())
     }
 
     /// The lowest version [`Self::image_at`] answers.

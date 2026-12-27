@@ -94,11 +94,7 @@ fn claim(
 
 fn row(temp: &TempShard, tag: &str, id: &'static str) -> Vec<u8> {
     with_nodes(&temp.shard, tag, |nodes| {
-        Ok(nodes
-            .get((GRAPH, id))?
-            .expect("the item has a row")
-            .value()
-            .to_vec())
+        Ok(nodes.get(id)?.expect("the item has a row"))
     })
 }
 

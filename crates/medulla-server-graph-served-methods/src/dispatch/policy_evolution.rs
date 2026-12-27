@@ -189,10 +189,10 @@ async fn write_node(
         method,
     )
     .await;
+    if let Some(refusal) = response.refusal_text() {
+        return Err(refusal);
+    }
     let stored: PolicyRecordStored = match response {
-        Response {
-            error: Some(error), ..
-        } => return Err(error),
         Response {
             result: Some(payload),
             ..

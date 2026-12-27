@@ -16,6 +16,7 @@
 //! fail-closed bootstrap image: it grants no action to any non-System identity.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use medulla_identity_core_types_store::store::IdentityStore;
 use medulla_identity_types::rbac_elevation::ElevationLedger;
@@ -45,9 +46,10 @@ pub struct RbacPolicy {
     /// recorded in the store's own audit trail. Omitted while empty, so an
     /// engine that never uses it keeps its bytes. Not part of the policy
     /// digest: its authority reaches RBAC only through the projected roles,
-    /// grants and identities, which are.
-    #[serde(default, skip_serializing_if = "IdentityStore::is_empty")]
-    identity: IdentityStore,
+    /// grants and identities, which are. Shared, so a read holds the state it answers from
+    /// without a copy and without the lock of the server (MEDULLA-IDENTITY-R781).
+    #[serde(default, skip_serializing_if = "no_identities")]
+    identity: Arc<IdentityStore>,
     /// EH-560 governed changes: two-person approvals EG proves, in the same
     /// image as the rest of the authorization state. Omitted while empty.
     #[serde(default, skip_serializing_if = "GovernedLedger::is_empty")]
@@ -88,6 +90,11 @@ fn is_one_tenant_role(left: &str, right: &str) -> bool {
         || left_tenant
             .zip(right_tenant)
             .is_some_and(|(left, right)| medulla_types::tenant_identity::same_tenant(left, right))
+}
+
+/// Whether the image omits the identity store.
+fn no_identities(store: &Arc<IdentityStore>) -> bool {
+    store.is_empty()
 }
 
 impl RbacPolicy {
@@ -159,8 +166,19 @@ impl RbacPolicy {
         &self.identity
     }
 
+    /// The identity store as it is now, shared: a later write changes another copy.
+    pub fn shared_identity_store(&self) -> Arc<IdentityStore> {
+        Arc::clone(&self.identity)
+    }
+
+    /// The store to change in place; copied first while a reader still holds this state.
     pub(crate) fn identity_store_mut(&mut self) -> &mut IdentityStore {
-        &mut self.identity
+        Arc::make_mut(&mut self.identity)
+    }
+
+    /// Put `next` in the place of the whole store.
+    pub(crate) fn replace_identity_store(&mut self, next: impl Into<Arc<IdentityStore>>) {
+        self.identity = next.into();
     }
 
     /// Replace every role and grant in the store-owned `idm:` namespace with

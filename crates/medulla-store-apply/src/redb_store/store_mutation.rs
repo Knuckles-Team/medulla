@@ -1067,10 +1067,8 @@ mod outbox_reactivation_tests {
     fn has_node(shard: &Shard, node: &str) -> bool {
         let handle = shard.graph(GRAPH).unwrap();
         let read = shard.read(&handle).unwrap();
-        let nodes = read
-            .scoped_owner_table(medulla_store::redb_store::NODES)
-            .unwrap();
-        nodes.get((GRAPH, node)).unwrap().is_some()
+        let nodes = medulla_store::redb_store::StoredRows::open(&read, DurableCrypto::none());
+        nodes.unwrap().holds(node).unwrap()
     }
 
     fn callback_budget(write: &ShardWrite<'_>) -> Result<(), String> {

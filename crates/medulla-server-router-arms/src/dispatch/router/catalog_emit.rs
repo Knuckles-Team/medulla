@@ -278,6 +278,29 @@ async fn read_work_item(
     .await
 }
 
+/// The registration `identity` as the caller sees it. A run of a workflow its caller does not see
+/// is cataloged without the link.
+#[cfg(feature = "rdf")]
+async fn seen_definition(
+    state: &Arc<RwLock<ServerState>>,
+    verified_context: &VerifiedRequestContext,
+    graph: &str,
+    identity: &medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity,
+) -> Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry> {
+    use medulla_server_api_knob_config::seen_workflows::{seen_workflow, workflow_reader};
+    let current = medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
+    let (core, authority) =
+        medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
+            &current,
+            graph,
+            verified_context,
+            &format!("GRAPH_NOT_FOUND: {graph}"),
+        )
+        .ok()?;
+    let sees = |id: &str, row: &[u8]| authority.can_see_node(row, core.is_schema_node(id));
+    seen_workflow(&core, sees, workflow_reader(&authority), identity).ok()
+}
+
 /// Catalog every run of a committed terminal result. Each run links to the definition its work
 /// item row recorded at submit. The first refusal stops the rest; a replay of the same commit
 /// emits them all again (the triples are idempotent).
@@ -291,7 +314,10 @@ pub async fn commit_runs(
 ) -> Result<(), String> {
     for run in runs {
         let view = read_work_item(state, req, verified_context, graph, run).await;
-        let definition = definition_of(view.as_ref());
+        let definition = match definition_of(view.as_ref()) {
+            Some(identity) => seen_definition(state, verified_context, graph, &identity).await,
+            None => None,
+        };
         commit_asset(
             state,
             req,

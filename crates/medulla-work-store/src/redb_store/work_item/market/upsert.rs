@@ -34,22 +34,18 @@ const GAP_MARKET_AGENT: &str = "eg:work-market";
 const GAP_MARKET_POLICY: &str = "eg/work-market/v1";
 
 /// The tables a `GapUpsert` writes.
-pub struct GapUpsertTables<'args, 'table> {
+pub struct GapUpsertTables<'args, 'table, 'w, 'g> {
     pub graph: &'args str,
-    pub nodes: &'args mut NodeRows<'table>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions: &'args mut TransitionRows<'table>,
-    pub edges: &'args mut ScopedOwnerTableMut<
-        'table,
-        (&'static str, &'static str, &'static str, u32),
-        &'static [u8],
-    >,
+    pub edges: &'args EdgeRows<'w, 'g>,
     pub command_sequences: &'args mut ScopedOwnerTableMut<'table, &'static str, u64>,
 }
 
 /// Apply one `GapUpsert` and encode its typed result.
 pub fn apply_gap_upsert_rows(
     request: &GapUpsertRequest,
-    tables: GapUpsertTables<'_, '_>,
+    tables: GapUpsertTables<'_, '_, '_, '_>,
     scope: WorkItemCommitScope<'_, '_>,
 ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     request.validate()?;
@@ -62,7 +58,7 @@ pub fn apply_gap_upsert_rows(
     } = tables;
     let (crypto, now_ms) = (scope.crypto, scope.authoritative_now_ms);
     let tenant = request.tenant.as_str();
-    let (mut gap, outcome) = match load_gap(nodes, graph, tenant, &request.gap_id, crypto)? {
+    let (mut gap, outcome) = match load_gap(nodes, tenant, &request.gap_id)? {
         None => (
             request.fresh_gap(gap_work_item_id(tenant, &request.gap_id, 1), now_ms),
             GapUpsertOutcome::Created,
@@ -143,6 +139,7 @@ fn gap_submission(
     ]);
     SubmitWorkItemRequest {
         child_input: None,
+        conversation_id: None,
         workflow: None,
         conversation: None,
         run_id: None,

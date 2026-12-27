@@ -11,11 +11,10 @@
 use super::agent_library_upgrade::{
     inspect_agent_library_capability_reward_upgrade, inspect_agent_library_concept_lineage_upgrade,
     inspect_agent_library_mcp_catalog_upgrade, inspect_agent_library_retry_allowance_upgrade,
-    inspect_graph_shard_upgrade, inspect_kv_cold_tier_upgrade, inspect_rbac_upgrade,
-    inspect_semantic_index_promotion_upgrade, upgrade_agent_library_capability_reward,
-    upgrade_agent_library_concept_lineage, upgrade_agent_library_mcp_catalog,
-    upgrade_agent_library_retry_allowances, upgrade_graph_shard, upgrade_kv_cold_tier,
-    upgrade_rbac, upgrade_semantic_index_promotion, GraphShardSource, OwnerLayoutUpgradeReport,
+    inspect_kv_cold_tier_upgrade, inspect_rbac_upgrade, inspect_semantic_index_promotion_upgrade,
+    upgrade_agent_library_capability_reward, upgrade_agent_library_concept_lineage,
+    upgrade_agent_library_mcp_catalog, upgrade_agent_library_retry_allowances,
+    upgrade_kv_cold_tier, upgrade_rbac, upgrade_semantic_index_promotion, OwnerLayoutUpgradeReport,
     RbacSource,
 };
 use super::agent_library_upgrade::{upgrade_jobs, JobsSource};
@@ -25,12 +24,7 @@ use super::layout::OwnerLayout;
 use super::lineage::{
     layout_predecessors, AGENT_LIBRARY_BEFORE_CAPABILITY_REWARD,
     AGENT_LIBRARY_BEFORE_CONCEPT_LINEAGE, AGENT_LIBRARY_BEFORE_MCP_CATALOG,
-    AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES, GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
-    GRAPH_SHARD_BEFORE_CURRENT_PLANS, GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
-    GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS, GRAPH_SHARD_BEFORE_ENRICHMENT,
-    GRAPH_SHARD_BEFORE_OBSERVER_EVENTS, GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
-    GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS, GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
-    GRAPH_SHARD_BEFORE_WRITE_LEDGER, JOBS_BEFORE_JOB_MACHINE, JOBS_BEFORE_TASK_DEAD_LETTER,
+    AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES, JOBS_BEFORE_JOB_MACHINE, JOBS_BEFORE_TASK_DEAD_LETTER,
     JOBS_BEFORE_TASK_QUEUE, KV_BEFORE_NAMESPACE_COLD, RBAC_BEFORE_DATA_PRODUCTS,
     RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION, SQL_BEFORE_DURABLE_ANN,
     SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES, SQL_BEFORE_SOURCE_CHECKPOINTS,
@@ -156,39 +150,6 @@ macro_rules! offline_upgrade {
 /// reports them.
 pub static OFFLINE_STORE_UPGRADES: &[OfflineStoreUpgrade] = &[
     offline_upgrade!(
-        GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeEffectReceipts
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeRunCheckpoints
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeCurrentPlans
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
         SQL_BEFORE_SOURCE_CHECKPOINTS,
         inspect_sql_source_checkpoint_upgrade,
         upgrade_sql_source_checkpoints
@@ -232,28 +193,6 @@ pub static OFFLINE_STORE_UPGRADES: &[OfflineStoreUpgrade] = &[
         AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES,
         inspect_agent_library_retry_allowance_upgrade,
         upgrade_agent_library_retry_allowances
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_ENRICHMENT,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeEnrichment
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeAuditRequests
-        ),
-        upgrade_graph_shard
     ),
     offline_upgrade!(
         SEMANTIC_INDEX_BEFORE_PROMOTION,
@@ -319,61 +258,6 @@ pub static OFFLINE_STORE_UPGRADES: &[OfflineStoreUpgrade] = &[
             JobsSource::NoDeadLetterTable
         ),
         upgrade_jobs
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeDecisionCertificates
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeReservationTombstoneRemoval
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_WRITE_LEDGER,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeWriteLedger
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeWorkItemTransitions
-        ),
-        upgrade_graph_shard
-    ),
-    offline_upgrade!(
-        GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
-        |path, identity, integrity, options| inspect_graph_shard_upgrade(
-            path,
-            identity,
-            integrity,
-            options,
-            GraphShardSource::BeforeObserverEvents
-        ),
-        upgrade_graph_shard
     ),
 ];
 
@@ -467,16 +351,16 @@ pub fn classify_recovered_owner_store_format(path: &Path) -> Result<RecoveredFor
         .map_err(UnreadStore::Undeclared)
 }
 
-/// Whether the closed graph shard at `path` holds a node.
+/// Whether the closed graph shard at `path` holds a row of a graph.
 pub fn graph_shard_holds_nodes(path: &Path) -> Result<bool, String> {
     use redb::{ReadableDatabase as _, ReadableTableMetadata as _};
 
     let database = medulla_storage_recovery::physical::read_only::open_database(path)?;
     let read = database.begin_read().map_err(|error| error.to_string())?;
-    let nodes = read
-        .open_table(medulla_storage_recovery::shard_tables::NODES)
+    let heads = read
+        .open_table(medulla_storage_recovery::shard_tables::GRAPH_HEADS)
         .map_err(|error| error.to_string())?;
-    nodes
+    heads
         .is_empty()
         .map(|empty| !empty)
         .map_err(|error| error.to_string())

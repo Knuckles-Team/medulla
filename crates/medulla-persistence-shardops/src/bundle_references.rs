@@ -8,7 +8,8 @@
 use std::path::{Path, PathBuf};
 
 use medulla_protocol_types_result_contract::storage_wire::{StoreEntry, StoreState};
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
+use medulla_store::redb_store::segments::{each_node_of_file, graphs_of_file};
+use medulla_store::redb_store::DurableCrypto;
 use redb::{ReadableDatabase as _, ReadableTable as _, TableDefinition};
 use sha2::{Digest as _, Sha256};
 
@@ -18,7 +19,6 @@ const S3_INDEX: &str = "s3-index/kv.redb";
 const S3_OBJECTS: &str = "s3:objects";
 const BLOB_STORES: [&str; 2] = ["blob.redb", "s3-blob/blob.redb"];
 
-const NODES: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("nodes");
 const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("kv");
 const CHUNKS: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("cas_chunks");
 const FILES: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("cas_blobs");
@@ -31,7 +31,7 @@ pub struct ReferenceCheck {
     pub held: u64,
     /// References whose file the bundle does not hold.
     pub dangling: u64,
-    /// Nodes that could not be read, because they are encrypted and no data key is configured.
+    /// Nodes that could not be read, and graphs that could not be opened with the configured key.
     pub unread: u64,
 }
 
@@ -54,8 +54,8 @@ impl ReferenceCheck {
         }
         if self.unread > 0 {
             notices.push(format!(
-                "{} records are encrypted and no data key is configured, so their references to \
-                 files were not checked.",
+                "{} graphs or records can not be read with the configured data key, so their \
+                 references to files were not checked.",
                 self.unread
             ));
         }
@@ -188,7 +188,7 @@ pub fn files_outside(bundle: &Path, place: &str) -> Result<StoreEntry, String> {
 pub fn check_references(
     bundle: &Path,
     foreign: bool,
-    cipher: Option<&dyn StoredRowCipher>,
+    crypto: DurableCrypto<'_>,
 ) -> Result<ReferenceCheck, String> {
     let mut stores = Vec::new();
     for name in BLOB_STORES {
@@ -228,26 +228,33 @@ pub fn check_references(
         }
     }
     for shard in medulla_store::redb_layout::discover_current_shards(bundle)? {
-        let Some(nodes) = table(&shard, NODES)? else {
-            continue;
-        };
-        for row in nodes.iter().map_err(text)? {
-            let (key, value) = row.map_err(text)?;
-            // The media runtime seals its own rows, which link to no file by a property.
-            let (_, node) = key.value();
-            if node.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) {
-                continue;
+        let database = medulla_storage_recovery::physical::read_only::open_database(&shard)?;
+        let read = database.begin_read().map_err(text)?;
+        for graph in graphs_of_file(&read)? {
+            let mut failed = None;
+            let walked = each_node_of_file(&read, &graph, crypto, |node, row| {
+                // The media runtime seals its own rows, which link to no file by a property.
+                if node.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) {
+                    return Ok(());
+                }
+                match row.map(|row| node_digest(&row)) {
+                    Err(_) => check.unread += 1,
+                    Ok(None) => {}
+                    Ok(Some(digest)) => match held(&digest) {
+                        Ok(held) => check.count(held),
+                        Err(error) => {
+                            failed = Some(error);
+                            return Err("a file store can not be read".to_string());
+                        }
+                    },
+                }
+                Ok(())
+            });
+            if let Some(error) = failed {
+                return Err(error);
             }
-            let row = match cipher {
-                Some(cipher) => cipher.unseal(value.value()).ok(),
-                None if medulla_kernel::crypto::is_sealed(value.value()) => None,
-                None => Some(value.value().to_vec()),
-            };
-            match row.map(|row| node_digest(&row)) {
-                None => check.unread += 1,
-                Some(None) => {}
-                Some(Some(digest)) => check.count(held(&digest)?),
-            }
+            // Without its key a graph opens as a whole or not at all.
+            check.unread += u64::from(walked.is_err());
         }
     }
     Ok(check)
@@ -303,7 +310,8 @@ mod tests {
                 (("s3:zones", "other"), vec![0xc1]),
             ],
         );
-        let check = |foreign| check_references(bundle.path(), foreign, None).unwrap();
+        let check =
+            |foreign| check_references(bundle.path(), foreign, DurableCrypto::none()).unwrap();
 
         // The file is named and its only part is not there.
         assert_eq!((check(false).held, check(false).dangling), (0, 3));

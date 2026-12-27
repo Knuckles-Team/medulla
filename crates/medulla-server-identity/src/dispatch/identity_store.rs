@@ -8,8 +8,10 @@
 //!    EXACT `identity:*` authority before any expensive work, then derives
 //!    every hash, verdict and sealed value and clears every plaintext secret.
 //!    A replicated apply keeps the stamp its leader derived.
-//! 2. [`dispatch_identity`] applies the stamped op to the store and its RBAC
-//!    projection in one durable write.
+//! 2. [`dispatch_identity`] answers an op that has nothing to write from the
+//!    state of the store it finds, without the write lock and without a copy
+//!    (MEDULLA-IDENTITY-R781). Every other op it applies to the store and its
+//!    RBAC projection in one durable write.
 
 use std::sync::Arc;
 
@@ -67,7 +69,7 @@ pub async fn stamp_identity(
         let guard =
             medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
         (
-            guard.isolation.rbac().identity_store().clone(),
+            guard.isolation.rbac().shared_identity_store(),
             guard.auth_secret.clone(),
             guard
                 .isolation
@@ -122,6 +124,59 @@ fn record_refusal(state: &ServerState, op: &IdentityOp, stamp: &IdentityStamp) {
     );
 }
 
+type Outcome = Result<
+    medulla_identity_core_types::identity::IdentityReply<
+        medulla_identity_core_types::acl::RequestContextClaims,
+    >,
+    String,
+>;
+
+/// Whether an external caller was refused for want of authority.
+fn lacks_authority(outcome: &Outcome, authority: ElevationStampAuthority) -> bool {
+    let refused = IdentityRefusal::NotAuthorized.as_str();
+    authority == ElevationStampAuthority::External
+        && outcome
+            .as_ref()
+            .is_err_and(|error| error.starts_with(refused))
+}
+
+/// Answer an op that has nothing to write; `None` when it has.
+///
+/// The read lock is held to take the state and the standing of the caller together, and is
+/// given back before the answer is made. A withdrawal that was answered before this read
+/// began is therefore in that state, and the answer comes from this one state alone.
+async fn read_identity(
+    state: &Arc<RwLock<ServerState>>,
+    op: &IdentityOp,
+    stamp: &IdentityStamp,
+    context: &VerifiedRequestContext,
+    authority: ElevationStampAuthority,
+) -> Option<Outcome> {
+    if !resolution_context::may_be_answered(op) {
+        return None;
+    }
+    let (reading, server) = {
+        let guard =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
+        (
+            guard.isolation.identity_reading(&stamp.actor.principal_id),
+            Arc::clone(&guard.context),
+        )
+    };
+    let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let caller = resolution_context::ReadCaller {
+        context,
+        authority,
+        server: &server,
+    };
+    let outcome =
+        resolution_context::answer_and_compose(&reading, op, stamp, &caller, now_ms).transpose()?;
+    if lacks_authority(&outcome, authority) {
+        record_refusal(&*state.read().await, op, stamp);
+    }
+    Some(outcome)
+}
+
 /// Apply one stamped identity op.
 pub async fn dispatch_identity(
     state: &Arc<RwLock<ServerState>>,
@@ -136,17 +191,15 @@ pub async fn dispatch_identity(
     if authority == ElevationStampAuthority::External && stamp.actor != identity_actor(context) {
         return Response::err(req_id, FORGED);
     }
+    if let Some(answer) = read_identity(state, &op, &stamp, context, authority).await {
+        return respond(req_id, &op, &stamp, answer);
+    }
     let mut guard = medulla_server_api::state::timed_write(state).await;
     // Credential expiry and session touches use time at apply, not before contention.
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let outcome =
         resolution_context::apply_and_compose(&mut guard, &op, &stamp, context, authority, now_ms);
-    let refused = IdentityRefusal::NotAuthorized.as_str();
-    if authority == ElevationStampAuthority::External
-        && outcome
-            .as_ref()
-            .is_err_and(|error| error.starts_with(refused))
-    {
+    if lacks_authority(&outcome, authority) {
         record_refusal(&guard, &op, &stamp);
     }
     let outcome = mfa_totp::finish(&guard, &op, &stamp, now_ms, outcome);
@@ -155,17 +208,7 @@ pub async fn dispatch_identity(
     respond(req_id, &op, &stamp, outcome)
 }
 
-pub fn respond(
-    req_id: u64,
-    op: &IdentityOp,
-    stamp: &IdentityStamp,
-    outcome: Result<
-        medulla_identity_core_types::identity::IdentityReply<
-            medulla_identity_core_types::acl::RequestContextClaims,
-        >,
-        String,
-    >,
-) -> Response {
+pub fn respond(req_id: u64, op: &IdentityOp, stamp: &IdentityStamp, outcome: Outcome) -> Response {
     match outcome {
         Ok(reply) => {
             if op.is_mutation() {

@@ -37,6 +37,77 @@ pub struct UserView {
     pub created_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_login_at_ms: Option<u64>,
+    /// What a session of this principal would be issued with now (MEDULLA-IDENTITY-R781.1).
+    /// Only `get_user` answers it, and only for a principal that may sign in. It proves nothing:
+    /// no credential was shown, and it is no session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing: Option<UserStanding>,
+}
+
+/// The rights that follow now for one principal, from the function a session is issued from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct UserStanding {
+    /// The effective roles: its own, those of its groups and those of its provider links.
+    pub roles: BTreeSet<String>,
+    /// The groups it belongs to.
+    pub groups: BTreeSet<String>,
+    /// The registered scopes of these roles.
+    pub scopes: BTreeSet<String>,
+    /// A group of it requires a second factor.
+    pub mfa_required: bool,
+    /// It has a confirmed second factor.
+    pub mfa_enrolled: bool,
+}
+
+/// One page of `list_holders` (MEDULLA-IDENTITY-R782).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HolderPage {
+    pub holders: Vec<HolderView>,
+    /// The `after` of the next page; absent on the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// A principal that would hold the asked right or role in a session issued now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HolderView {
+    pub principal_id: String,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub kind: UserKind,
+    /// Every way it holds it, never empty.
+    pub ways: BTreeSet<HolderWay>,
+}
+
+/// One way to a right or a role.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct HolderWay {
+    /// The role that carries it.
+    pub role: String,
+    pub from: HolderSource,
+    /// The role does not name the right: it carries `kg:admin`, which stands in for it.
+    pub administrator: bool,
+}
+
+/// Where a principal has a role from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum HolderSource {
+    /// It was given the role itself.
+    Own,
+    /// A group it belongs to has the role.
+    Group(String),
+    /// A link to this identity provider maps to the role.
+    Provider(String),
 }
 
 impl UserView {
@@ -78,6 +149,7 @@ impl UserView {
             recovery_codes_left,
             created_at_ms,
             last_login_at_ms,
+            standing: None,
         }
     }
 }
@@ -251,6 +323,7 @@ pub enum IdentityReply<C = ()> {
     },
     User(UserView),
     Users(Vec<UserView>),
+    Holders(HolderPage),
     Resolution(PrincipalResolution<C>),
     Authenticate(AuthenticateResult),
     Sessions(Vec<SessionView>),
@@ -324,6 +397,7 @@ impl IdentityReply {
             Self::Config(value) => IdentityReply::Config(value),
             Self::User(value) => IdentityReply::User(value),
             Self::Users(value) => IdentityReply::Users(value),
+            Self::Holders(value) => IdentityReply::Holders(value),
             Self::Authenticate(value) => IdentityReply::Authenticate(value),
             Self::Sessions(value) => IdentityReply::Sessions(value),
             Self::SessionRecord(value) => IdentityReply::SessionRecord(value),

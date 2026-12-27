@@ -69,7 +69,8 @@ pub struct CommittedSeries<'a> {
 }
 
 impl CommittedSeries<'_> {
-    /// No store or scope holds no points; a store that can not read them refuses.
+    /// The committed points. A plan without the store or its scope is refused, because no points
+    /// would say that the series has none (MEDULLA-FEDERATED-QUERY-R769.1).
     fn range(
         &self,
         series: &str,
@@ -77,7 +78,7 @@ impl CommittedSeries<'_> {
         to_ns: i64,
     ) -> Result<Vec<(i64, Vec<f64>)>, String> {
         let (Some(store), Some(tenant), Some(graph)) = (self.store, self.tenant, self.graph) else {
-            return Ok(Vec::new());
+            return Err(super::index_not_ready("time series store", "absent"));
         };
         let points = store
             .range_scoped(
@@ -117,7 +118,8 @@ impl CommittedSeries<'_> {
 /// plan (tsdb-in-plan fusion, CONCEPT:MEDULLA-KG.query.native-time-series).
 ///
 /// Bounds are `f64` SECONDS on the wire; the store's range is half-open `[from, to)` in
-/// nanoseconds. No store, an unknown series or an empty point contribute nothing;
+/// nanoseconds. An unknown series or an empty point contributes nothing; without the store the
+/// stage is refused, unless the transaction staged every series it asks for;
 /// a stored series that can not be read refuses with its name. Rows are ordered by series (in request order), then by timestamp.
 ///
 /// Several committed versions of one point (a correction, a derived series' revision,
@@ -140,8 +142,14 @@ pub fn tsdb_scan_op(
     for sid in series {
         // The store keeps every version of a point (equal timestamps in arrival order):
         // the last one is the latest correction. Staged points then shadow committed.
-        let mut merged: BTreeMap<i64, Vec<f64>> =
-            committed.range(sid, from_ns, to_ns)?.into_iter().collect();
+        // Without a store a series can only be one that the transaction staged itself.
+        let own = committed.store.is_none() && staged.is_some_and(|s| s.series.contains_key(sid));
+        let stored = if own {
+            Vec::new()
+        } else {
+            committed.range(sid, from_ns, to_ns)?
+        };
+        let mut merged: BTreeMap<i64, Vec<f64>> = stored.into_iter().collect();
         merged.extend(
             staged
                 .map(|s| s.range(sid, from_ns, to_ns))

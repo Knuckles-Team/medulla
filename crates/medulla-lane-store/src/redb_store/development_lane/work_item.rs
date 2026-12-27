@@ -4,8 +4,7 @@ use super::types::{LaneDecision, LaneWorkItem};
 use medulla_protocol_types::protocol::DevelopmentLaneWorkItemKind;
 use medulla_result_types::epistemic_operations::DevelopmentLaneCleanupIntent;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
-use medulla_storage::ScopedOwnerTableMut;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
+use medulla_store::redb_store::{decode_durable, NodeRows};
 
 // Private redb-transaction-scoped helper: every parameter is a distinct
 // required assertion against the borrowed row (table handle, identity,
@@ -23,19 +22,13 @@ pub struct WorkItemProjection {
 
 /// Unseal and decode one WorkItem node's properties.
 pub fn load_work_item_props(
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
-    graph: &str,
+    nodes: &NodeRows<'_, '_>,
     work_item_id: &str,
-    crypto: DurableCrypto<'_>,
 ) -> Result<serde_json::Map<String, serde_json::Value>, LaneDecision> {
     let bytes = nodes
-        .get((graph, work_item_id))
+        .get(work_item_id)
         .map_err(|_| LaneDecision::Invalid)?
-        .map(|value| {
-            crypto
-                .unseal(value.value())
-                .map_err(|_| LaneDecision::Invalid)
-        })
+        .map(|value| Ok::<_, String>(value).map_err(|_| LaneDecision::Invalid))
         .transpose()?
         .ok_or(LaneDecision::NotFound)?;
     decode_durable(&bytes).map_err(|_| LaneDecision::Invalid)
@@ -226,8 +219,7 @@ pub fn lane_work_item_status(
 
 #[allow(clippy::too_many_arguments)]
 pub fn load_work_item(
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
-    graph: &str,
+    nodes: &NodeRows<'_, '_>,
     work_item_id: &str,
     tenant: &str,
     owner: Option<&str>,
@@ -238,11 +230,10 @@ pub fn load_work_item(
     expected_kind: DevelopmentLaneWorkItemKind,
     require_terminal: bool,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
     expected_intent: Option<&DevelopmentLaneIntent>,
     expected_cleanup: Option<(&str, &str, u64)>,
 ) -> Result<LaneWorkItem, LaneDecision> {
-    let props = load_work_item_props(nodes, graph, work_item_id, crypto)?;
+    let props = load_work_item_props(nodes, work_item_id)?;
     work_item_identity_decision(&props, tenant, expected_kind)?;
     work_item_tuple_decision(&props, attempt, lease_epoch, fencing_token, work_item_fence)?;
     let status = lane_work_item_status(&props)?;

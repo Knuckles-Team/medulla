@@ -51,7 +51,6 @@ SHUT = "fleet-shut"
 IDENTITY = {
     "workflow_id": "wf-connector-agents",
     "version": "1.0.0",
-    "content_digest": "sha256:" + "c" * 64,
 }
 QUESTIONS = [
     {"text": "Which invoices are on the list?", "connector": "fleet-books"},
@@ -164,9 +163,10 @@ def test_a_workflow_is_registered_and_started_with_the_agent_of_a_connector(
     library: Library, questions: list[dict[str, str]]
 ) -> None:
     client, pin = library.client, _agent_of(*library.ask(questions[0]["text"]))
-    assert library.register(pin)["steps"][0]["agent"] == pin
+    stored = library.register(pin)
+    assert stored["steps"][0]["agent"] == pin
     asked = workflow_plan_request(
-        TEST_TENANT, "connector", GRAPH, IDENTITY, library.schema
+        TEST_TENANT, "connector", GRAPH, stored["identity"], library.schema
     )
     plan = verify_task_plan_receipt(
         library.decide(asked), asked, expected_principal=TEST_AGENT_ID

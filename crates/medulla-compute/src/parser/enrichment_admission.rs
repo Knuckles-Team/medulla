@@ -344,6 +344,7 @@ fn native_request(
     );
     Ok(SubmitWorkItemRequest {
         child_input: None,
+        conversation_id: None,
         workflow: None,
         conversation: None,
         run_id: None,

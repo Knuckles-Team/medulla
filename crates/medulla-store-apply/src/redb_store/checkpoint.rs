@@ -194,28 +194,15 @@ fn apply_checkpoint_dump(
     work_item_capability::clear_graph_rows(write, graph)?;
     medulla_store::redb_store::enrichment_budget::clear_graph_rows(write, graph)?;
 
-    let mut tables = GraphRowTables::open(member)?;
-    clear_graph_rows(
-        graph,
-        &mut tables.nodes,
-        &mut tables.work_item_transitions,
-        &mut tables.edges,
-    )?;
+    let mut tables = GraphRowTables::open(member, crypto)?;
+    clear_graph_rows(graph, &tables.nodes, &mut tables.work_item_transitions)?;
     for (id, props) in &dump.nodes {
-        let blob = crypto.seal_kept_node(id, props)?;
-        tables
-            .nodes
-            .insert((graph, id.as_str()), blob.as_ref())
-            .map_err(|e| e.to_string())?;
+        tables.nodes.insert_kept(id, props)?;
         open_items::note_encoded(&mut tables.work_item_transitions, graph, id, props)?;
     }
     for (src, tgt, props) in &dump.edges {
-        let ordinal = next_edge_ordinal(&tables.edges, graph, src, tgt)?;
-        let blob = crypto.seal_kept_edge(src, tgt, props)?;
-        tables
-            .edges
-            .insert((graph, src.as_str(), tgt.as_str(), ordinal), blob.as_ref())
-            .map_err(|e| e.to_string())?;
+        let ordinal = tables.edges.next_ordinal(src, tgt)?;
+        tables.edges.insert_kept((src, tgt, ordinal), props)?;
     }
     let semantic = crypto.seal(&dump.semantic);
     tables
@@ -443,27 +430,14 @@ pub fn restore_graph_rows(
     let applied: Result<(), String> = (|| {
         let member = write.graph(graph)?;
         {
-            let mut tables = GraphRowTables::open(member)?;
-            clear_graph_rows(
-                graph,
-                &mut tables.nodes,
-                &mut tables.work_item_transitions,
-                &mut tables.edges,
-            )?;
+            let mut tables = GraphRowTables::open(member, crypto)?;
+            clear_graph_rows(graph, &tables.nodes, &mut tables.work_item_transitions)?;
             for (id, props) in nodes {
-                let blob = crypto.seal_kept_node(id, props)?;
-                tables
-                    .nodes
-                    .insert((graph, id.as_str()), blob.as_ref())
-                    .map_err(|e| e.to_string())?;
+                tables.nodes.insert_kept(id, props)?;
             }
             for (src, tgt, props) in edges {
-                let ordinal = next_edge_ordinal(&tables.edges, graph, src, tgt)?;
-                let blob = crypto.seal_kept_edge(src, tgt, props)?;
-                tables
-                    .edges
-                    .insert((graph, src.as_str(), tgt.as_str(), ordinal), blob.as_ref())
-                    .map_err(|e| e.to_string())?;
+                let ordinal = tables.edges.next_ordinal(src, tgt)?;
+                tables.edges.insert_kept((src, tgt, ordinal), props)?;
             }
         }
         // The row handles above are dropped: redb opens a table once per transaction.

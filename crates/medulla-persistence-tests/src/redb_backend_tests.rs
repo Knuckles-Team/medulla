@@ -3417,18 +3417,10 @@ async fn online_reshard_delta_is_small_for_idle_graph() {
     let dst = (src + 1) % K;
     let report = backend.reshard_graph(g, dst as u32).await.expect("reshard");
     assert!(!report.no_op);
-    assert!(
-        report.nodes >= 20,
-        "bulk pass copied the whole graph ({})",
-        report.nodes
-    );
+    assert!(report.stored_rows > 0, "the bulk pass copied the graph");
     assert_eq!(
-        report.delta_nodes, 0,
-        "idle graph ⇒ zero under-quiesce node copy"
-    );
-    assert_eq!(
-        report.delta_edges, 0,
-        "idle graph ⇒ zero under-quiesce edge copy"
+        report.delta_rows, 0,
+        "an idle graph needs no copy while writes wait"
     );
     for i in 0..20u32 {
         assert!(

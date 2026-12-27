@@ -20,8 +20,23 @@ use medulla_store_apply::redb_store::store_control::commit_ops;
 
 const GRAPH: &str = "restore-graph";
 
+/// Bring the waiting changes of `graph` into its blocks. The write after it leaves a piece again, so
+/// that each table of the nodes and edges holds a row.
+pub(crate) fn fold(shard: &Shard, graph: &str, id: &str) {
+    let members = shard.graph_members(&[graph]).unwrap();
+    let (group, batches) = shard.admit_maintenance(&members, id).unwrap();
+    let write = ShardWrite::open(shard, &group, &members, &batches).unwrap();
+    let folded = medulla_store_apply::redb_store::scrub::fold(&write, graph, DurableCrypto::none());
+    let finished = write.finish();
+    folded.unwrap();
+    finished.unwrap();
+    shard
+        .commit_drain_with(group, &batches, 2, DrainCommit::default())
+        .unwrap();
+}
+
 /// Writes the least row the graph can own into every graph-scoped table but
-/// `nodes`, `edges` and `skipped`, so each table of the registry holds a row to carry.
+/// those of the nodes and edges and `skipped`, so each table of the registry holds a row to carry.
 pub(crate) struct SeedFloorRows<'m, 'g> {
     pub(crate) member:
         &'m medulla_transaction::AdmittedOwnerWrite<'g, medulla_storage::GraphShardOwner>,
@@ -140,6 +155,8 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
     )
     .unwrap();
 
+    fold(&source, GRAPH, "restore-seed-fold");
+
     // One row in every other graph-scoped table, in one maintenance write.
     let members = source.graph_members(&[GRAPH]).unwrap();
     let (group, batches) = source
@@ -168,6 +185,8 @@ fn a_restore_round_trip_carries_every_graph_scoped_table() {
         .iter()
         .copied()
         .filter(|name| owner_row_key(name, OwnerLayout::GraphShard) == RowKey::ScopePrefixed)
+        .filter(|name| !PAGED_GRAPH_TABLES.contains(name))
+        .chain(["nodes", "edges"])
         .collect();
     assert!(registry.len() >= 50, "{registry:?}");
     for name in &registry {

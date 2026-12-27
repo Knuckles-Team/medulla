@@ -615,8 +615,14 @@ fn bundle_shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCount
 /// file-wide Raft, 2PC and matview tables are declared owner tables of the same census
 /// as the per-graph ones, and a census does not need to be told which file it is
 /// looking at.
-pub fn write_bundle_shard(source: &Shard, dst_path: &Path) -> Result<RecoveryStoreCounts, String> {
-    medulla_storage::backup_recovery_store(source.kernel(), dst_path)
+///
+/// `snapshot` is the state to copy, taken when no change of a row waited outside its block.
+pub fn write_bundle_shard(
+    source: &Shard,
+    snapshot: &medulla_storage::CopySnapshot,
+    dst_path: &Path,
+) -> Result<RecoveryStoreCounts, String> {
+    medulla_storage::backup_recovery_snapshot(source.kernel(), snapshot, dst_path)
         .map_err(|error| format!("bundle shard {}: {error}", dst_path.display()))
 }
 
@@ -1063,12 +1069,13 @@ fn check_bundle_references(
     manifest: &BackupManifest,
     dangling: DanglingReferences,
 ) -> Result<ReferenceCheck, String> {
-    let cipher = crate::store_copy_upgrade::row_cipher()?;
+    let cipher = crate::store_copy_upgrade::store_cipher()?;
     let foreign = manifest
         .stores
         .values()
         .any(|entry| entry.state == StoreState::Foreign);
-    let check = crate::bundle_references::check_references(bundle_dir, foreign, cipher.as_deref())?;
+    let check =
+        crate::bundle_references::check_references(bundle_dir, foreign, cipher.as_crypto())?;
     if check.dangling > 0
         && dangling == DanglingReferences::Refuse
         && manifest.format_version != FORMAT_WITHOUT_STATES

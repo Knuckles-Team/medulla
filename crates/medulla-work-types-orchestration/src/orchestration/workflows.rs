@@ -17,18 +17,27 @@ use serde::{Deserialize, Serialize};
 pub struct WorkflowIdentity {
     pub workflow_id: String,
     pub version: String,
-    /// Canonical `sha256:` digest of the workflow content.
+    /// The `sha256:` digest of the engine over the content of the registration
+    /// ([`WorkflowRegistrationEntry::digest_of_content`]). On `Register` it is absent or the
+    /// same digest; everywhere else it is stated.
+    #[serde(default)]
     pub content_digest: String,
 }
 
 impl WorkflowIdentity {
-    pub fn validate(&self) -> Result<(), WorkflowRegistryError> {
+    /// The workflow and the version are named.
+    pub fn validate_names(&self) -> Result<(), WorkflowRegistryError> {
         if self.workflow_id.trim().is_empty() {
             return Err(WorkflowRegistryError::WorkflowIdMissing);
         }
         if self.version.trim().is_empty() {
             return Err(WorkflowRegistryError::VersionMissing);
         }
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<(), WorkflowRegistryError> {
+        self.validate_names()?;
         let digest = self
             .content_digest
             .strip_prefix("sha256:")
@@ -88,6 +97,53 @@ impl WorkflowLifecycle {
             Self::Stale => "stale",
         }
     }
+}
+
+/// Whose a registration is, as the one who asks sees it (MEDULLA-DECISION-ENGINE-R166.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum WorkflowOwner {
+    /// The one who asks: nobody else reads it, unless it is shared.
+    Mine,
+    /// The tenant: every member reads it, the process and an administrator write it.
+    Tenant,
+    /// Another person, who shared it with the one who asks. Never sent on `Register`.
+    Shared,
+}
+
+/// Who holds a registration: a person of a tenant, or the tenant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkflowHolder<'a> {
+    pub tenant_scope: &'a str,
+    /// `None` is the tenant.
+    pub person: Option<&'a str>,
+}
+
+impl WorkflowHolder<'_> {
+    /// The opaque name of the holder. It names no person, and the names of two holders differ.
+    pub fn reference(&self) -> String {
+        medulla_query_types::solve_scalar::digest_text(
+            "medulla/workflow-holder/v1",
+            &(self.tenant_scope, self.person),
+        )
+    }
+
+    /// The node of one version of a workflow of this holder.
+    pub fn node_id(&self, workflow_id: &str, version: &str) -> String {
+        workflow_node_id(&self.reference(), workflow_id, version)
+    }
+}
+
+/// The node of one version of a workflow. It names the version and not its content, so a version
+/// has one content; it is a digest, so no two workflows meet in one node and none can be read
+/// from it.
+fn workflow_node_id(owner_ref: &str, workflow_id: &str, version: &str) -> String {
+    let digest = medulla_query_types::solve_scalar::digest_text(
+        "medulla/workflow-version/v1",
+        &(owner_ref, workflow_id, version),
+    );
+    format!("workflow:{digest}")
 }
 
 /// Most steps one registration may declare.
@@ -173,6 +229,14 @@ pub struct WorkflowRegistrationEntry {
     /// On `Register`, empty or the verified tenant scope; the engine stores the
     /// verified scope and refuses any other value.
     pub owner_scope: String,
+    /// Whose it is. On `Register` absent means `mine` for a person and `tenant` for the process.
+    /// The engine always answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkflowOwner>,
+    /// The opaque name of the one who holds it, which tells two workflows of one name apart. The
+    /// engine answers it; on `Register` it is absent or the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_ref: Option<String>,
     pub lifecycle: WorkflowLifecycle,
     /// What the workflow is for, in the words people ask with (MEDULLA-DECISION-ENGINE-R166.9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -249,22 +313,48 @@ impl WorkflowRegistrationEntry {
         Ok(())
     }
 
-    /// The digest over the steps in the order of their ids, with the dependencies of each in
-    /// order; `None` for a registration without steps (MEDULLA-DECISION-ENGINE-R166.8).
-    pub fn digest_of_steps(&self) -> Option<String> {
-        if self.steps.is_empty() {
-            return None;
-        }
+    /// The steps in the order of their ids, with what each depends on and is served by in order.
+    fn ordered_steps(&self) -> Vec<WorkflowStep> {
         let mut steps = self.steps.clone();
         for step in &mut steps {
             step.depends_on.sort();
             step.served_by.sort();
         }
         steps.sort_by(|a, b| a.step_id.cmp(&b.step_id));
+        steps
+    }
+
+    /// The digest over the steps in the order of their ids, with the dependencies of each in
+    /// order; `None` for a registration without steps (MEDULLA-DECISION-ENGINE-R166.8).
+    pub fn digest_of_steps(&self) -> Option<String> {
+        if self.steps.is_empty() {
+            return None;
+        }
         Some(medulla_query_types::solve_scalar::digest_text(
             "medulla/workflow-steps/v1",
-            &steps,
+            &self.ordered_steps(),
         ))
+    }
+
+    /// The digest over everything a version says: its names, its summary and, whatever the order
+    /// they were declared in, its questions, steps and skills
+    /// (MEDULLA-DECISION-ENGINE-R166.10). The holder and the lifecycle are not content.
+    pub fn digest_of_content(&self) -> String {
+        let mut questions = self.questions.clone();
+        questions.sort();
+        let mut skills = self.skills.clone();
+        skills.sort_by(|a, b| a.component_id.cmp(&b.component_id));
+        medulla_query_types::solve_scalar::digest_text(
+            "medulla/workflow-content/v1",
+            &(
+                &self.identity.workflow_id,
+                &self.identity.version,
+                &self.summary,
+                questions,
+                self.ordered_steps(),
+                skills,
+            ),
+        )
     }
 
     /// The run of the stored steps with `places` places (MEDULLA-DECISION-ENGINE-R134.111.24).
@@ -316,17 +406,24 @@ impl WorkflowRegistrationEntry {
         Ok(())
     }
 
-    /// The graph node id a registration of `identity` is stored under.
-    pub fn node_id(identity: &WorkflowIdentity) -> String {
-        format!(
-            "workflow:{}:{}:{}",
-            identity.workflow_id, identity.version, identity.content_digest
+    /// The graph node this registration is stored as. A registration the engine did not answer
+    /// has no holder and so no node of its own.
+    pub fn node_id(&self) -> String {
+        workflow_node_id(
+            self.owner_ref.as_deref().unwrap_or_default(),
+            &self.identity.workflow_id,
+            &self.identity.version,
         )
     }
 
-    /// The tenant graph node properties this registration is stored as.
-    pub fn node_properties(&self, tenant_id: &str) -> serde_json::Value {
-        serde_json::json!({
+    /// The tenant graph node properties this registration is stored as. The row of a person is
+    /// private, that of the tenant is read by its members.
+    pub fn node_properties(
+        &self,
+        tenant_id: &str,
+        holder: WorkflowHolder<'_>,
+    ) -> serde_json::Value {
+        let mut row = serde_json::json!({
             "type": WORKFLOW_NODE_TYPE,
             "workflow_id": self.identity.workflow_id,
             "version": self.identity.version,
@@ -338,25 +435,43 @@ impl WorkflowRegistrationEntry {
             "steps": self.steps,
             "summary": self.summary,
             "questions": self.questions,
-        })
+            SHARED_SCOPE: if holder.person.is_some() { "private" } else { "org" },
+        });
+        if let Some(person) = holder.person {
+            row[OWNER_ID] = person.into();
+        }
+        row
     }
 
-    /// Read a registration back from stored node properties; `None` when the
+    /// Read a registration back from stored node properties for `reader`; `None` when the
     /// node is not a workflow registration.
     pub fn from_node_properties(
         properties: &serde_json::Map<String, serde_json::Value>,
+        reader: Option<&str>,
     ) -> Option<Self> {
         let text = |key: &str| properties.get(key)?.as_str().map(str::to_string);
         if text("type")? != WORKFLOW_NODE_TYPE {
             return None;
         }
+        let (owner_scope, person) = (text("owner_scope")?, text(OWNER_ID));
+        let owner = match person.as_deref() {
+            None => WorkflowOwner::Tenant,
+            person if person == reader => WorkflowOwner::Mine,
+            Some(_) => WorkflowOwner::Shared,
+        };
+        let holder = WorkflowHolder {
+            tenant_scope: &owner_scope,
+            person: person.as_deref(),
+        };
         let mut entry = Self {
+            owner: Some(owner),
+            owner_ref: Some(holder.reference()),
             identity: WorkflowIdentity {
                 workflow_id: text("workflow_id")?,
                 version: text("version")?,
                 content_digest: text("content_digest")?,
             },
-            owner_scope: text("owner_scope")?,
+            owner_scope: owner_scope.clone(),
             lifecycle: super::workflow_machine::WORKFLOW_MACHINE
                 .state_from_stored(&text("lifecycle")?)?,
             summary: text("summary"),
@@ -381,30 +496,40 @@ impl WorkflowRegistrationEntry {
 
 /// The graph node type of a stored registration.
 pub const WORKFLOW_NODE_TYPE: &str = "WorkflowRegistration";
+/// The row keys that say who reads a stored registration.
+const OWNER_ID: &str = "_owner_id";
+const SHARED_SCOPE: &str = "_shared_scope";
 
-/// Answer a `Read` of `identity` from the stored node properties the caller can
-/// see (`None` when no visible node exists), on behalf of `caller_scope`.
+/// Answer a `Read` of `identity` by `reader`, a person of the tenant or the process
+/// (MEDULLA-DECISION-ENGINE-R166.10).
 ///
-/// The visible registration is loaded into a [`WorkflowRegistry`] and read back
-/// by exact identity, so an invalid or unknown identity refuses with the
-/// registry's own error and no default workflow is ever returned. A registration
-/// owned by another scope refuses [`WorkflowRegistryError::Unauthorized`].
+/// `row` gives the properties of a node and `rows` those of every registration, both only when
+/// the reader may see them. The own registration comes first, then that of the tenant, then one
+/// that another person shared. An identity names its content, so two of them say the same. An
+/// unknown identity and one the reader may not see refuse alike, and no default is returned.
 pub fn read_registration(
-    stored: Option<&serde_json::Map<String, serde_json::Value>>,
-    caller_scope: &str,
+    row: impl Fn(&str) -> Option<serde_json::Map<String, serde_json::Value>>,
+    rows: impl FnOnce() -> Vec<serde_json::Map<String, serde_json::Value>>,
+    reader: WorkflowHolder<'_>,
     identity: &WorkflowIdentity,
 ) -> Result<WorkflowRegistrationEntry, WorkflowRegistryError> {
-    let entry = stored.and_then(WorkflowRegistrationEntry::from_node_properties);
-    let mut registry = WorkflowRegistry::default();
-    if let Some(entry) = &entry {
-        registry.register(entry.identity.clone())?;
-    }
-    registry.read(identity)?;
-    let entry = entry.ok_or(WorkflowRegistryError::IdentityUnknown)?;
-    if entry.owner_scope != caller_scope {
-        return Err(WorkflowRegistryError::Unauthorized);
-    }
-    Ok(entry)
+    identity.validate()?;
+    let wanted = |row: serde_json::Map<String, serde_json::Value>| {
+        WorkflowRegistrationEntry::from_node_properties(&row, reader.person)
+            .filter(|entry| entry.owner_scope == reader.tenant_scope && entry.identity == *identity)
+    };
+    let tenant = WorkflowHolder {
+        person: None,
+        ..reader
+    };
+    let own = [reader, tenant].into_iter().find_map(|holder| {
+        row(&holder.node_id(&identity.workflow_id, &identity.version)).and_then(wanted)
+    });
+    own.or_else(|| {
+        let shared = rows().into_iter().filter_map(wanted);
+        shared.min_by(|a, b| a.owner_ref.cmp(&b.owner_ref))
+    })
+    .ok_or(WorkflowRegistryError::IdentityUnknown)
 }
 
 /// What a timetable is computed for.

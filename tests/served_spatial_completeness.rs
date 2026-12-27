@@ -1,11 +1,7 @@
-//! L37 (CONCEPT:MEDULLA-KG.storage.incremental-spatial) — a served `Op::SpatialScan` pushes down
-//! into the MAINTAINED persistent `GraphSpatialIndex` (via `ServedSpatialIndex`) when a
-//! `ServerIndexFactory` is installed, instead of rebuilding a throwaway packed Hilbert
-//! R-tree per query. Mirrors `served_query_completeness.rs`'s
-//! `served_ranktext_pushes_down_into_persistent_index_not_snapshot_fallback` — same
-//! differential-proof shape, applied to the spatial leg.
+//! A served `Op::SpatialScan` reads the kept spatial index of its graph and no other: without a
+//! complete one the question is refused (MEDULLA-FEDERATED-QUERY-R769.2). That a geometry counts
+//! under both of its keys is proved in `served_query_completeness.rs`.
 //!
-//! Everything goes through the SERVED RPC: `Box::pin(dispatch(state, Request{ Method::* }))`.
 //! Module-gated on `query` + `geo`; runs under `--features full`.
 #![cfg(all(feature = "query", feature = "geo"))]
 
@@ -17,6 +13,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use medulla_core::registry::{GraphMaterial, GraphMaterializer, GraphRegistry};
+use medulla_exec_incremental::exec::SpatialSource;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_query_types::wire::{Op, Plan};
@@ -26,63 +23,6 @@ const SECRET: &str = "served-spatial-completeness-secret";
 
 fn state() -> test_support::SharedState {
     test_support::durable_state(SECRET, common::current_isolation())
-}
-
-/// L37 — a served `SpatialScan` pushes down into the MAINTAINED persistent
-/// `GraphSpatialIndex`, NOT medulla-plan's ephemeral per-query fallback.
-///
-/// Proven DIFFERENTIALLY: the persistent index derives a node's bbox from a FIXED
-/// canonical geometry key (`GraphSpatialIndex`'s `SPATIAL_GEOMETRY_KEY = "geometry"`,
-/// see `medulla_server::secondary_indexes`), while the snapshot-derived fallback
-/// (`geometry_from_value` in `medulla-plan`) accepts EITHER `geometry` OR the `geom` alias.
-/// So a node whose geometry lives under the NON-canonical `geom` key matches the
-/// fallback but is INVISIBLE to the persistent index. A served `SpatialScan` returning
-/// hits ONLY for the canonical-keyed node — never the `geom`-keyed one — is possible
-/// ONLY if the served path is genuinely searching the persistent index; a silent
-/// fallback to the snapshot-derived R-tree (the per-scan-rebuild bug L37 closes) would
-/// instead match BOTH.
-#[tokio::test]
-async fn served_spatial_scan_pushes_down_into_persistent_index_not_snapshot_fallback() {
-    let state = state();
-    // Install the SAME server-layer secondary-index factory `main.rs` wires at startup —
-    // no text/tsdb config needed here, only the always-on `geo` registration.
-    state.write().await.registry.set_secondary_index_factory(
-        medulla_h_retrieve::secondary_indexes::ServerIndexFactory::new().into_arc(),
-    );
-
-    // `canonical` carries its geometry under the persistent index's own `geometry` key
-    // (matches BOTH the persistent index and the ephemeral fallback). `noncanonical`
-    // carries the SAME point under `geom` — the fallback's alias, which the persistent
-    // index does not recognize.
-    for (id, r) in test_support::add_nodes_with_property(
-        &state,
-        SECRET,
-        &[("canonical", "geometry"), ("noncanonical", "geom")],
-        "City",
-        "POINT (1 1)",
-    )
-    .await
-    {
-        assert!(r.error.is_none(), "AddNode {id}: {:?}", r.error);
-    }
-
-    let plan = Plan::new(vec![Op::SpatialScan {
-        layer: "City".into(),
-        bbox: [0.0, 0.0, 10.0, 10.0],
-    }]);
-    let rows = test_support::raw_rows(&test_support::unified_query(&state, SECRET, 3, plan).await);
-    let ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
-    assert!(
-        ids.contains(&"canonical"),
-        "the canonical `geometry`-keyed node must hit the persistent index: {ids:?}"
-    );
-    assert!(
-        !ids.contains(&"noncanonical"),
-        "a `geom`-keyed node hitting here would prove the served path silently fell back \
-         to the snapshot-derived R-tree (which also accepts the `geom` alias) instead of the \
-         persistent index (which does not — a per-scan-rebuild regression this test guards \
-         against): {ids:?}"
-    );
 }
 
 /// Recovery installs the server index factory AFTER durable graph material has
@@ -114,10 +54,9 @@ async fn recovered_nodes_are_backfilled_before_spatial_index_is_available() {
         layer: "City".into(),
         bbox: [0.0, 0.0, 10.0, 10.0],
     }]);
-    let fallback_rows = test_support::raw_rows(
-        &test_support::unified_query(&state, SECRET, 12, plan.clone()).await,
-    );
-    assert_eq!(fallback_rows[0].0, "inside");
+    let refused = test_support::unified_query(&state, SECRET, 12, plan.clone()).await;
+    let refused = format!("{:?} {:?}", refused.error, refused.error_detail);
+    assert!(refused.contains("INDEX_NOT_READY"), "{refused}");
 
     let core = state
         .read()
@@ -129,7 +68,7 @@ async fn recovered_nodes_are_backfilled_before_spatial_index_is_available() {
         .clone();
     let served = medulla_h_retrieve::secondary_indexes::ServedSpatialIndex::new(core);
     assert!(
-        !served.available(),
+        served.query_bbox("City", [0.0, 0.0, 10.0, 10.0]).is_err(),
         "no registered index before recovery wiring"
     );
 
@@ -137,13 +76,14 @@ async fn recovered_nodes_are_backfilled_before_spatial_index_is_available() {
         medulla_h_retrieve::secondary_indexes::ServerIndexFactory::new().into_arc(),
     );
     assert!(
-        served.available(),
+        served.query_bbox("City", [0.0, 0.0, 10.0, 10.0]).is_ok(),
         "factory installation must backfill before publishing availability"
     );
 
     let indexed_rows =
         test_support::raw_rows(&test_support::unified_query(&state, SECRET, 13, plan).await);
-    assert_eq!(indexed_rows, fallback_rows);
+    assert_eq!(indexed_rows.len(), 1);
+    assert_eq!(indexed_rows[0].0, "inside");
 }
 
 struct StaticMaterializer {
@@ -216,7 +156,7 @@ fn paged_lazy_open_advertises_spatial_only_after_final_page_backfill() {
                 && !manifest.completeness.complete
         }));
     assert!(
-        !served.available(),
+        served.query_bbox("City", [0.0, 0.0, 10.0, 10.0]).is_err(),
         "a one-page partial index must keep planner pushdown disabled"
     );
 
@@ -225,7 +165,7 @@ fn paged_lazy_open_advertises_spatial_only_after_final_page_backfill() {
     }
 
     assert!(
-        served.available(),
+        served.query_bbox("City", [0.0, 0.0, 10.0, 10.0]).is_ok(),
         "the final page must complete backfill before publishing the index"
     );
     let complete = registry.materialization_manifest(name).unwrap();
@@ -243,48 +183,7 @@ fn paged_lazy_open_advertises_spatial_only_after_final_page_backfill() {
                     core.edge_count() as u64,
                 )
         }));
-    let mut hits = medulla_exec_incremental::exec::SpatialSource::query_bbox(
-        &served,
-        "City",
-        [0.0, 0.0, 10.0, 10.0],
-    );
+    let mut hits = served.query_bbox("City", [0.0, 0.0, 10.0, 10.0]).unwrap();
     hits.sort();
     assert_eq!(hits, vec!["a".to_string(), "b".to_string()]);
-}
-
-/// A served `SpatialScan` still returns the correct hits when NO `ServerIndexFactory` is
-/// installed at all (the prior v1 ephemeral-fallback behavior, unregressed): both nodes
-/// above would be found via the `geom`/`geometry`-accepting fallback in that case — this
-/// test uses a FRESH graph (no factory) to lock in that the fallback path itself is
-/// unaffected by L37's addition.
-#[tokio::test]
-async fn served_spatial_scan_without_factory_keeps_ephemeral_fallback() {
-    let state = state(); // no secondary-index factory installed at all
-    let r = Box::pin(dispatch(
-        &state,
-        test_support::commons_request(
-            SECRET,
-            1,
-            Method::AddNode {
-                node_id: "geom-keyed".to_string(),
-                properties_msgpack: test_support::json_bytes(
-                    json!({ "type": "City", "geom": "POINT (1 1)" }),
-                ),
-            },
-        ),
-    ))
-    .await;
-    assert!(r.error.is_none(), "AddNode: {:?}", r.error);
-
-    let plan = Plan::new(vec![Op::SpatialScan {
-        layer: "City".into(),
-        bbox: [0.0, 0.0, 10.0, 10.0],
-    }]);
-    let rows = test_support::raw_rows(&test_support::unified_query(&state, SECRET, 2, plan).await);
-    let ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
-    assert!(
-        ids.contains(&"geom-keyed"),
-        "with no persistent index installed, the `geom` alias must still be found via the \
-         ephemeral fallback: {ids:?}"
-    );
 }

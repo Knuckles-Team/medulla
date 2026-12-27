@@ -8,18 +8,17 @@ use medulla_protocol_types::mutation_batch::{MutationOperation, VersionExpectati
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::{owner_row_key, owner_table_names, OwnerLayout, RowKey};
+use medulla_storage_recovery::shard_tables::{GRAPH_BLOCKS, GRAPH_HEADS, GRAPH_PIECES};
 use medulla_store::redb_store::shard::{DrainCommit, Shard, ShardWrite};
 use medulla_store::redb_store::store_read::{read_graph_identity, read_mutation_graph_version};
-use medulla_store::redb_store::DurableCrypto;
+use medulla_store::redb_store::{DurableCrypto, WORK_ITEM_TRANSITIONS};
 use medulla_store_apply::redb_store::crossmodal::{commit_crossmodal, CrossModalStaged};
-use medulla_store_apply::redb_store::dump::{
-    read_graph_dump_page, read_graph_table_rows, PageCursorRef,
-};
+use medulla_store_apply::redb_store::dump::read_graph_table_rows;
 use medulla_store_apply::redb_store::mutation_fixtures::{batch, commit_at, node, open};
 use medulla_store_apply::redb_store::store_cleanup::purge_graph_rows;
 use medulla_store_apply::redb_store::store_control::{commit_ops, DrainInput};
 
-use super::restore_round_trip_tests::SeedFloorRows;
+use super::restore_round_trip_tests::{fold, SeedFloorRows};
 
 const GRAPH: &str = "graph-a";
 const NEIGHBOUR: &str = "graph-b";
@@ -41,22 +40,25 @@ fn tables_with_rows(shard: &Shard, graph: &str) -> BTreeSet<String> {
         .filter(|table| !table.rows.is_empty())
         .map(|table| table.table)
         .collect();
-    let first = PageCursorRef {
-        node_offset: 0,
-        edge_offset: 0,
-        node_after: None,
-        edge_after: None,
-        page_size: 100,
-    };
-    let page = read_graph_dump_page(shard, graph, DurableCrypto::none(), first).unwrap();
-    if let Some(page) = page {
-        if !page.nodes.is_empty() {
-            found.insert("nodes".to_string());
-        }
-        if !page.edges.is_empty() {
-            found.insert("edges".to_string());
-        }
+    let handle = shard.graph(graph).unwrap();
+    let read = shard.read(&handle).unwrap();
+    macro_rules! holds {
+        ($table:ident) => {
+            if read
+                .scoped_owner_table($table)
+                .unwrap()
+                .scope_rows()
+                .unwrap()
+                .next()
+                .is_some()
+            {
+                found.insert(redb::TableHandle::name(&$table).to_string());
+            }
+        };
     }
+    holds!(GRAPH_BLOCKS);
+    holds!(GRAPH_HEADS);
+    holds!(GRAPH_PIECES);
     found
 }
 
@@ -96,18 +98,23 @@ fn seed(shard: &Shard, graph: &str, id: &str) {
         vec![
             (graph.to_string(), node("a", 1)),
             (graph.to_string(), node("b", 2)),
-            (
-                graph.to_string(),
-                Method::AddEdge {
-                    source_id: "a".to_string(),
-                    target_id: "b".to_string(),
-                    properties_msgpack: rmp_serde::to_vec_named(
-                        &serde_json::json!({"relationship": "links"}),
-                    )
-                    .unwrap(),
-                },
-            ),
         ],
+    );
+    fold(shard, graph, &format!("{id}-fold"));
+    drain(
+        shard,
+        &format!("{id}-edge"),
+        vec![(
+            graph.to_string(),
+            Method::AddEdge {
+                source_id: "a".to_string(),
+                target_id: "b".to_string(),
+                properties_msgpack: rmp_serde::to_vec_named(
+                    &serde_json::json!({"relationship": "links"}),
+                )
+                .unwrap(),
+            },
+        )],
     );
     let mut skipped = DRAINED.to_vec();
     // The drain above wrote a true first line; a second one would break the chain.
@@ -196,10 +203,15 @@ fn delete_by_purge(shard: &Shard) {
     purge_graph_rows(shard, GRAPH).unwrap();
 }
 
-fn only_kept(shard: &Shard) -> Vec<String> {
+fn only_kept(shard: &Shard, exists: bool) -> Vec<String> {
+    let read = shard.read(&shard.graph(GRAPH).unwrap()).unwrap();
+    let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS).unwrap();
+    // A graph that exists says there that its lists are complete.
+    let says_complete = exists && ledger.scope_rows().unwrap().count() == 1;
     tables_with_rows(shard, GRAPH)
         .into_iter()
         .filter(|table| !KEPT.contains(&table.as_str()))
+        .filter(|table| table != "work_item_transitions" || !says_complete)
         .collect()
 }
 
@@ -222,7 +234,7 @@ fn every_way_to_delete_a_graph_empties_every_table_of_that_graph_only() {
         let neighbour = read_graph_table_rows(&shard, NEIGHBOUR).unwrap();
 
         delete(&shard);
-        let rows = only_kept(&shard);
+        let rows = only_kept(&shard, false);
         if !rows.is_empty() {
             left.push(format!("{way} leaves {rows:?}"));
         }
@@ -236,7 +248,7 @@ fn every_way_to_delete_a_graph_empties_every_table_of_that_graph_only() {
         );
 
         lifecycle(&shard, "create-again", create());
-        let rows = only_kept(&shard);
+        let rows = only_kept(&shard, true);
         if !rows.is_empty() {
             left.push(format!("after {way} a new graph finds {rows:?}"));
         }
@@ -256,7 +268,7 @@ fn a_new_graph_starts_without_the_rows_an_earlier_version_left() {
     medulla_store::redb_store::remove_graph_catalog_row(&shard, GRAPH).unwrap();
 
     lifecycle(&shard, "create", create());
-    assert_eq!(only_kept(&shard), Vec::<String>::new());
+    assert_eq!(only_kept(&shard, true), Vec::<String>::new());
 
     // A create of a graph that exists removes nothing.
     seed(&shard, GRAPH, "seed-live");

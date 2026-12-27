@@ -166,8 +166,7 @@ pub fn withhold_marked_rows(view: &mut GraphView, held: &BTreeSet<String>) {
                 !piece.document_id().is_some_and(|document| {
                     !withheld.contains_key(document)
                         && view
-                            .node_properties
-                            .get(document)
+                            .row_beside(document)
                             .is_some_and(|row| piece.is_current(row))
                 })
             })

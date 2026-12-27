@@ -14,7 +14,7 @@ fn b_token() -> VerifiedRequestContext {
 
 /// A's token: the claims it was issued with while an administrator. Every
 /// call is the same token presented under a fresh nonce.
-fn a_token() -> VerifiedRequestContext {
+pub(super) fn a_token() -> VerifiedRequestContext {
     context(ANN, &[IDENTITY_ADMIN_SCOPE, IDENTITY_READ_SCOPE])
 }
 
@@ -22,7 +22,7 @@ fn create_ann() -> IdentityOp {
     medulla_identity_core_types::identity_fixtures::identity::create_administrator_op("ann", ANN)
 }
 
-fn set_status(status: UserStatus) -> IdentityOp {
+pub(super) fn set_status(status: UserStatus) -> IdentityOp {
     IdentityOp::User(UserOp::SetStatus {
         request: UserStatusChange {
             principal_id: ANN.to_string(),
@@ -41,7 +41,7 @@ fn administrators(change: BindingChange) -> IdentityOp {
     })
 }
 
-fn list_users() -> IdentityOp {
+pub(super) fn list_users() -> IdentityOp {
     IdentityOp::User(UserOp::List {
         request: ListQuery {
             after: None,
@@ -51,7 +51,7 @@ fn list_users() -> IdentityOp {
 }
 
 /// An engine with administrators A and B, A's token proven to work.
-async fn two_administrators() -> Arc<RwLock<ServerState>> {
+pub(super) async fn two_administrators() -> Arc<RwLock<ServerState>> {
     let state = state();
     for (context, op) in [
         (broker(), initialize(PASSWORD)),
@@ -65,7 +65,7 @@ async fn two_administrators() -> Arc<RwLock<ServerState>> {
     state
 }
 
-async fn as_b(state: &Arc<RwLock<ServerState>>, op: IdentityOp) {
+pub(super) async fn as_b(state: &Arc<RwLock<ServerState>>, op: IdentityOp) {
     let response = send(state, b_token(), op).await;
     assert!(response.error.is_none(), "{:?}", response.error);
 }
@@ -81,7 +81,7 @@ async fn ann(state: &Arc<RwLock<ServerState>>) -> (UserStatus, bool) {
     (resolution.status, administers)
 }
 
-fn not_authorized(response: &Response) -> bool {
+pub(super) fn not_authorized(response: &Response) -> bool {
     response.error.as_deref() == Some("IDENTITY_NOT_AUTHORIZED")
 }
 

@@ -882,6 +882,21 @@ macro_rules! writer_command_arms {
             let _ = reply.send(medulla_store_apply::redb_store::control::scan_matview_operator_state(shard));
             false
         }
+        Cmd::FoldRows { graph, done } => {
+            flush(pending);
+            let _ = done.send(fold_rows(shard, &graph, crypto));
+            false
+        }
+        Cmd::RebuildRows { graph, done } => {
+            flush(pending);
+            let _ = done.send(rebuild_rows(shard, &graph, crypto));
+            false
+        }
+        Cmd::FoldedSnapshot { done } => {
+            flush(pending);
+            let _ = done.send(folded_snapshot(shard, crypto));
+            false
+        }
         Cmd::ScrubCursorPut { cursor, done } => {
             // Scrub progress rides no mutation, so pending ops need no flush
             // first; the cursor is its own durable control write.

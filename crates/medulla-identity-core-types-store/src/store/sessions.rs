@@ -8,7 +8,7 @@ use medulla_identity_core_types::identity::ops::SessionOp;
 use medulla_identity_core_types::identity::requests_admin::ObjectRef;
 use medulla_identity_core_types::identity::scope::ScopeClass;
 use medulla_identity_core_types::identity::stamp::IdentityStamp;
-use medulla_identity_core_types::identity::views::{IdentityReply, SessionView};
+use medulla_identity_core_types::identity::views::IdentityReply;
 use medulla_identity_core_types::identity::{IdentityRefusal, MAX_SESSIONS_PER_USER};
 
 /// Whether a session still owing its second factor may act.
@@ -41,16 +41,6 @@ impl IdentityStore {
             SessionOp::Resolve { request } => {
                 self.resolve_session(stamp, ctx, request.refresh.unwrap_or(true))
             }
-            SessionOp::InspectReference {
-                session_ref,
-                tenant,
-            } => self.inspect_session_reference(session_ref, tenant, stamp, ctx),
-            SessionOp::Liveness {
-                session_ref,
-                tenant,
-            } => self
-                .session_liveness(session_ref, tenant, stamp, ctx.now_ms)
-                .map(IdentityReply::SessionLiveness),
             SessionOp::RenewReference {
                 session_ref,
                 tenant,
@@ -69,13 +59,10 @@ impl IdentityStore {
             SessionOp::RevokeByHandle { request } => {
                 self.revoke_session_by_handle(request, stamp, ctx.now_ms)
             }
-            SessionOp::List { request } => Ok(IdentityReply::Sessions(
-                self.sessions
-                    .values()
-                    .filter(|session| session.principal_id == request.id)
-                    .map(SessionView::of)
-                    .collect(),
-            )),
+            // Answered by `reads`.
+            SessionOp::InspectReference { .. }
+            | SessionOp::Liveness { .. }
+            | SessionOp::List { .. } => Err(IdentityRefusal::InvalidRequest),
         }
     }
 
@@ -146,51 +133,66 @@ impl IdentityStore {
         ctx: &ApplyContext<'_>,
         refresh: bool,
     ) -> Result<IdentityReply, IdentityRefusal> {
-        let hash = stamp.token_hash(0)?;
-        let now_ms = ctx.now_ms;
-        let Some(session) = self.sessions.get(hash) else {
-            return Err(IdentityRefusal::NotFound);
-        };
-        if !session.is_live(now_ms) {
-            return Err(IdentityRefusal::NotFound);
+        let (mut resolution, due) = self.session_resolution(stamp, ctx)?;
+        let session = self.sessions.get_mut(stamp.token_hash(0)?);
+        if let (true, Some(idle_expires_at_ms), Some(session)) = (refresh, due, session) {
+            session.last_seen_at_ms = ctx.now_ms;
+            session.idle_expires_at_ms = idle_expires_at_ms;
+            if let Some(record) = resolution.session_record.as_mut() {
+                record.idle_expires_at_ms = idle_expires_at_ms;
+            }
         }
+        Ok(IdentityReply::Resolution(resolution))
+    }
+
+    /// What a live session resolves to, and the moment its idle time would end if it were
+    /// touched now. `None` for that moment inside the minute of the last touch: a resolve then
+    /// changes nothing, so the engine persists nothing for it.
+    pub(super) fn session_resolution(
+        &self,
+        stamp: &IdentityStamp,
+        ctx: &ApplyContext<'_>,
+    ) -> Result<
+        (
+            medulla_identity_core_types::identity::PrincipalResolution,
+            Option<u64>,
+        ),
+        IdentityRefusal,
+    > {
+        let now_ms = ctx.now_ms;
+        let session = self
+            .sessions
+            .get(stamp.token_hash(0)?)
+            .filter(|session| session.is_live(now_ms))
+            .ok_or(IdentityRefusal::NotFound)?;
         if session.mode_epoch < self.current_epoch() {
             return Err(IdentityRefusal::SessionEpochStale);
         }
-        let principal = session.principal_id.clone();
-        let pending = session.mfa_pending;
-        if !self.is_active(&principal) {
+        if !self.is_active(&session.principal_id) {
             return Err(IdentityRefusal::NotFound);
         }
-        let mut resolution = self.resolve(&principal, ctx.classifier)?;
-        resolution.session_mfa_pending = pending;
-        let idle = self.idle_ms_for(&resolution.scopes, ctx);
-        if let Some(session) = self.sessions.get_mut(hash) {
-            // Touch at a coarse granularity: a resolve inside the same minute
-            // changes nothing, so the engine persists nothing for it.
-            if refresh
-                && now_ms
-                    >= session
-                        .last_seen_at_ms
-                        .saturating_add(super::TOUCH_GRANULARITY_MS)
-            {
-                session.last_seen_at_ms = now_ms;
-                session.idle_expires_at_ms = now_ms.saturating_add(idle);
-            }
-        }
-        resolution.session_record = self.sessions.get(hash).and_then(|session| {
-            Some(
+        let mut resolution = self.resolve(&session.principal_id, ctx.classifier)?;
+        resolution.session_mfa_pending = session.mfa_pending;
+        let touch_at = session
+            .last_seen_at_ms
+            .saturating_add(super::TOUCH_GRANULARITY_MS);
+        let due = (now_ms >= touch_at)
+            .then(|| now_ms.saturating_add(self.idle_ms_for(&resolution.scopes, ctx)));
+        resolution.session_record = session
+            .session_ref
+            .clone()
+            .zip(session.session_tenant.clone())
+            .map(|(session_ref, tenant)| {
                 medulla_identity_core_types::identity::projection::SessionRecordProjection {
-                    session_ref: session.session_ref.clone()?,
-                    tenant: session.session_tenant.clone()?,
+                    session_ref,
+                    tenant,
                     principal_id: session.principal_id.clone(),
                     absolute_expires_at_ms: session.absolute_expires_at_ms,
                     idle_expires_at_ms: session.idle_expires_at_ms,
                     mfa_at_ms: session.mfa_at_ms,
-                },
-            )
-        });
-        Ok(IdentityReply::Resolution(resolution))
+                }
+            });
+        Ok((resolution, due))
     }
 
     fn revoke_user(

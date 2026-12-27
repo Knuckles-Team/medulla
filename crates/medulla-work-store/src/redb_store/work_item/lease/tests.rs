@@ -64,7 +64,7 @@ fn fenced_metadata_cas_uses_mutation_time_and_preserves_refused_rows() {
             )
         });
         let before = with_nodes(&temp.shard, "before", |nodes| {
-            Ok(nodes.get((GRAPH, "work-a"))?.unwrap().value().to_vec())
+            Ok(nodes.get("work-a")?.unwrap())
         });
         let payload = with_node_rows(&temp.shard, "cas", |nodes, transitions| {
             apply_cas_work_item_metadata_row(
@@ -83,7 +83,7 @@ fn fenced_metadata_cas_uses_mutation_time_and_preserves_refused_rows() {
         };
         let result: CasWorkItemMetadataResult = rmp_serde::from_slice(&bytes).unwrap();
         let after = with_nodes(&temp.shard, "after", |nodes| {
-            Ok(nodes.get((GRAPH, "work-a"))?.unwrap().value().to_vec())
+            Ok(nodes.get("work-a")?.unwrap())
         });
         if applied {
             assert_eq!(result.outcome, CasWorkItemMetadataOutcome::Applied);

@@ -356,6 +356,9 @@ async fn route_work_item_reads(
             submitter,
             include_submitter,
             include_lease_expiry,
+            states,
+            lease_ended_before_ms,
+            conversation_id,
         } => medulla_h_jobs::work_item_read::WorkItemRead::List(
             medulla_work_types_orchestration::work_item_read::WorkItemListRequest {
                 tenant,
@@ -364,6 +367,9 @@ async fn route_work_item_reads(
                 kind,
                 metadata_match,
                 submitter,
+                states,
+                lease_ended_before_ms,
+                conversation_id,
                 extras: medulla_work_types_orchestration::work_item_read::WorkItemExtras {
                     submitter: include_submitter,
                     lease_expiry: include_lease_expiry,

@@ -45,7 +45,8 @@ fn cities() -> GraphView {
 
 fn run(plan: &Plan, view: &GraphView) -> Vec<String> {
     let sem = SemanticStore::new();
-    let c = PlanCtx::new(view, &sem);
+    let index = medulla_exec::fixture::ViewSpatial(view);
+    let c = PlanCtx::new(view, &sem).with_spatial(&index);
     let mut ids = plan.execute(&c).unwrap().ids();
     ids.sort();
     ids
@@ -80,8 +81,8 @@ fn spatial_scan_tight_bbox() {
 struct StubSpatial(Vec<String>);
 
 impl medulla_exec_incremental::exec::SpatialSource for StubSpatial {
-    fn query_bbox(&self, _layer: &str, _bbox: [f64; 4]) -> Vec<String> {
-        self.0.clone()
+    fn query_bbox(&self, _layer: &str, _bbox: [f64; 4]) -> Result<Vec<String>, String> {
+        Ok(self.0.clone())
     }
 }
 
@@ -111,13 +112,10 @@ fn spatial_scan_pushes_down_into_bound_spatial_source() {
     );
 }
 
-/// L37 — with NO bound `PlanCtx::spatial` (`None`, `PlanCtx::new`'s default), a served
-/// `Op::SpatialScan` keeps the EXACT prior v1 fallback behavior: byte-for-byte
-/// `spatial_scan_bbox_selects_layer` above, re-run through an EXPLICITLY constructed ctx
-/// (rather than `run`'s helper) to lock in that `with_spatial` is opt-in, never a
-/// silent behavior change for a caller that never binds one.
+/// There is one spatial index of a graph and none for a single question.
+// spec: MEDULLA-FEDERATED-QUERY-R769.2
 #[test]
-fn spatial_scan_without_bound_source_keeps_ephemeral_fallback() {
+fn spatial_scan_without_an_index_is_refused_by_name() {
     let view = cities();
     let sem = SemanticStore::new();
     let ctx = PlanCtx::new(&view, &sem); // spatial: None
@@ -125,9 +123,8 @@ fn spatial_scan_without_bound_source_keeps_ephemeral_fallback() {
         layer: "City".into(),
         bbox: [0.0, 0.0, 10.0, 10.0],
     }]);
-    let mut ids = plan.execute(&ctx).unwrap().ids();
-    ids.sort();
-    assert_eq!(ids, vec!["A", "B", "C", "D"]);
+    let refusal = plan.execute(&ctx).unwrap_err();
+    assert!(refusal.starts_with("INDEX_NOT_READY: "), "{refusal}");
 }
 
 #[test]

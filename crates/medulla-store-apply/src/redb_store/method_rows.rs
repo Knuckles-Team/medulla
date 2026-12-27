@@ -1,5 +1,6 @@
 use crate::redb_store::store_cleanup::clear_graph_rows;
 use medulla_mutation_types::governance_record::RecordWrites;
+use medulla_protocol_types::mutation_batch::REMOVALS;
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::*;
 
@@ -21,7 +22,7 @@ pub struct RowOrigin {
 pub fn apply_method_rows(
     graph: &str,
     method: &Method,
-    tables: &mut GraphRowTables<'_>,
+    tables: &mut GraphRowTables<'_, '_>,
     crypto: DurableCrypto<'_>,
     records: RecordWrites,
 ) -> Result<(), String> {
@@ -39,14 +40,14 @@ pub fn apply_method_rows(
 pub fn apply_method_rows_with_origin(
     graph: &str,
     method: &Method,
-    tables: &mut GraphRowTables<'_>,
+    tables: &mut GraphRowTables<'_, '_>,
     crypto: DurableCrypto<'_>,
     origin: RowOrigin,
 ) -> Result<(), String> {
     let mut tables = GraphRowTablesRef {
-        nodes: &mut tables.nodes,
+        nodes: &tables.nodes,
         work_item_transitions: &mut tables.work_item_transitions,
-        edges: &mut tables.edges,
+        edges: &tables.edges,
         semantic: &mut tables.semantic,
         native_work_items: &mut tables.native_work_items,
     };
@@ -74,31 +75,27 @@ pub fn apply_method_rows_ref(
         native_work_items,
         ..
     } = tables;
-    work_item_capability::validate_generic_method(graph, method, nodes, native_work_items, crypto)?;
-    work_item::refuse_generic_native_row_write(graph, method, nodes, crypto)?;
-    sealed_rows::refuse_generic_row_write(graph, method, nodes, crypto, records)?;
+    if method.is_removal() || origin.is_some_and(|name| REMOVALS.contains(&name)) {
+        nodes.is_a_removal();
+    }
+    work_item_capability::validate_generic_method(graph, method, nodes, native_work_items)?;
+    work_item::refuse_generic_native_row_write(method, nodes)?;
+    sealed_rows::refuse_generic_row_write(method, nodes, records)?;
     medulla_kernel::same_as_guard::refuse_unapproved_same_as_write_from(method, origin)?;
     match method {
         Method::AddNode {
             node_id,
             properties_msgpack,
         } => {
-            let blob = crypto.seal_node(node_id, properties_msgpack)?;
-            nodes
-                .insert((graph, node_id.as_str()), blob.as_ref())
-                .map_err(|e| e.to_string())?;
+            nodes.insert(node_id, properties_msgpack)?;
             open_items::note_encoded(work_item_transitions, graph, node_id, properties_msgpack)?;
         }
         Method::CreateNodeIfAbsent {
             node_id,
             properties_msgpack,
         } => {
-            let key = (graph, node_id.as_str());
-            if nodes.get(key).map_err(|e| e.to_string())?.is_none() {
-                let blob = crypto.seal_node(node_id, properties_msgpack)?;
-                nodes
-                    .insert(key, blob.as_ref())
-                    .map_err(|e| e.to_string())?;
+            if !nodes.holds(node_id)? {
+                nodes.insert(node_id, properties_msgpack)?;
                 open_items::note_encoded(
                     work_item_transitions,
                     graph,
@@ -130,7 +127,6 @@ pub fn apply_method_rows_ref(
                 updates_msgpack,
                 nodes,
                 work_item_transitions,
-                crypto,
             )?;
         }
         Method::AddEdge {
@@ -139,13 +135,12 @@ pub fn apply_method_rows_ref(
             properties_msgpack,
         } => {
             apply_add_edge_row(
-                graph,
                 source_id,
                 target_id,
                 properties_msgpack,
                 nodes,
                 edges,
-                (crypto, records),
+                records,
             )?;
         }
         Method::RemoveEdge {
@@ -154,16 +149,9 @@ pub fn apply_method_rows_ref(
             relationship,
         } => {
             for end in [source_id, target_id] {
-                sealed_rows::edge_end_exists(graph, end, nodes, (crypto, records))?;
+                sealed_rows::edge_end_exists(end, nodes, records)?;
             }
-            remove_durable_edge_scoped(
-                graph,
-                source_id,
-                target_id,
-                relationship.as_deref(),
-                edges,
-                crypto,
-            )?;
+            remove_durable_edge_scoped(source_id, target_id, relationship.as_deref(), edges)?;
         }
         Method::BatchUpdate { operations_msgpack } => {
             apply_batch_rows(
@@ -173,7 +161,8 @@ pub fn apply_method_rows_ref(
                 work_item_transitions,
                 edges,
                 semantic,
-                (crypto, records),
+                crypto,
+                records,
             )?;
         }
         // ClearGraph and DeleteGraph share one arm because their row effect is
@@ -183,8 +172,8 @@ pub fn apply_method_rows_ref(
         // (including cross-modal and checkpoint pending methods) can silently
         // commit a no-op graph delete.
         Method::ClearGraph | Method::DeleteGraph { .. } => {
-            sealed_rows::refuse_record_clear(nodes, crypto, records)?;
-            clear_graph_rows(graph, nodes, work_item_transitions, edges)?;
+            sealed_rows::refuse_record_clear(nodes, records)?;
+            clear_graph_rows(graph, nodes, work_item_transitions)?;
             semantic.remove(graph).map_err(|error| error.to_string())?;
         }
         Method::AddEmbedding { node_id, embedding } => {

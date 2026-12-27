@@ -45,10 +45,8 @@ pub use kernel::{MutationOwnerAuthority, StorageKernel, StoreOpenOptions};
 pub use owner::agent_library_upgrade::OwnerLayoutUpgradeReport;
 pub use owner::agent_library_upgrade::{
     inspect_agent_library_concept_lineage_upgrade, inspect_agent_library_mcp_catalog_upgrade,
-    inspect_graph_shard_upgrade, upgrade_agent_library_concept_lineage,
-    upgrade_agent_library_mcp_catalog, upgrade_graph_shard, AgentLibraryInspectionOptions,
-    AgentLibraryUpgradeReport, GraphShardInspectionOptions, GraphShardSource,
-    GraphShardUpgradeReport, ValidatedAgentLibraryUpgrade, ValidatedGraphShardUpgrade,
+    upgrade_agent_library_concept_lineage, upgrade_agent_library_mcp_catalog,
+    AgentLibraryInspectionOptions, AgentLibraryUpgradeReport, ValidatedAgentLibraryUpgrade,
 };
 pub use owner::blob_shared::{
     BlobSharedRead, BlobSharedServiceHandle, BlobSharedServiceVerifier, BlobSharedTable,
@@ -75,11 +73,11 @@ pub use owner::lineage::{
     AGENT_LIBRARY_BEFORE_CONNECTOR_PACKS, AGENT_LIBRARY_BEFORE_MCP_CATALOG,
     AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES, ALL_LAYOUTS, BLOB_BEFORE_HOLDERS,
     GRAPH_SHARDS_WITHOUT_ENGINE_RECORD, GRAPH_SHARD_BEFORE_AUDIT_REQUESTS,
-    GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES, GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-    GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE, KV_BEFORE_NAMESPACE_COLD,
-    RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS, SEMANTIC_INDEX_BEFORE_PROMOTION,
-    SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES, SQL_BEFORE_SOURCE_CHECKPOINTS,
-    SQL_BEFORE_TRIGGER_REACTIONS,
+    GRAPH_SHARD_BEFORE_BLOCKS, GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
+    GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS, GRAPH_SHARD_BEFORE_ENRICHMENT, JOBS_BEFORE_JOB_MACHINE,
+    KV_BEFORE_NAMESPACE_COLD, RBAC_BEFORE_DATA_PRODUCTS, RBAC_BEFORE_PROFILE_GRANTS,
+    SEMANTIC_INDEX_BEFORE_PROMOTION, SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES,
+    SQL_BEFORE_SOURCE_CHECKPOINTS, SQL_BEFORE_TRIGGER_REACTIONS,
 };
 pub use owner::offline_upgrade::{
     classify_owner_store_format, classify_recovered_owner_store_format, graph_shard_holds_nodes,
@@ -140,7 +138,8 @@ pub use recovery::authority::{
     store_root_is_current, verify_copied_store,
 };
 pub use recovery::backup::{
-    backup_recovery_store, recovery_store_data_fingerprint, recovery_store_fingerprint,
+    backup_recovery_snapshot, backup_recovery_store, recovery_store_data_fingerprint,
+    recovery_store_fingerprint, CopySnapshot,
 };
 pub use recovery::contents::{ShardContents, TABLES_NOT_MOVED};
 pub use recovery::evidence::{

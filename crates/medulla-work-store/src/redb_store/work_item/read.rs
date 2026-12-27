@@ -17,19 +17,13 @@ use medulla_work_types_orchestration::{
 use super::*;
 use medulla_store::redb_store::open_items;
 
-type NodeTable = medulla_storage::ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>;
 type NodeRow = serde_json::Map<String, serde_json::Value>;
 
 /// One stored node row, decoded.
-fn stored_row(
-    nodes: &NodeTable,
-    graph: &str,
-    node_id: &str,
-    crypto: DurableCrypto<'_>,
-) -> Result<Option<NodeRow>, String> {
+fn stored_row(nodes: &StoredRows, node_id: &str) -> Result<Option<NodeRow>, String> {
     nodes
-        .get((graph, node_id))?
-        .map(|value| decode_durable(&crypto.unseal(value.value())?))
+        .get(node_id)?
+        .map(|value| decode_durable(&value))
         .transpose()
 }
 
@@ -41,11 +35,11 @@ pub fn snapshot_row(
     graph: &str,
     node_id: &str,
     crypto: DurableCrypto<'_>,
-) -> Result<(NodeTable, Option<NodeRow>), String> {
+) -> Result<(StoredRows, Option<NodeRow>), String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
-    let row = stored_row(&nodes, graph, node_id, crypto)?;
+    let nodes = StoredRows::open(&read, crypto)?;
+    let row = stored_row(&nodes, node_id)?;
     Ok((nodes, row))
 }
 
@@ -66,8 +60,8 @@ pub fn list_work_item_transitions(
     let after = validate_work_item_transitions(tenant, work_item_id, cursor, limit)?;
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
-    let Some(row) = stored_row(&nodes, graph, work_item_id, crypto)? else {
+    let nodes = StoredRows::open(&read, crypto)?;
+    let Some(row) = stored_row(&nodes, work_item_id)? else {
         return Ok(None);
     };
     if WorkItemView::from_tenant_row(work_item_id, &row, tenant)?.is_none() {
@@ -152,8 +146,8 @@ pub fn read_work_item_outcome(
     validate_work_item_get(tenant, work_item_id)?;
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
-    let row = stored_row(&nodes, graph, work_item_id, crypto)?;
+    let nodes = StoredRows::open(&read, crypto)?;
+    let row = stored_row(&nodes, work_item_id)?;
     let Some(row) = row else {
         return Ok(None);
     };
@@ -163,7 +157,7 @@ pub fn read_work_item_outcome(
     let Some(refs) = CommittedOutcomeRefs::from_row(&row) else {
         return Ok(None);
     };
-    let outcome = verified_outcome(&nodes, graph, &refs, crypto)?;
+    let outcome = verified_outcome(&nodes, &refs)?;
     let terminal_event = match (
         row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_BATCH),
         row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_DIGEST),
@@ -207,19 +201,16 @@ pub fn read_work_item_outcome(
 /// byte-for-byte the ones the terminal commit bound (a generic writer can
 /// reach a receipt row; it cannot make it match the recorded digest).
 fn verified_outcome(
-    nodes: &NodeTable,
-    graph: &str,
+    nodes: &StoredRows,
     refs: &CommittedOutcomeRefs,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<NodeRow>, String> {
     use sha2::{Digest, Sha256};
     let Some(digest) = refs.outcome_digest.as_deref() else {
         return Ok(None);
     };
-    let value = nodes
-        .get((graph, refs.outcome_ref.as_str()))?
+    let bytes = nodes
+        .get(refs.outcome_ref.as_str())?
         .ok_or_else(|| "committed OutcomeEvaluation receipt is missing".to_string())?;
-    let bytes = crypto.unseal(value.value())?;
     if hex::encode(Sha256::digest(&bytes)) != digest {
         return Err("OutcomeEvaluation receipt no longer matches its committed digest".into());
     }
@@ -252,20 +243,20 @@ pub fn scan_keyset_page<L: KeysetListing>(
 ) -> Result<KeysetPage<L::Item>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&read, crypto)?;
     let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS)?;
     let mut page = KeysetScan::new(listing);
     let scope = listing.scope();
-    let mut ids = open_items::ListedIds::new(&ledger, &nodes, crypto, graph, &scope, resume_after)?;
-    while let Some(id) = ids.next_id()? {
-        let Some(row) = nodes.get((graph, id.as_str()))? else {
+    let mut ids = open_items::ListedIds::new(&ledger, &nodes, graph, &scope, resume_after)?;
+    while let Some((position, id)) = ids.next_id()? {
+        let Some(row) = open_items::Nodes::row(&nodes, &id)? else {
             continue;
         };
-        let stored = open_items::read_row(&ledger, graph, &id, row.value(), crypto)?;
+        let stored = open_items::read_row(&ledger, graph, &id, row.as_deref())?;
         let open_items::StoredRow::Readable(props) = stored else {
             continue;
         };
-        if !page.offer(&id, row.value().len(), &props)? {
+        if !page.offer((&position, &id), row.map_or(0, |row| row.len()), &props)? {
             break;
         }
     }

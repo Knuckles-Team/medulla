@@ -403,8 +403,8 @@ impl MedullaStore {
         };
         Ok(RaftResponse {
             applied: true,
+            native_error: response.refusal_text(),
             native_result: response.result,
-            native_error: response.error,
             ..Default::default()
         })
     }

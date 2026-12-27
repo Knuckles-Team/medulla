@@ -12,9 +12,7 @@ fn checkpoint_restore_requires_the_exact_linked_lane_work_item() {
         .graph(TEST_GRAPH)
         .expect("bind lane graph scope");
     let read = fixture.shard.read(&handle).expect("lane scoped read");
-    let nodes = read
-        .scoped_owner_table(NODES)
-        .expect("open checkpoint nodes");
+    let nodes = StoredRows::open(&read, DurableCrypto::none()).expect("open checkpoint nodes");
     let holds = read
         .scoped_owner_table(HOLDS)
         .expect("open checkpoint holds");
@@ -22,14 +20,14 @@ fn checkpoint_restore_requires_the_exact_linked_lane_work_item() {
         validate_checkpoint_lane_links(TEST_GRAPH, &[], &holds, DurableCrypto::none()).is_err()
     );
     let node = nodes
-        .get((TEST_GRAPH, hold.work_item_id.as_str()))
+        .get(&hold.work_item_id)
         .expect("read linked checkpoint WorkItem")
         .expect("linked checkpoint WorkItem exists");
-    let incoming = vec![(hold.work_item_id.clone(), node.value().to_vec())];
+    let incoming = vec![(hold.work_item_id.clone(), node.clone())];
     validate_checkpoint_lane_links(TEST_GRAPH, &incoming, &holds, DurableCrypto::none())
         .expect("exact linked WorkItem preserves lane authority");
     let mut stale_props: serde_json::Map<String, serde_json::Value> =
-        decode_durable(node.value()).expect("decode checkpoint WorkItem");
+        decode_durable(&node).expect("decode checkpoint WorkItem");
     stale_props.insert("status".into(), serde_json::json!("succeeded"));
     let stale_bytes = rmp_serde::to_vec_named(&stale_props).expect("encode stale WorkItem");
     assert!(validate_checkpoint_lane_links(

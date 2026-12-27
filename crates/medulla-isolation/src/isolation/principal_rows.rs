@@ -231,8 +231,7 @@ pub fn record_of_edge(source: &str, target: &str, blob: &[u8]) -> Option<String>
 /// Remove every edge whose record is not in `view`.
 fn remove_edges_of_unseen_records(view: &mut GraphView) {
     let of_unseen = |view: &GraphView, (source, target): (&str, &str), blob: &[u8]| {
-        record_of_edge(source, target, blob)
-            .is_some_and(|record| !view.node_map.contains_key(&record))
+        record_of_edge(source, target, blob).is_some_and(|record| !view.has_beside(&record))
     };
     let changed: Vec<(String, String)> = view
         .edge_properties

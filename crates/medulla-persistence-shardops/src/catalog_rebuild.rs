@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use medulla_storage_recovery::physical::read_only::open_read_only;
 use medulla_store::redb_layout::discover_indexed_shards;
-use medulla_store::redb_store::store_types::{GRAPH_META, NODES};
+use medulla_store::redb_store::segments::each_node_of_file;
+use medulla_store::redb_store::store_types::GRAPH_META;
 use redb::{ReadableDatabase, ReadableTable};
 
 use crate::shard_layout::shard_index;
@@ -196,17 +197,21 @@ fn read_shard<T>(
 }
 
 fn describe_copies(files: &[PathBuf], graph: &str, copies: &[u32]) -> Result<String, String> {
+    let cipher = crate::store_copy_upgrade::store_cipher()?;
     let mut described = Vec::with_capacity(copies.len());
     for copy in copies {
         let nodes = read_shard(&files[*copy as usize], |read| {
-            let after = format!("{graph}\0");
-            let nodes = read.open_table(NODES).map_err(|error| error.to_string())?;
-            let rows = nodes
-                .range((graph, "")..(after.as_str(), ""))
-                .map_err(|error| error.to_string())?;
-            Ok(rows.count())
+            let mut nodes = 0_u64;
+            let counted = each_node_of_file(read, graph, cipher.as_crypto(), |_, _| {
+                nodes += 1;
+                Ok(())
+            });
+            Ok(counted.map_or_else(
+                |error| format!("nodes that can not be counted ({error})"),
+                |()| format!("{nodes} node(s)"),
+            ))
         })?;
-        described.push(format!("shard {copy} with {nodes} node(s)"));
+        described.push(format!("shard {copy} with {nodes}"));
     }
     Ok(format!("{graph} on {}", described.join(" and ")))
 }

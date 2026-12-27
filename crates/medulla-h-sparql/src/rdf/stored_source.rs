@@ -69,6 +69,18 @@ impl Reader {
         }
     }
 
+    /// Who the places of store reads count for: the person, also when an agent asks for him.
+    fn person(&self) -> String {
+        #[cfg(feature = "security")]
+        return self
+            .authority
+            .as_ref()
+            .map_or(&self.caller, |authority| authority.principal())
+            .clone();
+        #[cfg(not(feature = "security"))]
+        String::new()
+    }
+
     /// The reader with the tenants it reaches as the rows say now.
     fn reaching_anew(&self) -> Self {
         Self {
@@ -95,6 +107,9 @@ type RightRows = Arc<Vec<StoredNode>>;
 static RIGHT_ROWS: Mutex<Vec<(String, u64, RightRows)>> = Mutex::new(Vec::new());
 const RIGHT_ROWS_KEPT: usize = 8;
 
+/// Whether other rows may be judged by this one. Such a row only ever GRANTS: a rule that finds
+/// none of them hides more. A rule that hides because of another row must not rest on this
+/// search; its row has to be put beside each part by [`StoredSource::seen`].
 fn holds_rights(id: &str, row: &[u8]) -> bool {
     use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
     use medulla_row_guards::authority_guard::TENANT_PARENT_LABEL;
@@ -133,9 +148,9 @@ pub(super) struct StoredSource<'r> {
 
 /// A graph of the dataset before it is read.
 enum Wanted<'r> {
-    /// The rows in one read of the store, the name of the graph, the nodes that are schema at the
+    /// The rows in one read of the store, its right rows, the nodes that are schema at the
     /// version of the read, and about how many rows there are.
-    Stored(&'r dyn StoredGraph, String, BTreeSet<String>, u64),
+    Stored(&'r dyn StoredGraph, RightRows, BTreeSet<String>, u64),
     View(Arc<GraphView>),
 }
 
@@ -292,22 +307,16 @@ pub(super) fn read_from<'g>(
     graphs: impl Iterator<Item = &'g Asked>,
 ) -> medulla_query_types::rdf_report::SparqlReadFrom {
     use medulla_query_types::rdf_report::{SparqlReadFrom, SparqlReadSource};
-    let budget = medulla_server_api_knob_config::knob_config::knobs().sparql_read_max_bytes;
-    let (mut over, mut views) = (0, 0);
-    for graph in graphs {
-        *(if graph.over { &mut over } else { &mut views }) += 1;
-    }
-    let (source, reason) = match over {
-        0 => (
+    let budget = medulla_server_api_knob_config::knob_config::sparql_read_max_bytes();
+    // No count, no size and no name: they would tell of rows the reader may not see.
+    let (source, reason) = match graphs.into_iter().any(|graph| graph.over) {
+        false => (
             SparqlReadSource::View,
             format!("the views are kept or fit sparql.read_max_bytes ({budget} bytes)"),
         ),
-        _ => (
+        true => (
             SparqlReadSource::Store,
-            format!(
-                "the views of {over} of {} graphs do not fit sparql.read_max_bytes ({budget} bytes)",
-                over + views
-            ),
+            format!("a view is over the budget, sparql.read_max_bytes ({budget} bytes)"),
         ),
     };
     SparqlReadFrom { source, reason }
@@ -331,7 +340,75 @@ pub(super) struct Answer<T> {
 /// taken into memory in that time.
 const OPENINGS: u32 = 20;
 
+/// How long a query waits for a place among those that read the store.
+const STORE_READ_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The places of the queries that read the store. Each such query has a blocking thread and holds
+/// a state of the store open, whose pages can not be used again until it ends. One person has at
+/// most half of the places.
+struct StorePlaces {
+    all: Arc<tokio::sync::Semaphore>,
+    each: usize,
+    wait: std::time::Duration,
+    persons: Mutex<std::collections::HashMap<String, Arc<tokio::sync::Semaphore>>>,
+}
+
+/// A place among the queries that read the store, held until the thread of the query ends.
+pub(super) type StorePlace = [tokio::sync::OwnedSemaphorePermit; 2];
+
+impl StorePlaces {
+    fn new(places: usize, wait: std::time::Duration) -> Self {
+        Self {
+            all: Arc::new(tokio::sync::Semaphore::new(places)),
+            each: (places / 2).max(1),
+            wait,
+            persons: Mutex::default(),
+        }
+    }
+
+    /// Wait for a place of `person`, without a thread. A person who has all of his own does not
+    /// wait among the others.
+    async fn take(&self, person: String) -> Result<StorePlace, String> {
+        use medulla_kernel::lock_recovery::LockRecovery as _;
+        let own = {
+            let mut persons = self.persons.lock_or_panic("the places of store reads");
+            persons.retain(|_, places| Arc::strong_count(places) > 1);
+            let places = persons
+                .entry(person)
+                .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(self.each)));
+            Arc::clone(places)
+        };
+        let places = async {
+            let own = own.acquire_owned().await?;
+            Ok::<_, tokio::sync::AcquireError>([own, Arc::clone(&self.all).acquire_owned().await?])
+        };
+        match tokio::time::timeout(self.wait, places).await {
+            Ok(Ok(place)) => Ok(place),
+            _ => Err(format!(
+                "{}: the places for queries on graphs over sparql.read_max_bytes are taken \
+                 (setting sparql.store_reads, half of them for one person); try again",
+                ServerErrorCode::Busy
+            )),
+        }
+    }
+}
+
 impl Sources {
+    /// Wait for a place when a graph is read from the store.
+    pub(super) async fn place(&self, reader: &Reader) -> Result<Option<StorePlace>, String> {
+        static PLACES: std::sync::LazyLock<StorePlaces> = std::sync::LazyLock::new(|| {
+            StorePlaces::new(
+                medulla_server_api_knob_config::knob_config::sparql_store_reads(),
+                STORE_READ_WAIT,
+            )
+        });
+        let named = self.named.iter().map(|(_, graph)| graph);
+        if self.persistence.is_none() || !self.default.iter().chain(named).any(Asked::stored) {
+            return Ok(None);
+        }
+        PLACES.take(reader.person()).await.map(Some)
+    }
+
     /// Evaluate `read` over the graphs. It blocks.
     pub(super) fn read<T>(self, reader: &Reader, read: Read<'_, T>) -> Result<Answer<T>, String> {
         let graphs = || {
@@ -432,7 +509,7 @@ impl Sources {
             return Ok(None);
         }
         let reader = reader.reaching_anew();
-        let wanted = |graphs: &[&Asked]| -> Vec<Wanted<'_>> {
+        let wanted = |graphs: &[&Asked]| -> Result<Vec<Wanted<'_>>, String> {
             let mut wanted = Vec::new();
             for run in graphs.chunk_by(|one, next| !one.stored() && !next.stored()) {
                 let views: Vec<_> = run.iter().filter_map(|graph| graph.view.clone()).collect();
@@ -443,17 +520,18 @@ impl Sources {
                     if let (Some(stored), Some(core)) = (read_of(graph), &graph.core) {
                         let rows = (core.node_count() + core.edge_count()) as u64;
                         let schema = core.schema_node_ids();
-                        wanted.push(Wanted::Stored(stored, graph.name.clone(), schema, rows));
+                        let rights = right_rows(&graph.name, stored, || right_ids(core))?;
+                        wanted.push(Wanted::Stored(stored, rights, schema, rows));
                     }
                 }
             }
-            wanted
+            Ok(wanted)
         };
-        let default = wanted(&self.default.iter().collect::<Vec<_>>());
+        let default = wanted(&self.default.iter().collect::<Vec<_>>())?;
         let named = self.named.iter();
         let named: Vec<_> = named
-            .map(|(name, graph)| (name.clone(), wanted(&[graph])))
-            .collect();
+            .map(|(name, graph)| Ok((name.clone(), wanted(&[graph])?)))
+            .collect::<Result<_, String>>()?;
         if !as_read() {
             return Ok(None);
         }
@@ -521,8 +599,9 @@ pub(super) fn unavailable() -> String {
     )
 }
 
+/// The read runs on a thread of its own, where the request is known by its probe alone.
 fn end_if_cancelled() -> Result<(), String> {
-    match medulla_server_api::request_scope::current().is_cancelled() {
+    match medulla_semantic_index::interrupt::requested() {
         true => Err(medulla_server_api::request_scope::CANCELLED.to_string()),
         false => Ok(()),
     }
@@ -539,11 +618,11 @@ impl<'r> StoredSource<'r> {
                     until_ms = [until_ms, view.kept_until_ms].into_iter().flatten().min();
                     Place::View(view)
                 }
-                Wanted::Stored(stored, name, schema, count) => {
+                Wanted::Stored(stored, rights, schema, count) => {
                     rows += count;
                     Place::Stored(Stored {
                         rows: stored,
-                        rights: right_rows(&name, stored)?,
+                        rights,
                         schema,
                     })
                 }
@@ -623,6 +702,8 @@ impl<'r> StoredSource<'r> {
             .filter(|id| stored.schema.contains(*id))
             .cloned()
             .collect();
+        #[cfg(test)]
+        medulla_graph_core::graph::rows_beside::watch(&view);
         self.reader.narrow(&mut view);
         view.node_properties.retain(|id, _| own.contains(id));
         let ends = [self.until_ms.get(), view.kept_until_ms];
@@ -813,8 +894,32 @@ fn add_row(view: &mut GraphView, id: String, row: Arc<Vec<u8>>) {
     view.node_properties.insert(id, row);
 }
 
-/// The right rows of `stored`, kept for the version it has.
-fn right_rows(name: &str, stored: &dyn StoredGraph) -> Result<RightRows, String> {
+/// The ids of the right rows of the serving graph, found in memory and not by a scan of the
+/// store; `None` when it does not hold every row itself. The caller holds the versions of the
+/// graph and of its read against each other, before and after.
+fn right_ids(core: &GraphCore) -> Option<Vec<String>> {
+    // A row that was put out of memory is not there at all; there is no part of a row.
+    let held = || core.node_properties.len() == core.node_count();
+    if !held() {
+        return None;
+    }
+    let mut ids: Vec<String> = core
+        .node_properties
+        .iter()
+        .filter(|row| holds_rights(row.key(), row.value()))
+        .map(|row| row.key().clone())
+        .collect();
+    ids.sort_unstable();
+    held().then_some(ids)
+}
+
+/// The right rows of `stored`, kept for the version it has. `ids` names them; without it the
+/// graph is searched.
+fn right_rows(
+    name: &str,
+    stored: &dyn StoredGraph,
+    ids: impl FnOnce() -> Option<Vec<String>>,
+) -> Result<RightRows, String> {
     use medulla_kernel::lock_recovery::LockRecovery as _;
     let key = format!("{name}\0{}", stored.incarnation());
     let kept = |rows: &Vec<(String, u64, RightRows)>| {
@@ -831,7 +936,11 @@ fn right_rows(name: &str, stored: &dyn StoredGraph) -> Result<RightRows, String>
         }
     }
     let (mut from, mut found) = (None::<String>, Vec::new());
-    loop {
+    let named = ids();
+    for id in named.iter().flatten() {
+        found.extend(stored.node(id)?.map(|row| (id.clone(), row)));
+    }
+    while named.is_none() {
         end_if_cancelled()?;
         let after = from.as_deref().unwrap_or("");
         let run = stored.nodes(after, from.is_some(), PART_BYTES)?;

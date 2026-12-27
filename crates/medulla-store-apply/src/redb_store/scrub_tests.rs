@@ -1,4 +1,4 @@
-//! EH-384 scrub tests, storage level: a planted unreadable node row is found
+//! EH-384 scrub tests, storage level: a graph whose blocks do not open is found
 //! and named, a bounded walk skips nothing, and the cursor resumes.
 
 use super::*;
@@ -11,7 +11,9 @@ use medulla_store::redb_store::UnsealFailure;
 
 pub const GRAPH: &str = "scrub_graph";
 const NODE_IDS: [&str; 5] = ["n0", "n1", "n2", "n3", "n4"];
-const CORRUPT: &str = "n2";
+/// A graph before `GRAPH` in the walk, stored under a key that no reader of the test holds.
+#[cfg(feature = "security")]
+const LOST: &str = "a_lost_graph";
 
 /// A blob with sealed framing (magic byte + nonce room) in a deployment with
 /// no data key: exactly what an at-rest-encrypted row looks like after its
@@ -26,29 +28,33 @@ fn payload(id: &str) -> Vec<u8> {
     rmp_serde::to_vec_named(&serde_json::json!({ "id": id })).expect("encode node")
 }
 
-/// A shard holding `GRAPH` with five nodes, one of them unreadable.
+/// A shard holding `GRAPH` with five nodes, and `LOST`, of which no block opens.
 #[cfg(feature = "security")]
 fn planted_shard(tag: &str) -> (Shard, std::path::PathBuf) {
     let path = temp_path("medulla-scrub", tag);
     let shard = Shard::open(&path).expect("open scrub shard");
-    plant_unreadable_row(&shard);
-    let nodes: Vec<_> = NODE_IDS
-        .into_iter()
-        .filter(|id| *id != CORRUPT)
-        .map(|id| (id, payload(id)))
-        .collect();
+    plant_lost_graph(&shard);
+    let nodes = NODE_IDS.map(|id| (id, payload(id)));
     commit_nodes(&shard, &nodes, &format!("scrub-plant-{tag}"));
     (shard, path)
 }
 
-/// Store the row of `CORRUPT` under a data key that no reader of the test holds.
 #[cfg(feature = "security")]
-fn plant_unreadable_row(shard: &Shard) {
+fn plant_lost_graph(shard: &Shard) {
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     let cipher = medulla_kernel::crypto::ValueCipher::from_key_material(b"a-lost-key");
+    medulla_store::redb_store::store_read::write_graph_meta(
+        shard,
+        LOST,
+        LOST,
+        GraphType::Global,
+        None,
+    )
+    .expect("the graph is named");
     crate::redb_store::checkpoint::restore_graph_rows(
         shard,
-        GRAPH,
-        &[(CORRUPT.to_string(), payload(CORRUPT))],
+        LOST,
+        &[("n0".to_string(), payload("n0"))],
         &[],
         &[],
         1,
@@ -58,8 +64,7 @@ fn plant_unreadable_row(shard: &Shard) {
 }
 
 /// The rows of a sealed graph are opened on several threads. The pages give the rows and the order
-/// of the whole dump, whatever the size of a page, and under another key the first row of the
-/// graph is the one that is named.
+/// of the whole dump, whatever the size of a page, and under another key the graph is refused.
 // spec: MEDULLA-TYPED-PACKS-R106.34
 #[cfg(feature = "security")]
 #[test]
@@ -129,8 +134,7 @@ fn the_pages_of_a_sealed_graph_are_its_dump() {
     let refused = read_graph_dump_page(&shard, GRAPH, DurableCrypto::new(Some(&other)), cursor)
         .err()
         .expect("no row opens under another key");
-    assert!(refused.starts_with("NODE_UNREADABLE:"), "{refused}");
-    assert!(refused.contains(&id(0)), "{refused}");
+    assert!(refused.starts_with("STORED_ROW_UNREADABLE:"), "{refused}");
     drop(shard);
     let _ = std::fs::remove_file(&path);
 }
@@ -211,13 +215,14 @@ fn a_media_row_of_a_store_without_a_data_key_is_read_as_written() {
     let _ = std::fs::remove_file(&path);
 }
 
+#[cfg(feature = "security")]
 fn expected_finding() -> NodeUnreadable {
-    NodeUnreadable::new(GRAPH, CORRUPT, UnsealFailure::SealedWithoutKey)
+    NodeUnreadable::new(LOST, "", UnsealFailure::SealedWithoutKey)
 }
 
 #[cfg(feature = "security")]
 #[test]
-fn one_pass_finds_and_names_the_unreadable_row() {
+fn one_pass_finds_and_names_the_unreadable_graph() {
     let (shard, path) = planted_shard("one-pass");
     let pass = scrub_pass(
         &shard,
@@ -236,10 +241,9 @@ fn one_pass_finds_and_names_the_unreadable_row() {
             cycles: 1
         }
     );
-    let read = read_one_node(&shard, GRAPH, CORRUPT, DurableCrypto::none())
+    let read = read_one_node(&shard, LOST, "n0", DurableCrypto::none())
         .expect_err("a point read of the unreadable row fails closed");
     assert!(read.starts_with("NODE_UNREADABLE:"), "{read}");
-    assert!(read.contains(CORRUPT), "{read}");
     drop(shard);
     let _ = std::fs::remove_file(&path);
 }
@@ -286,4 +290,102 @@ fn an_empty_store_completes_a_cycle_with_nothing_scanned() {
     );
     drop(shard);
     let _ = std::fs::remove_file(&path);
+}
+
+/// One maintenance write of `GRAPH`.
+fn in_write(
+    shard: &Shard,
+    id: &str,
+    run: impl FnOnce(&ShardWrite<'_>) -> Result<(), String>,
+) -> Result<(), String> {
+    let members = shard.graph_members(&[GRAPH])?;
+    let (group, batches) = shard.admit_maintenance(&members, id)?;
+    let done = (|| {
+        let write = ShardWrite::open(shard, &group, &members, &batches)?;
+        run(&write)?;
+        write.finish()
+    })();
+    match done {
+        Ok(()) => shard.commit_drain(group, &batches, 1),
+        Err(error) => shard.mutations().abort_group(group).and(Err(error)),
+    }
+}
+
+/// Whichever block of a graph is lost, the graph is built again from its rows, or the repair is
+/// refused because a name, a row or an edge is lost itself.
+// spec: MEDULLA-FEDERATED-QUERY-R768.7
+#[test]
+fn a_graph_that_lost_a_block_is_built_again_from_its_rows() {
+    use medulla_storage_recovery::shard_tables::GRAPH_BLOCKS;
+    const ROWS: usize = 600;
+    let plain = DurableCrypto::none();
+    let row = |n: usize| (format!("n{n:03}"), payload(&format!("text {n}")));
+    let nodes: Vec<_> = (0..ROWS).map(row).collect();
+    let edges: Vec<_> = (1..ROWS)
+        .map(|n| (row(n).0, row(n / 2).0, payload("edge")))
+        .collect();
+    let (mut repaired, mut refused) = (0, 0);
+    for lost in 0.. {
+        let path = temp_path("medulla-scrub", &format!("lost-{lost}"));
+        let shard = Shard::open(&path).expect("open shard");
+        crate::redb_store::checkpoint::restore_graph_rows(
+            &shard,
+            GRAPH,
+            &nodes,
+            &edges,
+            &[],
+            1,
+            plain,
+        )
+        .expect("the graph is stored");
+        medulla_store::redb_store::store_read::write_graph_meta(
+            &shard,
+            GRAPH,
+            GRAPH,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
+            None,
+        )
+        .expect("the graph is named");
+        let rows = || {
+            let dump = read_graph_dump(&shard, GRAPH, plain).expect("read");
+            dump.map(|dump| (dump.nodes, dump.edges))
+        };
+        let whole = rows();
+        in_write(&shard, "fold", |write| fold(write, GRAPH, plain)).expect("folded");
+        let handle = shard.graph(GRAPH).expect("the graph");
+        let block = {
+            let read = shard.read(&handle).expect("read");
+            let blocks = read.scoped_owner_table(GRAPH_BLOCKS).expect("blocks");
+            let mut ids = blocks.scope_rows().expect("rows");
+            ids.nth(lost)
+                .map(|found| found.expect("a block").0.value().1)
+        };
+        let Some(block) = block else { break };
+        in_write(&shard, "lose", |write| {
+            let mut blocks = write.graph(GRAPH)?.open_scoped_table(GRAPH_BLOCKS)?;
+            blocks.remove((GRAPH, block))
+        })
+        .expect("the block is lost");
+        match in_write(&shard, "rebuild", |write| {
+            rebuild(&shard, write, GRAPH, plain)
+        }) {
+            Ok(()) => {
+                repaired += 1;
+                assert_eq!(rows(), whole);
+                in_write(&shard, "erase", |write| {
+                    let (rows, _) = write.graph(GRAPH)?.rows(plain)?;
+                    nodes.iter().try_for_each(|(id, _)| rows.remove(id))
+                })
+                .expect("every order of the entries is there");
+            }
+            Err(error) => {
+                refused += 1;
+                let named = ["STORED_ROW_UNREADABLE:", "NODE_UNREADABLE:"];
+                assert!(named.iter().any(|code| error.starts_with(code)), "{error}");
+            }
+        }
+        drop(shard);
+        let _ = std::fs::remove_file(&path);
+    }
+    assert!(repaired > 2 && refused > 0, "{repaired} {refused}");
 }

@@ -22,7 +22,8 @@ use crate::owner::manifest_io::{read_manifest_slot, write_new_manifest};
 use crate::owner::offline_upgrade::{registered_offline_upgrade, OFFLINE_UPGRADE_APPLY_COMMAND};
 use crate::owner::registry::{
     dropped_owner_table_names, insert_dropped_contract, owner_table_names,
-    renamed_owner_table_names, ANALYTICS_JOBS_BEFORE_JOB_MACHINE, GRAPH_SHARD_LEDGER, KV_COLD,
+    renamed_owner_table_names, ANALYTICS_JOBS_BEFORE_JOB_MACHINE, GRAPH_SHARD_EDGES,
+    GRAPH_SHARD_LEDGER, GRAPH_SHARD_NODES, KV_COLD,
 };
 use crate::physical::manifest::{OwnerManifest, TableOwnership};
 use medulla_storage_recovery::physical::read_only::open_read_only;
@@ -212,6 +213,12 @@ pub fn reduce_to_predecessor(path: &Path, predecessor: &LayoutPredecessor) -> Re
         .collect();
     for name in &retired_tables {
         insert_dropped_contract(&mut manifest.tables, predecessor.layout, name);
+    }
+    if retired_tables.contains(&"nodes") {
+        let opened = write.open_table(GRAPH_SHARD_NODES).map(drop);
+        opened.map_err(|error| error.to_string())?;
+        let opened = write.open_table(GRAPH_SHARD_EDGES).map(drop);
+        opened.map_err(|error| error.to_string())?;
     }
     if retired_tables.contains(&"ledger") {
         write

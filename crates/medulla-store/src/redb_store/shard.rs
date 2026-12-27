@@ -53,7 +53,9 @@ use medulla_mutation_types::{
     mutation_scope::MutationOutboxLease, mutation_scope::MutationProjectionCursor,
     mutation_scope::MutationScopeIdentity,
 };
-use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord};
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationBatchRecord, VersionExpectation,
+};
 use medulla_storage::{
     GraphShardOwner, OwnedStoreHandle, OwnerDomain, PhysicalStoreIdentity, ScopedRead,
     StorageKernel, StoreOpenOptions, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
@@ -73,6 +75,7 @@ use batch::drain_batch;
 use super::commit_publish::{
     BatchSegmentEntry, CommitMaterial, CommitPublication, CommitPublisher, PublishedCommit,
 };
+use super::segments::GraphWrite;
 use super::store_read::GraphMetaRecord;
 use super::CommitPhaseTimer;
 
@@ -1471,19 +1474,20 @@ pub enum ScopeKind {
 /// every row helper. The substitution at each row access is mechanical:
 ///
 /// ```text
-/// wtx.open_table(NODES)      ->  w.graph(g)?.open_scoped_table(NODES)   // 41 scope-prefixed
+/// wtx.open_table(NODES)      ->  w.graph(g)?.rows(crypto)               // the graph rows
+/// wtx.open_table(WORK_ITEMS) ->  w.graph(g)?.open_scoped_table(..)      // other scoped tables
 /// wtx.open_table(RAFT_LOG)   ->  w.control().open_table(RAFT_LOG)       // 12 file-wide
 /// ```
 ///
 /// **Table-handle discipline.** Holding several members' owner writes at once is
 /// fine -- they open no tables by themselves -- but `redb` refuses to open one
 /// table twice in a transaction while the first handle is alive. Two graph
-/// members writing `nodes` must therefore open it in turn: finish one graph's
+/// members writing their rows must therefore open it in turn: finish one graph's
 /// row work, drop its tables, then start the next. The per-graph loop the
 /// coalesced write path uses does exactly that.
 pub struct ShardWrite<'g> {
     control: AdmittedOwnerWrite<'g, GraphShardOwner>,
-    graphs: BTreeMap<String, AdmittedOwnerWrite<'g, GraphShardOwner>>,
+    graphs: BTreeMap<String, GraphWrite<'g>>,
     /// The graphs whose batch may write governance records (MEDULLA-IDENTITY-R760.8).
     record_writers: BTreeMap<String, RecordWrites>,
 }
@@ -1510,9 +1514,13 @@ impl<'g> ShardWrite<'g> {
         let mut record_writers = BTreeMap::new();
         for (index, (graph, handle)) in members.iter().enumerate() {
             record_writers.insert(graph.clone(), batches[index + 1].record_writes());
-            let write = group
-                .member(index + 1)?
-                .owner_rows(handle, &batches[index + 1])?;
+            let batch = &batches[index + 1];
+            let write = group.member(index + 1)?.owner_rows(handle, batch)?;
+            let version = match batch.version_expectation {
+                VersionExpectation::Graph(version) => version + 1,
+                VersionExpectation::Native(_) | VersionExpectation::Unversioned => 0,
+            };
+            let write = GraphWrite::new(write, version, batch.is_removal());
             if graphs.insert(graph.clone(), write).is_some() {
                 return Err("an admitted scope group may not repeat a graph".to_string());
             }
@@ -1537,12 +1545,9 @@ impl<'g> ShardWrite<'g> {
         &self.control
     }
 
-    /// One graph member's owner-row write: the 41 scope-prefixed shard tables,
-    /// bounded to that graph's rows by the capability, not by an argument.
-    pub fn graph(
-        &self,
-        graph_fname: &str,
-    ) -> Result<&AdmittedOwnerWrite<'g, GraphShardOwner>, String> {
+    /// One graph member's owner-row write: its rows and its scope-prefixed shard tables,
+    /// bounded to that graph by the capability, not by an argument.
+    pub fn graph(&self, graph_fname: &str) -> Result<&GraphWrite<'g>, String> {
         self.graphs
             .get(graph_fname)
             .ok_or_else(|| format!("'{graph_fname}' is not a member of this admitted scope group"))
@@ -1557,7 +1562,7 @@ impl<'g> ShardWrite<'g> {
     /// poisons the shared transaction, so this is not optional.
     pub fn finish(self) -> Result<(), String> {
         for (_, write) in self.graphs {
-            write.finish_owner()?;
+            write.finish()?;
         }
         self.control.finish_owner()
     }
@@ -1567,19 +1572,26 @@ impl<'g> ShardWrite<'g> {
 mod tests {
     use super::*;
     use crate::redb_store::GRAPH_META;
-    use crate::redb_store::NODES;
     use crate::redb_store::RAFT_LOG;
+    use crate::redb_store::{DurableCrypto, StoredRows};
     use medulla_mutation_types::mutation_scope::{
         DurabilityDomain, MutationSurface, MUTATION_BATCH_VERSION,
     };
-    use medulla_protocol_types::mutation_batch::{
-        authority_scope_for, MutationOperation, VersionExpectation,
-    };
+    use medulla_protocol_types::mutation_batch::{authority_scope_for, MutationOperation};
     use medulla_protocol_types::protocol::Method;
     use redb::ReadableTable;
 
     fn temp_path(tag: &str) -> std::path::PathBuf {
         crate::redb_store::temp_path("medulla-shard-seam", tag)
+    }
+
+    fn put_row(write: &ShardWrite<'_>, graph: &str, id: &str) {
+        let nodes = write
+            .graph(graph)
+            .unwrap()
+            .nodes(DurableCrypto::none())
+            .unwrap();
+        nodes.insert(id, &[0x80]).unwrap();
     }
 
     fn members(shard: &Shard, graphs: &[&str]) -> Vec<(String, ShardHandle)> {
@@ -1627,14 +1639,7 @@ mod tests {
         // whose first handle is still alive, and every graph member writes the
         // same `nodes` table.
         for (graph, _) in &members {
-            let mut nodes = write
-                .graph(graph)
-                .unwrap()
-                .open_scoped_table(NODES)
-                .unwrap();
-            nodes
-                .insert((graph.as_str(), "n1"), b"row".as_slice())
-                .unwrap();
+            put_row(&write, graph, "n1");
         }
         write
             .control()
@@ -1657,15 +1662,8 @@ mod tests {
         for (graph, _) in &members {
             let handle = shard.graph(graph).unwrap();
             let read = shard.read(&handle).unwrap();
-            let nodes = read.scoped_owner_table(NODES).unwrap();
-            assert!(
-                nodes.get((graph.as_str(), "n1")).unwrap().is_some(),
-                "{graph} lost its row"
-            );
-            assert!(
-                nodes.get(("graph-other", "n1")).is_err(),
-                "{graph}'s scope reached another graph's rows"
-            );
+            let nodes = StoredRows::open(&read, DurableCrypto::none()).unwrap();
+            assert!(nodes.holds("n1").unwrap(), "{graph} lost its row");
         }
         let control = shard.control_read().unwrap();
         assert!(control
@@ -1692,13 +1690,7 @@ mod tests {
             let (group, batches) = shard.admit_drain(&members, &drain_id).unwrap();
             seen.push(batches[1].version_expectation);
             let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
-            write
-                .graph("graph-a")
-                .unwrap()
-                .open_scoped_table(NODES)
-                .unwrap()
-                .insert(("graph-a", "n1"), b"row".as_slice())
-                .unwrap();
+            put_row(&write, "graph-a", "n1");
             write.finish().unwrap();
             shard.commit_drain(group, &batches, 2).unwrap();
         }
@@ -1908,13 +1900,7 @@ mod tests {
                 "physical:74656e616e747e336173636f7065"
             );
             let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
-            write
-                .graph(&physical)
-                .unwrap()
-                .open_scoped_table(NODES)
-                .unwrap()
-                .insert((physical.as_str(), "n1"), b"row".as_slice())
-                .unwrap();
+            put_row(&write, &physical, "n1");
             write.finish().unwrap();
             shard.commit_drain(group, &batches, 2).unwrap();
         }
@@ -1923,12 +1909,8 @@ mod tests {
             let shard = Shard::open(&path).unwrap();
             let handle = shard.graph(&physical).unwrap();
             let read = shard.read(&handle).unwrap();
-            assert!(read
-                .scoped_owner_table(NODES)
-                .unwrap()
-                .get((physical.as_str(), "n1"))
-                .unwrap()
-                .is_some());
+            let nodes = StoredRows::open(&read, DurableCrypto::none()).unwrap();
+            assert!(nodes.holds("n1").unwrap());
         }
 
         let _ = std::fs::remove_file(&path);

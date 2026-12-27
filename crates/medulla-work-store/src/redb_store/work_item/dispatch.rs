@@ -2,11 +2,11 @@
 
 use super::*;
 
-pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
+pub struct WorkItemApplyRequest<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub batch_id: &'args str,
     pub method: &'args Method,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     /// The WorkItem transition ledger (MEDULLA-DURABLE-KERNEL-R028.2.1).
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
@@ -32,7 +32,7 @@ pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     /// Edge and command-sequence rows, and the batch's authoritative time:
     /// what a `GapUpsert` needs to admit its WorkItem (EH-348).
-    pub edges: &'args mut NativeEdgeRows<'table>,
+    pub edges: &'args EdgeRows<'w, 'g>,
     pub command_sequences: &'args mut NativeSequenceRows<'table>,
     pub committed_at_ms: u64,
     pub crypto: DurableCrypto<'crypto>,
@@ -42,7 +42,7 @@ pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
 }
 
 pub fn apply_work_item_rows(
-    request: WorkItemApplyRequest<'_, '_, '_>,
+    request: WorkItemApplyRequest<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let WorkItemApplyRequest {
         graph,
@@ -130,7 +130,7 @@ pub fn apply_work_item_rows(
             },
             now_ms: *now_ms,
             lease_ms: *lease_ms,
-            nodes: &mut *nodes,
+            nodes,
             transitions: &mut *transitions,
             crypto,
         }),
@@ -178,9 +178,9 @@ pub fn apply_work_item_rows(
             outcome_extension: outcome_extension.as_deref(),
             run_completion: run_completion.as_deref(),
             batch_id,
-            nodes: &mut *nodes,
+            nodes,
             transitions: &mut *transitions,
-            edges: &mut *edges,
+            edges: edges,
             holds: &mut *holds,
             work_item_index,
             counters: &mut *counters,
@@ -202,7 +202,7 @@ pub fn apply_work_item_rows(
             reason_ref,
             canceller: canceller.as_deref(),
             now_ms: *now_ms,
-            nodes: &mut *nodes,
+            nodes,
             transitions: &mut *transitions,
             holds: &mut *holds,
             work_item_index,
@@ -233,13 +233,13 @@ pub fn apply_work_item_rows(
             next_retry_at_ms: *next_retry_at_ms,
             reason_ref,
             now_ms: *now_ms,
-            nodes: &mut *nodes,
+            nodes,
             transitions: &mut *transitions,
             crypto,
         }),
         // EH-558 sealed-record retirement shares this kernel.
         Method::RetireSealedRecord { request } => {
-            apply_retire_sealed_record_row(graph, request, nodes, crypto)
+            apply_retire_sealed_record_row( request, nodes)
         }
         // graph-os MEDULLA-2 control-lease and EH-348 work-market writes share this
         // kernel; EH-346 policy-evolution records are its other row writer;

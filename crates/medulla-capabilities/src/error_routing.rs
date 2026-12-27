@@ -52,6 +52,9 @@ const SHARED_SERVER_ERRORS: &[&str] = &[
     "GRAPH_IMPORTING",
     // Any operation that asks a SPARQL question has its budget (MEDULLA-FEDERATED-QUERY-R768.4).
     "SPARQL_READ_TOO_LARGE",
+    // Any operation that runs a plan can have a stage that needs an index
+    // (MEDULLA-FEDERATED-QUERY-R769.1).
+    "INDEX_NOT_READY",
     // A write that counts or selects rows can meet one that is damaged
     // (MEDULLA-DURABLE-KERNEL-R028.2.3, MEDULLA-PLACEMENT-R786.13).
     "STORED_ROW_UNREADABLE",
@@ -1422,6 +1425,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "CONTEXT_PACKAGE_CERTIFICATE_UNACCEPTABLE",
             "CONTEXT_PACKAGE_INVALID_MEASUREMENT",
             "CONTEXT_PACKAGE_MISSING_FACT",
+            "CONTEXT_PACKAGE_SCORER_UNAVAILABLE",
             "CONTEXT_PACKAGE_WORK_EXHAUSTED",
             // MEDULLA-FEDERATED-QUERY-R704.4: a scope that names no agent node or a foreign set.
             "SCOPE_AGENT_UNKNOWN",

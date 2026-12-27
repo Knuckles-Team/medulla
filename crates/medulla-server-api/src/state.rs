@@ -671,7 +671,7 @@ impl ServerState {
     pub fn publish_identity_view(&self) {
         medulla_server_api_knob_config::identity_view::publish(
             self.persist_dir.as_deref(),
-            self.isolation.rbac().identity_store(),
+            self.isolation.rbac().shared_identity_store(),
         );
     }
 

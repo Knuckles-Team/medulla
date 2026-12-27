@@ -567,6 +567,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
         let row = medulla_storage_recovery::tables::OperationReplayRow {
             identity: identity.clone(),
             idempotency_key: maintenance.idempotency_key().to_string(),
+            identity_form: operation.schema_version.as_str().to_string(),
             operation_replay_digest: operation.digest().unwrap(),
             nonce_replay_digest: nonce.digest().unwrap(),
             batch_id: maintenance.batch_id.clone(),

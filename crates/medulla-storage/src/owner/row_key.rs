@@ -204,6 +204,7 @@ macro_rules! owner_row_scope_tuples {
 
 owner_row_scope_tuples!(
     (u64),
+    (u64, u64),
     (&str),
     (&str, u32),
     (&str, u64),

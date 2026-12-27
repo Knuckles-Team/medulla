@@ -749,8 +749,10 @@ knobs! {
     query_interactive_node_budget: u64 = "query.interactive_node_budget", U64(100_000), [1_000, 10_000_000], "nodes", Tunable;
     /// Most distinct graphs one served SPARQL query may name across its dataset parameters and clauses (MEDULLA-FEDERATED-QUERY-R746.1).
     sparql_dataset_max_graphs: u64 = "sparql.dataset_max_graphs", U64(64), [1, 64], "graphs", Tunable;
-    /// Most bytes the steps of one SPARQL query hold in memory together (MEDULLA-FEDERATED-QUERY-R768.4).
-    sparql_read_max_bytes: u64 = "sparql.read_max_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Most bytes the steps of one SPARQL query hold in memory together; 0 takes a sixteenth of the memory the engine may use, see [`sparql_read_max_bytes`] (MEDULLA-FEDERATED-QUERY-R768.4).
+    sparql_read_max_bytes: u64 = "sparql.read_max_bytes", U64(0), [0, 1_099_511_627_776], "bytes", Tunable;
+    /// Most SPARQL queries that read the store at the same time; 0 takes a quarter of the cores the engine may use, see [`sparql_store_reads`] (MEDULLA-FEDERATED-QUERY-R768.5).
+    sparql_store_reads: u64 = "sparql.store_reads", U64(0), [0, 256], "queries", Tunable;
     /// Plan records kept per tenant by the plan record store; the oldest is dropped first (MEDULLA-FEDERATED-QUERY-R732.1).
     query_plan_records: u64 = "query.plan_records", U64(4_096), [256, 65_536], "records", Tunable;
     /// Fraction of the digest space of interactive plans that also run under a challenger planner revision in shadow (MEDULLA-FEDERATED-QUERY-R732.3).
@@ -1520,6 +1522,28 @@ pub fn install(config: KnobConfig) {
                 installed.graph_node_history_revisions as usize
             }),
         );
+    }
+}
+
+fn capacity() -> &'static medulla_resource::Capacity {
+    static CAPACITY: OnceLock<medulla_resource::Capacity> = OnceLock::new();
+    CAPACITY.get_or_init(medulla_resource::detect_capacity)
+}
+
+/// The budget of one SPARQL query: the setting, or the share of the memory of the engine.
+pub fn sparql_read_max_bytes() -> u64 {
+    match knobs().sparql_read_max_bytes {
+        0 => capacity().query_read_bytes(),
+        set => set,
+    }
+}
+
+/// How many SPARQL queries read the store at the same time: the setting, or the share of the
+/// cores of the engine.
+pub fn sparql_store_reads() -> usize {
+    match knobs().sparql_store_reads {
+        0 => capacity().store_reads(),
+        set => usize::try_from(set).unwrap_or(usize::MAX),
     }
 }
 

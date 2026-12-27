@@ -69,6 +69,7 @@ pub mod graph_schema;
 // MEDULLA-UNIFIED-DATA-PLANE-R760 — the served incident records.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod incident;
+pub mod incident_readings;
 // RF-ADR-009 — raw connector records, exact manifest mapping reference, cursor
 // CAS and the terminal native ingestion receipt. Runtime authority lives in the
 // server; these are bounded pure wire types.

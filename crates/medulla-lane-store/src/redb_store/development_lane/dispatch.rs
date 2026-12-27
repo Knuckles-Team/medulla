@@ -23,7 +23,7 @@ use medulla_result_types::epistemic_operations::DevelopmentLaneQuotaUpdateReques
 use medulla_storage::{GraphShardOwner, ScopedOwnerTableMut, ScopedRead};
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
-use medulla_store::{redb_store::DurableCrypto, redb_store::NODES};
+use medulla_store::redb_store::DurableCrypto;
 
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
@@ -125,7 +125,7 @@ pub fn apply_lane_mutation(
     let mut invocations = member.open_scoped_table(INVOCATIONS)?;
     let mut resource_reservations =
         member.open_scoped_table(medulla_store::redb_store::RESOURCE_RESERVATIONS)?;
-    let nodes = member.open_scoped_table(NODES)?;
+    let nodes = member.nodes(crypto)?;
 
     if let Some(replayed) = replay_lane_invocation(&invocations, graph, method, crypto)? {
         return Ok(replayed);

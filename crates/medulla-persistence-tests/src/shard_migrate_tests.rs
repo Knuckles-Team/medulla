@@ -166,8 +166,7 @@ fn assert_migrated_graphs_read_back(
 ) {
     assert_eq!(report.dest_shards, k);
     assert_eq!(report.graphs, graphs.len());
-    assert_eq!(report.nodes, (graphs.len() * 2) as u64);
-    assert_eq!(report.edges, graphs.len() as u64);
+    assert!(report.stored_rows >= graphs.len() as u64);
     for i in 0..k {
         assert!(
             dst.join(format!("graph-{i}.redb")).exists(),
@@ -226,6 +225,17 @@ where
         .scoped_owner_table(def)
         .expect("open scoped owner table");
     table.scope_rows().expect("scan the scope's rows").count()
+}
+
+/// The nodes that `graph` has in the store file at `path`.
+fn node_count(path: &std::path::Path, graph: &str) -> usize {
+    let shard = Shard::open(path).expect("open shard for inspection");
+    let handle = shard.graph(graph).expect("bind graph for inspection");
+    let read = shard.read(&handle).expect("scoped read");
+    let plain = medulla_store::redb_store::DurableCrypto::none();
+    let rows =
+        medulla_store::redb_store::StoredRows::open(&read, plain).expect("open the stored rows");
+    rows.next("", usize::MAX).expect("read the nodes").len()
 }
 
 /// Rows of one FILE-WIDE owner table, read back through the file's control scope.

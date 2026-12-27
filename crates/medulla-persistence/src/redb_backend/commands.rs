@@ -674,6 +674,23 @@ pub enum Cmd {
         cursor: medulla_store_apply::redb_store::scrub::ScrubCursor,
         done: oneshot::Sender<Result<(), String>>,
     },
+    /// Bring the changes of one graph that wait outside their blocks into them
+    /// (MEDULLA-FEDERATED-QUERY-R768.7).
+    FoldRows {
+        graph: String,
+        done: std::sync::mpsc::SyncSender<Result<(), String>>,
+    },
+    /// Build the orders, counts and labels of one graph anew from its rows, in a commit of its
+    /// own.
+    RebuildRows {
+        graph: String,
+        done: std::sync::mpsc::SyncSender<Result<(), String>>,
+    },
+    /// Fold what still waits in the file and take the state to copy in the same turn, so that a
+    /// backup holds no value that an earlier write replaced.
+    FoldedSnapshot {
+        done: std::sync::mpsc::SyncSender<Result<medulla_storage::CopySnapshot, String>>,
+    },
 }
 
 impl Cmd {

@@ -503,9 +503,9 @@ fn change_declared_counts(bundle: &std::path::Path, change: impl Fn(&mut serde_j
     std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
 }
 
-/// MEDULLA-DURABLE-KERNEL-R862.1: a bundle with the shard layout and the retired count of version
-/// 3.3.3 restores with every graph, from files that were copied. Every other unknown field, and a
-/// retired count that is not 0, is refused by name.
+/// MEDULLA-DURABLE-KERNEL-R862.1: a bundle with the retired count of an earlier version restores
+/// with every graph, from files that were copied. Every other unknown field, a retired count that
+/// is not 0, and a graph shard of an earlier layout are refused by name.
 // spec: MEDULLA-DURABLE-KERNEL-R862.1
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bundle_of_an_earlier_version_restores() {
@@ -520,11 +520,6 @@ async fn a_bundle_of_an_earlier_version_restores() {
     let read = read_manifest(&bundle).expect("the retired count is accepted");
     assert_eq!(read.shard_counts, declared.shard_counts);
     assert_eq!(read.admin_mutations, declared.admin_mutations);
-    let earlier = &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
-    give_earlier_layouts(
-        &bundle,
-        &[("graph-0.redb", earlier), ("graph-1.redb", earlier)],
-    );
     let copied = copy_of(&bundle);
     let restored = root.join("restored");
     let report = restore_bundle(&copied, &restored, 1, None).expect("it restores");
@@ -548,6 +543,17 @@ async fn a_bundle_of_an_earlier_version_restores() {
     });
     let error = read_manifest(&bundle).unwrap_err();
     assert!(error.contains("unknown field `surprise`"), "{error}");
+
+    change_declared_counts(&bundle, |counts| {
+        counts.as_object_mut().unwrap().remove("surprise");
+    });
+    let earlier = &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
+    give_earlier_layouts(&bundle, &[("graph-0.redb", earlier)]);
+    let error = restore_bundle(&bundle, &root.join("refused"), 1, None).unwrap_err();
+    assert!(
+        error.contains("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED"),
+        "{error}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -674,13 +680,16 @@ async fn a_copy_is_upgraded_once() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let root = local_test_dir("r862-1-once");
-    let bundle = seeded_bundle(&root, &["alpha"]).await;
-    let earlier = &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
-    give_earlier_layouts(&bundle, &[("graph-0.redb", earlier)]);
-    let copy = copy_of(&bundle).join("graph-0.redb");
+    let copy = root.join("kv.redb");
+    let identity = "test:kv";
+    medulla_storage::create_predecessor_owner_file(
+        &copy,
+        medulla_storage::PhysicalStoreIdentity::new(identity).unwrap(),
+        &medulla_storage::KV_BEFORE_NAMESPACE_COLD,
+    )
+    .unwrap();
     let upgrade = || {
-        let identity = medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
-        let layout = medulla_storage::OwnerLayout::GraphShard;
+        let layout = medulla_storage::OwnerLayout::Kv;
         upgrade_verified_copy(&copy, identity, layout, None, &root).unwrap();
         file_sha256(&copy).unwrap()
     };

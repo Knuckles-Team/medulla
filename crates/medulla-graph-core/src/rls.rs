@@ -77,10 +77,8 @@ pub struct RowVisibility {
 /// Reserved RLS property keys (this crate's own native convention).
 pub const RLS_OWNER_KEY: &str = "_owner";
 
-#[cfg(feature = "security")]
 pub const RLS_VISIBILITY_KEY: &str = "_visibility";
 
-#[cfg(feature = "security")]
 pub const RLS_GRANTS_KEY: &str = "_grants";
 
 /// `agent-utilities`' `tenant_sharing.py` convention (BUG-052 / GOC-61
@@ -90,7 +88,6 @@ pub const RLS_GRANTS_KEY: &str = "_grants";
 /// fallback, never written by this crate.
 pub const RLS_OWNER_ID_KEY: &str = "_owner_id";
 
-#[cfg(feature = "security")]
 pub const RLS_SHARED_SCOPE_KEY: &str = "_shared_scope";
 
 /// Reserved node-property key marking a row as ontology SCHEMA (TBox) rather
@@ -740,4 +737,75 @@ pub fn source_access_verdict(
         }
     }
     SourceAccessVerdict::NotListed
+}
+
+/// The keys of a row whose values decide who reads it. Rows that agree in them and in
+/// [`LABEL_MARKS`] share one label, and a reader's right is judged once for each label
+/// (MEDULLA-FEDERATED-QUERY-R768.5).
+pub const LABEL_KEYS: [&str; 20] = [
+    "type",
+    "node_type",
+    "label",
+    RLS_OWNER_KEY,
+    RLS_VISIBILITY_KEY,
+    RLS_GRANTS_KEY,
+    RLS_OWNER_ID_KEY,
+    RLS_SHARED_SCOPE_KEY,
+    RLS_SCHEMA_KEY,
+    MARKINGS_KEY,
+    SOURCE_ACCESS_MARKINGS_KEY,
+    SOURCE_ACCESS_PUBLIC_KEY,
+    SOURCE_ACCESS_READ_ROLES_KEY,
+    SOURCE_CLASSIFICATION_KEY,
+    BROUGHT_IN_BY_KEY,
+    ENGINE_RECORD_KEY,
+    "tenant",
+    "owner_tenant",
+    "owner",
+    "share_scope",
+];
+
+/// The keys that decide who reads a row and differ from row to row. A label says only that the
+/// row has them: such a row is judged by itself.
+pub const LABEL_MARKS: [&str; 11] = [
+    SOURCE_ACL_SYNCED_KEY,
+    REDACTED_KEY,
+    MISSING_MARKINGS_KEY,
+    MARKINGS_UNREADABLE_KEY,
+    "share",
+    "supersedes",
+    "chunk",
+    "piece_of",
+    "piece_version",
+    "text_version",
+    "_kept_for",
+];
+
+/// Which keys the labels of this build are made of. A graph stores it beside its labels: labels
+/// made of other keys say nothing to this build's rules, so such a graph is refused until its
+/// tables are built from its rows again.
+pub fn label_form() -> u32 {
+    let mut form = 0x811c_9dc5_u32;
+    let keys = LABEL_KEYS.iter().chain(&["|"]).chain(&LABEL_MARKS);
+    for byte in keys.flat_map(|key| key.bytes().chain([0])) {
+        form = (form ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+    }
+    form
+}
+
+/// The label of a row: a row of its own with the rights keys alone. A row that can not be read as
+/// a property map has itself no readable label, so the rules say of both the same.
+pub fn row_label(row: &serde_json::Map<String, serde_json::Value>) -> Vec<u8> {
+    let mut label = std::collections::BTreeMap::new();
+    for key in LABEL_KEYS {
+        if let Some(value) = row.get(key) {
+            label.insert(key, value.clone());
+        }
+    }
+    for key in LABEL_MARKS {
+        if row.contains_key(key) {
+            label.insert(key, serde_json::Value::Bool(true));
+        }
+    }
+    rmp_serde::to_vec_named(&label).unwrap_or_default()
 }

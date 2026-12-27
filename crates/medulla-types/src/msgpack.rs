@@ -235,6 +235,126 @@ pub fn validate_single_value(
     }
 }
 
+/// The number of entries that the array or map at `cursor` states, and whether it is a map.
+/// `None` for another value.
+fn entries(input: &[u8], cursor: &mut usize) -> Option<(usize, bool)> {
+    let marker = *input.get(*cursor)?;
+    *cursor += 1;
+    let width = match marker {
+        0x80..=0x8f => return Some(((marker & 0x0f) as usize, true)),
+        0x90..=0x9f => return Some(((marker & 0x0f) as usize, false)),
+        0xdc | 0xde => 2,
+        0xdd | 0xdf => 4,
+        _ => return None,
+    };
+    let count = length(input, cursor, width).ok()?;
+    Some((count, marker >= 0xde))
+}
+
+/// The entries of the array `input`, or the keys and values of the map `input` in turn, each as
+/// its own bytes. `None` for another value, and for one that [`validate_single_value`] refuses.
+/// Nothing is decoded, so what only looks at some fields of a value pays for those.
+pub fn entries_of(input: &[u8], map: bool) -> Option<Vec<&[u8]>> {
+    let mut cursor = 0;
+    let (count, is_map) = entries(input, &mut cursor)?;
+    if is_map != map || count > input.len() {
+        return None;
+    }
+    let count = if map { count * 2 } else { count };
+    let mut entries = Vec::with_capacity(count);
+    let mut items = MAX_PROPERTY_ITEMS;
+    for _ in 0..count {
+        let start = cursor;
+        scan_value(input, &mut cursor, 0, &mut items, DEFAULT_MAX_DEPTH).ok()?;
+        entries.push(&input[start..cursor]);
+    }
+    (cursor == input.len()).then_some(entries)
+}
+
+/// The text of the string `input`; `None` for another value.
+pub fn string_of(input: &[u8]) -> Option<&str> {
+    let mut cursor = 1;
+    let len = match *input.first()? {
+        marker @ 0xa0..=0xbf => (marker & 0x1f) as usize,
+        0xd9 => length(input, &mut cursor, 1).ok()?,
+        0xda => length(input, &mut cursor, 2).ok()?,
+        0xdb => length(input, &mut cursor, 4).ok()?,
+        _ => return None,
+    };
+    let end = cursor.checked_add(len)?;
+    (end == input.len()).then(|| std::str::from_utf8(&input[cursor..end]).ok())?
+}
+
+/// Whether `input` is what `rmp_serde::to_vec_named` gives for the JSON value it holds: every
+/// length and number in its shortest form, the keys of each map in order and only once. Such
+/// bytes need no decoding to be stored. `input` is one value that [`validate_single_value`]
+/// accepts.
+pub fn is_encoded_json(input: &[u8]) -> bool {
+    let mut cursor = 0;
+    encoded_json(input, &mut cursor, 0).is_some() && cursor == input.len()
+}
+
+fn encoded_json(input: &[u8], cursor: &mut usize, depth: usize) -> Option<()> {
+    if depth > DEFAULT_MAX_DEPTH {
+        return None;
+    }
+    let start = *cursor;
+    let marker = *input.get(start)?;
+    if matches!(marker, 0x80..=0x9f | 0xdc..=0xdf) {
+        let (count, map) = entries(input, cursor)?;
+        let shortest = match marker {
+            0xdc | 0xde => count > 0x0f,
+            0xdd | 0xdf => count > 0xffff,
+            _ => true,
+        };
+        let mut before: Option<&str> = None;
+        for _ in 0..count {
+            if map {
+                let at = *cursor;
+                encoded_json(input, cursor, depth + 1)?;
+                let key = string_of(&input[at..*cursor])?;
+                if before.is_some_and(|before| before >= key) {
+                    return None;
+                }
+                before = Some(key);
+            }
+            encoded_json(input, cursor, depth + 1)?;
+        }
+        return shortest.then_some(());
+    }
+    scan_value(input, cursor, 0, &mut 1, 0).ok()?;
+    let value = &input[start + 1..*cursor];
+    let number = || {
+        value
+            .iter()
+            .fold(0u64, |number, byte| number << 8 | u64::from(*byte))
+    };
+    let shortest = match marker {
+        0x00..=0x7f | 0xc0 | 0xc2 | 0xc3 | 0xe0..=0xff => true,
+        0xcb => f64::from_bits(number()).is_finite(),
+        0xcc => number() > 0x7f,
+        0xcd => number() > 0xff,
+        0xce => number() > 0xffff,
+        0xcf => number() > 0xffff_ffff,
+        0xd0 => i64::from(number() as u8 as i8) < -32,
+        0xd1 => i64::from(number() as u16 as i16) < i64::from(i8::MIN),
+        0xd2 => i64::from(number() as u32 as i32) < i64::from(i16::MIN),
+        0xd3 => (number() as i64) < i64::from(i32::MIN),
+        0xa0..=0xbf | 0xd9..=0xdb => {
+            let text = string_of(&input[start..*cursor])?;
+            match marker {
+                0xd9 => text.len() > 0x1f,
+                0xda => text.len() > 0xff,
+                0xdb => text.len() > 0xffff,
+                _ => true,
+            }
+        }
+        // Bytes, extensions and the short float are no JSON value of this encoder.
+        _ => false,
+    };
+    shortest.then_some(())
+}
+
 /// Encode one row that this engine stores, under the limits its reader decodes it with
 /// (MEDULLA-DURABLE-KERNEL-R895). A row over them refuses here, before anything is stored.
 pub fn encode_stored_row<T: Serialize + ?Sized>(
@@ -421,6 +541,63 @@ mod tests {
 
     fn limits(items: usize) -> MsgpackLimits {
         MsgpackLimits::new(1024, items, 8)
+    }
+
+    /// [`is_encoded_json`] says yes to exactly the bytes that come out of an encoding again.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.12
+    #[test]
+    fn encoded_json_is_what_the_encoder_gives() {
+        let again = |bytes: &[u8]| {
+            let value: Result<serde_json::Value, _> = rmp_serde::from_slice(bytes);
+            value.is_ok_and(|value| rmp_serde::to_vec_named(&value).unwrap() == bytes)
+        };
+        let check = |bytes: &[u8]| {
+            assert_eq!(is_encoded_json(bytes), again(bytes), "{bytes:02x?}");
+        };
+        // Every marker, with small and large values behind it, also inside of a map.
+        for marker in 0..=u8::MAX {
+            for fill in [0x00, 0x01, 0x20, 0x61, 0x7f, 0x80, 0xff] {
+                let mut bytes = vec![marker];
+                bytes.resize(1 + 2 * 0x10000, fill);
+                let mut end = 0;
+                let limits = scan_value(&bytes, &mut end, 0, &mut 1_000_000, 64);
+                if limits.is_ok() {
+                    check(&bytes[..end]);
+                    check(&[&[0x81, 0xa1, 0x61][..], &bytes[..end]].concat());
+                }
+            }
+        }
+        for bits in 0..64 {
+            let power = 1i64 << bits;
+            for number in [power, power.wrapping_sub(1), power.wrapping_neg(), !power] {
+                for bytes in [
+                    rmp_serde::to_vec(&number).unwrap(),
+                    rmp_serde::to_vec(&(number as f64)).unwrap(),
+                    [&[0xd3][..], &number.to_be_bytes()].concat(),
+                    [&[0xcf][..], &number.to_be_bytes()].concat(),
+                    [&[0xd2][..], &(number as i32).to_be_bytes()].concat(),
+                    [&[0xce][..], &(number as u32).to_be_bytes()].concat(),
+                    [&[0xd1][..], &(number as i16).to_be_bytes()].concat(),
+                ] {
+                    check(&bytes);
+                }
+            }
+        }
+        for float in [f64::NAN, f64::INFINITY, -0.0, 0.1] {
+            check(&rmp_serde::to_vec(&float).unwrap());
+        }
+        for keys in [["a", "b"], ["b", "a"], ["a", "a"], ["", "\u{e9}"]] {
+            let entry = |key: &str| [rmp_serde::to_vec(key).unwrap(), vec![1]].concat();
+            check(&[vec![0x82], entry(keys[0]), entry(keys[1])].concat());
+        }
+        let long = serde_json::json!({"text": "x".repeat(70_000), "list": vec![1; 70_000]});
+        let long = rmp_serde::to_vec_named(&long).unwrap();
+        assert!(is_encoded_json(&long));
+        let fields = entries_of(&long, true).unwrap();
+        assert_eq!(string_of(fields[0]), Some("list"));
+        assert_eq!(entries_of(fields[1], false).unwrap().len(), 70_000);
+        assert_eq!(string_of(fields[3]).unwrap().len(), 70_000);
+        assert_eq!(entries_of(&long, false), None);
     }
 
     #[test]

@@ -80,8 +80,8 @@ pub struct PlanCtx<'a> {
     pub budget: crate::budget::Budget,
     /// The lexical BM25 search surface for the `RankText` / `FuseRrf` ops
     /// (CONCEPT:AU-KG.query.text-spatial-time / CONCEPT:MEDULLA-KG.query.served-text-index-binding). `None` when no text
-    /// index is configured — a `RankText` then yields no hits (the plan degrades,
-    /// never errs), exactly as an absent embedding does for `Rank`. A TRAIT OBJECT
+    /// index is bound: a `RankText` is then refused `INDEX_NOT_READY`, because an empty answer
+    /// would say that nothing matched (MEDULLA-FEDERATED-QUERY-R769.1). A TRAIT OBJECT
     /// (not a concrete `medulla_text::TextIndex`) so a facade can bind EITHER a
     /// snapshot-derived index built straight from the queried `GraphView` OR an
     /// adapter that reaches the server's MAINTAINED persistent index behind a lock
@@ -116,9 +116,8 @@ pub struct PlanCtx<'a> {
     /// CONCEPT:MEDULLA-KG.query.native-time-series — the native time-series [`medulla_tsdb::store::SeriesStore`] backing the
     /// `Op::TsScan` SOURCE op, so a plan can seed its RowSet from tsdb series and fuse the
     /// time-series leg with the graph/vector/relational legs in ONE plan (tsdb-in-plan
-    /// fusion). `None` (the default) makes a `TsScan` yield no rows — the plan degrades,
-    /// never errs, exactly as an absent embedding does for `Rank` or an absent text index
-    /// for `RankText`. A server/facade owns the store and threads it in via
+    /// fusion). `None` (the default) makes a `TsScan` a refusal `INDEX_NOT_READY`, unless the
+    /// transaction has staged series of its own (MEDULLA-FEDERATED-QUERY-R769.1). A server/facade owns the store and threads it in via
     /// [`Self::with_tsdb`]; Lane A's `run_unified` reconcile calls it. Gated behind
     /// `timeseries` (the medulla-plan→medulla-tsdb `redb-store` edge), so a non-timeseries build's
     /// `PlanCtx` is unchanged.
@@ -307,13 +306,15 @@ pub trait TextSource: Send + Sync {
     /// CONCEPT:MEDULLA-KG.query.filtered-text-search) — same contract as
     /// `medulla_text::TextIndex::search_within`: `(id, bm25_score)` descending, exactly the
     /// full-corpus ranking restricted to the candidate ids, empty on an
-    /// empty/unparsable query or an empty candidate set.
+    /// empty/unparsable query or an empty candidate set. An index that does not cover the
+    /// graph is an error ([`index_not_ready`]) and never an empty list
+    /// (MEDULLA-FEDERATED-QUERY-R769.1).
     fn search_within(
         &self,
         query: &str,
         candidates: &[&str],
         k: usize,
-    ) -> Vec<medulla_text::TextHit>;
+    ) -> Result<Vec<medulla_text::TextHit>, String>;
 }
 
 #[cfg(feature = "text")]
@@ -323,24 +324,32 @@ impl TextSource for medulla_text::TextIndex {
         query: &str,
         candidates: &[&str],
         k: usize,
-    ) -> Vec<medulla_text::TextHit> {
-        medulla_text::TextIndex::search_within(self, query, candidates, k)
+    ) -> Result<Vec<medulla_text::TextHit>, String> {
+        Ok(medulla_text::TextIndex::search_within(
+            self, query, candidates, k,
+        ))
     }
 }
 
-/// The spatial bbox search surface [`PlanCtx::spatial`] binds (CONCEPT:MEDULLA-KG.storage.incremental-spatial, L37) —
-/// mirrors [`TextSource`]'s shape: abstracts OVER the concrete backing so `Op::SpatialScan`
-/// works identically whether the bound index is a facade adapter over the server's
-/// MAINTAINED per-graph `GraphSpatialIndex` (kept incrementally up to date by the write
-/// coalescer, never rebuilt per query) or — via `spatial_scan`'s OWN fallback when
-/// `PlanCtx::spatial` is `None` — an ephemeral snapshot-derived R-tree.
+/// The refusal of a stage whose index does not cover the graph it reads
+/// (MEDULLA-FEDERATED-QUERY-R769.1). `what` names the index, `why` its state; neither names a row.
+pub fn index_not_ready(what: &str, why: &str) -> String {
+    format!(
+        "{}: the {what} of this graph is {why}, so an answer could leave matches out. Ask again.",
+        medulla_types_contract::contract::ServerErrorCode::IndexNotReady.as_str()
+    )
+}
+
+/// The search of a layer by a box that [`PlanCtx::spatial`] binds: an adapter over the kept
+/// spatial index of the graph. A plan without one builds an index over its rows, which only a
+/// caller without a served graph does.
 #[cfg(feature = "geo")]
 pub trait SpatialSource: Send + Sync {
     /// Every node id in `layer` (the conventional `type` property, matching
     /// [`scan_label`]'s convention) whose maintained bounding box intersects `bbox`.
-    /// Empty when `layer` is unknown to this index (never an error — degrades exactly
-    /// like an absent index would).
-    fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Vec<String>;
+    /// Empty when no row of `layer` lies there; an index that does not cover the graph is an
+    /// error ([`index_not_ready`], MEDULLA-FEDERATED-QUERY-R769.2).
+    fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Result<Vec<String>, String>;
 }
 
 /// MEDULLA-FEDERATED-QUERY-R039.1.5: the record of the calls one registry encoder served

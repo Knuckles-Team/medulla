@@ -7,23 +7,21 @@
 use std::collections::BTreeMap;
 
 use medulla_catalog_types::incident::{AnomalyReading, IncidentRecord, IncidentStatus};
+pub use medulla_catalog_types::incident_readings::HEALTH_ANOMALY_TYPE;
+use medulla_catalog_types::incident_readings::{
+    readings_of_row, readings_text, MAX_READINGS_OF_A_ROW, READINGS_FORM, READINGS_FORM_PROPERTY,
+    READINGS_PROPERTY, READING_COUNT_PROPERTY,
+};
 use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 /// The node type of a served incident.
 pub const INCIDENT_TYPE: &str = "Incident";
-/// The node type of the evidence one call added to an incident for one series.
-pub const HEALTH_ANOMALY_TYPE: &str = "HealthAnomaly";
 /// The property holding the canonical JSON of the [`IncidentRecord`] without its readings; an
 /// `Incident` node without it (a CEP-derived fact) is not a served incident.
 pub const INCIDENT_RECORD_PROPERTY: &str = "incident_record";
 /// Incident → evidence edge relation.
 pub const HAS_EVIDENCE: &str = "hasEvidence";
-/// The property of an evidence row that holds its readings as `[at_ms, observed, baseline]`, in
-/// the order of their time. This is the one place where a reading is stored.
-pub const READINGS_PROPERTY: &str = "readings";
-/// Most readings of one evidence row. A series with more of them in one call has further rows.
-pub const MAX_READINGS_OF_A_ROW: usize = 4_096;
 /// Most node and edge operations one incident write carries.
 pub const MAX_INCIDENT_OPERATIONS: usize = 50_000;
 
@@ -66,18 +64,17 @@ fn readings_of(properties: &[u8]) -> Result<Vec<AnomalyReading>, String> {
     let unreadable = || "an evidence row of an incident does not read".to_string();
     let node =
         medulla_types::msgpack::decode_property_value(properties).map_err(|_| unreadable())?;
-    let Some(kept) = node.get(READINGS_PROPERTY) else {
-        return Ok(Vec::new());
-    };
-    if node.get("type").and_then(Value::as_str) != Some(HEALTH_ANOMALY_TYPE) {
+    let row = node.as_object().ok_or_else(unreadable)?;
+    if row.get("type").and_then(Value::as_str) != Some(HEALTH_ANOMALY_TYPE) {
         return Ok(Vec::new());
     }
+    let Some(kept) = readings_of_row(row).map_err(|_| unreadable())? else {
+        return Ok(Vec::new());
+    };
     let text = |name: &str| node.get(name).and_then(Value::as_str).map(str::to_string);
     let (entity_ref, signal) = text("entity_ref")
         .zip(text("signal"))
         .ok_or_else(unreadable)?;
-    let kept: Vec<(u64, f64, f64)> =
-        serde_json::from_value(kept.clone()).map_err(|_| unreadable())?;
     Ok(kept
         .into_iter()
         .map(|(at_ms, observed, baseline)| AnomalyReading {
@@ -126,13 +123,15 @@ fn evidence_id(incident_id: &str, readings: &[&AnomalyReading]) -> String {
 
 /// The properties of an evidence row. `observed`, `baseline` and `at_ms` are those of the reading
 /// that began it, so a question about an anomaly reads them as of a single reading.
-fn evidence_properties(readings: &[&AnomalyReading]) -> Option<Map<String, Value>> {
-    let (first, last) = (readings.first()?, readings.last()?);
+fn evidence_properties(readings: &[&AnomalyReading]) -> Result<Map<String, Value>, String> {
     let observed = || readings.iter().map(|reading| reading.observed);
     let kept: Vec<_> = readings
         .iter()
         .map(|reading| (reading.at_ms, reading.observed, reading.baseline))
         .collect();
+    // Without a reading, or with one that is no number, there is no text.
+    let text = readings_text(&kept)?;
+    let (first, last) = (readings[0], readings[readings.len() - 1]);
     let value = json!({
         "type": HEALTH_ANOMALY_TYPE,
         "entity_ref": first.entity_ref,
@@ -141,14 +140,15 @@ fn evidence_properties(readings: &[&AnomalyReading]) -> Option<Map<String, Value
         "baseline": first.baseline,
         "at_ms": first.at_ms,
         "last_at_ms": last.at_ms,
-        "reading_count": readings.len(),
+        READING_COUNT_PROPERTY: readings.len(),
+        READINGS_FORM_PROPERTY: READINGS_FORM,
         "lowest": observed().fold(f64::INFINITY, f64::min),
         "highest": observed().fold(f64::NEG_INFINITY, f64::max),
-        READINGS_PROPERTY: kept,
+        READINGS_PROPERTY: text,
     });
     match value {
-        Value::Object(properties) => Some(properties),
-        _ => None,
+        Value::Object(properties) => Ok(properties),
+        _ => Err("the evidence of an incident has no row".to_string()),
     }
 }
 
@@ -160,7 +160,7 @@ fn stamp(properties: &mut Map<String, Value>, tenant: &str, agent: &str) {
 /// One `upsert_node` operation per changed incident and per series of its added readings, then
 /// the edges, all stamped with `tenant` and `agent`. Returns the operations and how many of them
 /// are nodes. Refuses `INVALID_ARGUMENT` past
-/// [`MAX_INCIDENT_OPERATIONS`].
+/// [`MAX_INCIDENT_OPERATIONS`] and for a reading that is no finite number.
 pub fn incident_operations<'a>(
     records: impl Iterator<Item = (&'a IncidentRecord, &'a [AnomalyReading])>,
     tenant: &str,
@@ -188,9 +188,7 @@ pub fn incident_operations<'a>(
         nodes.push(json!({"op": "upsert_node", "id": record.id, "properties": properties}));
         for readings in evidence_rows(added) {
             let id = evidence_id(&record.id, &readings);
-            let Some(mut properties) = evidence_properties(&readings) else {
-                continue;
-            };
+            let mut properties = evidence_properties(&readings)?;
             stamp(&mut properties, tenant, agent);
             nodes.push(json!({"op": "upsert_node", "id": id, "properties": properties}));
             let mut edge = Map::from_iter([("relationship".to_string(), HAS_EVIDENCE.into())]);

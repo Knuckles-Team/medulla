@@ -4,14 +4,12 @@
 use std::path::PathBuf;
 
 use super::tests::{
-    confirmed, data_dir, file_digest, identity, inspect, old_agent_library, old_graph_shard, put,
+    confirmed, data_dir, file_digest, identity, inspect, old_agent_library, old_kv_store, put,
+    KV_FILE,
 };
 use super::*;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
-use medulla_storage::owner::lineage::JOBS_BEFORE_JOB_MACHINE;
-use medulla_storage::owner::registry::ANALYTICS_JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::{create_predecessor_owner_file, StorageKernel, BLOB_BEFORE_HOLDERS};
-use medulla_storage_recovery::shard_tables::{CAPACITY_LEASES, RESOURCE_RESERVATIONS};
 use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 use medulla_store::redb_store::store_types::GRAPH_META;
 use serde_json::json;
@@ -22,73 +20,25 @@ const UNREADABLE: &[u8] = b"\xc1";
 /// Plants one problem in a directory and returns the texts its refusal must hold.
 type Plant = fn(&Path) -> Vec<&'static str>;
 
-fn reservation(state: &str, tombstone: bool) -> Vec<u8> {
-    rmp_serde::to_vec_named(&json!({ "record": { "state": state, "tombstone": tombstone } }))
-        .unwrap()
-}
-
 fn shard(dir: &Path) -> PathBuf {
     dir.join("graph-0.redb")
 }
 
 /// Every refusal of a layout upgrade or of the owner records, one store each.
 const PROBLEMS: &[(&str, Plant)] = &[
-    ("reservations that disagree with their state", |dir| {
-        let rows = [
-            ("first", reservation("reserved", true)),
-            ("second", reservation("released", false)),
-        ];
-        for (id, row) in &rows {
-            put(&shard(dir), RESOURCE_RESERVATIONS, ("graph-a", *id), row);
-        }
-        vec![
-            "RESERVATION_TOMBSTONE_DISAGREES: graph-a/first",
-            "RESERVATION_TOMBSTONE_DISAGREES: graph-a/second",
-        ]
-    }),
-    ("an unreadable reservation and an unreadable lease", |dir| {
-        let key = ("graph-a", "row");
-        put(&shard(dir), RESOURCE_RESERVATIONS, key, UNREADABLE);
-        put(&shard(dir), CAPACITY_LEASES, key, UNREADABLE);
-        vec![
-            "RESERVATION_ROW_UNREADABLE: graph-a/row",
-            "CAPACITY_LEASE_ROW_UNREADABLE: graph-a/row",
-        ]
-    }),
-    ("an unreadable graph record", |dir| {
-        put(&shard(dir), GRAPH_META, "graph-a", UNREADABLE);
-        vec!["the record of graph graph-a is unreadable"]
-    }),
-    ("jobs that map to no state", |dir| {
-        let jobs = dir.join("jobs.redb");
-        create_predecessor_owner_file(
-            &jobs,
-            identity(discover::JOBS_PHYSICAL_STORE),
-            &JOBS_BEFORE_JOB_MACHINE,
-        )
-        .unwrap();
-        for job in ["job-1", "job-2"] {
-            put(&jobs, ANALYTICS_JOBS_BEFORE_JOB_MACHINE, job, UNREADABLE);
-        }
-        vec![
-            "jobs.redb",
-            "JOBS_RECORD_UNMAPPABLE: job-1",
-            "JOBS_RECORD_UNMAPPABLE: job-2",
-        ]
-    }),
     ("a store no upgrade starts from", |dir| {
         let blob = dir.join(BLOB_BEFORE_HOLDERS.file_name);
         create_predecessor_owner_file(&blob, identity("test:blob"), &BLOB_BEFORE_HOLDERS).unwrap();
         vec!["STORE_FORMAT_TOO_OLD", "blob.redb"]
     }),
     ("a damaged store", |dir| {
-        std::fs::write(dir.join("kv.redb"), b"these bytes are no store").unwrap();
-        vec!["STORE_RECOVERY_FAILED", "kv.redb"]
+        std::fs::write(dir.join("rbac.redb"), b"these bytes are no store").unwrap();
+        vec!["STORE_RECOVERY_FAILED", "rbac.redb"]
     }),
     ("a table the layout does not declare", |dir| {
         const STRAY: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("stray");
-        put(&shard(dir), STRAY, "planted", b"x");
-        vec!["graph-0.redb", "table census is not exact"]
+        put(&dir.join(KV_FILE), STRAY, "planted", b"x");
+        vec![KV_FILE, "table census is not exact"]
     }),
 ];
 
@@ -145,7 +95,7 @@ fn assert_refused_unchanged(dir: &Path, options: &ApplyOptions, expected: &[&str
 fn every_refusal_of_an_upgrade_comes_before_the_first_write() {
     for (case, plant) in PROBLEMS {
         let dir = data_dir();
-        old_graph_shard(dir.path());
+        old_kv_store(dir.path());
         old_agent_library(dir.path());
         assert_eq!(inspect(dir.path()).result, Some(Verdict::Ready));
         let expected = plant(dir.path());
@@ -157,7 +107,7 @@ fn every_refusal_of_an_upgrade_comes_before_the_first_write() {
 #[test]
 fn the_refusal_lists_the_problems_of_every_store() {
     let dir = data_dir();
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     old_agent_library(dir.path());
     let mut expected = vec!["STORE_UPGRADE_REFUSED"];
     // The stray table hides the row problems of its own store, so it is not planted here.
@@ -171,14 +121,19 @@ fn the_refusal_lists_the_problems_of_every_store() {
 #[test]
 fn a_store_past_the_staging_budget_is_refused_before_the_first_write() {
     let dir = data_dir();
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     old_agent_library(dir.path());
     let options = ApplyOptions {
         max_store_bytes: Some(4096),
         ..confirmed()
     };
-    let expected = ["graph-0.redb", AGENT_LIBRARY_FILE, "preview budget"];
-    assert_refused_unchanged(dir.path(), &options, &expected, "a small budget");
+    let expected = [KV_FILE, AGENT_LIBRARY_FILE, "preview budget"];
+    let before = files(dir.path());
+    let refused = apply(dir.path(), &options).render();
+    for text in expected {
+        assert!(refused.contains(text), "{text} not in {refused}");
+    }
+    assert_eq!(files(dir.path()), before, "a file changed");
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R070.1
@@ -204,7 +159,7 @@ fn a_current_shard_with_an_unreadable_graph_record_stops_the_upgrade_of_the_othe
 #[test]
 fn a_sql_catalog_that_can_not_be_converted_stops_the_upgrade_of_the_others() {
     let dir = data_dir();
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     let catalogs = dir
         .path()
         .join(medulla_storage_schema::sql_names::SQL_CATALOG_DIR);
@@ -241,12 +196,12 @@ fn a_sql_catalog_that_can_not_be_converted_stops_the_upgrade_of_the_others() {
 #[test]
 fn the_free_space_is_judged_for_the_whole_run() {
     let dir = data_dir();
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     old_agent_library(dir.path());
     let bytes = |name: &str| std::fs::metadata(dir.path().join(name)).unwrap().len();
     // Room for the larger scratch copy alone, but not for the growth of both stores.
     static LARGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let larger = scratch_budget(&shard(dir.path()))
+    let larger = scratch_budget(&dir.path().join(KV_FILE))
         .unwrap()
         .max(scratch_budget(&dir.path().join(AGENT_LIBRARY_FILE)).unwrap());
     LARGER.store(larger, std::sync::atomic::Ordering::Relaxed);
@@ -255,7 +210,7 @@ fn the_free_space_is_judged_for_the_whole_run() {
         ..confirmed()
     };
     let needed = larger
-        + [bytes("graph-0.redb"), bytes(AGENT_LIBRARY_FILE)]
+        + [bytes(KV_FILE), bytes(AGENT_LIBRARY_FILE)]
             .map(|bytes| bytes / 4 + 1024 * 1024)
             .iter()
             .sum::<u64>();
@@ -278,7 +233,7 @@ fn an_unreadable_receipt_of_a_current_store_stops_the_upgrade_of_the_others() {
     );
     let batches = medulla_storage_recovery::tables::BATCHES;
     put(&library, batches, ("scope", "batch-1"), UNREADABLE);
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     let expected = [AGENT_LIBRARY_FILE, "receipt batch-1 is unreadable"];
     assert_refused_unchanged(dir.path(), &confirmed(), &expected, "a receipt");
 }
@@ -313,7 +268,7 @@ fn a_start_after_a_kill_during_the_check_checks_only_what_is_left() {
     use super::auto_migrate::Step;
     let dir = data_dir();
     let library = old_agent_library(dir.path());
-    old_graph_shard(dir.path());
+    old_kv_store(dir.path());
     let held =
         medulla_core_lifecycle::persist_lock::acquire(&dir.path().to_string_lossy()).unwrap();
     let run = |stop: Option<Step>| {

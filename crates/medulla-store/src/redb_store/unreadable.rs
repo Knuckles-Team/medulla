@@ -26,6 +26,9 @@ pub enum UnsealFailure {
     MissingFraming,
     /// AEAD authentication failed: a wrong key or tampered ciphertext.
     Authentication,
+    /// The value opens and is not what a writer stores: a block that is cut off or whose entries do
+    /// not fit each other.
+    Damaged,
 }
 
 impl UnsealFailure {
@@ -37,6 +40,7 @@ impl UnsealFailure {
             Self::SealedWithoutKey => "encrypted durable value requires configured key material",
             Self::MissingFraming => "encrypted durable value is missing sealed framing",
             Self::Authentication => "decryption failed (wrong key or tampered ciphertext)",
+            Self::Damaged => "the stored block is damaged",
         }
     }
 
@@ -47,11 +51,13 @@ impl UnsealFailure {
             Self::SealedWithoutKey => "sealed_without_key",
             Self::MissingFraming => "missing_framing",
             Self::Authentication => "authentication",
+            Self::Damaged => "damaged",
         }
     }
 }
 
-/// One node row whose stored payload cannot be opened.
+/// One node row whose stored payload cannot be opened. An empty `key` names the graph as a whole:
+/// the block that leads to its rows can not be opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeUnreadable {
     pub graph: String,

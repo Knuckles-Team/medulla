@@ -3879,7 +3879,7 @@ _SUBMIT_WORK_ITEM_REQUEST_FIELDS = frozenset(
 # carries the registered workflow identity the row records at submit
 # (MEDULLA-TYPED-PACKS-R108.6).
 _SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset(
-    {"run_id", "conversation", "child_input", "workflow"}
+    {"run_id", "conversation", "conversation_id", "child_input", "workflow"}
 )
 _SUBMIT_WORK_ITEM_STRING_FIELDS = (
     "idempotency_key",
@@ -4212,6 +4212,8 @@ class WorkItemClient:
             _string("SubmitWorkItem.work_item_id", value["work_item_id"])
         if value.get("run_id") is not None:
             _string("SubmitWorkItem.run_id", value["run_id"])
+        if value.get("conversation_id") is not None:
+            _string("SubmitWorkItem.conversation_id", value["conversation_id"])
 
     @staticmethod
     def _submit_scheduling(value: dict[str, Any]) -> None:
@@ -5136,14 +5138,20 @@ class WorkItemClient:
         submitter: str | None = None,
         include_submitter: bool = False,
         include_lease_expiry: bool = False,
+        states: Iterable[str] = (),
+        lease_ended_before_ms: int | None = None,
+        conversation_id: str | None = None,
     ) -> dict[str, Any]:
         """Return one bounded page ``{"items": [...], "next_cursor": ...}`` of
         ``tenant``'s WorkItems, optionally of one ``kind`` and/or whose
         top-level ``metadata`` holds every ``metadata_match`` pair exactly
         (1..=8 keys; e.g. ``{"correlation_id": cid}``). ``submitter`` keeps only the
         items that principal submitted; ``include_submitter`` adds it to each item and
-        ``include_lease_expiry`` the end of its lease, as for :meth:`get`. A filter on
-        content the caller may not read finds nothing.
+        ``include_lease_expiry`` the end of its lease, as for :meth:`get`. ``states``
+        keeps the items in one of the named states and ``lease_ended_before_ms`` those
+        whose lease ended before that time; both read only what they name.
+        ``conversation_id`` lists the ended items of one conversation, newest first. A
+        filter on content the caller may not read finds nothing.
 
         A page stops at ``limit`` items or at the engine's scan/byte bound, so
         a page may be EMPTY and still carry ``next_cursor``: loop until it is
@@ -5163,6 +5171,16 @@ class WorkItemClient:
             params["include_submitter"] = True
         if include_lease_expiry:
             params["include_lease_expiry"] = True
+        if states:
+            params["states"] = [_string("ListWorkItems.states", s) for s in states]
+        if conversation_id is not None:
+            params["conversation_id"] = _string(
+                "ListWorkItems.conversation_id", conversation_id
+            )
+        if lease_ended_before_ms is not None:
+            params["lease_ended_before_ms"] = _integer(
+                "ListWorkItems.lease_ended_before_ms", lease_ended_before_ms, minimum=0
+            )
         value = (
             await _gen.coordination.send_list_work_items(self._client, params)
         ).payload
@@ -9591,7 +9609,7 @@ class ReshardingClient:
     async def reshard(self, graph: str, to_shard: int) -> dict[str, Any]:
         """Online-move ``graph``'s durable rows to ``to_shard`` while the engine runs,
         then flip the catalog route (MEDULLA-032). Returns a reshard report (counts +
-        ``delta_nodes``/``delta_edges`` = the rows copied under the brief write-pause).
+        ``delta_rows`` = the stored rows copied under the brief write-pause).
         """
         return (
             await _gen.cluster.send_reshard(

@@ -284,16 +284,9 @@ fn rerank_runs_after_fuse_and_names_the_model() {
         modelled.evidence.selected.first().map(String::as_str),
         Some("n3")
     );
-    // A configured model that is not loaded falls back and says so.
-    let missing = compile_with(&request(1_000), &base, ModelBinding::Unavailable).unwrap();
-    let receipt = missing.evidence.rerank.as_ref().unwrap();
-    assert_eq!(receipt.scorer_name, "lexical_bm25");
-    assert_eq!(
-        receipt.fallback,
-        Some(
-            medulla_decision_run_types::decision::context_bundle::FallbackReason::ScorerUnavailable
-        )
-    );
+    // A configured model that is not loaded refuses the bundle.
+    let missing = compile_with(&request(1_000), &base, ModelBinding::Unavailable).unwrap_err();
+    assert_eq!(missing.code.as_str(), "CONTEXT_PACKAGE_SCORER_UNAVAILABLE");
     // No rerank inputs, no receipt.
     base.rerank = None;
     assert!(compile(&request(1_000), &base)

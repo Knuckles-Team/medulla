@@ -880,11 +880,10 @@ fn bloom_guard_skips_durable_read_for_never_inserted_key_once_complete() {
 
     let core = GraphCore::new();
     core.add_node("hot".into(), props(serde_json::json!({"i": 1})));
-    // Simulate node-cap eviction of "cold": it WAS added (so `add_node`
-    // recorded it in the bloom), then dropped from RAM only — exactly what
-    // eviction does, per `read_through_serves_evicted_node` above.
+    // Node-cap eviction of "cold": it WAS added (so `add_node` recorded it in the
+    // bloom), then left memory.
     core.add_node("cold".into(), props(serde_json::json!({"i": 2})));
-    core.node_properties.remove("cold");
+    assert_eq!(core.evict_resident_nodes(&["cold".to_owned()]), 1);
 
     let store = Arc::new(CountingStore::default());
     store
@@ -921,6 +920,41 @@ fn bloom_guard_skips_durable_read_for_never_inserted_key_once_complete() {
         2,
         "bloom guard must skip the durable read for a never-inserted key"
     );
+}
+
+/// A graph that grew past the ids its filter was made for still knows that a new row is absent;
+/// once a row left memory, the store is asked again.
+// spec: MEDULLA-DURABLE-KERNEL-R086.16
+#[test]
+fn a_graph_that_outgrew_its_filter_does_not_ask_the_store_for_a_new_row() {
+    use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThrough};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Debug, Default)]
+    struct Asked(AtomicUsize);
+    impl ReadThrough for Asked {
+        fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            NodeReadOutcome::from_option((node_id == "n-7").then(|| vec![7]))
+        }
+    }
+
+    let core = GraphCore::new();
+    let store = Arc::new(Asked::default());
+    core.set_read_through(store.clone());
+    core.mark_bloom_complete();
+    // Four times the ids of the filter: it takes most ids for stored ones.
+    for number in 0..260_000 {
+        core.add_node(format!("n-{number}"), vec![0]);
+    }
+    for number in 0..100 {
+        assert_eq!(core.get_node_properties(&format!("new-{number}")), None);
+    }
+    assert_eq!(store.0.load(Ordering::SeqCst), 0);
+
+    assert_eq!(core.evict_resident_nodes(&["n-7".to_owned()]), 1);
+    assert_eq!(core.get_node_properties("n-7"), Some(vec![7]));
+    assert!(store.0.load(Ordering::SeqCst) >= 1);
 }
 
 fn confidence_of(core: &GraphCore, id: &str) -> f64 {
@@ -1921,6 +1955,58 @@ fn pure_edge_changes_preserve_node_derived_caches() {
     assert_eq!(g.get_nodes_by_label("Task", 0).len(), 2);
     assert_eq!(g.nodes_by_property("team", "blue").unwrap(), vec!["a"]);
     assert_eq!(g.nodes_by_json_path("$.meta.kind", "y").unwrap(), vec!["b"]);
+}
+
+/// A batch of edges, and one of a field that no index holds, leave every index of the nodes built:
+/// the next write or question does not read the whole graph for it.
+// spec: MEDULLA-DURABLE-KERNEL-R064.14
+#[test]
+fn a_write_that_no_index_holds_leaves_every_index_built() {
+    use medulla_graph_core::index::{ChangeSet, NodeChange};
+    use serde_json::json;
+    let g = GraphCore::new();
+    for id in ["a", "b"] {
+        let row = json!({"type": "Task", "team": id, "meta": {"kind": id}, "note": 1});
+        g.add_node(id.into(), props(row));
+    }
+    g.mark_dirty();
+    let warm = || {
+        assert_eq!(g.get_nodes_by_label("Task", 0).len(), 2);
+        assert_eq!(g.get_nodes_by_label_page("", None, 0).len(), 2);
+        assert_eq!(g.nodes_by_property("team", "b").unwrap(), vec!["b"]);
+        assert_eq!(g.nodes_by_json_path("$.meta.kind", "b").unwrap(), vec!["b"]);
+    };
+    let built = || {
+        g.label_index_built_for_test()
+            && g.node_id_index_built_for_test()
+            && g.property_index_built_for_test()
+            && g.path_index_built_for_test()
+    };
+    warm();
+
+    g.add_edge("a".into(), "b".into(), props(json!({})))
+        .unwrap();
+    let mut edges = ChangeSet::new();
+    edges.record_add_edge("a".into(), "b".into());
+    let next = g.version() + 1;
+    g.maintain_indexes_at(&edges, next, 2, 1);
+    g.mark_dirty_at(next);
+    assert!(built(), "after an edge");
+
+    let note = json!({"note": 2}).as_object().unwrap().clone();
+    assert!(g.compare_and_set_fields("a", &serde_json::Map::new(), &note));
+    let mut field = ChangeSet::new();
+    let changed = NodeChange::with_fields("a".into(), vec!["note".into()]);
+    field.updated_nodes.push(changed);
+    let next = g.version() + 1;
+    g.maintain_indexes_at(&field, next, 2, 1);
+    g.mark_dirty_at(next);
+    assert!(built(), "after a field");
+    warm();
+
+    // A write that tells nothing of its rows drops them.
+    g.mark_dirty();
+    assert!(!built());
 }
 
 #[test]

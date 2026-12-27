@@ -307,11 +307,10 @@ pub fn provenance_leaf_hashes(
 ) -> Result<Vec<(String, medulla_kernel::audit::Hash)>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&read, crypto)?;
     let mut out = Vec::with_capacity(node_ids.len());
     for id in node_ids {
-        if let Some(v) = nodes.get((graph, id.as_str()))? {
-            let content = crypto.unseal_node(graph, id, v.value())?;
+        if let Some(content) = nodes.get(id)? {
             out.push((
                 id.clone(),
                 medulla_kernel::audit::merkle_leaf_hash(id, &content),
@@ -547,11 +546,7 @@ pub fn prove_inclusion(
     let leaf_hashes: Vec<medulla_kernel::audit::Hash> = members.iter().map(|(_, h)| *h).collect();
     let path = medulla_kernel::audit::audit_path_from_hashes(&leaf_hashes, index);
 
-    let nodes = read.scoped_owner_table(NODES)?;
-    let current = nodes
-        .get((graph, node_id))?
-        .map(|v| crypto.unseal_node(graph, node_id, v.value()))
-        .transpose()?;
+    let current = StoredRows::open(&read, crypto)?.get(node_id)?;
 
     let (current_leaf_hash, detail_if_missing) = match &current {
         Some(content) => (

@@ -1,28 +1,26 @@
 //! The graph-row table bundle one admitted member writes through.
-use medulla_storage::{GraphShardOwner, ScopedOwnerTableMut};
+use medulla_storage::ScopedOwnerTableMut;
 use medulla_store::redb_store::*;
-use medulla_transaction::AdmittedOwnerWrite;
 
 /// Translate ONE applied method into redb row writes inside an open transaction.
 /// Mirrors `crate::mutation_apply::apply`'s method set: the durable DATA mutations only.
 /// The row handles every graph-row writer of one member needs, opened once.
 ///
 /// `redb` refuses a second open of a table whose first handle is still alive,
-/// and every graph member of a group writes the same `nodes`, so these are
+/// and every graph member of a group writes the same rows, so these are
 /// opened per member and dropped before the next member's. Bundling them is
 /// what keeps the writers below inside the argument cap without threading six
 /// same-shaped handles positionally through every one of them.
-pub struct GraphRowTables<'g> {
+pub struct GraphRowTables<'g, 'txn> {
     pub effect_receipts: super::work_item::effect::EffectTable<'g>,
     pub admitted_requests: super::work_item::effect::EffectTable<'g>,
     pub run_checkpoints: ScopedOwnerTableMut<'g, (&'static str, &'static str), &'static [u8]>,
     pub current_plans: ScopedOwnerTableMut<'g, (&'static str, &'static str), &'static [u8]>,
-    pub nodes: ScopedOwnerTableMut<'g, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: NodeRows<'g, 'txn>,
     /// The WorkItem state-transition ledger (MEDULLA-DURABLE-KERNEL-R028.2.1).
     pub work_item_transitions:
         ScopedOwnerTableMut<'g, (&'static str, &'static str, u64), &'static [u8]>,
-    pub edges:
-        ScopedOwnerTableMut<'g, (&'static str, &'static str, &'static str, u32), &'static [u8]>,
+    pub edges: EdgeRows<'g, 'txn>,
     pub semantic: ScopedOwnerTableMut<'g, &'static str, &'static [u8]>,
     pub command_sequences: ScopedOwnerTableMut<'g, &'static str, u64>,
     pub native_work_items: ScopedOwnerTableMut<'g, (&'static str, &'static str), &'static [u8]>,
@@ -34,35 +32,29 @@ pub struct GraphRowTables<'g> {
 /// table guards open for resource and lane operations. It lets the shared graph
 /// row applier enforce the same scope boundary without opening a second handle
 /// to any table that the caller owns.
-pub struct GraphRowTablesRef<'a, 'n, 'e, 's, 'w>
+pub struct GraphRowTablesRef<'a, 'n, 'txn, 's, 'w>
 where
+    'txn: 'n,
     'n: 'a,
-    'e: 'a,
     's: 'a,
     'w: 'a,
 {
-    pub nodes: &'a mut ScopedOwnerTableMut<'n, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'a NodeRows<'n, 'txn>,
     pub work_item_transitions:
         &'a mut ScopedOwnerTableMut<'n, (&'static str, &'static str, u64), &'static [u8]>,
-    pub edges: &'a mut ScopedOwnerTableMut<
-        'e,
-        (&'static str, &'static str, &'static str, u32),
-        &'static [u8],
-    >,
+    pub edges: &'a EdgeRows<'n, 'txn>,
     pub semantic: &'a mut ScopedOwnerTableMut<'s, &'static str, &'static [u8]>,
     pub native_work_items:
         &'a mut ScopedOwnerTableMut<'w, (&'static str, &'static str), &'static [u8]>,
 }
 
-impl<'g> GraphRowTables<'g> {
+impl<'g, 'txn> GraphRowTables<'g, 'txn> {
     /// Open one member's graph-row tables, bounded to that member's own scope.
-    pub fn open<'txn>(
-        member: &'g AdmittedOwnerWrite<'txn, GraphShardOwner>,
-    ) -> Result<Self, String> {
-        let nodes = member.open_scoped_table(NODES)?;
+    pub fn open(member: &'g GraphWrite<'txn>, crypto: DurableCrypto<'_>) -> Result<Self, String> {
+        let (nodes, edges) = member.rows(crypto)?;
         let mut work_item_transitions = member.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
         // Before the first row of the graph, its list entries are complete.
-        open_items::begin(&mut work_item_transitions, nodes.scope_key(), &nodes)?;
+        open_items::begin(&mut work_item_transitions, nodes.graph(), &nodes)?;
         Ok(Self {
             nodes,
             work_item_transitions,
@@ -73,7 +65,7 @@ impl<'g> GraphRowTables<'g> {
                 .open_scoped_table(super::work_item::checkpoint::RUN_CHECKPOINTS)?,
             current_plans: member
                 .open_scoped_table(super::work_item::current_plan::CURRENT_PLANS)?,
-            edges: member.open_scoped_table(EDGES)?,
+            edges,
             semantic: member.open_scoped_table(SEMANTIC)?,
             command_sequences: member.open_scoped_table(WORK_ITEM_COMMAND_SEQUENCE)?,
             native_work_items: member

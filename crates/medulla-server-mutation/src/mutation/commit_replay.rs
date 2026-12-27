@@ -137,9 +137,7 @@ async fn commit_staged_replay_found(
             authoritative_state: Some(descriptor),
         },
         methods,
-        medulla_server_api::batch_compile::SourceDirtyBasis::Recorded(
-            medulla_server_api::batch_compile::recorded_source_dirty_input(&record.batch),
-        ),
+        medulla_server_api::batch_compile::SourceDirtyBasis::Recorded(&record.batch),
     ) {
         Ok(batch) => batch,
         Err(response) => return Some(*response),

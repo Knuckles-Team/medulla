@@ -1,9 +1,10 @@
 //! Workflow registry read proofs (MEDULLA-DECISION-ENGINE-R166.3, R166.4).
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_admin_content::admin::workflow_registry::read_from_core;
+use medulla_server_api_knob_config::seen_workflows::seen_workflow;
 use medulla_work_types_orchestration::orchestration::workflows::{
-    WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowRegistryError,
+    WorkflowHolder, WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry,
+    WorkflowRegistryError,
 };
 
 fn identity() -> WorkflowIdentity {
@@ -14,11 +15,28 @@ fn identity() -> WorkflowIdentity {
     }
 }
 
+fn holder(scope: &str) -> WorkflowHolder<'_> {
+    WorkflowHolder {
+        tenant_scope: scope,
+        person: Some("alice"),
+    }
+}
+
+fn read_from_core(
+    core: &GraphCore,
+    scope: &str,
+    identity: &WorkflowIdentity,
+) -> Result<WorkflowRegistrationEntry, WorkflowRegistryError> {
+    seen_workflow(core, |_, _| true, holder(scope), identity)
+}
+
 fn seeded(scope: &str) -> GraphCore {
     let core = GraphCore::new();
     let entry = WorkflowRegistrationEntry {
         identity: identity(),
         owner_scope: scope.into(),
+        owner: None,
+        owner_ref: Some(holder(scope).reference()),
         lifecycle: WorkflowLifecycle::Active,
         steps: Vec::new(),
         steps_digest: None,
@@ -27,8 +45,8 @@ fn seeded(scope: &str) -> GraphCore {
         skills: Vec::new(),
     };
     core.add_node(
-        WorkflowRegistrationEntry::node_id(&entry.identity),
-        rmp_serde::to_vec_named(&entry.node_properties("tenant-a")).unwrap(),
+        entry.node_id(),
+        rmp_serde::to_vec_named(&entry.node_properties("tenant-a", holder(scope))).unwrap(),
     );
     core
 }
@@ -42,7 +60,7 @@ fn read_returns_the_stored_registration_to_its_owner_only() {
     assert_eq!(read.lifecycle, WorkflowLifecycle::Active);
     assert_eq!(
         read_from_core(&core, "scope-b", &identity()),
-        Err(WorkflowRegistryError::Unauthorized)
+        Err(WorkflowRegistryError::IdentityUnknown)
     );
 }
 

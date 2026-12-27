@@ -23,9 +23,13 @@ pub struct ListScope<'a> {
     pub tenant: &'a str,
     /// The kind of a work item or a lease, the source of a gap.
     pub kind: Option<&'a str>,
-    /// The word of the stored state as it stands in the key of the entry; each kind of row has a
-    /// machine of its own.
-    pub state_word: Option<String>,
+    /// The words of the stored states as they stand in the key of the entry, all when empty; each
+    /// kind of row has a machine of its own.
+    pub state_words: Vec<String>,
+    /// Only rows whose lease ended before this time.
+    pub lease_ended_before_ms: Option<u64>,
+    /// Only the ended rows of this conversation, in the order of their end, newest first.
+    pub conversation: Option<&'a str>,
     /// The principal that submitted the row.
     pub owner: Option<&'a str>,
 }
@@ -92,11 +96,11 @@ impl<'r, L: KeysetListing> KeysetScan<'r, L> {
         }
     }
 
-    /// Take one row of `row_bytes` stored bytes. `false` closes the page: it is full, and this
+    /// Take the row `row_id` of `row_bytes` stored bytes, which stands at `position` of the order. `false` closes the page: it is full, and this
     /// row is an item that follows it.
     pub fn offer(
         &mut self,
-        row_id: &str,
+        (position, row_id): (&str, &str),
         row_bytes: usize,
         row: &Map<String, Value>,
     ) -> Result<bool, String> {
@@ -112,7 +116,7 @@ impl<'r, L: KeysetListing> KeysetScan<'r, L> {
         }
         self.bytes = self.bytes.saturating_add(row_bytes);
         self.items.push(item);
-        self.last_shown = Some(row_id.to_string());
+        self.last_shown = Some(position.to_string());
         Ok(true)
     }
 

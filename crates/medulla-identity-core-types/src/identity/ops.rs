@@ -21,8 +21,8 @@ use super::requests::{
     UserStatusChange, UserUpdate, WebauthnCredential, WebauthnUse,
 };
 use super::requests_admin::{
-    GroupMembershipChange, GroupUpsert, ListQuery, ObjectRef, PolicyUpdate, RoleUpsert, SqlDump,
-    UserRoleChange, WireLoginGrant, WireLoginRevoke,
+    GroupMembershipChange, GroupUpsert, HolderQuery, ListQuery, ObjectRef, PolicyUpdate,
+    RoleUpsert, SqlDump, UserRoleChange, WireLoginGrant, WireLoginRevoke,
 };
 use super::requests_provision::{
     DirectoryGroup, DirectoryGroupQuery, DirectoryGroupRef, ProvisionSubject, ProvisionedQuery,
@@ -177,6 +177,10 @@ pub enum UserOp {
     },
     List {
         request: ListQuery,
+    },
+    /// Who would hold a right or a role in a session issued now (MEDULLA-IDENTITY-R782).
+    ListHolders {
+        request: HolderQuery,
     },
     /// Effective roles, groups and scopes of one principal: what the local
     /// issuer puts in a token.
@@ -565,6 +569,7 @@ impl UserOp {
             Self::Unlock { .. } => meta("unlock_user", true, OpAuthority::Admin),
             Self::Get { .. } => meta("get_user", false, OpAuthority::Read),
             Self::List { .. } => meta("list_users", false, OpAuthority::Read),
+            Self::ListHolders { .. } => meta("list_holders", false, OpAuthority::Read),
             Self::Resolve { .. } => meta("resolve_principal", false, OpAuthority::Broker),
         }
     }

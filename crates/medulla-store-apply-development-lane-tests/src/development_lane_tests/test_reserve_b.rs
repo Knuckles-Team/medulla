@@ -21,15 +21,11 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
     let hold = accepted.hold.expect("state-path hold");
     let mut linked = medulla_graph_core::graph::GraphCore::new().snapshot();
     fixture.with_read(|read| {
-        let nodes = read
-            .scoped_owner_table(NODES)
-            .expect("open linked WorkItem table");
+        let nodes = StoredRows::open(&read, DurableCrypto::none()).expect("open the nodes");
         let bytes = nodes
-            .get((TEST_GRAPH, hold.work_item_id.as_str()))
+            .get(&hold.work_item_id)
             .expect("lookup linked WorkItem")
-            .expect("linked WorkItem exists")
-            .value()
-            .to_vec();
+            .expect("linked WorkItem exists");
         linked
             .nodes
             .push((hold.work_item_id.clone(), std::sync::Arc::new(bytes)));

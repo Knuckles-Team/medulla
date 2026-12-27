@@ -134,10 +134,8 @@ pub struct MigrationReport {
     pub dest_shards: usize,
     /// Distinct graphs migrated (rows in `graph_meta`).
     pub graphs: usize,
-    /// Node rows copied.
-    pub nodes: u64,
-    /// Edge rows copied.
-    pub edges: u64,
+    /// Stored rows of nodes and edges copied.
+    pub stored_rows: u64,
     /// Semantic-store rows copied.
     pub semantic: u64,
     /// Audit-chain rows copied (verbatim — chain preserved).

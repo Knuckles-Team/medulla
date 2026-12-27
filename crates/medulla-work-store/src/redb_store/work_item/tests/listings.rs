@@ -58,6 +58,9 @@ fn items(limit: u32) -> WorkItemListRequest {
         kind: None,
         metadata_match: None,
         submitter: None,
+        states: Vec::new(),
+        lease_ended_before_ms: None,
+        conversation_id: None,
         extras: Default::default(),
         reader: WorkItemReader {
             submitter: medulla_result_types::epistemic_operations::WorkItemSubmitter {
@@ -91,7 +94,7 @@ fn a_page_of_leases_reads_the_leases_and_nothing_else() {
             for number in 0..100_000 {
                 let side = if number % 2 == 0 { "a" } else { "z" };
                 let id = format!("{side}-page-{part}-{number}");
-                nodes.insert((GRAPH, id.as_str()), foreign.as_slice())?;
+                nodes.insert_kept(&id, &foreign)?;
                 open_items::note_encoded(ledger, GRAPH, &id, &foreign)?;
             }
             Ok(())
@@ -222,7 +225,7 @@ fn the_order_stays_while_rows_are_written() {
         ],
     );
     with_node_rows(&temp.shard, "remove", |nodes, ledger| {
-        nodes.remove((GRAPH, "wi-3"))?;
+        nodes.remove("wi-3")?;
         medulla_store::redb_store::remove_work_item_transitions(GRAPH, "wi-3", ledger)
     });
     let mut rest = items(3);
@@ -235,4 +238,126 @@ fn the_order_stays_while_rows_are_written() {
         .collect();
     assert_eq!(shown, ["wi-0", "wi-1", "wi-2", "wi-4", "wi-5", "wi-9"]);
     assert_eq!(rest.next_cursor, None);
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.10
+/// A page of several states, and one of the leases that ended, read only the rows they name.
+#[test]
+fn a_page_of_states_or_ended_leases_reads_only_those_rows() {
+    let temp = open("listing-lease-end");
+    let item = |status: &str, end: Option<f64>| {
+        let mut item = row("WorkItem", "tenant-a", "one", status, Some("ann"));
+        item.insert("lease_expires_at".into(), serde_json::json!(end));
+        item
+    };
+    let mut rows: Vec<_> = (0..200)
+        .map(|number| (format!("done-{number}"), item("succeeded", Some(1.0))))
+        .collect();
+    rows.extend([
+        ("early".to_string(), item("running", Some(5.0))),
+        ("late".to_string(), item("leased", Some(50.0))),
+        ("waiting".to_string(), item("ready", None)),
+    ]);
+    write(&temp.shard, "seed", rows);
+    let read = |states: &[&str], before: Option<u64>| {
+        let mut request = items(100);
+        request.states = states.iter().map(|state| state.to_string()).collect();
+        request.lease_ended_before_ms = before;
+        request.validate().unwrap();
+        let page = page(&temp.shard, &request, None);
+        let ids: Vec<String> = page
+            .items
+            .iter()
+            .map(|item| item.work_item_id.clone())
+            .collect();
+        (ids, page.rows_read)
+    };
+    let ids = |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+    let held = ids(&["early", "late", "waiting"]);
+    assert_eq!(read(&["running", "leased", "ready"], None), (held, 3));
+    assert_eq!(read(&[], Some(5_000)), (vec![], 0));
+    assert_eq!(read(&[], Some(5_001)), (ids(&["early"]), 1));
+    assert_eq!(read(&["leased"], Some(60_000)).0, ids(&["late"]));
+
+    // A renewed lease moves, and an ended item leaves.
+    write(
+        &temp.shard,
+        "renew",
+        vec![
+            ("early".into(), item("running", Some(90.0))),
+            ("late".into(), item("failed", Some(50.0))),
+        ],
+    );
+    assert_eq!(read(&[], Some(60_000)), (vec![], 0));
+    assert_eq!(read(&[], Some(90_001)), (ids(&["early"]), 1));
+
+    let mut unknown = items(1);
+    unknown.states = ids(&["finished"]);
+    assert!(unknown
+        .validate()
+        .unwrap_err()
+        .contains("ListWorkItems states"));
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.12
+/// The ended items of a conversation come newest first, over pages, and without a sign of an
+/// item of another person or of another conversation.
+#[test]
+fn the_last_ended_items_of_a_conversation_come_first() {
+    let temp = open("listing-conversation");
+    let turn = |conversation: &str, status: &str, end: Option<f64>, owner: &str| {
+        let mut turn = row("WorkItem", "tenant-a", "agent.turn", status, Some(owner));
+        turn.insert("conversation_id".into(), conversation.into());
+        turn.insert("completed_at".into(), serde_json::json!(end));
+        turn
+    };
+    let mut rows: Vec<_> = (0..200)
+        .map(|n| {
+            let other = turn("other", "succeeded", Some(f64::from(n)), "ann");
+            (format!("other-{n}"), other)
+        })
+        .collect();
+    // The ids stand in another order than the ends.
+    for (id, end) in [("a", 30.0), ("b", 10.0), ("c", 20.0), ("d", 40.0)] {
+        rows.push((id.into(), turn("talk", "succeeded", Some(end), "ann")));
+    }
+    rows.push(("e".into(), turn("talk", "running", None, "ann")));
+    rows.push(("f".into(), turn("talk", "failed", Some(25.0), "ben")));
+    rows.push((
+        "g".into(),
+        row("WorkItem", "tenant-a", "agent.turn", "ready", None),
+    ));
+    write(&temp.shard, "seed", rows);
+    let ask = |limit: u32, cursor: Option<String>, all_items: bool| {
+        let mut request = items(limit);
+        request.conversation_id = Some("talk".into());
+        request.reader.all_items = all_items;
+        request.cursor = cursor;
+        request.validate().unwrap();
+        let after = request.resume_after().unwrap();
+        let page = page(&temp.shard, &request, after.as_deref());
+        let ids: Vec<String> = page
+            .items
+            .iter()
+            .map(|item| item.work_item_id.clone())
+            .collect();
+        (ids.concat(), page.next_cursor, page.rows_read)
+    };
+    assert_eq!(ask(100, None, true), ("dafcb".into(), None, 5));
+    assert_eq!(ask(100, None, false), ("dacb".into(), None, 5));
+    let (first, cursor, _) = ask(2, None, true);
+    assert_eq!(first, "da");
+    // An item that ends between two pages is newer than the place, so it is not in the rest.
+    let ended = turn("talk", "succeeded", Some(50.0), "ann");
+    write(&temp.shard, "ends", vec![("e".into(), ended)]);
+    assert_eq!(ask(100, cursor, true), ("fcb".into(), None, 3));
+    assert_eq!(ask(1, None, true).0, "e");
+
+    let mut open_state = items(1);
+    open_state.conversation_id = Some("talk".into());
+    open_state.states = vec!["ready".into()];
+    assert!(open_state.validate().is_err());
+    open_state.states.clear();
+    open_state.conversation_id = Some(" ".into());
+    assert!(open_state.validate().is_err());
 }

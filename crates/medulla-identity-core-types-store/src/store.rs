@@ -34,12 +34,14 @@ mod credentials;
 pub mod delegation;
 mod external;
 mod graph_end;
+mod holders;
 mod import;
 mod invariants;
 mod mfa;
 mod modes;
 mod ownership;
 mod provision;
+mod reads;
 mod recovery;
 mod session_reference;
 mod sessions;
@@ -301,7 +303,8 @@ impl IdentityStore {
         self.audit.append(record);
     }
 
-    /// Authorize `op` against its stamped actor and apply it.
+    /// Authorize `op` against its stamped actor and apply it. [`Self::read`] answers what has
+    /// nothing to write.
     pub fn apply(
         &mut self,
         op: &IdentityOp,
@@ -339,6 +342,9 @@ impl IdentityStore {
             )
         ) {
             self.require_initialized()?;
+        }
+        if let Some(reply) = self.answer(op, stamp, ctx)? {
+            return Ok(reply);
         }
         match op {
             IdentityOp::Config(op) => self.apply_config(op, stamp, ctx),

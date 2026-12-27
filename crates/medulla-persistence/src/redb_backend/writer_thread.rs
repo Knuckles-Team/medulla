@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use tokio::sync::oneshot;
 
 use medulla_protocol_types::protocol::Method;
+use medulla_store::redb_store::shard::batch::{FOLD, REBUILD};
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::shard::ShardWrite;
 use medulla_store::redb_store::store_read::{adopt_graph_meta, write_graph_meta};
@@ -395,6 +396,40 @@ fn in_graph_write<T>(
 ) -> Result<T, String> {
     let members = shard.graph_members(&[graph])?;
     in_write(shard, &members, label, rows)
+}
+
+fn fold_rows(
+    shard: &Shard,
+    graph: &str,
+    crypto: medulla_store::redb_store::DurableCrypto<'_>,
+) -> Result<(), String> {
+    in_graph_write(shard, graph, FOLD, |write| {
+        medulla_store_apply::redb_store::scrub::fold(write, graph, crypto)
+    })
+}
+
+fn rebuild_rows(
+    shard: &Shard,
+    graph: &str,
+    crypto: medulla_store::redb_store::DurableCrypto<'_>,
+) -> Result<(), String> {
+    in_graph_write(shard, graph, REBUILD, |write| {
+        medulla_store_apply::redb_store::scrub::rebuild(shard, write, graph, crypto)
+    })
+}
+
+/// The state of the file after every waiting change went into its block. A graph with a block that
+/// can not be opened keeps its pieces: the copy of it is worth more than their removal.
+fn folded_snapshot(
+    shard: &Shard,
+    crypto: medulla_store::redb_store::DurableCrypto<'_>,
+) -> Result<medulla_storage::CopySnapshot, String> {
+    for graph in medulla_store_apply::redb_store::scrub::graphs_to_fold(shard, crypto)? {
+        if let Err(error) = fold_rows(shard, &graph, crypto) {
+            tracing::error!(graph = %graph, "backup: replaced values stay in the copy: {error}");
+        }
+    }
+    medulla_storage::CopySnapshot::of(shard.kernel())
 }
 
 /// Answer from `graph` in the turn of the writer, on everything written before. What `rows` would

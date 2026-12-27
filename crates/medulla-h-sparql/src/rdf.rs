@@ -26,6 +26,7 @@ mod catalog_rows_machine;
 #[cfg(feature = "sparql")]
 mod dataset;
 mod dispatch;
+#[cfg(feature = "shacl")]
 mod envelope_rows;
 #[cfg(feature = "epistemic")]
 mod justification;

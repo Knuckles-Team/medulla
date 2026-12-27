@@ -1,5 +1,5 @@
 use crate::kernel::StoreOpenOptions;
-use crate::owner::{validate_declared_tables_write, validate_manifest_write};
+use crate::owner::{validate_cached_manifest_write, validate_declared_tables_write};
 use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
 use crate::physical::manifest::OwnerManifest;
@@ -165,8 +165,8 @@ pub struct PhysicalStore {
     validations: WriteValidationCounters,
     /// How this open validated and phase timings (R006.2 diagnosability).
     open_report: OpenReport,
-    /// The stored manifest bytes a scoped read last decoded, validated and
-    /// found equal to `owner_manifest`. A later read whose single manifest row
+    /// The stored manifest bytes a transaction last decoded, validated and
+    /// found equal to `owner_manifest`. A later read or write whose single manifest row
     /// holds these exact bytes decodes to the same validated manifest, so it
     /// skips the decode and lineage validation (MEDULLA-DURABLE-KERNEL-R086.9).
     validated_manifest_bytes: std::sync::OnceLock<Vec<u8>>,
@@ -328,11 +328,7 @@ impl PhysicalStore {
         self.validations.store_authority_checked();
         validate_handle_write(&self.handle, transaction)?;
         let manifest = &self.owner_manifest;
-        let persisted =
-            validate_manifest_write(transaction, &manifest.physical_identity, manifest.layout)?;
-        if persisted != *manifest {
-            return Err("cached owner manifest differs from persisted write authority".to_string());
-        }
+        validate_cached_manifest_write(transaction, manifest, &self.validated_manifest_bytes)?;
         validate_declared_tables_write(transaction, manifest.layout)
     }
 
@@ -425,6 +421,12 @@ const NOT_ITS_OWN_FILE: &str = "mutation store root incarnation mismatch: this f
      the store and is not bound to its new place; stop the engine and run `medulla-server \
      store-upgrade rebind <directory of the file> --confirm`";
 
+/// The refusal of a database without the root of a store. A creation never leaves one, so rows may
+/// be lost here and nothing is created in its place.
+const NO_ROOT: &str = "the file is a database without the root of a store: it is damaged or was \
+     not written by this engine; put it back from a backup, or move it away if nothing in it is \
+     needed";
+
 /// Transactional initialization seam for owner bootstrap rows.
 pub(crate) fn initialize_in(
     wtx: &WriteTransaction,
@@ -480,9 +482,10 @@ pub(crate) fn validate_incarnation_read(
             .map_err(|error| error.to_string())?
             .map(|table| table.name().to_string()),
     )?;
-    let root = rtx
-        .open_table(STORE_ROOT)
-        .map_err(|error| error.to_string())?;
+    let root = rtx.open_table(STORE_ROOT).map_err(|error| match error {
+        redb::TableError::TableDoesNotExist(_) => NO_ROOT.to_string(),
+        error => error.to_string(),
+    })?;
     if require_persisted_root(&root)? != *expected {
         return Err(NOT_ITS_OWN_FILE.to_string());
     }

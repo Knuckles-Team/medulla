@@ -16,22 +16,15 @@ use super::*;
 /// Resolve one retirement against the stored row and write the tombstone when it
 /// retires the record.
 pub fn apply_retire_sealed_record_row(
-    graph: &str,
     request: &RetireSealedRecordRequest,
-    nodes: &mut NativeNodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
-    let stored = super::control_lease::load_row(nodes, graph, &request.node_id, crypto)?;
+    let stored = super::control_lease::load_row(nodes, &request.node_id)?;
     let resolution = request.resolve(stored.as_ref());
     if let Some(row) = &resolution.write {
         let bytes = rmp_serde::to_vec_named(row).map_err(|error| error.to_string())?;
-        nodes
-            .insert(
-                (graph, request.node_id.as_str()),
-                crypto.seal(&bytes).as_ref(),
-            )
-            .map_err(|error| error.to_string())?;
+        nodes.insert(&request.node_id, &bytes)?;
     }
     medulla_protocol_types_result_contract::support_04::ResultPayload::of::<RetireSealedRecord>(
         resolution.result(),

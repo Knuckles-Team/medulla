@@ -471,6 +471,12 @@ impl GraphReadAuthority {
         }
     }
 
+    /// The person the request is made for, also when an agent carries it.
+    #[cfg(feature = "security")]
+    pub fn principal(&self) -> &String {
+        &self.principal
+    }
+
     /// The revision of the stored roles, grants and identities this authority judges by. `None`
     /// when they have no store, so that nothing tells whether they changed.
     pub fn policy_revision(&self) -> Option<u64> {

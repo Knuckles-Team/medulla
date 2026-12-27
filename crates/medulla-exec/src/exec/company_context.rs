@@ -202,8 +202,8 @@ fn snapshot_instant_ms(ctx: &PlanCtx) -> Result<i64, String> {
 }
 
 /// The latest committed point of `series_id` at or before the snapshot's commit instant
-/// ([`snapshot_instant_ms`]), as `(timestamp_ms, row id)`. No store, scope or point yields
-/// none; no value is read out.
+/// ([`snapshot_instant_ms`]), as `(timestamp_ms, row id)`. No scope or point yields none, a
+/// missing store is refused; no value is read out.
 #[cfg(feature = "timeseries")]
 fn latest_point_row(ctx: &PlanCtx, series_id: &str) -> Result<Option<(i64, String)>, String> {
     const NS_PER_MS: i64 = 1_000_000;
@@ -370,7 +370,9 @@ mod tests {
         let error = company_context_scan(&pinned, Some(CompanyCategory::TimeSeries)).unwrap_err();
         assert!(error.starts_with("SNAPSHOT_TIME_UNKNOWN"), "{error}");
         let known = pinned.clone().with_snapshot_commit_ms(Some(500));
-        assert!(company_context_scan(&known, Some(CompanyCategory::TimeSeries)).is_ok());
+        // With the instant known the read goes on, to a store this plan was not given.
+        let error = company_context_scan(&known, Some(CompanyCategory::TimeSeries)).unwrap_err();
+        assert!(error.starts_with("INDEX_NOT_READY"), "{error}");
     }
 
     #[test]

@@ -467,6 +467,37 @@ fn a_receipt_naming_another_scope_is_refused() {
     write.abort().unwrap();
 }
 
+/// Another release may compare calls by other fields. It names its form, so the call is neither
+/// taken for another one nor applied again.
+// spec: MEDULLA-DURABLE-KERNEL-R909
+#[test]
+fn a_call_recorded_in_an_unknown_form_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fixture, owner, _, operation, _, _) = committed_fixture(dir.path());
+    let scope_key = medulla_storage::ledger_scope_key(owner.identity());
+    let key = (scope_key.as_str(), operation.idempotency_key.as_str());
+    let write = fixture.mutations.open_write(&owner).unwrap();
+    let mut operations = write.scoped_table_for_test(REPLAY_OPERATIONS).unwrap();
+    let stored = operations.get(key).unwrap().unwrap().value().to_vec();
+    let mut row: medulla_storage_recovery::tables::OperationReplayRow =
+        medulla_storage_recovery::codec::decode_ledger_record(&stored).unwrap();
+    assert_eq!(row.identity_form, "operation-replay-identity.v1");
+    row.identity_form = "operation-replay-identity.v0".to_string();
+    let encoded = medulla_storage_recovery::codec::encode_bounded(&row, "an older row").unwrap();
+    operations.insert(key, encoded.as_slice()).unwrap();
+    drop(operations);
+    write.commit_for_test().unwrap();
+
+    let retry = NonceReplayKey::from_context(&context(2, "request-2", "idem:stable")).unwrap();
+    let write = fixture.mutations.open_write(&owner).unwrap();
+    let refused = fixture
+        .mutations
+        .resolve_replay(&write, &operation, &retry)
+        .unwrap_err();
+    assert!(refused.starts_with("IDEMPOTENCY_CONFLICT:"), "{refused}");
+    write.abort().unwrap();
+}
+
 #[test]
 fn finalize_replay_receipt_rejects_persisted_operation_row_tampering() {
     for tamper in ["idempotency", "nonce"] {

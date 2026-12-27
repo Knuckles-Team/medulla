@@ -71,13 +71,19 @@
     {
       "call": "Restore",
       "changes": [
-        "answer RestoreReceipt.ledger removed"
+        "answer RestoreReceipt.edges removed",
+        "answer RestoreReceipt.ledger removed",
+        "answer RestoreReceipt.nodes removed"
       ]
     },
     {
       "call": "Reshard",
       "changes": [
-        "answer ShardReshardReport.ledger removed"
+        "answer ShardReshardReport.delta_edges removed",
+        "answer ShardReshardReport.delta_nodes removed",
+        "answer ShardReshardReport.edges removed",
+        "answer ShardReshardReport.ledger removed",
+        "answer ShardReshardReport.nodes removed"
       ]
     },
     {
@@ -305,6 +311,12 @@
       "changes": [
         "request ListControlLeasesRequest.status closed",
         "request UserStatusChange.status closed"
+      ]
+    },
+    {
+      "reason": "every answer still states it; only a registration may leave it out",
+      "changes": [
+        "answer WorkflowIdentity.content_digest optional"
       ]
     }
   ]

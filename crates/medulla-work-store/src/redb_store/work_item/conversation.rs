@@ -63,8 +63,7 @@ fn validate<'a>(
 fn preceding_run(
     head: &Head,
     turn: &ConversationTurnAdmission,
-    nodes: &NativeNodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<(), String> {
     if head.revision != turn.expected_revision
         || turn.predecessor_run_id.as_deref() != Some(head.run_id.as_str())
@@ -73,10 +72,9 @@ fn preceding_run(
     }
     let id = super::run_owner::work_item_id(&head.graph, &head.tenant, &head.run_id)?;
     let bytes = nodes
-        .get((head.graph.as_str(), id.as_str()))?
+        .get(id.as_str())?
         .ok_or("CONVERSATION_UNAVAILABLE: predecessor is missing")?;
-    let row: serde_json::Map<String, serde_json::Value> =
-        decode_durable(&crypto.unseal(bytes.value())?)?;
+    let row: serde_json::Map<String, serde_json::Value> = decode_durable(&bytes)?;
     if !super::run_owner::owned(
         &row,
         &head.graph,
@@ -124,8 +122,7 @@ pub fn reserve(
     graph: &str,
     request: &SubmitWorkItemRequest,
     actor: Option<&str>,
-    nodes: &mut NativeNodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<Option<String>, String> {
     let Some(turn) = &request.conversation else {
         if let Some(context) = request
@@ -134,7 +131,7 @@ pub fn reserve(
             .and_then(serde_json::Value::as_str)
         {
             let id = head_id(&request.context.tenant_id, context);
-            if nodes.get((graph, id.as_str()))?.is_some() {
+            if nodes.holds(id.as_str())? {
                 return Err(
                     "CONVERSATION_INVALID: an ordered context requires typed admission".into(),
                 );
@@ -146,11 +143,8 @@ pub fn reserve(
     let tenant = request.context.tenant_id.as_str();
     let id = head_id(tenant, &turn.context_id);
     let existing = nodes
-        .get((graph, id.as_str()))?
-        .map(|value| {
-            let bytes = crypto.unseal(value.value())?;
-            decode_durable::<Head>(&bytes)
-        })
+        .get(id.as_str())?
+        .map(|bytes| decode_durable::<Head>(&bytes))
         .transpose()?;
     match existing {
         Some(head) => {
@@ -163,7 +157,7 @@ pub fn reserve(
             {
                 return Err("ACCESS_DENIED: conversation owner is unavailable".into());
             }
-            preceding_run(&head, turn, nodes, crypto)?;
+            preceding_run(&head, turn, nodes)?;
         }
         None if turn.expected_revision != 0 => {
             return Err("CONVERSATION_CONFLICT: conversation head is missing".into())
@@ -185,8 +179,7 @@ pub fn reserve(
         run_id: run.into(),
     };
     let encoded = rmp_serde::to_vec_named(&head).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&encoded);
-    nodes.insert((graph, id.as_str()), sealed.as_ref())?;
+    nodes.insert(&id, &encoded)?;
     Ok(Some(id))
 }
 
@@ -236,8 +229,7 @@ pub fn reserve_child_input(
     graph: &str,
     request: &SubmitWorkItemRequest,
     actor: Option<&str>,
-    nodes: &mut NativeNodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<Option<String>, String> {
     let Some(input) = &request.child_input else {
         return Ok(None);
@@ -249,8 +241,8 @@ pub fn reserve_child_input(
     let tenant = request.context.tenant_id.as_str();
     let id = child_input_id(tenant, &input.child_run_id, &input.idempotency_key);
     let stored = nodes
-        .get((graph, id.as_str()))?
-        .map(|value| decode_durable::<ChildInputRecord>(&crypto.unseal(value.value())?))
+        .get(id.as_str())?
+        .map(|value| decode_durable::<ChildInputRecord>(&value))
         .transpose()?;
     if let Some(record) = stored {
         if record.graph != graph
@@ -267,9 +259,7 @@ pub fn reserve_child_input(
     }
     let child_id = super::run_owner::work_item_id(graph, tenant, &input.child_run_id)?;
     let bytes = nodes
-        .get((graph, child_id.as_str()))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?
+        .get(child_id.as_str())?
         .ok_or("ACCESS_DENIED: child run is unavailable")?;
     let row: serde_json::Map<String, serde_json::Value> = decode_durable(&bytes)?;
     if !super::run_owner::owned(&row, graph, tenant, &input.child_run_id, &child_id, owner) {
@@ -300,8 +290,7 @@ pub fn reserve_child_input(
         state: input.state,
     };
     let encoded = rmp_serde::to_vec_named(&record).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal(&encoded);
-    nodes.insert((graph, id.as_str()), sealed.as_ref())?;
+    nodes.insert(&id, &encoded)?;
     Ok(Some(id))
 }
 

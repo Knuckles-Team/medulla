@@ -134,6 +134,8 @@ pub struct MutationClassRow {
 pub struct OperationReplayRow {
     pub identity: MutationScopeIdentity,
     pub idempotency_key: String,
+    /// The form of the identity that the digest was made of.
+    pub identity_form: String,
     pub operation_replay_digest: Digest256,
     pub nonce_replay_digest: Digest256,
     /// The owner batch whose committed effect produced this replay result.

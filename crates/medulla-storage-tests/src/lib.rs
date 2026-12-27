@@ -26,8 +26,6 @@ mod offline_upgrade_tests;
 mod owner_tests;
 mod persisted_layout_tests;
 mod physical_tests;
-mod reservation_tombstone_tests;
 mod semantic_merge_tests;
 mod sql_checkpoint_upgrade_tests;
-mod stored_query_owner_tests;
 mod validate_replacement_parent_tests;

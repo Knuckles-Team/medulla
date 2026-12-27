@@ -33,6 +33,8 @@ use {
     medulla_identity_core_types_store::store::IdentityStore,
 };
 
+use std::sync::Arc;
+
 use super::IsolationLayer;
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
@@ -103,6 +105,65 @@ pub(crate) struct PendingAuditAnnotate {
     pub(crate) before_digest: String,
 }
 
+/// One state of the identity store, held to answer a read.
+pub struct IdentityReading {
+    store: Arc<IdentityStore>,
+    engine: Option<AdmittedBy>,
+    pending: bool,
+}
+
+impl IdentityReading {
+    /// The store this reading holds.
+    pub fn store(&self) -> &IdentityStore {
+        &self.store
+    }
+
+    /// Answer `op` from this state, when it has nothing to write; `None` when it has, and
+    /// [`IsolationLayer::try_apply_identity`] is its way. The refusals are the same.
+    pub fn answer(
+        &self,
+        op: &IdentityOp,
+        stamp: &IdentityStamp,
+        now_ms: u64,
+        classifier: &dyn ScopeClassifier,
+    ) -> Result<Option<IdentityReply>, IdentityStoreError> {
+        // This one is answered from the STORED authority, which it also takes over.
+        if matches!(
+            op,
+            IdentityOp::Session(
+                medulla_identity_core_types::identity::SessionOp::InspectReference { .. }
+            )
+        ) {
+            return Ok(None);
+        }
+        let ctx = ApplyContext {
+            now_ms,
+            classifier,
+            engine: self.engine,
+        };
+        let reply = self
+            .store
+            .read(op, stamp, &ctx)
+            .map_err(IdentityStoreError::Refused)?;
+        if reply.is_some() {
+            bootstrap_order(self.pending, op, &self.store)?;
+        }
+        Ok(reply)
+    }
+}
+
+/// See [`IsolationLayer::bootstrap_order`].
+fn bootstrap_order(
+    pending: bool,
+    op: &IdentityOp,
+    next: &IdentityStore,
+) -> Result<(), IdentityStoreError> {
+    if pending && (system_repair_target(op).is_some() || !next.holds_only_seed()) {
+        return Err(IdentityStoreError::SystemBootstrapPending);
+    }
+    Ok(())
+}
+
 impl IsolationLayer {
     /// Apply one identity op against the store and its RBAC projection.
     pub fn try_apply_identity(
@@ -151,6 +212,18 @@ impl IsolationLayer {
         self.apply_identity_image_as(op, stamp, now_ms, classifier, engine)
     }
 
+    /// The state of the store an identity read is answered from, and the standing `principal`
+    /// has in the engine with it. Shared, not copied: the caller answers after the lock of the
+    /// server is given back (MEDULLA-IDENTITY-R781).
+    pub fn identity_reading(&self, principal: &str) -> IdentityReading {
+        IdentityReading {
+            store: self.rbac.shared_identity_store(),
+            engine: self.identity_standing(principal),
+            pending: self.identity_bootstrap
+                == crate::rbac_persist::IdentityBootstrapState::Pending,
+        }
+    }
+
     fn apply_identity_image_as(
         &mut self,
         op: &IdentityOp,
@@ -180,7 +253,7 @@ impl IsolationLayer {
         let previous = (self.rbac.clone(), self.agents.clone());
         let before_seq = self.rbac.identity_store().audit_trail().last_seq();
         let before_digest = self.image_digest();
-        *self.rbac.identity_store_mut() = next;
+        self.rbac.replace_identity_store(next);
         self.project_identity_store();
         if let Some(agent_id) = system_repair_target(op) {
             self.merge_system_identity(agent_id);
@@ -232,11 +305,7 @@ impl IsolationLayer {
     ) -> Result<(), IdentityStoreError> {
         let pending =
             self.identity_bootstrap == crate::rbac_persist::IdentityBootstrapState::Pending;
-        let leaves_seed = system_repair_target(op).is_some() || !next.holds_only_seed();
-        if pending && leaves_seed {
-            return Err(IdentityStoreError::SystemBootstrapPending);
-        }
-        Ok(())
+        bootstrap_order(pending, op, next)
     }
 
     /// Takeover fence: the store may not start managing a principal that
@@ -404,7 +473,7 @@ impl IsolationLayer {
         target: &str,
         write: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
-        let previous = self.rbac.identity_store().clone();
+        let previous = self.rbac.shared_identity_store();
         let before_seq = self.rbac.identity_store().audit_trail().last_seq();
         let before_digest = self.image_digest();
         self.rbac.identity_store_mut().record(AuditRecord {
@@ -425,7 +494,7 @@ impl IsolationLayer {
         });
         let outcome = write(self);
         if outcome.is_err() {
-            *self.rbac.identity_store_mut() = previous;
+            self.rbac.replace_identity_store(previous);
         }
         outcome
     }
@@ -461,7 +530,7 @@ impl IsolationLayer {
         if samples.is_empty() && dropped == 0 {
             return Ok(());
         }
-        let previous = self.rbac.identity_store().clone();
+        let previous = self.rbac.shared_identity_store();
         let last_at = samples.last().map_or(0, |sample| sample.at_ms);
         let store = self.rbac.identity_store_mut();
         for sample in samples {
@@ -489,7 +558,7 @@ impl IsolationLayer {
             });
         }
         if let Err(error) = self.persist_state() {
-            *self.rbac.identity_store_mut() = previous;
+            self.rbac.replace_identity_store(previous);
             return Err(error);
         }
         Ok(())

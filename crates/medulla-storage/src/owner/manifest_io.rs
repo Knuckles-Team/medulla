@@ -26,7 +26,7 @@ pub(crate) fn validate_manifest_read(
     read_exact_manifest(&table, expected, layout)
 }
 
-/// [`validate_manifest_read`] for a store's serving reads, which also require
+/// The manifest check of a store's serving reads and of its writes, which also require
 /// the persisted manifest to equal the one the store opened with (`cached`).
 /// `known` holds the stored bytes of a manifest that already passed both
 /// checks: the single manifest row holding exactly those bytes decodes to the
@@ -40,9 +40,32 @@ pub(crate) fn validate_cached_manifest_read(
     let table = rtx
         .open_table(OWNER_MANIFEST)
         .map_err(|error| error.to_string())?;
+    validate_cached_manifest(&table, cached, known)
+}
+
+/// [`validate_cached_manifest_read`] inside a write transaction.
+pub(crate) fn validate_cached_manifest_write(
+    wtx: &WriteTransaction,
+    cached: &OwnerManifest,
+    known: &std::sync::OnceLock<Vec<u8>>,
+) -> Result<(), String> {
+    let table = wtx
+        .open_table(OWNER_MANIFEST)
+        .map_err(|error| error.to_string())?;
+    validate_cached_manifest(&table, cached, known)
+}
+
+fn validate_cached_manifest<T>(
+    table: &T,
+    cached: &OwnerManifest,
+    known: &std::sync::OnceLock<Vec<u8>>,
+) -> Result<(), String>
+where
+    T: ReadableTable<&'static str, &'static [u8]>,
+{
     if let Some(bytes) = known.get() {
         let matches = medulla_storage_recovery::physical::incarnation::read_single_slot(
-            &table,
+            table,
             MANIFEST_KEY,
             "mutation store must contain exactly one owner manifest",
             |stored| Ok(stored == bytes.as_slice()),
@@ -51,9 +74,9 @@ pub(crate) fn validate_cached_manifest_read(
             return Ok(());
         }
     }
-    let persisted = read_exact_manifest(&table, &cached.physical_identity, cached.layout)?;
+    let persisted = read_exact_manifest(table, &cached.physical_identity, cached.layout)?;
     if persisted != *cached {
-        return Err("mutation read manifest authority changed".to_string());
+        return Err("cached owner manifest differs from the persisted authority".to_string());
     }
     if let Some(stored) = table.get(MANIFEST_KEY).map_err(|error| error.to_string())? {
         let _ = known.set(stored.value().to_vec());

@@ -21,7 +21,7 @@ use super::*;
 pub fn apply_policy_record_rows(
     graph: &str,
     method: &Method,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
@@ -34,14 +34,14 @@ pub fn apply_policy_record_rows(
 fn store_policy_record_row(
     graph: &str,
     request: &StoredPolicyRecord,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     request
         .verify_identity()
         .map_err(|refusal| refusal.to_string())?;
-    let created = nodes.get((graph, request.record_id.as_str()))?.is_none();
+    let created = !nodes.holds(request.record_id.as_str())?;
     if created {
         let mut row = request.row()?;
         write_work_item_props(

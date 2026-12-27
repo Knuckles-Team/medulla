@@ -27,16 +27,9 @@ pub mod source_query;
 
 type NodeRow = serde_json::Map<String, serde_json::Value>;
 
-pub fn load_row(
-    nodes: &ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    graph: &str,
-    lease_id: &str,
-    crypto: DurableCrypto<'_>,
-) -> Result<Option<NodeRow>, String> {
+pub fn load_row(nodes: &NodeRows<'_, '_>, lease_id: &str) -> Result<Option<NodeRow>, String> {
     nodes
-        .get((graph, lease_id))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?
+        .get(lease_id)?
         .map(|bytes| decode_durable(&bytes))
         .transpose()
 }
@@ -46,7 +39,7 @@ pub fn load_row(
 pub fn apply_control_lease_rows(
     graph: &str,
     method: &Method,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     native_work_items: &NativeNodeRows<'_>,
     committed_at_ms: u64,
@@ -79,13 +72,13 @@ pub fn apply_control_lease_rows(
 pub fn apply_issue_control_lease_row(
     graph: &str,
     request: &IssueControlLeaseRequest,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
-    if load_row(nodes, graph, &request.lease_id, crypto)?.is_some() {
+    if load_row(nodes, &request.lease_id)?.is_some() {
         return medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
             IssueControlLease,
         >(ControlLeaseIssued {
@@ -96,9 +89,8 @@ pub fn apply_issue_control_lease_row(
         .map(Some);
     }
     let mut row = request.row();
-    let pair =
-        pending_call::registration(graph, request, &mut row, nodes, committed_at_ms, crypto)?;
-    plan_pair::register(graph, request, &mut row, nodes, committed_at_ms, crypto)?;
+    let pair = pending_call::registration(request, &mut row, nodes, committed_at_ms)?;
+    plan_pair::register(request, &mut row, nodes, committed_at_ms)?;
     row.insert("updated_at_ms".into(), committed_at_ms.into());
     write_work_item_props(
         nodes,
@@ -125,13 +117,13 @@ pub fn apply_issue_control_lease_row(
 pub fn apply_transition_control_lease_row(
     graph: &str,
     request: &TransitionControlLeaseRequest,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
-    let row = load_row(nodes, graph, &request.lease_id, crypto)?
+    let row = load_row(nodes, &request.lease_id)?
         .filter(|row| is_tenant_control_lease(row, &request.tenant));
     let Some(mut row) = row else {
         return transition_result(ControlLeaseTransitionOutcome::NotFound, None, false);
@@ -172,8 +164,8 @@ pub fn apply_transition_control_lease_row(
     if !request.decided_by.is_empty() {
         row.insert("decided_by".into(), request.decided_by.clone().into());
     }
-    let pair = pending_call::transition(graph, request, &row, nodes, committed_at_ms, crypto)?;
-    let plan = plan_pair::consume(graph, request, &row, nodes, committed_at_ms, crypto)?;
+    let pair = pending_call::transition(request, &row, nodes, committed_at_ms)?;
+    let plan = plan_pair::consume(request, &row, nodes, committed_at_ms)?;
     row.insert("status".into(), next.as_stored().into());
     row.insert("updated_at_ms".into(), committed_at_ms.into());
     write_work_item_props(

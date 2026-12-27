@@ -122,10 +122,10 @@ async fn current_meta(state: &Arc<RwLock<ServerState>>, write: &RecordWrite) -> 
 /// Whether the graph operation committed. `false` from either primitive means
 /// another writer got there first.
 fn applied(response: Response, record_id: &str) -> Result<(), String> {
+    if let Some(refusal) = response.refusal_text() {
+        return Err(refusal);
+    }
     match response {
-        Response {
-            error: Some(error), ..
-        } => Err(error),
         Response {
             result: Some(ResultPayload::Bool(true)),
             ..
@@ -377,7 +377,7 @@ mod tests {
             .starts_with("FLEET_REVISION_CONFLICT"));
         assert_eq!(
             applied(Response::err(1, "ACCESS_DENIED: denied"), "srvobs:x"),
-            Err("ACCESS_DENIED".into())
+            Err("ACCESS_DENIED: denied".into())
         );
     }
 }

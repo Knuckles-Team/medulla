@@ -4,11 +4,17 @@
 use redb::TableDefinition;
 
 // -- graph rows -----------------------------------------------------------
-/// The `nodes` table of a graph shard file.
-pub const NODES: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("nodes");
-/// The `edges` table of a graph shard file.
-pub const EDGES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
-    TableDefinition::new("edges");
+/// The `graph_blocks` table of a graph shard file: the sorted entries of a graph in sealed blocks,
+/// and the directories of the blocks.
+pub const GRAPH_BLOCKS: TableDefinition<'static, (&str, u64), &[u8]> =
+    TableDefinition::new("graph_blocks");
+/// The `graph_heads` table of a graph shard file: where the entries of a graph begin, and how
+/// much waits at each part of them.
+pub const GRAPH_HEADS: TableDefinition<'static, (&str, u64), &[u8]> =
+    TableDefinition::new("graph_heads");
+/// The `graph_pieces` table of a graph shard file: the last writes of each part, sealed.
+pub const GRAPH_PIECES: TableDefinition<'static, (&str, u64, u64), &[u8]> =
+    TableDefinition::new("graph_pieces");
 /// The `semantic_store` table of a graph shard file.
 pub const SEMANTIC_STORE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("semantic_store");

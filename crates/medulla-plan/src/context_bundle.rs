@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_policy::solve::context_package::{select, PackageRefusal};
 use medulla_decision_types::decision::context_package::{
-    ContextPackageCandidate, ContextPackageRequest, MAX_CONTEXT_PACKAGE_CANDIDATES,
+    ContextPackageCandidate, ContextPackageErrorCode, ContextPackageRequest,
+    MAX_CONTEXT_PACKAGE_CANDIDATES,
 };
 use medulla_types_contract::contract::{BoundedVec, Digest256};
 
@@ -198,7 +199,7 @@ fn rerank_fused(
     fused: Vec<(String, f32)>,
     rerank: &RerankInputs,
     model: ModelBinding<'_>,
-) -> (Vec<(String, f32)>, Vec<String>, RerankReceipt) {
+) -> Result<(Vec<(String, f32)>, Vec<String>, RerankReceipt), PackageRefusal> {
     let empty = RerankDoc::default();
     let head = fused.len().min(rerank.rerank_k);
     let docs: Vec<LexicalDoc<'_>> = fused[..head]
@@ -219,14 +220,19 @@ fn rerank_fused(
         rerank.rerank_k,
         rerank.curve.as_ref(),
         model,
-    );
+    )
+    .map_err(|error| PackageRefusal {
+        code: ContextPackageErrorCode::ScorerUnavailable,
+        detail: error.to_string(),
+        exhaustion: None,
+    })?;
     let reordered = run
         .hits
         .iter()
         .map(|h| (h.node_id.clone(), h.calibrated))
         .collect();
     let unscored = fused[head..].iter().map(|(id, _)| id.clone()).collect();
-    (reordered, unscored, run.receipt)
+    Ok((reordered, unscored, run.receipt))
 }
 
 /// Compile one bundle with the lexical scorer. Deterministic: equal inputs
@@ -285,7 +291,7 @@ pub fn compile_with(
     // MEDULLA-FEDERATED-QUERY-R652.7).
     let mut unscored: Vec<String> = Vec::new();
     if let Some(rerank) = &inputs.rerank {
-        let (reordered, rest, receipt) = rerank_fused(fused, rerank, model);
+        let (reordered, rest, receipt) = rerank_fused(fused, rerank, model)?;
         fused = reordered;
         unscored = rest;
         // The scorer ran, then its raw scores were calibrated (rerank_with).

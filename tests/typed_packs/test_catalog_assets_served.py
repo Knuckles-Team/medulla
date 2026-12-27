@@ -62,6 +62,14 @@ def catalog_graph():
             admin.close()
 
 
+def _registration_node(client, registered: dict) -> str:
+    """The node a registration is stored as."""
+    named = registered["identity"]["content_digest"]
+    rows = client.nodes.list_by_label("WorkflowRegistration")
+    [node] = [node for node, row in rows if row["content_digest"] == named]
+    return node
+
+
 def _rows(client, subject: str, predicate: str) -> list[str]:
     rows = solution_values(
         client.rdf.sparql(f"SELECT ?o WHERE {{ <{subject}> <{predicate}> ?o }}")
@@ -289,9 +297,8 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
     identity = {
         "workflow_id": f"wf-emit-{uuid.uuid4().hex[:8]}",
         "version": "1.0.0",
-        "content_digest": _digest("a"),
     }
-    admin._send(
+    registered = admin._send(
         "WorkflowRegistry",
         {
             "op": {
@@ -305,7 +312,7 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
         },
         graph,
     )
-    workflow_id = f"workflow:{identity['workflow_id']}:{identity['version']}:{identity['content_digest']}"
+    workflow_id = _registration_node(admin, registered)
     workflow_node = "urn:medulla:asset:workflow:" + workflow_id.replace(":", "%3A")
     assert sorted(_rows(admin, workflow_node, RDF_TYPE)) == sorted(
         [f"{CATALOG}WorkflowDefinitionAsset", ASSET]
@@ -429,11 +436,8 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
     identity = {
         "workflow_id": f"wf-journey-{uuid.uuid4().hex[:8]}",
         "version": "1.0.0",
-        "content_digest": _digest("b"),
     }
-    workflow_id = f"workflow:{identity['workflow_id']}:{identity['version']}:{identity['content_digest']}"
-    workflow_node = "urn:medulla:asset:workflow:" + workflow_id.replace(":", "%3A")
-    admin._send(
+    registered = admin._send(
         "WorkflowRegistry",
         {
             "op": {
@@ -456,6 +460,8 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
         },
         graph,
     )
+    workflow_id = _registration_node(admin, registered)
+    workflow_node = "urn:medulla:asset:workflow:" + workflow_id.replace(":", "%3A")
     # A data product registration reaches the same emitter.
     context = request_context()
     product_id = f"orders-{uuid.uuid4().hex[:8]}"

@@ -5,7 +5,6 @@
 //! exported type's production surface stays exactly as it is.
 
 use crate::capability::{PhysicalWriteCapability, ScopedRead};
-use crate::owner::agent_library_upgrade::GraphShardSource;
 use crate::owner::domain::OwnerDomain;
 use crate::owner::handle::OwnedStoreHandle;
 use crate::owner::layout::OwnerLayout;
@@ -44,16 +43,6 @@ pub fn layout_digest(layout: OwnerLayout) -> [u8; 32] {
 /// Whether `manifest` is exactly the declared predecessor generation.
 pub fn predecessor_matches(predecessor: &LayoutPredecessor, manifest: &OwnerManifest) -> bool {
     predecessor.matches(manifest)
-}
-
-/// The declared predecessor generation a graph-shard upgrade source starts from.
-pub fn graph_shard_declared_generation(source: GraphShardSource) -> &'static LayoutPredecessor {
-    source.declared_generation()
-}
-
-/// The frozen layout digest of a graph-shard upgrade source.
-pub fn graph_shard_frozen_digest(source: GraphShardSource) -> [u8; 32] {
-    source.frozen_digest()
 }
 
 /// The access class of one declared owner table.

@@ -9,8 +9,8 @@ use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, Cont
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::ScopedOwnerTableMut;
 
-/// Methods whose complete authoritative effect is represented by the NODES/EDGES/
-/// LEDGER row transaction below.  Anything else must first be lowered by its
+/// Methods whose complete authoritative effect is represented by the row transaction
+/// of the graph below.  Anything else must first be lowered by its
 /// surface adapter; accepting it and letting `apply_method_rows`'s non-applicable arm
 /// run would create a committed status with missing state.
 pub fn supports_atomic_batch_rows(method: &Method) -> bool {
@@ -52,7 +52,7 @@ pub fn supports_atomic_batch_rows(method: &Method) -> bool {
 /// appends one `WorkItemTransitionEntry` to `transitions`, keyed by the row's new
 /// `lifecycle_revision`, in the same transaction. A write that keeps the status appends nothing.
 pub fn write_work_item_props(
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     graph: &str,
     node_id: &str,
@@ -69,10 +69,8 @@ pub fn write_work_item_props(
     // MEDULLA-DURABLE-KERNEL-R865: `lifecycle_revision` starts at 0 and rises by
     // one on every state transition, written in the transition's transaction.
     let prior_status = nodes
-        .get((graph, node_id))
-        .map_err(|e| e.to_string())?
-        .map(|stored| {
-            let bytes = crypto.unseal(stored.value())?;
+        .get(node_id)?
+        .map(|bytes| {
             decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)
                 .map(|row| property_string(&row, "status").to_owned())
         })
@@ -87,10 +85,7 @@ pub fn write_work_item_props(
         serde_json::Value::from(lifecycle),
     );
     let bytes = rmp_serde::to_vec_named(props).map_err(|e| e.to_string())?;
-    let sealed = crypto.seal_node(node_id, &bytes)?;
-    nodes
-        .insert((graph, node_id), sealed.as_ref())
-        .map_err(|e| e.to_string())?;
+    nodes.insert(node_id, &bytes)?;
     if prior_status.is_none() || transitioned {
         append_work_item_transition(transitions, graph, node_id, props, lifecycle, crypto)?;
     }
@@ -499,15 +494,8 @@ pub fn read_nodes(
 ) -> Result<Vec<Option<Vec<u8>>>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES).map_err(|e| e.to_string())?;
-    node_ids
-        .iter()
-        .map(|node_id| {
-            let row = nodes.get((graph, *node_id)).map_err(|e| e.to_string())?;
-            let row = row.map(|row| crypto.unseal_node(graph, node_id, row.value()));
-            Ok(row.transpose()?)
-        })
-        .collect()
+    let nodes = StoredRows::open(&read, crypto)?;
+    node_ids.iter().map(|node_id| nodes.get(node_id)).collect()
 }
 
 /// Test a batch of node ids against one MVCC snapshot. Eviction needs presence,
@@ -517,22 +505,15 @@ pub fn durable_node_presence(
     shard: &Shard,
     graph: &str,
     node_ids: &[String],
+    crypto: DurableCrypto<'_>,
 ) -> Result<Vec<bool>, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read
-        .scoped_owner_table(NODES)
-        .map_err(|error| error.to_string())?;
-    let mut present = Vec::with_capacity(node_ids.len());
-    for node_id in node_ids {
-        present.push(
-            nodes
-                .get((graph, node_id.as_str()))
-                .map_err(|error| error.to_string())?
-                .is_some(),
-        );
-    }
-    Ok(present)
+    let nodes = StoredRows::open(&read, crypto)?;
+    node_ids
+        .iter()
+        .map(|node_id| nodes.holds(node_id))
+        .collect()
 }
 
 pub fn read_semantic_store(
@@ -631,62 +612,28 @@ pub fn remove_durable_embedding(
 }
 
 pub fn remove_durable_edge_pair(
-    graph: &str,
     source: &str,
     target: &str,
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
-    let ordinals: Vec<u32> = edges
-        .range_inclusive(
-            (graph, source, target, 0u32),
-            (graph, source, target, u32::MAX),
-        )?
-        .map(|row| {
-            let (key, _) = row.map_err(|error| error.to_string())?;
-            Ok(key.value().3)
-        })
-        .collect::<Result<_, String>>()?;
-    for ordinal in ordinals {
-        edges
-            .remove((graph, source, target, ordinal))
-            .map_err(|error| error.to_string())?;
-    }
-    invalidate_edge_ord(graph, source, target);
-    Ok(())
+    remove_durable_edge_scoped(source, target, None, edges)
 }
 
 /// Remove the edge pair, or with `relationship` only the edge rows of that relationship
 /// type between the pair; a differently typed parallel edge survives
 /// (MEDULLA-INGEST-WORKER-R003.17.1, decided type-scoped removal).
 pub fn remove_durable_edge_scoped(
-    graph: &str,
     source: &str,
     target: &str,
     relationship: Option<&str>,
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
-    let Some(relationship) = relationship else {
-        return remove_durable_edge_pair(graph, source, target, edges);
-    };
-    let mut ordinals: Vec<u32> = Vec::new();
-    for row in edges.range_inclusive(
-        (graph, source, target, 0u32),
-        (graph, source, target, u32::MAX),
-    )? {
-        let (key, value) = row.map_err(|error| error.to_string())?;
-        let bytes = crypto.unseal(value.value())?;
-        if medulla_types::msgpack::decode_edge_relationship(&bytes).as_deref() == Some(relationship)
-        {
-            ordinals.push(key.value().3);
+    for edge in edges.between(source, target)? {
+        let relation = medulla_types::msgpack::decode_edge_relationship(&edge.properties);
+        if relationship.is_none() || relation.as_deref() == relationship {
+            edges.remove((source, target, edge.ordinal))?;
         }
     }
-    for ordinal in ordinals {
-        edges
-            .remove((graph, source, target, ordinal))
-            .map_err(|error| error.to_string())?;
-    }
-    invalidate_edge_ord(graph, source, target);
     Ok(())
 }
 
@@ -713,9 +660,9 @@ pub fn remove_work_item_transitions(
 pub fn remove_durable_node(
     graph: &str,
     node_id: &str,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
+    edges: &EdgeRows<'_, '_>,
     semantic: &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
@@ -726,40 +673,18 @@ pub fn remove_durable_node(
 pub fn remove_durable_node_rows(
     graph: &str,
     node_id: &str,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
-    nodes
-        .remove((graph, node_id))
-        .map_err(|error| error.to_string())?;
+    nodes.remove(node_id)?;
     remove_work_item_transitions(graph, node_id, transitions)?;
-    // The edge key is `(graph, source, target, ordinal)`: outgoing edges form a
-    // prefix, while incoming edges require one bounded scan of this graph.
-    let incident: Vec<(String, String, u32)> = edges
-        .scope_rows()
-        .map_err(|error| error.to_string())?
-        .filter_map(|row| match row {
-            Ok((key, _)) => {
-                let (row_graph, source, target, ordinal) = key.value();
-                if row_graph != graph {
-                    return Some(Err("graph edge row escaped its scope".to_string()));
-                }
-                (source == node_id || target == node_id)
-                    .then(|| Ok((source.to_string(), target.to_string(), ordinal)))
-            }
-            Err(error) => Some(Err(error.to_string())),
-        })
-        .collect::<Result<_, String>>()?;
-    for (source, target, ordinal) in incident {
-        edges
-            .remove((graph, source.as_str(), target.as_str(), ordinal))
-            .map_err(|error| error.to_string())?;
-        invalidate_edge_ord(graph, &source, &target);
+    for (source, target, ordinal) in edges.of(node_id)? {
+        edges.remove((&source, &target, ordinal))?;
     }
-    invalidate_node_edge_ords(graph, node_id);
     Ok(())
 }
+
 pub fn encode_meta_with_incarnation(
     name: &str,
     gtype: GraphType,

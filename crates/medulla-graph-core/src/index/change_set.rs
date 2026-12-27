@@ -61,8 +61,8 @@ fn relationship_of(value: &serde_json::Value) -> Option<String> {
 /// server index is registered on the graph (CONCEPT:MEDULLA-KG.storage.incremental-text /
 /// .incremental-temporal — the flag is `IndexManager::wants_change_content`); otherwise
 /// it stays `None` and the hot path pays no per-op blob clone (the vector store keys off
-/// removals alone). For an ADD the blob is the full property map; for a CAS update it is
-/// the `updates` map (a field-scoped content index reads only its own field from it).
+/// removals alone). The blob is the full property map as the write leaves it, for an update as
+/// well; [`NodeChange::touches`] says whether an update changed a field of an index.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NodeChange {
     pub id: String,
@@ -75,6 +75,13 @@ pub struct NodeChange {
 }
 
 impl NodeChange {
+    /// Whether the change can have altered one of `fields`.
+    pub fn touches(&self, fields: &[&str]) -> bool {
+        self.changed_fields
+            .as_ref()
+            .is_none_or(|changed| changed.iter().any(|field| fields.contains(&field.as_str())))
+    }
+
     pub fn new(id: String) -> Self {
         Self {
             id,

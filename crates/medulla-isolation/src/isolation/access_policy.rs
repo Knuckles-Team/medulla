@@ -73,8 +73,7 @@ impl SourceGroupMemo {
     ) -> Option<bool> {
         let piece = medulla_graph_core::row_markings::piece_of(view.node_properties.get(id)?)?;
         let current = piece.document_id().filter(|document| {
-            view.node_properties
-                .get(*document)
+            view.row_beside(document)
                 .is_some_and(|row| piece.is_current(row))
         });
         Some(current.is_some_and(|document| {

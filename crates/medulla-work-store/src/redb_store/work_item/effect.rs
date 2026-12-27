@@ -189,16 +189,10 @@ type Row = serde_json::Map<String, serde_json::Value>;
 
 /// The WorkItem row of `tenant`, or the not-found refusal a foreign tenant
 /// also gets: another tenant's item is never named.
-fn tenant_row(
-    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
-    graph: &str,
-    tenant: &str,
-    work_item_id: &str,
-    crypto: DurableCrypto<'_>,
-) -> Result<Row, String> {
+fn tenant_row(nodes: &NodeRows<'_, '_>, tenant: &str, work_item_id: &str) -> Result<Row, String> {
     let row: Option<Row> = nodes
-        .get((graph, work_item_id))?
-        .map(|bytes| decode_durable(&crypto.unseal(bytes.value())?))
+        .get(work_item_id)?
+        .map(|bytes| decode_durable(&bytes))
         .transpose()?;
     row.filter(|row| {
         property_string(row, "node_type") == "WorkItem"
@@ -216,7 +210,7 @@ fn tenant_row(
 /// `write_work_item_props` bumps it once more, so the stored revision is put
 /// back by one first: each effect write moves the revision by exactly one.
 fn write_bumped_row(
-    nodes: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut EffectTable<'_>,
     graph: &str,
     work_item_id: &str,
@@ -257,12 +251,12 @@ fn put_record<T: serde::Serialize>(
 pub fn apply_mark_effect_started_row(
     graph: &str,
     request: &MarkWorkItemEffectStartedRequest,
-    nodes: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut EffectTable<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<EffectWriteResult, String> {
-    let mut row = tenant_row(nodes, graph, &request.tenant, &request.work_item_id, crypto)?;
+    let mut row = tenant_row(nodes, &request.tenant, &request.work_item_id)?;
     let before = row_revision(&row);
     let fence = EffectFence {
         tenant: &request.tenant,
@@ -313,7 +307,7 @@ pub struct EffectReceiptTables<'a, 't> {
 pub fn apply_record_effect_receipt_row(
     graph: &str,
     request: &RecordEffectReceiptRequest,
-    nodes: &mut ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     tables: EffectReceiptTables<'_, '_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
@@ -323,7 +317,7 @@ pub fn apply_record_effect_receipt_row(
         receipts,
         admitted,
     } = tables;
-    let mut row = tenant_row(nodes, graph, &request.tenant, &request.work_item_id, crypto)?;
+    let mut row = tenant_row(nodes, &request.tenant, &request.work_item_id)?;
     let key = (graph, request.work_item_id.as_str(), request.attempt);
     if property_u64(&row, "attempt") != request.attempt {
         return Err(EffectRefusal::ReceiptMismatch.to_wire());
@@ -383,12 +377,12 @@ pub fn apply_record_effect_receipt_row(
 pub fn apply_submit_admitted_request_row(
     graph: &str,
     request: &SubmitAdmittedRequestRequest,
-    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     admitted: &mut EffectTable<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<EffectWriteResult, String> {
     let record = request.request.admit()?;
-    let row = tenant_row(nodes, graph, &record.tenant, &request.work_item_id, crypto)?;
+    let row = tenant_row(nodes, &record.tenant, &request.work_item_id)?;
     check_revision(&row, request.expected_revision).map_err(|refusal| refusal.to_wire())?;
     let key = (graph, request.work_item_id.as_str(), request.attempt);
     let replayed = match decode_record::<AdmittedRequestRecord>(admitted, key, crypto)? {

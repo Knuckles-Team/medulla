@@ -2,6 +2,7 @@ use super::*;
 use medulla_persistence_shardops::backup::{fail_bundle, OpenBundle};
 use medulla_persistence_shardops::durable_stores;
 use medulla_persistence_shardops::refused_check::{Refusal, RefusedCheck};
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 use medulla_protocol_types_result_contract::storage_wire::StoreEntry;
 use medulla_store::redb_layout::shard_filename;
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,10 +70,41 @@ fn copy_shards(
             .upgrade()
             .ok_or_else(|| "redb writer thread is gone".to_string())?;
         let dst_path = dst_dir.join(shard_filename(i));
-        let counts = medulla_persistence_shardops::backup::write_bundle_shard(&shard, &dst_path)?;
+        let snapshot = folded_snapshot(writer, &shard)?;
+        let counts =
+            medulla_persistence_shardops::backup::write_bundle_shard(&shard, &snapshot, &dst_path)?;
         report.add_shard(counts);
     }
     Ok(())
+}
+
+/// The state of one shard without a value that an earlier write replaced. Each graph is folded in a
+/// turn of its own first, so the last turn holds other writers up only for what came since.
+fn folded_snapshot(
+    writer: &ShardWriter,
+    shard: &medulla_store::redb_store::Shard,
+) -> Result<medulla_storage::CopySnapshot, String> {
+    let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
+    for graph in medulla_store_apply::redb_store::scrub::graphs_to_fold(shard, crypto)? {
+        let (done, folded) = std::sync::mpsc::sync_channel(1);
+        let command = Cmd::FoldRows {
+            graph: graph.clone(),
+            done,
+        };
+        writer
+            .tx
+            .send(command)
+            .map_err(|_| "redb writer thread is gone".to_string())?;
+        if let Err(error) = await_writer_reply(&folded, "fold_rows")? {
+            tracing::error!(graph = %graph, "backup: the graph was not folded: {error}");
+        }
+    }
+    let (done, snapshot) = std::sync::mpsc::sync_channel(1);
+    writer
+        .tx
+        .send(Cmd::FoldedSnapshot { done })
+        .map_err(|_| "redb writer thread is gone".to_string())?;
+    await_writer_reply(&snapshot, "folded_snapshot")?
 }
 
 fn copy_owned_stores(
@@ -321,12 +353,12 @@ impl RedbBackend {
                 .stores
                 .insert(durable_stores::FILE_CONTENT.to_string(), entry);
         }
-        let cipher = medulla_persistence_shardops::store_copy_upgrade::row_cipher()
+        let cipher = medulla_persistence_shardops::store_copy_upgrade::store_cipher()
             .map_err(RefusedCheck::DataKey.refusal())?;
         report.references = medulla_persistence_shardops::bundle_references::check_references(
             dst_dir,
             files_outside.is_some(),
-            cipher.as_deref(),
+            cipher.as_crypto(),
         )
         .map_err(RefusedCheck::References.refusal())?;
         Ok(report)

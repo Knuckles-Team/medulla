@@ -9,9 +9,7 @@
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 use medulla_source_types::stored_query::{StoredQuery, StoredQueryLanguage};
 use medulla_work_types_orchestration::orchestration::org::OrgChart;
-use medulla_work_types_orchestration::orchestration::workflows::{
-    WorkflowIdentity, WorkflowRegistrationEntry,
-};
+use medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry;
 
 /// The predicates of emitted triples whose subject is another record's node: a glossary term
 /// or an upstream asset that links to the emitted one.
@@ -103,9 +101,9 @@ pub struct AssetLinks<'a> {
 pub struct WorkflowRunRecord<'a> {
     /// The run id.
     pub run_id: &'a str,
-    /// The definition identity the run executed; a run whose trace names none is still a run
+    /// The registration the run executed, as its caller sees it; a run whose trace names none is still a run
     /// asset, and carries no `prov:used` link to a definition.
-    pub definition: Option<&'a WorkflowIdentity>,
+    pub definition: Option<&'a WorkflowRegistrationEntry>,
 }
 
 /// One registered data product (MEDULLA-TYPED-PACKS-R108.6): the id, its declared owner and the
@@ -319,8 +317,7 @@ pub fn emit_asset(
             }
         }
         AssetRecord::WorkflowDefinition(entry) => {
-            let identity = &entry.identity;
-            let id = WorkflowRegistrationEntry::node_id(identity);
+            let id = entry.node_id();
             let workflow = node(
                 &mut out,
                 "WorkflowDefinitionAsset",
@@ -369,8 +366,7 @@ pub fn emit_asset(
                 Some(HOP_INGEST),
             )?;
             if let Some(definition) = run.definition {
-                let definition =
-                    asset_node("workflow", &WorkflowRegistrationEntry::node_id(definition));
+                let definition = asset_node("workflow", &definition.node_id());
                 out.push(iri(&run_node, PROV_USED, &definition));
             }
         }
@@ -475,7 +471,7 @@ mod tests {
             },
         ];
         let triples = emit_asset(AssetRecord::WorkflowDefinition(&definition), &links).unwrap();
-        let flow_id = WorkflowRegistrationEntry::node_id(&definition.identity);
+        let flow_id = definition.node_id();
         let workflow = asset_node("workflow", &flow_id);
         // The definition node stays the first subject (the evidence probe reads it).
         assert_eq!(triples[0].subject, workflow);
@@ -521,7 +517,7 @@ mod tests {
         let named = emit_asset(
             AssetRecord::WorkflowRun(WorkflowRunRecord {
                 run_id: "run-1",
-                definition: Some(&definition.identity),
+                definition: Some(&definition),
             }),
             &AssetLinks::default(),
         )
@@ -617,11 +613,14 @@ mod tests {
 
     fn workflow() -> WorkflowRegistrationEntry {
         WorkflowRegistrationEntry {
-            identity: WorkflowIdentity {
-                workflow_id: "summarize".into(),
-                version: "1.2.0".into(),
-                content_digest: digest('a'),
-            },
+            identity:
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity {
+                    workflow_id: "summarize".into(),
+                    version: "1.2.0".into(),
+                    content_digest: digest('a'),
+                },
+            owner: None,
+            owner_ref: None,
             owner_scope: "tenant:1".into(),
             lifecycle: WorkflowLifecycle::Active,
             steps: Vec::new(),
@@ -717,7 +716,7 @@ mod tests {
 
         let definition = workflow();
         let flow = emit_asset(AssetRecord::WorkflowDefinition(&definition), &links).unwrap();
-        let flow_id = WorkflowRegistrationEntry::node_id(&definition.identity);
+        let flow_id = definition.node_id();
         assert!(has(
             &flow,
             &asset_node("workflow", &flow_id),
@@ -727,7 +726,7 @@ mod tests {
         let run = emit_asset(
             AssetRecord::WorkflowRun(WorkflowRunRecord {
                 run_id: "run-9",
-                definition: Some(&definition.identity),
+                definition: Some(&definition),
             }),
             &links,
         )
@@ -784,10 +783,7 @@ mod tests {
         };
         let definition = workflow();
         let flow = emit_asset(AssetRecord::WorkflowDefinition(&definition), &links).unwrap();
-        let flow_node = asset_node(
-            "workflow",
-            &WorkflowRegistrationEntry::node_id(&definition.identity),
-        );
+        let flow_node = asset_node("workflow", &definition.node_id());
         let edge = asset_node("lineage-edge", &format!("{}>{flow_node}", upstream[0]));
         assert!(has(
             &flow,
@@ -823,7 +819,7 @@ mod tests {
         let run = emit_asset(
             AssetRecord::WorkflowRun(WorkflowRunRecord {
                 run_id: "run-9",
-                definition: Some(&definition.identity),
+                definition: Some(&definition),
             }),
             &links,
         )

@@ -32,6 +32,25 @@ pub fn text_context<'a>(
     medulla_exec_incremental::exec::PlanCtx::new(view, semantic).with_text(text)
 }
 
+/// A spatial index over the rows of a view, for tests: it looks at every row of the layer.
+#[cfg(feature = "geo")]
+pub struct ViewSpatial<'a>(pub &'a GraphView);
+
+#[cfg(feature = "geo")]
+impl medulla_exec_incremental::exec::SpatialSource for ViewSpatial<'_> {
+    fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Result<Vec<String>, String> {
+        let window = medulla_geo::Bbox::from_array(bbox);
+        Ok(crate::exec::labelled_nodes(self.0, layer)
+            .filter(|(_, row)| {
+                crate::exec::geometry_from_value(row)
+                    .and_then(|geometry| geometry.bbox())
+                    .is_some_and(|held| held.intersects(&window))
+            })
+            .map(|(id, _)| id.clone())
+            .collect())
+    }
+}
+
 fn blob(v: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&v).unwrap()
 }

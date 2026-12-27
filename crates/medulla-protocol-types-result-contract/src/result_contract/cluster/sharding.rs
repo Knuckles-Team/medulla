@@ -9,12 +9,12 @@ pub struct ShardReshardReport {
     pub graph: String,
     pub from_shard: u64,
     pub to_shard: u64,
-    pub nodes: u64,
-    pub edges: u64,
+    /// The stored rows of nodes and edges that were copied.
+    pub stored_rows: u64,
     pub semantic: u64,
     pub audit: u64,
-    pub delta_nodes: u64,
-    pub delta_edges: u64,
+    /// The stored rows of nodes and edges that were copied while writes waited.
+    pub delta_rows: u64,
     /// The graph already lived on the target shard; nothing moved.
     pub no_op: bool,
 }

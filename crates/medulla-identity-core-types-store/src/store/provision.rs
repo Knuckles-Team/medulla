@@ -130,13 +130,14 @@ impl IdentityStore {
         let now_ms = ctx.now_ms;
         match op {
             IdpOp::Provision { request } => self.provision(request, stamp, now_ms),
-            IdpOp::ListProvisioned { request } => self.list_provisioned(request),
             IdpOp::ProvisionGroup { request } => self.provision_group(request, stamp, now_ms),
             IdpOp::RemoveDirectoryGroup { request } => {
                 self.remove_directory_group(request, stamp, now_ms)
             }
-            IdpOp::ListDirectoryGroups { request } => self.list_directory_groups(request),
-            IdpOp::Upsert { .. }
+            // Answered by `reads`, or an operation of the providers.
+            IdpOp::ListProvisioned { .. }
+            | IdpOp::ListDirectoryGroups { .. }
+            | IdpOp::Upsert { .. }
             | IdpOp::Remove { .. }
             | IdpOp::Link { .. }
             | IdpOp::Unlink { .. }
@@ -353,7 +354,7 @@ impl IdentityStore {
         }
     }
 
-    fn list_provisioned(
+    pub(super) fn list_provisioned(
         &self,
         request: &ProvisionedQuery,
     ) -> Result<IdentityReply, IdentityRefusal> {
@@ -461,7 +462,7 @@ impl IdentityStore {
         Ok(IdentityReply::Done { changed: true })
     }
 
-    fn list_directory_groups(
+    pub(super) fn list_directory_groups(
         &self,
         request: &DirectoryGroupQuery,
     ) -> Result<IdentityReply, IdentityRefusal> {

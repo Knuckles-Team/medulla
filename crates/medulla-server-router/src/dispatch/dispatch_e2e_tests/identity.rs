@@ -36,6 +36,7 @@ mod governance_record;
 mod kept_rights;
 mod mfa_totp;
 mod policy_bundle;
+mod reads;
 mod refusal_contract;
 mod resolution_context;
 mod resource_access;

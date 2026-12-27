@@ -10,12 +10,13 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::ledger_scope_key;
 use medulla_storage_recovery::object::archive::ArchivePolicy;
 use medulla_storage_recovery::recovery::archive::{replay_to, ArchiveRefusal, ReplayTarget};
+use medulla_store_apply::redb_store::scrub::ScrubBudget;
 
 #[path = "common/replay_archive.rs"]
 mod replay_archive;
 use crate::replay_fixture;
 use replay_archive::{archive, bundle_of, TENANT};
-use replay_fixture::{batch, commit_range, GRAPH};
+use replay_fixture::{batch, commit_range, commit_range_after, GRAPH};
 
 /// The scope key the store committed the fixture batches under: the store binds the identity a
 /// batch commits to, so the key is read from the stored record rather than rebuilt from the batch.
@@ -40,7 +41,12 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
     let source = RedbBackend::open(source_dir.to_string_lossy().into_owned(), 64).unwrap();
     commit_range(&source, 0..10).await;
     bundle_of(&source, &bundle);
-    commit_range(&source, 10..30).await;
+    // The backup folded the rows, and so does the scrub at the end of the graph. Each is a commit
+    // of the store itself, at sequence 11 and 22.
+    commit_range_after(&source, 10..20, 1).await;
+    let whole = ScrubBudget { rows: 1_000 };
+    source.scrub_step(whole).await.unwrap();
+    commit_range_after(&source, 20..30, 2).await;
     let scope = stored_scope(&source).await;
     let policy = ArchivePolicy {
         segment_bytes: 4 * 1024,
@@ -53,7 +59,7 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
         .unwrap();
     // Every commit is drained with one record of the shard's control scope; the archive holds
     // the data scope's records only.
-    assert_eq!(pass.records_archived, 30);
+    assert_eq!(pass.records_archived, 32);
     drop(source);
 
     assert_eq!(
@@ -63,8 +69,8 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
 
     // A target past the archive end refuses and the destination stays untouched.
     let bounds = archive_bounds(&archive, TENANT).await.unwrap();
-    assert_eq!(bounds.end_sequence, 30);
-    let past = ReplayTarget::Sequence(31);
+    assert_eq!(bounds.end_sequence, 32);
+    let past = ReplayTarget::Sequence(33);
     assert!(matches!(
         replay_to(&past, &bounds),
         Err(ArchiveRefusal::TargetPastArchiveEnd { .. })
@@ -75,23 +81,23 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
     // A target inside the archive replays exactly the records between.
     let restored = root.path().join("restored");
     restore_bundle(&bundle, &restored, 1, None).unwrap();
-    let report = replay_archive(&restored, 1, &archive, TENANT, &ReplayTarget::Sequence(15))
+    let report = replay_archive(&restored, 1, &archive, TENANT, &ReplayTarget::Sequence(25))
         .await
         .unwrap();
-    assert_eq!(report.records_applied, 5);
-    assert_eq!(report.final_sequence.get(&scope), Some(&15));
+    assert_eq!(report.records_applied, 14);
+    assert_eq!(report.final_sequence.get(&scope), Some(&25));
     assert!(report.segments_replayed >= 1);
 
     let reopened =
         RedbBackend::open_with_shards(restored.to_string_lossy().into_owned(), 64, 1).unwrap();
-    for index in 0..15 {
+    for index in 0..23 {
         let record =
             PersistenceBackend::read_mutation_batch(&reopened, GRAPH, &format!("b{index}"))
                 .await
                 .unwrap();
         assert!(record.is_some(), "batch b{index} is in the restored ledger");
     }
-    for index in 15..30 {
+    for index in 23..30 {
         let record =
             PersistenceBackend::read_mutation_batch(&reopened, GRAPH, &format!("b{index}"))
                 .await
@@ -99,27 +105,27 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
         assert!(record.is_none(), "batch b{index} is past the target");
     }
     // The restore's shard migration appends one graft marker to the scope, so the restored
-    // ledger runs one sequence ahead of the archive: the 15 replayed batches end at 16.
+    // ledger runs one sequence ahead of the archive: the target 25 becomes 26.
     assert_eq!(
         reopened.last_committed_sequences().unwrap().get(&scope),
-        Some(&16)
+        Some(&26)
     );
 
     // The restored engine is a working one: it accepts the next commit of the scope, written
     // against the restored scope's own version, whose control-scope drain record is written
     // afresh by the shard itself.
-    let mut next_batch = batch(15);
-    next_batch.version_expectation = VersionExpectation::Graph(16);
+    let mut next_batch = batch(23);
+    next_batch.version_expectation = VersionExpectation::Graph(26);
     PersistenceBackend::commit_mutation_batch(&reopened, GRAPH, &next_batch, None, 2_000)
         .await
         .expect("the restored store commits the next batch");
-    let next = PersistenceBackend::read_mutation_batch(&reopened, GRAPH, "b15")
+    let next = PersistenceBackend::read_mutation_batch(&reopened, GRAPH, "b23")
         .await
         .unwrap();
     assert!(next.is_some(), "the restored store holds the next batch");
     assert_eq!(
         reopened.last_committed_sequences().unwrap().get(&scope),
-        Some(&17)
+        Some(&27)
     );
 }
 

@@ -79,9 +79,14 @@ pub const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::n
 /// is a namespace of the `kv` table. The definition stays only so the offline upgrade can
 /// hash and delete the table of a `KV_BEFORE_NAMESPACE_COLD` file.
 pub const KV_COLD: TableDefinition<'static, &[u8], &[u8]> = TableDefinition::new("eg_kvcache_cold");
-/// The retired mutation-ledger table of a graph shard. No current layout declares it: the
-/// ledger of a graph is kept in memory only (MEDULLA-DURABLE-KERNEL-R064.8). The definition
-/// stays only so the offline upgrade can hash and delete the table of an earlier generation.
+/// The retired tables of a graph shard: the nodes and the edges, which are entries of sorted
+/// blocks now (MEDULLA-FEDERATED-QUERY-R768.7), and the ledger, which is kept in memory only
+/// (MEDULLA-DURABLE-KERNEL-R064.8). The definitions make the files of earlier generations that
+/// the tests of their refusal read.
+pub(crate) const GRAPH_SHARD_NODES: TableDefinition<'static, (&str, &str), &[u8]> =
+    TableDefinition::new("nodes");
+pub(crate) const GRAPH_SHARD_EDGES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
+    TableDefinition::new("edges");
 pub(crate) const GRAPH_SHARD_LEDGER: TableDefinition<'static, (&str, u64), &str> =
     TableDefinition::new("ledger");
 const PATH_INDEX: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("path_index");
@@ -790,9 +795,6 @@ pub(crate) fn predecessor_evidence(
     if layout == OwnerLayout::Jobs {
         hash_predecessor!(ANALYTICS_JOBS_BEFORE_JOB_MACHINE);
     }
-    if layout == OwnerLayout::GraphShard {
-        hash_predecessor!(GRAPH_SHARD_LEDGER);
-    }
     Ok(StrictRecoveryEvidence {
         ledger_rows,
         owner_rows: rows - ledger_rows,
@@ -817,20 +819,21 @@ pub(crate) fn retired_owner_table_names(layout: OwnerLayout) -> &'static [&'stat
     match layout {
         OwnerLayout::Kv => &["eg_kvcache_cold"],
         OwnerLayout::Jobs => &["analytics_jobs"],
-        OwnerLayout::GraphShard => &["ledger"],
+        OwnerLayout::GraphShard => &medulla_storage_schema::graph_shard::RETIRED,
         _ => &[],
     }
 }
 
 /// Put the contract of the dropped table `name` where the earlier generations had it. The
 /// layout digest hashes the contracts in order, so a frozen digest needs the old position: the
-/// ledger of a graph shard stood before `semantic_store`, any other dropped table at the end.
+/// nodes, the edges and the ledger of a graph shard stood before `semantic_store`, any other
+/// dropped table at the end.
 pub(crate) fn insert_dropped_contract(
     contracts: &mut Vec<TableContract>,
     layout: OwnerLayout,
     name: &str,
 ) {
-    let at = (layout == OwnerLayout::GraphShard && name == "ledger")
+    let at = (layout == OwnerLayout::GraphShard)
         .then(|| {
             contracts
                 .iter()

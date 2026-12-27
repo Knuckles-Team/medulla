@@ -28,7 +28,6 @@ arrow = { version = "58.4", optional = true }
 datafusion = { version = "54", default-features = false, optional = true, features = ["nested_expressions", "sql"] }
 medulla-types = { path = "../medulla-types" }
 medulla-core = { path = "../medulla-core" }
-medulla-text = { path = "../medulla-text", optional = true }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -54,7 +53,7 @@ cypher-graphlearn = ["cypher", "medulla-graph-algos/graphlearn"]
 cypher-mining = ["cypher", "dep:medulla-mining", "medulla-mining/mining"]
 cypher-plan = ["cypher", "dep:tracing"]
 result-cache = ["cypher", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-query-cache/result-cache"]
-sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet"]
+sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

@@ -25,8 +25,8 @@ fn current_lane_links_check_only_the_work_items_holds_name() {
         .with_write("links-orphaned", |write| {
             write
                 .graph(TEST_GRAPH)?
-                .open_scoped_table(NODES)?
-                .remove((TEST_GRAPH, hold.work_item_id.as_str()))?;
+                .nodes(DurableCrypto::none())?
+                .remove(&hold.work_item_id)?;
             current(write)
         })
         .expect_err("removing the named WorkItem must orphan the hold");

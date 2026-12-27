@@ -65,17 +65,10 @@ impl IdentityStore {
             TokenOp::IssuePasswordReset { request } => {
                 self.issue_password_reset(request, stamp, ctx.now_ms)
             }
-            TokenOp::ListApiKeys { request } => Ok(self.list_api_keys(&request.id)),
             TokenOp::IssueApiKeyAdmin { request } => self.issue_api_key_admin(request, stamp, ctx),
-            TokenOp::ReadIssuerKeys => Ok(self.read_issuer_keys(ctx.now_ms)),
             TokenOp::RotateIssuerKey { request } => self.rotate_issuer_key(request, stamp, ctx),
             TokenOp::CreateScimClient { request } => self.create_scim_client(request, stamp, ctx),
-            TokenOp::ListScimClients => Ok(self.list_scim_clients()),
-            TokenOp::GetScimClient { request } => self.get_scim_client(&request.id),
             TokenOp::UpdateScimClient { request } => self.update_scim_client(request, stamp, ctx),
-            TokenOp::VerifyScimClient { request } => {
-                self.verify_scim_client(&request.client_id, stamp, ctx.now_ms)
-            }
             TokenOp::DeleteScimClient { request } => {
                 self.delete_scim_client(&request.id, stamp, ctx.now_ms)
             }
@@ -85,6 +78,12 @@ impl IdentityStore {
             }
             TokenOp::ConsumeLoginState { .. } => self.consume_login_state(stamp, ctx.now_ms),
             TokenOp::RegisterAssertion { request } => self.register_assertion(request, ctx.now_ms),
+            // Answered by `reads`.
+            TokenOp::ListApiKeys { .. }
+            | TokenOp::ReadIssuerKeys
+            | TokenOp::ListScimClients
+            | TokenOp::GetScimClient { .. }
+            | TokenOp::VerifyScimClient { .. } => Err(IdentityRefusal::InvalidRequest),
         }
     }
 
@@ -483,6 +482,29 @@ impl IdentityStore {
         stamp: &IdentityStamp,
         ctx: &ApplyContext<'_>,
     ) -> Result<medulla_identity_core_types::identity::PrincipalResolution, IdentityRefusal> {
+        let (resolution, due) = self.api_key_resolution(key_id, stamp, ctx)?;
+        if due {
+            if let Some(key) = self.api_keys.get_mut(key_id) {
+                key.last_used_at_ms = Some(ctx.now_ms);
+            }
+            self.audit_event(stamp, ctx.now_ms, IdentityEvent::ApiKeyUsed, Some(key_id));
+        }
+        Ok(resolution)
+    }
+
+    /// What a proven API key resolves to, and whether the stamp of its last use is due.
+    pub(super) fn api_key_resolution(
+        &self,
+        key_id: &str,
+        stamp: &IdentityStamp,
+        ctx: &ApplyContext<'_>,
+    ) -> Result<
+        (
+            medulla_identity_core_types::identity::PrincipalResolution,
+            bool,
+        ),
+        IdentityRefusal,
+    > {
         let hash = stamp.token_hash(0)?;
         let key = self.api_keys.get(key_id).ok_or(IdentityRefusal::NotFound)?;
         let usable = key.secret_hash == hash
@@ -492,12 +514,10 @@ impl IdentityStore {
         if !usable {
             return Err(IdentityRefusal::NotFound);
         }
-        let key_scopes = key.scopes.clone();
-        let key = key.clone();
         let mut resolution = self.resolve(&key.principal_id, ctx.classifier)?;
         resolution.scopes = resolution
             .scopes
-            .intersection(&key_scopes)
+            .intersection(&key.scopes)
             .cloned()
             .collect();
         resolution.scopes.retain(|scope| {
@@ -505,16 +525,10 @@ impl IdentityStore {
                 .class_of(scope)
                 .is_some_and(|class| class.allows_api_key())
         });
-        let stale = key
+        let due = key
             .last_used_at_ms
             .is_none_or(|used| ctx.now_ms >= used.saturating_add(super::TOUCH_GRANULARITY_MS));
-        if stale {
-            if let Some(key) = self.api_keys.get_mut(key_id) {
-                key.last_used_at_ms = Some(ctx.now_ms);
-            }
-            self.audit_event(stamp, ctx.now_ms, IdentityEvent::ApiKeyUsed, Some(key_id));
-        }
-        Ok(resolution)
+        Ok((resolution, due))
     }
 
     pub(crate) fn revoke_principal_api_keys(&mut self, principal_id: &str, now_ms: u64) {

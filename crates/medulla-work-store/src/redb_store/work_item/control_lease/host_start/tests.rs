@@ -27,7 +27,7 @@ fn native_writer_requires_issuer_and_stamps_immutable_top_level_provenance() {
             1_000
         )
         .is_err());
-        assert!(load_row(nodes, GRAPH, "host-grant", DurableCrypto::none())?.is_none());
+        assert!(load_row(nodes, "host-grant")?.is_none());
         let result = issue(
             GRAPH,
             &request(),
@@ -53,7 +53,7 @@ fn native_writer_requires_issuer_and_stamps_immutable_top_level_provenance() {
             1_001,
         )?;
         assert_eq!(collision.outcome, ControlLeaseIssueOutcome::Collision);
-        let row = load_row(nodes, GRAPH, "host-grant", DurableCrypto::none())?.unwrap();
+        let row = load_row(nodes, "host-grant")?.unwrap();
         assert_eq!(row["host_start_provenance"]["issuer_ref"], "native-actor");
         Ok(())
     });
@@ -112,7 +112,7 @@ fn generic_transition_can_revoke_but_cannot_consume_host_grants() {
             1_002,
             DurableCrypto::none(),
         )?;
-        let row = load_row(nodes, GRAPH, "host-grant", DurableCrypto::none())?.unwrap();
+        let row = load_row(nodes, "host-grant")?.unwrap();
         let view = ControlLeaseView::from_row("host-grant", &row)?;
         assert_eq!(view.status, ControlLeaseStatus::Revoked);
         assert_eq!(

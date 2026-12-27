@@ -276,6 +276,10 @@ impl RedbBackend {
     /// Read ONE bounded page of one graph's durable rows (CONCEPT:MEDULLA-KG.sharding.paged-lazy-open, L38 "paged
     /// adjacency") — the memory-bounded sibling of [`Self::read_graph_dump_blocking`]
     /// backing [`PersistenceBackend::read_graph_material_page_blocking`] below.
+    ///
+    /// The first page comes from the writer, which commits what waits. Each later one is read
+    /// beside the writer, so the writes of others go on while a large graph is loaded. Every page
+    /// names the version it was read at.
     pub(crate) fn read_graph_dump_page_blocking(
         &self,
         graph_fname: &str,
@@ -285,8 +289,27 @@ impl RedbBackend {
         edge_after: Option<(String, String, u32)>,
         page_size: usize,
     ) -> Result<Option<medulla_store_apply::redb_store::dump::GraphDumpPage>, String> {
+        use medulla_store_apply::redb_store::dump::{read_graph_dump_page, PageCursorRef};
+
+        let writer = self.shard_for(graph_fname);
+        if node_after.is_some() || edge_after.is_some() {
+            let shard = writer
+                .shard
+                .upgrade()
+                .ok_or_else(|| "redb writer thread is gone".to_string())?;
+            let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
+            let edge_after = edge_after.as_ref();
+            let cursor = PageCursorRef {
+                node_offset,
+                edge_offset,
+                node_after: node_after.as_deref(),
+                edge_after: edge_after.map(|(from, to, n)| (from.as_str(), to.as_str(), *n)),
+                page_size,
+            };
+            return read_graph_dump_page(&shard, graph_fname, crypto, cursor);
+        }
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
-        self.shard_for(graph_fname)
+        writer
             .tx
             .send(Cmd::ReadGraphDumpPage {
                 graph: graph_fname.to_string(),

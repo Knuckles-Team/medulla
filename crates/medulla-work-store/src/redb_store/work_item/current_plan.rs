@@ -35,7 +35,7 @@ pub fn publish(
     graph: &str,
     request: &PublishCurrentPlanRequest,
     actor: Option<&str>,
-    tables: &mut crate::redb_store::graph_row_tables::GraphRowTables<'_>,
+    tables: &mut crate::redb_store::graph_row_tables::GraphRowTables<'_, '_>,
     crypto: DurableCrypto<'_>,
     now_ms: u64,
 ) -> Result<CurrentPlanPublished, String> {
@@ -45,10 +45,9 @@ pub fn publish(
     request.validate()?;
     let id = run_owner::work_item_id(graph, &request.tenant, &request.snapshot.run_id)?;
     let bytes = nodes
-        .get((graph, id.as_str()))?
+        .get(id.as_str())?
         .ok_or("current-plan owner unavailable")?;
-    let row: Row = decode_durable(&crypto.unseal(bytes.value())?)?;
-    drop(bytes);
+    let row: Row = decode_durable(&bytes)?;
     if !run_owner::binding_matches(
         &row,
         graph,
@@ -163,10 +162,10 @@ pub fn read_current(
     let id = run_owner::work_item_id(graph, tenant, run_id)?;
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&read, crypto)?;
     let row = nodes
-        .get((graph, id.as_str()))?
-        .map(|value| decode_durable::<Row>(&crypto.unseal(value.value())?))
+        .get(id.as_str())?
+        .map(|value| decode_durable::<Row>(&value))
         .transpose()?;
     let Some(row) = row else {
         return Ok(None);

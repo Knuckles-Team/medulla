@@ -67,12 +67,13 @@ impl IdentityStore {
         let now_ms = ctx.now_ms;
         match op {
             MfaOp::RegisterWebauthn { request } => self.register_webauthn(request, stamp, now_ms),
-            MfaOp::WebauthnCredentials { .. } => self.webauthn_credentials(stamp, now_ms),
             MfaOp::VerifyWebauthn { request } => Ok(IdentityReply::Authenticate(
                 self.verify_webauthn(request, stamp, now_ms)?,
             )),
             MfaOp::RemoveWebauthn { request } => self.remove_webauthn(request, stamp, ctx),
-            MfaOp::Enroll { .. }
+            // Answered by `reads`, or an operation of the other factors.
+            MfaOp::WebauthnCredentials { .. }
+            | MfaOp::Enroll { .. }
             | MfaOp::Confirm { .. }
             | MfaOp::Verify { .. }
             | MfaOp::Disable { .. }
@@ -130,7 +131,7 @@ impl IdentityStore {
     /// The credentials of a live session's active principal. A session
     /// still owing its second factor qualifies: this is what the broker
     /// verifies the completing assertion against.
-    fn webauthn_credentials(
+    pub(super) fn webauthn_credentials(
         &self,
         stamp: &IdentityStamp,
         now_ms: u64,

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_graph_algos::algorithms::{decode_batch_operations, BatchOperation};
 use medulla_protocol_types::protocol::{Method, MethodWriteFamily};
 use serde::{Deserialize, Serialize};
 
@@ -20,8 +21,11 @@ pub enum IncrementalReasoningEvent {
     NodeRemoved {
         node_ref: String,
     },
+    /// Some properties of a node were written, or its embedding. `names_provenance` says that the
+    /// write names a property from which a derivation is read.
     NodeChanged {
         node_ref: String,
+        names_provenance: bool,
     },
     EdgeUpserted {
         source_ref: String,
@@ -46,6 +50,11 @@ pub enum IncrementalReasoningEvent {
     /// The operation itself does not name the rows it changes: a claim chooses its work item in
     /// the transaction. Its committed result names them, and the consumer reads them there.
     CommittedRows,
+    /// The rows that one operation wrote, in order, when it writes more than one or does not name
+    /// them itself. None of these events is of this kind.
+    Rows {
+        events: Vec<IncrementalReasoningEvent>,
+    },
     InvalidateAll,
 }
 
@@ -57,6 +66,11 @@ pub enum IncrementalReasoningEvent {
 /// notice refused every repository-sized batch (20 000+ operations); the cap
 /// keeps any notice to a few thousand items whatever the batch size.
 pub const MAX_INLINE_WAKEUP_EVENTS: usize = 256;
+
+/// Most rows of one write whose operations the committed batch does not hold: such a wake-up can
+/// only carry its events inline. A larger write makes everything derived stale, which costs one
+/// pass over the graph and is then in proportion to the write.
+const MAX_INLINE_WRITTEN_ROWS: usize = 4096;
 
 /// Where a wake-up's per-operation events live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +127,7 @@ impl ReasoningProjectionWakeup {
         operations_sha256: String,
         events: Vec<IncrementalReasoningEvent>,
     ) -> Result<Self, String> {
-        let source = if events.len() <= MAX_INLINE_WAKEUP_EVENTS {
+        let source = if rows_of(&events) <= MAX_INLINE_WAKEUP_EVENTS {
             WakeupEventSource::Inline
         } else {
             WakeupEventSource::CommittedBatch
@@ -215,6 +229,35 @@ impl ReasoningProjectionWakeup {
     pub fn events_for_methods(methods: &[Method]) -> Vec<IncrementalReasoningEvent> {
         methods.iter().map(event_for_method).collect()
     }
+
+    /// [`Self::events_for_methods`] of operations that together wrote `rows`: where an operation
+    /// does not say which rows it changes, the rows say it. A node of `rows` has all its
+    /// properties.
+    pub fn events_for_rows(methods: &[Method], rows: &[Method]) -> Vec<IncrementalReasoningEvent> {
+        let mut events = Self::events_for_methods(methods);
+        if rows.len() > MAX_INLINE_WRITTEN_ROWS {
+            return events;
+        }
+        let unnamed = |event: &&mut _| matches!(event, IncrementalReasoningEvent::InvalidateAll);
+        let mut rows = Some(rows);
+        for event in events.iter_mut().filter(unnamed) {
+            *event = IncrementalReasoningEvent::Rows {
+                events: Self::events_for_methods(rows.take().unwrap_or_default()),
+            };
+        }
+        events
+    }
+}
+
+/// How many rows the events name.
+fn rows_of(events: &[IncrementalReasoningEvent]) -> usize {
+    events
+        .iter()
+        .map(|event| match event {
+            IncrementalReasoningEvent::Rows { events } => events.len(),
+            _ => 1,
+        })
+        .sum()
 }
 
 /// Count of events per kind tag (the serde `kind`), the notice's summary.
@@ -238,6 +281,7 @@ impl IncrementalReasoningEvent {
             Self::Invalidate { .. } => "invalidate",
             Self::Recompute { .. } => "recompute",
             Self::CommittedRows => "committed_rows",
+            Self::Rows { .. } => "rows",
             Self::InvalidateAll => "invalidate_all",
         }
     }
@@ -255,7 +299,7 @@ impl IncrementalReasoningEvent {
                 generator_ref,
                 *is_materialization,
             ),
-            Self::NodeRemoved { node_ref } | Self::NodeChanged { node_ref } => {
+            Self::NodeRemoved { node_ref } | Self::NodeChanged { node_ref, .. } => {
                 validate_node_ref(node_ref)
             }
             Self::EdgeUpserted {
@@ -275,6 +319,10 @@ impl IncrementalReasoningEvent {
                 materialization_ref,
                 expected_source_graph_version,
             } => validate_recompute(materialization_ref, *expected_source_graph_version),
+            Self::Rows { events } => events.iter().try_for_each(|event| match event {
+                Self::Rows { .. } => Err("reasoning rows event is nested".to_string()),
+                event => event.validate(),
+            }),
             Self::CommittedRows | Self::InvalidateAll => Ok(()),
         }
     }
@@ -369,6 +417,71 @@ fn valid_relationship(value: &str) -> bool {
     )
 }
 
+/// The properties of a node from which a derivation is read.
+const PROVENANCE_KEYS: [&str; 2] = ["invalidation_deps", "generating_activity"];
+
+/// Whether a partial write of properties names a derivation. One that does not decode may.
+fn names_provenance(properties_msgpack: &[u8]) -> bool {
+    decode(properties_msgpack)
+        .is_none_or(|value| PROVENANCE_KEYS.iter().any(|key| value.get(key).is_some()))
+}
+
+/// The rows a batch of graph operations writes. One that does not decode is refused before it
+/// commits; its event says nothing about any row.
+fn events_of_batch(operations_msgpack: &[u8]) -> IncrementalReasoningEvent {
+    let Ok(operations) = decode_batch_operations(operations_msgpack) else {
+        return IncrementalReasoningEvent::InvalidateAll;
+    };
+    let events = operations.into_iter().filter_map(|operation| {
+        Some(match operation {
+            // An upsert keeps the properties it does not name.
+            BatchOperation::AddNode {
+                id,
+                properties_msgpack,
+                upsert: true,
+            } => IncrementalReasoningEvent::NodeChanged {
+                node_ref: opaque_identity(&id),
+                names_provenance: names_provenance(&properties_msgpack),
+            },
+            BatchOperation::AddNode {
+                id,
+                properties_msgpack,
+                upsert: false,
+            } => event_for_method(&Method::AddNode {
+                node_id: id,
+                properties_msgpack,
+            }),
+            BatchOperation::RemoveNode { id } => IncrementalReasoningEvent::NodeRemoved {
+                node_ref: opaque_identity(&id),
+            },
+            BatchOperation::AddEdge {
+                source,
+                target,
+                properties_msgpack,
+                ..
+            } => event_for_method(&Method::AddEdge {
+                source_id: source,
+                target_id: target,
+                properties_msgpack,
+            }),
+            BatchOperation::RemoveEdge { source, target, .. } => {
+                IncrementalReasoningEvent::EdgeRemoved {
+                    source_ref: opaque_identity(&source),
+                    target_ref: opaque_identity(&target),
+                }
+            }
+            BatchOperation::AddEmbedding { id, .. } => IncrementalReasoningEvent::NodeChanged {
+                node_ref: opaque_identity(&id),
+                names_provenance: false,
+            },
+            BatchOperation::DeclareEmbeddingSpace { .. } => return None,
+        })
+    });
+    IncrementalReasoningEvent::Rows {
+        events: events.collect(),
+    }
+}
+
 fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
     match method {
         Method::AddNode {
@@ -378,7 +491,7 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
             let value = decode(properties_msgpack);
             let dependency_refs = value
                 .as_ref()
-                .and_then(|value| value.get("invalidation_deps"))
+                .and_then(|value| value.get(PROVENANCE_KEYS[0]))
                 .and_then(serde_json::Value::as_array)
                 .into_iter()
                 .flatten()
@@ -387,7 +500,7 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
                 .collect::<BTreeSet<_>>();
             let generator_ref = value
                 .as_ref()
-                .and_then(|value| value.get("generating_activity"))
+                .and_then(|value| value.get(PROVENANCE_KEYS[1]))
                 .and_then(serde_json::Value::as_str)
                 .map(opaque_identity);
             IncrementalReasoningEvent::NodeUpserted {
@@ -400,9 +513,15 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
         Method::RemoveNode { node_id } => IncrementalReasoningEvent::NodeRemoved {
             node_ref: opaque_identity(node_id),
         },
-        Method::CompareAndSetNodeFields { node_id, .. } => IncrementalReasoningEvent::NodeChanged {
+        Method::CompareAndSetNodeFields {
+            node_id,
+            updates_msgpack,
+            ..
+        } => IncrementalReasoningEvent::NodeChanged {
             node_ref: opaque_identity(node_id),
+            names_provenance: names_provenance(updates_msgpack),
         },
+        Method::BatchUpdate { operations_msgpack } => events_of_batch(operations_msgpack),
         Method::AddEdge {
             source_id,
             target_id,
@@ -459,6 +578,7 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
         },
         Method::AddEmbedding { node_id, .. } => IncrementalReasoningEvent::NodeChanged {
             node_ref: opaque_identity(node_id),
+            names_provenance: false,
         },
         method => match method.write_family() {
             Some(
@@ -474,6 +594,55 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn node(id: &str, value: serde_json::Value) -> Method {
+        Method::AddNode {
+            node_id: id.to_owned(),
+            properties_msgpack: rmp_serde::to_vec_named(&value).unwrap(),
+        }
+    }
+
+    /// A batch names its rows, and a write whose operation names none is described by the rows it
+    /// wrote; what an operation says itself stays.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.10
+    #[test]
+    fn a_batch_and_a_staged_write_name_their_rows() {
+        let batch = |operations: serde_json::Value| Method::BatchUpdate {
+            operations_msgpack: rmp_serde::to_vec_named(&operations).unwrap(),
+        };
+        let changed = |id: &str, names_provenance| IncrementalReasoningEvent::NodeChanged {
+            node_ref: opaque_identity(id),
+            names_provenance,
+        };
+        let event = event_for_method(&batch(serde_json::json!([
+            {"op": "upsert_node", "id": "a", "properties": {"type": "Reading"}},
+            {"op": "upsert_node", "id": "b", "properties": {"invalidation_deps": ["a"]}},
+            {"op": "remove_node", "id": "c"},
+        ])));
+        let removed = IncrementalReasoningEvent::NodeRemoved {
+            node_ref: opaque_identity("c"),
+        };
+        let events = vec![changed("a", false), changed("b", true), removed];
+        assert_eq!(event, IncrementalReasoningEvent::Rows { events });
+        assert!(event.validate().is_ok());
+
+        let rows = [node("a", serde_json::json!({}))];
+        let empty = IncrementalReasoningEvent::Rows { events: Vec::new() };
+        let named = IncrementalReasoningEvent::Rows {
+            events: ReasoningProjectionWakeup::events_for_methods(&rows),
+        };
+        let evolved = Method::ApplyMutation {
+            event_type: "ontology_evolved".to_owned(),
+            query: "o".to_owned(),
+            idempotency_key: None,
+        };
+        let methods = [Method::ClearGraph, evolved.clone(), Method::ClearGraph];
+        let events = ReasoningProjectionWakeup::events_for_rows(&methods, &rows);
+        assert_eq!(events, [named, event_for_method(&evolved), empty]);
+        let many = vec![node("a", serde_json::json!({})); MAX_INLINE_WRITTEN_ROWS + 1];
+        let events = ReasoningProjectionWakeup::events_for_rows(&[Method::ClearGraph], &many);
+        assert_eq!(events, [IncrementalReasoningEvent::InvalidateAll]);
+    }
 
     /// Whatever replaces or empties a graph names no row, so everything derived becomes stale.
     // spec: MEDULLA-INCREMENTAL-VIEWS-R018

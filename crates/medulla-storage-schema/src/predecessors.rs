@@ -372,6 +372,33 @@ pub const GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST: [u8; 32] = [
     0x6f, 0x9f, 0x79, 0x1f, 0xbf, 0x71, 0x02, 0x3f, 0x31, 0xa3, 0xa3, 0x63, 0xfa, 0xd2, 0x71, 0x63,
 ];
 
+/// Frozen census of the last layout with a row for each node and edge
+/// (MEDULLA-FEDERATED-QUERY-R768.7).
+pub const GRAPH_SHARD_TABLES_BEFORE_BLOCKS: &[&str] = crate::graph_shard_table_names!(
+    rows;
+    "repository_enrichment_budgets",
+    "repository_enrichment_policy_revisions",
+    "repository_enrichment_supersessions",
+    "repository_enrichment_parks",
+    "audit_requests",
+    "work_item_current_plans",
+    "work_item_run_checkpoints",
+    "work_item_effect_receipts",
+    "work_item_admitted_requests",
+    "xshard_decision_certificate",
+    "write_days",
+    "graph_creator",
+    "work_item_transitions",
+    "observer_events",
+);
+
+/// The digest every graph shard carried before the blocks: the pinned GraphShard digest of the
+/// parent commit.
+pub const GRAPH_SHARD_PRE_BLOCKS_DIGEST: [u8; 32] = [
+    0x29, 0xb8, 0x8c, 0x15, 0xed, 0x16, 0x00, 0x6a, 0xb3, 0x80, 0x7f, 0xa1, 0x39, 0x10, 0xb0, 0x2e,
+    0x0f, 0x40, 0x99, 0xd5, 0x17, 0xdb, 0x27, 0x70, 0x5c, 0x6c, 0x76, 0xde, 0xe8, 0xfe, 0x16, 0xa9,
+];
+
 /// Earlier graph-shard layout before the node-payload scrub cursor (EH-384).
 pub const GRAPH_SHARD_TABLES_BEFORE_STORAGE_SCRUB: &[&str] = GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT
     .split_at(GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT.len() - 1)

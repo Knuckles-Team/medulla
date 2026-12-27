@@ -74,8 +74,8 @@ fn current_plan_publication_readback() {
     assert!(read(shard, "owner", 9000).is_none());
     with_node_rows(shard, "supersede", |nodes, transitions| {
         let id = run_owner::work_item_id(GRAPH, "tenant", "run")?;
-        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id.as_str())?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         row.insert("fencing_token".into(), 3.into());
         write_work_item_props(
@@ -137,8 +137,8 @@ fn renewal_does_not_extend_snapshot_and_generic_nodes_carry_no_plan() {
     apply(shard, "zero", &request(0), "owner", 2000).unwrap();
     let id = run_owner::work_item_id(GRAPH, "tenant", "run").unwrap();
     with_node_rows(shard, "renew", |nodes, transitions| {
-        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id.as_str())?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         assert!(!row.contains_key("current_plan"));
         row.insert("lease_expires_at".into(), 20.0.into());

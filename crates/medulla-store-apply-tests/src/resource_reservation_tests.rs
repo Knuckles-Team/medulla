@@ -466,12 +466,10 @@ fn seed_resource_database(
     let shard = Shard::open(path).expect("open resource race shard");
     resource_maintenance(&shard, "graph-a", "resource-fixture-seed", |write| {
         let graph = write.graph("graph-a").expect("graph-a is a group member");
-        let mut nodes = graph.open_scoped_table(NODES).unwrap();
+        let nodes = graph.nodes(DurableCrypto::none()).unwrap();
         for (id, props) in work_items {
             let bytes = rmp_serde::to_vec_named(&props).unwrap();
-            nodes
-                .insert(("graph-a", id.as_str()), bytes.as_slice())
-                .unwrap();
+            nodes.insert(&id, &bytes).unwrap();
         }
         drop(nodes);
         let mut host_table = graph.open_scoped_table(RESOURCE_HOSTS).unwrap();
@@ -1672,18 +1670,13 @@ fn mutation_batch_release_and_superseded_reclaim_replay_tombstones_after_reopen(
             "graph-a",
             "lifecycle-second-work-item-seed",
             |write| {
-                let mut nodes = write
+                let nodes = write
                     .graph("graph-a")
                     .expect("graph-a is a group member")
-                    .open_scoped_table(NODES)
+                    .nodes(DurableCrypto::none())
                     .unwrap();
                 let bytes = rmp_serde::to_vec_named(&props).unwrap();
-                nodes
-                    .insert(
-                        ("graph-a", reclaim_request.work_item_id.as_str()),
-                        bytes.as_slice(),
-                    )
-                    .unwrap();
+                nodes.insert(&reclaim_request.work_item_id, &bytes).unwrap();
             },
         );
         commit_resource_batch(&shard, &reclaim_reserve).expect("reserve reclaim hold")
@@ -1697,17 +1690,15 @@ fn mutation_batch_release_and_superseded_reclaim_replay_tombstones_after_reopen(
         "graph-a",
         "lifecycle-advance-work-item-attempt",
         |write| {
-            let mut nodes = write
+            let nodes = write
                 .graph("graph-a")
                 .expect("graph-a is a group member")
-                .open_scoped_table(NODES)
+                .nodes(DurableCrypto::none())
                 .unwrap();
             let current = nodes
-                .get(("graph-a", reclaim_request.work_item_id.as_str()))
+                .get(&reclaim_request.work_item_id)
                 .unwrap()
-                .map(|value| {
-                    decode_durable::<serde_json::Map<String, serde_json::Value>>(value.value())
-                })
+                .map(|row| decode_durable::<serde_json::Map<String, serde_json::Value>>(&row))
                 .transpose()
                 .unwrap()
                 .expect("second WorkItem row");
@@ -1723,12 +1714,7 @@ fn mutation_batch_release_and_superseded_reclaim_replay_tombstones_after_reopen(
             current.insert("fencing_token".to_string(), serde_json::json!(3));
             current.insert("lease_expires_at".to_string(), serde_json::json!(0.0));
             let bytes = rmp_serde::to_vec_named(&current).unwrap();
-            nodes
-                .insert(
-                    ("graph-a", reclaim_request.work_item_id.as_str()),
-                    bytes.as_slice(),
-                )
-                .unwrap();
+            nodes.insert(&reclaim_request.work_item_id, &bytes).unwrap();
         },
     );
     let mut reclaim = reclaim_request.clone();
@@ -1982,7 +1968,7 @@ fn host_refresh_rejects_filesystem_shrink_under_existing_held_disk() {
         let shard = Shard::open(&path).expect("create test shard");
         resource_maintenance(&shard, "graph-a", "host-refresh-shrink", |write| {
             let graph = write.graph("graph-a").expect("graph-a is a group member");
-            let mut nodes = graph.open_scoped_table(NODES).unwrap();
+            let nodes = graph.nodes(DurableCrypto::none()).unwrap();
             let mut reservations = graph.open_scoped_table(RESOURCE_RESERVATIONS).unwrap();
             let mut tenant_index = graph
                 .open_scoped_table(RESOURCE_RESERVATION_TENANT_INDEX)
@@ -2000,7 +1986,7 @@ fn host_refresh_rejects_filesystem_shrink_under_existing_held_disk() {
             macro_rules! reservation_tables {
                 () => {
                     ResourceReservationTables {
-                        nodes: &mut nodes,
+                        nodes: &nodes,
                         reservations: &mut reservations,
                         tenant_index: &mut tenant_index,
                         attempts: &mut attempts,
@@ -2122,7 +2108,7 @@ fn host_disk_policy_projection_caps_at_schema_bound() {
         let shard = Shard::open(&path).expect("create test shard");
         resource_maintenance(&shard, "graph-a", "host-disk-policy-bound", |write| {
             let graph = write.graph("graph-a").expect("graph-a is a group member");
-            let mut nodes = graph.open_scoped_table(NODES).unwrap();
+            let nodes = graph.nodes(DurableCrypto::none()).unwrap();
             let mut reservations = graph.open_scoped_table(RESOURCE_RESERVATIONS).unwrap();
             let mut tenant_index = graph
                 .open_scoped_table(RESOURCE_RESERVATION_TENANT_INDEX)
@@ -2140,7 +2126,7 @@ fn host_disk_policy_projection_caps_at_schema_bound() {
             macro_rules! reservation_tables {
                 () => {
                     ResourceReservationTables {
-                        nodes: &mut nodes,
+                        nodes: &nodes,
                         reservations: &mut reservations,
                         tenant_index: &mut tenant_index,
                         attempts: &mut attempts,
@@ -2266,7 +2252,7 @@ fn orphan_attempt_index_fails_closed_without_recharging_host() {
         let shard = Shard::open(&path).expect("create test shard");
         resource_maintenance(&shard, "graph-a", "orphan-attempt-index", |write| {
             let graph = write.graph("graph-a").expect("graph-a is a group member");
-            let mut nodes = graph.open_scoped_table(NODES).unwrap();
+            let nodes = graph.nodes(DurableCrypto::none()).unwrap();
             let mut reservations = graph.open_scoped_table(RESOURCE_RESERVATIONS).unwrap();
             let mut tenant_index = graph
                 .open_scoped_table(RESOURCE_RESERVATION_TENANT_INDEX)
@@ -2284,7 +2270,7 @@ fn orphan_attempt_index_fails_closed_without_recharging_host() {
             macro_rules! reservation_tables {
                 () => {
                     ResourceReservationTables {
-                        nodes: &mut nodes,
+                        nodes: &nodes,
                         reservations: &mut reservations,
                         tenant_index: &mut tenant_index,
                         attempts: &mut attempts,
@@ -2300,9 +2286,7 @@ fn orphan_attempt_index_fails_closed_without_recharging_host() {
             }
             let props = work_item_props();
             let props_bytes = rmp_serde::to_vec_named(&props).unwrap();
-            nodes
-                .insert(("graph-a", "work-1"), props_bytes.as_slice())
-                .unwrap();
+            nodes.insert_kept("work-1", &props_bytes).unwrap();
             let current_host = host();
             resource_put_host(&mut hosts, "graph-a", &current_host, crypto).unwrap();
 
@@ -3229,25 +3213,18 @@ fn seed_checkpoint_image(
 ) -> u64 {
     resource_maintenance(shard, graph, incarnation_id, |write| {
         let member = write.graph(graph).expect("the seeded graph is a member");
-        let mut nodes_table = member
-            .open_scoped_table(NODES)
+        let nodes_table = member
+            .nodes(DurableCrypto::none())
             .expect("open nodes for seed");
-        let mut edges_table = member
-            .open_scoped_table(EDGES)
-            .expect("open edges for seed");
         let mut transitions = member
             .open_scoped_table(medulla_store::redb_store::WORK_ITEM_TRANSITIONS)
             .expect("open transitions for seed");
-        clear_graph_rows(graph, &mut nodes_table, &mut transitions, &mut edges_table)
+        clear_graph_rows(graph, &nodes_table, &mut transitions)
             .expect("clear prior graph rows before seed");
         for (id, bytes) in nodes {
-            let sealed = DurableCrypto::none().seal(bytes);
-            nodes_table
-                .insert((graph, id.as_str()), sealed.as_ref())
-                .expect("insert seeded node");
+            nodes_table.insert(id, bytes).expect("insert seeded node");
         }
         drop(nodes_table);
-        drop(edges_table);
         let mut meta = write
             .control()
             .open_table(GRAPH_META)

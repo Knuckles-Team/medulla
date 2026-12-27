@@ -319,36 +319,34 @@ pub struct RerankRun {
     pub receipt: RerankReceipt,
 }
 
-/// [`rerank_top`] with a model scorer. A model that is configured but absent,
-/// or that fails to score, falls back to the lexical scorer and the receipt
-/// carries `scorer_unavailable`. A curve pinned for another scorer is not
-/// applied (versions are never mixed); the scores then scale min-max.
+/// [`rerank_top`] with a model scorer. A model that is configured but absent, or that fails to
+/// score, refuses the rerank: the order of another scorer is not what was asked for. A curve
+/// pinned for another scorer is not applied (versions are never mixed); the scores then scale
+/// min-max.
 pub fn rerank_with(
     query: &str,
     docs: &[LexicalDoc<'_>],
     rerank_k: usize,
     curve: Option<&CalibrationCurve>,
     model: ModelBinding<'_>,
-) -> RerankRun {
+) -> Result<RerankRun, RerankError> {
     let scored = &docs[..docs.len().min(rerank_k)];
-    let mut unavailable = matches!(model, ModelBinding::Unavailable);
-    let mut scorer = LexicalScorer::id();
-    let mut raw = None;
-    if let ModelBinding::Bound(model) = model {
-        let texts: Vec<String> = scored
-            .iter()
-            .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.text))
-            .collect();
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        match model.score(query, &refs) {
-            Ok(scores) => {
-                scorer = model.id();
-                raw = Some(scores);
-            }
-            Err(_) => unavailable = true,
+    let (scorer, raw) = match model {
+        ModelBinding::Unset => (LexicalScorer::id(), LexicalScorer.score(query, scored)),
+        ModelBinding::Unavailable => {
+            return Err(RerankError::ScorerUnavailable {
+                detail: "the configured model is not loaded".to_string(),
+            })
         }
-    }
-    let raw = raw.unwrap_or_else(|| LexicalScorer.score(query, scored));
+        ModelBinding::Bound(model) => {
+            let texts: Vec<String> = scored
+                .iter()
+                .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.text))
+                .collect();
+            let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+            (model.id(), model.score(query, &refs)?)
+        }
+    };
     let curve = curve.filter(|c| c.scorer == scorer);
     let (calibrated, calibration_fallback) = calibrate(&raw, curve);
     let hits = order_hits(scored, &raw, &calibrated);
@@ -362,13 +360,9 @@ pub fn rerank_with(
         calibration_digest: curve.map(|c| c.digest.clone()),
         input_ranks: (0..scored.len() as u32).collect(),
         output_ranks: scored.iter().map(|d| rank_of[d.node_id]).collect(),
-        fallback: if unavailable {
-            Some(FallbackReason::ScorerUnavailable)
-        } else {
-            calibration_fallback
-        },
+        fallback: calibration_fallback,
     };
-    RerankRun { hits, receipt }
+    Ok(RerankRun { hits, receipt })
 }
 
 use medulla_decision_run_types::decision::context_bundle::FallbackReason;
@@ -582,7 +576,7 @@ mod tests {
 
     // spec: MEDULLA-FEDERATED-QUERY-R652.7
     #[test]
-    fn model_scorer_unavailable_falls_back() {
+    fn a_model_that_is_not_available_refuses_the_rerank() {
         let docs = [
             doc("n1", "invoice", "monthly invoice total", "invoice paid"),
             doc("n2", "gardening", "plants", "soil and water"),
@@ -590,19 +584,17 @@ mod tests {
         // Bound and healthy: the model orders the candidates and its revision is the id.
         let good = Fixed(vec![0.1, 0.9], "xenc@sha256:abc");
         let scorer = ModelScorer::new(&good);
-        let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Bound(&scorer));
+        let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Bound(&scorer)).unwrap();
         assert_eq!(run.hits[0].node_id, "n2");
         assert_eq!(run.receipt.scorer.version, "xenc@sha256:abc");
         assert_eq!(run.receipt.fallback, Some(FallbackReason::NoCalibration));
         assert_eq!(run.receipt.output_ranks, vec![1, 0]);
-        // Configured but not loaded: lexical order, scorer_unavailable.
-        let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Unavailable);
-        assert_eq!(run.hits[0].node_id, "n1");
-        assert_eq!(run.receipt.scorer, LexicalScorer::id());
-        assert_eq!(
-            run.receipt.fallback,
-            Some(FallbackReason::ScorerUnavailable)
-        );
+        // Configured but not loaded.
+        let refused = |model: ModelBinding<'_>| {
+            let run = rerank_with("invoice", &docs, 64, None, model);
+            matches!(run, Err(RerankError::ScorerUnavailable { .. }))
+        };
+        assert!(refused(ModelBinding::Unavailable));
         // Loaded but returns the wrong number of scores, or a non-finite one.
         for bad in [Fixed(vec![0.5], "m@1"), Fixed(vec![f32::NAN, 0.2], "m@1")] {
             let scorer = ModelScorer::new(&bad);
@@ -610,18 +602,13 @@ mod tests {
                 scorer.score("invoice", &["a", "b"]),
                 Err(RerankError::ScorerUnavailable { .. })
             ));
-            let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Bound(&scorer));
-            assert_eq!(run.hits[0].node_id, "n1");
-            assert_eq!(
-                run.receipt.fallback,
-                Some(FallbackReason::ScorerUnavailable)
-            );
+            assert!(refused(ModelBinding::Bound(&scorer)));
         }
         // A blank revision names no artifact.
         let blank = Fixed(vec![0.1, 0.2], " ");
         assert!(ModelScorer::new(&blank).score("q", &["a", "b"]).is_err());
-        // No model configured: lexical is the scorer, not a fallback.
-        let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Unset);
+        // No model configured: lexical is the scorer.
+        let run = rerank_with("invoice", &docs, 64, None, ModelBinding::Unset).unwrap();
         assert_eq!(run.receipt.fallback, Some(FallbackReason::NoCalibration));
         // A curve pinned for another scorer is not applied.
         let foreign = CalibrationCurve::new(
@@ -630,10 +617,10 @@ mod tests {
             DIGEST,
         )
         .unwrap();
-        let run = rerank_with("invoice", &docs, 64, Some(&foreign), ModelBinding::Unset);
+        let run = rerank_with("invoice", &docs, 64, Some(&foreign), ModelBinding::Unset).unwrap();
         assert_eq!(run.receipt.calibration_digest, None);
         let own = curve();
-        let run = rerank_with("invoice", &docs, 64, Some(&own), ModelBinding::Unset);
+        let run = rerank_with("invoice", &docs, 64, Some(&own), ModelBinding::Unset).unwrap();
         assert_eq!(run.receipt.calibration_digest.as_deref(), Some(DIGEST));
         assert_eq!(run.receipt.fallback, None);
     }

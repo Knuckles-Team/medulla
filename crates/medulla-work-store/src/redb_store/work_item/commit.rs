@@ -139,7 +139,7 @@ pub fn commit_work_item_release_downstream(
     graph: &str,
     props: &serde_json::Map<String, serde_json::Value>,
     now_s: f64,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
     changed: &mut Vec<String>,
@@ -150,10 +150,7 @@ pub fn commit_work_item_release_downstream(
         .cloned()
         .unwrap_or_default();
     for child in downstream.iter().filter_map(serde_json::Value::as_str) {
-        let child_bytes = nodes
-            .get((graph, child))?
-            .map(|value| crypto.unseal(value.value()))
-            .transpose()?;
+        let child_bytes = nodes.get(child)?;
         let Some(child_bytes) = child_bytes else {
             continue;
         };
@@ -180,7 +177,7 @@ pub fn commit_work_item_release_downstream(
     Ok(())
 }
 
-pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
+pub struct CommitWorkItemResultInput<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub tenant: &'args str,
     pub work_item_id: &'args str,
@@ -197,11 +194,11 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
     pub run_completion:
         Option<&'args medulla_work_types_orchestration::run_completion::RunCompletionInput>,
     pub batch_id: &'args str,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     /// The edge rows the terminal commit links its run trace through (R133.8).
-    pub edges: &'args mut NativeEdgeRows<'table>,
+    pub edges: &'args EdgeRows<'w, 'g>,
     pub holds: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub work_item_index:
         &'args ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static str>,
@@ -224,13 +221,9 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
 }
 
 pub fn apply_commit_work_item_result_row(
-    input: CommitWorkItemResultInput<'_, '_, '_>,
+    input: CommitWorkItemResultInput<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
-    let current = input
-        .nodes
-        .get((input.graph, input.work_item_id))?
-        .map(|value| input.crypto.unseal(value.value()))
-        .transpose()?;
+    let current = input.nodes.get(input.work_item_id)?;
     let Some(bytes) = current else {
         return commit_transition_result(unchanged_transition(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
@@ -270,11 +263,7 @@ pub fn apply_commit_work_item_result_row(
         )?;
         validate_run_trace_receipt(extension)?;
         validate_recursive_trace_receipts(extension)?;
-        ensure_receipt_rows_absent(
-            (input.graph, input.tenant),
-            &extension.receipt_nodes,
-            input.nodes,
-        )?;
+        ensure_receipt_rows_absent(input.tenant, &extension.receipt_nodes, input.nodes)?;
     }
     let now_s = input.now_ms as f64 / 1000.0;
     let committed_status = commit_work_item_apply_status(
@@ -356,7 +345,6 @@ pub fn apply_commit_work_item_result_row(
         if let Some(extension) = input.outcome_extension {
             apply_receipt_rows(
                 ReceiptRowsInput {
-                    graph: input.graph,
                     tenant: input.tenant,
                     work_item_id: input.work_item_id,
                     lease_epoch: input.lease_epoch,
@@ -367,9 +355,7 @@ pub fn apply_commit_work_item_result_row(
                         .and_then(|value| serde_json::from_value(value.clone()).ok()),
                 },
                 input.nodes,
-                input.edges,
-                input.crypto,
-            )?;
+                input.edges)?;
             // The receipt nodes are graph nodes of this commit: name them so the
             // serving projection publishes them with the work item (R133.8).
             changed.extend(
@@ -522,9 +508,9 @@ fn require_digest_binding(
 }
 
 fn ensure_receipt_rows_absent(
-    (graph, tenant): (&str, &str),
+    tenant: &str,
     receipt_nodes: &[medulla_result_types::outcome_bundle::ReceiptNode],
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<(), String> {
     for receipt in receipt_nodes {
         // The caller names the node and its content, so neither may be a governance record
@@ -534,7 +520,7 @@ fn ensure_receipt_rows_absent(
             Some(&receipt.properties_msgpack),
         )?;
         super::row_guard::refuse_forged_receipt(receipt, tenant)?;
-        if nodes.get((graph, receipt.node_id.as_str()))?.is_some() {
+        if nodes.holds(receipt.node_id.as_str())? {
             return Err(format!(
                 "terminal receipt node '{}' already exists",
                 receipt.node_id
@@ -596,7 +582,6 @@ fn record_outcome_refs(
 
 /// The facts `apply_receipt_rows` writes a terminal commit's receipt rows from.
 struct ReceiptRowsInput<'a> {
-    graph: &'a str,
     tenant: &'a str,
     work_item_id: &'a str,
     lease_epoch: u64,
@@ -728,12 +713,10 @@ fn decode_recursive_trace_nodes(
 /// unit's graph node is the work item row itself, so the edge starts there.
 fn apply_receipt_rows(
     input: ReceiptRowsInput<'_>,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    edges: &mut NativeEdgeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
     use medulla_result_types::outcome_bundle::ReceiptNodeKind;
-    let graph = input.graph;
     for receipt in input.receipt_nodes {
         let stored = match receipt.kind {
             ReceiptNodeKind::RunTrace => stamp_run_trace(
@@ -748,12 +731,9 @@ fn apply_receipt_rows(
             )?,
             _ => receipt.properties_msgpack.clone(),
         };
-        let sealed = crypto.seal_node(&receipt.node_id, &stored)?;
-        nodes
-            .insert((graph, receipt.node_id.as_str()), sealed.as_ref())
-            .map_err(|error| error.to_string())?;
+        nodes.insert(&receipt.node_id, &stored)?;
         if receipt.kind == ReceiptNodeKind::RecursiveTraceNode {
-            write_child_of_edge(&input, receipt, edges, crypto)?;
+            write_child_of_edge(&input, receipt, edges)?;
             continue;
         }
         if receipt.kind != ReceiptNodeKind::RunTrace {
@@ -775,12 +755,8 @@ fn apply_receipt_rows(
                 medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
             }))
             .map_err(|error| error.to_string())?;
-            let sealed = crypto.seal(&props);
-            let ordinal = next_edge_ordinal(edges, graph, input.work_item_id, &edge.to)?;
-            edges.insert(
-                (graph, input.work_item_id, edge.to.as_str(), ordinal),
-                sealed.as_ref(),
-            )?;
+            let ordinal = edges.next_ordinal(input.work_item_id, &edge.to)?;
+            edges.insert((input.work_item_id, &edge.to, ordinal), &props)?;
         }
     }
     Ok(())
@@ -851,8 +827,7 @@ fn stamp_run_trace(
 fn write_child_of_edge(
     input: &ReceiptRowsInput<'_>,
     receipt: &medulla_result_types::outcome_bundle::ReceiptNode,
-    edges: &mut NativeEdgeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
     let nodes = decode_recursive_trace_nodes(std::slice::from_ref(receipt), &receipt.run_id)?;
     let Some(parent) = nodes.first().and_then(|n| n.parent_node_id.as_deref()) else {
@@ -863,17 +838,13 @@ fn write_child_of_edge(
         medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
     }))
     .map_err(|error| error.to_string())?;
-    let sealed = crypto.seal(&props);
-    let ordinal = next_edge_ordinal(edges, input.graph, receipt.node_id.as_str(), parent)?;
-    edges.insert(
-        (input.graph, receipt.node_id.as_str(), parent, ordinal),
-        sealed.as_ref(),
-    )?;
+    let ordinal = edges.next_ordinal(&receipt.node_id, parent)?;
+    edges.insert((&receipt.node_id, parent, ordinal), &props)?;
     Ok(())
 }
 
 fn validate_ordinary_completion(
-    input: &CommitWorkItemResultInput<'_, '_, '_>,
+    input: &CommitWorkItemResultInput<'_, '_, '_, '_, '_>,
     props: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<(), String> {
     if let Some(completion) = input.run_completion {
@@ -1171,16 +1142,17 @@ mod tests {
         shard: &medulla_store::redb_store::Shard,
     ) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
         with_write(shard, "read-trace", 2_000, |admitted| {
-            let rows = GraphRowTables::open(admitted.graph(GRAPH)?)?;
+            let rows = GraphRowTables::open(admitted.graph(GRAPH)?, DurableCrypto::none())?;
             let node = rows
                 .nodes
-                .get((GRAPH, TRACE))?
-                .map(|value| decode_durable(&DurableCrypto::none().unseal(value.value())?))
+                .get(TRACE)?
+                .map(|value| decode_durable(&value))
                 .transpose()?;
             let edge = rows
                 .edges
-                .get((GRAPH, ITEM, TRACE, 0))?
-                .map(|value| decode_durable(&DurableCrypto::none().unseal(value.value())?))
+                .between(ITEM, TRACE)?
+                .first()
+                .map(|edge| decode_durable(&edge.properties))
                 .transpose()?;
             Ok((node, edge))
         })
@@ -1320,7 +1292,7 @@ mod tests {
 
         // Without its item in the graph of the trace, the trace belongs to nobody.
         with_node_rows(&temp.shard, "item-elsewhere", |nodes, _| {
-            nodes.remove((GRAPH, ITEM)).map_err(|e| e.to_string())?;
+            nodes.remove(ITEM).map_err(|e| e.to_string())?;
             Ok(())
         });
         assert_eq!(read_root(&temp.shard, "principal:owner"), Err(absent));
@@ -1333,12 +1305,8 @@ mod tests {
         change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
     ) {
         with_node_rows(shard, tag, |nodes, transitions| {
-            let stored = nodes
-                .get((GRAPH, ITEM))?
-                .expect("the item")
-                .value()
-                .to_vec();
-            let mut row = decode_durable(&DurableCrypto::none().unseal(&stored)?)?;
+            let stored = nodes.get(ITEM)?.expect("the item");
+            let mut row = decode_durable(&stored)?;
             change(&mut row);
             write_work_item_props(
                 nodes,
@@ -1384,16 +1352,17 @@ mod tests {
             &format!("read-recursive-{node}-{parent}"),
             2_000,
             |admitted| {
-                let rows = GraphRowTables::open(admitted.graph(GRAPH)?)?;
+                let rows = GraphRowTables::open(admitted.graph(GRAPH)?, DurableCrypto::none())?;
                 let stored = rows
                     .nodes
-                    .get((GRAPH, node))?
-                    .map(|value| decode_durable(&DurableCrypto::none().unseal(value.value())?))
+                    .get(node)?
+                    .map(|value| decode_durable(&value))
                     .transpose()?;
                 let edge = rows
                     .edges
-                    .get((GRAPH, node, parent, 0))?
-                    .map(|value| decode_durable(&DurableCrypto::none().unseal(value.value())?))
+                    .between(node, parent)?
+                    .first()
+                    .map(|edge| decode_durable(&edge.properties))
                     .transpose()?;
                 Ok((stored, edge))
             },

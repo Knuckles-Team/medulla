@@ -113,11 +113,8 @@ pub fn is_coalescable_structural_write(method: &Method) -> bool {
 /// (incrementally-maintained) index depends on this running for every
 /// coalescable write. Calling `core.add_node()`/etc. directly and relying on
 /// `commit_finalize`'s later `mark_dirty()` to signal staleness only
-/// INVALIDATES the index (forcing a snapshot-derived rebuild on next read)
-/// instead of keeping it current — a real regression `served_query_
-/// completeness::served_ranktext_pushes_down_into_persistent_index_not_
-/// snapshot_fallback` and `served_spatial_completeness::served_spatial_scan_
-/// pushes_down_into_persistent_index_not_snapshot_fallback` caught.
+/// leaves the index behind its rows, and the next read has to bring it up to them
+/// (`IndexManager::catch_up`).
 ///
 /// This is NOT extracted from `apply_batch` and reused by it: `apply_batch`
 /// deliberately shares ONE `core.txn()`/`ChangeSet` across its WHOLE batch
@@ -295,8 +292,7 @@ fn apply_coalescable_cas_fields(
     let ok = txn.compare_and_set_fields(node_id, &conditions, &updates);
     if ok {
         if capture_content {
-            let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(updates.clone()))
-                .unwrap_or_default();
+            let blob = txn.get_node_properties(node_id).unwrap_or_default();
             change.updated_nodes.push(
                 medulla_graph_core::index::NodeChange::with_properties_and_fields(
                     node_id.to_string(),

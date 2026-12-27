@@ -7,7 +7,7 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_storage::{GraphShardOwner, OwnedStoreHandle, ScopedOwnerTableMut};
+use medulla_storage::{GraphShardOwner, OwnedStoreHandle};
 use medulla_store::redb_store::store_prelude::*;
 use medulla_transaction::AdmittedGroup;
 
@@ -600,69 +600,19 @@ fn apply_snapshot_graph_rows(
     snapshot: &medulla_graph_core::graph::GraphSnapshot,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    let mut nodes = write
-        .graph(graph_fname)?
-        .open_scoped_table(NODES)
-        .map_err(|e| e.to_string())?;
-    let mut edges = write
-        .graph(graph_fname)?
-        .open_scoped_table(EDGES)
-        .map_err(|e| e.to_string())?;
-    let mut transitions = write
-        .graph(graph_fname)?
-        .open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-    clear_graph_rows(graph_fname, &mut nodes, &mut transitions, &mut edges)?;
+    let member = write.graph(graph_fname)?;
+    let (nodes, edges) = member.rows(crypto)?;
+    let mut transitions = member.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
+    clear_graph_rows(graph_fname, &nodes, &mut transitions)?;
     for (node_id, properties) in &snapshot.nodes {
-        insert_snapshot_node(
-            &mut nodes,
-            graph_fname,
-            node_id,
-            properties.as_ref(),
-            crypto,
-        )?;
-        open_items::note_encoded(&mut transitions, graph_fname, node_id, properties.as_ref())?;
+        nodes.insert_kept(node_id, properties)?;
+        open_items::note_encoded(&mut transitions, graph_fname, node_id, properties)?;
     }
     for (source, target, properties) in &snapshot.edges {
-        insert_snapshot_edge(
-            &mut edges,
-            graph_fname,
-            source,
-            target,
-            properties.as_ref(),
-            crypto,
-        )?;
+        let ordinal = edges.next_ordinal(source, target)?;
+        edges.insert_kept((source, target, ordinal), properties)?;
     }
-    drop(nodes);
-    drop(edges);
     Ok(())
-}
-
-fn insert_snapshot_node(
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    graph_fname: &str,
-    node_id: &str,
-    properties: &[u8],
-    crypto: DurableCrypto<'_>,
-) -> Result<(), String> {
-    let sealed = crypto.seal_kept_node(node_id, properties)?;
-    nodes
-        .insert((graph_fname, node_id), sealed.as_ref())
-        .map_err(|e| e.to_string())
-}
-
-fn insert_snapshot_edge(
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    graph_fname: &str,
-    source: &str,
-    target: &str,
-    properties: &[u8],
-    crypto: DurableCrypto<'_>,
-) -> Result<(), String> {
-    let ordinal = next_edge_ordinal(edges, graph_fname, source, target)?;
-    let sealed = crypto.seal_kept_edge(source, target, properties)?;
-    edges
-        .insert((graph_fname, source, target, ordinal), sealed.as_ref())
-        .map_err(|e| e.to_string())
 }
 
 fn apply_snapshot_semantic_row(
@@ -745,7 +695,7 @@ pub(crate) fn apply_segmented_delta_state(
     let mut digest = medulla_kernel::graph_delta::SegmentDigest::new();
     let mut applied: u32 = 0;
     {
-        let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
+        let mut tables = GraphRowTables::open(write.graph(graph_fname)?, crypto)?;
         loop {
             let (segment, limit) = {
                 let mut source = segments
@@ -826,7 +776,7 @@ pub(crate) fn apply_row_delta_state(
     // intentionally unused while the shared call shape remains feature-stable.
     #[cfg(not(feature = "security"))]
     let _ = (batch, audited);
-    let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
+    let mut tables = GraphRowTables::open(write.graph(graph_fname)?, crypto)?;
     let origin = RowOrigin {
         method: origin_method,
         records: batch.record_writes(),

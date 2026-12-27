@@ -26,7 +26,6 @@ use medulla_work_types_orchestration::work_item_read::NATIVE_WORK_ITEM_ROW_KEYS;
 
 use super::*;
 
-type NodeRows<'a> = ScopedOwnerTableMut<'a, (&'static str, &'static str), &'static [u8]>;
 type NodeMap = serde_json::Map<String, serde_json::Value>;
 
 const LEASE_AUTHORITY: &str =
@@ -53,16 +52,10 @@ const NATIVE_KEY_AUTHORITY: &str =
 /// Refuse a generic node write that would create, change or remove native
 /// row authority.
 pub fn refuse_generic_native_row_write(
-    graph: &str,
     method: &Method,
-    nodes: &NodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<(), String> {
-    let guard = RowGuard {
-        graph,
-        nodes,
-        crypto,
-    };
+    let guard = RowGuard { nodes };
     match method {
         Method::AddNode {
             node_id,
@@ -168,9 +161,7 @@ fn refuse_kept_id(
 }
 
 struct RowGuard<'g, 't> {
-    pub graph: &'g str,
-    pub nodes: &'g NodeRows<'t>,
-    pub crypto: DurableCrypto<'g>,
+    pub nodes: &'g NodeRows<'t, 't>,
 }
 
 impl RowGuard<'_, '_> {
@@ -213,13 +204,10 @@ impl RowGuard<'_, '_> {
 
     /// The stored row, when it decodes as a property map.
     fn stored(&self, node_id: &str) -> Result<Option<NodeMap>, String> {
-        let Some(value) = self.nodes.get((self.graph, node_id))? else {
+        let Some(value) = self.nodes.get(node_id)? else {
             return Ok(None);
         };
-        let row = self
-            .crypto
-            .unseal_node(self.graph, node_id, value.value())?;
-        Ok(decode_durable::<NodeMap>(&row).ok())
+        Ok(decode_durable::<NodeMap>(&value).ok())
     }
 
     fn batch(&self, operations_msgpack: &[u8]) -> Result<(), String> {

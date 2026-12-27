@@ -11,6 +11,7 @@ use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
+use medulla_query_types::wire::BatchOperation;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_mutation::mutation::*;
 
@@ -1408,6 +1409,21 @@ impl WrittenGraph {
                     medulla_rdf::mapping::load_triples(core, &mut iris, Self::NAME, triples)?;
                     Ok(ResultPayload::Bool(true))
                 }
+                Method::Batch { operations } => {
+                    for operation in operations.iter().map(Method::from) {
+                        match operation {
+                            Method::CreateNodeIfAbsent {
+                                node_id,
+                                properties_msgpack,
+                            } => {
+                                core.create_node_if_absent(node_id, properties_msgpack);
+                            }
+                            Method::GetNodeProperties { .. } => {}
+                            other => drop(apply_coalescable_write(core, &other)?),
+                        }
+                    }
+                    Ok(ResultPayload::Bool(true))
+                }
                 other => apply_coalescable_write(core, &other),
             },
         )
@@ -1498,6 +1514,7 @@ async fn a_write_that_names_its_row_copies_no_graph_and_rebuilds_no_index() {
     assert_eq!(memory, stored);
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R064.11
 /// MEDULLA-DURABLE-KERNEL-R064.4: the small image and the whole image give the same answers and
 /// the same rows, for every order of creates, changes, edges and removals drawn here.
 #[cfg(feature = "redb")]
@@ -1516,7 +1533,21 @@ async fn the_small_image_and_the_whole_image_answer_alike() {
     let (mut created, mut refused) = (0, 0);
     for step in 0..400 {
         let node = format!("n{}", draw(12));
-        let method = match draw(10) {
+        let method = match draw(12) {
+            10 | 11 => Method::Batch {
+                operations: vec![
+                    BatchOperation::CreateNodeIfAbsent {
+                        node_id: node.clone(),
+                        properties_msgpack: packed(serde_json::json!({"state": 0, "step": step})),
+                    },
+                    BatchOperation::CompareAndSetNodeFields {
+                        node_id: format!("n{}", draw(12)),
+                        conditions_msgpack: packed(serde_json::json!({"state": draw(3)})),
+                        updates_msgpack: packed(serde_json::json!({"state": 0, "step": step})),
+                    },
+                    BatchOperation::GetNodeProperties { node_id: node },
+                ],
+            },
             0..=3 => Method::CreateNodeIfAbsent {
                 node_id: node,
                 properties_msgpack: packed(serde_json::json!({"state": draw(3), "step": step})),

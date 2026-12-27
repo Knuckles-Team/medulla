@@ -98,6 +98,18 @@ fn refuse_work_item(
     Ok(())
 }
 
+/// Refuse a write that leaves an evidence row whose readings do not fit their form and number
+/// (MEDULLA-UNIFIED-DATA-PLANE-R760.6). It holds for every writer, the engine too.
+fn refuse_damaged_readings(after: Option<&Row>) -> Result<(), String> {
+    use medulla_catalog_types::incident_readings::{readings_of_row, HEALTH_ANOMALY_TYPE};
+    match after {
+        Some(row) if crate::authority_guard::is_any(row, &[HEALTH_ANOMALY_TYPE]) => {
+            readings_of_row(row).map(drop)
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The stored rows, and over them the rows the writes judged so far leave behind.
 struct RowsSoFar<'a> {
     stored: &'a dyn StoredNodeRows,
@@ -191,6 +203,7 @@ fn judge(method: &Method, rows: &mut RowsSoFar<'_>, by_machine: bool) -> Result<
                 refuse_moved(&kind, write.node_id(), current.as_ref(), after)?;
             }
         }
+        refuse_damaged_readings(after.as_ref())?;
         rows.note_filter(&write, after.as_ref());
         let left = after.as_ref().map(rmp_serde::to_vec_named).transpose();
         let left = left.map_err(|error| error.to_string())?;

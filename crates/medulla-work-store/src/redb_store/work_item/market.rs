@@ -23,21 +23,20 @@ mod upsert;
 pub use read::{list_gaps, read_gap};
 
 type NodeRow = serde_json::Map<String, serde_json::Value>;
-type NodeRows<'table> = ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>;
 type TransitionRows<'table> =
     ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>;
 
 /// The rows and commit scope a native record write (control lease or work
 /// market) may touch: the node table, plus the edge and command-sequence
 /// tables a `GapUpsert` needs to admit its WorkItem.
-pub struct NativeRecordRequest<'args, 'table, 'crypto> {
+pub struct NativeRecordRequest<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub batch_id: &'args str,
     pub method: &'args Method,
-    pub nodes: &'args mut NodeRows<'table>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions: &'args mut TransitionRows<'table>,
-    pub native_work_items: &'args NodeRows<'table>,
-    pub edges: &'args mut NativeEdgeRows<'table>,
+    pub native_work_items: &'args NativeNodeRows<'table>,
+    pub edges: &'args EdgeRows<'w, 'g>,
     pub command_sequences: &'args mut NativeSequenceRows<'table>,
     pub committed_at_ms: u64,
     pub crypto: DurableCrypto<'crypto>,
@@ -46,7 +45,7 @@ pub struct NativeRecordRequest<'args, 'table, 'crypto> {
 /// The native-record arm of the WorkItem-family applier: control leases, then
 /// the work market. `None` for any method that is neither.
 pub fn apply_native_record_rows(
-    request: NativeRecordRequest<'_, '_, '_>,
+    request: NativeRecordRequest<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let lease = apply_control_lease_rows(
         request.graph,
@@ -93,14 +92,12 @@ pub fn apply_native_record_rows(
 /// row under the Gap's key that is not a Gap of `tenant` cannot be produced
 /// by a native writer and is refused rather than overwritten.
 fn load_gap(
-    nodes: &NodeRows<'_>,
-    graph: &str,
+    nodes: &NodeRows<'_, '_>,
     tenant: &str,
     gap_id: &str,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<GapView>, String> {
     let key = gap_row_key(tenant, gap_id);
-    let Some(row) = super::control_lease::load_row(nodes, graph, &key, crypto)? else {
+    let Some(row) = super::control_lease::load_row(nodes, &key)? else {
         return Ok(None);
     };
     if !is_tenant_gap(&row, tenant) {
@@ -114,7 +111,7 @@ fn load_gap(
 /// Write `gap` as `tenant`'s Gap row and return it as stored (with its new
 /// revision).
 fn store_gap(
-    nodes: &mut NodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut TransitionRows<'_>,
     graph: &str,
     tenant: &str,

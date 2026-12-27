@@ -8,7 +8,7 @@
 use medulla_resource_store::redb_store::capacity_lease::open_leases;
 use medulla_store::redb_store::open_items::{self, Piece, PIECE_ROWS};
 use medulla_store::redb_store::shard::{Shard, ShardWrite};
-use medulla_store::redb_store::{DurableCrypto, NODES, WORK_ITEM_TRANSITIONS};
+use medulla_store::redb_store::{DurableCrypto, StoredRows, WORK_ITEM_TRANSITIONS};
 
 /// One piece of the entries a graph lacks.
 pub enum EntryPiece {
@@ -29,8 +29,8 @@ pub fn survey(
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS)?;
-    let nodes = read.scoped_owner_table(NODES)?;
-    if let Some(piece) = open_items::survey(&ledger, &nodes, graph, PIECE_ROWS, crypto)? {
+    let nodes = StoredRows::open(&read, crypto)?;
+    if let Some(piece) = open_items::survey(&ledger, &nodes, graph, PIECE_ROWS)? {
         return Ok(Some(EntryPiece::Items(piece)));
     }
     let leases = open_leases::survey(&read, graph, PIECE_ROWS, crypto)?;
@@ -48,8 +48,8 @@ pub fn apply(
         EntryPiece::Items(piece) => {
             let rows = write.graph(graph)?;
             let mut ledger = rows.open_scoped_table(WORK_ITEM_TRANSITIONS)?;
-            let nodes = rows.open_scoped_table(NODES)?;
-            open_items::apply_piece(&mut ledger, graph, &nodes, piece, crypto)
+            let nodes = rows.nodes(crypto)?;
+            open_items::apply_piece(&mut ledger, graph, &nodes, piece)
         }
         EntryPiece::CapacityLeases(piece) => open_leases::apply_piece(write, graph, piece, crypto),
     }

@@ -70,6 +70,9 @@ fn list(limit: u32, cursor: Option<String>) -> WorkItemListRequest {
         kind: None,
         metadata_match: None,
         submitter: None,
+        states: Vec::new(),
+        lease_ended_before_ms: None,
+        conversation_id: None,
         extras: Default::default(),
         reader: reader(),
     }
@@ -174,7 +177,7 @@ fn an_outcome_read_returns_only_digest_verified_provenance_of_the_tenants_item()
     write_rows(&temp.shard, "item", vec![("wi-o", item)]);
     let receipt = evaluation.clone();
     with_nodes(&temp.shard, "receipt", |nodes| {
-        nodes.insert((GRAPH, "oe-1"), receipt.as_slice())?;
+        nodes.insert_kept("oe-1", &receipt)?;
         Ok(())
     });
 
@@ -199,7 +202,7 @@ fn an_outcome_read_returns_only_digest_verified_provenance_of_the_tenants_item()
 
     let forged = rmp_serde::to_vec_named(&serde_json::json!({"status": "failed"})).unwrap();
     with_nodes(&temp.shard, "forge", |nodes| {
-        nodes.insert((GRAPH, "oe-1"), forged.as_slice())?;
+        nodes.insert_kept("oe-1", &forged)?;
         Ok(())
     });
     assert!(read("tenant-a").is_err(), "an altered receipt is refused");
@@ -342,7 +345,7 @@ fn a_generic_write_cannot_forge_the_outcome_digest_of_a_bound_item() {
     write_rows(&temp.shard, "seed", vec![("wi", item)]);
     let receipt = evaluation.clone();
     with_nodes(&temp.shard, "receipt", |nodes| {
-        nodes.insert((GRAPH, "oe"), receipt.as_slice())?;
+        nodes.insert_kept("oe", &receipt)?;
         Ok(())
     });
     let read =

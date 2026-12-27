@@ -106,7 +106,14 @@ async fn link(state: &State, graph: &str, from: &str, to: &str) {
 /// have rows of the owner, of each reader, for everybody, and with a marking.
 async fn served(dir: &std::path::Path) -> State {
     knob_config::install(
-        knob_config::load_knobs(&["sparql.read_max_bytes=1048576".to_string()], |_| None).unwrap(),
+        knob_config::load_knobs(
+            &[
+                "sparql.read_max_bytes=1048576".to_string(),
+                "sparql.store_reads=4".to_string(),
+            ],
+            |_| None,
+        )
+        .unwrap(),
     );
     let mut isolation = IsolationLayer::new();
     isolation.add_role(Role::new("readers".to_string()));
@@ -408,4 +415,100 @@ async fn a_right_taken_away_during_the_read_gives_no_answer() {
     });
     let refused = read.await.unwrap().unwrap_err();
     assert!(refused.contains("SNAPSHOT_UNAVAILABLE"), "{refused}");
+}
+
+/// Billions of solutions, of which a few are held.
+const ENDLESS: &str = "SELECT (COUNT(*) AS ?n) WHERE { { ?a ?p ?b } \
+     { SELECT ?c { ?c ?q ?d } LIMIT 300 } { SELECT ?e { ?e ?r ?f } LIMIT 300 } \
+     { SELECT ?g { ?g ?t ?h } LIMIT 300 } }";
+
+/// A question that ends when its request does.
+fn endless(
+    state: &State,
+    cancel: &medulla_server_api::request_scope::RequestCancel,
+) -> tokio::task::JoinHandle<Result<SparqlResult, String>> {
+    let (state, cancel) = (Arc::clone(state), cancel.clone());
+    tokio::spawn(medulla_server_api::request_scope::scope(
+        cancel,
+        async move { ask(&state, READS_ALL, ENDLESS, &[], false).await },
+    ))
+}
+
+const READS_ALL: (&str, &str, &[&str]) = (OWNER, TENANT, &["kg:read", "sparql:read"]);
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_reads_of_the_store_leave_the_others_their_threads() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = served(dir.path()).await;
+    let cancel = medulla_server_api::request_scope::RequestCancel::new();
+    let slow: Vec<_> = (0..6).map(|_| endless(&state, &cancel)).collect();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    for read in slow.iter() {
+        assert!(!read.is_finished(), "the reads have to be running");
+    }
+    let soon = std::time::Duration::from_secs(10);
+    // The other graph and the writers go on.
+    let small = format!("SELECT ?s FROM <{SMALL}> WHERE {{ ?s ?p ?o }}");
+    let read = tokio::time::timeout(soon, ask(&state, READS_ALL, &small, &[], false)).await;
+    assert!(!read.unwrap().unwrap().rows.is_empty());
+    let write = put(&state, LARGE, "beside", serde_json::json!({"type": "Doc"}));
+    tokio::time::timeout(soon, write).await.unwrap();
+    // Another person finds places, for half of them are not for the first one.
+    let alice = (ALICE, TENANT, &["kg:read", "sparql:read"][..]);
+    let read = tokio::time::timeout(soon, ask(&state, alice, QUERIES[0], &[], false)).await;
+    assert!(!read.unwrap().unwrap().rows.is_empty());
+    // One more read of the first person waits, and has a place when the slow reads end.
+    let next = {
+        let state = Arc::clone(&state);
+        tokio::spawn(async move { ask(&state, READS_ALL, QUERIES[0], &[], false).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!next.is_finished(), "all places of the person are taken");
+    cancel.cancel();
+    let answer = tokio::time::timeout(soon, next).await.unwrap().unwrap();
+    assert!(!answer.unwrap().rows.is_empty());
+    for read in slow {
+        assert!(read.await.unwrap().is_err());
+    }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[tokio::test(flavor = "multi_thread")]
+async fn the_store_uses_its_space_again_when_a_long_read_has_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = served(dir.path()).await;
+    let size = || {
+        let files = std::fs::read_dir(dir.path().join("graphs")).unwrap();
+        files
+            .map(|file| file.unwrap().metadata().unwrap().len())
+            .sum::<u64>()
+    };
+    let write = async |rounds: std::ops::Range<usize>| {
+        for round in rounds {
+            let text = format!("{round}").repeat(20_000);
+            put(
+                &state,
+                LARGE,
+                "often",
+                serde_json::json!({"type": "Doc", "text": text}),
+            )
+            .await;
+        }
+    };
+    let cancel = medulla_server_api::request_scope::RequestCancel::new();
+    let read = endless(&state, &cancel);
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!read.is_finished(), "the read has to be running");
+    let before = size();
+    write(1_000..1_300).await;
+    let during = size();
+    cancel.cancel();
+    assert!(read.await.unwrap().is_err());
+    // The thread ends at its next look at the request.
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    write(2_000..2_300).await;
+    let after = size();
+    println!("bytes before {before}, with the read open {during}, after it {after}");
+    assert!(after <= during, "{before} {during} {after}");
 }

@@ -45,15 +45,13 @@ pub fn with_write<R>(
 pub fn with_nodes<R>(
     shard: &Shard,
     tag: &str,
-    write: impl FnOnce(
-        &mut ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
-    ) -> Result<R, String>,
+    write: impl FnOnce(&NodeRows<'_, '_>) -> Result<R, String>,
 ) -> R {
     let op_id = format!("work-item-rows-test/{tag}");
     with_write(shard, &op_id, 0, |admitted| {
         let member = admitted.graph(GRAPH).unwrap();
-        let mut nodes = member.open_scoped_table(NODES).unwrap();
-        write(&mut nodes)
+        let nodes = member.nodes(DurableCrypto::none()).unwrap();
+        write(&nodes)
     })
     .unwrap()
 }
@@ -64,17 +62,17 @@ pub fn with_node_rows<R>(
     shard: &Shard,
     tag: &str,
     write: impl FnOnce(
-        &mut ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+        &NodeRows<'_, '_>,
         &mut ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
     ) -> Result<R, String>,
 ) -> R {
     let op_id = format!("work-item-rows-test/{tag}");
     with_write(shard, &op_id, 0, |admitted| {
         let member = admitted.graph(GRAPH).unwrap();
-        let mut nodes = member.open_scoped_table(NODES).unwrap();
+        let nodes = member.nodes(DurableCrypto::none()).unwrap();
         let mut transitions = member.open_scoped_table(WORK_ITEM_TRANSITIONS).unwrap();
         open_items::begin(&mut transitions, GRAPH, &nodes)?;
-        write(&mut nodes, &mut transitions)
+        write(&nodes, &mut transitions)
     })
     .unwrap()
 }
@@ -91,13 +89,13 @@ pub fn write_entries(shard: &Shard, tag: &str, most: usize) -> usize {
         let handle = shard.graph(GRAPH).unwrap();
         let read = shard.read(&handle).unwrap();
         let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS).unwrap();
-        let nodes = read.scoped_owner_table(NODES).unwrap();
-        let piece = open_items::survey(&ledger, &nodes, GRAPH, most, DurableCrypto::none());
+        let nodes = StoredRows::open(&read, DurableCrypto::none()).unwrap();
+        let piece = open_items::survey(&ledger, &nodes, GRAPH, most);
         let Some(piece) = piece.unwrap() else {
             return pieces;
         };
         with_node_rows(shard, &format!("{tag}/{pieces}"), |nodes, ledger| {
-            open_items::apply_piece(ledger, GRAPH, nodes, &piece, DurableCrypto::none())
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece)
         });
         pieces += 1;
     }
@@ -106,10 +104,7 @@ pub fn write_entries(shard: &Shard, tag: &str, most: usize) -> usize {
 pub fn check_guard(shard: &Shard, tag: &str, method: Method) -> Result<(), String> {
     with_nodes(shard, tag, |nodes| {
         Ok(super::row_guard::refuse_generic_native_row_write(
-            GRAPH,
-            &method,
-            nodes,
-            DurableCrypto::none(),
+            &method, nodes,
         ))
     })
 }
@@ -124,7 +119,11 @@ pub fn apply(
     let op_id = format!("work-item-test/{tag}");
     with_write(shard, &op_id, now_ms, |admitted| {
         let member = admitted.graph(GRAPH).unwrap();
-        let mut graph = crate::redb_store::graph_row_tables::GraphRowTables::open(member).unwrap();
+        let mut graph = crate::redb_store::graph_row_tables::GraphRowTables::open(
+            member,
+            DurableCrypto::none(),
+        )
+        .unwrap();
         let (mut holds, index, mut counters, mut pressure, policies) =
             medulla_lane_store::redb_store::development_lane::open_native_operation_lane_tables(
                 admitted, GRAPH,
@@ -134,7 +133,7 @@ pub fn apply(
             graph: GRAPH,
             batch_id: tag,
             method: &method,
-            nodes: &mut graph.nodes,
+            nodes: &graph.nodes,
             transitions: &mut graph.work_item_transitions,
             holds: &mut holds,
             work_item_index: &index,
@@ -142,7 +141,7 @@ pub fn apply(
             pressure_index: &mut pressure,
             policies: &policies,
             native_work_items: &mut graph.native_work_items,
-            edges: &mut graph.edges,
+            edges: &graph.edges,
             command_sequences: &mut graph.command_sequences,
             committed_at_ms: now_ms,
             crypto: DurableCrypto::none(),
@@ -178,13 +177,14 @@ pub fn submit_run_rows(
     owner: &str,
 ) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemResult, String> {
     let member = admitted.graph(GRAPH)?;
-    let mut rows = crate::redb_store::graph_row_tables::GraphRowTables::open(member)?;
+    let mut rows =
+        crate::redb_store::graph_row_tables::GraphRowTables::open(member, DurableCrypto::none())?;
     super::apply_submit_work_item_rows(
         GRAPH,
         request,
-        &mut rows.nodes,
+        &rows.nodes,
         &mut rows.work_item_transitions,
-        &mut rows.edges,
+        &rows.edges,
         &mut rows.command_sequences,
         WorkItemCommitScope {
             crypto: DurableCrypto::none(),

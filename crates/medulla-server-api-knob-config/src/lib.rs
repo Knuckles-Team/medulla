@@ -61,6 +61,7 @@ pub mod row_sight;
 /// The rows of a graph one caller sees, judged one by one (MEDULLA-IDENTITY-R760.22).
 pub mod rows_touched;
 pub mod seen_rows;
+pub mod seen_workflows;
 
 #[allow(missing_docs)]
 pub mod routed_write_coalescer;

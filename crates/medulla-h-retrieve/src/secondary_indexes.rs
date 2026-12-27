@@ -23,8 +23,8 @@
 //! Spatial indexes additionally carry an explicit completeness state. Recovery
 //! replays graph material before the factory is installed, and paged lazy-open
 //! temporarily exposes only a prefix; neither case is planner-visible until a
-//! full source-graph backfill completes. Served queries use their existing
-//! snapshot fallback while the index is absent or incomplete.
+//! full source-graph backfill completes. A question that needs an index is refused by
+//! name while it is absent or incomplete (MEDULLA-FEDERATED-QUERY-R769.1).
 //!
 //! ## Deadlock discipline
 //!
@@ -41,7 +41,11 @@ use medulla_graph_core::index::IndexColumns;
 use medulla_graph_core::index::IndexDescriptor;
 use medulla_graph_core::index::IndexError;
 use medulla_graph_core::index::IndexKind;
+#[cfg(any(feature = "text", feature = "geo"))]
+use medulla_graph_core::index::IndexManager;
 use medulla_graph_core::index::IndexManifest;
+#[cfg(any(feature = "text", feature = "geo"))]
+use medulla_graph_core::index::IndexValidity;
 #[cfg(feature = "text")]
 use medulla_graph_core::index::PreparedDelta;
 use medulla_graph_core::index::SecondaryIndex;
@@ -65,28 +69,57 @@ fn source_counts(core: &GraphCore) -> (u64, u64, u64) {
     )
 }
 
-fn read_current_index<I: SecondaryIndex, T>(
-    core: &std::sync::Arc<GraphCore>,
-    kind: IndexKind,
-    read: impl FnOnce(&I) -> T,
-) -> Option<T> {
+#[cfg(any(feature = "text", feature = "geo"))]
+fn stands_at_its_rows(core: &GraphCore, kind: IndexKind) -> bool {
     let (version, nodes, edges) = source_counts(core);
     core.indexes()
         .with_server_index(kind, |index| {
-            let covered = index.manifest().covers_source(version, nodes, edges);
-            index
-                .as_any()
-                .downcast_ref::<I>()
-                .filter(|_| covered)
-                .map(read)
+            index.manifest().answers_from(version, nodes, edges)
         })
-        .flatten()
+        .unwrap_or(false)
+}
+
+/// Read the kept index `kind` of a graph, or say why it can not answer (`what` is its name in the
+/// refusal). It answers when it holds every row of the version the graph shows, or of a later
+/// one: a commit changes the rows and their indexes in one step and shows its version after it,
+/// so an index that is ahead belongs to rows that a reader may see as well. A question is judged
+/// against the rows of its own view in any case (MEDULLA-FEDERATED-QUERY-R769.1).
+#[cfg(any(feature = "text", feature = "geo"))]
+fn read_kept_index<I: SecondaryIndex, T>(
+    core: &std::sync::Arc<GraphCore>,
+    kind: IndexKind,
+    what: &str,
+    read: impl FnOnce(&I) -> T,
+) -> Result<T, String> {
+    // An index that a version passed by takes the rows it missed. One that has to be built again
+    // is, and the question is refused for that time.
+    if !stands_at_its_rows(core, kind) && !core.indexes().catch_up(core, kind) {
+        IndexManager::rebuild_lagging(core);
+    }
+    // In this order: an index that is read after the counts is never behind them.
+    let (version, nodes, edges) = source_counts(core);
+    let refusal = |why| medulla_exec_incremental::exec::index_not_ready(what, why);
+    core.indexes()
+        .with_server_index(kind, |index| {
+            let kept = index.manifest();
+            if !kept.answers_from(version, nodes, edges) {
+                return Err(refusal(match kept.validity {
+                    IndexValidity::Building => "being built",
+                    _ => "behind its rows",
+                }));
+            }
+            match index.as_any().downcast_ref::<I>() {
+                Some(index) => Ok(read(index)),
+                None => Err(refusal("absent")),
+            }
+        })
+        .unwrap_or_else(|| Err(refusal("absent")))
 }
 
 // ── text (CONCEPT:MEDULLA-KG.storage.incremental-text) ────────────────────────────────────
 
-/// The conventional node fields a text index derives its document body from, in
-/// precedence order (first present wins). Mirrors what a `:Doc` node carries.
+/// The fields of a row that are searched as its text, in the order they are read. All of them
+/// count: a row with a description is found by its name as well (MEDULLA-FEDERATED-QUERY-R769.1).
 #[cfg(feature = "text")]
 const TEXT_KEYS: &[&str] = &[
     "text",
@@ -98,16 +131,11 @@ const TEXT_KEYS: &[&str] = &[
     "name",
 ];
 
-/// Extract a node's text body from its property map — `Some` iff the node carries a
-/// text field (so an UPDATE that touched no text field leaves the prior entry intact).
+/// The text of a row: every text field it has. Empty when it has none.
 #[cfg(feature = "text")]
-fn extract_text(props: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
-    for k in TEXT_KEYS {
-        if let Some(serde_json::Value::String(s)) = props.get(*k) {
-            return Some(s.clone());
-        }
-    }
-    None
+fn extract_text(props: &serde_json::Map<String, serde_json::Value>) -> String {
+    let fields = TEXT_KEYS.iter().filter_map(|key| props.get(*key)?.as_str());
+    fields.collect::<Vec<_>>().join("\n")
 }
 
 /// Server-layer medulla-text Tantivy BM25 index over one graph's node text, driven
@@ -115,8 +143,10 @@ fn extract_text(props: &serde_json::Map<String, serde_json::Value>) -> Option<St
 #[cfg(feature = "text")]
 pub struct GraphTextIndex {
     writing: std::sync::Mutex<TextWriting>,
-    /// Searches wait for no writer.
+    /// A search waits for no writer, unless it is the first one after a small change.
     search: medulla_text::TextSearch,
+    /// Whether documents wait for a search.
+    waits: std::sync::atomic::AtomicBool,
     manifest: std::sync::Mutex<IndexManifest>,
 }
 
@@ -125,7 +155,18 @@ pub struct GraphTextIndex {
 struct TextWriting {
     index: medulla_text::TextIndex,
     ahead: Ahead,
+    /// The documents of small changes that no search has asked for yet, by the id of their row. A
+    /// segment costs the same for one document as for some hundred, so the next search writes
+    /// them together (MEDULLA-TYPED-PACKS-R106.36).
+    waiting: std::collections::BTreeMap<String, String>,
+    waiting_bytes: usize,
 }
+
+/// As many documents wait for a search, and as many bytes of text.
+#[cfg(feature = "text")]
+const WAITING_DOCUMENTS: usize = 4096;
+#[cfg(feature = "text")]
+const WAITING_BYTES: usize = 4 * 1024 * 1024;
 
 /// How far the documents of a change are that were written before the change is published
 /// (MEDULLA-TYPED-PACKS-R106.36).
@@ -142,28 +183,72 @@ enum Ahead {
 
 #[cfg(feature = "text")]
 impl TextWriting {
+    /// Whether the documents of `change` may wait for the next search. A row that is taken out
+    /// leaves the index at once.
+    fn may_wait(change: &ChangeSet) -> bool {
+        change.removed_nodes.is_empty() && Self::is_small(change)
+    }
+
+    fn is_small(change: &ChangeSet) -> bool {
+        let written = change.added_nodes.len() + change.updated_nodes.len();
+        written + change.removed_nodes.len() <= WAITING_DOCUMENTS / 8
+    }
+
+    /// The text of each row that `change` writes.
+    fn documents(change: &ChangeSet) -> impl Iterator<Item = (&str, String)> {
+        let written = change.added_nodes.iter();
+        let updated = change.updated_nodes.iter();
+        written
+            .chain(updated.filter(|nc| nc.touches(TEXT_KEYS)))
+            .map(|nc| {
+                let row = nc.properties_msgpack.as_deref().and_then(decode_props);
+                (
+                    nc.id.as_str(),
+                    row.as_ref().map(extract_text).unwrap_or_default(),
+                )
+            })
+    }
+
     /// Write the documents of `change` without a commit.
     fn write(&mut self, change: &ChangeSet) {
+        if !Self::is_small(change) {
+            self.index.expect_many();
+        }
         for id in &change.removed_nodes {
             self.index.delete(id);
         }
-        // An ADD carries the full blob ⇒ authoritative body (possibly empty). An
-        // UPDATE (CAS) carries only the changed fields ⇒ re-index ONLY when it touched
-        // a text field; otherwise leave the prior doc (its text is unchanged).
-        let body = |nc: &medulla_graph_core::index::NodeChange| {
-            nc.properties_msgpack
-                .as_deref()
-                .and_then(decode_props)
-                .and_then(|m| extract_text(&m))
-        };
-        for nc in &change.added_nodes {
-            self.index.upsert(&nc.id, &body(nc).unwrap_or_default());
+        for (id, body) in Self::documents(change) {
+            self.index.upsert(id, &body);
         }
-        for nc in &change.updated_nodes {
-            if let Some(body) = body(nc) {
-                self.index.upsert(&nc.id, &body);
-            }
+    }
+
+    /// Keep the documents of `change` for the next search.
+    fn keep(&mut self, change: &ChangeSet) {
+        for (id, body) in Self::documents(change) {
+            self.waiting_bytes += id.len() + body.len();
+            self.waiting.insert(id.to_owned(), body);
         }
+    }
+
+    /// Whether more is waiting than one search should write.
+    fn is_full(&self) -> bool {
+        self.waiting.len() > WAITING_DOCUMENTS || self.waiting_bytes > WAITING_BYTES
+    }
+
+    /// Write and show the documents that wait. They stay when that fails.
+    fn write_waiting(&mut self) -> Result<(), String> {
+        if self.waiting.is_empty() {
+            return Ok(());
+        }
+        for (id, body) in &self.waiting {
+            self.index.upsert(id, body);
+        }
+        self.index
+            .commit()
+            .map_err(|e| format!("text commit: {e}"))?;
+        self.waiting.clear();
+        self.waiting_bytes = 0;
+        Ok(())
     }
 
     /// Nothing is ahead any more. Documents of a change that is not durable are taken back, so
@@ -186,15 +271,39 @@ impl GraphTextIndex {
             writing: std::sync::Mutex::new(TextWriting {
                 index,
                 ahead: Ahead::Nothing,
+                waiting: Default::default(),
+                waiting_bytes: 0,
             }),
+            waits: Default::default(),
             manifest: std::sync::Mutex::new(IndexManifest::default()),
         }
     }
 
     /// BM25 top-`k` search over the graph's node text — the read surface a hybrid
     /// planner (lexical `Rank`) consumes. Reflects the last committed batch.
-    pub fn search(&self, query: &str, k: usize) -> Vec<medulla_text::TextHit> {
-        self.search.search(query, k)
+    pub fn search(&self, query: &str, k: usize) -> Result<Vec<medulla_text::TextHit>, String> {
+        self.show_waiting()?;
+        Ok(self.search.search(query, k))
+    }
+
+    fn show_waiting(&self) -> Result<(), String> {
+        if self.waits.load(std::sync::atomic::Ordering::Acquire) {
+            self.tell_waiting(&mut self.writing.lock_recovering("text index"), true)?;
+        }
+        Ok(())
+    }
+
+    /// Write what waits when `write` says so, and note whether a search has to look.
+    fn tell_waiting(&self, writing: &mut TextWriting, write: bool) -> Result<(), String> {
+        let done = if write {
+            writing.write_waiting()
+        } else {
+            Ok(())
+        };
+        let waits = !writing.waiting.is_empty();
+        self.waits
+            .store(waits, std::sync::atomic::Ordering::Release);
+        done
     }
 
     /// BM25 top-`k` evaluated within `candidates` (EH-532) — the filtered read surface a
@@ -204,8 +313,9 @@ impl GraphTextIndex {
         query: &str,
         candidates: &[&str],
         k: usize,
-    ) -> Vec<medulla_text::TextHit> {
-        self.search.search_within(query, candidates, k)
+    ) -> Result<Vec<medulla_text::TextHit>, String> {
+        self.show_waiting()?;
+        Ok(self.search.search_within(query, candidates, k))
     }
 }
 
@@ -247,25 +357,41 @@ impl SecondaryIndex for GraphTextIndex {
         let stored = change.prepared.map(Ahead::Stored);
         let done = if stored == Some(writing.ahead) {
             writing.ahead = Ahead::Nothing;
-            writing.index.show()
+            writing.index.show().map_err(|e| e.to_string())
         } else {
             writing.settle();
-            writing.write(change);
-            writing.index.commit()
+            if TextWriting::may_wait(change) {
+                writing.keep(change);
+                let full = writing.is_full();
+                self.tell_waiting(&mut writing, full)
+            } else {
+                self.tell_waiting(&mut writing, true).and_then(|()| {
+                    writing.write(change);
+                    writing.index.commit().map_err(|e| e.to_string())
+                })
+            }
         };
-        if let Err(e) = done {
-            tracing::warn!("GraphTextIndex commit failed (will self-heal): {e}");
-        }
         note(Stage::Text, began.elapsed());
-        Ok(())
+        done.map_err(|e| {
+            tracing::warn!("the text index lacks a change and is built again: {e}");
+            IndexError::Failed(format!("text commit: {e}"))
+        })
     }
 
     fn prepare_delta(&self, change: &ChangeSet) {
         let Some(prepared) = change.prepared else {
             return;
         };
+        if TextWriting::may_wait(change) {
+            return;
+        }
         let mut writing = self.writing.lock_recovering("text index");
         writing.settle();
+        // What waits belongs to earlier changes, so it is not taken back with this one.
+        if let Err(e) = self.tell_waiting(&mut writing, true) {
+            tracing::warn!("GraphTextIndex prepares nothing ahead: {e}");
+            return;
+        }
         writing.write(change);
         writing.ahead = Ahead::Prepared(prepared);
         if let Err(e) = writing.index.prepare() {
@@ -292,6 +418,12 @@ impl SecondaryIndex for GraphTextIndex {
         }
     }
 
+    fn write_waiting(&self) {
+        if let Err(e) = self.show_waiting() {
+            tracing::warn!("the text index still holds documents back: {e}");
+        }
+    }
+
     /// OUT-OF-LOCK rebuild from the live nodes of `core` (safe here — no topology lock is held
     /// on the kill-switch / maintenance path). It leaves exactly the live set and writes only
     /// the documents that differ, so a graph whose stored index is up to date is loaded without
@@ -302,12 +434,16 @@ impl SecondaryIndex for GraphTextIndex {
                 .get_node_properties(&id)
                 .as_deref()
                 .and_then(decode_props)
-                .and_then(|m| extract_text(&m))
+                .map(|row| extract_text(&row))
                 .unwrap_or_default();
             (id, body)
         });
         let mut writing = self.writing.lock_recovering("text index");
         writing.settle();
+        // The rows of the graph hold what waited.
+        writing.waiting.clear();
+        writing.waiting_bytes = 0;
+        let _ = self.tell_waiting(&mut writing, false);
         writing
             .index
             .reconcile(wanted)
@@ -338,19 +474,9 @@ impl ServedTextIndex {
         Self { core }
     }
 
-    /// `true` iff this graph has a maintained persistent text index registered that
-    /// covers the live source — the caller (the query handler) uses this to choose
-    /// between pushing a `RankText`/`FuseRrf` leg down into THIS adapter or falling back
-    /// to a snapshot-derived index (a graph created before the factory installed, or a
-    /// test harness with no `ServerIndexFactory` wired at all).
-    pub fn available(&self) -> bool {
-        self.read_current(|_| ()).is_some()
-    }
-
-    /// Run `read` against the registered [`GraphTextIndex`] iff its manifest covers the
-    /// live source version and counts; `None` otherwise (absent or stale index).
-    fn read_current<T>(&self, read: impl FnOnce(&GraphTextIndex) -> T) -> Option<T> {
-        read_current_index(&self.core, IndexKind::Text, read)
+    /// Read the kept text index of the graph, or say why it can not answer.
+    pub fn read<T>(&self, read: impl FnOnce(&GraphTextIndex) -> T) -> Result<T, String> {
+        read_kept_index(&self.core, IndexKind::Text, "text index", read)
     }
 }
 
@@ -361,9 +487,8 @@ impl medulla_exec_incremental::exec::TextSource for ServedTextIndex {
         query: &str,
         candidates: &[&str],
         k: usize,
-    ) -> Vec<medulla_text::TextHit> {
-        self.read_current(|text| text.search_within(query, candidates, k))
-            .unwrap_or_default()
+    ) -> Result<Vec<medulla_text::TextHit>, String> {
+        self.read(|text| text.search_within(query, candidates, k))?
     }
 }
 
@@ -486,7 +611,9 @@ impl SecondaryIndex for GraphTemporalIndex {
                 tracing::warn!("GraphTemporalIndex delete_series({sid}) failed: {e}");
             }
         }
-        for nc in change.added_nodes.iter().chain(&change.updated_nodes) {
+        let updated = change.updated_nodes.iter();
+        let updated = updated.filter(|nc| nc.touches(&["measurements"]));
+        for nc in change.added_nodes.iter().chain(updated) {
             if let Some(pts) = nc
                 .properties_msgpack
                 .as_deref()
@@ -613,16 +740,9 @@ impl SecondaryIndex for DerivedOwlIndex {
 
 // ── spatial (CONCEPT:MEDULLA-KG.storage.incremental-spatial, L37) ─────────────────────────
 
-/// The canonical spatial-geometry property key a maintained index derives its bboxes
-/// from. Deliberately narrower than medulla-plan's ephemeral fallback (`geometry_from_value`,
-/// which also accepts the `geom` alias) — the SAME "fixed key list vs the fallback's
-/// wider one" asymmetry [`GraphTextIndex`]'s `TEXT_KEYS` has relative to the
-/// snapshot-derived text fallback, and for the identical reason: it makes the served
-/// pushdown differentially provable (see `served_spatial_scan_pushes_down_into_persistent_index_not_snapshot_fallback`
-/// in `tests/served_query_completeness.rs`) — a node whose geometry lives under `geom`
-/// matches the ephemeral fallback but is invisible to this maintained index.
+/// The keys that hold the geometry of a row, the first one it has counts.
 #[cfg(feature = "geo")]
-const SPATIAL_GEOMETRY_KEY: &str = "geometry";
+const GEOMETRY_KEYS: [&str; 2] = ["geometry", "geom"];
 
 /// Decode `props`'s `type` (the spatial LAYER, matching medulla-plan's `spatial_scan`
 /// convention) and its `geometry` WKT into a `(layer, bbox)` pair — `None` when either is
@@ -634,7 +754,10 @@ fn extract_layer(props: &serde_json::Map<String, serde_json::Value>) -> Option<S
 
 #[cfg(feature = "geo")]
 fn extract_bbox(props: &serde_json::Map<String, serde_json::Value>) -> Option<medulla_geo::Bbox> {
-    let wkt = props.get(SPATIAL_GEOMETRY_KEY)?.as_str()?;
+    let wkt = GEOMETRY_KEYS
+        .iter()
+        .find_map(|key| props.get(*key))?
+        .as_str()?;
     medulla_geo::parse_wkt(wkt).ok()?.bbox()
 }
 
@@ -805,12 +928,8 @@ impl SecondaryIndex for GraphSpatialIndex {
     /// Incremental maintenance for a committed batch. Reads content from the captured
     /// blobs only (never `core`). An ADD carries the FULL blob, so a node with no
     /// `type`/`geometry` simply has neither key (no-op — nothing to index). An UPDATE
-    /// (CAS) carries only the touched fields: when it carries a NEW geometry but not
-    /// `type` (the common "move this object" write), the node's LAST KNOWN layer (from
-    /// `items`) is reused so the entry stays correctly bucketed without requiring every
-    /// geometry-only update to also restate `type`. An update that touches NEITHER key
-    /// is a no-op, leaving the prior entry (if any) untouched — mirroring the text
-    /// index's "no text field touched" no-op.
+    /// carries the row as it is after the write. A row without a type keeps the last known
+    /// layer of its entry.
     fn apply_delta(&self, _core: &GraphCore, change: &ChangeSet) -> Result<(), IndexError> {
         let mut st = self.state.lock_recovering("spatial index");
         for id in &change.removed_nodes {
@@ -898,25 +1017,17 @@ impl ServedSpatialIndex {
     pub fn new(core: std::sync::Arc<GraphCore>) -> Self {
         Self { core }
     }
-
-    /// `true` iff this graph has a maintained persistent spatial index registered
-    /// AND fully backfilled from its source graph. The caller uses this to choose
-    /// between pushdown and the snapshot-derived fallback; merely registering an
-    /// empty/incomplete recovery or paged-lazy-open index is never sufficient.
-    pub fn available(&self) -> bool {
-        read_current_index::<GraphSpatialIndex, _>(&self.core, IndexKind::Spatial, |_| ()).is_some()
-    }
 }
 
 #[cfg(feature = "geo")]
 impl medulla_exec_incremental::exec::SpatialSource for ServedSpatialIndex {
-    fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Vec<String> {
-        read_current_index(
+    fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Result<Vec<String>, String> {
+        read_kept_index(
             &self.core,
             IndexKind::Spatial,
+            "spatial index",
             |index: &GraphSpatialIndex| index.query_bbox(layer, bbox),
         )
-        .unwrap_or_default()
     }
 }
 
@@ -1120,6 +1231,7 @@ mod batch_update_tests {
                     .downcast_ref::<GraphTextIndex>()
                     .expect("graph text index")
                     .search(query, 10)
+                    .unwrap()
                     .into_iter()
                     .map(|hit| hit.id)
                     .collect()
@@ -1132,6 +1244,13 @@ mod batch_update_tests {
     // spec: MEDULLA-TYPED-PACKS-R106.36
     #[test]
     fn documents_written_ahead_are_found_with_their_change() {
+        // A small change waits for a search; a large one is written before it is published.
+        for beside in [0, WAITING_DOCUMENTS / 8] {
+            written_ahead(beside);
+        }
+    }
+
+    fn written_ahead(beside: usize) {
         use medulla_kernel::graph_delta::{GraphRowDelta, GroupPublication};
         let core = std::sync::Arc::new(GraphCore::new());
         core.register_index(Box::new(GraphTextIndex::new(
@@ -1141,7 +1260,10 @@ mod batch_update_tests {
         let adds = |id: &str, text: &str| {
             let after = GraphCore::new();
             let row = rmp_serde::to_vec_named(&serde_json::json!({"text": text})).unwrap();
-            after.add_node(id.to_string(), row);
+            after.add_node(id.to_string(), row.clone());
+            for n in 0..beside {
+                after.add_node(format!("beside-{n}"), b"\x80".to_vec());
+            }
             GraphRowDelta::between(&GraphCore::new().snapshot(), &after.snapshot()).unwrap()
         };
         let of = |deltas: Vec<GraphRowDelta>| {
@@ -1167,12 +1289,68 @@ mod batch_update_tests {
             adds("one", "lion"),
         ]);
         group.settle(&core, true);
+        let ahead = |text: &GraphTextIndex| text.writing.lock().unwrap().ahead != Ahead::Nothing;
+        let is_ahead = core.indexes().with_server_index(IndexKind::Text, |index| {
+            ahead(index.as_any().downcast_ref().unwrap())
+        });
+        assert_eq!(is_ahead, Some(beside > 0));
         assert!(text_hits(&core, "zebra").is_empty());
         group.publish_to(&core, 2).unwrap();
         assert_eq!(text_hits(&core, "zebra"), ["two"]);
         assert_eq!(text_hits(&core, "lion"), ["one"]);
         assert_eq!(core.version(), 4);
-        assert!(ServedTextIndex::new(core.clone()).available());
+        assert!(ServedTextIndex::new(core.clone()).read(|_| ()).is_ok());
+    }
+
+    /// The documents of small changes are written together by the next search, or by the engine
+    /// when none comes. A row that is taken out leaves the index at once.
+    // spec: MEDULLA-TYPED-PACKS-R106.36
+    #[test]
+    fn small_changes_wait_for_a_search_and_a_removal_does_not() {
+        let core = GraphCore::new();
+        let text = GraphTextIndex::new(medulla_text::TextIndex::in_memory().unwrap());
+        let row = |body: &str| rmp_serde::to_vec_named(&serde_json::json!({"text": body})).unwrap();
+        let write = |id: &str, body: &str| {
+            let mut change = ChangeSet::new();
+            let node = medulla_graph_core::index::NodeChange::with_properties(id.into(), row(body));
+            change.added_nodes.push(node);
+            text.apply_delta(&core, &change).unwrap();
+        };
+        let waiting = || text.writing.lock().unwrap().waiting.len();
+        let found = |word: &str| -> Vec<String> {
+            let hits = text.search(word, 9).unwrap();
+            let mut ids: Vec<_> = hits.into_iter().map(|hit| hit.id).collect();
+            ids.sort();
+            ids
+        };
+        write("a", "zebra");
+        write("b", "zebra");
+        write("a", "lion");
+        assert_eq!(waiting(), 2);
+        assert_eq!(found("zebra"), ["b"]);
+        assert_eq!(waiting(), 0);
+        assert_eq!(found("lion"), ["a"]);
+
+        write("c", "zebra");
+        text.write_waiting();
+        assert_eq!(
+            (waiting(), found("zebra")),
+            (0, vec!["b".into(), "c".into()])
+        );
+
+        write("d", "zebra");
+        let mut removal = ChangeSet::new();
+        removal.removed_nodes.push("b".into());
+        text.apply_delta(&core, &removal).unwrap();
+        assert_eq!(
+            (waiting(), found("zebra")),
+            (0, vec!["c".into(), "d".into()])
+        );
+
+        for n in 0..=WAITING_DOCUMENTS {
+            write(&format!("n{n}"), "zebra");
+        }
+        assert!(waiting() < WAITING_DOCUMENTS, "what waits has a bound");
     }
 
     #[test]
@@ -1195,7 +1373,7 @@ mod batch_update_tests {
         .unwrap();
         medulla_graph_algos::algorithms::batch_update(&core, &update).unwrap();
         core.mark_dirty();
-        assert!(ServedTextIndex::new(core.clone()).available());
+        assert!(ServedTextIndex::new(core.clone()).read(|_| ()).is_ok());
         assert!(text_hits(&core, "legacy").is_empty());
         assert_eq!(text_hits(&core, "current"), vec!["doc"]);
 

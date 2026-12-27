@@ -59,6 +59,34 @@ description. `UPDATE` (`INSERT/DELETE DATA`, `DELETE/INSERT WHERE`, `CLEAR`, `CR
 graph-management `COPY`/`MOVE`/`ADD` — MEDULLA-134) mutates the graph through a `GraphStore`; `LOAD` is
 intentionally unsupported (the write path does no HTTP fetch).
 
+## Large graphs and the budget of a read {#large-graphs}
+
+The setting `sparql.read_max_bytes` limits what one query holds in memory. By default (0) it is a
+sixteenth of the memory the engine may use: 80% of the host or of the limit of its container. The
+least is 64 MiB and the most 16 GiB. The setting also decides where a query reads:
+
+- The view of the reader is read when it is in memory already or when it fits the budget. This is
+  fast, and the next questions of the same reader use the same view.
+- Otherwise the query reads the store and makes no copy of the graph.
+
+| Memory of the host | Budget of a query | The store is read from about |
+| --- | --- | --- |
+| 8 GiB | 0.4 GiB | 210,000 nodes and as many edges |
+| 32 GiB | 1.6 GiB | 860,000 nodes and as many edges |
+| 64 GiB | 3.2 GiB | 1,700,000 nodes and as many edges |
+| 128 GiB | 6.4 GiB | 3,400,000 nodes and as many edges |
+
+A query on the store finds the statements of a named subject directly. A pattern that names only a
+predicate or an object reads the whole graph once. Raise the setting if such questions are frequent
+and the server has the memory.
+
+The setting `sparql.store_reads` limits how many queries read the store at the same time. By default
+(0) it is a quarter of the cores the engine may use, from 2 to 16. One person has at most half of
+them. A further query waits up to 30 seconds and is then refused with `BUSY`; try again. A query ends
+when its request ends or its client leaves. A step that would hold more than
+the budget is refused with `SPARQL_READ_TOO_LARGE`, never answered in part. A query with `explain`
+names the source in `read_from`.
+
 ## Content negotiation & serialization matrix (MEDULLA-KG.ontology.content-negotiation-serializers/136/137)
 
 `/sparql` is `Accept`-aware, with a per-form default and an `output=`/`format=` override:

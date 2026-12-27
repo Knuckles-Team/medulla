@@ -112,13 +112,11 @@ pub struct DurableOutboxDelivery {
     delivered_at_ms: Option<u64>,
 }
 
-pub const NODES: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("nodes");
 /// The WorkItem state-transition ledger, keyed `(graph, work_item_id, lifecycle_revision)`; the
 /// value is the sealed MessagePack of `WorkItemTransitionEntry`
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1).
 pub const WORK_ITEM_TRANSITIONS: TableDefinition<(&str, &str, u64), &[u8]> =
     TableDefinition::new("work_item_transitions");
-pub const EDGES: TableDefinition<(&str, &str, &str, u32), &[u8]> = TableDefinition::new("edges");
 pub const SEMANTIC: TableDefinition<&str, &[u8]> = TableDefinition::new("semantic_store");
 // Tamper-evident hash-chained audit log (CONCEPT:MEDULLA-KG.sharding.row-level-security, feature `security`). One
 // row per durable mutation, keyed `(graph, seq)`, value = `prev_hash | entry_hash |
@@ -210,7 +208,7 @@ pub const RAFT_LOG: TableDefinition<(u64, u64), &[u8]> = TableDefinition::new("r
 // in-doubt txn survives a coordinator/participant crash between PREPARE and COMMIT
 // and is resolved on restart. Lives in the authoritative shard for the same-file reason
 // as the Raft log; the PURE put/clear/scan logic lives here (shared store) next to
-// NODES/EDGES/purge_graph_rows, while the writer-thread `Cmd` arms in `redb_backend`
+// the graph rows/purge_graph_rows, while the writer-thread `Cmd` arms in `redb_backend`
 // call into it (mirrors how the graph-row machinery is shared, CONCEPT:MEDULLA-KG.backend.engine-modes).
 pub const XSHARD_PREPARE: TableDefinition<(&str, u64), &[u8]> =
     TableDefinition::new("xshard_prepare");
@@ -278,7 +276,32 @@ pub struct DurableCrypto<'a> {
     _marker: std::marker::PhantomData<&'a ()>,
 }
 
+/// The key of a store, kept by the rows of a graph that a reader or a write has open.
+#[derive(Clone, Default)]
+pub struct StoreCipher {
+    #[cfg(feature = "security")]
+    cipher: Option<medulla_kernel::crypto::ValueCipher>,
+}
+
+impl StoreCipher {
+    /// The key as the row functions take it.
+    pub fn as_crypto(&self) -> DurableCrypto<'_> {
+        #[cfg(feature = "security")]
+        return DurableCrypto::new(self.cipher.as_ref());
+        #[cfg(not(feature = "security"))]
+        DurableCrypto::none()
+    }
+}
+
 impl<'a> DurableCrypto<'a> {
+    /// The key to keep.
+    pub fn owned(&self) -> StoreCipher {
+        StoreCipher {
+            #[cfg(feature = "security")]
+            cipher: self.cipher.cloned(),
+        }
+    }
+
     /// A no-op handle (encryption off / not compiled).
     pub fn none() -> Self {
         DurableCrypto::default()
@@ -309,37 +332,25 @@ impl<'a> DurableCrypto<'a> {
         Cow::Borrowed(plaintext)
     }
 
-    /// [`Self::seal`] for the payload of one node row that a write brings. Every write of every
-    /// caller passes here or through [`Self::seal_edge`], with or without sign-in, so the form of a
-    /// row is judged here: it is a property map (MEDULLA-UNIFIED-DATA-PLANE-R798.4).
-    #[inline]
-    pub fn seal_node<'b>(
-        &self,
-        node_id: &str,
-        plaintext: &'b [u8],
-    ) -> Result<Cow<'b, [u8]>, String> {
-        let sealed = self.seal_kept_node(node_id, plaintext)?;
+    /// Judge the form of a node row that a write brings: it is a property map
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R798.4).
+    pub fn check_node(&self, node_id: &str, plaintext: &[u8]) -> Result<(), String> {
+        self.check_kept_node(node_id, plaintext)?;
         #[cfg(feature = "security")]
         if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) {
-            return Ok(sealed);
+            return Ok(());
         }
-        refuse_no_map(plaintext, || format!("node '{node_id}'"))?;
-        Ok(sealed)
+        refuse_no_map(plaintext, || format!("node '{node_id}'"))
     }
 
-    /// [`Self::seal`] for the payload of one node row a store holds already, from a checkpoint or a
-    /// backup. An earlier release may have stored a row of another form, and the copy keeps it. A
-    /// payload this store could not open again is refused, because one such row makes the whole
-    /// graph unreadable.
+    /// [`Self::check_node`] for a row a store holds already, from a checkpoint or a backup. An
+    /// earlier release may have stored a row of another form, and the copy keeps it. A payload
+    /// this store could not open again is refused, because one such row makes the whole graph
+    /// unreadable.
     ///
-    /// The sealed payload of a served media row is opened as [`Self::unseal_node`] describes. Such
-    /// a row holds nothing else: another payload under its id is refused (MEDULLA-IDENTITY-R760.10).
-    #[inline]
-    pub fn seal_kept_node<'b>(
-        &self,
-        node_id: &str,
-        plaintext: &'b [u8],
-    ) -> Result<Cow<'b, [u8]>, String> {
+    /// A served media row holds the sealed payload of the media runtime and nothing else: another
+    /// payload under its id is refused (MEDULLA-IDENTITY-R760.10).
+    pub fn check_kept_node(&self, node_id: &str, plaintext: &[u8]) -> Result<(), String> {
         #[cfg(feature = "security")]
         if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX)
             && !medulla_kernel::crypto::is_sealed(plaintext)
@@ -351,38 +362,36 @@ impl<'a> DurableCrypto<'a> {
         match self.refuse_unopenable(plaintext) {
             #[cfg(feature = "security")]
             Err(UnsealFailure::SealedWithoutKey)
-                if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) => {}
-            Err(cause) => return Err(payload_refusal(&format!("node '{node_id}'"), cause)),
-            Ok(()) => {}
+                if node_id.starts_with(medulla_kernel::crypto::SERVED_MODALITY_ROW_PREFIX) =>
+            {
+                Ok(())
+            }
+            Err(cause) => Err(payload_refusal(&format!("node '{node_id}'"), cause)),
+            Ok(()) => Ok(()),
         }
-        Ok(self.seal(plaintext))
     }
 
-    /// [`Self::seal_node`] for the payload of one edge row.
-    #[inline]
-    pub fn seal_edge<'b>(
+    /// [`Self::check_node`] for an edge row.
+    pub fn check_edge(
         &self,
         source_id: &str,
         target_id: &str,
-        plaintext: &'b [u8],
-    ) -> Result<Cow<'b, [u8]>, String> {
-        let sealed = self.seal_kept_edge(source_id, target_id, plaintext)?;
-        refuse_no_map(plaintext, || format!("edge '{source_id}' -> '{target_id}'"))?;
-        Ok(sealed)
+        plaintext: &[u8],
+    ) -> Result<(), String> {
+        self.check_kept_edge(source_id, target_id, plaintext)?;
+        refuse_no_map(plaintext, || format!("edge '{source_id}' -> '{target_id}'"))
     }
 
-    /// [`Self::seal_kept_node`] for the payload of one edge row.
-    #[inline]
-    pub fn seal_kept_edge<'b>(
+    /// [`Self::check_kept_node`] for an edge row.
+    pub fn check_kept_edge(
         &self,
         source_id: &str,
         target_id: &str,
-        plaintext: &'b [u8],
-    ) -> Result<Cow<'b, [u8]>, String> {
+        plaintext: &[u8],
+    ) -> Result<(), String> {
         self.refuse_unopenable(plaintext).map_err(|cause| {
             payload_refusal(&format!("edge '{source_id}' -> '{target_id}'"), cause)
-        })?;
-        Ok(self.seal(plaintext))
+        })
     }
 
     /// The reason [`Self::open`] would give for the stored form of `plaintext`.
@@ -505,10 +514,10 @@ mod payload_tests {
         let cipher = ValueCipher::from_key_material(b"payload-test-key");
         for crypto in [DurableCrypto::none(), DurableCrypto::new(Some(&cipher))] {
             assert_eq!(
-                crypto.seal_node("a", &payload).unwrap_err(),
+                crypto.check_node("a", &payload).unwrap_err(),
                 "INVALID_ARGUMENT: the properties of node 'a' are above the size limit of a stored row"
             );
-            assert!(crypto.seal_edge("a", "b", &payload).is_err());
+            assert!(crypto.check_edge("a", "b", &payload).is_err());
         }
     }
 
@@ -520,38 +529,35 @@ mod payload_tests {
         let media = format!("{SERVED_MODALITY_ROW_PREFIX}document_a");
         let plain = DurableCrypto::none();
 
-        let node = plain.seal_node("a", &sealed).unwrap_err();
+        let node = plain.check_node("a", &sealed).unwrap_err();
         assert_eq!(
             node,
             "INVALID_ARGUMENT: the properties of node 'a' are not a property map"
         );
-        let edge = plain.seal_edge("a", "b", &sealed).unwrap_err();
+        let edge = plain.check_edge("a", "b", &sealed).unwrap_err();
         assert_eq!(
             edge,
             "INVALID_ARGUMENT: the properties of edge 'a' -> 'b' are not a property map"
         );
-        assert_eq!(plain.seal_node("a", &map).unwrap().as_ref(), map);
-        assert_eq!(plain.seal_edge("a", "b", &map).unwrap().as_ref(), map);
+        plain.check_node("a", &map).unwrap();
+        plain.check_edge("a", "b", &map).unwrap();
 
-        let stored = plain.seal_node(&media, &sealed).unwrap();
-        assert_eq!(plain.unseal_node("g", &media, &stored).unwrap(), sealed);
-        assert!(plain.seal_edge(&media, &media, &sealed).is_err());
+        plain.check_node(&media, &sealed).unwrap();
+        assert!(plain.check_edge(&media, &media, &sealed).is_err());
 
         let cipher = ValueCipher::from_key_material(b"payload-test-key");
         let keyed = DurableCrypto::new(Some(&cipher));
         for store in [&plain, &keyed] {
-            let refused = store.seal_node(&media, &map).unwrap_err();
+            let refused = store.check_node(&media, &map).unwrap_err();
             assert!(refused.contains("reserved for media records"), "{refused}");
         }
         // The copy of a store keeps what it finds; a write brings property maps only.
         for payload in [sealed.as_slice(), &[0], &[0x91, 1], &[], &[0x81, 1, 1]] {
-            let stored = keyed.seal_kept_node("a", payload).unwrap();
-            assert_eq!(keyed.unseal_node("g", "a", &stored).unwrap(), payload);
-            let stored = keyed.seal_kept_edge("a", "b", payload).unwrap();
-            assert_eq!(keyed.unseal(&stored).unwrap(), payload);
+            keyed.check_kept_node("a", payload).unwrap();
+            keyed.check_kept_edge("a", "b", payload).unwrap();
             for store in [&plain, &keyed] {
-                assert_eq!(store.seal_node("a", payload).unwrap_err(), node);
-                assert_eq!(store.seal_edge("a", "b", payload).unwrap_err(), edge);
+                assert_eq!(store.check_node("a", payload).unwrap_err(), node);
+                assert_eq!(store.check_edge("a", "b", payload).unwrap_err(), edge);
             }
         }
     }

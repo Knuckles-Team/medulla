@@ -160,8 +160,8 @@ fn terminal_or_superseded_lease_hides_but_does_not_erase_attachment() {
         let private_before = stored_plan(shard);
         with_node_rows(shard, "lifecycle", |nodes, transitions| {
             let id = run_owner::work_item_id(GRAPH, "tenant", "run")?;
-            let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-            let mut row: Row = decode_durable(bytes.value())?;
+            let bytes = nodes.get(id.as_str())?.unwrap();
+            let mut row: Row = decode_durable(&bytes)?;
             drop(bytes);
             assert!(!row.contains_key("task_plan"));
             row.insert(field.into(), value);

@@ -558,3 +558,35 @@ fn a_join_by_shared_values_gives_the_pairs_of_the_nested_loop_in_their_order() {
         assert_eq!(joined, nested, "round {round}");
     }
 }
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[test]
+fn a_query_ends_soon_after_its_request() {
+    let mut view = GraphView::default();
+    for at in 0..400 {
+        let row = serde_json::json!({ "name": format!("n{at}") });
+        let row = rmp_serde::to_vec_named(&row).unwrap();
+        view.node_properties
+            .insert(format!("urn:n{at}"), Arc::new(row));
+    }
+    let queries = [
+        // 25.6 billion solutions.
+        "SELECT (COUNT(*) AS ?n) WHERE { ?a <name> ?x . ?b <name> ?y . ?c <name> ?z . ?d <name> ?w }",
+        "SELECT (COUNT(*) AS ?n) WHERE { ?a <name> ?x . ?b <name> ?y . ?c <name> ?z \
+         OPTIONAL { ?d <name> ?w FILTER(?w = 'nobody') } }",
+    ];
+    for text in queries {
+        let ended = medulla_semantic_index::interrupt::scoped(
+            || true,
+            || {
+                execute(
+                    &Dataset::new(&view, Vec::new()),
+                    text,
+                    &Projection::raw(),
+                    None,
+                )
+            },
+        );
+        assert!(ended.is_err(), "{text}");
+    }
+}

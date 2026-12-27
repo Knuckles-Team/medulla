@@ -10,14 +10,14 @@ pub fn issue(
     graph: &str,
     request: &ApproveSourceQueryRequest,
     admitted_actor: Option<&str>,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
     committed_at_ms: u64,
 ) -> Result<SourceQueryApprovalIssued, String> {
     admitted_actor.ok_or("ACCESS_DENIED: source-query approval issuer unavailable")?;
     let (lease, approved) = request.lease_at(committed_at_ms)?;
-    if load_row(nodes, graph, &lease.lease_id, crypto)?.is_some() {
+    if load_row(nodes, &lease.lease_id)?.is_some() {
         return Ok(SourceQueryApprovalIssued {
             outcome: ControlLeaseIssueOutcome::Collision,
             approved: None,

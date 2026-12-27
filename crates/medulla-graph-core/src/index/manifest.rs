@@ -72,6 +72,14 @@ impl IndexManifest {
             && self.source_snapshot_version == source_snapshot_version
     }
 
+    /// Whether the index holds every row of a graph at `source_snapshot_version`, or of a later
+    /// version. The counts bind only at the same version.
+    pub fn answers_from(&self, source_snapshot_version: u64, nodes: u64, edges: u64) -> bool {
+        self.covers_source(source_snapshot_version, nodes, edges)
+            || (self.source_snapshot_version > source_snapshot_version
+                && self.covers_version(self.source_snapshot_version))
+    }
+
     /// Whether the manifest exactly describes the current source graph.
     ///
     /// Version-only checks were insufficient for recovered/catalog-only graphs:

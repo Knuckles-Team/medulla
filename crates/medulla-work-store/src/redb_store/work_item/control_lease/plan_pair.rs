@@ -7,15 +7,13 @@ use medulla_work_types_orchestration::{
 const PLAN_BINDING: &str = "pending_call_plan_binding";
 
 fn live_plan(
-    graph: &str,
     tenant: &str,
     expected: &PendingPlanPreimage,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<NodeRow, String> {
     expected.validate()?;
-    let row = load_row(nodes, graph, &expected.lease_id, crypto)?
+    let row = load_row(nodes, &expected.lease_id)?
         .filter(|row| is_tenant_control_lease(row, tenant))
         .ok_or("paired plan unavailable")?;
     let view = ControlLeaseView::from_row(&expected.lease_id, &row)?;
@@ -33,12 +31,10 @@ fn live_plan(
 }
 
 pub fn register(
-    graph: &str,
     request: &IssueControlLeaseRequest,
     lease: &mut NodeRow,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let Some(plan) = request
         .pending_call_registration
@@ -47,7 +43,7 @@ pub fn register(
     else {
         return Ok(());
     };
-    let row = live_plan(graph, &request.tenant, plan, nodes, now_ms, crypto)?;
+    let row = live_plan(&request.tenant, plan, nodes, now_ms)?;
     if request.issued_at_ms < property_u64(&row, "issued_at_ms")
         || request.expires_at_ms > property_u64(&row, "expires_at_ms")
         || request.hard_expires_at_ms > property_u64(&row, "hard_expires_at_ms")
@@ -62,12 +58,10 @@ pub fn register(
 }
 
 pub fn consume(
-    graph: &str,
     request: &TransitionControlLeaseRequest,
     lease: &NodeRow,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<(String, NodeRow)>, String> {
     if request.to != ControlLeaseTarget::Consumed {
         return Ok(None);
@@ -88,7 +82,7 @@ pub fn consume(
     if stored != Some(&encoded) || plan.lease_id == request.lease_id {
         return Err("paired plan does not match native registration".into());
     }
-    let mut row = live_plan(graph, &request.tenant, plan, nodes, now_ms, crypto)?;
+    let mut row = live_plan(&request.tenant, plan, nodes, now_ms)?;
     row.insert(
         "status".into(),
         ControlLeaseStatus::Consumed.as_stored().into(),

@@ -7,6 +7,8 @@ refused, never used.
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import time
 
@@ -146,8 +148,6 @@ async def test_anomalies_correlate_into_one_incident(start_medulla_server) -> No
         assert len(joined["incident_ids"]) == ENTITIES, "one incident per signature"
         # One write: each incident node and one evidence node for its one series.
         assert joined["nodes_written"] == 2 * ENTITIES
-        if profile == "release":
-            assert elapsed_ms < P99_BUDGET_MS, f"correlate took {elapsed_ms:.1f} ms"
 
         # Every reading is found through its incident ...
         held = [
@@ -169,7 +169,10 @@ async def test_anomalies_correlate_into_one_incident(start_medulla_server) -> No
         assert len(rows) == ENTITIES
         for row in rows:
             assert (row["at_ms"], row["last_at_ms"]) == (0, ANOMALIES // ENTITIES - 1)
-            assert row["reading_count"] == len(row["readings"]) == ANOMALIES // ENTITIES
+            assert row["readings_form"] == "at_ms,observed,baseline"
+            kept = json.loads(row["readings"])
+            assert row["reading_count"] == len(kept) == ANOMALIES // ENTITIES
+            assert kept[:2] == [[0, 300.0, 100.0], [1, 300.0, 100.0]]
             assert row["lowest"] == row["highest"] == row["observed"] == 300.0
 
         # The same readings again join the same incidents and write nothing:
@@ -177,5 +180,64 @@ async def test_anomalies_correlate_into_one_incident(start_medulla_server) -> No
         replay = _body(await client._send("IncidentCorrelate", request, GRAPH))
         assert sorted(replay["incident_ids"]) == sorted(joined["incident_ids"])
         assert replay["nodes_written"] == 0
+        # The bound stands last, so the answers above are judged when it is missed.
+        if profile == "release":
+            assert elapsed_ms < P99_BUDGET_MS, f"correlate took {elapsed_ms:.1f} ms"
+    finally:
+        await client.close()
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R760.6")
+@pytest.mark.asyncio
+async def test_no_way_in_takes_readings_that_do_not_fit(start_medulla_server) -> None:
+    """A write whose form, number and text of the readings disagree is refused."""
+    from medulla.client import MedullaClient
+
+    client = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    row = {
+        "type": "HealthAnomaly",
+        "entity_ref": "svc:way-in",
+        "readings_form": "at_ms,observed,baseline",
+        "reading_count": 2,
+        "readings": "[[1,2.0,3.0],[2,2.0,3.0]]",
+    }
+    try:
+        for name, value in (
+            ("reading_count", 3),
+            ("readings_form", "observed,at_ms"),
+            ("readings", "[[1,2.0,3.0]]"),
+            ("readings", "[[1, 2.0, 3.0], [2, 2.0, 3.0]]"),
+        ):
+            damaged = {**row, name: value}
+            with pytest.raises(Exception, match="readings of an evidence row"):
+                await client.nodes.add("anom-way-in", damaged)
+            operations = [
+                {"op": "upsert_node", "id": "anom-way-in", "properties": damaged}
+            ]
+            with pytest.raises(Exception, match="readings of an evidence row"):
+                await client.lifecycle.batch_update(operations)
+        for number in (math.nan, math.inf):
+            reading = {**_reading("svc:way-in", 1), "observed": number}
+            with pytest.raises(Exception, match="finite"):
+                await client._send(
+                    "IncidentCorrelate",
+                    {"anomalies": [reading], "window_ms": 60_000},
+                    GRAPH,
+                )
+        rows = await client.nodes.list_by_label("HealthAnomaly")
+        assert not [found for found in rows if "way-in" in found[0]]
+
+        await client.nodes.add("anom-way-in", row)
+        for change in ("reading_count = 3", "readings = '[]'", "readings_form = 'x'"):
+            with pytest.raises(Exception, match="readings of an evidence row"):
+                await client.query.cypher_write(
+                    f"MATCH (n) WHERE n.entity_ref = 'svc:way-in' SET n.{change}"
+                )
+        rows = await client.nodes.list_by_label("HealthAnomaly")
+        [kept] = [_body(found[1]) for found in rows if found[0] == "anom-way-in"]
+        assert {key: kept[key] for key in row} == row
     finally:
         await client.close()

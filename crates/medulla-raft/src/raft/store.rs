@@ -262,7 +262,12 @@ mod current_snapshot_schema_tests {
         assert!(rows.validate_schema().is_err());
 
         let mut orphaned = medulla_persistence_shardops::online_reshard::RawGraphRows::default();
-        orphaned.nodes.push(("node".to_string(), Vec::new()));
+        let place = (
+            medulla_persistence_shardops::online_reshard::StoredTable::Heads,
+            1,
+            0,
+        );
+        orphaned.stored_rows.push((place, Vec::new()));
         assert!(orphaned.durable_identity("graph").is_err());
 
         let durable = medulla_persistence_shardops::online_reshard::RawGraphRows {

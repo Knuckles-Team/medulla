@@ -17,7 +17,7 @@ use medulla_transaction::{AdmittedGroup, CurrentIntent, MaintenanceBatch, Scoped
 use redb::TableDefinition;
 
 /// A graph-scoped row of the shard: the key leads with the graph name.
-const NODES: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("nodes");
+const REQUESTS: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("audit_requests");
 /// A file-wide control row: keyed by Raft group and index, no graph component.
 const RAFT_LOG: TableDefinition<(u64, u64), &[u8]> = TableDefinition::new("raft_log");
 
@@ -182,7 +182,7 @@ impl Shard {
     ) {
         let member = group.member(index).unwrap();
         let rows = member.owner_rows(&self.graphs[index - 1], batch).unwrap();
-        rows.open_scoped_table(NODES)
+        rows.open_scoped_table(REQUESTS)
             .unwrap()
             .insert((graph_of(&self.graphs[index - 1]), key), b"row".as_slice())
             .unwrap();
@@ -279,11 +279,11 @@ fn a_scope_group_commits_every_members_rows_in_one_transaction() {
         .is_some());
     // The control scope cannot read a member's prefixed rows at all.
     assert!(control_read
-        .open_owner_table(NODES)
+        .open_owner_table(REQUESTS)
         .unwrap_err()
         .contains("scoped accessor"));
     assert!(control_read
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(REQUESTS)
         .err()
         .unwrap()
         .contains("owns no scope-prefixed rows"));
@@ -295,7 +295,7 @@ fn a_scope_group_commits_every_members_rows_in_one_transaction() {
             .kernel
             .read_scope(&shard.graphs[index])
             .unwrap();
-        let nodes = read.scoped_owner_table(NODES).unwrap();
+        let nodes = read.scoped_owner_table(REQUESTS).unwrap();
         assert!(nodes.get((graph, "node-1")).unwrap().is_some());
         // and it cannot address the other graph's row in the same table.
         let other = ["graph-a", "graph-b"][1 - index];
@@ -340,7 +340,7 @@ fn a_group_member_cannot_reach_another_members_rows() {
             .contains("only the file's control scope"));
         // Owner rows, ROW bound: A's own scoped accessor refuses B's key on
         // get, insert and remove, in the table they share.
-        let mut nodes = rows.open_scoped_table(NODES).unwrap();
+        let mut nodes = rows.open_scoped_table(REQUESTS).unwrap();
         assert_eq!(nodes.scope_key(), "graph-a");
         assert!(nodes.get(("graph-b", "node-1")).is_err());
         assert!(nodes.remove(("graph-b", "node-1")).is_err());
@@ -364,11 +364,11 @@ fn a_group_member_cannot_reach_another_members_rows() {
             .owner_rows(&shard.control, &control_batch)
             .unwrap();
         assert!(rows
-            .open_table(NODES)
+            .open_table(REQUESTS)
             .unwrap_err()
             .contains("scoped accessor"));
         assert!(rows
-            .open_scoped_table(NODES)
+            .open_scoped_table(REQUESTS)
             .err()
             .unwrap()
             .contains("owns no scope-prefixed rows"));
@@ -462,7 +462,7 @@ fn a_crash_before_the_group_commit_loses_the_raft_row_and_the_graph_row_together
         drop(read);
         let graph_read = shard.fixture.kernel.read_scope(&shard.graphs[0]).unwrap();
         assert!(graph_read
-            .scoped_owner_table(NODES)
+            .scoped_owner_table(REQUESTS)
             .unwrap()
             .get(("graph-a", "node-1"))
             .unwrap()
@@ -492,7 +492,7 @@ fn a_crash_before_the_group_commit_loses_the_raft_row_and_the_graph_row_together
         .is_some());
     let graph_read = shard.fixture.kernel.read_scope(&shard.graphs[0]).unwrap();
     assert!(graph_read
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(REQUESTS)
         .unwrap()
         .get(("graph-a", "node-1"))
         .unwrap()
@@ -630,7 +630,7 @@ fn a_replayed_member_is_terminal_and_the_group_still_commits() {
     let read_b = shard.fixture.kernel.read_scope(&shard.graphs[1]).unwrap();
     assert_eq!(version(&read_b).unwrap(), 1);
     assert!(read_b
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(REQUESTS)
         .unwrap()
         .get(("graph-b", "node-1"))
         .unwrap()
@@ -790,10 +790,10 @@ fn the_control_member_must_be_the_reserved_control_scope() {
         .unwrap_err()
         .contains("only the file's control scope"));
     assert!(rows
-        .open_table(NODES)
+        .open_table(REQUESTS)
         .unwrap_err()
         .contains("scoped accessor"));
-    rows.open_scoped_table(NODES)
+    rows.open_scoped_table(REQUESTS)
         .unwrap()
         .insert(("graph-a", "node-1"), b"row".as_slice())
         .unwrap();
@@ -1145,7 +1145,7 @@ fn a_retried_member_of_a_current_group_replays_while_fresh_members_commit() {
     assert_eq!(version(&read_b).unwrap(), 1);
     assert!(read_ledger(&read_b, "graph-b-2").unwrap().is_some());
     assert!(read_b
-        .scoped_owner_table(NODES)
+        .scoped_owner_table(REQUESTS)
         .unwrap()
         .get(("graph-b", "node-1"))
         .unwrap()

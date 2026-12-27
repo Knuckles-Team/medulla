@@ -270,10 +270,10 @@ pub async fn handle_policy_source_bind(
     with_marked_row_work(MarkedRowWork::ReviewRecord, commit).await
 }
 
-/// Apply the one node write under the graph lane. `false` means a competing
-/// bind committed first: the create found the node, or the compare-and-set
-/// found another `source_revision`.
-fn apply_node_write(core: &GraphCore, write: &Method) -> Result<bool, String> {
+/// Apply one write of a record under the graph lane. `false` means a competing
+/// write committed first: the create found the node, or the compare-and-set
+/// found other values.
+pub fn apply_node_write(core: &GraphCore, write: &Method) -> Result<bool, String> {
     match write {
         Method::CreateNodeIfAbsent {
             node_id,
@@ -286,13 +286,13 @@ fn apply_node_write(core: &GraphCore, write: &Method) -> Result<bool, String> {
         } => {
             let conditions = medulla_types::msgpack::decode_property_object(conditions_msgpack)
                 .map_err(|_| {
-                    "INVALID_ARGUMENT: policy source condition is malformed".to_string()
+                    "INVALID_ARGUMENT: the condition of the record is malformed".to_string()
                 })?;
             let updates = medulla_types::msgpack::decode_property_object(updates_msgpack)
-                .map_err(|_| "INVALID_ARGUMENT: policy source record is malformed".to_string())?;
+                .map_err(|_| "INVALID_ARGUMENT: the record is malformed".to_string())?;
             Ok(core.compare_and_set_fields(node_id, &conditions, &updates))
         }
-        _ => Err("INVALID_ARGUMENT: not a policy source node write".to_string()),
+        _ => Err("INVALID_ARGUMENT: not the write of a record".to_string()),
     }
 }
 

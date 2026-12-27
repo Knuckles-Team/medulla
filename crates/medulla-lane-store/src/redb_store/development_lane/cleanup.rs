@@ -24,6 +24,7 @@ use medulla_result_types::epistemic_operations::DevelopmentLaneQuotaUpdateReques
 use medulla_result_types::epistemic_operations::{DevelopmentLaneHoldState, HoldEvent};
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_store::redb_store::DurableCrypto;
+use medulla_store::redb_store::NodeRows;
 
 /// Load the bounded tenant/global policy snapshot.  The sorted pressure index
 /// supplies exact maxima for the non-tenant scope families; policy CAS never
@@ -193,15 +194,12 @@ pub fn cleanup_request_incomplete(request: &DevelopmentLaneCleanupCompleteReques
 /// with its typed correlation.  `Some(decision)` refuses the request.
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
 pub fn cleanup_work_item_decision(
-    graph: &str,
     request: &DevelopmentLaneCleanupCompleteRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     row: &DurableLaneHold,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<LaneDecision>, String> {
     let lifecycle_work_item = match load_work_item(
         nodes,
-        graph,
         &request.work_item_id,
         &request.tenant_ref,
         Some(&request.owner_id),
@@ -212,7 +210,6 @@ pub fn cleanup_work_item_decision(
         DevelopmentLaneWorkItemKind::Lifecycle,
         true,
         request.now_ms,
-        crypto,
         None,
         None,
     ) {
@@ -235,7 +232,6 @@ pub fn cleanup_work_item_decision(
     }
     if let Err(decision) = load_work_item(
         nodes,
-        graph,
         &request.cleanup_work_item_id,
         &request.tenant_ref,
         None,
@@ -246,7 +242,6 @@ pub fn cleanup_work_item_decision(
         DevelopmentLaneWorkItemKind::Cleanup,
         false,
         request.now_ms,
-        crypto,
         None,
         Some((
             &row.hold.hold_id,
@@ -281,14 +276,12 @@ pub fn cleanup_replay_matches(
 /// fence or the typed cleanup correlation.
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
 pub fn cleanup_tombstone_replay(
-    graph: &str,
     request: &DevelopmentLaneCleanupCompleteRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     row: &DurableLaneHold,
     policy_revision: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(Vec<u8>, bool), String> {
-    if let Some(decision) = cleanup_work_item_decision(graph, request, nodes, row, crypto)? {
+    if let Some(decision) = cleanup_work_item_decision(request, nodes, row)? {
         return Ok((cleanup_result(decision, Some(row), policy_revision)?, false));
     }
     if !cleanup_replay_matches(row, request) {
@@ -311,7 +304,7 @@ pub fn cleanup_tombstone_replay(
 pub fn cleanup_live_hold(
     graph: &str,
     request: &DevelopmentLaneCleanupCompleteRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     tenant_index: &ScopedOwnerTableMut<(&str, &str, &str), &str>,
     lane_index: &mut ScopedOwnerTableMut<(&str, &str, &str), &str>,
@@ -325,7 +318,7 @@ pub fn cleanup_live_hold(
     global_policy_revision: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<(Vec<u8>, bool), String> {
-    if let Some(decision) = cleanup_work_item_decision(graph, request, nodes, &row, crypto)? {
+    if let Some(decision) = cleanup_work_item_decision(request, nodes, &row)? {
         return Ok((
             cleanup_result(decision, Some(&row), policy_revision)?,
             false,
@@ -413,7 +406,7 @@ pub fn cleanup_live_hold(
 pub fn apply_cleanup(
     graph: &str,
     request: &DevelopmentLaneCleanupCompleteRequest,
-    nodes: &ScopedOwnerTableMut<(&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     holds: &mut ScopedOwnerTableMut<(&str, &str), &[u8]>,
     tenant_index: &ScopedOwnerTableMut<(&str, &str, &str), &str>,
     lane_index: &mut ScopedOwnerTableMut<(&str, &str, &str), &str>,
@@ -470,7 +463,7 @@ pub fn apply_cleanup(
         ));
     }
     if row.hold.state == DevelopmentLaneHoldState::Cleaned {
-        return cleanup_tombstone_replay(graph, request, nodes, &row, policy_revision, crypto);
+        return cleanup_tombstone_replay(request, nodes, &row, policy_revision);
     }
     if !matches!(
         row.hold.state,

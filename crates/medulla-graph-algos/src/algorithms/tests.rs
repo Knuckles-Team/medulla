@@ -559,6 +559,31 @@ mod community_tests {
         assert!(!g.has_node("should-not-land"));
     }
 
+    /// A batch as a client sends it and the same batch as the engine writes it are one. What is no
+    /// JSON is refused wherever it stands, or the stamps of the engine would pass it by.
+    // spec: MEDULLA-DURABLE-KERNEL-R064.12
+    #[test]
+    fn a_batch_reads_the_same_in_each_encoding() {
+        let field = |key: &str| rmp_serde::to_vec(key).unwrap();
+        let sent = |last: &[u8]| {
+            let mut batch = vec![0x91, 0x84];
+            batch.extend([field("op"), field("upsert_node"), field("id"), field("a")].concat());
+            batch.extend([field("properties"), vec![0x82], field("z"), vec![0xcc, 5]].concat());
+            batch.extend([field("a"), vec![0xca], 0.5f32.to_be_bytes().to_vec()].concat());
+            batch.extend([field("more"), last.to_vec()].concat());
+            batch
+        };
+        let read = decode_batch_operations(&sent(&[0xc0])).unwrap();
+        let written = rmp_serde::to_vec_named(&serde_json::json!([
+            {"op": "upsert_node", "id": "a", "properties": {"a": 0.5, "z": 5}}
+        ]));
+        assert_eq!(read, decode_batch_operations(&written.unwrap()).unwrap());
+        // Bytes, and a map whose key is a number.
+        for other in [&[0xc4, 1, 7][..], &[0x81, 1, 1]] {
+            assert!(decode_batch_operations(&sent(other)).is_err());
+        }
+    }
+
     #[test]
     fn batch_decode_rejects_nested_allocation_bombs_and_oversized_ids() {
         assert!(decode_batch_operations(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());

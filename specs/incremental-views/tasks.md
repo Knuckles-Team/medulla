@@ -113,6 +113,7 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
 - [ ] T3448 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.7 The events of a sweep enter the reasoning image in one pass
 - [ ] T3458 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.8 Every event names its verified sender, and a caller sends none of the engine
 - [ ] T3484 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.9 The enrichment under a policy serves every tenant that the store holds (3.3.7)
+- [ ] T3487 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.10 A batch and a staged write name their rows to the projection
 - [ ] T3444 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.5 An image ahead of its graph is made again, and a restore removes the images
 - [ ] T3443 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.4 A sweep compares the graph it holds with the catalog
 - [ ] T3442 [US7] MEDULLA-INCREMENTAL-VIEWS-R018.3 A finished envelope is held to the events of the engine

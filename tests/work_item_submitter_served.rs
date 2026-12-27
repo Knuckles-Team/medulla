@@ -141,6 +141,7 @@ async fn call_keyed(
 
 fn submission(caller: Caller, id: &str) -> SubmitWorkItemRequest {
     SubmitWorkItemRequest {
+        conversation_id: None,
         conversation: None,
         run_id: None,
         child_input: None,
@@ -251,6 +252,9 @@ fn get(caller: Caller, id: &str, include_submitter: bool) -> Method {
 
 fn list(caller: Caller, submitter: Option<String>, include_submitter: bool) -> Method {
     Method::ListWorkItems {
+        states: Vec::new(),
+        lease_ended_before_ms: None,
+        conversation_id: None,
         tenant: caller.1.to_string(),
         cursor: None,
         limit: 50,

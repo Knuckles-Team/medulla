@@ -2,18 +2,18 @@
 
 use super::*;
 
-pub struct RenewWorkItemLeaseInput<'args, 'table, 'crypto> {
+pub struct RenewWorkItemLeaseInput<'args, 'table, 'crypto, 'w, 'g> {
     pub fence: WorkItemFenceKey<'args>,
     pub now_ms: u64,
     pub lease_ms: u64,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub crypto: DurableCrypto<'crypto>,
 }
 
 pub fn apply_renew_work_item_lease_row(
-    input: RenewWorkItemLeaseInput<'_, '_, '_>,
+    input: RenewWorkItemLeaseInput<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let RenewWorkItemLeaseInput {
         fence:
@@ -37,10 +37,7 @@ pub fn apply_renew_work_item_lease_row(
     if worker_id.trim().is_empty() || lease_ms == 0 {
         return Err("RenewWorkItemLease requires worker_id and non-zero lease_ms".into());
     }
-    let current = nodes
-        .get((graph, work_item_id))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?;
+    let current = nodes.get(work_item_id)?;
     // Every WorkItem result — including one that changed no row — MUST carry
     // `changed_work_item_ids`. The commit has already advanced the authoritative
     // graph version by the time `commit_work_item` reads this field, so a shape
@@ -323,7 +320,7 @@ pub fn apply_cas_work_item_metadata_row(
     graph: &str,
     request: &medulla_result_types::epistemic_operations_ext::CasWorkItemMetadataRequest,
     authoritative_now_ms: u64,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
@@ -347,10 +344,7 @@ pub fn apply_cas_work_item_metadata_row(
         })?))
     };
 
-    let current = nodes
-        .get((graph, work_item_id.as_str()))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?;
+    let current = nodes.get(work_item_id.as_str())?;
     let Some(bytes) = current else {
         return respond(CasWorkItemMetadataOutcome::NotFound, vec![]);
     };

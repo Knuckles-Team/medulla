@@ -198,10 +198,8 @@ pub struct RestoreReceipt {
     pub restored_shards: usize,
     /// Distinct graphs imported.
     pub graphs: usize,
-    /// Node rows imported.
-    pub nodes: u64,
-    /// Edge rows imported.
-    pub edges: u64,
+    /// Stored rows of the nodes and edges imported: blocks, directories and pieces.
+    pub stored_rows: u64,
     /// Semantic-store rows imported.
     pub semantic: u64,
     /// Audit-chain rows imported, verbatim.

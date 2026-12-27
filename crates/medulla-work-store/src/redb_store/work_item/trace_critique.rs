@@ -34,13 +34,12 @@ pub fn read_trace_critique(
 ) -> Result<TraceCritiquePage, String> {
     let handle = shard.graph(graph)?;
     let snapshot = shard.read(&handle)?;
-    let nodes = snapshot.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&snapshot, crypto)?;
     read_critique(query, content_authorized, page_limit, |node_id| {
-        let Some(bytes) = nodes.get((graph, node_id))? else {
+        let Some(bytes) = nodes.get(node_id)? else {
             return Ok(None);
         };
-        let row: serde_json::Map<String, serde_json::Value> =
-            decode_durable(&crypto.unseal(bytes.value())?)?;
+        let row: serde_json::Map<String, serde_json::Value> = decode_durable(&bytes)?;
         let ours = row
             .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
             .and_then(serde_json::Value::as_str)
@@ -58,12 +57,8 @@ pub fn read_trace_critique(
         if !reader.all_items {
             // The terminal commit bound the receipt to its item, which stands in this graph.
             let submitter = nodes
-                .get((graph, property_string(&row, "work_item_id")))?
-                .map(|bytes| {
-                    crypto.unseal(bytes.value()).and_then(|bytes| {
-                        decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)
-                    })
-                })
+                .get(property_string(&row, "work_item_id"))?
+                .map(|bytes| decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes))
                 .transpose()?
                 .and_then(|row| {
                     medulla_work_types_orchestration::work_item_read::submitter_of_row(&row)

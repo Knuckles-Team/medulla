@@ -12,12 +12,11 @@ use medulla_decision_types::decision::context_package::{
     ContextPackageBudget, ContextPackageSelection,
 };
 
-/// Why a rerank fell back to the input order. Closed.
+/// Why the scores of a rerank are scaled and not calibrated. Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackReason {
-    ScorerUnavailable,
     NoCalibration,
 }
 

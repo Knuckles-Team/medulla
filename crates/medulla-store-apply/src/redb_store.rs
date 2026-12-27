@@ -43,6 +43,8 @@ pub mod store_retirement;
 pub mod store_retry;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod store_state;
+#[cfg(test)]
+mod stored_reads_tests;
 pub mod stored_rows;
 
 use crossmodal::*;

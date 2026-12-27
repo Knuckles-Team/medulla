@@ -11,9 +11,10 @@ use medulla_storage::{
     export_graph_table_rows, owner_row_key, owner_table_names, visit_graph_scoped_tables,
     GraphTableVisitor, OwnerLayout, RowKey, ShardContents, TABLES_NOT_MOVED,
 };
+use medulla_storage_recovery::shard_tables::{GRAPH_BLOCKS, GRAPH_HEADS, GRAPH_PIECES};
 use medulla_storage_recovery::tables::TableRows;
 use medulla_store::redb_store::store_read::encode_meta_with_incarnation;
-use medulla_store::redb_store::{EDGES, NODES, XSHARD_DECISION_CERTIFICATE};
+use medulla_store::redb_store::XSHARD_DECISION_CERTIFICATE;
 use std::collections::{BTreeMap, BTreeSet};
 
 const AUDIT: &str = "read-audit~3atenant~2falpha";
@@ -118,8 +119,9 @@ fn scopes_of(dir: &Path) -> BTreeMap<String, Vec<TableRows>> {
                     }
                 };
             }
-            tables.push(paged!(NODES));
-            tables.push(paged!(EDGES));
+            tables.push(paged!(GRAPH_BLOCKS));
+            tables.push(paged!(GRAPH_HEADS));
+            tables.push(paged!(GRAPH_PIECES));
             assert!(scopes.insert(name, tables).is_none());
         }
     }
@@ -265,11 +267,11 @@ fn a_lost_or_changed_row_is_named() {
         let write = ShardWrite::open(&shard, &group, &members, &batches).unwrap();
         {
             let member = write.graph("alpha").unwrap();
-            let mut nodes = member.open_scoped_table(NODES).unwrap();
+            let mut blocks = member.open_scoped_table(GRAPH_BLOCKS).unwrap();
             if remove {
-                nodes.remove(("alpha", "")).unwrap();
+                blocks.remove(("alpha", 0)).unwrap();
             } else {
-                nodes.insert(("alpha", ""), &b"other"[..]).unwrap();
+                blocks.insert(("alpha", 0), &b"other"[..]).unwrap();
             }
         }
         write.finish().unwrap();
@@ -279,13 +281,15 @@ fn a_lost_or_changed_row_is_named() {
     let changed = before.require_moved_to(&contents_of(&moved)).unwrap_err();
     assert!(changed.starts_with("MOVE_INCOMPLETE"), "{changed}");
     assert!(
-        changed.contains("table nodes of 'alpha': 1 rows before, 1 rows after, with other content"),
+        changed.contains(
+            "table graph_blocks of 'alpha': 1 rows before, 1 rows after, with other content"
+        ),
         "{changed}"
     );
     change("remove-a-row", true);
     let lost = before.require_moved_to(&contents_of(&moved)).unwrap_err();
     assert!(
-        lost.contains("table nodes of 'alpha': 1 rows before, 0 rows after"),
+        lost.contains("table graph_blocks of 'alpha': 1 rows before, 0 rows after"),
         "{lost}"
     );
     std::fs::remove_dir_all(root).unwrap();

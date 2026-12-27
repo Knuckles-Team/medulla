@@ -763,6 +763,7 @@ pub fn submit_work_item(graph: &str, id: &str, max_attempts: u64) -> Method {
     };
     Method::SubmitWorkItem {
         request: Box::new(SubmitWorkItemRequest {
+            conversation_id: None,
             conversation: None,
             run_id: None,
             child_input: None,

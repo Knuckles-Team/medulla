@@ -72,6 +72,20 @@ pub async fn decay_all<S: ResidentProjectionHost + Send + Sync>(
     total
 }
 
+/// Write what the indexes of the graphs in memory hold back for their next reader.
+pub async fn write_waiting_index_entries<S: ResidentProjectionHost + Send + Sync>(
+    state: &Arc<RwLock<S>>,
+) {
+    let graphs = state.read().await.resident_graphs();
+    // A task that panicked is reported by the runtime; the next round tries again.
+    let _ = tokio::task::spawn_blocking(move || {
+        for (_, core) in graphs {
+            core.indexes().write_waiting();
+        }
+    })
+    .await;
+}
+
 /// How many nodes the graphs in memory hold above `max_nodes` each, all graphs together
 /// (MEDULLA-DURABLE-KERNEL-R086.6). Such a graph keeps every row: without some of them its
 /// rules, queries and counts would answer wrongly.

@@ -36,9 +36,8 @@ impl IdentityStore {
             CredentialOp::RegisterApprovalKey { request } => {
                 self.register_approval_key(request, stamp, ctx.now_ms)
             }
-            CredentialOp::InspectApprovalKey { request } => {
-                self.inspect_approval_key(request, stamp, ctx.now_ms)
-            }
+            // Answered by `reads`.
+            CredentialOp::InspectApprovalKey { .. } => Err(IdentityRefusal::InvalidRequest),
             CredentialOp::RevokeApprovalKey { request } => {
                 self.revoke_approval_key(request, stamp, ctx.now_ms)
             }

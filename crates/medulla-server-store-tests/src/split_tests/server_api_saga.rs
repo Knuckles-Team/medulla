@@ -310,12 +310,10 @@ fn reshard_report(
         graph: graph.into(),
         from_shard: 0,
         to_shard: 1,
-        nodes: 3,
-        edges: 2,
+        stored_rows: 5,
         semantic: 1,
         audit: 1,
-        delta_nodes: 0,
-        delta_edges: 0,
+        delta_rows: 0,
         no_op: false,
     }
 }

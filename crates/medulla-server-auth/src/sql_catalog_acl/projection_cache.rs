@@ -521,10 +521,7 @@ mod tests {
         let alice = who("alice");
         orders(&dir, &alice);
         let first = projection(&dir, &alice, "SELECT id FROM orders");
-        medulla_server_api_knob_config::identity_view::publish(
-            dir.to_str(),
-            &medulla_identity_core_types_store::store::IdentityStore::default(),
-        );
+        medulla_server_api_knob_config::identity_view::publish(dir.to_str(), Arc::default());
         let second = projection(&dir, &alice, "SELECT id FROM orders");
         assert!(!Arc::ptr_eq(&first._file, &second._file));
         let third = projection(&dir, &alice, "SELECT id FROM orders");

@@ -47,15 +47,12 @@ fn worker_digest(fence: &CasWorkItemMetadataLeaseFence) -> Result<String, String
 }
 
 pub fn work_item(
-    graph: &str,
     tenant: &str,
     fence: &PendingCallFence,
-    nodes: &NativeNodeRows<'_>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<NodeRow, String> {
     fence.validate()?;
-    let row = load_row(nodes, graph, &fence.work_item_id, crypto)?
-        .ok_or("pending WorkItem unavailable")?;
+    let row = load_row(nodes, &fence.work_item_id)?.ok_or("pending WorkItem unavailable")?;
     let metadata = row
         .get("metadata")
         .cloned()
@@ -90,18 +87,16 @@ pub fn live_worker(row: &NodeRow, fence: &CasWorkItemMetadataLeaseFence, now_ms:
 }
 
 pub fn registration(
-    graph: &str,
     request: &IssueControlLeaseRequest,
     lease: &mut NodeRow,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<(String, NodeRow)>, String> {
     let Some(registration) = &request.pending_call_registration else {
         return Ok(None);
     };
     let fence = &registration.work_item;
-    let mut work = work_item(graph, &request.tenant, fence, nodes, crypto)?;
+    let mut work = work_item(&request.tenant, fence, nodes)?;
     if work.contains_key(PENDING_REF)
         || !live_worker(&work, &registration.expected_lease, now_ms)
         || now_ms < request.issued_at_ms
@@ -119,12 +114,10 @@ pub fn registration(
 }
 
 pub fn transition(
-    graph: &str,
     request: &TransitionControlLeaseRequest,
     lease: &NodeRow,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<(String, NodeRow)>, String> {
     let pending = property_string(lease, "kind") == PENDING_CALL_KIND;
     if !pending {
@@ -145,9 +138,9 @@ pub fn transition(
         return Ok(None);
     }
     let mut work = if request.to == ControlLeaseTarget::Consumed {
-        consumption_work(graph, request, lease, nodes, now_ms, crypto)?
+        consumption_work(request, lease, nodes, now_ms)?
     } else {
-        load_row(nodes, graph, work_id, crypto)?.ok_or("pending WorkItem unavailable")?
+        load_row(nodes, work_id)?.ok_or("pending WorkItem unavailable")?
     };
     if property_string(&work, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
         != request.tenant
@@ -160,12 +153,10 @@ pub fn transition(
 }
 
 fn consumption_work(
-    graph: &str,
     request: &TransitionControlLeaseRequest,
     lease: &NodeRow,
-    nodes: &NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     now_ms: u64,
-    crypto: DurableCrypto<'_>,
 ) -> Result<NodeRow, String> {
     let work_id = property_string(lease, REGISTERED_WORK);
     let consume = request
@@ -177,7 +168,7 @@ fn consumption_work(
     {
         return Err("pending envelope mismatch".into());
     }
-    let work = work_item(graph, &request.tenant, &consume.work_item, nodes, crypto)?;
+    let work = work_item(&request.tenant, &consume.work_item, nodes)?;
     let worker = CasWorkItemMetadataLeaseFence {
         worker_ref: property_string(&work, "lease_owner").to_owned(),
         lease_epoch: property_u64(&work, "lease_epoch"),
@@ -194,7 +185,7 @@ fn consumption_work(
 pub fn write_pair(
     graph: &str,
     pair: Option<(String, NodeRow)>,
-    nodes: &mut NativeNodeRows<'_>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<String>, String> {

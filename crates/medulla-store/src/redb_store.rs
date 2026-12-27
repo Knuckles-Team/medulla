@@ -120,6 +120,7 @@ pub use store_rows::*;
 #[cfg(any(test, feature = "test-support"))]
 pub use store_types::{decode_durable, DurableCrypto};
 pub mod sealed_rows;
+pub mod segments;
 pub mod store_types;
 pub mod unreadable;
 
@@ -127,6 +128,7 @@ pub use commit_timing::CommitPhaseTimer;
 // The exact performance harness is a separate binary crate and must reach the
 // sole public item in `store_rows`; all remaining helpers in that module stay
 // private or crate-private.
+pub use segments::{EdgeRow, EdgeRows, GraphWrite, NodeContent, NodeRows, StoredRows};
 pub use store_types::*;
 pub use unreadable::{NodeUnreadable, UnsealFailure};
 
@@ -162,7 +164,7 @@ pub use operation_audit::{
 };
 pub use shard::{Shard, ShardWrite};
 // ── Cross-shard 2PC durable rows (CONCEPT:MEDULLA-KG.storage.lane-n-increment) — pure, server-INDEPENDENT ──
-// Shared store helpers (mirroring NODES/EDGES/purge_graph_rows): the `Cmd` arms in
+// Shared store helpers (as the graph rows and purge_graph_rows): the `Cmd` arms in
 // `redb_backend`'s off-reactor writer thread call straight into these.
 
 /// Build a unique process-local `.redb` fixture path for a kernel-owned-store

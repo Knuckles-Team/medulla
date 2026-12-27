@@ -15,13 +15,34 @@ pub const READ_MAX_SETTING: &str = "sparql.read_max_bytes";
 pub(super) struct ReadBudget {
     limit: u64,
     held: Cell<u64>,
+    steps: Cell<u64>,
 }
+
+/// The end of a query nobody waits for. The caller that asked for it drops the text.
+const ENDED: &str = "the query was ended";
+/// How much work is done between two looks at the request.
+const LOOK_AFTER: u64 = 1_024;
 
 impl ReadBudget {
     pub(super) fn of(limit: u64) -> Self {
         Self {
             limit,
             held: Cell::new(0),
+            steps: Cell::new(0),
+        }
+    }
+
+    /// Count `work` more, a solution handed on or two compared, and end the query when its request
+    /// is over.
+    pub(super) fn go_on(&self, work: usize) -> Result<(), String> {
+        let done = self.steps.get();
+        let now = done.wrapping_add(work as u64);
+        self.steps.set(now);
+        match done / LOOK_AFTER != now / LOOK_AFTER
+            && medulla_semantic_index::interrupt::requested()
+        {
+            true => Err(ENDED.to_string()),
+            false => Ok(()),
         }
     }
 
@@ -51,6 +72,7 @@ pub(super) struct Share<'b> {
 impl Share<'_> {
     /// Count `bytes` more, or refuse the query.
     pub(super) fn hold(&self, bytes: usize) -> Result<(), String> {
+        self.budget.go_on(1)?;
         let held = self.budget.held.get().saturating_add(bytes as u64);
         if held > self.budget.limit {
             return Err(format!(

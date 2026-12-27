@@ -1,26 +1,26 @@
 //! The rows of one graph in one read of the store (MEDULLA-FEDERATED-QUERY-R768.5).
 //!
-//! A dump page opens a read of its own, so two pages can stand on two versions. [`StoredRows`]
+//! A dump page opens a read of its own, so two pages can stand on two versions. [`GraphRead`]
 //! keeps one read: every row it gives and the version it names belong together. The store can not
 //! reuse the space of a removed row while an older read is open, so its holder ends it.
 
 use medulla_storage::{GraphShardOwner, ScopedRead};
 use medulla_store::redb_store::shard::Shard;
-use medulla_store::redb_store::{DurableCrypto, EDGES, NODES};
+use medulla_store::redb_store::{DurableCrypto, StoredRows};
 use medulla_store::stored_graph::{Run, StoredGraph, StoredNode, StoredPair};
 
-use super::dump::{open_payloads, read_catalog_record};
+use super::dump::read_catalog_record;
 
 /// See the module documentation.
-pub struct StoredRows<'a> {
-    read: ScopedRead<'a, GraphShardOwner>,
-    graph: String,
-    crypto: DurableCrypto<'a>,
+pub struct GraphRead<'a> {
+    /// Kept open: the version and the rows belong to it.
+    _read: ScopedRead<'a, GraphShardOwner>,
+    rows: StoredRows,
     version: u64,
     incarnation: String,
 }
 
-impl<'a> StoredRows<'a> {
+impl<'a> GraphRead<'a> {
     /// Open the one read; `None` for a graph the store does not have.
     pub fn open(
         shard: &'a Shard,
@@ -34,16 +34,15 @@ impl<'a> StoredRows<'a> {
         let read = shard.read(&handle)?;
         let version = medulla_transaction::version(&read)?;
         Ok(Some(Self {
-            read,
-            graph: graph.to_string(),
-            crypto,
+            rows: StoredRows::open(&read, crypto)?,
+            _read: read,
             version,
             incarnation: record.incarnation_id,
         }))
     }
 }
 
-impl StoredGraph for StoredRows<'_> {
+impl StoredGraph for GraphRead<'_> {
     fn version(&self) -> u64 {
         self.version
     }
@@ -53,53 +52,37 @@ impl StoredGraph for StoredRows<'_> {
     }
 
     fn pair(&self, source: &str, target: &str) -> Result<Vec<Vec<u8>>, String> {
-        let table = self.read.scoped_owner_table(EDGES)?;
-        let graph = self.graph.as_str();
-        let run = table.range_inclusive(
-            (graph, source, target, 0),
-            (graph, source, target, u32::MAX),
-        )?;
-        let mut rows = Vec::new();
-        for row in run {
-            let (_, value) = row.map_err(|error| error.to_string())?;
-            rows.push(self.crypto.unseal(value.value())?);
-        }
-        Ok(rows)
+        let edges = self.rows.edges_between(source, target)?;
+        Ok(edges.into_iter().map(|edge| edge.properties).collect())
     }
 
     fn node(&self, id: &str) -> Result<Option<Vec<u8>>, String> {
-        let nodes = self.read.scoped_owner_table(NODES)?;
-        let row = nodes.get((self.graph.as_str(), id))?;
-        let opened = row.map(|row| self.crypto.unseal_node(&self.graph, id, row.value()));
-        Ok(opened.transpose()?)
+        self.rows.get(id)
     }
 
     fn nodes(&self, from: &str, behind: bool, bytes: usize) -> Result<Run<StoredNode>, String> {
-        let table = self.read.scoped_owner_table(NODES)?;
-        let mut sealed: Vec<(String, Vec<u8>)> = Vec::new();
-        let (mut held, mut more) = (0, false);
-        for row in table.scope_rows_from((self.graph.as_str(), from))? {
-            let (key, value) = row?;
-            let (_, id) = key.value();
-            if behind && id == from {
-                continue;
+        let mut from = if behind {
+            format!("{from}\0")
+        } else {
+            from.to_owned()
+        };
+        let (mut rows, mut held) = (Vec::new(), 0);
+        loop {
+            let page = self.rows.next(&from, PAGE)?;
+            let whole = page.len() == PAGE;
+            for (id, content) in page {
+                if held >= bytes && !rows.is_empty() {
+                    return Ok(Run { rows, more: true });
+                }
+                let content = content?;
+                held += id.len() + content.len();
+                from = format!("{id}\0");
+                rows.push((id, content));
             }
-            if held >= bytes && !sealed.is_empty() {
-                more = true;
-                break;
+            if !whole {
+                return Ok(Run { rows, more: false });
             }
-            held += id.len() + value.value().len();
-            sealed.push((id.to_string(), value.value().to_vec()));
         }
-        let opened = open_payloads(&sealed, |(id, payload)| {
-            let opened = self.crypto.unseal_node(&self.graph, id, payload);
-            opened.map_err(String::from)
-        })?;
-        let ids = sealed.into_iter().map(|(id, _)| id);
-        Ok(Run {
-            rows: ids.zip(opened).collect(),
-            more,
-        })
     }
 
     fn edges(
@@ -109,42 +92,37 @@ impl StoredGraph for StoredRows<'_> {
         only: bool,
         bytes: usize,
     ) -> Result<Run<StoredPair>, String> {
-        let table = self.read.scoped_owner_table(EDGES)?;
-        let mut sealed: Vec<(String, String, Vec<u8>)> = Vec::new();
-        let (mut held, mut more) = (0, false);
-        for row in table.scope_rows_from((self.graph.as_str(), from, after.unwrap_or(""), 0))? {
-            let (key, value) = row?;
-            let (_, source, target, _) = key.value();
-            if only && source != from {
-                break;
-            }
-            if source == from && after == Some(target) {
-                continue;
-            }
-            let same = sealed
-                .last()
-                .is_some_and(|(of, to, _)| of == source && to == target);
-            if held >= bytes && !same && !sealed.is_empty() {
-                more = true;
-                break;
-            }
-            held += source.len() + target.len() + value.value().len();
-            let payload = value.value().to_vec();
-            sealed.push((source.to_string(), target.to_string(), payload));
-        }
-        let opened = open_payloads(&sealed, |(.., payload)| self.crypto.unseal(payload))?;
-        let mut rows: Vec<StoredPair> = Vec::new();
-        for ((source, target, _), content) in sealed.into_iter().zip(opened) {
-            match rows.last_mut() {
-                Some((of, to, contents)) if *of == source && *to == target => {
-                    contents.push(content);
+        let (mut rows, mut held): (Vec<StoredPair>, usize) = (Vec::new(), 0);
+        let (mut source, mut after) = (Some(from.to_owned()), after);
+        while let Some(at) = source {
+            for (target, edge) in self.rows.edges_from(&at)? {
+                if after.is_some_and(|after| target.as_str() <= after) {
+                    continue;
                 }
-                _ => rows.push((source, target, vec![content])),
+                let content = edge.properties;
+                let size = at.len() + target.len() + content.len();
+                match rows.last_mut() {
+                    Some((of, to, contents)) if *of == at && *to == target => {
+                        contents.push(content);
+                    }
+                    Some(_) if held >= bytes => return Ok(Run { rows, more: true }),
+                    _ => rows.push((at.clone(), target, vec![content])),
+                }
+                held += size;
             }
+            after = None;
+            source = if only {
+                None
+            } else {
+                self.rows.name_after(&at)?
+            };
         }
-        Ok(Run { rows, more })
+        Ok(Run { rows, more: false })
     }
 }
+
+/// How many nodes are read together.
+const PAGE: usize = 512;
 
 #[cfg(test)]
 mod tests {
@@ -156,7 +134,7 @@ mod tests {
     fn a_graph_the_store_does_not_have_opens_no_read() {
         let dir = tempfile::tempdir().unwrap();
         let shard = mutation_fixtures::open(&dir.path().join("graph-0.redb"));
-        assert!(StoredRows::open(&shard, "absent", DurableCrypto::default())
+        assert!(GraphRead::open(&shard, "absent", DurableCrypto::default())
             .unwrap()
             .is_none());
     }

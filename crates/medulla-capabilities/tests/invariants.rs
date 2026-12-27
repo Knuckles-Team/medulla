@@ -4,7 +4,7 @@ use medulla_capabilities::{
     gen_ledger, method_policy_entries, policy, protocol_policy_inventory, DurabilityDomain,
     MethodPolicy, PolicyAccess, TxnParticipation,
 };
-use medulla_protocol_types::{protocol::CypherMode, protocol::Method};
+use medulla_protocol_types::{mutation_batch::REMOVALS, protocol::CypherMode, protocol::Method};
 
 #[test]
 fn method_policy_registry_is_unique_and_covers_every_method_variant() {
@@ -79,6 +79,53 @@ fn is_durable_implies_a_non_none_domain() {
             );
         }
     }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.7
+#[test]
+fn every_command_named_as_a_removal_folds_at_once() {
+    const WORDS: &[&str] = &[
+        "Clean",
+        "Clear",
+        "Delete",
+        "Detach",
+        "Discard",
+        "Drop",
+        "Erase",
+        "Evict",
+        "Expire",
+        "Forget",
+        "Mask",
+        "Prune",
+        "Purge",
+        "Redact",
+        "Remove",
+        "Retention",
+        "Retire",
+        "Retract",
+        "Revert",
+        "Revoke",
+        "Supersede",
+        "Sweep",
+        "Tombstone",
+        "Truncate",
+        "Unshare",
+        "Withdraw",
+    ];
+    // They end the hold on a capacity. The row of the job keeps its content.
+    const ENDS_A_HOLD: &[&str] = &["ReclaimExpiredCapacity", "RevokeCapacity"];
+    for (name, p, _) in method_policy_entries() {
+        let removes = p.mutates && WORDS.iter().any(|word| name.contains(word));
+        assert!(
+            !removes || REMOVALS.contains(&name) || ENDS_A_HOLD.contains(&name),
+            "{name}: a removal belongs to REMOVALS"
+        );
+    }
+    let all = Method::variant_names();
+    assert!(
+        REMOVALS.iter().all(|name| all.contains(name)),
+        "REMOVALS names no other command"
+    );
 }
 
 #[test]

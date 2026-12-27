@@ -145,7 +145,7 @@ fn a_lease_listing_selects_the_tenants_leases_by_kind_status_and_grant() {
     request.validate().unwrap();
     let mut scan = KeysetScan::new(&request);
     for (id, row) in &rows {
-        assert!(scan.offer(id, 10, row).unwrap());
+        assert!(scan.offer((id, id), 10, row).unwrap());
     }
     let page = scan.finish();
     let ids: Vec<&str> = page

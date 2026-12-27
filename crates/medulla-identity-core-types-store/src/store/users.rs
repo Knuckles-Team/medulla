@@ -16,7 +16,9 @@ use medulla_identity_core_types::identity::requests::{
 use medulla_identity_core_types::identity::requests_admin::{ListQuery, MAX_PAGE};
 use medulla_identity_core_types::identity::stamp::IdentityStamp;
 use medulla_identity_core_types::identity::text::{bounded_opt, email, MAX_NAME_BYTES};
-use medulla_identity_core_types::identity::views::{CredentialFacts, IdentityReply, UserView};
+use medulla_identity_core_types::identity::views::{
+    CredentialFacts, IdentityReply, UserStanding, UserView,
+};
 use medulla_identity_core_types::identity::{
     normalize_username, validate_principal_id, IdentityRefusal, ADMINISTRATORS_GROUP, MAX_USERS,
     USER_ROLE,
@@ -46,11 +48,11 @@ impl IdentityStore {
                 );
                 Ok(IdentityReply::Done { changed: true })
             }
-            UserOp::Get { request } => Ok(IdentityReply::User(self.view_of(&request.id)?)),
-            UserOp::List { request } => Ok(IdentityReply::Users(self.list_users(request))),
-            UserOp::Resolve { request } => Ok(IdentityReply::Resolution(
-                self.resolve(&request.id, ctx.classifier)?,
-            )),
+            // Answered by `reads`.
+            UserOp::Get { .. }
+            | UserOp::List { .. }
+            | UserOp::ListHolders { .. }
+            | UserOp::Resolve { .. } => Err(IdentityRefusal::InvalidRequest),
         }
     }
 
@@ -60,6 +62,26 @@ impl IdentityStore {
             .get(principal_id)
             .ok_or(IdentityRefusal::NotFound)?;
         Ok(UserView::of(user, self.facts_of(principal_id)))
+    }
+
+    /// [`Self::view_of`] with what a session of the principal would be issued with now.
+    pub(super) fn view_with_standing(
+        &self,
+        principal_id: &str,
+        classifier: &dyn medulla_identity_core_types::identity::scope::ScopeClassifier,
+    ) -> Result<UserView, IdentityRefusal> {
+        let mut view = self.view_of(principal_id)?;
+        if view.status.is_active() {
+            let resolution = self.resolve(principal_id, classifier)?;
+            view.standing = Some(UserStanding {
+                roles: resolution.roles,
+                groups: resolution.groups,
+                scopes: resolution.scopes,
+                mfa_required: resolution.mfa_required,
+                mfa_enrolled: resolution.mfa_enrolled,
+            });
+        }
+        Ok(view)
     }
 
     fn facts_of(&self, principal_id: &str) -> CredentialFacts {
@@ -75,7 +97,7 @@ impl IdentityStore {
         }
     }
 
-    fn list_users(&self, request: &ListQuery) -> Vec<UserView> {
+    pub(super) fn list_users(&self, request: &ListQuery) -> Vec<UserView> {
         let limit = request.limit.min(MAX_PAGE) as usize;
         self.users
             .values()

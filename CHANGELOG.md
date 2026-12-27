@@ -1034,6 +1034,9 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
 | `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
 | `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
+| `Restore` | answer | `nodes`, `edges` | `stored_rows`, the rows that hold both | Read the new name. |
+| `Reshard` | answer | `nodes`, `edges`, `delta_nodes`, `delta_edges` | `stored_rows`, `delta_rows` | Read the new names. |
+| `ContextCompile` evidence | answer | `fallback` may be `scorer_unavailable` | the call is refused with `CONTEXT_PACKAGE_SCORER_UNAVAILABLE` | Handle the refusal. |
 | `SyncMemorySnapshot`, first save under a name that is taken by a document the caller may not read | answer | `conflict_retained` | refused with `MEMSYNC_NAME_IN_USE` | Save under another name. |
 | `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
 | `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |

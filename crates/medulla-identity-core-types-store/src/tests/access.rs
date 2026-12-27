@@ -29,7 +29,7 @@ pub(super) fn bind(principal: &str, role_id: &str, change: BindingChange) -> Ide
     })
 }
 
-fn join(principal: &str, group: &str) -> IdentityOp {
+pub(super) fn join(principal: &str, group: &str) -> IdentityOp {
     IdentityOp::Access(AccessOp::ChangeMembership {
         request: GroupMembershipChange {
             group_id: group.to_string(),

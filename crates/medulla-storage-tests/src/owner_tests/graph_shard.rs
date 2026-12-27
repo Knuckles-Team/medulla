@@ -35,8 +35,9 @@ fn the_graph_shard_census_is_exact_and_carries_no_private_mutation_ledger() {
     let declared = owner_table_names(OwnerLayout::GraphShard);
 
     for (name, key, value) in [
-        ("nodes", "(&str,&str)", "&[u8]"),
-        ("edges", "(&str,&str,&str,u32)", "&[u8]"),
+        ("graph_blocks", "(&str,u64)", "&[u8]"),
+        ("graph_heads", "(&str,u64)", "&[u8]"),
+        ("graph_pieces", "(&str,u64,u64)", "&[u8]"),
         ("semantic_store", "&str", "&[u8]"),
         ("audit_chain", "(&str,u64)", "&[u8]"),
         ("provenance_anchor_members", "(&str,u64)", "&[u8]"),
@@ -203,7 +204,12 @@ fn the_shard_separates_graph_scoped_rows_from_file_wide_rows() {
     ] {
         assert_eq!(scope_of(name), TableScope::StorePrivate, "{name}");
     }
-    for name in ["nodes", "edges", "semantic_store", "development_lane_holds"] {
+    for name in [
+        "graph_blocks",
+        "graph_pieces",
+        "semantic_store",
+        "development_lane_holds",
+    ] {
         assert_eq!(scope_of(name), TableScope::Serving, "{name}");
     }
     let names = owner_table_names(OwnerLayout::GraphShard);
@@ -212,7 +218,7 @@ fn the_shard_separates_graph_scoped_rows_from_file_wide_rows() {
         .filter(|name| scope_of(name) == TableScope::StorePrivate)
         .count();
     // The write-day, graph-creator, WorkItem-transition and observer-event tables are serving tables.
-    assert_eq!((private, names.len() - private), (14, 53));
+    assert_eq!((private, names.len() - private), (14, 54));
 }
 
 /// The catalog is readable by the scope that exists before any graph is known,
@@ -234,7 +240,11 @@ fn only_the_catalog_is_readable_before_any_graph_scope_is_known() {
         RowKey::FileWide,
         "the boot scan cannot bind a graph scope to discover graph names"
     );
-    for still_scoped in ["semantic_store", "work_item_command_sequence", "nodes"] {
+    for still_scoped in [
+        "semantic_store",
+        "work_item_command_sequence",
+        "graph_blocks",
+    ] {
         assert_eq!(
             owner_row_key(still_scoped, OwnerLayout::GraphShard),
             RowKey::ScopePrefixed,
@@ -425,7 +435,7 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
         let write = medulla_storage::test_access::open_write_capability(&store, owner).unwrap();
         {
             let mut nodes = write
-                .scoped_owner_table_mut(medulla_storage_recovery::shard_tables::NODES)
+                .scoped_owner_table_mut(medulla_storage_recovery::shard_tables::RESOURCE_HOSTS)
                 .unwrap();
             for node in ["n1", "n2"] {
                 nodes.insert((*graph, node), b"row".as_slice()).unwrap();
@@ -437,7 +447,7 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
     for (graph, owner) in &owners {
         let read = medulla_storage::test_access::open_scoped_read(&store, owner).unwrap();
         let table = read
-            .scoped_owner_table(medulla_storage_recovery::shard_tables::NODES)
+            .scoped_owner_table(medulla_storage_recovery::shard_tables::RESOURCE_HOSTS)
             .unwrap();
         let seen = scanned_pairs(table.scope_rows().unwrap());
         let expected: Vec<(String, String)> = if *graph == "graph-empty" {

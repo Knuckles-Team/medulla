@@ -99,6 +99,14 @@ pub(super) fn finance_alert_intents(
         .collect()
 }
 
+/// Whether the bytes of a batch can write a row of `label`. A label stands in them as its text,
+/// so a batch of other rows is not decoded.
+fn names_label(operations_msgpack: &[u8], label: &str) -> bool {
+    operations_msgpack
+        .windows(label.len())
+        .any(|bytes| bytes == label.as_bytes())
+}
+
 /// The `catalog.trust_flag` intent of every warning or deprecation trust flag a `BatchUpdate`
 /// writes (MEDULLA-TYPED-PACKS-R802.7). The flag is a `cat:TrustFlag` node upsert; the intent is
 /// built here, from the very method that commits the node, so the flag and its event share one
@@ -117,6 +125,9 @@ pub(super) fn trust_flag_intents(
         else {
             continue;
         };
+        if !names_label(operations_msgpack, TRUST_FLAG_LABEL) {
+            continue;
+        }
         let Ok(operations) = rmp_serde::from_slice::<Vec<serde_json::Value>>(operations_msgpack)
         else {
             continue;
@@ -167,6 +178,9 @@ pub(super) fn memory_event_intents(
         else {
             continue;
         };
+        if !names_label(operations_msgpack, MEMORY_EVENT_LABEL) {
+            continue;
+        }
         let Ok(operations) = rmp_serde::from_slice::<Vec<serde_json::Value>>(operations_msgpack)
         else {
             continue;

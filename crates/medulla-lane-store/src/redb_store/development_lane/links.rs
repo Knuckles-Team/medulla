@@ -18,7 +18,8 @@ use medulla_result_types::epistemic_operations::DevelopmentLaneHoldState;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntent;
 use medulla_result_types::epistemic_operations::DevelopmentLaneIntentHostTargetKind;
 use medulla_store::redb_store::shard::ShardWrite;
-use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto, redb_store::NODES};
+use medulla_store::redb_store::NodeRows;
+use medulla_store::{redb_store::decode_durable, redb_store::DurableCrypto};
 use std::collections::BTreeMap;
 
 /// A lifecycle WorkItem's owner is authoritative while it is live and is
@@ -319,7 +320,7 @@ fn validate_current_lane_links(
     if rows.is_empty() {
         return Ok(());
     }
-    let named = linked_work_items(&member.open_scoped_table(NODES)?, graph, &rows, crypto)?;
+    let named = linked_work_items(&member.nodes(crypto)?, &rows)?;
     let incoming: IncomingNodes<'_> = named
         .iter()
         .map(|(id, bytes)| (id.as_str(), bytes.as_slice()))
@@ -330,15 +331,10 @@ fn validate_current_lane_links(
 /// The unsealed current rows of exactly the WorkItems `rows` name: each
 /// lifecycle WorkItem and any recorded cleanup WorkItem. A named node that is
 /// absent is left out, which the link check reports as an orphan, as before.
-fn linked_work_items<T>(
-    nodes: &T,
-    graph: &str,
+fn linked_work_items(
+    nodes: &NodeRows<'_, '_>,
     rows: &[DurableLaneHold],
-    crypto: DurableCrypto<'_>,
-) -> Result<BTreeMap<String, Vec<u8>>, String>
-where
-    T: LaneRows<(&'static str, &'static str), &'static [u8]>,
-{
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut named = BTreeMap::new();
     let ids = rows.iter().flat_map(|row| {
         std::iter::once(row.hold.work_item_id.as_str())
@@ -348,8 +344,8 @@ where
         if named.contains_key(id) {
             continue;
         }
-        if let Some(value) = nodes.row((graph, id))? {
-            named.insert(id.to_string(), crypto.unseal(value.value())?);
+        if let Some(row) = nodes.get(id)? {
+            named.insert(id.to_string(), row);
         }
     }
     Ok(named)

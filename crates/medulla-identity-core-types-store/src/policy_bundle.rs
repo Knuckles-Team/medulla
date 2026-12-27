@@ -51,16 +51,23 @@ impl IdentityStore {
         now_ms: u64,
     ) -> Result<IdentityReply, IdentityRefusal> {
         match op {
-            PolicyBundleOp::Validate { bundle } => {
-                let compiled = compile(bundle, self)?;
-                Ok(IdentityReply::PolicyCompiled {
-                    roles: compiled.roles,
-                    grants: compiled.grants,
-                })
-            }
+            // Answered by `reads`.
+            PolicyBundleOp::Validate { .. } => Err(IdentityRefusal::InvalidRequest),
             PolicyBundleOp::Bind { bundle } => self.bind_policy(bundle, stamp, now_ms),
             PolicyBundleOp::Unbind { scope } => self.unbind_policy(scope, stamp, now_ms),
         }
+    }
+
+    /// What `bundle` compiles to, without binding it.
+    pub(crate) fn validated_policy(
+        &self,
+        bundle: &PolicyRuleBundle,
+    ) -> Result<IdentityReply, IdentityRefusal> {
+        let compiled = compile(bundle, self)?;
+        Ok(IdentityReply::PolicyCompiled {
+            roles: compiled.roles,
+            grants: compiled.grants,
+        })
     }
 
     fn bind_policy(

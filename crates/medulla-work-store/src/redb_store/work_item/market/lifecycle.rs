@@ -19,10 +19,10 @@ use medulla_work_types_orchestration::{
 use super::*;
 
 /// One row-local Gap write.
-pub struct GapLifecycleWrite<'args, 'table, 'crypto> {
+pub struct GapLifecycleWrite<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub method: &'args Method,
-    pub nodes: &'args mut NodeRows<'table>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions: &'args mut TransitionRows<'table>,
     pub now_ms: u64,
     pub crypto: DurableCrypto<'crypto>,
@@ -37,7 +37,7 @@ struct Rewrite<R> {
 
 /// Apply a Gap lifecycle write; `None` for any other method.
 pub fn apply_gap_lifecycle_rows(
-    mut write: GapLifecycleWrite<'_, '_, '_>,
+    mut write: GapLifecycleWrite<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let method = write.method;
     match method {
@@ -79,12 +79,12 @@ pub fn apply_gap_lifecycle_rows(
 /// store the Gap when `changes` says the verdict changed it. `None` when the
 /// tenant has no such Gap.
 fn rewrite_gap<R>(
-    write: &mut GapLifecycleWrite<'_, '_, '_>,
+    write: &mut GapLifecycleWrite<'_, '_, '_, '_, '_>,
     (tenant, gap_id): (&str, &str),
-    rule: impl FnOnce(&mut GapView, &NodeRows<'_>) -> Result<R, String>,
+    rule: impl FnOnce(&mut GapView, &NodeRows<'_, '_>) -> Result<R, String>,
     changes: impl Fn(&R) -> bool,
 ) -> Result<Option<Rewrite<R>>, String> {
-    let Some(mut gap) = load_gap(&*write.nodes, write.graph, tenant, gap_id, write.crypto)? else {
+    let Some(mut gap) = load_gap(&*write.nodes, tenant, gap_id)? else {
         return Ok(None);
     };
     let verdict = rule(&mut gap, &*write.nodes)?;
@@ -114,16 +114,16 @@ fn rewrite_gap<R>(
 /// `GapSettle`: the engine reads the Gap's current WorkItem row in the same
 /// transaction; the caller never states an outcome.
 fn settle(
-    write: &mut GapLifecycleWrite<'_, '_, '_>,
+    write: &mut GapLifecycleWrite<'_, '_, '_, '_, '_>,
     scope: (&str, &str),
 ) -> Result<Option<Rewrite<GapSettleOutcome>>, String> {
-    let (graph, crypto, now_ms) = (write.graph, write.crypto, write.now_ms);
+    let now_ms = write.now_ms;
     let tenant = scope.0;
     rewrite_gap(
         write,
         scope,
         |gap, nodes| {
-            let item = current_work_item(nodes, (graph, tenant), gap, crypto)?;
+            let item = current_work_item(nodes, tenant, gap)?;
             Ok(gap.settle(&item, now_ms))
         },
         |outcome| {
@@ -138,12 +138,11 @@ fn settle(
 /// The terminal facts of the Gap's current WorkItem, read from its row. A
 /// WorkItem that is missing or not the tenant's cannot settle a Gap.
 fn current_work_item(
-    nodes: &NodeRows<'_>,
-    (graph, tenant): (&str, &str),
+    nodes: &NodeRows<'_, '_>,
+    tenant: &str,
     gap: &GapView,
-    crypto: DurableCrypto<'_>,
 ) -> Result<SettledWorkItem, String> {
-    let row = super::super::control_lease::load_row(nodes, graph, &gap.work_item_id, crypto)?
+    let row = super::super::control_lease::load_row(nodes, &gap.work_item_id)?
         .ok_or_else(|| format!("Gap '{}' WorkItem is missing", gap.gap_id))?;
     let view = WorkItemView::from_tenant_row(&gap.work_item_id, &row, tenant)?
         .ok_or_else(|| format!("Gap '{}' WorkItem is not the tenant's", gap.gap_id))?;

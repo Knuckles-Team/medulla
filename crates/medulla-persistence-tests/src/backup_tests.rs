@@ -266,10 +266,6 @@ async fn non_shard_stores_in_an_earlier_layout_are_restored() {
         crate::shard_migrate_tests::give_earlier_layouts(
             bundle,
             &[
-                (
-                    "graph-0.redb",
-                    &medulla_storage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES,
-                ),
                 ("rbac.redb", &medulla_storage::RBAC_BEFORE_DATA_PRODUCTS),
                 ("kv.redb", &medulla_storage::KV_BEFORE_NAMESPACE_COLD),
             ],
@@ -1017,4 +1013,49 @@ async fn a_backup_carries_unreadable_vectors_and_the_restored_graph_refuses_them
         backend.shutdown();
         assert_eq!(stored_vectors(&dir.join(&shard_file), "alpha"), DAMAGED);
     }
+}
+
+/// Whether the bytes of `text` lie anywhere in the file.
+fn file_holds(path: &Path, text: &str) -> bool {
+    let bytes = std::fs::read(path).unwrap();
+    bytes
+        .windows(text.len())
+        .any(|part| part == text.as_bytes())
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.7
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_holds_no_replaced_and_no_erased_value() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live").to_string_lossy().to_string();
+    let plain = medulla_kernel::crypto::AtRestConfig::unencrypted();
+    let backend = RedbBackend::open_with_shards_and_crypto(live.clone(), 256, 1, &plain).unwrap();
+    backend
+        .register_graph("g", "g", GraphType::Global)
+        .await
+        .unwrap();
+    for value in ["the-replaced-value", "the-value-that-stands"] {
+        let add = Method::AddNode {
+            node_id: "n".into(),
+            properties_msgpack: props(serde_json::json!({"type": "Task", "said": value})),
+        };
+        backend.record_durable("g", &add).await.unwrap();
+    }
+    let add = Method::AddNode {
+        node_id: "gone".into(),
+        properties_msgpack: props(serde_json::json!({"type": "Task", "said": "the-erased-value"})),
+    };
+    backend.record_durable("g", &add).await.unwrap();
+    let remove = Method::RemoveNode {
+        node_id: "gone".into(),
+    };
+    backend.record_durable("g", &remove).await.unwrap();
+    let bundle = root.path().join("bundle");
+    backend.backup(&bundle, "test", 1, "", &[]).unwrap();
+    let copy = bundle.join("graph-0.redb");
+    assert!(file_holds(&copy, "the-value-that-stands"));
+    for ended in ["the-replaced-value", "the-erased-value"] {
+        assert!(!file_holds(&copy, ended), "{ended}");
+    }
+    backend.shutdown();
 }

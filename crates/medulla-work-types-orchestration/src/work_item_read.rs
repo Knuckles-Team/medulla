@@ -63,7 +63,10 @@ pub const WORK_ITEM_EFFECT_PHASE: &str = "effect_phase";
 pub const WORK_ITEM_ROW_WORKFLOW: &str = "workflow";
 /// The WorkItem-row property that holds the verified submitter (MEDULLA-IDENTITY-R763.2).
 pub const WORK_ITEM_SUBMITTER: &str = "work_item_submitter";
-pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 20] = [
+/// The WorkItem-row property that names the conversation of the item
+/// (MEDULLA-DURABLE-KERNEL-R028.12).
+pub const WORK_ITEM_CONVERSATION: &str = "conversation_id";
+pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 21] = [
     crate::native_control::WORK_ITEM_LIFECYCLE_REVISION,
     RUN_ADMISSION_REQUEST,
     WORK_ITEM_CHECKPOINT_REF,
@@ -84,6 +87,7 @@ pub const NATIVE_WORK_ITEM_ROW_KEYS: [&str; 20] = [
     WORK_ITEM_EFFECT_PHASE,
     WORK_ITEM_ROW_WORKFLOW,
     WORK_ITEM_SUBMITTER,
+    WORK_ITEM_CONVERSATION,
 ];
 
 /// The verified submitter a row records; `None` when it records none or an unreadable one.
@@ -563,11 +567,7 @@ impl WorkItemView {
                 .get(WORK_ITEM_ROW_WORKFLOW)
                 .and_then(|value| serde_json::from_value(value.clone()).ok()),
             submitter: submitter_of_row(row),
-            lease_expires_at_ms: row
-                .get("lease_expires_at")
-                .and_then(Value::as_f64)
-                .filter(|_| status.holds_lease())
-                .map(|seconds| seconds_to_ms(Some(seconds))),
+            lease_expires_at_ms: lease_end_ms(row).filter(|_| status.holds_lease()),
         }))
     }
 
@@ -577,6 +577,21 @@ impl WorkItemView {
         self.lease_expires_at_ms = self.lease_expires_at_ms.filter(|_| extras.lease_expiry);
         self
     }
+}
+
+/// The conversation of a stored row and when it ended, for an item that did.
+pub fn ended_in_conversation(row: &Map<String, Value>) -> Option<(&str, u64)> {
+    let status = WorkItemStatus::from_stored(text(row, "status"))?;
+    let conversation = text(row, WORK_ITEM_CONVERSATION);
+    let ended = status.is_terminal() && !conversation.is_empty();
+    let end = seconds_to_ms(row.get("completed_at").and_then(Value::as_f64));
+    ended.then_some((conversation, end))
+}
+
+/// The end of the lease that a stored row names.
+pub fn lease_end_ms(row: &Map<String, Value>) -> Option<u64> {
+    let seconds = row.get("lease_expires_at").and_then(Value::as_f64)?;
+    Some(seconds_to_ms(Some(seconds)))
 }
 
 fn text<'a>(row: &'a Map<String, Value>, key: &str) -> &'a str {
@@ -763,6 +778,12 @@ pub struct WorkItemListRequest {
     pub metadata_match: Option<Map<String, Value>>,
     /// Keep only the items this principal submitted.
     pub submitter: Option<String>,
+    /// Keep only the items in one of these states; empty is every state.
+    pub states: Vec<String>,
+    /// Keep only the items whose lease ended before this time.
+    pub lease_ended_before_ms: Option<u64>,
+    /// The ended items of this conversation, newest first.
+    pub conversation_id: Option<String>,
     pub extras: WorkItemExtras,
     pub reader: WorkItemReader,
 }
@@ -776,11 +797,41 @@ impl WorkItemListRequest {
         if let Some(submitter) = &self.submitter {
             bounded("submitter", submitter, MAX_SUBMIT_REF_BYTES)?;
         }
+        let named = |state: &String| WorkItemStatus::from_stored(state).is_some();
+        if self.states.len() > STORED_STATUS.len() || !self.states.iter().all(named) {
+            return Err(
+                "INVALID_ARGUMENT: ListWorkItems states holds a name of no state, or too many"
+                    .to_string(),
+            );
+        }
+        self.validate_conversation()?;
         validate_pair_filter("ListWorkItems metadata_match", self.metadata_match.as_ref())?;
         if self.limit == 0 || self.limit > MAX_WORK_ITEM_LIST_LIMIT {
             return Err(format!(
                 "ListWorkItems limit must be 1..={MAX_WORK_ITEM_LIST_LIMIT}"
             ));
+        }
+        Ok(())
+    }
+
+    /// A page of a conversation has the ended items, so nothing that only an open one has goes
+    /// with it.
+    fn validate_conversation(&self) -> Result<(), String> {
+        let Some(id) = &self.conversation_id else {
+            return Ok(());
+        };
+        let ended = |state: &String| {
+            WorkItemStatus::from_stored(state).is_some_and(WorkItemStatus::is_terminal)
+        };
+        if !crate::native_control::is_conversation_id(id) {
+            return Err("INVALID_ARGUMENT: ListWorkItems conversation_id is no id".to_string());
+        }
+        if self.lease_ended_before_ms.is_some() || !self.states.iter().all(ended) {
+            return Err(
+                "INVALID_ARGUMENT: ListWorkItems lists the ended items of a conversation, and \
+                 the request names a lease or an open state"
+                    .to_string(),
+            );
         }
         Ok(())
     }
@@ -794,7 +845,16 @@ impl WorkItemListRequest {
                 .as_ref()
                 .is_some_and(|submitter| submitter.principal == principal)
         });
-        kind_ok && submitter_ok && matches_pairs(self.metadata_match.as_ref(), &view.metadata)
+        let state_ok =
+            self.states.is_empty() || self.states.iter().any(|s| s == view.status.as_stored());
+        let lease_ok = self
+            .lease_ended_before_ms
+            .is_none_or(|before| view.lease_expires_at_ms.is_some_and(|end| end < before));
+        kind_ok
+            && submitter_ok
+            && state_ok
+            && lease_ok
+            && matches_pairs(self.metadata_match.as_ref(), &view.metadata)
     }
 
     /// The row key a cursor resumes strictly after, refused by name when it
@@ -802,9 +862,22 @@ impl WorkItemListRequest {
     pub fn resume_after(&self) -> Result<Option<String>, String> {
         self.cursor
             .as_deref()
-            .map(|cursor| WORK_ITEM_LIST_CURSOR.decode(&self.tenant, cursor, is_row_key))
+            .map(|cursor| {
+                let is_position = match self.conversation_id {
+                    Some(_) => is_ended_position,
+                    None => is_row_key,
+                };
+                WORK_ITEM_LIST_CURSOR.decode(&self.tenant, cursor, is_position)
+            })
             .transpose()
     }
+}
+
+/// A place in the ended items of a conversation: the time of the end and the id.
+fn is_ended_position(position: &str) -> bool {
+    position.split_once('\0').is_some_and(|(end, id)| {
+        end.len() == 16 && end.bytes().all(|b| b.is_ascii_hexdigit()) && !id.is_empty()
+    })
 }
 
 fn is_row_key(key: &str) -> bool {
@@ -827,14 +900,18 @@ impl KeysetListing for WorkItemListRequest {
     /// A filter on a field that only the content of an item shows can match only the items whose
     /// content the reader sees, so a person's own items are the scope of it.
     fn scope(&self) -> ListScope<'_> {
-        let by_content = self.submitter.is_some() || self.metadata_match.is_some();
+        let by_content = self.submitter.is_some()
+            || self.metadata_match.is_some()
+            || self.conversation_id.is_some();
         let own = (by_content && !self.reader.all_items)
             .then_some(self.reader.submitter.principal.as_str());
         ListScope {
             node_type: "WorkItem",
             tenant: &self.tenant,
             kind: self.kind.as_deref(),
-            state_word: None,
+            state_words: self.states.clone(),
+            lease_ended_before_ms: self.lease_ended_before_ms,
+            conversation: self.conversation_id.as_deref(),
             owner: own.or(self.submitter.as_deref()),
         }
     }
@@ -845,7 +922,15 @@ impl KeysetListing for WorkItemListRequest {
         row: &Map<String, Value>,
     ) -> Result<Option<WorkItemView>, String> {
         let view = WorkItemView::from_tenant_row(row_id, row, &self.tenant)?;
+        // What conversation an item belongs to is its content.
+        let of_conversation = |view: &WorkItemView| {
+            self.conversation_id.as_deref().is_none_or(|id| {
+                text(row, WORK_ITEM_CONVERSATION) == id
+                    && self.reader.sees_content(view.submitter.as_ref())
+            })
+        };
         Ok(view
+            .filter(of_conversation)
             .and_then(|view| self.reader.sight(view))
             .filter(|view| self.admits(view))
             .map(|view| view.disclosed(self.extras)))

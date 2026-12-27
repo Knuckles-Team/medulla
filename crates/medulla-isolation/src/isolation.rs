@@ -210,7 +210,8 @@ pub mod maintenance;
 mod resource_access;
 #[cfg(feature = "security")]
 pub use identity_store_admin::{
-    AuditActor, IdentityStoreError, STORE_MANAGED, STORE_NAMESPACE, SYSTEM_BOOTSTRAP_PENDING,
+    AuditActor, IdentityReading, IdentityStoreError, STORE_MANAGED, STORE_NAMESPACE,
+    SYSTEM_BOOTSTRAP_PENDING,
 };
 mod governed_admin;
 #[cfg(feature = "security")]

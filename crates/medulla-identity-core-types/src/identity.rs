@@ -128,8 +128,9 @@ pub use requests::{
     WebauthnCredential, WebauthnUse,
 };
 pub use requests_admin::{
-    BindingChange, GroupMembershipChange, GroupUpsert, ListQuery, ObjectRef, PolicyUpdate,
-    RoleGraphGrant, RoleUpsert, SqlDump, UserRoleChange, WireLoginGrant, WireLoginRevoke, MAX_PAGE,
+    BindingChange, GroupMembershipChange, GroupUpsert, HeldThing, HolderQuery, ListQuery,
+    ObjectRef, PolicyUpdate, RoleGraphGrant, RoleUpsert, SqlDump, UserRoleChange, WireLoginGrant,
+    WireLoginRevoke, MAX_PAGE,
 };
 pub use requests_provision::{
     DirectoryGroup, DirectoryGroupQuery, DirectoryGroupRef, ProvisionSubject, ProvisionedQuery,
@@ -143,8 +144,9 @@ pub use text::{
     validate_principal_id, MIN_RECOVERY_CODE_CHARS, REPLICATION_SLOT_AGENT, RESERVED_AGENT_IDS,
 };
 pub use views::{
-    AuthenticateOutcome, AuthenticateResult, IdentityReply, LoginStateReleased, MfaProvisioning,
-    ResetDelivery, SessionLiveness, SessionView, UserView, WebauthnCredentialView,
+    AuthenticateOutcome, AuthenticateResult, HolderPage, HolderSource, HolderView, HolderWay,
+    IdentityReply, LoginStateReleased, MfaProvisioning, ResetDelivery, SessionLiveness,
+    SessionView, UserStanding, UserView, WebauthnCredentialView,
 };
 pub use wire_login::{
     default_wire_login_scopes, sha256_verifier, verifier_is_well_formed, WireLoginError,

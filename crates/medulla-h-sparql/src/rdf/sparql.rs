@@ -231,14 +231,14 @@ pub(super) async fn handle_sparql(
         Ok(ontology) => ontology,
         Err(error) => return Response::err(req_id, format!("SPARQL error: {error}")),
     };
-    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     // The shape policies judge rows against the view, and a proof names rows of it.
     let views_only = shapes.is_some() || !matches!(mode, SparqlProofMode::Rows);
     let of_dataset = |dataset: &super::dataset::ResolvedDataset<Asked>| {
         dataset.graphs.iter().map(|(_, graph)| graph.taken()).sum()
     };
     let used: u64 = dataset.as_ref().map_or(0, of_dataset);
-    let left = knobs.sparql_read_max_bytes.saturating_sub(used);
+    let left =
+        medulla_server_api_knob_config::knob_config::sparql_read_max_bytes().saturating_sub(used);
     // Each pack view is taken before the key is built, so the key names the exact
     // pack versions the evaluation reads; a pack write changes the key.
     // Side by side: after a start every connector has a graph of its own to filter.
@@ -600,7 +600,12 @@ async fn evaluate_sparql(
     let resolved = sources.together;
     #[cfg(feature = "result-cache")]
     let not_kept = shapes.is_some() || resolved || asks_clock_or_chance(&query);
+    let place = match sources.place(&reader).await {
+        Ok(place) => place,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     match compute_off_lock(req_id, move || {
+        let _place = place;
         let nothing = GraphView::default();
         sources.read(&reader, &mut |default, named| {
             let dataset = if resolved {
@@ -613,7 +618,7 @@ async fn evaluate_sparql(
             } else {
                 dataset
             };
-            let bytes = medulla_server_api_knob_config::knob_config::knobs().sparql_read_max_bytes;
+            let bytes = medulla_server_api_knob_config::knob_config::sparql_read_max_bytes();
             let mut dataset = dataset.within(bytes).reading(default);
             for (name, graph) in &named {
                 dataset = dataset.with_named(name.clone(), *graph);

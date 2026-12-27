@@ -23,8 +23,7 @@ use medulla_types_contract::contract::Nonce;
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version,
     batch_compile::compile::compile_methods_with_source_dirty,
-    batch_compile::compile::recorded_source_dirty_input, batch_compile::compile::CompileBatch,
-    batch_compile::compile::SourceDirtyBasis,
+    batch_compile::compile::CompileBatch, batch_compile::compile::SourceDirtyBasis,
 };
 
 /// What a commit of a writer that is, or is not, the System identity may write; who answers for
@@ -404,7 +403,7 @@ async fn replay_internal_graph(
         },
         methods,
         Vec::new(),
-        SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
+        SourceDirtyBasis::Recorded(&record.batch),
     )?;
     let committed = persistence
         .commit_mutation_batch_state(StagedStateCommit {
@@ -1275,7 +1274,7 @@ pub async fn commit_staged_graph_delta(
         let probe = compile(
             descriptor,
             source,
-            SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
+            SourceDirtyBasis::Recorded(&record.batch),
         )?;
         let committed = persistence
             .commit_mutation_batch_state_segments(

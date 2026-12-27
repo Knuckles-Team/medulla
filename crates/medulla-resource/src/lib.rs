@@ -740,6 +740,18 @@ impl Capacity {
         (self.reserved_ram_bytes() / 16).clamp(1, 2 * 1024 * 1024 * 1024) as usize
     }
 
+    /// What one query may hold in memory, the view of its reader included
+    /// (MEDULLA-FEDERATED-QUERY-R768.6).
+    pub fn query_read_bytes(&self) -> u64 {
+        const MIB: u64 = 1 << 20;
+        (self.reserved_ram_bytes() / 16).clamp(64 * MIB, 16 * 1024 * MIB)
+    }
+
+    /// How many queries may read the store at the same time (MEDULLA-FEDERATED-QUERY-R768.5).
+    pub fn store_reads(&self) -> usize {
+        (self.reserved_cpus() / 4).clamp(2, 16)
+    }
+
     pub fn node_cap(&self) -> usize {
         if self.total_ram_bytes == 0 {
             default_node_cap(0)

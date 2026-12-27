@@ -23,9 +23,9 @@ use crate::owner::row_key::{OwnerRowScope, OwnerRowScopeStart};
 use medulla_storage_recovery::shard_tables as shard;
 use medulla_storage_recovery::tables::TableRows;
 
-/// The `nodes` and `edges` tables: the row pages carry them in their own
-/// unsealed form, so the generic table rows skip them.
-pub const PAGED_GRAPH_TABLES: [&str; 2] = ["nodes", "edges"];
+/// The tables of the nodes and edges: the row pages carry the rows in their own unsealed form, so
+/// the generic table rows skip them.
+pub const PAGED_GRAPH_TABLES: [&str; 3] = ["graph_blocks", "graph_heads", "graph_pieces"];
 
 /// One graph-scoped table, with the key and value types the registry declares.
 pub trait GraphTableVisitor {
@@ -39,8 +39,9 @@ pub trait GraphTableVisitor {
 
 /// Visit every graph-scoped table of the graph shard exactly once.
 pub fn visit_graph_scoped_tables<V: GraphTableVisitor>(visitor: &mut V) -> Result<(), String> {
-    visitor.visit(shard::NODES)?;
-    visitor.visit(shard::EDGES)?;
+    visitor.visit(shard::GRAPH_BLOCKS)?;
+    visitor.visit(shard::GRAPH_HEADS)?;
+    visitor.visit(shard::GRAPH_PIECES)?;
     visitor.visit(shard::SEMANTIC_STORE)?;
     visitor.visit(shard::AUDIT_CHAIN)?;
     visitor.visit(shard::PROVENANCE_ANCHOR_MEMBERS)?;

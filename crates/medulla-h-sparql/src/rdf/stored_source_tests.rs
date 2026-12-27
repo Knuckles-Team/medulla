@@ -144,6 +144,7 @@ fn source<'r>(
     reader: &Reader,
     part_rows: usize,
 ) -> StoredSource<'r> {
+    RIGHT_ROWS.lock().unwrap().clear();
     let wanted = graphs
         .iter()
         .enumerate()
@@ -151,11 +152,11 @@ fn source<'r>(
             Some(held) => {
                 // The kept rights are found by the name of a graph, and no two graphs share one.
                 let name = format!("{at} {:p}", Arc::as_ptr(core));
-                Wanted::Stored(*held, name, core.schema_node_ids(), 1)
+                let rights = right_rows(&name, *held, || right_ids(core)).unwrap();
+                Wanted::Stored(*held, rights, core.schema_node_ids(), 1)
             }
             None => Wanted::View(reader.view_of(core).0),
         });
-    RIGHT_ROWS.lock().unwrap().clear();
     let mut source = StoredSource::open(wanted.collect(), reader.clone()).unwrap();
     source.part_bytes = part_rows;
     source
@@ -191,6 +192,93 @@ fn the_parts_of_the_store_are_the_view_of_each_reader() {
         hidden > 1_000 && seen > 1_000,
         "{hidden} hidden, {seen} seen"
     );
+}
+
+/// The rows that the rules asked for while `held` was read in parts, that the graph has and that
+/// were not beside the part.
+fn not_given(core: &Arc<GraphCore>, held: &Held, reader: &Reader) -> BTreeSet<String> {
+    use medulla_graph_core::graph::rows_beside;
+    rows_beside::missed();
+    let source = source(&[(core, Some(held))], reader, 1);
+    let all = together(&source, None);
+    let ids: Vec<String> = all.0.keys().cloned().collect();
+    let _ = together(&source, Some(&ids));
+    let mut missed = rows_beside::missed();
+    missed.retain(|id| held.nodes.contains_key(id));
+    missed
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[test]
+fn no_rule_asks_for_a_row_that_was_not_put_beside_the_part() {
+    let mut noted = 0;
+    for seed in 0..60 {
+        let core = random_graph(seed);
+        let held = Held::of(&core);
+        let mut lost = Held::of(&core);
+        lost.lost = lost.nodes.keys().cloned().collect();
+        for (agent, scopes) in READERS {
+            let reader = reader(agent, scopes);
+            let missed = not_given(&core, &held, &reader);
+            assert!(missed.is_empty(), "seed {seed}, {agent}: {missed:?}");
+            noted += not_given(&core, &lost, &reader).len();
+        }
+    }
+    assert!(noted > 0, "a row that is not given has to be noted");
+}
+
+/// A rule finds another row through `row_beside` or `has_beside` alone, so that the test above
+/// sees each of these questions.
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[test]
+fn a_rule_asks_for_another_row_in_one_way() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in [
+        "medulla-graph-core/src/rls.rs",
+        "medulla-graph-core/src/row_markings.rs",
+        "medulla-isolation/src/isolation/access_policy.rs",
+        "medulla-isolation/src/isolation/policy_lease.rs",
+        "medulla-isolation/src/isolation/principal_rows.rs",
+        "medulla-isolation/src/isolation/steward_rows.rs",
+        "medulla-server-api-knob-config/src/read_scope.rs",
+    ] {
+        let text = std::fs::read_to_string(crates.join(file)).unwrap();
+        let rules = text.split("#[cfg(test)]\nmod ").next().unwrap();
+        let rules: String = rules.split_whitespace().collect();
+        for (of, own) in [
+            ("view.node_properties.get(", "id)"),
+            ("view.node_row_object(", "id)"),
+        ] {
+            for (at, _) in rules.match_indices(of) {
+                let asked = &rules[at + of.len()..];
+                assert!(
+                    asked.starts_with(own),
+                    "{file} asks for another row past `row_beside`: {of}{}",
+                    asked.chars().take(30).collect::<String>()
+                );
+            }
+        }
+    }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[test]
+fn the_right_rows_found_in_memory_are_those_of_a_search_of_the_store() {
+    let mut found = 0;
+    for seed in 0..60 {
+        let core = random_graph(seed);
+        let held = Held::of(&core);
+        let read = |name: &str, ids: Option<Vec<String>>| right_rows(name, &held, || ids).unwrap();
+        let ids = right_ids(&core);
+        assert!(ids.is_some(), "the graph holds every row");
+        let (named, searched) = (
+            read(&format!("named {seed}"), ids),
+            read(&format!("searched {seed}"), None),
+        );
+        assert_eq!(named, searched, "seed {seed}");
+        found += named.len();
+    }
+    assert!(found > 60, "{found} right rows");
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R768.5
@@ -255,4 +343,26 @@ fn a_rule_left_out_on_one_side_is_seen() {
     }
     println!("graphs and readers with another answer: {differ:?}");
     assert!(differ["rights"] > 0 && differ["asked"] > 0, "{differ:?}");
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R768.5
+#[tokio::test]
+async fn one_person_has_at_most_half_of_the_places() {
+    let places = StorePlaces::new(4, std::time::Duration::from_millis(50));
+    let alice = [
+        places.take("alice".into()).await.unwrap(),
+        places.take("alice".into()).await.unwrap(),
+    ];
+    let refused = places.take("alice".into()).await.unwrap_err();
+    assert!(refused.starts_with("BUSY"), "{refused}");
+    let bob = places.take("bob".into()).await.unwrap();
+    let carol = places.take("carol".into()).await.unwrap();
+    let refused = places.take("dave".into()).await.unwrap_err();
+    assert!(refused.contains("sparql.store_reads"), "{refused}");
+    drop(alice);
+    let _again = places.take("alice".into()).await.unwrap();
+    drop((bob, carol));
+    let _dave = places.take("dave".into()).await.unwrap();
+    let kept = places.persons.lock().unwrap().len();
+    assert_eq!(kept, 2, "a person without a place is forgotten");
 }

@@ -48,13 +48,9 @@ impl IdentityStore {
             AccessOp::RemoveGroup { request } => self.remove_group(request)?,
             AccessOp::ChangeMembership { request } => self.change_membership(request)?,
             AccessOp::ChangeUserRole { request } => self.change_user_role(request)?,
-            AccessOp::ListRoles => {
-                return Ok(IdentityReply::Roles(self.roles.values().cloned().collect()))
-            }
-            AccessOp::ListGroups => {
-                return Ok(IdentityReply::Groups(
-                    self.groups.values().cloned().collect(),
-                ))
+            // Answered by `reads`.
+            AccessOp::ListRoles | AccessOp::ListGroups => {
+                return Err(IdentityRefusal::InvalidRequest)
             }
         };
         self.audit_event(stamp, now_ms, access_event(op), None);
@@ -276,14 +272,10 @@ impl IdentityStore {
                 Ok(IdentityReply::Done { changed: true })
             }
             IdpOp::Unlink { request } => self.unlink(request, stamp, now_ms),
-            IdpOp::ResolveLink { request } => Ok(IdentityReply::LinkedPrincipal {
-                principal_id: self
-                    .links
-                    .get(&link_key(&request.idp_id, &request.subject))
-                    .map(|link| link.principal_id.clone()),
-            }),
-            IdpOp::List => Ok(IdentityReply::Idps(self.idps.values().cloned().collect())),
-            IdpOp::Provision { .. }
+            // Answered by `reads`, or an operation of provisioning.
+            IdpOp::ResolveLink { .. }
+            | IdpOp::List
+            | IdpOp::Provision { .. }
             | IdpOp::ListProvisioned { .. }
             | IdpOp::ProvisionGroup { .. }
             | IdpOp::RemoveDirectoryGroup { .. }

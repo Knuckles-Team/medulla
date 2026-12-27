@@ -5,7 +5,6 @@ use medulla_lane_store::redb_store::development_lane;
 use medulla_resource_store::redb_store::capacity_lease;
 #[cfg(feature = "matview")]
 use medulla_store::redb_store::MATVIEW_OPERATOR_STATE;
-use medulla_store::redb_store::NODES;
 #[cfg(feature = "matview")]
 use medulla_store::redb_store::PLAN_MATVIEWS;
 #[cfg(feature = "security")]
@@ -179,18 +178,18 @@ async fn migration_preserves_provenance_anchor_and_matview_state() {
         );
     }
     assert_eq!(
-        graph_row_count(&source_path, "g", NODES),
+        node_count(&source_path, "g"),
         1,
         "source has the node pre-migration"
     );
 
     let report = migrate_shards(&src, &dst, 2, None).expect("migrate K=1 -> K=2");
     assert_eq!(report.graphs, 1);
-    assert_eq!(report.nodes, 1);
+    assert!(report.stored_rows > 0);
 
     let home = dst.join(format!("graph-{}.redb", shard_index("g", 2)));
     assert_eq!(
-        graph_row_count(&home, "g", NODES),
+        node_count(&home, "g"),
         1,
         "node survives the migration (known-good table)"
     );

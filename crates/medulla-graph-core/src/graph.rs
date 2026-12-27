@@ -76,6 +76,8 @@ pub use rows::GraphRows;
 pub use rows_image::{ChangedRows, RowsImageRefusal};
 pub use snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;
+#[cfg(feature = "test-support")]
+pub use view::rows_beside;
 pub use view::GraphView;
 #[cfg(feature = "result-cache")]
 pub use view::ProjectionScope;
@@ -156,6 +158,19 @@ struct IndexStamps {
     /// gated like the index itself — only meaningful under `security`.
     #[cfg(feature = "security")]
     visibility: std::sync::atomic::AtomicU64,
+}
+
+impl IndexStamps {
+    /// Every index that is built holds the nodes of `version`.
+    fn keep_all(&self, version: u64) {
+        let stamps = [&self.label, &self.node_id, &self.property, &self.path];
+        for stamp in stamps {
+            stamp.store(version, std::sync::atomic::Ordering::Release);
+        }
+        #[cfg(feature = "security")]
+        self.visibility
+            .store(version, std::sync::atomic::Ordering::Release);
+    }
 }
 
 /// Inverted JSONPath path-index (CONCEPT:MEDULLA-KG.compute.json-deep-indexing — document/JSON deep indexing): for

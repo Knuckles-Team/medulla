@@ -41,14 +41,15 @@ def _identity() -> dict[str, str]:
     }
 
 
-def _register(client: Any, identity: dict[str, str]) -> None:
-    client._send(
+def _register(client: Any, identity: dict[str, str]) -> dict[str, Any]:
+    named = {key: identity[key] for key in ("workflow_id", "version")}
+    return client._send(
         "WorkflowRegistry",
         {
             "op": {
                 "op": "register",
                 "registration": {
-                    "identity": identity,
+                    "identity": named,
                     "owner_scope": "",
                     "lifecycle": "active",
                     "steps": [],
@@ -161,7 +162,7 @@ def test_commit_stamps_the_row_workflow_and_links_the_run_asset(
         )
 
         # A registered identity is recorded on the row at submit.
-        _register(client, identity)
+        identity = _register(client, identity)["identity"]
         run_id = "run-" + uuid.uuid4().hex
         item = "workitem:wf:" + uuid.uuid4().hex
         _submit(client, item, run_id, now_ms, identity)
@@ -180,9 +181,11 @@ def test_commit_stamps_the_row_workflow_and_links_the_run_asset(
         ) == (identity["workflow_id"], identity["version"], identity["content_digest"])
 
         # The run asset links to the registered definition.
-        workflow = "workflow:{}:{}:{}".format(
-            identity["workflow_id"], identity["version"], identity["content_digest"]
-        )
+        [workflow] = [
+            node
+            for node, row in client.nodes.list_by_label("WorkflowRegistration")
+            if row["content_digest"] == identity["content_digest"]
+        ]
         definition = "urn:medulla:asset:workflow:" + workflow.replace(":", "%3A")
         rows = solution_values(
             client.rdf.sparql(

@@ -188,11 +188,11 @@ fn shared_plan_has_one_winner_and_losing_pending_pair_is_unchanged() {
         .work_item_id = "work-b".into();
     with_write(&temp.shard, "seed-second-native-work", 1_000, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = GraphRowTables::open(member)?;
-        let mut work = load_row(&rows.nodes, GRAPH, "work-a", DurableCrypto::none())?.unwrap();
+        let mut rows = GraphRowTables::open(member, DurableCrypto::none())?;
+        let mut work = load_row(&rows.nodes, "work-a")?.unwrap();
         work.remove("row_revision");
         write_work_item_props(
-            &mut rows.nodes,
+            &rows.nodes,
             &mut rows.work_item_transitions,
             GRAPH,
             "work-b",
@@ -236,7 +236,7 @@ fn persisted_plan_drift_refuses_before_any_paired_write() {
         let (temp, pending) = fixture(field);
         issued(&temp.shard, "register", pending.clone());
         with_node_rows(&temp.shard, "drift-plan", |nodes, transitions| {
-            let mut plan = load_row(nodes, GRAPH, "plan-a", DurableCrypto::none())?.unwrap();
+            let mut plan = load_row(nodes, "plan-a")?.unwrap();
             let value = match field {
                 "row_revision" => serde_json::json!(99),
                 "expires_at_ms" => serde_json::json!(1_999),

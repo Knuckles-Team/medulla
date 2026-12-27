@@ -1259,10 +1259,10 @@ async fn delete_created_sparql_graphs(
             removed = false;
             continue;
         }
-        if let Some(error) = response.error {
+        if let Some(refusal) = response.refusal_text() {
             return Err(Box::new(Response::err(
                 coord.req_id,
-                format!("SPARQL compensation pending: {error}"),
+                format!("SPARQL compensation pending: {refusal}"),
             )));
         }
     }

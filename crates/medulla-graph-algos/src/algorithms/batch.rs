@@ -1,9 +1,11 @@
 //! Bounded batch decoding, validation, preview, and application.
 
 use medulla_semantic_index::semantic::MAX_EMBEDDING_DIMENSION;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_types::msgpack;
 
 /// One validated operation in the public `BatchUpdate` wire contract.
 ///
@@ -60,45 +62,88 @@ struct BatchUpdateSummary {
     errors: Vec<String>,
 }
 
-fn required_batch_id(
-    operation: &serde_json::Value,
-    index: usize,
-    key: &str,
-) -> Result<String, String> {
-    let value = operation
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| {
-            format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires a non-empty string '{key}'")
-        })?;
-    if value.len() > MAX_BATCH_ID_BYTES || value.chars().any(char::is_control) {
-        return Err(format!(
-            "INVALID_ARGUMENT: BatchUpdate op[{index}] '{key}' exceeds the identifier policy"
-        ));
+/// One operation in the encoding that the engine writes: each key once, every value JSON. The
+/// engine stamps a batch in this form, so only a batch as a client sent it is decoded for it.
+fn encoded_operation(operation: &[u8]) -> Result<Cow<'_, [u8]>, String> {
+    if msgpack::is_encoded_json(operation) {
+        return Ok(Cow::Borrowed(operation));
     }
-    Ok(value.to_owned())
+    let value: serde_json::Value = rmp_serde::from_slice(operation).map_err(|_| invalid_batch())?;
+    let encoded = rmp_serde::to_vec_named(&value).map_err(|_| invalid_batch())?;
+    Ok(Cow::Owned(encoded))
 }
 
-fn batch_properties(operation: &serde_json::Value, index: usize) -> Result<Vec<u8>, String> {
-    let value = operation
-        .get("properties")
-        .cloned()
-        .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
-    if !value.is_object() {
-        return Err(format!(
-            "INVALID_ARGUMENT: BatchUpdate op[{index}] 'properties' must be an object"
-        ));
+/// The fields of an [`encoded_operation`], each as its own bytes. Only what is asked for is
+/// decoded.
+struct OperationFields<'a> {
+    index: usize,
+    /// Key and value in turn.
+    fields: Vec<&'a [u8]>,
+}
+
+impl<'a> OperationFields<'a> {
+    fn of(operation: &'a [u8], index: usize) -> Self {
+        // What is no map has no field.
+        let fields = msgpack::entries_of(operation, true).unwrap_or_default();
+        Self { index, fields }
     }
-    let encoded = rmp_serde::to_vec_named(&value).map_err(|_| {
-        format!("INVALID_ARGUMENT: BatchUpdate op[{index}] properties encode failed")
-    })?;
-    if encoded.len() > MAX_BATCH_PROPERTIES_BYTES {
-        return Err(format!(
-            "INVALID_ARGUMENT: BatchUpdate op[{index}] properties exceed the resource limit"
-        ));
+
+    fn get(&self, key: &str) -> Option<&'a [u8]> {
+        self.fields
+            .chunks_exact(2)
+            .find(|field| msgpack::string_of(field[0]) == Some(key))
+            .map(|field| field[1])
     }
-    Ok(encoded)
+
+    fn text(&self, key: &str) -> Option<&'a str> {
+        msgpack::string_of(self.get(key)?)
+    }
+
+    /// The value of `key` as JSON.
+    fn json(&self, key: &str) -> Result<Option<serde_json::Value>, String> {
+        let decode = |value| rmp_serde::from_slice(value).map_err(|_| invalid_batch());
+        self.get(key).map(decode).transpose()
+    }
+
+    fn id(&self, key: &str) -> Result<String, String> {
+        let index = self.index;
+        let value = self
+            .text(key)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "INVALID_ARGUMENT: BatchUpdate op[{index}] requires a non-empty string '{key}'"
+                )
+            })?;
+        if value.len() > MAX_BATCH_ID_BYTES || value.chars().any(char::is_control) {
+            return Err(format!(
+                "INVALID_ARGUMENT: BatchUpdate op[{index}] '{key}' exceeds the identifier policy"
+            ));
+        }
+        Ok(value.to_owned())
+    }
+
+    /// The property object, as it is stored.
+    fn properties(&self) -> Result<Vec<u8>, String> {
+        const NO_PROPERTIES: &[u8] = &[0x80];
+        let index = self.index;
+        let value = self.get("properties").unwrap_or(NO_PROPERTIES);
+        if msgpack::entries_of(value, true).is_none() {
+            return Err(format!(
+                "INVALID_ARGUMENT: BatchUpdate op[{index}] 'properties' must be an object"
+            ));
+        }
+        if value.len() > MAX_BATCH_PROPERTIES_BYTES {
+            return Err(format!(
+                "INVALID_ARGUMENT: BatchUpdate op[{index}] properties exceed the resource limit"
+            ));
+        }
+        Ok(value.to_vec())
+    }
+}
+
+fn invalid_batch() -> String {
+    "INVALID_ARGUMENT: [Medulla::batch_update] invalid or over-complex MsgPack".to_string()
 }
 
 /// Merge the supplied top-level fields into one existing node property object.
@@ -130,13 +175,12 @@ pub fn merge_batch_node_properties(current: &[u8], updates: &[u8]) -> Result<Vec
 /// Decode one `add_embedding` batch operation. Split out of
 /// `decode_batch_operations` (extract-method, cx/wD8) — same terms, same
 /// order as before.
-fn decode_batch_embedding_op(
-    operation: &serde_json::Value,
-    index: usize,
-) -> Result<BatchOperation, String> {
-    let id = required_batch_id(operation, index, "id")?;
-    let values = operation
-        .get("embedding")
+fn decode_batch_embedding_op(operation: &OperationFields) -> Result<BatchOperation, String> {
+    let index = operation.index;
+    let id = operation.id("id")?;
+    let values = operation.json("embedding")?;
+    let values = values
+        .as_ref()
         .and_then(serde_json::Value::as_array)
         .filter(|values| !values.is_empty())
         .ok_or_else(|| {
@@ -165,13 +209,10 @@ fn decode_batch_embedding_op(
 
 /// Decode one `declare_embedding_space` batch operation: `space` is the serialized pinned
 /// space, validated structurally before any state is touched.
-fn decode_batch_space_op(
-    operation: &serde_json::Value,
-    index: usize,
-) -> Result<BatchOperation, String> {
+fn decode_batch_space_op(operation: &OperationFields) -> Result<BatchOperation, String> {
+    let index = operation.index;
     let space: medulla_index_types::embedding::EmbeddingSpaceRef = operation
-        .get("space")
-        .cloned()
+        .json("space")?
         .ok_or_else(|| format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires 'space'"))
         .and_then(|value| {
             serde_json::from_value(value).map_err(|error| {
@@ -185,53 +226,46 @@ fn decode_batch_space_op(
 }
 
 pub fn decode_batch_operations(operations_msgpack: &[u8]) -> Result<Vec<BatchOperation>, String> {
-    let operations: Vec<serde_json::Value> = medulla_types::msgpack::decode_bounded(
+    msgpack::validate_single_value(
         operations_msgpack,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_BATCH_UPDATE_BYTES,
-            MAX_BATCH_UPDATE_ITEMS,
-            64,
-        ),
+        msgpack::MsgpackLimits::new(MAX_BATCH_UPDATE_BYTES, MAX_BATCH_UPDATE_ITEMS, 64),
     )
-    .map_err(|_| {
-        "INVALID_ARGUMENT: [Medulla::batch_update] invalid or over-complex MsgPack".to_string()
-    })?;
+    .map_err(|_| invalid_batch())?;
+    let operations = msgpack::entries_of(operations_msgpack, false).ok_or_else(invalid_batch)?;
     if operations.len() > MAX_BATCH_OPERATIONS {
         return Err(
             "INVALID_ARGUMENT: BatchUpdate operation count exceeds the resource limit".to_string(),
         );
     }
     let mut decoded = Vec::with_capacity(operations.len());
-    for (index, operation) in operations.iter().enumerate() {
-        let kind = operation
-            .get("op")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| {
-                format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires string 'op'")
-            })?;
+    for (index, operation) in operations.into_iter().enumerate() {
+        let operation = encoded_operation(operation)?;
+        let operation = OperationFields::of(&operation, index);
+        let kind = operation.text("op").ok_or_else(|| {
+            format!("INVALID_ARGUMENT: BatchUpdate op[{index}] requires string 'op'")
+        })?;
         let decoded_operation = match kind {
             "add_node" | "upsert_node" => BatchOperation::AddNode {
-                id: required_batch_id(operation, index, "id")?,
-                properties_msgpack: batch_properties(operation, index)?,
+                id: operation.id("id")?,
+                properties_msgpack: operation.properties()?,
                 upsert: kind == "upsert_node",
             },
             "remove_node" => BatchOperation::RemoveNode {
-                id: required_batch_id(operation, index, "id")?,
+                id: operation.id("id")?,
             },
             "add_edge" | "upsert_edge" => BatchOperation::AddEdge {
-                source: required_batch_id(operation, index, "source")?,
-                target: required_batch_id(operation, index, "target")?,
-                properties_msgpack: batch_properties(operation, index)?,
+                source: operation.id("source")?,
+                target: operation.id("target")?,
+                properties_msgpack: operation.properties()?,
                 upsert: kind == "upsert_edge",
             },
             "remove_edge" => BatchOperation::RemoveEdge {
-                source: required_batch_id(operation, index, "source")?,
-                target: required_batch_id(operation, index, "target")?,
+                source: operation.id("source")?,
+                target: operation.id("target")?,
                 relationship: match operation.get("relationship") {
-                    None | Some(serde_json::Value::Null) => None,
+                    None | Some([0xc0]) => None,
                     Some(value) => Some(
-                        value
-                            .as_str()
+                        msgpack::string_of(value)
                             .filter(|value| !value.trim().is_empty())
                             .ok_or_else(|| {
                                 format!(
@@ -242,8 +276,8 @@ pub fn decode_batch_operations(operations_msgpack: &[u8]) -> Result<Vec<BatchOpe
                     ),
                 },
             },
-            "add_embedding" => decode_batch_embedding_op(operation, index)?,
-            "declare_embedding_space" => decode_batch_space_op(operation, index)?,
+            "add_embedding" => decode_batch_embedding_op(&operation)?,
+            "declare_embedding_space" => decode_batch_space_op(&operation)?,
             _ => return Err(format!("INVALID_ARGUMENT: BatchUpdate op[{index}] has an unknown operation")),
         };
         decoded.push(decoded_operation);

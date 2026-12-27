@@ -75,7 +75,8 @@ macro_rules! persistence_graph {
                 .shard
                 .upgrade()
                 .ok_or_else(|| "redb writer thread is gone".to_string())?;
-            read_durable_node_presence(&shard, graph_fname, node_ids)
+            let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
+            read_durable_node_presence(&shard, graph_fname, node_ids, crypto)
         }
 
         fn graph_catalog_schema_sources(
@@ -167,7 +168,7 @@ macro_rules! persistence_graph {
             let crypto = medulla_store::redb_store::DurableCrypto::new(writer.cipher.as_ref());
             #[cfg(not(feature = "security"))]
             let crypto = medulla_store::redb_store::DurableCrypto::none();
-            let stored = medulla_store_apply::redb_store::stored_rows::StoredRows::open(
+            let stored = medulla_store_apply::redb_store::stored_rows::GraphRead::open(
                 &shard,
                 graph_fname,
                 crypto,

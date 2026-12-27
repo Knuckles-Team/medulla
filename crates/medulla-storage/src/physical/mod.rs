@@ -3,6 +3,7 @@
 
 pub mod binding;
 pub mod clean_marker;
+pub mod creation;
 pub(crate) mod fault_latch;
 pub mod manifest;
 pub mod open_stores;

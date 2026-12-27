@@ -167,10 +167,8 @@ fn verify_stored(
 /// stated digest. A revision that lives on another graph is not visible here,
 /// so it refuses with the same bytes as an absent one.
 fn require_memory_refs(
-    tables: &crate::redb_store::graph_row_tables::GraphRowTables<'_>,
-    graph: &str,
+    tables: &crate::redb_store::graph_row_tables::GraphRowTables<'_, '_>,
     content: &CheckpointContent,
-    crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     use medulla_mutation_types::memory_sync::{revision_node_id, DocId};
     use medulla_types_contract::contract::ServerErrorCode;
@@ -183,12 +181,8 @@ fn require_memory_refs(
     for reference in content.short_term.iter().chain(content.long_term.iter()) {
         let doc = DocId::new(reference.document_id.clone()).map_err(|_| missing())?;
         let id = revision_node_id(&doc, reference.revision);
-        let bytes = tables
-            .nodes
-            .get((graph, id.as_str()))?
-            .ok_or_else(missing)?;
-        let row: serde_json::Value =
-            decode_durable(&crypto.unseal(bytes.value())?).map_err(|_| missing())?;
+        let bytes = tables.nodes.get(id.as_str())?.ok_or_else(missing)?;
+        let row: serde_json::Value = decode_durable(&bytes).map_err(|_| missing())?;
         let digest = row
             .pointer("/head/content_digest")
             .and_then(serde_json::Value::as_str)
@@ -207,7 +201,7 @@ pub fn publish(
     graph: &str,
     request: &PublishRunCheckpointRequest,
     actor: Option<&str>,
-    tables: &mut crate::redb_store::graph_row_tables::GraphRowTables<'_>,
+    tables: &mut crate::redb_store::graph_row_tables::GraphRowTables<'_, '_>,
     crypto: DurableCrypto<'_>,
     now_ms: u64,
 ) -> Result<RunCheckpointPublished, String> {
@@ -216,9 +210,9 @@ pub fn publish(
     let mut row: Row = {
         let bytes = tables
             .nodes
-            .get((graph, request.work_item_id.as_str()))?
+            .get(request.work_item_id.as_str())?
             .ok_or("ACCESS_DENIED: checkpoint owner unavailable")?;
-        decode_durable(&crypto.unseal(bytes.value())?)?
+        decode_durable(&bytes)?
     };
     if !identity_matches(
         graph,
@@ -259,7 +253,7 @@ pub fn publish(
     ) {
         return Err("ACCESS_DENIED: checkpoint context mismatch".into());
     }
-    require_memory_refs(tables, graph, &request.snapshot, crypto)?;
+    require_memory_refs(tables, &request.snapshot)?;
     let previous = head(&row)?;
     if previous.as_ref().map(|(_, revision, _)| *revision) != request.expected_revision {
         return Err("CONFLICT: checkpoint expected revision conflict".into());
@@ -359,7 +353,7 @@ pub fn publish(
     row.insert(WORK_ITEM_CHECKPOINT_DIGEST.into(), digest.clone().into());
     row.insert("updated_at".into(), (now_ms as f64 / 1000.0).into());
     write_work_item_props(
-        &mut tables.nodes,
+        &tables.nodes,
         &mut tables.work_item_transitions,
         graph,
         &request.work_item_id,
@@ -396,10 +390,10 @@ pub fn read_current(
     }
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&read, crypto)?;
     let row = nodes
-        .get((graph, request.work_item_id.as_str()))?
-        .map(|bytes| decode_durable::<Row>(&crypto.unseal(bytes.value())?))
+        .get(request.work_item_id.as_str())?
+        .map(|bytes| decode_durable::<Row>(&bytes))
         .transpose()?;
     let Some(row) = row else {
         return Ok(None);

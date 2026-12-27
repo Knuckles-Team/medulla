@@ -32,6 +32,7 @@ use medulla_types_contract::contract::Digest256;
 use {
     medulla_identity_core_types_relations::authority::NonceReplayKey,
     medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::OPERATION_REPLAY_FORM,
 };
 
 /// The one durable replay decision for one proposed attempt.
@@ -226,6 +227,7 @@ pub(crate) fn record_operation_in<D: OwnerDomain>(
     let row = OperationReplayRow {
         identity: write.scope().clone(),
         idempotency_key: idempotency_key.to_string(),
+        identity_form: operation.schema_version.as_str().to_string(),
         operation_replay_digest,
         nonce_replay_digest,
         batch_id,
@@ -468,5 +470,12 @@ fn read_operation<D: OwnerDomain>(
         .get((scope_key, idempotency_key))?
         .map(|value| decode_ledger_record::<OperationReplayRow>(value.value()))
         .transpose()?;
-    Ok(row)
+    match row {
+        Some(row) if row.identity_form != OPERATION_REPLAY_FORM => Err(format!(
+            "IDEMPOTENCY_CONFLICT: the call of key '{idempotency_key}' was recorded in the form \
+             '{}', which this release can not compare",
+            row.identity_form
+        )),
+        row => Ok(row),
+    }
 }

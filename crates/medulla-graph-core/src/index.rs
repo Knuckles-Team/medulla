@@ -271,6 +271,10 @@ pub trait SecondaryIndex: Send + Sync + 'static {
     /// its entries for [`Self::apply_delta`], or throws them away.
     fn settle_prepared(&self, _prepared: PreparedDelta, _durable: bool) {}
 
+    /// Write the entries that an index holds back for its next reader. The engine asks for it now
+    /// and then, so nothing waits forever for a reader.
+    fn write_waiting(&self) {}
+
     /// Rebuild — or, for a lazy index, invalidate for rebuild-on-read — this index
     /// over `core`. The manager's fallback when `apply_delta` can't maintain a delta.
     ///
@@ -531,6 +535,10 @@ pub struct IndexManager {
     /// Set when a `needs_content` index registers; a single relaxed atomic load, no
     /// lock, keeps the vector-only default path zero-clone.
     content_capture: AtomicBool,
+    /// One reader at a time brings a lagging index up to its rows.
+    healing: parking_lot::Mutex<()>,
+    /// A thread builds the incomplete server indexes again.
+    rebuilding: AtomicBool,
 }
 
 impl std::fmt::Debug for IndexManager {
@@ -561,6 +569,8 @@ impl IndexManager {
             indexes: Vec::new(),
             server_indexes: RwLock::new(Vec::new()),
             content_capture: AtomicBool::new(false),
+            healing: parking_lot::Mutex::new(()),
+            rebuilding: AtomicBool::new(false),
         }
     }
 
@@ -747,14 +757,33 @@ impl IndexManager {
         }
     }
 
+    /// Let every server index write what it holds back (see [`SecondaryIndex::write_waiting`]).
+    pub fn write_waiting(&self) {
+        for idx in self.server_indexes.read().iter() {
+            idx.write_waiting();
+        }
+    }
+
     /// Rebuild every server-maintained index against one stable source snapshot,
     /// publishing `Valid` only after the build succeeds.  Failure remains
     /// explicit and planner-ineligible.
     pub fn rebuild_server_indexes(&self, core: &GraphCore) {
+        self.rebuild_server_indexes_where(core, |_| true);
+    }
+
+    /// [`Self::rebuild_server_indexes`] for the indexes whose manifest is `wanted`.
+    fn rebuild_server_indexes_where(
+        &self,
+        core: &GraphCore,
+        wanted: impl Fn(&IndexManifest) -> bool,
+    ) {
         let source_snapshot_version = core.version();
         let nodes = core.node_count() as u64;
         let edges = core.edge_count() as u64;
         for idx in self.server_indexes.read().iter() {
+            if !wanted(&idx.manifest()) {
+                continue;
+            }
             idx.publish_manifest(IndexManifest::building(
                 source_snapshot_version,
                 IndexCompletenessCursor {

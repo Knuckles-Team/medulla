@@ -57,6 +57,16 @@ pub fn recovery_store_data_fingerprint(path: &Path) -> Result<[u8; 32], String> 
     Ok(hasher.finalize().into())
 }
 
+/// One state of an owner file, held for a copy of it. Taking it reads nothing.
+pub struct CopySnapshot(ReadTransaction);
+
+impl CopySnapshot {
+    /// The state that `source` has now.
+    pub fn of(source: &StorageKernel) -> Result<Self, String> {
+        Ok(Self(source.store().begin_read()?))
+    }
+}
+
 /// Create a physical backup with a newly derived destination root and exact
 /// rebinding of every logical scope to that root.
 pub fn backup_recovery_store(
@@ -66,8 +76,25 @@ pub fn backup_recovery_store(
     backup_recovery_store_of(source.store(), destination)
 }
 
+/// [`backup_recovery_store`] of the state that `snapshot` holds.
+pub fn backup_recovery_snapshot(
+    source: &StorageKernel,
+    snapshot: &CopySnapshot,
+    destination: &Path,
+) -> Result<RecoveryStoreCounts, String> {
+    copy_snapshot(source.store(), &snapshot.0, destination)
+}
+
 pub(crate) fn backup_recovery_store_of(
     source: &PhysicalStore,
+    destination: &Path,
+) -> Result<RecoveryStoreCounts, String> {
+    copy_snapshot(source, &source.begin_read()?, destination)
+}
+
+fn copy_snapshot(
+    source: &PhysicalStore,
+    rtx: &ReadTransaction,
     destination: &Path,
 ) -> Result<RecoveryStoreCounts, String> {
     if destination.exists() {
@@ -81,17 +108,16 @@ pub(crate) fn backup_recovery_store_of(
         source.private_integrity(),
         manifest.layout,
     )?;
-    let rtx = source.begin_read()?;
     let mut wtx = target
         .database()?
         .begin_write()
         .map_err(|error| error.to_string())?;
     wtx.set_durability(redb::Durability::Immediate)
         .map_err(|error| error.to_string())?;
-    copy_bindings(&rtx, &wtx, target.incarnation())?;
+    copy_bindings(rtx, &wtx, target.incarnation())?;
     macro_rules! copy {
         ($table:expr) => {{
-            copy_table(&rtx, &wtx, $table)?;
+            copy_table(rtx, &wtx, $table)?;
         }};
     }
     visit_ledger_content_tables!(copy);
@@ -99,7 +125,7 @@ pub(crate) fn backup_recovery_store_of(
     // them empty, so omitting this copied a backup with every domain row
     // missing that then validated as good, because recovery validation walked
     // only the ledger.
-    copy_declared_owner_tables(&rtx, &wtx, manifest.layout)?;
+    copy_declared_owner_tables(rtx, &wtx, manifest.layout)?;
     wtx.commit().map_err(|error| error.to_string())?;
     validate_live_recovery_store(&target)
 }

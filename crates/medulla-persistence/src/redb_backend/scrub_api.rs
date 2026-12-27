@@ -8,6 +8,7 @@
 //! cause on the storage-scrub metrics.
 
 use super::*;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 use medulla_store_apply::redb_store::scrub::load_scrub_cursor;
 use medulla_store_apply::redb_store::scrub::scrub_pass;
 use medulla_store_apply::redb_store::scrub::ScrubBudget;
@@ -44,7 +45,35 @@ async fn scrub_shard(writer: &ShardWriter, budget: ScrubBudget) -> Result<ScrubP
         .await
         .map_err(|_| "redb writer dropped the storage scrub cursor completion".to_string())??;
     report(writer, &start, &pass);
+    for graph in &pass.to_fold {
+        fold(writer, graph).await?;
+    }
     Ok(pass)
+}
+
+/// Fold one graph that the pass walked to its end. A graph that was removed meanwhile or that holds
+/// a block that can not be opened is named in the log and stays as it is.
+async fn fold(writer: &ShardWriter, graph: &str) -> Result<(), String> {
+    let (done, folded) = std::sync::mpsc::sync_channel(1);
+    let graph = graph.to_string();
+    let command = Cmd::FoldRows {
+        graph: graph.clone(),
+        done,
+    };
+    writer
+        .send_off_reactor(None, command, "storage scrub")
+        .await?;
+    let folded = tokio::task::spawn_blocking(move || await_writer_reply(&folded, "fold_rows"))
+        .await
+        .map_err(|error| error.to_string())??;
+    if let Err(error) = folded {
+        tracing::error!(
+            shard = %writer.db_path,
+            graph = %graph,
+            "storage scrub: replaced values stay: {error}"
+        );
+    }
+    Ok(())
 }
 
 /// Name every finding in the log and count the pass on the scrub metrics.

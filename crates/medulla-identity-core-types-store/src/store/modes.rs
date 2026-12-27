@@ -90,11 +90,10 @@ impl IdentityStore {
             ConfigOp::Initialize { request } => self.initialize(request, stamp, ctx.now_ms),
             ConfigOp::Transition { request } => self.transition(request, stamp, ctx.now_ms),
             ConfigOp::UpdatePolicy { request } => self.update_policy(request, stamp, ctx.now_ms),
-            ConfigOp::Get => Ok(IdentityReply::Config(self.require_initialized()?.clone())),
-            ConfigOp::Audit { request } => self.audit_page(request),
-            ConfigOp::ExportSql => Ok(IdentityReply::Sql(
-                medulla_identity_core_types::identity::sql_dump::render_dump(&self.sql_relations()),
-            )),
+            // Answered by `reads`.
+            ConfigOp::Get | ConfigOp::Audit { .. } | ConfigOp::ExportSql => {
+                Err(IdentityRefusal::InvalidRequest)
+            }
             ConfigOp::ImportSql { request } => self.import_sql(&request.sql, stamp, ctx.now_ms),
             ConfigOp::RepairSystemIdentity { request } => {
                 self.repair_system_identity(&request.id, stamp, ctx.now_ms)
@@ -102,7 +101,7 @@ impl IdentityStore {
         }
     }
 
-    fn audit_page(&self, request: &ListQuery) -> Result<IdentityReply, IdentityRefusal> {
+    pub(super) fn audit_page(&self, request: &ListQuery) -> Result<IdentityReply, IdentityRefusal> {
         let after = request.after.as_deref().map(str::parse::<u64>);
         let after = after
             .transpose()

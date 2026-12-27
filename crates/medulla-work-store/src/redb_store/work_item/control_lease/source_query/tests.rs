@@ -78,13 +78,7 @@ fn native_issuer_writes_one_lease_whose_grant_holds_digests_only() {
         )
         .unwrap_err();
         assert!(denied.starts_with("ACCESS_DENIED"), "{denied}");
-        assert!(load_row(
-            nodes,
-            GRAPH,
-            "source-query-approval:one",
-            DurableCrypto::none()
-        )?
-        .is_none());
+        assert!(load_row(nodes, "source-query-approval:one")?.is_none());
 
         let issued = issue(
             GRAPH,
@@ -105,13 +99,7 @@ fn native_issuer_writes_one_lease_whose_grant_holds_digests_only() {
         assert_eq!(approved.hard_expires_at_ms, 61_000);
         assert_eq!(approved.expires_at_ms, 61_000);
 
-        let row = load_row(
-            nodes,
-            GRAPH,
-            "source-query-approval:one",
-            DurableCrypto::none(),
-        )?
-        .expect("one lease row");
+        let row = load_row(nodes, "source-query-approval:one")?.expect("one lease row");
         assert_eq!(row["kind"], "source.query.approval");
         let stored = serde_json::to_string(&row).expect("the row serialises");
         assert!(

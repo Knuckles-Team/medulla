@@ -87,7 +87,7 @@ pub fn is_valid(database: &Path, incarnation: &StoreIncarnation, physical_name: 
     }
 }
 
-fn sync_parent(path: &Path) -> std::io::Result<()> {
+pub(super) fn sync_parent(path: &Path) -> std::io::Result<()> {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => {
             medulla_direct_state::durable_directory::sync_directory(parent)

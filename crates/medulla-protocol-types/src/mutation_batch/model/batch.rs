@@ -51,6 +51,42 @@ pub enum VersionExpectation {
     Unversioned,
 }
 
+/// The commands whose meaning is a removal. One of which it is not certain belongs here.
+pub const REMOVALS: [&str; 32] = [
+    "CatalogRemove",
+    "CleanupDevelopmentLane",
+    "ClearGraph",
+    "ClearLedger",
+    "DecaySweep",
+    "DeleteExchange",
+    "DeleteGraph",
+    "DocumentDelete",
+    "DropContinuousQuery",
+    "DropNamedGraph",
+    "DropTrigger",
+    "EvictBelow",
+    "EvictLRU",
+    "ForeignSourceDetach",
+    "KvDelete",
+    "MediaTombstone",
+    "PlanMatViewDrop",
+    "PruneByLifecycle",
+    "RemoveEdge",
+    "RemoveNode",
+    "RemoveTriples",
+    "RetentionCleanupRun",
+    "RetireSealedRecord",
+    "RevertChangeset",
+    "StoredQueryRetire",
+    "SupersedeEdge",
+    "SweepExpired",
+    "TsDeleteSeries",
+    "TsEvict",
+    "TxnRemoveEdge",
+    "TxnRemoveNode",
+    "UnshareForeignSource",
+];
+
 /// Universal, deterministic durable mutation unit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -310,6 +346,13 @@ impl MutationBatch {
         records: medulla_mutation_types::governance_record::RecordWrites,
     ) {
         self.envelope.mark_record_writes(records);
+    }
+
+    /// True when the meaning of a command of this batch is that something goes. What it replaces
+    /// goes with it at once, too (MEDULLA-FEDERATED-QUERY-R768.7).
+    pub fn is_removal(&self) -> bool {
+        let mut operations = self.operations.iter();
+        operations.any(|operation| operation.method.is_removal())
     }
 
     /// True when this batch is an owner-maintenance write (RF-RULING-005).

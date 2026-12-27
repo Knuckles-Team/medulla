@@ -741,12 +741,9 @@ fn apply_batch(
         // A lost CAS mutates nothing; only a won claim is a change.
         if ok {
             if capture_content {
-                // Capture the CAS `updates` as the blob: a field-scoped content
-                // index (text/temporal) reads only its own field from it, so a
-                // CAS that touches that field re-indexes it and one that does not
-                // is a no-op for the index (its prior entry stays correct).
-                let blob = rmp_serde::to_vec_named(&serde_json::Value::Object(updates.clone()))
-                    .unwrap_or_default();
+                // The row as this write leaves it; the names of the fields say which index
+                // has to read it.
+                let blob = txn.get_node_properties(&node_id).unwrap_or_default();
                 change
                     .updated_nodes
                     .push(crate::index::NodeChange::with_properties_and_fields(

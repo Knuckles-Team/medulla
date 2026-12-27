@@ -87,14 +87,10 @@ pub fn read_admission(
     let id = work_item_id(graph, tenant, run_id)?;
     let handle = shard.graph(graph)?;
     let snapshot = shard.read(&handle)?;
-    let nodes = snapshot.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&snapshot, crypto)?;
     let row = nodes
-        .get((graph, id.as_str()))?
-        .map(|value| {
-            crypto.unseal(value.value()).and_then(|bytes| {
-                decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes)
-            })
-        })
+        .get(id.as_str())?
+        .map(|bytes| decode_durable::<serde_json::Map<String, serde_json::Value>>(&bytes))
         .transpose()?;
     let Some(row) = row.filter(|row| owned(row, graph, tenant, run_id, &id, actor)) else {
         return Ok(None);

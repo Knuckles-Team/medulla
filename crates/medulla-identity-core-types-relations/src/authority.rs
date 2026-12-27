@@ -13,7 +13,9 @@ pub use self::context::{
     AUTHORITY_PROTOCOL_V1, PRE_RENAME_AUTHORITY_PROTOCOL,
 };
 pub use self::evidence::{SignedAuthorityEnvelopeEvidence, VerifiedAuthority};
-pub use self::replay::{NonceReplayKey, OperationReplayIdentity, ReplayReceipt};
+pub use self::replay::{
+    NonceReplayKey, OperationReplayIdentity, ReplayReceipt, OPERATION_REPLAY_FORM,
+};
 
 #[cfg(test)]
 mod tests;

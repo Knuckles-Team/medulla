@@ -66,7 +66,7 @@ fn claim(shard: &Shard, tag: &str, id: Option<&str>, now_ms: u64) {
 /// The ids the entries name.
 fn listed(shard: &Shard, tag: &str) -> Vec<String> {
     with_node_rows(shard, tag, |nodes, ledger| {
-        open_items::open_items(ledger, GRAPH, nodes, None, plain())
+        open_items::open_items(ledger, GRAPH, nodes, None)
     })
 }
 
@@ -74,13 +74,12 @@ fn listed(shard: &Shard, tag: &str) -> Vec<String> {
 fn scanned(shard: &Shard, tag: &str) -> Vec<String> {
     with_node_rows(shard, tag, |nodes, _| {
         let mut found = Vec::new();
-        for row in nodes.scope_rows()? {
-            let (key, value) = row?;
-            let props: Props = decode_durable(value.value())?;
+        for (id, row) in nodes.next("", usize::MAX)? {
+            let props: Props = decode_durable(&row?)?;
             if property_string(&props, "node_type") == "WorkItem"
                 && !super::machine::is_terminal_row(&props)
             {
-                found.push(key.value().1.to_string());
+                found.push(id);
             }
         }
         Ok(found)
@@ -95,10 +94,7 @@ fn foreign_nodes_and_finished_items_do_not_count() {
     with_node_rows(&temp.shard, "bulk", |nodes, _| {
         let foreign = rmp_serde::to_vec_named(&serde_json::json!({"type": "Page"})).unwrap();
         for number in 0..60_000 {
-            nodes.insert(
-                (GRAPH, format!("page-{number}").as_str()),
-                foreign.as_slice(),
-            )?;
+            nodes.insert_kept(&format!("page-{number}"), &foreign)?;
         }
         Ok(())
     });
@@ -127,7 +123,7 @@ fn every_edge_of_the_item_machine_leaves_the_entry_at_the_new_state() {
                 &temp.shard,
                 &format!("{}-{end}", edge.id),
                 |nodes, ledger| {
-                    let stored = nodes.get((GRAPH, id.as_str()))?.unwrap().value().to_vec();
+                    let stored = nodes.get(id.as_str())?.unwrap();
                     let mut props: Props = decode_durable(&stored)?;
                     props.insert("status".into(), state.stored().into());
                     write_work_item_props(nodes, ledger, GRAPH, &id, &mut props, plain())
@@ -150,7 +146,7 @@ fn a_value_written_over_an_item_is_named_too() {
     let id = submit(&temp.shard, "item", 4_096).unwrap();
     let store = |tag: &str, node_id: &str| {
         with_node_rows(&temp.shard, tag, |nodes, ledger| {
-            nodes.insert((GRAPH, node_id), &[0][..])?;
+            nodes.insert_kept(node_id, &[0])?;
             open_items::note_encoded(ledger, GRAPH, node_id, &[0])
         });
     };
@@ -169,7 +165,7 @@ fn a_value_written_over_an_item_is_named_too() {
         );
         assert!(!refused.contains(damaged), "{refused}");
         with_node_rows(&temp.shard, &format!("remove-{number}"), |nodes, ledger| {
-            nodes.remove((GRAPH, damaged))?;
+            nodes.remove(damaged)?;
             medulla_store::redb_store::remove_work_item_transitions(GRAPH, damaged, ledger)
         });
         submit(&temp.shard, &format!("free-{number}"), 4_096).unwrap();
@@ -237,13 +233,13 @@ fn a_graph_without_entries_gets_them_in_pieces() {
         let handle = temp.shard.graph(GRAPH).unwrap();
         let read = temp.shard.read(&handle).unwrap();
         let ledger = read.scoped_owner_table(WORK_ITEM_TRANSITIONS).unwrap();
-        let nodes = read.scoped_owner_table(NODES).unwrap();
-        let piece = open_items::survey(&ledger, &nodes, GRAPH, 2, plain()).unwrap();
+        let nodes = StoredRows::open(&read, DurableCrypto::none()).unwrap();
+        let piece = open_items::survey(&ledger, &nodes, GRAPH, 2).unwrap();
         let piece = piece.expect("the graph lacks entries");
         with_node_rows(&temp.shard, &format!("step/{number}"), |nodes, ledger| {
             // The same piece twice changes nothing the second time.
-            open_items::apply_piece(ledger, GRAPH, nodes, &piece, plain())?;
-            open_items::apply_piece(ledger, GRAPH, nodes, &piece, plain())
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece)?;
+            open_items::apply_piece(ledger, GRAPH, nodes, &piece)
         });
     };
     (0..3).for_each(step);
@@ -251,7 +247,7 @@ fn a_graph_without_entries_gets_them_in_pieces() {
     assert!(refused.starts_with("PARTIAL_MATERIALIZATION"), "{refused}");
     let gone = ids.iter().min().unwrap();
     with_node_rows(&temp.shard, "gone", |nodes, ledger| {
-        nodes.remove((GRAPH, gone.as_str()))?;
+        nodes.remove(gone.as_str())?;
         medulla_store::redb_store::remove_work_item_transitions(GRAPH, gone, ledger)
     });
     assert!(write_entries(&temp.shard, "rest", 2) >= 2);
@@ -286,7 +282,7 @@ fn two_submits_at_once_cannot_pass_the_bound() {
 /// Store `bytes` as the row of `id` in a graph that lacks its entries, and let it open.
 fn store_raw(shard: &Shard, id: &str, bytes: &[u8]) {
     with_node_rows(shard, &format!("raw/{id}"), |nodes, ledger| {
-        nodes.insert((GRAPH, id), bytes)?;
+        nodes.insert_kept(id, bytes)?;
         ledger.remove((GRAPH, "\0kept", 0))
     });
     write_entries(shard, &format!("entries/{id}"), 4_096);
@@ -342,7 +338,7 @@ fn an_unreadable_work_item_is_named_and_never_counted_as_finished() {
         check_guard(&temp.shard, &format!("guard/{id}"), removal).unwrap();
         with_node_rows(&temp.shard, &format!("removed/{id}"), |nodes, ledger| {
             medulla_store::redb_store::remove_work_item_transitions(GRAPH, id, ledger)?;
-            nodes.remove((GRAPH, id))
+            nodes.remove(id)
         });
         submit(&temp.shard, &format!("after/{id}"), 4_096).unwrap();
     }
@@ -356,7 +352,7 @@ fn a_claim_names_an_open_item_it_can_not_read() {
     let temp = open("open-items-claim-damage");
     let damaged = submit(&temp.shard, "damaged", 4_096).unwrap();
     with_node_rows(&temp.shard, "damage", |nodes, _| {
-        nodes.insert((GRAPH, damaged.as_str()), &[0x91, 0x00][..])
+        nodes.insert_kept(&damaged, &[0x91, 0x00])
     });
     let method = claim_method(None, 1_000);
     let refused = apply(&temp.shard, "claim", method, 1_000).unwrap_err();

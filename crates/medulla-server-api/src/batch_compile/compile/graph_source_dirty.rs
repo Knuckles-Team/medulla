@@ -38,12 +38,38 @@ pub enum SourceDirtyBasis<'a> {
         operations: &'a [Method],
         replaces_existing_node: bool,
     },
-    /// A replay: the wakeup input the original commit recorded, if it recorded one.
-    Recorded(Option<SemanticDigest>),
+    /// A replay: the wakeups are those that the original commit recorded.
+    Recorded(&'a MutationBatch),
+}
+
+#[cfg(feature = "epistemic-tms")]
+impl SourceDirtyBasis<'_> {
+    /// The events for the reasoning projection of a commit whose operations are receipts of the
+    /// rows it writes.
+    pub(super) fn reasoning_events(
+        &self,
+        methods: &[Method],
+    ) -> Result<Vec<medulla_epistemic::IncrementalReasoningEvent>, String> {
+        use medulla_epistemic::ReasoningProjectionWakeup;
+        match self {
+            Self::Methods => Ok(ReasoningProjectionWakeup::events_for_methods(methods)),
+            Self::RowDelta { operations, .. } => Ok(ReasoningProjectionWakeup::events_for_rows(
+                methods, operations,
+            )),
+            Self::Recorded(batch) => {
+                let topic = medulla_protocol_types::mutation_batch::PROJECTION_TOPIC;
+                let recorded = batch.outbox.iter().find(|intent| intent.topic == topic);
+                let intent = recorded.ok_or("the committed batch holds no projection wake-up")?;
+                rmp_serde::from_slice::<ReasoningProjectionWakeup>(&intent.payload)
+                    .map(|wakeup| wakeup.events)
+                    .map_err(|_| "the recorded projection wake-up does not decode".to_string())
+            }
+        }
+    }
 }
 
 /// The wakeup input digest recorded in an already committed batch, if it carries one.
-pub fn recorded_source_dirty_input(batch: &MutationBatch) -> Option<SemanticDigest> {
+fn recorded_source_dirty_input(batch: &MutationBatch) -> Option<SemanticDigest> {
     batch
         .outbox
         .iter()
@@ -61,7 +87,7 @@ pub(super) fn graph_source_dirty_input(
     basis: &SourceDirtyBasis<'_>,
 ) -> Option<SemanticDigest> {
     let (rows, replaces_existing_node) = match basis {
-        SourceDirtyBasis::Recorded(recorded) => return *recorded,
+        SourceDirtyBasis::Recorded(batch) => return recorded_source_dirty_input(batch),
         SourceDirtyBasis::Methods => (methods, false),
         SourceDirtyBasis::RowDelta {
             operations,
@@ -398,16 +424,50 @@ mod tests {
         .is_none());
     }
 
+    /// A replay takes both wake-ups from the first commit, whatever the graph holds by then.
+    // spec: MEDULLA-INCREMENTAL-VIEWS-R018.10
     #[test]
     fn a_replayed_commit_reproduces_the_recorded_wakeup() {
-        let recorded = SemanticDigest::from_bytes([7; 32]);
-        let wake = |basis: SourceDirtyBasis<'_>| {
+        let rows = vec![add("doc:1", &[("type", "Document")])];
+        let context = crate::batch_compile::CompileBatch {
+            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+            batch_id: "first",
+            request_id: 1,
+            attempt_nonce: None,
+            principal: Some("agent:first"),
+            tenant: "dirty-t5",
+            graph: "dirty-g5",
+            placement_epoch: 0,
+            idempotency_key: "first",
+            expected_graph_version: Some(0),
+            fencing_token: None,
+            created_at_ms: 1,
+            default_surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,
+            authoritative_state: None,
+        };
+        let mut batch = crate::batch_compile::compile_methods(context, rows).unwrap();
+        let wake = |batch: &MutationBatch| {
+            let basis = SourceDirtyBasis::Recorded(batch);
             graph_source_dirty_input("dirty-t5", "dirty-g5", &[], &basis)
         };
-        assert_eq!(
-            wake(SourceDirtyBasis::Recorded(Some(recorded))),
-            Some(recorded)
+        assert_eq!(wake(&batch), None);
+        let recorded = SemanticDigest::from_bytes([7; 32]);
+        let identity = batch.identity.clone();
+        batch.outbox.push(
+            super::super::finish_helpers::source_dirty_intent(&identity, recorded, "first")
+                .unwrap(),
         );
-        assert_eq!(wake(SourceDirtyBasis::Recorded(None)), None);
+        assert_eq!(wake(&batch), Some(recorded));
+        #[cfg(feature = "epistemic-tms")]
+        {
+            let of = |basis: SourceDirtyBasis<'_>| basis.reasoning_events(&[Method::ClearGraph]);
+            let first = of(SourceDirtyBasis::Recorded(&batch)).unwrap();
+            assert!(matches!(
+                first.as_slice(),
+                [medulla_epistemic::IncrementalReasoningEvent::NodeUpserted { .. }]
+            ));
+            batch.outbox.clear();
+            assert!(of(SourceDirtyBasis::Recorded(&batch)).is_err());
+        }
     }
 }

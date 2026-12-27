@@ -41,6 +41,8 @@ closed_error_codes! {
         /// A candidate was measured by another tokenizer than the remaining
         /// budget names.
         TokenizerMismatch => "CONTEXT_PACKAGE_TOKENIZER_MISMATCH",
+        /// The configured scoring model is absent or gives no usable score.
+        ScorerUnavailable => "CONTEXT_PACKAGE_SCORER_UNAVAILABLE",
     }
 }
 
@@ -55,6 +57,7 @@ pub const REFUSALS: &[RefusalCode] = &[
     WORK_EXHAUSTED,
     RemainingBudget::NEGATIVE,
     RemainingBudget::TOKENIZER_MISMATCH,
+    RefusalCode::new("CONTEXT_PACKAGE_SCORER_UNAVAILABLE"),
 ];
 
 /// The abstention code of an empty selection (R137.10).

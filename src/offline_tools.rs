@@ -18,6 +18,8 @@ mod lake_fixture_export;
 mod migrate_shards;
 mod raft_flake_budget;
 #[cfg(feature = "redb")]
+mod rebuild_graph;
+#[cfg(feature = "redb")]
 mod restore;
 #[cfg(feature = "ann-redb")]
 mod rf019_observe;
@@ -27,6 +29,7 @@ const TOOLS: &[&str] = &[
     "restore",
     "archive",
     "migrate-shards",
+    "rebuild-graph",
     "medulla-rf019-observe",
     "lake-fixture-export",
     "raft-flake-budget",
@@ -70,6 +73,10 @@ pub(crate) fn run_if_requested() {
         "migrate-shards" => migrate_shards::run(argv),
         #[cfg(not(feature = "redb"))]
         "migrate-shards" => missing_feature("migrate-shards", "redb"),
+        #[cfg(feature = "redb")]
+        "rebuild-graph" => rebuild_graph::run(argv),
+        #[cfg(not(feature = "redb"))]
+        "rebuild-graph" => missing_feature("rebuild-graph", "redb"),
         #[cfg(feature = "ann-redb")]
         "medulla-rf019-observe" => rf019_observe::run(argv),
         #[cfg(not(feature = "ann-redb"))]

@@ -262,17 +262,12 @@ pub fn current_work_item_query_matches(
 }
 
 pub fn read_resource_reservation_current_work_item_query(
-    nodes: &medulla_storage::ScopedOwnerTable<(&str, &str), &[u8]>,
-    graph: &str,
+    nodes: &StoredRows,
     request: &ResourceReservationStatusRequest,
-    crypto: DurableCrypto<'_>,
 ) -> Result<ResourceReservationResult, String> {
     let (work_item_id, owner, fence, attempt, lease_epoch, fencing_token) =
         resolve_current_work_item_query_fields(request)?;
-    let bytes = nodes
-        .get((graph, work_item_id))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?;
+    let bytes = nodes.get(work_item_id)?;
     let Some(bytes) = bytes else {
         return resource_no_reservation_query_result(
             request,
@@ -343,15 +338,10 @@ pub fn resource_reservation_query_host(
 }
 
 pub fn resource_reservation_query_current_work_item(
-    nodes: &medulla_storage::ScopedOwnerTable<(&str, &str), &[u8]>,
-    graph: &str,
+    nodes: &StoredRows,
     record: &ResourceReservationRecord,
-    crypto: DurableCrypto<'_>,
 ) -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
-    let current_item = nodes
-        .get((graph, record.work_item_id.as_str()))?
-        .map(|value| crypto.unseal(value.value()))
-        .transpose()?;
+    let current_item = nodes.get(record.work_item_id.as_str())?;
     current_item
         .as_deref()
         .map(decode_durable::<serde_json::Map<String, serde_json::Value>>)
@@ -360,7 +350,7 @@ pub fn resource_reservation_query_current_work_item(
 
 pub fn build_resource_reservation_query_result(
     read: &ScopedRead<'_, GraphShardOwner>,
-    nodes: &medulla_storage::ScopedOwnerTable<(&str, &str), &[u8]>,
+    nodes: &StoredRows,
     graph: &str,
     request: &ResourceReservationStatusRequest,
     stored: &DurableResourceReservation,
@@ -369,7 +359,7 @@ pub fn build_resource_reservation_query_result(
     let record = &stored.record;
     let host = resource_reservation_query_host(read, graph, record, crypto)?;
     let request_for_payload = resource_request_from_record(record, request.now_ms);
-    let current = resource_reservation_query_current_work_item(nodes, graph, record, crypto)?;
+    let current = resource_reservation_query_current_work_item(nodes, record)?;
     let current_valid = current
         .as_ref()
         .is_some_and(|props| resource_record_work_item_live(props, record, request.now_ms));
@@ -391,7 +381,7 @@ pub fn build_resource_reservation_query_result(
 
 pub fn read_resource_reservation_by_id(
     read: &ScopedRead<'_, GraphShardOwner>,
-    nodes: &medulla_storage::ScopedOwnerTable<(&str, &str), &[u8]>,
+    nodes: &StoredRows,
     graph: &str,
     request: &ResourceReservationStatusRequest,
     crypto: DurableCrypto<'_>,
@@ -440,9 +430,9 @@ pub fn read_resource_reservation(
     resource_validate_query_request(request, false)?;
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
-    let nodes = read.scoped_owner_table(NODES)?;
+    let nodes = StoredRows::open(&read, crypto)?;
     if request.reservation_id.is_none() {
-        return read_resource_reservation_current_work_item_query(&nodes, graph, request, crypto);
+        return read_resource_reservation_current_work_item_query(&nodes, request);
     }
     read_resource_reservation_by_id(&read, &nodes, graph, request, crypto)
 }

@@ -33,9 +33,8 @@ fn state(shard: &Shard, run: &str, status: &str) {
         shard,
         &format!("state-{run}-{status}"),
         |nodes, transitions| {
-            let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-            let mut row: serde_json::Map<String, serde_json::Value> =
-                decode_durable(bytes.value())?;
+            let bytes = nodes.get(id.as_str())?.unwrap();
+            let mut row: serde_json::Map<String, serde_json::Value> = decode_durable(&bytes)?;
             drop(bytes);
             row.insert("status".into(), status.into());
             // Deliberately reverse wall-clock order: it must not decide continuity.
@@ -46,12 +45,7 @@ fn state(shard: &Shard, run: &str, status: &str) {
                 // The writer refuses a status no lifecycle state names, so a damaged row is
                 // stored raw: admission must still fail closed on it.
                 let bytes = rmp_serde::to_vec_named(&row).map_err(|e| e.to_string())?;
-                nodes
-                    .insert(
-                        (GRAPH, id.as_str()),
-                        DurableCrypto::none().seal(&bytes).as_ref(),
-                    )
-                    .map_err(|e| e.to_string())?;
+                nodes.insert_kept(&id, &bytes).map_err(|e| e.to_string())?;
                 return Ok(());
             }
             write_work_item_props(
@@ -69,9 +63,9 @@ fn state(shard: &Shard, run: &str, status: &str) {
 fn read_head(shard: &Shard) -> Head {
     let handle = shard.graph(GRAPH).unwrap();
     let snapshot = shard.read(&handle).unwrap();
-    let nodes = snapshot.scoped_owner_table(NODES).unwrap();
+    let nodes = StoredRows::open(&snapshot, DurableCrypto::none()).unwrap();
     let id = head_id("tenant", "context");
-    decode_durable(nodes.get((GRAPH, id.as_str())).unwrap().unwrap().value()).unwrap()
+    decode_durable(&nodes.get(id.as_str()).unwrap().unwrap()).unwrap()
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.4.3
@@ -320,19 +314,19 @@ fn child_request(
 fn lifecycle(shard: &Shard, run: &str) -> u64 {
     let handle = shard.graph(GRAPH).unwrap();
     let snapshot = shard.read(&handle).unwrap();
-    let nodes = snapshot.scoped_owner_table(NODES).unwrap();
+    let nodes = StoredRows::open(&snapshot, DurableCrypto::none()).unwrap();
     let id = super::super::run_owner::work_item_id(GRAPH, "tenant", run).unwrap();
     let row: serde_json::Map<String, serde_json::Value> =
-        decode_durable(nodes.get((GRAPH, id.as_str())).unwrap().unwrap().value()).unwrap();
+        decode_durable(&nodes.get(id.as_str()).unwrap().unwrap()).unwrap();
     property_u64(&row, WORK_ITEM_LIFECYCLE_REVISION)
 }
 
 fn read_child_input(shard: &Shard, key: &str) -> ChildInputRecord {
     let handle = shard.graph(GRAPH).unwrap();
     let snapshot = shard.read(&handle).unwrap();
-    let nodes = snapshot.scoped_owner_table(NODES).unwrap();
+    let nodes = StoredRows::open(&snapshot, DurableCrypto::none()).unwrap();
     let id = child_input_id("tenant", "kid", key);
-    decode_durable(nodes.get((GRAPH, id.as_str())).unwrap().unwrap().value()).unwrap()
+    decode_durable(&nodes.get(id.as_str()).unwrap().unwrap()).unwrap()
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R865

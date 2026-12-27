@@ -22,7 +22,7 @@
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use medulla_persistence_shardops::store_copy_upgrade::{row_cipher, scratch_budget};
+use medulla_persistence_shardops::store_copy_upgrade::scratch_budget;
 use medulla_storage::{
     classify_owner_store_format, offline_upgrades_for, InspectedStoreUpgrade, OfflineStoreUpgrade,
     OfflineUpgradeInspectionOptions, OwnerLayout, OwnerStoreFormat, PhysicalStoreIdentity,
@@ -344,12 +344,7 @@ impl Staging {
             }
             _ => options,
         };
-        // The same at-rest key source the engine uses, so an encrypted shard converts offline
-        // like a plain one (MEDULLA-PLACEMENT-R781.4).
-        Ok(match row_cipher()? {
-            Some(cipher) => options.with_row_cipher(cipher),
-            None => options,
-        })
+        Ok(options)
     }
 
     /// Remove the default staging directories a check left empty.

@@ -18,11 +18,11 @@ pub fn with_rows<R>(
     shard: &Shard,
     tag: &str,
     now: u64,
-    write: impl FnOnce(&mut GraphRowTables<'_>) -> Result<R, String>,
+    write: impl FnOnce(&mut GraphRowTables<'_, '_>) -> Result<R, String>,
 ) -> Result<R, String> {
     with_write(shard, tag, now, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows = GraphRowTables::open(member)?;
+        let mut rows = GraphRowTables::open(member, DurableCrypto::none())?;
         write(&mut rows)
     })
 }
@@ -38,7 +38,7 @@ pub fn seed_claim(shard: &Shard, customize: impl FnOnce(&mut Row)) {
             &mut rows.native_work_items, GRAPH, &id, &row, 1000, DurableCrypto::none(),
         )?;
         write_work_item_props(
-            &mut rows.nodes,
+            &rows.nodes,
             &mut rows.work_item_transitions,
             GRAPH,
             &id,

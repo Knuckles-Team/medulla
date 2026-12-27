@@ -554,11 +554,11 @@ fn window_over_graph_nodes_is_unchanged() {
     );
 }
 
-/// REGRESSION: with NO store attached to the ctx, `TsScan` yields no rows — degrade,
-/// never err (the `Rank`-over-empty-store precedent).
+/// No rows would say that the series is empty, so a scan without the store is refused.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
 #[cfg(feature = "timeseries")]
 #[test]
-fn tsdb_scan_without_store_is_empty() {
+fn tsdb_scan_without_store_is_refused_by_name() {
     use medulla_exec::exec::execute;
     use medulla_exec_incremental::exec::PlanCtx;
     use medulla_graph_core::graph::GraphCore;
@@ -570,11 +570,8 @@ fn tsdb_scan_without_store_is_empty() {
     let semantic = SemanticStore::new();
     let plan = Plan::new(vec![scan(&["temp"], 10.0)]);
     let ctx = PlanCtx::new(&view, &semantic); // no .with_tsdb
-    let out = execute(&plan, &ctx).unwrap();
-    assert!(
-        out.is_empty(),
-        "TsScan with no store must degrade to empty, not err"
-    );
+    let refusal = execute(&plan, &ctx).unwrap_err();
+    assert!(refusal.starts_with("INDEX_NOT_READY: "), "{refusal}");
 }
 
 /// A committed store without the complete verified `(tenant, graph)` scope is
@@ -598,8 +595,8 @@ fn tsdb_scan_rejects_unscoped_committed_store() {
     let semantic = SemanticStore::new();
     let plan = Plan::new(vec![scan(&["cpu"], 2.0)]);
     let ctx = PlanCtx::new(&view, &semantic).with_tsdb(&store);
-    let out = execute(&plan, &ctx).unwrap();
-    assert!(out.is_empty());
+    let refusal = execute(&plan, &ctx).unwrap_err();
+    assert!(refusal.starts_with("INDEX_NOT_READY: "), "{refusal}");
     let _ = std::fs::remove_file(path);
 }
 

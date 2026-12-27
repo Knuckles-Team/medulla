@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub struct CancelWorkItemInput<'args, 'table, 'crypto> {
+pub struct CancelWorkItemInput<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub tenant: &'args String,
     pub work_item_id: &'args str,
@@ -10,7 +10,7 @@ pub struct CancelWorkItemInput<'args, 'table, 'crypto> {
     /// Who cancels; `None` only for an entry logged before the engine recorded it.
     pub canceller: Option<&'args medulla_result_types::epistemic_operations::WorkItemActor>,
     pub now_ms: u64,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub holds: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
@@ -163,7 +163,7 @@ fn apply_cancelled_work_item_props(
 }
 
 pub fn apply_cancel_work_item_row(
-    input: CancelWorkItemInput<'_, '_, '_>,
+    input: CancelWorkItemInput<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let CancelWorkItemInput {
         graph,
@@ -181,8 +181,7 @@ pub fn apply_cancel_work_item_row(
         policies,
         crypto,
     } = input;
-    let Some(mut props) = super::control_lease::load_row(nodes, graph, work_item_id, crypto)?
-    else {
+    let Some(mut props) = super::control_lease::load_row(nodes, work_item_id)? else {
         return cancel_transition_result(unchanged_transition(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Missing,
             None,
@@ -254,12 +253,12 @@ pub fn apply_cancel_work_item_row(
     .map(Some)
 }
 
-pub struct DeferWorkItemInput<'args, 'table, 'crypto> {
+pub struct DeferWorkItemInput<'args, 'table, 'crypto, 'w, 'g> {
     pub fence: WorkItemFenceKey<'args>,
     pub next_retry_at_ms: u64,
     pub reason_ref: &'args Option<String>,
     pub now_ms: u64,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub crypto: DurableCrypto<'crypto>,
@@ -326,7 +325,7 @@ fn apply_deferred_work_item_props(
 }
 
 pub fn apply_defer_work_item_row(
-    input: DeferWorkItemInput<'_, '_, '_>,
+    input: DeferWorkItemInput<'_, '_, '_, '_, '_>,
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let DeferWorkItemInput {
         fence:
@@ -348,8 +347,7 @@ pub fn apply_defer_work_item_row(
     if next_retry_at_ms < now_ms {
         return Err("DeferWorkItem next_retry_at_ms must not precede now_ms".into());
     }
-    let Some(mut props) = super::control_lease::load_row(nodes, graph, work_item_id, crypto)?
-    else {
+    let Some(mut props) = super::control_lease::load_row(nodes, work_item_id)? else {
         return deferral_result(deferral_refused(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemDeferStatus::Missing,
             None,

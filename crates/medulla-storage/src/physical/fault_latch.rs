@@ -30,26 +30,37 @@ pub(crate) struct LatchedFile<F> {
 }
 
 impl LatchedFile<FileBackend> {
-    pub(crate) fn open(
-        path: &Path,
-        create: bool,
-        latch: Arc<StorageFaultLatch>,
-    ) -> Result<Self, String> {
-        let io_error = |error: io::Error| StorageError::Io(error).to_string();
-        let file = std::fs::File::options()
-            .read(true)
-            .write(true)
-            .create(create)
-            .truncate(false)
-            .open(path)
-            .map_err(io_error)?;
-        // redb makes a database of an empty file. An open must not.
-        if !create && file.metadata().map_err(io_error)?.len() == 0 {
-            return Err(io_error(io::ErrorKind::InvalidData.into()));
+    /// The file of an existing store. redb makes a database of an empty file. An open must not.
+    pub(crate) fn open(path: &Path, latch: Arc<StorageFaultLatch>) -> Result<Self, String> {
+        let file = writable(path, false).map_err(refused)?;
+        if file.metadata().map_err(refused)?.len() == 0 {
+            return Err(refused(io::ErrorKind::InvalidData.into()));
         }
         let file = FileBackend::new(file).map_err(|error| error.to_string())?;
         Ok(Self { file, latch })
     }
+
+    /// An empty file for a new store. What an ended process left in it goes, once no other holds
+    /// its lock.
+    pub(crate) fn create(path: &Path, latch: Arc<StorageFaultLatch>) -> Result<Self, String> {
+        let file = writable(path, true).map_err(refused)?;
+        let file = FileBackend::new(file).map_err(|error| error.to_string())?;
+        file.set_len(0).map_err(refused)?;
+        Ok(Self { file, latch })
+    }
+}
+
+fn writable(path: &Path, create: bool) -> io::Result<std::fs::File> {
+    std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false)
+        .open(path)
+}
+
+fn refused(error: io::Error) -> String {
+    StorageError::Io(error).to_string()
 }
 
 impl<F> LatchedFile<F> {
@@ -279,7 +290,7 @@ mod tests {
 
         let full = Arc::new(AtomicBool::new(false));
         let latch = Arc::new(StorageFaultLatch::new(path.clone()));
-        let opened = LatchedFile::open(&path, false, latch.clone()).unwrap();
+        let opened = LatchedFile::open(&path, latch.clone()).unwrap();
         let file = LatchedFile {
             file: FillingDisk {
                 file: opened.file,
@@ -330,10 +341,10 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("empty.redb");
         let latch = || Arc::new(StorageFaultLatch::new(path.clone()));
-        assert!(LatchedFile::open(&path, false, latch()).is_err());
+        assert!(LatchedFile::open(&path, latch()).is_err());
         assert!(!path.exists());
         std::fs::write(&path, b"").unwrap();
-        assert!(LatchedFile::open(&path, false, latch()).is_err());
+        assert!(LatchedFile::open(&path, latch()).is_err());
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
     }
 

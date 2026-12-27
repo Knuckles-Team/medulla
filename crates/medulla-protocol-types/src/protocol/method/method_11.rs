@@ -130,6 +130,15 @@ macro_rules! __eg_method_chunk_11 {
         include_submitter: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         include_lease_expiry: bool,
+        /// Keep only the items in one of these states; empty is every state.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        states: Vec<String>,
+        /// Keep only the items whose lease ended before this time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lease_ended_before_ms: Option<u64>,
+        /// The ended items of this conversation, newest first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation_id: Option<String>,
     },
 
     /// A terminal WorkItem of `tenant` and the provenance (RunTrace /

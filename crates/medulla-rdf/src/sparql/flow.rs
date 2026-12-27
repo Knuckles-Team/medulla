@@ -70,8 +70,15 @@ fn feed_all(rows: impl IntoIterator<Item = Solution>, sink: Sink<'_>) -> Fed {
     rows.into_iter().try_for_each(sink)
 }
 
-/// Hand each solution of `p` to `sink`.
+/// Hand each solution of `p` to `sink`, for as long as the request of the query lasts.
 pub(super) fn flow(ctx: &Ctx, p: &GraphPattern, sink: Sink<'_>) -> Fed {
+    step(ctx, p, &mut |solution| {
+        ctx.budget.go_on(1)?;
+        sink(solution)
+    })
+}
+
+fn step(ctx: &Ctx, p: &GraphPattern, sink: Sink<'_>) -> Fed {
     match p {
         GraphPattern::Bgp { patterns } => bgp(ctx, patterns, sink),
         GraphPattern::Path {
@@ -147,12 +154,12 @@ pub(super) fn flow(ctx: &Ctx, p: &GraphPattern, sink: Sink<'_>) -> Fed {
         // (CONCEPT:MEDULLA-KG.ontology.minus).
         GraphPattern::Minus { left, right } => {
             let (taken, _share) = solutions_of(ctx, "the right side of MINUS", right)?;
-            flow(ctx, left, &mut |solution| match taken
-                .iter()
-                .any(|other| minus_compatible(&solution, other))
-            {
-                true => Ok(()),
-                false => sink(solution),
+            flow(ctx, left, &mut |solution| {
+                ctx.budget.go_on(taken.len())?;
+                match taken.iter().any(|other| minus_compatible(&solution, other)) {
+                    true => Ok(()),
+                    false => sink(solution),
+                }
             })
         }
         GraphPattern::OrderBy { inner, expression } => {
@@ -362,6 +369,7 @@ fn left_join(
     flow(ctx, left, &mut |solution| {
         let mut matched = false;
         for merged in table.merged(&solution) {
+            ctx.budget.go_on(1)?;
             if filter.is_none_or(|filter| eval_filter(ctx, filter, &merged)) {
                 matched = true;
                 sink(merged)?;

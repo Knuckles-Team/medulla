@@ -47,7 +47,7 @@ pub fn validate_submit_work_item_identity(
         }
     }
     check_work_item_kind(request.kind.as_str())?;
-    Ok(())
+    request.belongs_to().map(|_| ())
 }
 
 pub fn validate_submit_work_item_refs(
@@ -166,12 +166,10 @@ pub fn check_submit_work_item_dependencies_unique(
 // push-release, so native submit must populate it rather than relying on a
 // later graph scan.
 pub fn resolve_submit_work_item_dependency_row(
-    graph: &str,
     dependency: &str,
     context_tenant: &str,
     actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<bool, String> {
     if dependency.trim().is_empty() || dependency.len() > 512 {
         return Err(
@@ -180,9 +178,8 @@ pub fn resolve_submit_work_item_dependency_row(
     }
     let absent =
         || format!("INVALID_ARGUMENT: SubmitWorkItem dependency '{dependency}' was not found");
-    let value = nodes.get((graph, dependency))?.ok_or_else(absent)?;
-    let props: serde_json::Map<String, serde_json::Value> =
-        decode_durable(&crypto.unseal(value.value())?)?;
+    let value = nodes.get(dependency)?.ok_or_else(absent)?;
+    let props: serde_json::Map<String, serde_json::Value> = decode_durable(&value)?;
     // MEDULLA-IDENTITY-R763.5: somebody else's item answers as an absent one, so its state is
     // not readable through a dependency.
     let submitter = medulla_work_types_orchestration::work_item_read::submitter_of_row(&props);
@@ -203,23 +200,15 @@ pub fn resolve_submit_work_item_dependency_row(
 }
 
 pub fn resolve_submit_work_item_dependency_rows(
-    graph: &str,
     dependencies: &[String],
     context_tenant: &str,
     actor: Option<&medulla_result_types::epistemic_operations::WorkItemActor>,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<Vec<(String, bool)>, String> {
     let mut dependency_rows = Vec::with_capacity(dependencies.len());
     for dependency in dependencies {
-        let pending = resolve_submit_work_item_dependency_row(
-            graph,
-            dependency,
-            context_tenant,
-            actor,
-            nodes,
-            crypto,
-        )?;
+        let pending =
+            resolve_submit_work_item_dependency_row(dependency, context_tenant, actor, nodes)?;
         dependency_rows.push((dependency.clone(), pending));
     }
     Ok(dependency_rows)
@@ -232,19 +221,16 @@ pub type SubmitWorkItemDependencies = (u64, Vec<String>, Vec<(String, bool)>);
 pub fn validate_and_resolve_submit_work_item_dependencies(
     graph: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<SubmitWorkItemDependencies, String> {
     validate_submit_work_item_identity_and_refs(graph, request)?;
     let max_inflight = resolve_submit_work_item_admission_limits(request)?;
     let dependencies = check_submit_work_item_dependencies_unique(request)?;
     let dependency_rows = resolve_submit_work_item_dependency_rows(
-        graph,
         &dependencies,
         request.context.tenant_id.as_str(),
         request.submitter.as_deref(),
         nodes,
-        crypto,
     )?;
     Ok((max_inflight, dependencies, dependency_rows))
 }
@@ -255,11 +241,10 @@ pub fn validate_and_resolve_submit_work_item_dependencies(
 pub fn count_submit_work_item_tenant_inflight(
     graph: &str,
     context_tenant: &str,
-    nodes: &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &ScopedOwnerTableMut<'_, (&'static str, &'static str, u64), &'static [u8]>,
-    crypto: DurableCrypto<'_>,
 ) -> Result<u64, String> {
-    let own = open_items::open_items(transitions, graph, nodes, Some(context_tenant), crypto)?;
+    let own = open_items::open_items(transitions, graph, nodes, Some(context_tenant))?;
     Ok(own.len() as u64)
 }
 
@@ -267,7 +252,7 @@ pub fn resolve_submit_work_item_id(
     graph: &str,
     context_tenant: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
 ) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let run_work_item_id = request
@@ -295,7 +280,7 @@ pub fn resolve_submit_work_item_id(
             "INVALID_ARGUMENT: SubmitWorkItem work_item_id is outside native bounds".to_string(),
         );
     }
-    if nodes.get((graph, work_item_id.as_str()))?.is_some() {
+    if nodes.holds(work_item_id.as_str())? {
         return Err("IDEMPOTENCY_CONFLICT: work_item_id is already present".to_string());
     }
     Ok(work_item_id)
@@ -315,20 +300,19 @@ pub fn resolve_submit_work_item_command_sequence(
     Ok(command_sequence)
 }
 
-struct SubmitWorkItemAdmission<'args, 'table, 'crypto> {
+struct SubmitWorkItemAdmission<'args, 'table, 'w, 'g> {
     pub graph: &'args str,
     pub context_tenant: &'args str,
     pub request: &'args medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
     pub command_sequences: &'args mut ScopedOwnerTableMut<'table, &'static str, u64>,
     pub max_inflight: u64,
-    pub crypto: DurableCrypto<'crypto>,
 }
 
 fn admit_and_identify_submit_work_item(
-    input: SubmitWorkItemAdmission<'_, '_, '_>,
+    input: SubmitWorkItemAdmission<'_, '_, '_, '_>,
 ) -> Result<(u64, String, u64), String> {
     let SubmitWorkItemAdmission {
         graph,
@@ -338,10 +322,9 @@ fn admit_and_identify_submit_work_item(
         transitions,
         command_sequences,
         max_inflight,
-        crypto,
     } = input;
     let inflight =
-        count_submit_work_item_tenant_inflight(graph, context_tenant, nodes, transitions, crypto)?;
+        count_submit_work_item_tenant_inflight(graph, context_tenant, nodes, transitions)?;
     // spec: MEDULLA-DURABLE-KERNEL-R750.752 -- refuse before any row is written.
     if inflight >= max_inflight {
         return Err(format!(
@@ -538,6 +521,12 @@ fn insert_submit_work_item_provenance_props(
         "command_sequence".into(),
         serde_json::Value::from(command_sequence),
     );
+    if let Some(conversation) = request.belongs_to()? {
+        props.insert(
+            medulla_work_types_orchestration::work_item_read::WORK_ITEM_CONVERSATION.into(),
+            serde_json::Value::from(conversation),
+        );
+    }
     if let Some(deadline) = request.deadline_unix {
         props.insert("deadline_unix".into(), serde_json::Value::from(deadline));
     }
@@ -564,12 +553,10 @@ pub fn build_submit_work_item_props(
 }
 
 pub fn write_submit_work_item_dependency_edges(
-    graph: &str,
     work_item_id: &str,
     context_tenant: &str,
     dependencies: &[String],
-    edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    crypto: DurableCrypto<'_>,
+    edges: &EdgeRows<'_, '_>,
 ) -> Result<(), String> {
     for dependency in dependencies {
         let edge_props = rmp_serde::to_vec_named(&serde_json::json!({
@@ -577,12 +564,8 @@ pub fn write_submit_work_item_dependency_edges(
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY: context_tenant,
         }))
         .map_err(|e| e.to_string())?;
-        let sealed = crypto.seal(&edge_props);
-        let ordinal = next_edge_ordinal(edges, graph, work_item_id, dependency)?;
-        edges.insert(
-            (graph, work_item_id, String::as_str(dependency), ordinal),
-            sealed.as_ref(),
-        )?;
+        let ordinal = edges.next_ordinal(work_item_id, dependency)?;
+        edges.insert((work_item_id, dependency, ordinal), &edge_props)?;
     }
     Ok(())
 }
@@ -610,15 +593,15 @@ pub fn update_submit_work_item_downstream_row(
     graph: &str,
     work_item_id: &str,
     dependency: &str,
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let mut parent: serde_json::Map<String, serde_json::Value> = {
         let value = nodes
-            .get((graph, dependency))?
+            .get(dependency)?
             .ok_or_else(|| format!("SubmitWorkItem dependency '{dependency}' disappeared"))?;
-        decode_durable(&crypto.unseal(value.value())?)?
+        decode_durable(&value)?
     };
     let insert_downstream =
         insert_submit_work_item_downstream_id(&mut parent, dependency, work_item_id)?;
@@ -632,7 +615,7 @@ pub fn update_submit_work_item_downstream_index(
     graph: &str,
     work_item_id: &str,
     dependency_rows: &[(String, bool)],
-    nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
+    nodes: &NodeRows<'_, '_>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
@@ -652,7 +635,7 @@ pub fn update_submit_work_item_downstream_index(
     Ok(())
 }
 
-pub struct SubmitWorkItemWrite<'args, 'table, 'crypto> {
+pub struct SubmitWorkItemWrite<'args, 'table, 'crypto, 'w, 'g> {
     pub graph: &'args str,
     pub work_item_id: &'args str,
     pub context_tenant: &'args str,
@@ -663,19 +646,15 @@ pub struct SubmitWorkItemWrite<'args, 'table, 'crypto> {
     pub now_s: f64,
     pub pending_dependencies: usize,
     pub owner: Option<serde_json::Value>,
-    pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
+    pub nodes: &'args NodeRows<'w, 'g>,
     pub transitions:
         &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str, u64), &'static [u8]>,
-    pub edges: &'args mut ScopedOwnerTableMut<
-        'table,
-        (&'static str, &'static str, &'static str, u32),
-        &'static [u8],
-    >,
+    pub edges: &'args EdgeRows<'w, 'g>,
     pub crypto: DurableCrypto<'crypto>,
 }
 
 pub fn write_submit_work_item_node_and_edges(
-    input: SubmitWorkItemWrite<'_, '_, '_>,
+    input: SubmitWorkItemWrite<'_, '_, '_, '_, '_>,
 ) -> Result<(), String> {
     let SubmitWorkItemWrite {
         graph,
@@ -722,14 +701,7 @@ pub fn write_submit_work_item_node_and_edges(
         );
     }
     write_work_item_props(nodes, transitions, graph, work_item_id, &mut props, crypto)?;
-    write_submit_work_item_dependency_edges(
-        graph,
-        work_item_id,
-        context_tenant,
-        dependencies,
-        edges,
-        crypto,
-    )?;
+    write_submit_work_item_dependency_edges(work_item_id, context_tenant, dependencies, edges)?;
     update_submit_work_item_downstream_index(
         graph,
         work_item_id,
@@ -796,16 +768,12 @@ pub fn build_submit_work_item_result(
     }
 }
 
-pub fn apply_submit_work_item_rows<'txn, 'crypto>(
+pub fn apply_submit_work_item_rows<'w, 'g, 'txn, 'crypto>(
     graph: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-    nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'w, 'g>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
-    edges: &mut ScopedOwnerTableMut<
-        'txn,
-        (&'static str, &'static str, &'static str, u32),
-        &'static [u8],
-    >,
+    edges: &EdgeRows<'w, 'g>,
     command_sequences: &mut ScopedOwnerTableMut<'txn, &'static str, u64>,
     scope: WorkItemCommitScope<'crypto, '_>,
 ) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemResult, String> {
@@ -827,24 +795,22 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
     }
 
     let (max_inflight, dependencies, dependency_rows) =
-        validate_and_resolve_submit_work_item_dependencies(graph, request, nodes, crypto)?;
+        validate_and_resolve_submit_work_item_dependencies(graph, request, nodes)?;
 
     let (inflight, work_item_id, command_sequence) =
         admit_and_identify_submit_work_item(SubmitWorkItemAdmission {
             graph,
             context_tenant,
             request,
-            nodes: &mut *nodes,
+            nodes,
             transitions: &mut *transitions,
             command_sequences: &mut *command_sequences,
             max_inflight,
-            crypto,
         })?;
 
-    let conversation_head =
-        super::conversation::reserve(graph, request, admitted_actor, nodes, crypto)?;
+    let conversation_head = super::conversation::reserve(graph, request, admitted_actor, nodes)?;
     let child_input =
-        super::conversation::reserve_child_input(graph, request, admitted_actor, nodes, crypto)?;
+        super::conversation::reserve_child_input(graph, request, admitted_actor, nodes)?;
 
     let now_s = authoritative_now_ms as f64 / 1000.0;
     let pending_dependencies = dependency_rows
@@ -862,9 +828,9 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
         now_s,
         pending_dependencies,
         owner,
-        nodes: &mut *nodes,
+        nodes,
         transitions: &mut *transitions,
-        edges: &mut *edges,
+        edges,
         crypto,
     })?;
 
@@ -883,16 +849,12 @@ pub fn apply_submit_work_item_rows<'txn, 'crypto>(
     Ok(result)
 }
 
-pub fn apply_submit_work_items_rows<'txn, 'crypto>(
+pub fn apply_submit_work_items_rows<'w, 'g, 'txn, 'crypto>(
     graph: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
-    nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
+    nodes: &NodeRows<'w, 'g>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
-    edges: &mut ScopedOwnerTableMut<
-        'txn,
-        (&'static str, &'static str, &'static str, u32),
-        &'static [u8],
-    >,
+    edges: &EdgeRows<'w, 'g>,
     command_sequences: &mut ScopedOwnerTableMut<'txn, &'static str, u64>,
     scope: WorkItemCommitScope<'crypto, '_>,
 ) -> Result<medulla_work_types_orchestration::native_control::SubmitWorkItemsResult, String> {

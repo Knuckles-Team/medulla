@@ -214,12 +214,11 @@ pub(crate) fn apply_native_clear_or_delete_graph_rows(
 ) -> Result<(), String> {
     // A delete or a clear removes every row in one call (MEDULLA-IDENTITY-R760.8).
     let records = write.record_writes(graph_fname);
-    sealed_rows::refuse_record_clear(&tables.graph.nodes, crypto, records)?;
+    sealed_rows::refuse_record_clear(&tables.graph.nodes, records)?;
     clear_graph_rows(
         graph_fname,
-        &mut tables.graph.nodes,
+        &tables.graph.nodes,
         &mut tables.graph.work_item_transitions,
-        &mut tables.graph.edges,
     )?;
     tables
         .graph
@@ -277,7 +276,7 @@ pub(crate) struct MutationRowCtx<'a> {
 }
 
 pub(crate) struct NativeOperationTables<'txn> {
-    graph: GraphRowTables<'txn>,
+    graph: GraphRowTables<'txn, 'txn>,
     resources: ResourceRowTables<'txn>,
     lane_holds: ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     lane_work_item_index:
@@ -299,8 +298,12 @@ pub(crate) struct NativeOperationTables<'txn> {
 }
 
 impl<'txn> NativeOperationTables<'txn> {
-    pub fn open(write: &'txn ShardWrite<'txn>, graph_fname: &str) -> Result<Self, String> {
-        let graph = GraphRowTables::open(write.graph(graph_fname)?)?;
+    pub fn open(
+        write: &'txn ShardWrite<'txn>,
+        graph_fname: &str,
+        crypto: DurableCrypto<'_>,
+    ) -> Result<Self, String> {
+        let graph = GraphRowTables::open(write.graph(graph_fname)?, crypto)?;
         let resources = ResourceRowTables::open(write, graph_fname)?;
         let (lane_holds, lane_work_item_index, lane_counters, lane_pressure_index, lane_policies) =
             development_lane::open_native_operation_lane_tables(write, graph_fname)?;
@@ -408,7 +411,7 @@ fn apply_native_publication(
             graph_fname,
             request,
             actor,
-            &mut tables.graph.nodes,
+            &tables.graph.nodes,
             &mut tables.graph.work_item_transitions,
             crypto,
             committed_at_ms,
@@ -431,7 +434,7 @@ fn apply_native_publication(
             graph_fname,
             request,
             actor,
-            &mut tables.graph.nodes,
+            &tables.graph.nodes,
             &mut tables.graph.work_item_transitions,
             crypto,
             committed_at_ms,
@@ -514,7 +517,7 @@ pub(crate) fn apply_native_work_item_family_operation(
             graph: graph_fname,
             batch_id: batch.batch_id.as_str(),
             method,
-            nodes: &mut tables.graph.nodes,
+            nodes: &tables.graph.nodes,
             transitions: &mut tables.graph.work_item_transitions,
             holds: &mut tables.lane_holds,
             work_item_index: &tables.lane_work_item_index,
@@ -522,7 +525,7 @@ pub(crate) fn apply_native_work_item_family_operation(
             pressure_index: &mut tables.lane_pressure_index,
             policies: &tables.lane_policies,
             native_work_items: &mut tables.graph.native_work_items,
-            edges: &mut tables.graph.edges,
+            edges: &tables.graph.edges,
             command_sequences: &mut tables.graph.command_sequences,
             committed_at_ms,
             crypto,
@@ -557,7 +560,7 @@ pub(crate) fn apply_native_resource_reservation_operation(
             graph: graph_fname,
             method,
             tables: medulla_resource_store::redb_store::resource::ResourceReservationTables {
-                nodes: &mut tables.graph.nodes,
+                nodes: &tables.graph.nodes,
                 reservations: &mut tables.resources.reservations,
                 tenant_index: &mut tables.resources.tenant_index,
                 attempts: &mut tables.resources.attempts,
@@ -638,9 +641,9 @@ fn apply_one_native_operation_row(
                 apply_submit_work_item_rows(
                     graph_fname,
                     request,
-                    &mut tables.graph.nodes,
+                    &tables.graph.nodes,
                     &mut tables.graph.work_item_transitions,
-                    &mut tables.graph.edges,
+                    &tables.graph.edges,
                     &mut tables.graph.command_sequences,
                     commit_scope,
                 )
@@ -660,9 +663,9 @@ fn apply_one_native_operation_row(
                 let result = apply_submit_work_items_rows(
                     graph_fname,
                     request,
-                    &mut tables.graph.nodes,
+                    &tables.graph.nodes,
                     &mut tables.graph.work_item_transitions,
-                    &mut tables.graph.edges,
+                    &tables.graph.edges,
                     &mut tables.graph.command_sequences,
                     commit_scope,
                 )?;
@@ -705,9 +708,9 @@ fn apply_one_native_operation_row(
         ),
         method => {
             let mut tables = GraphRowTablesRef {
-                nodes: &mut tables.graph.nodes,
+                nodes: &tables.graph.nodes,
                 work_item_transitions: &mut tables.graph.work_item_transitions,
-                edges: &mut tables.graph.edges,
+                edges: &tables.graph.edges,
                 semantic: &mut tables.graph.semantic,
                 native_work_items: &mut tables.graph.native_work_items,
             };
@@ -777,7 +780,7 @@ pub(crate) fn apply_native_operations(
         generated_result,
         crossmodal_present,
     } = options;
-    let mut tables = NativeOperationTables::open(write, graph_fname)?;
+    let mut tables = NativeOperationTables::open(write, graph_fname, crypto)?;
     validate_native_operations_commit_work_item_result_shape(batch)?;
     apply_native_operation_rows_loop(
         NativeOperationLoopInput {

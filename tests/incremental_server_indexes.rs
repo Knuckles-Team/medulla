@@ -132,14 +132,14 @@ fn text_incremental_equals_rebuild() {
         "vector similarity",
     ] {
         assert_eq!(
-            ids(incr.search(q, 10)),
-            ids(base_core_ix.search(q, 10)),
+            ids(incr.search(q, 10).unwrap()),
+            ids(base_core_ix.search(q, 10).unwrap()),
             "text incremental vs rebuild diverged for {q:?}"
         );
     }
     // d5 (removed) is unreachable in both.
-    assert!(incr.search("temporary", 10).is_empty());
-    assert!(base_core_ix.search("temporary", 10).is_empty());
+    assert!(incr.search("temporary", 10).unwrap().is_empty());
+    assert!(base_core_ix.search("temporary", 10).unwrap().is_empty());
 }
 
 // ── temporal: incremental ≡ rebuild ──────────────────────────────────────────────
@@ -345,7 +345,7 @@ async fn text_hybrid_read_never_torn_under_concurrent_write() {
     let reader_ix = ix.clone();
     let reader = tokio::spawn(async move {
         for _ in 0..300 {
-            let hits = reader_ix.search("alpha lazy", 32);
+            let hits = reader_ix.search("alpha lazy", 32).unwrap();
             let mut seen = std::collections::HashSet::new();
             for hit in &hits {
                 let ok_id = hit.id == "barrier"
@@ -391,7 +391,7 @@ async fn text_hybrid_read_never_torn_under_concurrent_write() {
 
     // Exact final state: every removed node (n0..n99) is gone from the text index;
     // survivors (n100..n199) remain.
-    for hit in ix.search("alpha lazy", N) {
+    for hit in ix.search("alpha lazy", N).unwrap() {
         if hit.id == "barrier" {
             continue;
         }
@@ -400,7 +400,7 @@ async fn text_hybrid_read_never_torn_under_concurrent_write() {
     }
     for i in N / 2..N {
         assert!(
-            !ix.search(&format!("number {i}"), 4).is_empty(),
+            !ix.search(&format!("number {i}"), 4).unwrap().is_empty(),
             "survivor n{i} must remain searchable"
         );
     }

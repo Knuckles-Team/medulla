@@ -39,6 +39,9 @@ fn list(limit: u32, cursor: Option<String>, kind: Option<&str>) -> WorkItemListR
         kind: kind.map(str::to_string),
         metadata_match: None,
         submitter: None,
+        states: Vec::new(),
+        lease_ended_before_ms: None,
+        conversation_id: None,
         extras: Default::default(),
         reader: reader(true),
     }
@@ -52,7 +55,7 @@ fn page(rows: &[(String, Map<String, Value>)], request: &WorkItemListRequest) ->
         if resume_after.as_deref() >= Some(id.as_str()) {
             continue;
         }
-        if !scan.offer(id, 100, props).expect("row projects") {
+        if !scan.offer((id, id), 100, props).expect("row projects") {
             break;
         }
     }

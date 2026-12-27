@@ -47,6 +47,19 @@ impl GraphCore {
         );
     }
 
+    /// What was written to the nodes after `version`, as a change an index can take: a written
+    /// node counts as updated in all its fields. `None` when that is not known, also for a node
+    /// that memory does not hold, which is removed or evicted.
+    pub(crate) fn node_changes_since(&self, version: u64) -> Option<crate::index::ChangeSet> {
+        let mut change = crate::index::ChangeSet::new();
+        for id in self.node_history.written_since(version)? {
+            let row = self.node_properties.get(&id)?.value().as_ref().clone();
+            let written = crate::index::NodeChange::with_properties(id, row);
+            change.updated_nodes.push(written);
+        }
+        Some(change)
+    }
+
     /// Attach a durable read-through (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised). Called once at startup
     /// so a node evicted from RAM is still
     /// served from redb on a RAM miss. A `GraphCore` with no read-through behaves

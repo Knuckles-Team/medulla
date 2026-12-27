@@ -37,14 +37,14 @@
 //! declare them for `medulla-tsdb`'s `GraphShardSeriesOwner` seam to reach them.
 
 use crate::physical::manifest::TableScope;
-use medulla_storage_schema::graph_shard::GRAPH_SHARD_TABLES;
 
 /// Visit every declared graph-shard table exactly once, in census order.
 macro_rules! visit_graph_shard_tables {
     ($visit:ident) => {{
         use medulla_storage_recovery::shard_tables as shard;
-        $visit!(shard::NODES);
-        $visit!(shard::EDGES);
+        $visit!(shard::GRAPH_BLOCKS);
+        $visit!(shard::GRAPH_HEADS);
+        $visit!(shard::GRAPH_PIECES);
         $visit!(shard::SEMANTIC_STORE);
         $visit!(shard::AUDIT_CHAIN);
         $visit!(shard::PROVENANCE_ANCHOR_MEMBERS);
@@ -172,7 +172,7 @@ pub fn scope(name: &str) -> Option<TableScope> {
         | "series_meta"
         | "series_projection_state" => Some(TableScope::StorePrivate),
         // `ledger` is retired; only the contract of an earlier generation still names it.
-        name if name == "ledger" || GRAPH_SHARD_TABLES.contains(&name) => Some(TableScope::Serving),
+        name if medulla_storage_schema::graph_shard::is_declared(name) => Some(TableScope::Serving),
         _ => None,
     }
 }

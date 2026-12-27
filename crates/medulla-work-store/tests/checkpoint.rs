@@ -224,8 +224,8 @@ fn sixty_fifth_revision_prunes_the_oldest_and_keeps_the_head() {
     // Completion deletes no revision.
     with_node_rows(shard, "terminal-prune", |nodes, transitions| {
         let id = request(None).work_item_id;
-        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id.as_str())?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         row.insert("status".into(), "succeeded".into());
         write_work_item_props(
@@ -252,8 +252,8 @@ fn completed_history_survives_claim_expiry_but_resume_requires_live_fence() {
     assert!(get(shard, "owner", false, 10000).unwrap().is_some());
     with_node_rows(shard, "terminal", |nodes, transitions| {
         let id = request(None).work_item_id;
-        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id.as_str())?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         row.insert("status".into(), "succeeded".into());
         write_work_item_props(
@@ -278,8 +278,10 @@ fn aborted_transaction_retains_neither_snapshot_nor_pointer() {
     seed(shard);
     let failure: Result<(), String> = with_write(shard, "abort", 2000, |admitted| {
         let member = admitted.graph(GRAPH)?;
-        let mut rows =
-            medulla_work_store::redb_store::graph_row_tables::GraphRowTables::open(member)?;
+        let mut rows = medulla_work_store::redb_store::graph_row_tables::GraphRowTables::open(
+            member,
+            DurableCrypto::none(),
+        )?;
         publish(
             GRAPH,
             &request(None),
@@ -306,8 +308,8 @@ fn mutable_metadata_cannot_rebind_checkpoint_context() {
     apply(shard, "first", &request(None), "owner", 2000).unwrap();
     let id = request(None).work_item_id;
     with_node_rows(shard, "replace-metadata", |nodes, transitions| {
-        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-        let mut row: Row = decode_durable(bytes.value())?;
+        let bytes = nodes.get(id.as_str())?.unwrap();
+        let mut row: Row = decode_durable(&bytes)?;
         drop(bytes);
         row.insert(
             "metadata".into(),
@@ -354,8 +356,8 @@ fn checkpoint_rejects_missing_admission_and_non_work_item_owner_rows() {
         seed(shard);
         let id = request(None).work_item_id;
         with_node_rows(shard, "invalidate-admission", |nodes, transitions| {
-            let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
-            let mut row: Row = decode_durable(bytes.value())?;
+            let bytes = nodes.get(id.as_str())?.unwrap();
+            let mut row: Row = decode_durable(&bytes)?;
             drop(bytes);
             if remove_admission {
                 row.remove(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST);
@@ -501,7 +503,7 @@ fn seed_memory_revision(shard: &Shard, graph_tag: &str, doc: &str, revision: u64
     });
     let bytes = rmp_serde::to_vec_named(&row).unwrap();
     with_nodes(shard, graph_tag, |nodes| {
-        nodes.insert((GRAPH, id.as_str()), bytes.as_slice())?;
+        nodes.insert_kept(&id, &bytes)?;
         Ok(())
     });
 }

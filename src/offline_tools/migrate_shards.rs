@@ -57,13 +57,12 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     match report {
         Ok(r) => {
             println!(
-                "migration OK: {} -> {} shards | graphs={} nodes={} edges={} \
+                "migration OK: {} -> {} shards | graphs={} stored_rows={} \
                  semantic={} audit={} global={}",
                 r.source_shards,
                 r.dest_shards,
                 r.graphs,
-                r.nodes,
-                r.edges,
+                r.stored_rows,
                 r.semantic,
                 r.audit,
                 r.global,

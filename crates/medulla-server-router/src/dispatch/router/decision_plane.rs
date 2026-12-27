@@ -786,17 +786,6 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-TYPED-PACKS-R108.3: a registration commits through the graph gateway, then
         // the registered definition is cataloged by the one emitter.
         Method::WorkflowRegistry { op } => {
-            let registration = match op.as_ref() {
-                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Register {
-                    registration,
-                } => Some(registration.clone()),
-                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read {
-                    ..
-                }
-                | medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Timetable {
-                    ..
-                } => None,
-            };
             let response = dispatch_boxed(dispatch_graph_op(
                 state,
                 &req.graph,
@@ -806,21 +795,33 @@ async fn dispatch_catalog_admin_methods(
                 Method::WorkflowRegistry { op },
             ))
             .await;
+            // The answer names the digest and the holder, which the request need not.
             #[cfg(feature = "rdf")]
-            if let (Some(registration), None) = (&registration, response.refusal_text()) {
+            if let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(answer)) =
+                &response.result
+            {
+                let registration = match rmp_serde::from_slice(answer) {
+                    Ok(registration) => registration,
+                    Err(error) => {
+                        return ControlFlow::Break(super::catalog_emit::after_emit(
+                            response,
+                            req.id,
+                            Err(format!("CATALOG_EMIT_FAILED: {error}")),
+                        ))
+                    }
+                };
                 let emitted = super::catalog_emit::commit_asset(
                     state,
                     req,
                     verified_context,
                     &req.graph,
-                    medulla_catalog::emit::AssetRecord::WorkflowDefinition(registration),
+                    medulla_catalog::emit::AssetRecord::WorkflowDefinition(&registration),
                 )
                 .await;
                 return ControlFlow::Break(super::catalog_emit::after_emit(
                     response, req.id, emitted,
                 ));
             }
-            let _ = registration;
             response
         }
         // MEDULLA-TYPED-PACKS-R108.6: a terminal commit that records a run trace is cataloged

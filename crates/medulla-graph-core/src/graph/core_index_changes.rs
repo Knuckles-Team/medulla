@@ -106,6 +106,12 @@ impl GraphCore {
             Self::note_updated_node(&mut footprint, fields, current.as_ref());
         }
 
+        // What the change could not be filed in is dropped above; every other cache holds the
+        // rows of the target, also one that the change does not concern.
+        if !change.is_empty() {
+            self.index_stamps.keep_all(target_version);
+        }
+
         #[cfg(feature = "result-cache")]
         self.dep_clock.note_footprint(&footprint, target_version);
     }

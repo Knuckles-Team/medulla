@@ -222,10 +222,10 @@ fn rank_text_orders_candidates_by_bm25() {
     );
 }
 
-/// With NO text index attached, `RankText` degrades to empty (never errs the plan) —
-/// the same graceful degradation as a vector `Rank` over an empty embedding store.
+/// An empty answer means that nothing matched, so a text stage without an index is refused.
+// spec: MEDULLA-FEDERATED-QUERY-R769.1
 #[test]
-fn rank_text_without_index_is_empty_not_error() {
+fn rank_text_without_an_index_is_refused_by_name() {
     let fx = build_hybrid();
     let ctx = PlanCtx::new(&fx.view, &fx.semantic); // no .with_text(...)
     let plan = Plan::new(vec![
@@ -236,11 +236,8 @@ fn rank_text_without_index_is_empty_not_error() {
             query: QUERY_TEXT.into(),
         },
     ]);
-    let res = plan.execute(&ctx).unwrap();
-    assert!(
-        res.is_empty(),
-        "no text index ⇒ no lexical hits (degrade, not error)"
-    );
+    let refusal = plan.execute(&ctx).unwrap_err();
+    assert!(refusal.starts_with("INDEX_NOT_READY: "), "{refusal}");
 }
 
 /// EH-532: a SELECTIVE upstream candidate set must still surface its BM25 hits even

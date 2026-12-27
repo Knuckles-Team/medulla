@@ -52,12 +52,36 @@ fn canonical_claim_part(value: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(spelled)
 }
 
+/// What a drain says it is.
+const SHARD_DRAIN: &str = "shard_drain";
+
 fn drain_batch_id(scope_name: &str, drain_id: &str) -> String {
     format!(
         "shard_drain/{}:{}",
         canonical_claim_part(scope_name),
         canonical_claim_part(drain_id)
     )
+}
+
+/// The label of the write that puts the waiting changes of a graph into their blocks.
+pub const FOLD: &str = "fold_rows";
+
+/// The label of the write that builds the orders and counts of a graph anew from its rows.
+pub const REBUILD: &str = "rebuild_rows";
+
+/// Whether `batch` is one of these two writes. It changes no row, so the archive holds nothing of it but
+/// its version, and a store applies it again by folding.
+pub fn changes_no_row(batch: &MutationBatch) -> bool {
+    let MutationScope::Graph { graph } = batch.identity.scope() else {
+        return false;
+    };
+    let [operation] = &batch.operations[..] else {
+        return false;
+    };
+    matches!(&operation.method, Method::ApplyMutation { event_type, query, .. }
+    if event_type == SHARD_DRAIN && [FOLD, REBUILD].iter().any(|label| {
+        query.starts_with(&drain_batch_id(graph.as_str(), &format!("{label}/")))
+    }))
 }
 
 /// The drain id under which a store applies the drain or version bump `published` of an object
@@ -122,7 +146,7 @@ pub fn drain_batch(
             surface: MutationSurface::Other,
             domain: DurabilityDomain::GraphRows,
             method: Method::ApplyMutation {
-                event_type: "shard_drain".to_string(),
+                event_type: SHARD_DRAIN.to_string(),
                 query: batch_id,
                 idempotency_key: None,
             },

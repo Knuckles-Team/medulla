@@ -354,10 +354,7 @@ fn generic_writers_cannot_touch_a_gap_row() {
     let remove = Method::RemoveNode { node_id: key };
     let refused = super::super::test_shard::with_nodes(&temp.shard, "remove", |nodes| {
         Ok(super::super::refuse_generic_native_row_write(
-            GRAPH,
-            &remove,
-            nodes,
-            DurableCrypto::none(),
+            &remove, nodes,
         ))
     });
     assert!(refused.is_err());

@@ -460,7 +460,7 @@ pub(super) fn apply_text_and_owl(
 ) -> Result<RowSet, String> {
     match op {
         #[cfg(feature = "text")]
-        Op::RankText { query } => Ok(rank_text(ctx, &input.into_rows(), query)),
+        Op::RankText { query } => rank_text(ctx, &input.into_rows(), query),
         #[cfg(feature = "text")]
         Op::FuseRrf { branches, k } => fuse_rrf(ctx, &input, branches, *k),
         #[cfg(feature = "owl")]
@@ -568,7 +568,7 @@ pub(super) fn apply_geo_and_tensor(
 ) -> Result<RowSet, String> {
     match op {
         #[cfg(feature = "geo")]
-        Op::SpatialScan { layer, bbox } => Ok(spatial_scan(ctx, layer, *bbox)),
+        Op::SpatialScan { layer, bbox } => spatial_scan(ctx, layer, *bbox),
         #[cfg(feature = "geo")]
         Op::Reproject { to_epsg, from_epsg } => {
             Ok(spatial_reproject(ctx.view, input, *to_epsg, *from_epsg))

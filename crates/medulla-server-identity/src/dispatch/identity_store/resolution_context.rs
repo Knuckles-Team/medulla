@@ -15,6 +15,7 @@ use {
 };
 
 use super::ElevationStampAuthority;
+use medulla_isolation::isolation::IdentityReading;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -37,27 +38,13 @@ pub fn apply_and_compose(
     authority: ElevationStampAuthority,
     now_ms: u64,
 ) -> Result<IdentityReply<RequestContextClaims>, String> {
-    let issuing = is_credential_resolution(op);
-    if matches!(op, IdentityOp::User(UserOp::Resolve { .. })) {
-        return Err(NO_PROVENANCE.to_string());
-    }
     let server = std::sync::Arc::clone(&state.context);
-    let policy = if issuing {
-        let policy = server
-            .request_policy()
-            .map_err(|_| IdentityRefusal::PreconditionFailed.to_string())?;
-        authorize_resolution(
-            state.isolation.rbac().identity_store(),
-            op,
-            stamp,
-            context,
-            authority,
-            policy,
-        )?;
-        Some(policy)
-    } else {
-        None
+    let caller = ReadCaller {
+        context,
+        authority,
+        server: &server,
     };
+    let policy = admit(state.isolation.rbac().identity_store(), op, stamp, &caller)?;
     let reply = state
         .isolation
         .try_apply_identity(
@@ -67,19 +54,93 @@ pub fn apply_and_compose(
             &medulla_capabilities::scopes::ScopeRegistry,
         )
         .map_err(|error| error.to_string())?;
+    // The lock remains held throughout composition.
+    compose(
+        state.isolation.rbac().identity_store(),
+        op,
+        stamp,
+        policy,
+        now_ms,
+        reply,
+    )
+}
+
+/// Who asks an identity op, and the server it is asked of.
+pub struct ReadCaller<'a> {
+    /// The verified request.
+    pub context: &'a VerifiedRequestContext,
+    /// Whether the op came from outside or from the replicated log.
+    pub authority: ElevationStampAuthority,
+    /// The server's settings.
+    pub server: &'a ServerContext,
+}
+
+/// Whether `op` can have nothing to write: every read, and the two resolutions whose only
+/// write is the stamp of the last use.
+pub fn may_be_answered(op: &IdentityOp) -> bool {
+    !op.is_mutation() || is_credential_resolution(op)
+}
+
+/// [`apply_and_compose`] for an op that has nothing to write, from one held state of the
+/// store; `None` when it has something to write.
+pub fn answer_and_compose(
+    reading: &IdentityReading,
+    op: &IdentityOp,
+    stamp: &IdentityStamp,
+    caller: &ReadCaller<'_>,
+    now_ms: u64,
+) -> Result<Option<IdentityReply<RequestContextClaims>>, String> {
+    let policy = admit(reading.store(), op, stamp, caller)?;
+    let reply = reading
+        .answer(
+            op,
+            stamp,
+            now_ms,
+            &medulla_capabilities::scopes::ScopeRegistry,
+        )
+        .map_err(|error| error.to_string())?;
+    reply
+        .map(|reply| compose(reading.store(), op, stamp, policy, now_ms, reply))
+        .transpose()
+}
+
+/// Admit `op` before the store is asked: a principal is never resolved without a credential,
+/// and a credential only for a caller that may. Answers the policy a resolution is bound to.
+fn admit<'a>(
+    store: &IdentityStore,
+    op: &IdentityOp,
+    stamp: &IdentityStamp,
+    caller: &ReadCaller<'a>,
+) -> Result<Option<&'a RequestContextPolicy>, String> {
+    if matches!(op, IdentityOp::User(UserOp::Resolve { .. })) {
+        return Err(NO_PROVENANCE.to_string());
+    }
+    if !is_credential_resolution(op) {
+        return Ok(None);
+    }
+    let policy = caller
+        .server
+        .request_policy()
+        .map_err(|_| IdentityRefusal::PreconditionFailed.to_string())?;
+    authorize_resolution(store, op, stamp, caller.context, caller.authority, policy)?;
+    Ok(Some(policy))
+}
+
+/// Bind the request context to a resolution; `store` is the state the reply came from.
+fn compose(
+    store: &IdentityStore,
+    op: &IdentityOp,
+    stamp: &IdentityStamp,
+    policy: Option<&RequestContextPolicy>,
+    now_ms: u64,
+    reply: IdentityReply,
+) -> Result<IdentityReply<RequestContextClaims>, String> {
     reply.try_with_request_context(|resolution| {
-        // Only a SUCCESSFUL Session::Resolve / Token::VerifyApiKey above can
-        // reach this producer. The lock remains held throughout composition.
+        // Only a SUCCESSFUL Session::Resolve / Token::VerifyApiKey can reach this producer.
         let policy = policy.ok_or_else(|| NO_PROVENANCE.to_string())?;
         if matches!(op, IdentityOp::Session(SessionOp::Resolve { .. })) {
             let hash = stamp.token_hash(0).map_err(|error| error.to_string())?;
-            if state
-                .isolation
-                .rbac()
-                .identity_store()
-                .session_principal(hash, now_ms)
-                != Some(resolution.principal_id.as_str())
-            {
+            if store.session_principal(hash, now_ms) != Some(resolution.principal_id.as_str()) {
                 return Err(NO_PROVENANCE.to_string());
             }
         }

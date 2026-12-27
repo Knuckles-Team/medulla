@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphSnapshot, RowsImageRefusal};
 use medulla_protocol_types::protocol::Method;
+use medulla_query_types::wire::BatchOperation;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::MutationCtx;
@@ -53,22 +54,35 @@ impl From<RowsImageRefusal> for WholeImage {
     }
 }
 
-/// The one row `method` reads and writes, when the method names it.
+/// The rows `method` reads and writes, when the method names all of them.
 ///
 /// A method belongs here only when every guard of its commit and the closure that applies it
 /// read nothing but the rows it names: on the small image any other row looks absent, and a
 /// check that takes an absent row for a harmless one would let the write through. A new guard or
 /// closure of these methods that needs another row reads it from the live graph (`ctx.core`).
 /// Other writes follow with MEDULLA-DURABLE-KERNEL-R926.
-fn named_row(method: &Method) -> Option<&str> {
+fn named_rows(method: &Method) -> Option<Vec<&str>> {
     match method {
         Method::CreateNodeIfAbsent { node_id, .. }
-        | Method::CompareAndSetNodeFields { node_id, .. } => Some(node_id),
+        | Method::CompareAndSetNodeFields { node_id, .. }
+        | Method::Reinforce { node_id, .. } => Some(vec![node_id]),
+        Method::Batch { operations } => operations.iter().map(named_row).collect(),
         _ => None,
     }
 }
 
-/// The named row of `method` as the base image to stage it on, with its version; `None` when
+/// The row one operation of a batch names. A claim finds its row in the graph.
+fn named_row(operation: &BatchOperation) -> Option<&str> {
+    match operation {
+        BatchOperation::CreateNodeIfAbsent { node_id, .. }
+        | BatchOperation::CompareAndSetNodeFields { node_id, .. }
+        | BatchOperation::Reinforce { node_id, .. }
+        | BatchOperation::GetNodeProperties { node_id } => Some(node_id),
+        BatchOperation::ClaimNext { .. } => None,
+    }
+}
+
+/// The named rows of `method` as the base image to stage it on, with its version; `None` when
 /// the write needs the whole image. The caller holds the graph's commit lock.
 pub(super) async fn touched_base(
     ctx: &MutationCtx<'_>,
@@ -76,12 +90,12 @@ pub(super) async fn touched_base(
     persistence: &Arc<dyn PersistenceBackend>,
     fname: &str,
 ) -> Result<Option<(GraphSnapshot, u64)>, String> {
-    let Some(row) = named_row(method) else {
+    let Some(rows) = named_rows(method) else {
         return Ok(None);
     };
     // A failed version read fails the write, as it does on the whole image.
     let stored = persistence.read_mutation_graph_version(fname).await?;
-    match image_of(ctx, row, stored) {
+    match image_of(ctx, &rows, stored) {
         Ok(base) => Ok(Some(base)),
         Err(whole) => {
             medulla_kernel::metrics::process().whole_image_write(whole.reason());
@@ -92,10 +106,10 @@ pub(super) async fn touched_base(
 
 fn image_of(
     ctx: &MutationCtx<'_>,
-    row: &str,
+    rows: &[&str],
     stored: Option<u64>,
 ) -> Result<(GraphSnapshot, u64), WholeImage> {
-    if row.starts_with("memory:") {
+    if rows.iter().any(|row| row.starts_with("memory:")) {
         return Err(WholeImage::Counter);
     }
     #[cfg(feature = "shacl")]
@@ -105,7 +119,7 @@ fn image_of(
     if !complete_in_memory(ctx) {
         return Err(WholeImage::Incomplete);
     }
-    let (image, version) = ctx.core.rows_image([row])?;
+    let (image, version) = ctx.core.rows_image(rows.iter().copied())?;
     if stored != Some(version) {
         return Err(WholeImage::Version);
     }
@@ -302,28 +316,34 @@ mod tests {
         assert_eq!(first_difference(&encoded(one), &encoded(two)), None);
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R064.11
     #[test]
-    fn only_a_write_that_names_its_one_row_has_a_small_image() {
+    fn only_a_write_that_names_all_its_rows_has_a_small_image() {
         let create = Method::CreateNodeIfAbsent {
             node_id: "n".to_string(),
             properties_msgpack: Vec::new(),
         };
-        assert_eq!(named_row(&create), Some("n"));
-        assert_eq!(named_row(&Method::ClearGraph), None);
-        // A write that names further rows, or removes edges with its row, needs the whole image.
-        assert_eq!(
-            named_row(&Method::AddEdge {
-                source_id: "n".to_string(),
-                target_id: "m".to_string(),
-                properties_msgpack: Vec::new(),
-            }),
-            None
-        );
-        assert_eq!(
-            named_row(&Method::RemoveNode {
-                node_id: "n".to_string()
-            }),
-            None
-        );
+        assert_eq!(named_rows(&create), Some(vec!["n"]));
+        assert_eq!(named_rows(&Method::ClearGraph), None);
+        let get = |id: &str| BatchOperation::GetNodeProperties {
+            node_id: id.to_string(),
+        };
+        let claim = BatchOperation::ClaimNext {
+            label: "Task".to_string(),
+            updates_msgpack: Vec::new(),
+        };
+        let batch = |operations| Method::Batch { operations };
+        let named = batch(vec![get("n"), get("m")]);
+        assert_eq!(named_rows(&named), Some(vec!["n", "m"]));
+        assert_eq!(named_rows(&batch(vec![get("n"), claim])), None);
+        // A write that reads its ends, or removes edges with its row, needs the whole image.
+        let edge = Method::AddEdge {
+            source_id: "n".to_string(),
+            target_id: "m".to_string(),
+            properties_msgpack: Vec::new(),
+        };
+        assert_eq!(named_rows(&edge), None);
+        let node_id = "n".to_string();
+        assert_eq!(named_rows(&Method::RemoveNode { node_id }), None);
     }
 }

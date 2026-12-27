@@ -483,7 +483,9 @@ pub(super) fn agent_library_operation_identity(
         ],
     )?;
     let operation = medulla_identity_core_types_relations::authority::OperationReplayIdentity {
-        schema_version: ResourceId::new("operation-replay-identity.v1")?,
+        schema_version: ResourceId::new(
+            medulla_identity_core_types_relations::authority::OPERATION_REPLAY_FORM,
+        )?,
         protocol_id: ProtocolId::new(AUTHORITY_PROTOCOL_V1)?,
         catalog_digest,
         tenant: TenantId::new(context.tenant_id.clone())?,

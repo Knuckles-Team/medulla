@@ -27,6 +27,7 @@ hex = "0.4"
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-row-guards = { path = "../medulla-row-guards" }
+medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }

@@ -1153,6 +1153,8 @@
   "WhyNot.violation can be ViolationInadequate",
   "WhyNot.violation can be ViolationPlacement",
   "WhyNot.violation can be ViolationUnknownAdequacy",
+  "WorkflowRegistrationEntry.owner is new",
+  "WorkflowRegistrationEntry.owner_ref is new",
   "WorkflowRegistrationEntry.questions is new",
   "WorkflowRegistrationEntry.skills is new",
   "WorkflowRegistrationEntry.steps is new",

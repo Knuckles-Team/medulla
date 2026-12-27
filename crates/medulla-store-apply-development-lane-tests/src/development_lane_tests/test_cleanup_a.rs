@@ -269,35 +269,28 @@ fn native_finish_retains_charge_and_cleanup_has_a_separate_fence_and_replay_tupl
         .graph(TEST_GRAPH)
         .expect("bind lane graph scope");
     let read = fixture.shard.read(&handle).expect("lane scoped read");
-    let nodes = read
-        .scoped_owner_table(NODES)
-        .expect("open cleaned checkpoint nodes");
+    let nodes =
+        StoredRows::open(&read, DurableCrypto::none()).expect("open cleaned checkpoint nodes");
     let holds = read
         .scoped_owner_table(HOLDS)
         .expect("open cleaned checkpoint holds");
     let lifecycle = nodes
-        .get((TEST_GRAPH, cleaned_hold.work_item_id.as_str()))
+        .get(&cleaned_hold.work_item_id)
         .expect("read cleaned lifecycle WorkItem")
         .expect("cleaned lifecycle WorkItem exists");
     let cleanup = nodes
-        .get((TEST_GRAPH, "cleanup:one"))
+        .get("cleanup:one")
         .expect("read cleaned cleanup WorkItem")
         .expect("cleaned cleanup WorkItem exists");
     let incoming = vec![
-        (
-            cleaned_hold.work_item_id.clone(),
-            lifecycle.value().to_vec(),
-        ),
-        ("cleanup:one".to_string(), cleanup.value().to_vec()),
+        (cleaned_hold.work_item_id.clone(), lifecycle.clone()),
+        ("cleanup:one".to_string(), cleanup),
     ];
     validate_checkpoint_lane_links(TEST_GRAPH, &incoming, &holds, DurableCrypto::none())
         .expect("cleaned tombstone has exact linked WorkItems");
     assert!(validate_checkpoint_lane_links(
         TEST_GRAPH,
-        &[(
-            cleaned_hold.work_item_id.clone(),
-            lifecycle.value().to_vec()
-        )],
+        &[(cleaned_hold.work_item_id.clone(), lifecycle)],
         &holds,
         DurableCrypto::none(),
     )

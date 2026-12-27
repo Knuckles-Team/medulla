@@ -261,6 +261,22 @@ impl GraphView {
         self.node_map.contains_key(node_id)
     }
 
+    /// The row `id` that a rule asks for to judge ANOTHER row. A part of a graph is judged with
+    /// the rows it is given, so every such question goes through here, where the tests see it
+    /// (MEDULLA-FEDERATED-QUERY-R768.5).
+    pub fn row_beside(&self, id: &str) -> Option<&Arc<Vec<u8>>> {
+        #[cfg(feature = "test-support")]
+        rows_beside::note(id);
+        self.node_properties.get(id)
+    }
+
+    /// Whether the view has the row `id`, asked as [`Self::row_beside`] is.
+    pub fn has_beside(&self, id: &str) -> bool {
+        #[cfg(feature = "test-support")]
+        rows_beside::note(id);
+        self.node_map.contains_key(id)
+    }
+
     /// The decoded property object for a node in this view, or `None` when the node
     /// is absent / its blob is not a decodable object (CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned RETURNING over
     /// an overlaid snapshot).
@@ -467,5 +483,42 @@ impl GraphView {
                 self.graph.remove_edge(e);
             }
         }
+    }
+}
+
+/// Test support: the rows that rules asked a view for and that it was not given.
+#[cfg(feature = "test-support")]
+pub mod rows_beside {
+    use std::cell::RefCell;
+    use std::collections::{BTreeSet, HashSet};
+
+    type Watched = Option<(HashSet<String>, BTreeSet<String>)>;
+
+    thread_local! {
+        static WATCHED: RefCell<Watched> = const { RefCell::new(None) };
+    }
+
+    /// Note from now on, on this thread, what is asked for and is not in `view` now.
+    pub fn watch(view: &super::GraphView) {
+        let given = view.node_properties.keys().cloned().collect();
+        WATCHED.with_borrow_mut(|watched| match watched {
+            Some((held, _)) => *held = given,
+            None => *watched = Some((given, BTreeSet::new())),
+        });
+    }
+
+    pub(super) fn note(id: &str) {
+        WATCHED.with_borrow_mut(|watched| {
+            if let Some((given, missed)) = watched {
+                if !given.contains(id) {
+                    missed.insert(id.to_string());
+                }
+            }
+        });
+    }
+
+    /// What was asked for in vain since [`watch`]. The watch ends.
+    pub fn missed() -> BTreeSet<String> {
+        WATCHED.take().map(|(_, missed)| missed).unwrap_or_default()
     }
 }
