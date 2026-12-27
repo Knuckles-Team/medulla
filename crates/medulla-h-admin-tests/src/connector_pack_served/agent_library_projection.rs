@@ -68,6 +68,16 @@ pub(super) fn tenant_graph() -> String {
     medulla_identity_core_types_relations::tenancy::tenant_graph_name(TENANT, None).unwrap()
 }
 
+/// An administrator makes the graph of the tenant; the members of the tenant write in it.
+async fn create_tenant_graph(served: &Served) {
+    let create = Method::CreateGraph {
+        graph_name: tenant_graph(),
+        graph_type: GraphType::Tenant,
+    };
+    let created = served.call("create", create).await;
+    assert!(created.error.is_none(), "{created:?}");
+}
+
 fn digest(fill: char) -> String {
     format!("sha256:{}", fill.to_string().repeat(64))
 }
@@ -239,6 +249,7 @@ pub(super) async fn consumer_standing(
 async fn a_members_entry_projects_updates_retires_and_replays() {
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
+    create_tenant_graph(&served).await;
     register(&served, MEMBER, vec![member_role()]).await;
     let subscribed = AtomicBool::new(false);
     let agent = "projection-agent";
@@ -294,6 +305,7 @@ async fn a_members_entry_projects_updates_retires_and_replays() {
 async fn an_originator_without_a_role_ends_as_one_rejected_row() {
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
+    create_tenant_graph(&served).await;
     register(&served, MEMBER, vec![member_role()]).await;
     register(&served, STRANGER, Vec::new()).await;
     let subscribed = AtomicBool::new(false);
@@ -535,6 +547,7 @@ async fn read_node(served: &Served, principal: &str, key: &str, agent_id: &str) 
 async fn a_projection_is_owned_by_its_member_and_read_by_the_tenant_only() {
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
+    create_tenant_graph(&served).await;
     register(&served, MEMBER, vec![member_role()]).await;
     register(&served, SECOND_MEMBER, vec![member_role()]).await;
     register(&served, STRANGER, Vec::new()).await;
@@ -691,12 +704,7 @@ async fn own_node_of_an_envelope(connector: Option<&str>) {
         super::bind(&served, connector, MEMBER).await;
     }
     register(&served, SECOND_MEMBER, vec![member_role()]).await;
-    let create = Method::CreateGraph {
-        graph_name: tenant_graph(),
-        graph_type: GraphType::Tenant,
-    };
-    let created = served.call("create", create).await;
-    assert!(created.error.is_none(), "{created:?}");
+    create_tenant_graph(&served).await;
 
     for revision in [1, 2] {
         let row = serde_json::json!({
@@ -764,12 +772,7 @@ async fn a_callers_envelope_commits_triples_with_its_cursor() {
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
     register(&served, MEMBER, vec![member_role()]).await;
-    let create = Method::CreateGraph {
-        graph_name: tenant_graph(),
-        graph_type: GraphType::Tenant,
-    };
-    let created = served.call("create", create).await;
-    assert!(created.error.is_none(), "{created:?}");
+    create_tenant_graph(&served).await;
     let graph = tenant_graph();
 
     let first = apply(&served, "apply:1", rdf_draft(1, "", ALICE_OLD)).await;

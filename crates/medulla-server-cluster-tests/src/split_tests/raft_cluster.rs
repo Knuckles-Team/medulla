@@ -184,17 +184,9 @@ async fn direct_multi_raft_construction_reaches_trace_capture() {
     multi.stop_listener();
 }
 
-/// Pick three currently-free localhost ports by binding then dropping.
+/// `n` currently-free localhost ports for the Raft listeners.
 fn free_ports(n: usize) -> Vec<u16> {
-    let mut listeners = Vec::new();
-    let mut ports = Vec::new();
-    for _ in 0..n {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        ports.push(l.local_addr().unwrap().port());
-        listeners.push(l);
-    }
-    // Listeners drop here, freeing the ports for the Raft listeners to claim.
-    ports
+    medulla_raft_xshard::harness_support::free_ports(n).expect("free localhost ports")
 }
 
 /// A read-the-graph helper: total node count in the named graph on a node's state.

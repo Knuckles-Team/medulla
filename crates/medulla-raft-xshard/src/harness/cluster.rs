@@ -112,36 +112,6 @@ fn cluster_start_lock() -> &'static tokio::sync::Mutex<()> {
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
-/// The ports a cluster listens on. They stand below the range the kernel takes the ports of
-/// outgoing connections from: a member that is up dials the ones that are not, and such a
-/// connection could otherwise hold the port of the next member.
-const LISTENER_PORTS: std::ops::Range<u16> = 20_000..32_000;
-
-/// Pick `n` currently-free localhost ports. `Cluster::start` holds the process-wide
-/// startup lock until every selected port is occupied by its real Raft listener,
-/// eliminating the parallel in-process allocator race without presenting probe
-/// listeners that peers could mistake for Raft endpoints. Test processes beside this one begin
-/// at another place of the range.
-fn free_ports(n: usize) -> Result<Vec<u16>, String> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let own = std::process::id() as usize * 16;
-    let mut ports = Vec::with_capacity(n);
-    for _ in 0..LISTENER_PORTS.len() {
-        if ports.len() == n {
-            break;
-        }
-        let at = own + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let port = LISTENER_PORTS.start + (at % LISTENER_PORTS.len()) as u16;
-        if port_is_free(port) {
-            ports.push(port);
-        }
-    }
-    if ports.len() == n {
-        return Ok(ports);
-    }
-    Err(format!("unable to find {n} free localhost Raft port(s)"))
-}
-
 /// A freshly created harness root that removes itself unless it is claimed.
 ///
 /// Ownership replaces a handshake. The allocating thread used to send the root and
@@ -239,10 +209,6 @@ async fn allocate_root(
     Ok(root.claim())
 }
 
-fn port_is_free(port: u16) -> bool {
-    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
-}
-
 async fn wait_for_backend_drop(
     backend: std::sync::Weak<dyn PersistenceBackend>,
     label: &str,
@@ -299,7 +265,7 @@ async fn cleanup_unstarted_state(
     port: u16,
 ) -> Result<(), String> {
     let result = clear_state_backend(state, label).await;
-    if !port_is_free(port) {
+    if !crate::harness_support::port_is_free(port) {
         let port_error = format!("{label} listener port {port} remains bound after failed start");
         return match result {
             Ok(()) => Err(port_error),
@@ -323,7 +289,7 @@ impl Cluster {
             return Err("cluster must contain at least one node".to_string());
         }
         let _startup_guard = cluster_start_lock().lock().await;
-        let ports = free_ports(n)?;
+        let ports = crate::harness_support::free_ports(n)?;
         let root = allocate_root(tag, |_| {}).await?;
         let mut cluster = Self {
             members: BTreeMap::new(),
@@ -860,7 +826,13 @@ impl Cluster {
             })
             .collect();
         errors.extend(unfinished);
-        if errors.is_empty() && self.ports.iter().copied().all(port_is_free) {
+        if errors.is_empty()
+            && self
+                .ports
+                .iter()
+                .copied()
+                .all(crate::harness_support::port_is_free)
+        {
             let root = self.root.clone();
             let remove_result =
                 ::tokio::task::spawn_blocking(move || std::fs::remove_dir_all(root)).await;
@@ -941,7 +913,12 @@ async fn abort_sync_cleanup(
             errors.push(error);
         }
     }
-    if errors.is_empty() && ports.iter().copied().all(port_is_free) {
+    if errors.is_empty()
+        && ports
+            .iter()
+            .copied()
+            .all(crate::harness_support::port_is_free)
+    {
         let remove_root = root.clone();
         let remove_result =
             ::tokio::task::spawn_blocking(move || std::fs::remove_dir_all(remove_root)).await;

@@ -36,7 +36,7 @@ fn state() -> Arc<RwLock<medulla_server_api::state::ServerState>> {
 }
 
 fn context(agent: &str, scopes: &[&str], delegation: &[&str]) -> VerifiedRequestContext {
-    super::super::test_support::verified_as(&format!("user:{agent}"), agent, scopes, delegation)
+    super::super::test_support::verified_as(agent, agent, scopes, delegation)
 }
 
 /// Dispatch one elevation op as `agent` holding `scopes`, carrying `forged`
@@ -228,7 +228,14 @@ async fn two_person_elevation_through_the_request_boundary() {
     );
     assert!(!alice_writes(&state).await);
 
+    // A run of the approver decides nothing in the approver's name.
     let approval = approve_op(&state).await;
+    let run = super::super::test_support::verified_as("user:bob", "bob", &bob_approver, &[]);
+    let by_a_run = send(&state, run, approval.clone(), None).await;
+    let text = by_a_run.refusal_text().unwrap_or_default();
+    assert!(text.contains("a run approves nothing"), "{text}");
+    assert!(!alice_writes(&state).await);
+
     let approved = send(
         &state,
         context("bob", &bob_approver, &[]),

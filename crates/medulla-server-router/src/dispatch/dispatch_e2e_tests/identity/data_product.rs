@@ -236,12 +236,7 @@ async fn request_grants_access_after_steward_approval() {
     open(&state, "orders").await;
 
     // A caller with neither role is refused and nothing changes.
-    let refused = send_method(
-        &state,
-        context(CONSUMER, TEST_MEMBER_SCOPES),
-        decide("revenue", true),
-    )
-    .await;
+    let refused = send_method(&state, context(CONSUMER, MEMBER), decide("revenue", true)).await;
     assert!(
         refused
             .refusal_text()
@@ -252,12 +247,7 @@ async fn request_grants_access_after_steward_approval() {
     assert_eq!(grants_of(&state, "ds-owned").await, serde_json::Value::Null);
 
     // The product owner approves: the dataset's grants name the consumer.
-    let approved = send_method(
-        &state,
-        context(OWNER, TEST_MEMBER_SCOPES),
-        decide("revenue", true),
-    )
-    .await;
+    let approved = send_method(&state, context(OWNER, MEMBER), decide("revenue", true)).await;
     assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-owned").await,
@@ -278,12 +268,7 @@ async fn request_grants_access_after_steward_approval() {
     );
 
     // An approved request is not decided twice.
-    let again = send_method(
-        &state,
-        context(OWNER, TEST_MEMBER_SCOPES),
-        decide("revenue", false),
-    )
-    .await;
+    let again = send_method(&state, context(OWNER, MEMBER), decide("revenue", false)).await;
     assert!(
         again
             .refusal_text()
@@ -711,12 +696,7 @@ async fn product_refusals() {
         "{:?}",
         refused.error
     );
-    let unstored = send_method(
-        &state,
-        context(OWNER, TEST_MEMBER_SCOPES),
-        decide("revenue", true),
-    )
-    .await;
+    let unstored = send_method(&state, context(OWNER, MEMBER), decide("revenue", true)).await;
     assert!(
         refusal_of(&unstored).contains("no access request"),
         "{:?}",

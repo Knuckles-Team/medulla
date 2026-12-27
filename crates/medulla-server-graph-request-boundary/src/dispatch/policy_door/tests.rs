@@ -176,19 +176,23 @@ const INNER_STEPS: [&str; 30] = [
     "with_record_writes",
     "writer_is_system",
 ];
-const PREAMBLE_STEPS: [&str; 20] = [
+// `refuse_during_import` asks the right to the graph and then only who holds its write lane.
+const PREAMBLE_STEPS: [&str; 23] = [
     "as_deref",
     "cfg",
+    "check",
     "check_scope_and_admin_authority",
     "compute_identity_bootstrap",
     "engine_internal_message",
     "enter_boundary",
     "err",
     "filter",
+    "map_err",
     "new",
     "of",
     "policy",
     "refusal",
+    "refuse_during_import",
     "stamp_bus_identity",
     "stamp_elevation_actor",
     "stamp_governed_actor",

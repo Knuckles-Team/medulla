@@ -278,3 +278,38 @@ async fn start_groups_on_state(
     }
     (multi, state)
 }
+
+/// The ports a cluster listens on. They stand below the range the kernel takes the ports of
+/// outgoing connections from: a member that is up dials the ones that are not, and such a
+/// connection could otherwise hold the port of the next member.
+const LISTENER_PORTS: std::ops::Range<u16> = 20_000..32_000;
+
+/// Pick `n` currently-free localhost ports. `Cluster::start` holds the process-wide
+/// startup lock until every selected port is occupied by its real Raft listener,
+/// eliminating the parallel in-process allocator race without presenting probe
+/// listeners that peers could mistake for Raft endpoints. Test processes beside this one begin
+/// at another place of the range.
+pub fn free_ports(n: usize) -> Result<Vec<u16>, String> {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let own = std::process::id() as usize * 16;
+    let mut ports = Vec::with_capacity(n);
+    for _ in 0..LISTENER_PORTS.len() {
+        if ports.len() == n {
+            break;
+        }
+        let at = own + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let port = LISTENER_PORTS.start + (at % LISTENER_PORTS.len()) as u16;
+        if port_is_free(port) {
+            ports.push(port);
+        }
+    }
+    if ports.len() == n {
+        return Ok(ports);
+    }
+    Err(format!("unable to find {n} free localhost Raft port(s)"))
+}
+
+/// Whether nobody listens on the localhost port.
+pub fn port_is_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}

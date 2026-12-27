@@ -88,11 +88,8 @@ async fn a_second_direct_approver_with_the_exact_scope_approves() {
         approve(None),
     )
     .await;
-    assert!(
-        refused_with(&via_agent, "GOVERNED_DELEGATED_APPROVER"),
-        "{:?}",
-        via_agent.error
-    );
+    let text = via_agent.refusal_text().unwrap_or_default();
+    assert!(text.contains("a run approves nothing"), "{text}");
     let admin = send(
         &state,
         verified("usr:root", &["kg:admin", "*"], &[]),

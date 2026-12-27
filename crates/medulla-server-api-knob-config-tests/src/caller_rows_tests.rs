@@ -1194,7 +1194,7 @@ mod tests {
             bob.refuse_changed_rows(&image(), &[put("shared")], EngineRows::Nothing),
             Err(read_only("shared"))
         );
-        // To read a row gives no say in who else may: its owner alone removes it or its keys.
+        // A right to write gives no say in who else may, and none to remove the row.
         let removed = Method::RemoveNode {
             node_id: "shared".into(),
         };
@@ -1202,11 +1202,15 @@ mod tests {
             shared(json!({"_owner_id": "bob"})),
             shared(json!({"_grants": "bob"})),
             put("shared"),
-            removed,
         ] {
             let judged = bob.refuse_changed_rows(&core, &[access], EngineRows::Nothing);
-            assert!(judged.unwrap_err().contains("only its owner"));
+            let refused = judged.unwrap_err();
+            assert!(refused.contains("only its owner"), "{refused}");
         }
+        assert_eq!(
+            bob.refuse_changed_rows(&core, &[removed], EngineRows::Nothing),
+            Err(read_only("shared"))
+        );
         let planted = Method::AddNode {
             node_id: "planted".into(),
             properties_msgpack: blob(json!({"_owner_id": "alice"})),

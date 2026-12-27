@@ -491,6 +491,13 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("registry:read", User, "engine", Kg),
     entry("registry:write", User, "engine", Kg),
     entry("replication:read", User, "engine", Kg),
+    // Raising the budget of an enrichment releases money: a person asks it by its own name.
+    entry(
+        "repository:enrichment:budget:top_up",
+        ScopeClass::Admin,
+        "engine",
+        Nothing,
+    ),
     entry(
         "repository:enrichment:submit",
         ServiceOnly,

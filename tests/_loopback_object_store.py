@@ -12,6 +12,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import subprocess
 import threading
 from collections.abc import Callable, Iterator
@@ -19,7 +20,7 @@ from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
 
 import pytest
 from conftest import (
@@ -264,6 +265,23 @@ class LoopbackObjectStore:
                     store._objects.pop(key, None)
                     store._etags.pop(key, None)
                 self._reply(204)
+
+            def do_POST(self) -> None:
+                body = self._read_body().decode()
+                if "delete" not in parse_qs(
+                    urlsplit(self.path).query, keep_blank_values=True
+                ):
+                    return self._reply(501)
+                keys = [unescape(key) for key in re.findall("<Key>(.*?)</Key>", body)]
+                with store._lock:
+                    for key in keys:
+                        store._objects.pop(key, None)
+                        store._etags.pop(key, None)
+                deleted = "".join(
+                    f"<Deleted><Key>{escape(key)}</Key></Deleted>" for key in keys
+                )
+                answer = f"<DeleteResult>{deleted}</DeleteResult>".encode()
+                self._reply(200, answer, {"Content-Type": "application/xml"})
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True

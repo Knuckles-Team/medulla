@@ -396,25 +396,17 @@ async fn quads_into_a_new_graph_the_caller_cannot_write_make_no_graph() {
     let state = durable_state().await;
     grant(&state, "urn:kept:mine").await;
     type Way<'a> = &'a dyn Fn(&str) -> Method;
-    let ways: [(&str, Way<'_>, &str); 2] = [
-        (
-            "urn:kept:quads",
-            &quads,
-            "RDF_DATASET_GRAPH_MISMATCH: a quad names a graph the caller cannot write",
-        ),
-        (
-            "urn:kept:update",
-            &update,
-            "SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: ",
-        ),
-    ];
-    for (graph, way, words) in ways {
+    let ways: [(&str, Way<'_>); 2] = [("urn:kept:quads", &quads), ("urn:kept:update", &update)];
+    for (graph, way) in ways {
         // The same answer again: the first one left nothing behind.
         for _ in 0..2 {
             let refused =
                 send_method(&state, context(WRITER, TEST_MEMBER_SCOPES), way(graph)).await;
             let text = refused.refusal_text().unwrap_or_default();
-            assert!(text.contains(words), "{text}");
+            assert!(
+                text.contains("SPARQL_UPDATE_FORBIDDEN: ACCESS_DENIED: "),
+                "{text}"
+            );
             assert!(!text.contains("compensation"), "{text}");
             let state = state.read().await;
             assert!(!state.registry.exists(graph), "{graph} was made");

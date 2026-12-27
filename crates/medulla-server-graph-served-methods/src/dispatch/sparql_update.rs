@@ -1087,6 +1087,10 @@ async fn try_sparql_forward_commit(
             settle_base_stale_update(coord, plan, saga, &message).await,
         ));
     }
+    tracing::warn!(
+        refusal = forward.refusal_text(),
+        "a SPARQL update is taken back: its commit was refused"
+    );
     let marker_plan = SparqlRecoveryPlan {
         schema_version: 1,
         graphs: Vec::new(),
@@ -2592,7 +2596,7 @@ mod tests {
             Some(ACTOR),
             coord.parent_id,
             writes,
-            "tenant",
+            sparql_tenant_scope(coord).ok().expect("a tenant").as_str(),
             coord.verified_context.attempt_nonce(),
         )
         .await;

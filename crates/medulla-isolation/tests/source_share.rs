@@ -176,8 +176,8 @@ fn a_share_with_a_person_outlives_every_later_change_of_the_identity_store() {
     assert_eq!(
         share_lines(&layer),
         [
-            "foreign source svc:owner/map shared with usr:alice",
-            "foreign source svc:owner/map shared with svc:plain"
+            "foreign source svc:owner|map shared with usr:alice",
+            "foreign source svc:owner|map shared with svc:plain"
         ]
     );
 }

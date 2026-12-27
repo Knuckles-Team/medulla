@@ -17,10 +17,17 @@ type State = Arc<RwLock<ServerState>>;
 fn started(dir: &std::path::Path) -> State {
     let store = open_rbac_store(dir).expect("open the policy");
     let layer = IsolationLayer::with_policy_store(Arc::new(store)).expect("load the policy");
-    Arc::new(RwLock::new(new_state_for_test(
-        "dispatch-test-secret",
-        layer,
-    )))
+    let mut state = new_state_for_test("dispatch-test-secret", layer);
+    let graphs = dir.join("graphs").to_string_lossy().into_owned();
+    let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards_and_crypto(
+        graphs,
+        256,
+        1,
+        &medulla_kernel::crypto::AtRestConfig::unencrypted()
+            .with_txn_recovery_key(b"source-shares-test-key"),
+    );
+    state.persistence = Some(Arc::new(backend.expect("open the test backend")));
+    Arc::new(RwLock::new(state))
 }
 
 async fn ok(state: &State, agent: &str, method: Method) -> Response {
