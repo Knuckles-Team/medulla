@@ -251,12 +251,12 @@ fn a_person_and_their_agents_get_no_kept_rows_of_each_other() {
 #[test]
 fn a_row_without_its_content_is_hidden_and_an_absent_one_is_absent() {
     let core = Arc::new(GraphCore::new());
-    let marked = json!({"type": "Doc", "_owner_id": "bob", "_markings": ["pii"]});
+    let marked = json!({"type": "Doc", "_markings": ["pii"]});
     core.add_node("doc".into(), blob(&marked));
     core.node_properties.remove("doc");
     assert!(core.has_node("doc"));
 
-    for (agent, engine) in [("alice", false), ("system-writer", true)] {
+    for (agent, engine) in [("alice", false), ("etl", true)] {
         let reader = authority(agent, &["kg:read"]);
         assert!(!reader.row_exists(&core, "doc"), "{agent}");
         assert!(!reader.row_readable(&core, "doc"), "{agent}");
@@ -282,7 +282,7 @@ fn a_row_without_its_content_is_hidden_and_an_absent_one_is_absent() {
 fn a_hidden_row_stays_hidden_while_the_graph_takes_over_its_rows() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let core = Arc::new(GraphCore::new());
-    let private = json!({"type": "Doc", "_owner_id": "bob"});
+    let private = json!({"type": "Doc", "_owner_id": "bob", "_shared_scope": "private"});
     for at in 0..4_000 {
         core.add_node(format!("doc{at}"), blob(&private));
     }
