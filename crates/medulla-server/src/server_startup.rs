@@ -2000,7 +2000,9 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
         let record = name == medulla_direct_state::hold::ENGINE_RECORD_FILE;
         // The parts of a first start that was cut off before it gave them their names.
         let cut_off = name == temporary.as_str() || name == record_temporary.as_str();
-        if name != "engine.lock" && !cut_off && !(record && first) {
+        // The start has emptied the directory of the files that end with the process.
+        let start = name == "engine.lock" || name == medulla_direct_state::ephemeral::EPHEMERAL_DIR;
+        if !start && !cut_off && !(record && first) {
             return Err(
                 "anonymous mode refuses an existing unmarked store; select a fresh directory"
                     .into(),
@@ -2215,6 +2217,7 @@ mod anonymous_store_tests {
         let root = dir.path().to_str().unwrap();
         // The start takes the lock and writes the engine's record first.
         std::fs::write(dir.path().join("engine.lock"), b"").unwrap();
+        medulla_direct_state::ephemeral::serve_from(dir.path()).unwrap();
         medulla_direct_state::hold::write_first_record(dir.path(), 1, None).unwrap();
         prepare_auth_store("none", root).unwrap();
         std::fs::write(dir.path().join("real-engine-state"), b"data").unwrap();
