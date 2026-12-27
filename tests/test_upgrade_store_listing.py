@@ -17,11 +17,19 @@ committed as a fixture; the test writes it in place.
 import asyncio
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from _earlier_store import answered, contents
-from conftest import find_server_binary, spawn_server, stop_server, wait_for_server
+from conftest import (
+    find_server_binary,
+    server_timeout,
+    spawn_server,
+    stop_server,
+    wait_for_server,
+)
 
 from medulla.client import MedullaClient
 from medulla.generated.cluster import (
@@ -42,6 +50,8 @@ TENANT_GRAPH = "tenant__tenant-3atest____commons__"
 UNGRANTED = "service:upgrade-ungranted"
 UNREGISTERED = "service:upgrade-unregistered"
 BOTH = ["__commons__", TENANT_GRAPH]
+# The earlier release has no type of its own for the graph of a tenant.
+TENANT_TYPE = os.environ.get("TEST_TENANT_GRAPH_TYPE", "Tenant")
 PREVIOUS_PATCH_ENV = "MEDULLA_PREVIOUS_PATCH_BINARY"
 
 
@@ -101,7 +111,7 @@ async def _populate(socket_path: str) -> None:
         )
         await send_create_graph(
             client,
-            {"graph_name": TENANT_GRAPH, "graph_type": "Tenant"},
+            {"graph_name": TENANT_GRAPH, "graph_type": TENANT_TYPE},
             TENANT_GRAPH,
             idempotency_key=f"arbora:create-graph:{TENANT_GRAPH}",
         )
@@ -175,6 +185,40 @@ class _Store:
         finally:
             stop_server(process, name="upgrade engine", log_path=self.log)
         return self.log.read_text(errors="replace")
+
+
+async def _by_release(binary: str, what: str, *args: str) -> None:
+    """Run the coroutine `what` of this file with the client of the release of `binary`.
+
+    A request of this client is none of that engine's."""
+
+    here = str(Path(__file__).resolve().parent)
+    package = str(Path(binary).resolve().parents[2])
+    code = (
+        "import asyncio, sys, test_upgrade_store_listing as of\n"
+        "asyncio.run(getattr(of, sys.argv[1])(*sys.argv[2:]))"
+    )
+    done = await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable, "-P", "-c", code, what, *args],
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join([package, here]),
+            "TEST_TENANT_GRAPH_TYPE": "Global",
+        },
+    )
+    assert done.returncode == 0, done.stderr[-4000:]
+
+
+async def _backed_up(socket_path: str, name: str) -> None:
+    client = await _connect(socket_path, _context())
+    try:
+        await client.admin.backup(name)
+    finally:
+        await client.close()
 
 
 def _previous_patch() -> str:

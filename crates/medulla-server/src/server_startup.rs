@@ -547,6 +547,8 @@ pub fn acquire_persist_lock(
     let lock =
         medulla_core_lifecycle::persist_lock::acquire(dir).unwrap_or_else(|e| exit_with(e, 1));
     info!("Acquired the configured single-writer persistence lock");
+    // A store that is refused stays as it is, so nothing is made beside it before.
+    migrate_stores_on_open(dir, &lock);
     let left = medulla_direct_state::ephemeral::serve_from(std::path::Path::new(dir))
         .unwrap_or_else(|error| {
             exit_with(format!("the directory for ephemeral files: {error}"), 1)
@@ -554,7 +556,6 @@ pub fn acquire_persist_lock(
     if left > 0 {
         info!("Removed {left} ephemeral files of an earlier process");
     }
-    migrate_stores_on_open(dir, &lock);
     Some(lock)
 }
 

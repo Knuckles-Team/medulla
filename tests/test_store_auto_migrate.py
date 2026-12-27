@@ -18,8 +18,7 @@ from _earlier_store import EARLIER_FORMAT, TOO_OLD, answered, assert_refused, co
 from test_upgrade_store_listing import (
     PREVIOUS_PATCH_ENV,
     _binary,
-    _connect,
-    _context,
+    _by_release,
     _env,
     _lists_both,
     _previous_patch,
@@ -43,23 +42,25 @@ earlier = pytest.mark.skipif(
 def test_a_store_of_the_earlier_format_is_refused_and_stays_as_it_was(killed, tmp_path):
     binary, before = _binary(), _previous_patch()
     store = _Store(tmp_path)
-    store.run(before, lambda: _written(store.socket), hard=killed)
+    store.run(
+        before, lambda: _by_release(before, "_written", store.socket), hard=killed
+    )
     assert_refused(
         binary, store.persist, store.start(binary), _env(store.state), store.state
     )
     # The release that wrote it opens it again and reads its graphs.
-    store.run(before, lambda: _lists_both(store.socket))
+    store.run(before, lambda: _by_release(before, "_lists_both", store.socket))
 
 
 @earlier
 def test_one_earlier_store_among_the_stores_of_this_build_refuses_the_start(tmp_path):
-    binary = _binary()
+    binary, before = _binary(), _previous_patch()
     (tmp_path / "earlier").mkdir()
     (tmp_path / "current").mkdir()
     source, store = _Store(tmp_path / "earlier"), _Store(tmp_path / "current")
-    source.run(_previous_patch(), lambda: _written(source.socket))
+    source.run(before, lambda: _by_release(before, "_written", source.socket))
     store.run(binary, lambda: _written(store.socket))
-    before = contents(store.persist)
+    unmixed = contents(store.persist)
     for name in ("s3-index/kv.redb", "sql-catalog/earlier.redb", "blob.redb"):
         placed = store.persist / name
         kept = placed.with_suffix(".kept")
@@ -80,7 +81,7 @@ def test_one_earlier_store_among_the_stores_of_this_build_refuses_the_start(tmp_
             kept.rename(placed)
         if made:
             folder.rmdir()
-    assert contents(store.persist) == before
+    assert contents(store.persist) == unmixed
     store.run(binary, lambda: _lists_both(store.socket))
 
 
@@ -88,7 +89,7 @@ def test_one_earlier_store_among_the_stores_of_this_build_refuses_the_start(tmp_
 def test_the_security_state_of_the_earlier_format_is_refused_too(tmp_path):
     binary, before = _binary(), _previous_patch()
     store = _Store(tmp_path)
-    store.run(before, lambda: _written(store.socket))
+    store.run(before, lambda: _by_release(before, "_written", store.socket))
     kept = store.persist.rename(tmp_path / "kept")
     store.persist.mkdir()
     state = contents(store.state)
@@ -98,7 +99,7 @@ def test_the_security_state_of_the_earlier_format_is_refused_too(tmp_path):
     assert contents(store.state) == state
     shutil.rmtree(store.persist)
     kept.rename(store.persist)
-    store.run(before, lambda: _lists_both(store.socket))
+    store.run(before, lambda: _by_release(before, "_lists_both", store.socket))
 
 
 @earlier
@@ -109,12 +110,8 @@ def test_a_backup_of_the_earlier_format_is_refused_and_restores_nothing(tmp_path
     bundles.mkdir(mode=0o700)
 
     async def backed_up() -> None:
-        await _written(store.socket)
-        client = await _connect(store.socket, _context())
-        try:
-            await client.admin.backup("earlier")
-        finally:
-            await client.close()
+        await _by_release(before, "_written", store.socket)
+        await _by_release(before, "_backed_up", store.socket, "earlier")
 
     store.run(before, backed_up, MEDULLA_BACKUP_ROOT=str(bundles))
     bundle, target = bundles / "earlier", tmp_path / "target"
