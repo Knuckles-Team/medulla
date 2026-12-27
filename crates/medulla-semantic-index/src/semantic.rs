@@ -174,8 +174,11 @@ impl SemanticStore {
         }
         if let Some(dim) = self.mismatched_row_dim(space.dimensions) {
             return Err(format!(
-                "EMBEDDING_SPACE_INCOMPATIBLE: semantic store rows carry {dim} dimensions; declared space `{}` requires {}",
-                space.digest, space.dimensions
+                "EMBEDDING_SPACE_INCOMPATIBLE: the graph holds {} vectors of {dim} numbers and \
+                 the space `{}` has {}; {REPLACE_HINT}",
+                self.len(),
+                space.digest,
+                space.dimensions
             ));
         }
         Ok(false)
@@ -189,6 +192,21 @@ impl SemanticStore {
         self.declaration_outcome(space).map(|_| ())
     }
 
+    /// Whether [`Self::declare`] would accept `space`, without mutating the store.
+    pub fn check_declaration(
+        &self,
+        space: &medulla_index_types::embedding::EmbeddingSpaceRef,
+        replace_vectors: bool,
+    ) -> Result<(), String> {
+        if !replace_vectors {
+            return self.check_space_declaration(space);
+        }
+        if self.is_unreadable() {
+            return Err(crate::unreadable::REFUSAL.to_string());
+        }
+        space.validate()
+    }
+
     /// Declare the immutable space used by model-produced queries. Existing raw
     /// rows may be adopted only when their width matches the declaration.
     pub fn declare_space(
@@ -198,8 +216,102 @@ impl SemanticStore {
         if self.declaration_outcome(&space)? {
             return Ok(());
         }
+        self.declared.declare(&space);
         commit_space_declaration(&mut self.space, &self.generation, space);
         Ok(())
+    }
+
+    /// Take every vector out, keep the ids of their rows as waiting for a new one, and declare
+    /// `space`, all in one step (MEDULLA-FEDERATED-QUERY-R039.1.9). Returns how many vectors left. A
+    /// space that is declared already changes nothing.
+    pub fn replace_space(
+        &mut self,
+        space: medulla_index_types::embedding::EmbeddingSpaceRef,
+    ) -> Result<usize, String> {
+        space.validate()?;
+        if self.is_unreadable() {
+            return Err(crate::unreadable::REFUSAL.to_string());
+        }
+        if self
+            .space
+            .as_ref()
+            .is_some_and(|held| held.digest == space.digest)
+        {
+            return Ok(0);
+        }
+        let taken = self.take_vectors();
+        let count = taken.len();
+        self.declared.awaiting.extend(taken);
+        self.declared.declare(&space);
+        commit_space_declaration(&mut self.space, &self.generation, space);
+        Ok(count)
+    }
+
+    /// Declare `space` as the caller asked: over the vectors as they are, or in their place.
+    pub fn declare(
+        &mut self,
+        space: &medulla_index_types::embedding::EmbeddingSpaceRef,
+        replace_vectors: bool,
+    ) -> Result<(), String> {
+        if replace_vectors {
+            self.replace_space(space.clone()).map(|_| ())
+        } else {
+            self.declare_space(space.clone())
+        }
+    }
+
+    /// The length a new vector must have; 0 while there is no declaration.
+    pub fn declared_dim(&self) -> usize {
+        self.declared.dimensions()
+    }
+
+    /// Take over the rows of `source` that wait for a new vector and that `visible` allows.
+    pub fn keep_awaiting_of(&mut self, source: &Self, visible: impl Fn(&str) -> bool) {
+        self.declared.awaiting = source
+            .declared
+            .awaiting
+            .iter()
+            .filter(|id| visible(id))
+            .cloned()
+            .collect();
+    }
+
+    /// A store with the declaration of this one and none of its vectors.
+    pub fn without_vectors(&self) -> Self {
+        let mut store = Self::new();
+        store.space = self.space.clone();
+        store.declared.current = self.declared.current.clone();
+        store
+    }
+
+    /// The declaration of this graph's vectors; `None` before the first vector and the first
+    /// declared space.
+    pub fn declaration(&self) -> Option<&medulla_index_types::embedding::VectorDeclaration> {
+        self.declared.current.as_ref()
+    }
+
+    /// Name the write that made the present declaration. A declaration that has its name keeps it.
+    pub fn name_declaration(&mut self, writer: crate::declaration::VectorWriter<'_>) {
+        if let Some(current) = self.declared.current.as_mut() {
+            if current.by.is_none() && current.at_ms.is_none() {
+                current.by = Some(writer.by.to_string());
+                current.at_ms = Some(writer.at_ms);
+            }
+        }
+    }
+
+    /// The rows whose vector was taken out and that have no new one yet, by id, from the first
+    /// after `after`.
+    pub fn awaiting_vectors<'a>(
+        &'a self,
+        after: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a str> + 'a {
+        use std::ops::Bound;
+        let start = after.map_or(Bound::Unbounded, Bound::Excluded);
+        self.declared
+            .awaiting
+            .range::<str, _>((start, Bound::Unbounded))
+            .map(String::as_str)
     }
 
     /// EXACT cosine top-`n_results` over exactly the `candidates` that hold an embedding
@@ -236,6 +348,10 @@ impl SemanticStore {
     }
 }
 
+/// What an administrator does about a declaration that does not fit.
+const REPLACE_HINT: &str = "an administrator replaces the space with replace_vectors, which takes \
+     these vectors out and lists their rows as waiting for new ones";
+
 /// Return true when this exact space was already declared; refuse replacing a
 /// different model space before either backend inspects its row layout.
 fn validate_space_declaration(
@@ -246,7 +362,8 @@ fn validate_space_declaration(
     match current {
         Some(existing) if existing.digest == requested.digest => Ok(true),
         Some(existing) => Err(format!(
-            "EMBEDDING_SPACE_INCOMPATIBLE: semantic store already declares embedding space `{}`; cannot replace it with `{}`",
+            "EMBEDDING_SPACE_INCOMPATIBLE: semantic store already declares embedding space `{}`; \
+             `{}` is another one; {REPLACE_HINT}",
             existing.digest, requested.digest
         )),
         None => Ok(false),

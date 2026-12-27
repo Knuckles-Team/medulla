@@ -104,6 +104,10 @@ pub struct HealthReport {
     /// Readiness and blockers (MEDULLA-OBSERVE-R007.2); absent from an engine that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readiness: Option<ReadinessReport>,
+    /// The open graphs the caller may read whose vectors nobody declared: the first vector set
+    /// their length (MEDULLA-FEDERATED-QUERY-R039.1.8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undeclared_vector_graphs: Vec<String>,
 }
 
 #[cfg(test)]
@@ -128,6 +132,7 @@ mod tests {
             },
             ops: Vec::new(),
             readiness: None,
+            undeclared_vector_graphs: Vec::new(),
         };
         let value = serde_json::to_value(&report).unwrap();
         assert!(value.get("status").is_none(), "{value}");

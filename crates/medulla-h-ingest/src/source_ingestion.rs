@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(all(feature = "redb", feature = "blob"))]
 use std::sync::Arc;
 
+#[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_ingestion_types::source_governance::RefusedSourceRecord;
 use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_source_types_machine::{
@@ -481,6 +483,7 @@ pub async fn prepare(
             governance: admitted.governance,
             row_versions: admitted.row_versions,
             papers: &admitted.papers,
+            refused_records: &admitted.refused_records,
             documents: medulla_source_types_machine::source_document::DocumentReport {
                 duplicates,
                 atoms_emitted,
@@ -546,6 +549,7 @@ pub async fn prepare(
         governance: admitted.governance,
         row_versions: admitted.row_versions,
         papers: admitted.papers.clone(),
+        refused_records: admitted.refused_records.clone(),
         documents: medulla_source_types_machine::source_document::DocumentReport {
             duplicates,
             atoms_emitted,
@@ -612,6 +616,7 @@ async fn prepare_extension_batch(
     > = None;
     let mut container_report: Option<medulla_ingestion_types::source_governance::ContainerReport> =
         None;
+    let mut refused_records: Vec<RefusedSourceRecord> = Vec::new();
     match batch.extension.as_ref() {
         Some(SourceBatchExtension::Access(items)) => {
             let snapshots = decode_permission_items::<
@@ -638,6 +643,12 @@ async fn prepare_extension_batch(
                 refused: admission.refused.len() as u64,
                 stale: admission.stale,
             });
+            refused_records.extend(
+                admission
+                    .refused
+                    .iter()
+                    .map(|(record_ref, refusal)| refusal.of_record(stream, record_ref)),
+            );
             for update in admission.updates {
                 policies.push(policy(
                     &update.node_id,
@@ -661,6 +672,12 @@ async fn prepare_extension_batch(
                     [ctx.tenant_scope, connector, &group.source, &group.group_id],
                 )
             })?;
+            refused_records.extend(
+                admission
+                    .refused
+                    .iter()
+                    .map(|(group_id, refusal)| refusal.of_record(stream, group_id)),
+            );
             for update in admission.updates {
                 policies.push(policy(
                     &update.node_id,
@@ -1028,6 +1045,7 @@ async fn prepare_extension_batch(
             ));
         }
     }
+    refuse_batch_when_asked(batch, &refused_records)?;
     let applied = methods.len() as u64;
     let stream_object_id = source_scoped_id(
         "source-permissions",
@@ -1053,6 +1071,7 @@ async fn prepare_extension_batch(
             transcript: transcript_receipt.as_ref(),
             facts: &fact_report,
             atoms_derived,
+            refused_records: &refused_records,
         },
     )?);
     policies.push(policy(&batch_id, ctx.tenant_scope, &policy_subject, 0));
@@ -1104,6 +1123,7 @@ async fn prepare_extension_batch(
         },
         visual: Vec::new(),
         papers: Default::default(),
+        refused_records,
         facts: fact_report,
         entailment_focus,
         new_chunks: Vec::new(),
@@ -1295,6 +1315,20 @@ async fn known_paper_nodes(
     Ok(known)
 }
 
+/// Refuse the whole batch with its first refused record when the caller asked for that
+/// (MEDULLA-INGEST-WORKER-R900.7). Called before anything commits.
+#[cfg(all(feature = "redb", feature = "blob"))]
+fn refuse_batch_when_asked(
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
+    refused_records: &[RefusedSourceRecord],
+) -> Result<(), String> {
+    use medulla_source_types_machine::source_ingestion::OnRefusedRecord;
+    match (batch.on_refused_record, refused_records.first()) {
+        (OnRefusedRecord::RefuseBatch, Some(refused)) => Err(refused.to_string()),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_records(
     ctx: &PrepareContext<'_>,
@@ -1333,6 +1367,7 @@ fn admit_records(
         governance: Default::default(),
         row_versions: Default::default(),
         papers: Default::default(),
+        refused_records: Vec::new(),
         class_reports: BTreeMap::new(),
     };
     let mut batch_raw_digests = BTreeSet::new();
@@ -1348,9 +1383,11 @@ fn admit_records(
                 report: &mut admitted.governance,
                 row_versions: &mut admitted.row_versions,
                 papers: &mut admitted.papers,
+                refused_records: &mut admitted.refused_records,
             },
         )?
         else {
+            refuse_batch_when_asked(batch, &admitted.refused_records)?;
             // Governance or a paper check refused this record: it writes nothing.
             if let Some(mapping) = resolved.entities.get(&record.mapping_reference) {
                 admitted
@@ -1478,7 +1515,9 @@ fn admit_record(
         report,
         row_versions,
         papers,
+        refused_records,
     } = sinks;
+    let stream = record.stream.as_str();
     // Governance parses before anything is written or the node is built
     // (MEDULLA-INGEST-WORKER-R900.2): a refused record leaves no state.
     let governance = {
@@ -1487,12 +1526,16 @@ fn admit_record(
             governance::admit_record_governance(
                 fields,
                 medulla_server_api_knob_config::knob_config::knobs().ingest_retention_required,
+                medulla_server_api_knob_config::knob_config::knobs().ingest_governance_set_entries,
             )
         });
         governance::count_governance(report, &outcome);
         match outcome {
             Ok(admitted) => admitted,
-            Err(_) => return Ok(None),
+            Err(refusal) => {
+                refused_records.push(refusal.of_record(stream, &record.record_id));
+                return Ok(None);
+            }
         }
     };
     // A paper is checked before anything is written (MEDULLA-MEDIA-VOCAB-R002.5.1, R002.5.2): a
@@ -1517,6 +1560,12 @@ fn admit_record(
                             record_id: record.record_id.clone(),
                             code: code.as_str().to_string(),
                         });
+                    refused_records.push(RefusedSourceRecord {
+                        stream: stream.to_string(),
+                        record_id: record.record_id.clone(),
+                        code: code.as_str().to_string(),
+                        limit: None,
+                    });
                     return Ok(None);
                 }
             }
@@ -1540,8 +1589,9 @@ fn admit_record(
             .as_object()
             .map_or(Ok(None), row_version::RowVersionMember::of_payload);
         match member {
-            Err(_) => {
+            Err(refusal) => {
                 row_versions.refused += 1;
+                refused_records.push(refusal.of_record(stream, &record.record_id));
                 return Ok(None);
             }
             Ok(None) => None,
@@ -1570,8 +1620,9 @@ fn admit_record(
                         other => other,
                     };
                 match admitted {
-                    Err(_) => {
+                    Err(refusal) => {
                         row_versions.refused += 1;
+                        refused_records.push(refusal.of_record(stream, &record.record_id));
                         return Ok(None);
                     }
                     Ok(row_version::RowVersionOutcome::Replay) => return Ok(None),

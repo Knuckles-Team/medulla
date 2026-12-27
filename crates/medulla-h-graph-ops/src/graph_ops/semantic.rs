@@ -627,6 +627,46 @@ async fn handle_semantic_search(
     }
 }
 
+/// The most rows one `EmbeddingSpaceGet` page holds.
+const MAX_AWAITING_PAGE: usize = 1_000;
+
+/// `EmbeddingSpaceGet`: `core` is the caller's row-projected core, so the counts and the ids cover
+/// only rows the caller may read.
+fn embedding_space_report(
+    req_id: u64,
+    core: &GraphCore,
+    after: Option<&str>,
+    limit: usize,
+) -> Response {
+    if !(1..=MAX_AWAITING_PAGE).contains(&limit) {
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: limit must be 1 to {MAX_AWAITING_PAGE}"),
+        );
+    }
+    let store = core.semantic_store.read();
+    let mut awaiting: Vec<String> = store
+        .awaiting_vectors(after)
+        .take(limit + 1)
+        .map(str::to_string)
+        .collect();
+    let more = awaiting.len() > limit;
+    awaiting.truncate(limit);
+    let report = medulla_index_types::embedding::EmbeddingSpaceReport {
+        declaration: store.declaration().cloned(),
+        space: store.space().cloned(),
+        vectors: store.len() as u64,
+        next: awaiting.last().filter(|_| more).cloned(),
+        awaiting,
+    };
+    Response::ok(
+        req_id,
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::EmbeddingSpaceGet,
+        >(report),
+    )
+}
+
 /// EH-396: re-aim a `SemanticSearch`/`Discover` query vector by the caller's
 /// active adapter. `core` here is the caller's row-projected core, so the
 /// adapted probe still searches only rows the caller may see.
@@ -775,6 +815,9 @@ pub async fn try_handle_semantic_compute(
             query_embedding,
             n_results,
         } => handle_semantic_search(req_id, core, query_embedding, n_results).await,
+        Method::EmbeddingSpaceGet { after, limit } => {
+            embedding_space_report(req_id, core, after.as_deref(), limit)
+        }
         #[cfg(feature = "query")]
         Method::Discover {
             keywords,

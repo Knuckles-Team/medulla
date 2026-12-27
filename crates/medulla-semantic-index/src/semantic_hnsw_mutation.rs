@@ -36,11 +36,7 @@ impl SemanticStore {
         if self.is_unreadable() {
             return Err(EmbeddingDimensionError::Unreadable);
         }
-        let expected_dim = self
-            .space
-            .as_ref()
-            .map(|space| space.dimensions)
-            .unwrap_or_else(|| self.dim());
+        let expected_dim = self.declared.dimensions();
         check_embedding_dimension_bounded(embedding, expected_dim, MAX_GENERIC_DIMENSION)
             .map(|_| ())
     }
@@ -55,6 +51,7 @@ impl SemanticStore {
 
         let is_update = self.embeddings.contains_key(&node_id);
         self.embeddings.insert(node_id.clone(), embedding.clone());
+        self.declared.embedded(&node_id, embedding.len());
         self.generation.bump();
         let live_len = self.embeddings.len();
 
@@ -89,8 +86,9 @@ impl SemanticStore {
 
     /// Incrementally remove `node_id`'s embedding and tombstone its HNSW row.
     pub fn remove_embedding(&mut self, node_id: &str) -> bool {
+        let waited = self.declared.awaiting.remove(node_id);
         if self.embeddings.remove(node_id).is_none() {
-            return false;
+            return waited;
         }
         self.generation.bump();
         let live_len = self.embeddings.len();
@@ -109,6 +107,12 @@ impl SemanticStore {
             }
         }
         true
+    }
+
+    /// Take every vector out and return their ids.
+    pub(in crate::semantic) fn take_vectors(&mut self) -> Vec<String> {
+        *self.index.write() = HnswIndex::empty();
+        std::mem::take(&mut self.embeddings).into_keys().collect()
     }
 
     /// Force a clean rebuild that drops all tombstones.

@@ -33,18 +33,26 @@ fn governance(classification: &str, public: bool, retention: Option<u64>) -> Rec
 #[test]
 fn conflicting_or_retention_less_governance_is_refused() {
     let conflict = governance("restricted", true, Some(1))
-        .admit(false)
+        .admit(false, 256)
         .unwrap_err();
     assert_eq!(conflict.code(), "SOURCE_GOVERNANCE_CONFLICT");
     let also_conflict = governance("public", false, Some(1))
-        .admit(false)
+        .admit(false, 256)
         .unwrap_err();
     assert_eq!(also_conflict.code(), "SOURCE_GOVERNANCE_CONFLICT");
-    let missing = governance("internal", false, None).admit(true).unwrap_err();
+    let missing = governance("internal", false, None)
+        .admit(true, 256)
+        .unwrap_err();
     assert_eq!(missing.code(), "SOURCE_RETENTION_MISSING");
-    assert_eq!(governance("public", true, None).admit(false), Ok(()));
-    assert_eq!(governance("internal", false, None).admit(false), Ok(()));
-    assert_eq!(governance("internal", false, Some(5)).admit(true), Ok(()));
+    assert_eq!(governance("public", true, None).admit(false, 256), Ok(()));
+    assert_eq!(
+        governance("internal", false, None).admit(false, 256),
+        Ok(())
+    );
+    assert_eq!(
+        governance("internal", false, Some(5)).admit(true, 256),
+        Ok(())
+    );
 }
 
 // spec: MEDULLA-INGEST-WORKER-R901.4

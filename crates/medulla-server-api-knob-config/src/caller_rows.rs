@@ -152,6 +152,7 @@ impl RowWriter<'_> {
         admission_follows: bool,
     ) -> Result<(), String> {
         crate::media_rows::refuse_named_media_rows(method)?;
+        self.refuse_replaced_vectors(method)?;
         let reader = RowReader::keeping(self, core, kept);
         if !reader.privileged {
             refuse_engine_ids(method, kept)?;
@@ -163,6 +164,29 @@ impl RowWriter<'_> {
         self.refuse_unregistered(&reader, method, &|node| core.has_node(node))?;
         // Judged last, so it tells nothing of a row the writer cannot see.
         self.refuse_work_of_the_person(core, method)
+    }
+
+    /// Only an administrator takes the vectors of a graph out to declare another space
+    /// (MEDULLA-FEDERATED-QUERY-R039.1.9).
+    fn refuse_replaced_vectors(&self, method: &Method) -> Result<(), String> {
+        let replaces = matches!(
+            method,
+            Method::DeclareEmbeddingSpace {
+                replace_vectors: true,
+                ..
+            }
+        );
+        if replaces
+            && !(self.privileged()
+                && crate::authority_context::scopes_of_administrator(self.scopes))
+        {
+            return Err(
+                "ACCESS_DENIED: only an administrator replaces the embedding space of a graph \
+                 that holds vectors"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// Refuse the write of a run that changes, removes or embeds a memory its person wrote or

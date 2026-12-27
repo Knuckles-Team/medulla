@@ -58,6 +58,8 @@ method_results! {
     AddEmbedding(AddEmbedding) => Text<String>;
     // MEDULLA-FEDERATED-QUERY-R039.1.7: the declared space digest.
     DeclareEmbeddingSpace(DeclareEmbeddingSpace) => Text<String>;
+    // MEDULLA-FEDERATED-QUERY-R039.1.8: the declaration and the rows that wait for a vector.
+    EmbeddingSpaceGet(EmbeddingSpaceGet) => Json<medulla_index_types::embedding::EmbeddingSpaceReport>;
     SourceIngest(SourceIngest) => Raw<SourceIngestionOutcome>;
     SourceIngestStatus(SourceIngestStatus) => Raw<SourceIngestStatusBody>;
     // MEDULLA-REPO-INGEST-R006.1: the daily paper target over :StageReceipt nodes.

@@ -95,6 +95,18 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T084 [US5] MEDULLA-INGEST-WORKER-R900.4 Refusal
 - [ ] T085 [US5] MEDULLA-INGEST-WORKER-R900.5 Evidence: governance counts
 - [ ] T086 [US5] MEDULLA-INGEST-WORKER-R900.6 Hot-path proof: governance parsing at batch size
+- [ ] T3643 [US5] MEDULLA-INGEST-WORKER-R900.7 Name a refused record to its writer
+  - Files: `crates/medulla-ingestion-types/src/source_governance.rs`, `crates/medulla-ingestion-types/src/ingest_rules.rs`, `crates/medulla-source-types-machine/src/source_ingestion.rs`, `crates/medulla-h-ingest/src/source_ingestion.rs`, `crates/medulla-server-api-knob-config/src/knob_config.rs`.
+  - Types: `RefusedSourceRecord`, `SourceRecordLimit`, `OnRefusedRecord`.
+  - Wire: `SourceIngest` takes `on_refused_record`; the receipt has `refused_records` and the disposition `committed_with_refusals`.
+  - Machine: none.
+  - Storage: one field of the receipt node of a batch.
+  - Outcome: No batch that lost a record may answer as a plain commit.
+  - Refusal triggers: SOURCE_GOVERNANCE_INVALID.
+  - Out of scope: the bound of the members of one source group.
+  - Release: 3.3.6.
+  - Docs: `docs/reference` is generated from the settings.
+  - Accept: `pytest tests/ingest/test_source_governance_served.py -q`.
 - [ ] T087 [US5] MEDULLA-INGEST-WORKER-R901.1 Model
 - [ ] T088 [US5] MEDULLA-INGEST-WORKER-R901.2 Behavior: store and supersede row-version evidence on the record node
 - [ ] T089 [US5] MEDULLA-INGEST-WORKER-R901.3 Wiring: evidence is stored with the record commit

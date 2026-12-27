@@ -1325,9 +1325,11 @@ impl GraphReadAuthority {
         {
             let source = core.semantic_store.read();
             let mut target = projected.semantic_store.write();
-            if source.is_unreadable() {
-                *target = source.clone();
-            }
+            *target = if source.is_unreadable() {
+                source.clone()
+            } else {
+                source.without_vectors()
+            };
             // The embedding of a row is its content: a row whose markings the request lacks has
             // none here, so no neighbour and no score comes from it.
             let held = self.held_markings();
@@ -1357,6 +1359,7 @@ impl GraphReadAuthority {
                     }
                 }
             }
+            target.keep_awaiting_of(&source, |id| projected.has_node(id) && !withheld(id));
         }
 
         Arc::new(projected)

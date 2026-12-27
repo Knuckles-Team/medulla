@@ -47,7 +47,8 @@ fn main() {
     for _ in 0..BATCHES {
         let started = Instant::now();
         for payload in &payloads {
-            let admitted = admit_record_governance(payload, true).expect("bench records are valid");
+            let admitted =
+                admit_record_governance(payload, true, 256).expect("bench records are valid");
             std::hint::black_box(admitted);
         }
         samples.push(started.elapsed());

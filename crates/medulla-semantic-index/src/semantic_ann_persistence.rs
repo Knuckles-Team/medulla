@@ -34,11 +34,17 @@ impl Serialize for SemanticStore {
         if self.is_unreadable() {
             return Err(serde::ser::Error::custom(crate::unreadable::REFUSAL));
         }
-        let mut state = serializer.serialize_struct("SemanticStore", 4)?;
+        let declared = self.declared.stored(self.space.as_ref(), self.arena.dim);
+        let fields = if declared.is_some() { 5 } else { 4 };
+        let mut state = serializer.serialize_struct("SemanticStore", fields)?;
         state.serialize_field("dim", &self.arena.dim)?;
         state.serialize_field("ids", &self.arena.ids)?;
         state.serialize_field("data", &self.arena.data)?;
         state.serialize_field("space", &self.space)?;
+        match declared {
+            Some(declared) => state.serialize_field("declared", declared)?,
+            None => state.skip_field("declared")?,
+        }
         state.end()
     }
 }
@@ -53,6 +59,8 @@ impl<'de> Deserialize<'de> for SemanticStore {
             data: Vec<f32>,
             #[serde(default)]
             space: Option<EmbeddingSpaceRef>,
+            #[serde(default)]
+            declared: Option<crate::declaration::Declared>,
         }
         let raw = Raw::deserialize(deserializer)?;
         if let Some(space) = raw.space.as_ref() {
@@ -72,11 +80,13 @@ impl<'de> Deserialize<'de> for SemanticStore {
         }
         let arena = EmbeddingArena::from_flat(raw.dim, raw.ids, raw.data)
             .map_err(serde::de::Error::custom)?;
-        Ok(Self::from_arena(
-            arena,
-            raw.space,
-            crate::semantic::GenerationStamp::fresh(),
-        ))
+        let declared =
+            crate::declaration::Declared::restored(raw.declared, raw.space.as_ref(), arena.dim)
+                .map_err(serde::de::Error::custom)?;
+        let mut store =
+            Self::from_arena(arena, raw.space, crate::semantic::GenerationStamp::fresh());
+        store.declared = declared;
+        Ok(store)
     }
 }
 

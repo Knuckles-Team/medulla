@@ -590,6 +590,8 @@ knobs! {
     toc_line_index_stride: u64 = "toc.line_index_stride", U64(64), [16, 1_024], "lines", Tunable;
     /// A source record without retention is refused (MEDULLA-INGEST-WORKER-R900.2).
     ingest_retention_required: bool = "ingest.retention_required", Bool(false), [false, true], "flag", Tunable;
+    /// Most readers, and most markings, one source record may name (MEDULLA-INGEST-WORKER-R900.7).
+    ingest_governance_set_entries: u64 = "ingest.governance_set_entries", U64(256), [1, 65_536], "entries", Tunable;
     /// Age after which a record's synced access counts as stale (MEDULLA-INGEST-WORKER-R902.2).
     ingest_acl_stale_after_s: u64 = "ingest.acl_stale_after_s", U64(3_600), [60, 604_800], "s", Tunable;
     /// Largest process or architecture exchange document the engine reads (MEDULLA-CQ-ORCH-R702.2).

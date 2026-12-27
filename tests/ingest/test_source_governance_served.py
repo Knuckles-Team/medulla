@@ -116,6 +116,84 @@ async def test_receipt_counts_governed_refused_marked() -> None:
         await _close(client, graph)
 
 
+def _too_many(entries: int) -> dict[str, Any]:
+    return {
+        "classification": "internal",
+        "access_public": False,
+        "access_read_roles": [f"role:{n:04}" for n in range(entries)],
+    }
+
+
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R900.7")
+@pytest.mark.asyncio
+async def test_a_batch_with_a_refused_record_says_so_and_lists_it() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    try:
+        batch = _governed(
+            connector,
+            2,
+            None,
+            [
+                _record(connector, "good", OPEN),
+                _record(connector, "over", _too_many(257)),
+            ],
+        )
+        for disposition in ("committed_with_refusals", "replayed"):
+            receipt = await _submit(client, batch, "over")
+            assert receipt.disposition.value == disposition
+            [refused] = receipt.refused_records
+            assert (refused.stream, refused.record_id) == (STREAM, "over")
+            assert refused.code == "SOURCE_GOVERNANCE_INVALID"
+            assert refused.limit is not None
+            assert refused.limit.model_dump() == {
+                "field": "access_read_roles",
+                "sent": 257,
+                "allowed": 256,
+                "setting": "ingest.governance_set_entries",
+            }
+        assert set(await _documents(client)) == {"good"}
+    finally:
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R900.7")
+@pytest.mark.asyncio
+async def test_a_waiting_writer_is_refused_with_the_record_and_the_limit() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    try:
+        batch = _governed(
+            connector,
+            2,
+            None,
+            [
+                _record(connector, "good", OPEN),
+                _record(connector, "over", _too_many(257)),
+            ],
+        )
+        batch["on_refused_record"] = "refuse_batch"
+        with pytest.raises((EngineResponseError, AssertionError)) as refused:
+            await _submit(client, batch, "waiting")
+        for part in (
+            "SOURCE_GOVERNANCE_INVALID",
+            "over",
+            "access_read_roles",
+            "257",
+            "ingest.governance_set_entries allows 256",
+        ):
+            assert part in str(refused.value)
+        assert await _documents(client) == {}
+        # The stream stands where it was: the corrected batch lands as its first.
+        batch["records"][1] = _record(connector, "over", _too_many(256))
+        receipt = await _submit(client, batch, "corrected")
+        assert receipt.disposition.value == "committed"
+        assert receipt.refused_records == []
+        assert len(receipt.raw_admissions) == 2
+    finally:
+        await _close(client, graph)
+
+
 @pytest.mark.spec("MEDULLA-INGEST-WORKER-R900.3")
 @pytest.mark.asyncio
 async def test_policy_and_access_exist_with_the_node() -> None:

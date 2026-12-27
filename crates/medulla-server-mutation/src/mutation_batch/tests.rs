@@ -418,6 +418,7 @@ fn change_envelope_projects_declare_embedding_space() {
             authoritative_state: None,
         },
         vec![Method::DeclareEmbeddingSpace {
+            replace_vectors: false,
             space: space.clone(),
         }],
     )

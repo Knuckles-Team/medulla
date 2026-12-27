@@ -250,3 +250,34 @@ fn every_ingest_refusal_code_is_registered() {
         assert!(IngestRefusal::CODES.contains(&refusal.code().as_str()));
     }
 }
+
+/// The readers and the markings of a record are bounded by the number the engine is configured
+/// with, and the refusal names the field, both numbers and the setting
+/// (MEDULLA-INGEST-WORKER-R900.7).
+#[test]
+fn a_set_over_the_configured_number_is_refused_by_name() {
+    use medulla_ingestion_types::ingest_rules::GOVERNANCE_SET_SETTING;
+    use medulla_ingestion_types::source_governance::RecordGovernance;
+    for field in ["access_read_roles", "access_markings"] {
+        let entries: Vec<String> = (0..4).map(|n| format!("r{n}")).collect();
+        let governance: RecordGovernance = serde_json::from_value(serde_json::json!({
+            "classification": "internal", "access_public": false, field: entries,
+        }))
+        .unwrap();
+        assert_eq!(governance.admit(false, 4), Ok(()));
+        let refusal = governance.admit(false, 3).unwrap_err();
+        assert_eq!(refusal.code(), "SOURCE_GOVERNANCE_INVALID");
+        let listed = refusal.of_record("s", "r-1");
+        assert_eq!(
+            (listed.stream.as_str(), listed.record_id.as_str()),
+            ("s", "r-1")
+        );
+        let limit = listed.limit.unwrap();
+        assert_eq!(
+            (limit.field.as_str(), limit.sent, limit.allowed),
+            (field, 4, 3)
+        );
+        assert_eq!(limit.setting, GOVERNANCE_SET_SETTING);
+        assert!(refusal.to_string().contains(GOVERNANCE_SET_SETTING));
+    }
+}

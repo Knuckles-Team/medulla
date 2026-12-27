@@ -335,10 +335,13 @@ pub(super) fn prepublish_success(core: &GraphCore, method: &Method) -> Option<Re
         | Method::AddEmbedding { .. } => Some(ResultPayload::String("ok".to_string())),
         // MEDULLA-FEDERATED-QUERY-R039.1.7: the live store checks the declaration first, so a
         // refusal never reaches the durable commit; the result is the declared space digest.
-        Method::DeclareEmbeddingSpace { space } => core
+        Method::DeclareEmbeddingSpace {
+            space,
+            replace_vectors,
+        } => core
             .semantic_store
             .read()
-            .check_space_declaration(space)
+            .check_declaration(space, *replace_vectors)
             .ok()
             .map(|()| ResultPayload::String(space.digest.clone())),
         Method::AddEdge {

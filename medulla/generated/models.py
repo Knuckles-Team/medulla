@@ -725,11 +725,13 @@ from .source_ingestion import (
     BoundedVec_SourceRelationshipTombstoneReceipt_4096,
     BoundedVec_SourceTombstoneReceipt_16384,
     BoundedVec_SourceWithdrawal_1024,
+    OnRefusedRecord,
     QuarantineReadView,
     QuarantineReason,
     QuarantineReceipt,
     RawAdmissionReceipt,
     RawRelationshipAdmissionReceipt,
+    RefusedSourceRecord,
     ReplayDisposition,
     SourceCheckpoint,
     SourceEntityRef,
@@ -747,6 +749,7 @@ from .source_ingestion import (
     SourceMappingKind,
     SourceMappingReceipt,
     SourceRecord,
+    SourceRecordLimit,
     SourceRecordProvenance,
     SourceRelationship,
     SourceRelationshipTombstoneReceipt,
@@ -9794,6 +9797,7 @@ class HealthReport(BaseModel):
     mem_bytes: Annotated[int, Field(ge=0)]
     ops: list[str]
     readiness: ReadinessReport | None = None
+    undeclared_vector_graphs: list[str] = Field(default_factory=list)
     uptime_s: Annotated[int, Field(ge=0)]
     version: str
 
@@ -15494,6 +15498,13 @@ class MethodDeclareEmbeddingSpace(BaseModel):
     params: MethodDeclareEmbeddingSpaceParams
 
 
+class MethodEmbeddingSpaceGet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["EmbeddingSpaceGet"]
+    params: MethodEmbeddingSpaceGetParams
+
+
 class MethodSemanticSearch(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -20497,6 +20508,7 @@ Method = Annotated[
         MethodObserveScreen,
         MethodAddEmbedding,
         MethodDeclareEmbeddingSpace,
+        MethodEmbeddingSpaceGet,
         MethodSemanticSearch,
         MethodDiscover,
         MethodMatchOntologyTerms,
@@ -21079,6 +21091,7 @@ class MethodAddEmbeddingParams(BaseModel):
 class MethodDeclareEmbeddingSpaceParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    replace_vectors: bool = False
     space: EmbeddingSpaceRef
 
 
@@ -24365,6 +24378,13 @@ class MethodSemanticIndexParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     op: SemanticIndexOp
+
+
+class MethodEmbeddingSpaceGetParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after: str | None = None
+    limit: Annotated[int, Field(ge=0)]
 
 
 class MethodSemanticSearchParams(BaseModel):
@@ -47271,6 +47291,30 @@ class EmbeddingSpaceRef(BaseModel):
     modalities: list[ModalityBinding] = Field(default_factory=list)
 
 
+class DeclarationOrigin(str, Enum):
+    FIRST_VECTOR = "first_vector"
+    DECLARED = "declared"
+
+
+class VectorDeclaration(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    dimensions: Annotated[int, Field(ge=0)]
+    origin: DeclarationOrigin
+    by: str | None = None
+    at_ms: Annotated[int, Field(ge=0)] | None = None
+
+
+class EmbeddingSpaceReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    declaration: VectorDeclaration | None = None
+    space: EmbeddingSpaceRef | None = None
+    vectors: Annotated[int, Field(ge=0)]
+    awaiting: list[str]
+    next: str | None = None
+
+
 BoundedVec_PredLiteral_256 = Annotated[
     list[PredLiteral],
     Field(
@@ -54047,6 +54091,8 @@ __all__ = [
     "MethodSelectWebPagesParams",
     "MethodSemanticIndex",
     "MethodSemanticIndexParams",
+    "MethodEmbeddingSpaceGet",
+    "MethodEmbeddingSpaceGetParams",
     "MethodSemanticSearch",
     "MethodSemanticSearchParams",
     "MethodSendMessage",
@@ -55236,6 +55282,9 @@ __all__ = [
     "SourceIngestStatus",
     "SourceFeature",
     "SourceIngestionBatch",
+    "OnRefusedRecord",
+    "SourceRecordLimit",
+    "RefusedSourceRecord",
     "SourceIngestionDisposition",
     "SourceIngestionMode",
     "QuarantineReason",
@@ -55988,7 +56037,10 @@ __all__ = [
     "DriftRequest",
     "EcosystemQuery",
     "EcosystemSeverity",
+    "DeclarationOrigin",
     "EmbeddingSpaceRef",
+    "EmbeddingSpaceReport",
+    "VectorDeclaration",
     "EncodedSearchRequest",
     "EntityPredicate",
     "EntityPredicateEq",

@@ -142,6 +142,11 @@ impl SemanticStore {
     /// Install `ann`: replay the journal against the current arena, then swap.
     /// The caller holds the store read lock, so no writer runs meanwhile.
     pub(super) fn finish_build(&self, mut ann: AnnIndex) -> bool {
+        // The vectors of the build left the store meanwhile, and others have another length.
+        if ann.dim() != self.arena.dim {
+            self.abort_build();
+            return false;
+        }
         let touched = self.build_journal.lock().take().unwrap_or_default();
         for id in &touched {
             match self.arena.get(id) {

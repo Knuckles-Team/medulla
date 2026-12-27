@@ -361,6 +361,7 @@ async fn commit_plan(
                 space: serde_json::from_value(space.clone()).map_err(|error| {
                     format!("PARAMETER_INVALID: the embedding space is malformed: {error}")
                 })?,
+                replace_vectors: false,
             };
             medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }

@@ -169,6 +169,7 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "Discover",
     "DistributedCompute",
     "EdgeCount",
+    "EmbeddingSpaceGet",
     // EH-351: searches the caller's `filter_view` view; each edge's own
     // visibility is checked inside the index walk (`can_see_node`).
     "EdgeSearch",

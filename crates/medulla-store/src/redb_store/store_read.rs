@@ -7,6 +7,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::MethodWriteFamily;
 use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_semantic_index::declaration::VectorWriter;
 use medulla_storage::ScopedOwnerTableMut;
 use medulla_storage_recovery::object::fetch::CommitName;
 
@@ -602,17 +603,35 @@ pub fn write_semantic_store(
     Ok(())
 }
 
+/// Change the vectors of a graph; a declaration this makes carries the name of its `writer` and
+/// the time (MEDULLA-FEDERATED-QUERY-R039.1.8).
+pub fn changing_vectors(
+    store: &mut medulla_semantic_index::semantic::SemanticStore,
+    writer: Option<VectorWriter<'_>>,
+    change: impl FnOnce(&mut medulla_semantic_index::semantic::SemanticStore) -> Result<(), String>,
+) -> Result<(), String> {
+    let before = store.declaration().cloned();
+    change(store)?;
+    if let Some(writer) = writer.filter(|_| store.declaration() != before.as_ref()) {
+        store.name_declaration(writer);
+    }
+    Ok(())
+}
+
 pub fn upsert_durable_embedding(
     semantic: &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
     graph: &str,
     node_id: &str,
     embedding: &[f32],
+    writer: Option<VectorWriter<'_>>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let mut store = read_semantic_store(semantic, graph, crypto)?.unwrap_or_default();
-    store
-        .add_embedding(node_id.to_string(), embedding.to_vec())
-        .map_err(|error| error.to_string())?;
+    changing_vectors(&mut store, writer, |store| {
+        store
+            .add_embedding(node_id.to_string(), embedding.to_vec())
+            .map_err(|error| error.to_string())
+    })?;
     write_semantic_store(semantic, graph, &store, crypto)
 }
 
@@ -621,11 +640,14 @@ pub fn upsert_durable_embedding(
 pub fn declare_durable_embedding_space(
     semantic: &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
     graph: &str,
-    space: &medulla_index_types::embedding::EmbeddingSpaceRef,
+    (space, replace_vectors): (&medulla_index_types::embedding::EmbeddingSpaceRef, bool),
+    writer: Option<VectorWriter<'_>>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     let mut store = read_semantic_store(semantic, graph, crypto)?.unwrap_or_default();
-    store.declare_space(space.clone())?;
+    changing_vectors(&mut store, writer, |store| {
+        store.declare(space, replace_vectors)
+    })?;
     write_semantic_store(semantic, graph, &store, crypto)
 }
 

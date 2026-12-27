@@ -150,6 +150,8 @@ pub struct PreparedSourceIngestion {
     pub visual: Vec<medulla_source_types_machine::source_document::DocumentVisualUnits>,
     /// Papers this batch refused (MEDULLA-MEDIA-VOCAB-R002.5.5).
     pub papers: medulla_types_contract::paper_ingest::PaperReport,
+    /// Every record the batch refused, with its reason (MEDULLA-INGEST-WORKER-R900.7).
+    pub refused_records: Vec<medulla_ingestion_types::source_governance::RefusedSourceRecord>,
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
     /// other kind.
     pub facts: medulla_ingestion_types::extracted_fact::FactReport,
@@ -639,6 +641,8 @@ pub struct PermissionReports<'a> {
     pub facts: &'a medulla_ingestion_types::extracted_fact::FactReport,
     /// Atoms of derived text a `derived_fragments` batch wrote (MEDULLA-INGEST-WORKER-R922.5).
     pub atoms_derived: u64,
+    /// Every item the batch refused.
+    pub refused_records: &'a [medulla_ingestion_types::source_governance::RefusedSourceRecord],
 }
 
 /// The receipt node of a permission batch; it carries the replay fields of a record
@@ -659,6 +663,7 @@ pub fn permission_receipt_method(
         transcript,
         facts,
         atoms_derived,
+        refused_records,
     } = reports;
     let mut properties = serde_json::json!({
         "type": "SourceIngestionReceipt",
@@ -681,6 +686,7 @@ pub fn permission_receipt_method(
         "tombstoned_count": 0,
         "relationship_tombstoned_count": 0,
         "affected_count": applied,
+        "refused_records": refused_records,
     });
     if let Some(reconcile) = reconcile {
         properties["reconcile"] = serde_json::to_value(reconcile)
@@ -823,6 +829,8 @@ pub struct AdmittedRecords {
     pub row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// The papers refused by their identity, receipt or provenance checks (R002.5.5).
     pub papers: medulla_types_contract::paper_ingest::PaperReport,
+    /// Every record the batch refused, with its reason (MEDULLA-INGEST-WORKER-R900.7).
+    pub refused_records: Vec<medulla_ingestion_types::source_governance::RefusedSourceRecord>,
     /// What the batch did to each ontology class, keyed by class name (R606.5).
     pub class_reports: BTreeMap<String, medulla_types::ingest_materialize::IngestBatchReport>,
 }
@@ -1542,6 +1550,9 @@ pub struct AdmissionSinks<'a> {
     pub row_versions: &'a mut medulla_ingestion_types::source_governance::RowVersionReport,
     /// The paper report the admission adds to.
     pub papers: &'a mut medulla_types_contract::paper_ingest::PaperReport,
+    /// The refused records the admission adds to.
+    pub refused_records:
+        &'a mut Vec<medulla_ingestion_types::source_governance::RefusedSourceRecord>,
 }
 
 /// What relationship admission reads: the request, the batch and the resolved mappings.
@@ -2239,6 +2250,8 @@ pub struct ReceiptReports<'a> {
     pub row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// The papers the batch refused.
     pub papers: &'a medulla_types_contract::paper_ingest::PaperReport,
+    /// Every record the batch refused.
+    pub refused_records: &'a [medulla_ingestion_types::source_governance::RefusedSourceRecord],
     /// The near-duplicate documents the batch linked.
     pub documents: medulla_source_types_machine::source_document::DocumentReport,
     /// The visual units the batch's documents list.
@@ -2269,6 +2282,7 @@ pub fn receipt_method(
         governance,
         row_versions,
         papers,
+        refused_records,
         documents,
         visual,
     } = reports;
@@ -2295,6 +2309,7 @@ pub fn receipt_method(
         "documents": documents,
         "visual": visual,
         "papers": papers,
+        "refused_records": refused_records,
         "column_exclusions": embedding_set.exclusions,
         "embedding_set": embedding_set.entries,
         "record_count": raw_admissions.len(),
@@ -2549,6 +2564,8 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
     };
     let disposition = if applied.commit.replayed {
         SourceIngestionDisposition::Replayed
+    } else if !prepared.refused_records.is_empty() {
+        SourceIngestionDisposition::CommittedWithRefusals
     } else {
         SourceIngestionDisposition::Committed
     };
@@ -2666,6 +2683,7 @@ fn build_terminal_receipt(
         documents: prepared.documents,
         visual: prepared.visual,
         papers: prepared.papers,
+        refused_records: prepared.refused_records,
         facts: prepared.facts,
         access: prepared.access,
         reconcile: prepared.reconcile,
@@ -2800,6 +2818,7 @@ impl PreparedSourceIngestion {
             documents: Default::default(),
             visual: Vec::new(),
             papers: Default::default(),
+            refused_records: Vec::new(),
             facts: Default::default(),
             access: None,
             reconcile: None,
@@ -3081,6 +3100,7 @@ pub fn prepared_replay(
             .transpose()
             .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: visual: {error}"))?
             .unwrap_or_default(),
+        refused_records: replay_optional_receipt_value(&receipt, "refused_records")?,
         papers: receipt
             .get("papers")
             .cloned()
@@ -4227,6 +4247,7 @@ mod tests {
             governance: Default::default(),
             row_versions: Default::default(),
             papers: Default::default(),
+            refused_records: Vec::new(),
             class_reports: BTreeMap::new(),
         };
         admit_relationships(

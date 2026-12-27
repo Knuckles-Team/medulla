@@ -2,6 +2,7 @@ use super::sealed_rows::edge_end_exists;
 use super::store_prelude::*;
 use super::*;
 use medulla_mutation_types::governance_record::RecordWrites;
+use medulla_semantic_index::declaration::VectorWriter;
 use medulla_storage::ScopedOwnerTableMut;
 
 /// `Method::CompareAndSetNodeFields` row effect.  Evaluates and merges the CAS
@@ -423,7 +424,10 @@ pub fn apply_batch_rows(
     nodes: &mut ScopedOwnerTableMut<'_, (&str, &str), &[u8]>,
     transitions: &mut ScopedOwnerTableMut<'_, (&str, &str, u64), &[u8]>,
     edges: &mut ScopedOwnerTableMut<'_, (&str, &str, &str, u32), &[u8]>,
-    semantic: &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
+    (semantic, writer): (
+        &mut ScopedOwnerTableMut<'_, &str, &[u8]>,
+        Option<VectorWriter<'_>>,
+    ),
     guard: (DurableCrypto<'_>, RecordWrites),
 ) -> Result<(), String> {
     use medulla_graph_algos::algorithms::BatchOperation;
@@ -450,6 +454,7 @@ pub fn apply_batch_rows(
         .transpose()?
         .flatten()
         .unwrap_or_default();
+    let declared_before = semantic_store.declaration().cloned();
     let mut semantic_dirty = false;
     for (index, operation) in operations.into_iter().enumerate() {
         match operation {
@@ -530,6 +535,11 @@ pub fn apply_batch_rows(
         }
     }
     if semantic_dirty {
+        if let Some(writer) =
+            writer.filter(|_| semantic_store.declaration() != declared_before.as_ref())
+        {
+            semantic_store.name_declaration(writer);
+        }
         write_semantic_store(semantic, graph, &semantic_store, crypto)?;
     }
     Ok(())

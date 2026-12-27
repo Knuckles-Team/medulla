@@ -7,6 +7,7 @@
 #![deny(missing_docs)]
 
 pub mod commit_rights;
+pub mod declaration;
 pub mod index_identity;
 
 /// EH-536 — cooperative interruption of long CPU-bound work on behalf of a

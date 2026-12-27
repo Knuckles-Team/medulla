@@ -226,6 +226,8 @@ pub struct SemanticStore {
     /// Exact model/preprocessing coordinate space for model-produced queries.
     /// `None` preserves legacy raw-vector stores without inventing an identity.
     pub(super) space: Option<EmbeddingSpaceRef>,
+    /// The length every vector has, who set it, and the rows that wait for a new vector.
+    pub(super) declared: crate::declaration::Declared,
     /// medulla-ann IVF-PQ index. `None` until the store is WARMED (off the query path)
     /// or a persisted index is reopened. The index is non-serialized, so a fresh
     /// snapshot load starts `Cold`; it is NEVER built inline on a search.
@@ -263,7 +265,9 @@ pub use semantic_ann_persistence::{GenerationImageKind, SemanticGenerationImage}
 impl Clone for SemanticStore {
     fn clone(&self) -> Self {
         let (space, generation) = super::carry_space_identity(&self.space, &self.generation);
-        Self::from_arena(self.arena.clone(), space, generation)
+        let mut copy = Self::from_arena(self.arena.clone(), space, generation);
+        copy.declared = self.declared.clone();
+        copy
     }
 }
 
@@ -1088,6 +1092,7 @@ mod tests {
         let reloaded = SemanticStore {
             arena: store.arena.clone(),
             space: store.space.clone(),
+            declared: store.declared.clone(),
             index: RwLock::new(None),
             built_len: RwLock::new(0),
             state: AtomicU8::new(STATE_COLD),

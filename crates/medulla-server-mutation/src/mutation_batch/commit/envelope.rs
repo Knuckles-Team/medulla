@@ -17,7 +17,7 @@ struct StagedVectors<'a> {
     removed: Vec<&'a str>,
     /// Embedding-space declarations, published before the vectors so a vector is checked
     /// against the space it was written under (MEDULLA-FEDERATED-QUERY-R039.1.7).
-    declared: Vec<&'a medulla_index_types::embedding::EmbeddingSpaceRef>,
+    declared: Vec<(&'a medulla_index_types::embedding::EmbeddingSpaceRef, bool)>,
 }
 
 impl<'a> StagedVectors<'a> {
@@ -26,7 +26,10 @@ impl<'a> StagedVectors<'a> {
         match method {
             Method::RemoveNode { node_id } => self.removed.push(node_id),
             Method::AddEmbedding { node_id, embedding } => stage_vector(node_id, embedding, self)?,
-            Method::DeclareEmbeddingSpace { space } => self.declared.push(space),
+            Method::DeclareEmbeddingSpace {
+                space,
+                replace_vectors,
+            } => self.declared.push((space, *replace_vectors)),
             _ => {}
         }
         Ok(())
@@ -381,9 +384,9 @@ fn publish_vectors(
         return Ok(());
     }
     let mut semantic = core.semantic_store.write();
-    for space in vectors.declared {
+    for (space, replace_vectors) in vectors.declared {
         semantic
-            .declare_space(space.clone())
+            .declare(space, replace_vectors)
             .map_err(|error| format!("committed embedding space `{}`: {error}", space.digest))?;
     }
     // The frontier the Discover verdict measures staleness against.

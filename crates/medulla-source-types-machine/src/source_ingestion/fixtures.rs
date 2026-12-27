@@ -56,6 +56,7 @@ pub fn request() -> SourceIngestionRequest {
         extension: None,
         features: Default::default(),
         source_chunk: None,
+        on_refused_record: Default::default(),
     })
     .expect("valid source ingestion request")
 }

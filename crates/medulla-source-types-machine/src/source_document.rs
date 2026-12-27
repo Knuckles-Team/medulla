@@ -422,6 +422,7 @@ mod tests {
             extension: None,
             features: Default::default(),
             source_chunk: None,
+            on_refused_record: Default::default(),
         })
         .unwrap()
     }
@@ -465,6 +466,7 @@ mod tests {
             documents: Default::default(),
             visual: Vec::new(),
             papers: Default::default(),
+            refused_records: Vec::new(),
             facts: Default::default(),
             access: None,
             reconcile: None,

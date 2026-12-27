@@ -417,7 +417,7 @@ fn prepare_batch_operations(
         operations,
         |id| core.has_node(id),
         |id| core.get_node_properties(id),
-        core.semantic_store.read().dim(),
+        core.semantic_store.read().declared_dim(),
     )
 }
 
@@ -573,7 +573,7 @@ pub fn batch_update(core: &GraphCore, operations_msgpack: &[u8]) -> Result<Vec<u
         // against here is the SAME live store `prepare_batch_operations` reads,
         // not anything txn-scoped; there is no separate "staged" dimension to be
         // consistent with (CONCEPT:MEDULLA-KG.compute.rank-dim-mismatch-guard, BUG-007).
-        core.semantic_store.read().dim(),
+        core.semantic_store.read().declared_dim(),
     )?;
     let source_version = core.version();
     for operation in operations {

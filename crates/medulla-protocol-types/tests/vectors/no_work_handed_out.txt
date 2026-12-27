@@ -343,6 +343,7 @@ DsTrainTestSplit
 EdgeCount
 EdgeIndex
 EdgeSearch
+EmbeddingSpaceGet
 EncodeDocument
 EncodedDocumentSearch
 EngineCapabilities

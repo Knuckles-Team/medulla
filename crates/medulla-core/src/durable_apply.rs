@@ -366,8 +366,11 @@ fn apply_base_embedding(core: &GraphCore, m: &Method) -> bool {
         }
         // MEDULLA-FEDERATED-QUERY-R039.1.7: replaying the declaration is the same pure
         // `declare_space` the live apply ran, so it reproduces the same semantic store row.
-        Method::DeclareEmbeddingSpace { space } => {
-            if let Err(error) = core.semantic_store.write().declare_space(space.clone()) {
+        Method::DeclareEmbeddingSpace {
+            space,
+            replace_vectors,
+        } => {
+            if let Err(error) = core.semantic_store.write().declare(space, *replace_vectors) {
                 tracing::warn!(
                     digest = space.digest.as_str(),
                     %error,

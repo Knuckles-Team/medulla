@@ -160,6 +160,7 @@ pub async fn health_response(
     let readiness = medulla_observe::report::readiness_report(None).shown_to(|graph| {
         medulla_server_auth::access::may_see_graph(&state, verified.agent_id(), graph)
     });
+    let undeclared_vector_graphs = undeclared_vector_graphs(&state, verified);
     // The state is read; the rest of the report needs no lock.
     drop(state);
     let uptime_s = 0; // you can capture start time in ServerState
@@ -182,9 +183,30 @@ pub async fn health_response(
                 graph_lifecycle: lifecycle,
                 ops: served_ops.into_iter().map(str::to_string).collect(),
                 readiness: Some(readiness),
+                undeclared_vector_graphs,
             },
         ),
     )
+}
+
+/// The open graphs `verified` may see whose first vector made the declaration, by name. A graph
+/// whose vectors are being written is passed over: the report waits for no write.
+fn undeclared_vector_graphs(state: &ServerState, verified: &VerifiedRequestContext) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    state.registry.for_each_entry(|entry| {
+        let by_first_vector = entry.core.semantic_store.try_read().is_some_and(|store| {
+            store.declaration().is_some_and(|declaration| {
+                declaration.origin == medulla_index_types::embedding::DeclarationOrigin::FirstVector
+            })
+        });
+        if by_first_vector
+            && medulla_server_auth::access::may_see_graph(state, verified.agent_id(), &entry.name)
+        {
+            found.push(entry.name.clone());
+        }
+    });
+    found.sort();
+    found
 }
 
 /// The `Health` answer of a call that could not read the state within the deadline: no counts
@@ -217,6 +239,7 @@ fn busy_health_response(req_id: u64) -> Response {
                     },
                 ops: Vec::new(),
                 readiness: Some(readiness),
+                undeclared_vector_graphs: Vec::new(),
             },
         ),
     )

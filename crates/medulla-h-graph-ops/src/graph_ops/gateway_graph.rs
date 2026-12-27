@@ -1294,10 +1294,13 @@ pub fn apply_declare_embedding_space(
     core: &GraphCore,
     method: &Method,
 ) -> Result<ResultPayload, String> {
-    let Method::DeclareEmbeddingSpace { space } = method else {
+    let Method::DeclareEmbeddingSpace {
+        space,
+        replace_vectors,
+    } = method
+    else {
         return Err("apply_declare_embedding_space received another method".to_string());
     };
-    let space = space.clone();
     let source_version = core.version();
     let digest = space.digest.clone();
     // A refusal of the validator keeps its own code, and an uncoded one (a different space
@@ -1305,7 +1308,7 @@ pub fn apply_declare_embedding_space(
     // (MEDULLA-FEDERATED-QUERY-R039.1.7).
     core.semantic_store
         .write()
-        .declare_space(space)
+        .declare(space, *replace_vectors)
         .map_err(|refusal| {
             medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "EMBEDDING_SPACE_INVALID",

@@ -793,6 +793,7 @@ relevant
 removal_proof_ref
 renamed_from
 replaced_by
+replace_vectors
 replacement
 replaces
 represents

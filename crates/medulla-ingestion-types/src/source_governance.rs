@@ -9,9 +9,6 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// Maximum entries in a record's read-role or marking set.
-pub const MAX_GOVERNANCE_SET: usize = 256;
-
 /// Closed classification ladder. An unknown value fails deserialization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -60,8 +57,6 @@ struct RecordGovernanceWire {
 /// Why a governance or source-structure record is refused at construction.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SourceGovernanceError {
-    #[error("{field} holds more than {MAX_GOVERNANCE_SET} entries")]
-    SetTooLarge { field: &'static str },
     #[error("{field} must not contain a blank entry")]
     BlankEntry { field: &'static str },
     #[error("{field} must not be blank")]
@@ -73,9 +68,6 @@ pub enum SourceGovernanceError {
 }
 
 fn check_set(field: &'static str, set: &BTreeSet<String>) -> Result<(), SourceGovernanceError> {
-    if set.len() > MAX_GOVERNANCE_SET {
-        return Err(SourceGovernanceError::SetTooLarge { field });
-    }
     if set.iter().any(|entry| entry.trim().is_empty()) {
         return Err(SourceGovernanceError::BlankEntry { field });
     }
@@ -118,6 +110,56 @@ pub struct GovernanceReport {
     pub refused: u64,
     /// Governed records that carry at least one marking.
     pub marked: u64,
+}
+
+/// One record of a batch that was refused and wrote nothing (MEDULLA-INGEST-WORKER-R900.7).
+/// It names the record and the rule, and holds no value of the record itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct RefusedSourceRecord {
+    /// The stream the record was sent on.
+    pub stream: String,
+    /// The source's id of the record.
+    pub record_id: String,
+    /// The stable refusal code.
+    pub code: String,
+    /// The list that is too long, when a limit refused the record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<SourceRecordLimit>,
+}
+
+/// The limit a refused record exceeds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct SourceRecordLimit {
+    /// The field of the record that is over the limit.
+    pub field: String,
+    /// Entries the record sent in the field, each different entry counted once.
+    pub sent: u64,
+    /// Most entries the engine allows now.
+    pub allowed: u64,
+    /// The engine setting that holds `allowed`.
+    pub setting: String,
+}
+
+impl std::fmt::Display for RefusedSourceRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}: record {} of stream {}",
+            self.code, self.record_id, self.stream
+        )?;
+        if let Some(limit) = &self.limit {
+            write!(
+                f,
+                ": {} holds {} entries and {} allows {}",
+                limit.field, limit.sent, limit.setting, limit.allowed
+            )?;
+        }
+        Ok(())
+    }
 }
 
 /// Per-batch count of row-version evidence stored, superseded and refused
@@ -345,20 +387,6 @@ mod tests {
         let unknown = json!({"classification": "secret", "access_public": false});
         assert!(serde_json::from_value::<RecordGovernance>(unknown).is_err());
 
-        let roles: Vec<String> = (0..=MAX_GOVERNANCE_SET).map(|i| format!("r{i}")).collect();
-        let oversized = json!({
-            "classification": "internal",
-            "access_public": false,
-            "access_read_roles": roles
-        });
-        assert!(serde_json::from_value::<RecordGovernance>(oversized).is_err());
-        let at_bound: Vec<String> = (0..MAX_GOVERNANCE_SET).map(|i| format!("r{i}")).collect();
-        let bounded = json!({
-            "classification": "internal",
-            "access_public": false,
-            "access_markings": at_bound
-        });
-        assert!(serde_json::from_value::<RecordGovernance>(bounded).is_ok());
         let blank = json!({
             "classification": "internal",
             "access_public": false,

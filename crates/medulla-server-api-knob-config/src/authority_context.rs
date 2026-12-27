@@ -100,6 +100,12 @@ pub fn scopes_allow_method(scopes: &[String], action: &str, administrator: bool)
     ScopeGrants::of(scopes).method(action, true, administrator)
 }
 
+/// Whether `scopes` hold one that lets an administrator administer: one half of the right, beside
+/// the capability the engine stores (MEDULLA-IDENTITY-R945).
+pub fn scopes_of_administrator(scopes: &[String]) -> bool {
+    ScopeGrants::of(scopes).administrator()
+}
+
 /// What a list of scopes grants.
 #[derive(Debug, Clone, Default)]
 struct ScopeGrants {

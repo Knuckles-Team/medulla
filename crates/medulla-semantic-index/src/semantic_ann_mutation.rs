@@ -45,11 +45,7 @@ impl SemanticStore {
         if self.is_unreadable() {
             return Err(EmbeddingDimensionError::Unreadable);
         }
-        let expected_dim = self
-            .space
-            .as_ref()
-            .map(|space| space.dimensions)
-            .unwrap_or(self.arena.dim);
+        let expected_dim = self.declared.dimensions();
         if embedding.len() > MAX_GENERIC_DIMENSION {
             return Err(EmbeddingDimensionError::Oversized {
                 received: embedding.len(),
@@ -67,6 +63,7 @@ impl SemanticStore {
     ) -> Result<(), EmbeddingDimensionError> {
         self.validate_embedding(&embedding)?;
         self.arena.insert(node_id.clone(), &embedding)?;
+        self.declared.embedded(&node_id, embedding.len());
         self.note_build_write(&[node_id.as_str()]);
         self.generation.bump();
         let live_len = self.arena.len();
@@ -90,9 +87,10 @@ impl SemanticStore {
 
     /// Incrementally remove `node_id`'s embedding and tombstone its ANN row.
     pub fn remove_embedding(&mut self, node_id: &str) -> bool {
+        let waited = self.declared.awaiting.remove(node_id);
         let moved = self.arena.ids.last().cloned();
         if !self.arena.remove(node_id) {
-            return false;
+            return waited;
         }
         self.note_build_write(&[node_id, moved.as_deref().unwrap_or(node_id)]);
         self.generation.bump();
@@ -105,6 +103,19 @@ impl SemanticStore {
             }
         }
         true
+    }
+
+    /// Take every vector out and return their ids.
+    pub(in crate::semantic) fn take_vectors(&mut self) -> Vec<String> {
+        let taken = std::mem::take(&mut self.arena).ids;
+        let ids: Vec<&str> = taken.iter().map(String::as_str).collect();
+        self.note_build_write(&ids);
+        *self.index.write() = None;
+        *self.built_len.write() = 0;
+        if self.state.load(Ordering::Acquire) == STATE_READY {
+            self.state.store(STATE_COLD, Ordering::Release);
+        }
+        taken
     }
 
     /// Force a clean compaction that drops all tombstones.

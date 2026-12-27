@@ -7664,12 +7664,41 @@ class GraphOperationsClient:
         )
 
     async def declare_embedding_space(
-        self, space: dict[str, Any], graph: str | None = None
+        self,
+        space: dict[str, Any],
+        graph: str | None = None,
+        *,
+        replace_vectors: bool = False,
     ) -> str:
         """Declare the graph's pinned embedding space; returns the space digest
-        (MEDULLA-FEDERATED-QUERY-R039.1.7)."""
+        (MEDULLA-FEDERATED-QUERY-R039.1.7).
+
+        With ``replace_vectors`` an administrator takes out every vector of the graph
+        and declares ``space`` in their place, in one commit. The rows stay and wait for
+        a new vector.
+        """
+        params: dict[str, Any] = {"space": space}
+        if replace_vectors:
+            params["replace_vectors"] = True
         return await _gen.ingestion.send_declare_embedding_space(
-            self._client, {"space": space}, graph
+            self._client, params, graph
+        )
+
+    async def embedding_space_get(
+        self,
+        graph: str | None = None,
+        *,
+        after: str | None = None,
+        limit: int = 100,
+    ) -> _models.EmbeddingSpaceReport:
+        """What the graph declares about its vectors, and one page of the rows whose
+        vector was taken out and that wait for a new one
+        (MEDULLA-FEDERATED-QUERY-R039.1.8)."""
+        params: dict[str, Any] = {"limit": limit}
+        if after is not None:
+            params["after"] = after
+        return _gen.ingestion.decode_embedding_space_get(
+            await _gen.ingestion.send_embedding_space_get(self._client, params, graph)
         )
 
     async def semantic_search(
@@ -17479,8 +17508,9 @@ class RbacClient:
         grantees that may also change the node, its links and its vector, or is
         ``["*"]`` on a share with every member. Removing the
         node and sharing it on stay with the owner. ``commons=True`` promotes the
-        node to the ``__commons__`` graph. Only the node's owner or a ``kg:admin`` holder may
-        share. Returns ``"share_granted"``, followed by who reads the node when the
+        node to the ``__commons__`` graph. Only the node's owner or a ``kg:admin``
+        holder may share. Returns ``"share_granted"``, followed by who reads the node
+        when the
         share is with names."""
         grant = {
             "node_id": node_id,

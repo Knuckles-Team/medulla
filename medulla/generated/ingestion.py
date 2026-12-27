@@ -1089,3 +1089,9 @@ send_record_gate_verdict = contract_sender(
 )
 send_record_release = contract_sender("RecordRelease", "MethodRecordReleaseParams")
 send_semantic_enrich = contract_sender("SemanticEnrich", "MethodSemanticEnrichParams")
+send_embedding_space_get = contract_sender(
+    "EmbeddingSpaceGet", "MethodEmbeddingSpaceGetParams"
+)
+decode_embedding_space_get = contract_decoder(
+    "EmbeddingSpaceGet", "EmbeddingSpaceReport"
+)

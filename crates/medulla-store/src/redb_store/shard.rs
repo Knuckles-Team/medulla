@@ -53,7 +53,10 @@ use medulla_mutation_types::{
     mutation_scope::MutationOutboxLease, mutation_scope::MutationProjectionCursor,
     mutation_scope::MutationScopeIdentity,
 };
-use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord};
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationBatchRecord, MUTATION_ACTOR_HEADER,
+};
+use medulla_semantic_index::declaration::VectorWriter;
 use medulla_storage::{
     GraphShardOwner, OwnedStoreHandle, OwnerDomain, PhysicalStoreIdentity, ScopedRead,
     StorageKernel, StoreOpenOptions, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
@@ -1486,6 +1489,21 @@ pub struct ShardWrite<'g> {
     graphs: BTreeMap<String, AdmittedOwnerWrite<'g, GraphShardOwner>>,
     /// The graphs whose batch may write governance records (MEDULLA-IDENTITY-R760.8).
     record_writers: BTreeMap<String, RecordWrites>,
+    /// Whose write the batch of each graph is, and when it was made.
+    vector_writers: BTreeMap<String, (String, u64)>,
+}
+
+/// Whose write `batch` is and when, as a declaration made by its first vector names it
+/// (MEDULLA-FEDERATED-QUERY-R039.1.8).
+pub fn vector_writer_of(batch: &MutationBatch) -> Option<VectorWriter<'_>> {
+    let by = batch
+        .outbox
+        .iter()
+        .find_map(|intent| intent.headers.get(MUTATION_ACTOR_HEADER))?;
+    Some(VectorWriter {
+        by,
+        at_ms: batch.created_at_ms,
+    })
 }
 
 impl<'g> ShardWrite<'g> {
@@ -1508,8 +1526,12 @@ impl<'g> ShardWrite<'g> {
         let control = group.control().owner_rows(shard.control(), &batches[0])?;
         let mut graphs = BTreeMap::new();
         let mut record_writers = BTreeMap::new();
+        let mut vector_writers = BTreeMap::new();
         for (index, (graph, handle)) in members.iter().enumerate() {
             record_writers.insert(graph.clone(), batches[index + 1].record_writes());
+            if let Some(writer) = vector_writer_of(&batches[index + 1]) {
+                vector_writers.insert(graph.clone(), (writer.by.to_string(), writer.at_ms));
+            }
             let write = group
                 .member(index + 1)?
                 .owner_rows(handle, &batches[index + 1])?;
@@ -1521,7 +1543,15 @@ impl<'g> ShardWrite<'g> {
             control,
             graphs,
             record_writers,
+            vector_writers,
         })
+    }
+
+    /// Whose write the batch admitted on `graph_fname` is.
+    pub fn vector_writer(&self, graph_fname: &str) -> Option<VectorWriter<'_>> {
+        self.vector_writers
+            .get(graph_fname)
+            .map(|(by, at_ms)| VectorWriter { by, at_ms: *at_ms })
     }
 
     /// What the batch admitted on `graph_fname` may write (MEDULLA-IDENTITY-R760.8, R760.24).

@@ -537,6 +537,7 @@ def main() -> None:
         "NodeCountBySource",
         "NodeIds",
         "SemanticSearch",
+        "EmbeddingSpaceGet",
         "Discover",
         "HasEdge",
         "GetEdges",

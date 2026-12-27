@@ -4,6 +4,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation};
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::ScopedOwnerTableMut;
+use medulla_store::redb_store::shard::vector_writer_of;
 
 /// GOC-19/GOC-20 (BUG-015 "B9"): a `CommitWorkItemResult` batch may
 /// additionally carry co-committed `AddNode` provenance operations
@@ -766,6 +767,7 @@ fn apply_one_native_operation_row(
             let origin = RowOrigin {
                 method: None,
                 records: batch.record_writes(),
+                writer: vector_writer_of(batch),
             };
             apply_method_rows_ref(graph_fname, method, &mut tables, crypto, origin)
         }

@@ -361,6 +361,7 @@ mod tests {
             extension: None,
             features: Default::default(),
             source_chunk: None,
+            on_refused_record: Default::default(),
         })
         .unwrap()
     }

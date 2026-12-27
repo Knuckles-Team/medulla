@@ -110,14 +110,9 @@ impl GraphVectors {
         self.core.semantic_store.read().dim()
     }
 
-    /// The generation's width: its rows' width, or, before it holds a row, the
-    /// width of the space it declares; 0 when it has neither.
+    /// The generation's width: the one its store declares; 0 before a declaration.
     pub fn generation_dimensions(&self) -> usize {
-        let store = self.core.semantic_store.read();
-        match store.dim() {
-            0 => store.space().map_or(0, |space| space.dimensions),
-            width => width,
-        }
+        self.core.semantic_store.read().declared_dim()
     }
 
     /// The graph's mutation version when the view was opened.

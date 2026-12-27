@@ -506,8 +506,8 @@ pub(crate) fn apply_graph_methods(
                     &mut tables.native_work_items,
                 )?;
             }
-            let records = write.record_writes(graph);
-            apply_method_rows(graph, method, &mut tables, crypto, records)?;
+            let origin = (write.record_writes(graph), write.vector_writer(graph));
+            apply_method_rows(graph, method, &mut tables, crypto, origin)?;
             #[cfg(feature = "security")]
             append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;
         }

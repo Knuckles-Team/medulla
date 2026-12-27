@@ -327,6 +327,11 @@ class SourceFeature(BaseModel):
 BoundedVec_SourceFeature_1024 = Annotated[list[SourceFeature], Field(max_length=1024)]
 
 
+class OnRefusedRecord(str, Enum):
+    LIST_IT = "list_it"
+    REFUSE_BATCH = "refuse_batch"
+
+
 class SourceIngestionBatch(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -338,6 +343,7 @@ class SourceIngestionBatch(BaseModel):
     features: BoundedVec_SourceFeature_1024 = Field(default_factory=list)
     kind: SourceBatchKind = SourceBatchKind.RECORDS
     mode: SourceIngestionMode
+    on_refused_record: OnRefusedRecord = OnRefusedRecord.LIST_IT
     provider_checkpoint: SourceCheckpoint
     records: BoundedVec_SourceRecord_1024
     relationships: BoundedVec_SourceRelationship_4096 = Field(default_factory=list)
@@ -348,6 +354,7 @@ class SourceIngestionBatch(BaseModel):
 
 class SourceIngestionDisposition(str, Enum):
     COMMITTED = "committed"
+    COMMITTED_WITH_REFUSALS = "committed_with_refusals"
     REPLAYED = "replayed"
 
 
@@ -403,6 +410,24 @@ class DocumentReport(BaseModel):
     chunks_table: Annotated[int, Field(ge=0)] = 0
     duplicates: Annotated[int, Field(ge=0)] = 0
     oversize_units: Annotated[int, Field(ge=0)] = 0
+
+
+class SourceRecordLimit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    field: str
+    sent: Annotated[int, Field(ge=0)]
+    allowed: Annotated[int, Field(ge=0)]
+    setting: str
+
+
+class RefusedSourceRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    stream: str
+    record_id: str
+    code: str
+    limit: SourceRecordLimit | None = None
 
 
 class PaperRefusal(BaseModel):
@@ -600,6 +625,7 @@ class SourceIngestionReceipt(BaseModel):
     documents: DocumentReport = Field(default_factory=DocumentReport)
     visual: list[DocumentVisualUnits] = Field(default_factory=list)
     papers: PaperReport = Field(default_factory=PaperReport)
+    refused_records: list[RefusedSourceRecord] = Field(default_factory=list)
     drift: list[StreamDrift] = Field(default_factory=list)
     facts: FactReport = Field(default_factory=FactReport)
     embedding_set: list[EmbeddingSetEntry] = Field(default_factory=list)
@@ -1059,6 +1085,9 @@ __all__ = [
     "SourceFeature",
     "SourceIngestStatus",
     "SourceIngestionBatch",
+    "OnRefusedRecord",
+    "SourceRecordLimit",
+    "RefusedSourceRecord",
     "SourceIngestionDisposition",
     "SourceIngestionMode",
     "InstanceProfile",

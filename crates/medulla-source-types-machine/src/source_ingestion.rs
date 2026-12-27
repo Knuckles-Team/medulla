@@ -321,6 +321,29 @@ pub struct SourceIngestionBatch {
     /// serializes to the same canonical bytes as a batch without the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_chunk: Option<String>,
+    /// What a refused record does to the rest of the batch (MEDULLA-INGEST-WORKER-R900.7).
+    /// The default serializes to the same canonical bytes as a batch without the field.
+    #[serde(default, skip_serializing_if = "OnRefusedRecord::is_default")]
+    pub on_refused_record: OnRefusedRecord,
+}
+
+/// What a batch does when one of its records is refused (MEDULLA-INGEST-WORKER-R900.7).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum OnRefusedRecord {
+    /// The other records commit, and the receipt lists each refused one.
+    #[default]
+    ListIt,
+    /// The whole batch is refused with the record's refusal and writes nothing: for a caller
+    /// that writes a record and waits for it.
+    RefuseBatch,
+}
+
+impl OnRefusedRecord {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// A request whose structural invariants and byte bound were checked during
@@ -375,6 +398,9 @@ impl<'de> Deserialize<'de> for SourceIngestionRequest {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum SourceIngestionDisposition {
     Committed,
+    /// Committed without the records the receipt lists as refused
+    /// (MEDULLA-INGEST-WORKER-R900.7).
+    CommittedWithRefusals,
     Replayed,
 }
 
@@ -535,6 +561,10 @@ pub struct SourceIngestionReceipt {
     /// (MEDULLA-MEDIA-VOCAB-R002.5.5). Observation evidence: not part of the receipt digest.
     #[serde(default)]
     pub papers: medulla_types_contract::paper_ingest::PaperReport,
+    /// Every record the batch refused, with its reason (MEDULLA-INGEST-WORKER-R900.7).
+    /// Observation evidence: not part of the receipt digest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused_records: Vec<medulla_ingestion_types::source_governance::RefusedSourceRecord>,
     /// Per-unit outcomes, counts and links of a `facts` batch
     /// (MEDULLA-INGEST-WORKER-R701.5, R701.7); empty for every other kind. Observation
     /// evidence: not part of the receipt digest.

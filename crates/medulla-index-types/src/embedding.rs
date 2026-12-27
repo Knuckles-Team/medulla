@@ -179,6 +179,55 @@ pub struct EmbeddingSpaceRef {
     pub modalities: Vec<ModalityBinding>,
 }
 
+/// Who said how long the vectors of a graph are (MEDULLA-FEDERATED-QUERY-R039.1.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum DeclarationOrigin {
+    /// Nobody declared a space: the first vector set the length, and its model is unknown.
+    FirstVector,
+    /// A caller declared the exact model space.
+    Declared,
+}
+
+/// The one declaration of the vectors of a graph (MEDULLA-FEDERATED-QUERY-R039.1.8). Every
+/// vector of the graph has its length.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct VectorDeclaration {
+    /// Numbers in each vector.
+    pub dimensions: usize,
+    pub origin: DeclarationOrigin,
+    /// Whose write made the declaration; absent when a store of an older release holds none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When, in milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
+}
+
+/// What a graph declares about its vectors, and one page of the rows that wait for a new one
+/// (MEDULLA-FEDERATED-QUERY-R039.1.8, R039.1.9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct EmbeddingSpaceReport {
+    /// Absent before the first vector and the first declared space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<VectorDeclaration>,
+    /// The exact model space; absent when the first vector made the declaration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<EmbeddingSpaceRef>,
+    /// The vectors the caller may read.
+    pub vectors: u64,
+    /// Rows the caller may read whose vector was taken out and that have no new one, by id.
+    pub awaiting: Vec<String>,
+    /// The `after` of the next page; absent on the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
 /// MEDULLA-FEDERATED-QUERY-R039.1.1: a modality one multimodal space embeds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

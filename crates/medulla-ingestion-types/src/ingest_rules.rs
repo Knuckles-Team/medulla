@@ -13,7 +13,10 @@ use crate::ontology_proposal::{
     score_proposal, OntologyProposal, ProposalCheck, ProposalProvenance, ProposalThresholds,
     ProposedClass, ProposedProperty,
 };
-use crate::source_governance::{Classification, RecordGovernance, SourceContainer, SourceGroup};
+use crate::source_governance::{
+    Classification, RecordGovernance, RefusedSourceRecord, SourceContainer, SourceGroup,
+    SourceRecordLimit,
+};
 use medulla_types::ontology_proposal_machine::ProposalState;
 
 /// Deepest container nesting a source tree may carry.
@@ -31,6 +34,10 @@ pub const MAX_PROFILE_ENTRIES: usize = 10_000;
 /// Share of a source's held records one reconcile plan may delete (percent).
 pub const MASS_DELETE_PERCENT: usize = 20;
 
+/// The engine setting that bounds a record's list of readers and its list of markings
+/// (MEDULLA-INGEST-WORKER-R900.7).
+pub const GOVERNANCE_SET_SETTING: &str = "ingest.governance_set_entries";
+
 /// A stable refusal code with bounded detail.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum IngestRefusal {
@@ -43,6 +50,8 @@ pub enum IngestRefusal {
     RetentionMissing,
     #[error("SOURCE_GOVERNANCE_INVALID: {0}")]
     GovernanceInvalid(String),
+    #[error("SOURCE_GOVERNANCE_INVALID: {} holds {} entries and {} allows {}", .0.field, .0.sent, .0.setting, .0.allowed)]
+    GovernanceSetTooLarge(SourceRecordLimit),
     #[error("ROW_VERSION_INVALID: {0}")]
     RowVersionInvalid(String),
     #[error("SOURCE_RECORD_UNKNOWN: {0}")]
@@ -68,7 +77,7 @@ pub enum IngestRefusal {
 }
 
 impl IngestRefusal {
-    /// Every stable wire code this vocabulary can carry, one per variant. The refusal-code
+    /// Every stable wire code this vocabulary can carry. The refusal-code
     /// registry reads it so a served ingest refusal keeps its code instead of reaching the
     /// caller as an unclassified `INTERNAL` (MEDULLA-OBSERVE-R001.3).
     pub const CODES: &'static [&'static str] = &[
@@ -93,13 +102,41 @@ impl IngestRefusal {
         let text = self.to_string();
         text.split(':').next().unwrap_or_default().to_string()
     }
+
+    /// This refusal as the receipt lists it for the record `record_id` of `stream`.
+    pub fn of_record(&self, stream: &str, record_id: &str) -> RefusedSourceRecord {
+        RefusedSourceRecord {
+            stream: stream.to_string(),
+            record_id: record_id.to_string(),
+            code: self.code(),
+            limit: match self {
+                Self::GovernanceSetTooLarge(limit) => Some(limit.clone()),
+                _ => None,
+            },
+        }
+    }
 }
 
 impl RecordGovernance {
     /// Admit a record's governance, or refuse it before anything is written.
     /// A public classification must match `access_public`, and a policy that
-    /// requires retention refuses a record that sent none.
-    pub fn admit(&self, retention_required: bool) -> Result<(), IngestRefusal> {
+    /// requires retention refuses a record that sent none. Its readers and its markings hold at
+    /// most `most_entries` entries each.
+    pub fn admit(&self, retention_required: bool, most_entries: u64) -> Result<(), IngestRefusal> {
+        for (field, set) in [
+            ("access_read_roles", &self.access_read_roles),
+            ("access_markings", &self.access_markings),
+        ] {
+            let sent = set.len() as u64;
+            if sent > most_entries {
+                return Err(IngestRefusal::GovernanceSetTooLarge(SourceRecordLimit {
+                    field: field.to_string(),
+                    sent,
+                    allowed: most_entries,
+                    setting: GOVERNANCE_SET_SETTING.to_string(),
+                }));
+            }
+        }
         if (self.classification == Classification::Public) != self.access_public {
             return Err(IngestRefusal::GovernanceConflict {
                 classification: self.classification,

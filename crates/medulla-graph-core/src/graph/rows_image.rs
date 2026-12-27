@@ -146,16 +146,11 @@ impl GraphCore {
         &self,
         ids: impl Iterator<Item = &'i str>,
     ) -> Result<medulla_semantic_index::semantic::SemanticStore, RowsImageRefusal> {
-        use medulla_semantic_index::semantic::SemanticStore;
         let live = self.semantic_store.read();
         if live.is_unreadable() {
             return Err(RowsImageRefusal::VectorsUnreadable);
         }
-        let mut store = match live.space() {
-            Some(space) => SemanticStore::new_in_space(space.clone())
-                .map_err(|_| RowsImageRefusal::VectorsUnreadable)?,
-            None => SemanticStore::new(),
-        };
+        let mut store = live.without_vectors();
         for id in ids {
             if let Some(vector) = live.get_embedding(id) {
                 store

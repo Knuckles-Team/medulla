@@ -25,6 +25,7 @@ impl SemanticStore {
         Self {
             arena,
             space,
+            declared: Default::default(),
             index: RwLock::new(None),
             built_len: RwLock::new(0),
             state: AtomicU8::new(STATE_COLD),

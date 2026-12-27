@@ -51,13 +51,14 @@ fn classification_name(classification: Classification) -> &'static str {
 pub fn admit_record_governance(
     payload: &serde_json::Map<String, serde_json::Value>,
     retention_required: bool,
+    most_entries: u64,
 ) -> Result<Option<AdmittedGovernance>, IngestRefusal> {
     let Some(member) = payload.get(GOVERNANCE_MEMBER) else {
         return Ok(None);
     };
     let governance: RecordGovernance = serde_json::from_value(member.clone())
         .map_err(|error| IngestRefusal::GovernanceInvalid(error.to_string()))?;
-    governance.admit(retention_required)?;
+    governance.admit(retention_required, most_entries)?;
     let roles = rmp_serde::to_vec(&governance.access_read_roles)
         .map_err(|error| IngestRefusal::GovernanceInvalid(error.to_string()))?;
     let markings = rmp_serde::to_vec(&governance.access_markings)
@@ -139,6 +140,7 @@ mod tests {
         let public = admit_record_governance(
             &payload(json!({"classification": "public", "access_public": true})),
             false,
+            256,
         )
         .unwrap()
         .unwrap();
@@ -154,6 +156,7 @@ mod tests {
                 "retention": 86400, "legal_hold": true
             })),
             true,
+            256,
         )
         .unwrap()
         .unwrap();
@@ -171,6 +174,7 @@ mod tests {
                 "access_read_roles": ["a", "b"], "access_markings": ["pii"]
             })),
             false,
+            256,
         )
         .unwrap()
         .unwrap();
@@ -178,7 +182,7 @@ mod tests {
 
         // No member: the default policy, nothing counted.
         let plain = json!({"id": 1}).as_object().unwrap().clone();
-        assert_eq!(admit_record_governance(&plain, true).unwrap(), None);
+        assert_eq!(admit_record_governance(&plain, true, 256).unwrap(), None);
     }
 
     // spec: MEDULLA-INGEST-WORKER-R900.5
@@ -205,7 +209,7 @@ mod tests {
         ] {
             count_governance(
                 &mut report,
-                &admit_record_governance(&payload(member), required),
+                &admit_record_governance(&payload(member), required, 256),
             );
         }
         count_governance(&mut report, &Ok(None));
@@ -224,17 +228,20 @@ mod tests {
         let conflict = admit_record_governance(
             &payload(json!({"classification": "restricted", "access_public": true})),
             false,
+            256,
         )
         .unwrap_err();
         assert_eq!(conflict.code(), "SOURCE_GOVERNANCE_CONFLICT");
         let missing = admit_record_governance(
             &payload(json!({"classification": "internal", "access_public": false})),
             true,
+            256,
         )
         .unwrap_err();
         assert_eq!(missing.code(), "SOURCE_RETENTION_MISSING");
-        let invalid = admit_record_governance(&payload(json!({"classification": "secret"})), false)
-            .unwrap_err();
+        let invalid =
+            admit_record_governance(&payload(json!({"classification": "secret"})), false, 256)
+                .unwrap_err();
         assert_eq!(invalid.code(), "SOURCE_GOVERNANCE_INVALID");
     }
 }

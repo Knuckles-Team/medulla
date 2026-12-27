@@ -359,6 +359,7 @@ pub fn method_rows(method: &Method) -> Result<RowsOf, String> {
         | Method::HasNodesBatch { .. }
         | Method::NodeCount
         | Method::NodeCountBySource
+        | Method::EmbeddingSpaceGet { .. }
         | Method::NodeIds
         | Method::HasEdge { .. }
         | Method::GetEdges

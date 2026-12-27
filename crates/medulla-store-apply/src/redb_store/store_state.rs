@@ -8,6 +8,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::{GraphShardOwner, OwnedStoreHandle, ScopedOwnerTableMut};
+use medulla_store::redb_store::shard::vector_writer_of;
 use medulla_store::redb_store::store_prelude::*;
 use medulla_transaction::AdmittedGroup;
 
@@ -767,8 +768,8 @@ pub(crate) fn apply_segmented_delta_state(
                 return Err("a staged delta segment may carry operations only".to_string());
             }
             for method in delta.operations() {
-                let records = batch.record_writes();
-                apply_method_rows(graph_fname, method, &mut tables, crypto, records)?;
+                let origin = (batch.record_writes(), vector_writer_of(batch));
+                apply_method_rows(graph_fname, method, &mut tables, crypto, origin)?;
             }
             applied += 1;
             if crashpoint == Some(MutationBatchCrashpoint::AfterSegment(applied)) {
@@ -830,6 +831,7 @@ pub(crate) fn apply_row_delta_state(
     let origin = RowOrigin {
         method: origin_method,
         records: batch.record_writes(),
+        writer: vector_writer_of(batch),
     };
     for method in delta.operations() {
         apply_method_rows_with_origin(graph_fname, method, &mut tables, crypto, origin)?;

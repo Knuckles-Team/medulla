@@ -396,8 +396,21 @@ macro_rules! __eg_method_chunk_3 {
     /// MEDULLA-FEDERATED-QUERY-R039.1.7: declare the pinned (multimodal) embedding space of
     /// the request's graph. Rides the same graph mutation commit as `AddEmbedding` and
     /// rewrites the graph's semantic store row; the result is the declared space digest.
+    ///
+    /// With `replace_vectors` an administrator replaces a declaration that vectors stand
+    /// against: every vector of the graph is taken out, its row stays and waits for a new
+    /// vector, and `space` is declared, in one commit (MEDULLA-FEDERATED-QUERY-R039.1.9).
     DeclareEmbeddingSpace {
         space: medulla_index_types::embedding::EmbeddingSpaceRef,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replace_vectors: bool,
+    },
+    /// What the graph declares about its vectors, and the rows whose vector was taken out and
+    /// that wait for a new one, by id after `after` (MEDULLA-FEDERATED-QUERY-R039.1.8).
+    EmbeddingSpaceGet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+        limit: usize,
     },
 
     SemanticSearch {

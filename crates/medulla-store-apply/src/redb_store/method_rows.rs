@@ -1,6 +1,7 @@
 use crate::redb_store::store_cleanup::clear_graph_rows;
 use medulla_mutation_types::governance_record::RecordWrites;
 use medulla_protocol_types::protocol::Method;
+use medulla_semantic_index::declaration::VectorWriter;
 use medulla_store::redb_store::*;
 
 use medulla_work_store::redb_store::graph_row_tables::*;
@@ -9,12 +10,15 @@ use medulla_work_store::redb_store::work_item_capability;
 
 /// Where the rows of one commit come from, as the row guards ask it.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct RowOrigin {
+pub struct RowOrigin<'a> {
     /// The method of the commit a staged row belongs to; `None` for a direct row write, whose
     /// own method is the writer.
     pub method: Option<&'static str>,
     /// Whether the commit may write governance records (MEDULLA-IDENTITY-R760.8).
     pub records: RecordWrites,
+    /// Whose write the commit is and when, for a declaration its vectors make
+    /// (MEDULLA-FEDERATED-QUERY-R039.1.8).
+    pub writer: Option<VectorWriter<'a>>,
 }
 
 /// Apply one row-writing method of a commit without a separate origin method.
@@ -23,11 +27,12 @@ pub fn apply_method_rows(
     method: &Method,
     tables: &mut GraphRowTables<'_>,
     crypto: DurableCrypto<'_>,
-    records: RecordWrites,
+    (records, writer): (RecordWrites, Option<VectorWriter<'_>>),
 ) -> Result<(), String> {
     let origin = RowOrigin {
         method: None,
         records,
+        writer,
     };
     apply_method_rows_with_origin(graph, method, tables, crypto, origin)
 }
@@ -41,7 +46,7 @@ pub fn apply_method_rows_with_origin(
     method: &Method,
     tables: &mut GraphRowTables<'_>,
     crypto: DurableCrypto<'_>,
-    origin: RowOrigin,
+    origin: RowOrigin<'_>,
 ) -> Result<(), String> {
     let mut tables = GraphRowTablesRef {
         nodes: &mut tables.nodes,
@@ -60,11 +65,12 @@ pub fn apply_method_rows_ref(
     method: &Method,
     tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_>,
     crypto: DurableCrypto<'_>,
-    origin: RowOrigin,
+    origin: RowOrigin<'_>,
 ) -> Result<(), String> {
     let RowOrigin {
         method: origin,
         records,
+        writer,
     } = origin;
     let GraphRowTablesRef {
         nodes,
@@ -172,7 +178,7 @@ pub fn apply_method_rows_ref(
                 nodes,
                 work_item_transitions,
                 edges,
-                semantic,
+                (semantic, writer),
                 (crypto, records),
             )?;
         }
@@ -188,10 +194,14 @@ pub fn apply_method_rows_ref(
             semantic.remove(graph).map_err(|error| error.to_string())?;
         }
         Method::AddEmbedding { node_id, embedding } => {
-            upsert_durable_embedding(semantic, graph, node_id, embedding, crypto)?;
+            upsert_durable_embedding(semantic, graph, node_id, embedding, writer, crypto)?;
         }
-        Method::DeclareEmbeddingSpace { space } => {
-            declare_durable_embedding_space(semantic, graph, space, crypto)?;
+        Method::DeclareEmbeddingSpace {
+            space,
+            replace_vectors,
+        } => {
+            let declared = (space, *replace_vectors);
+            declare_durable_embedding_space(semantic, graph, declared, writer, crypto)?;
         }
         Method::MintWorkItemClaimCapability { .. }
         | Method::VerifyWorkItemClaimCapability { .. } => {

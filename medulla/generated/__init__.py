@@ -316,6 +316,7 @@ _SENDERS = {
     "EdgeCount": "graph.edge_count",
     "EdgeIndex": "query.edge_index",
     "EdgeSearch": "query.edge_search",
+    "EmbeddingSpaceGet": "ingestion.embedding_space_get",
     "EncodeDocument": "query.encode_document",
     "EncodedDocumentSearch": "query.encoded_document_search",
     "EngineCapabilities": "cluster.engine_capabilities",

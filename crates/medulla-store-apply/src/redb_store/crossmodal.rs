@@ -138,6 +138,7 @@ pub(crate) fn apply_crossmodal_vectors(
     graph: &str,
     vectors: &[VectorUpsert],
     semantic: &mut SemanticRows<'_>,
+    writer: Option<medulla_semantic_index::declaration::VectorWriter<'_>>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     if vectors.is_empty() {
@@ -151,6 +152,7 @@ pub(crate) fn apply_crossmodal_vectors(
         Some(bytes) => decode_vectors(&bytes)?,
         None => medulla_semantic_index::semantic::SemanticStore::default(),
     };
+    let before = store.declaration().cloned();
     for (node_id, embedding) in vectors {
         // CONCEPT:MEDULLA-KG.compute.rank-dim-mismatch-guard (BUG-007): a rejected write bails via `?`
         // BEFORE `store` is reserialized/inserted below, so a mid-batch mismatch
@@ -161,6 +163,9 @@ pub(crate) fn apply_crossmodal_vectors(
         store
             .add_embedding(node_id.clone(), embedding.clone())
             .map_err(|error| error.to_string())?;
+    }
+    if let Some(writer) = writer.filter(|_| store.declaration() != before.as_ref()) {
+        store.name_declaration(writer);
     }
     let bytes = encode_vectors(&store)?;
     let sealed = crypto.seal(&bytes);
@@ -264,7 +269,13 @@ pub(crate) fn apply_crossmodal_blob_and_vector_rows(
         }
         drop(nodes);
         let mut semantic = member.open_scoped_table(SEMANTIC)?;
-        apply_crossmodal_vectors(graph, vectors, &mut semantic, crypto)?;
+        apply_crossmodal_vectors(
+            graph,
+            vectors,
+            &mut semantic,
+            write.vector_writer(graph),
+            crypto,
+        )?;
     }
     Ok(())
 }
@@ -355,7 +366,7 @@ pub(crate) fn apply_crossmodal_methods(
                 method,
                 &mut tables,
                 crypto,
-                write.record_writes(graph),
+                (write.record_writes(graph), write.vector_writer(graph)),
             )?;
             #[cfg(feature = "security")]
             append_audit_entry(&mut tables.audit, audit_tail, graph, method)?;

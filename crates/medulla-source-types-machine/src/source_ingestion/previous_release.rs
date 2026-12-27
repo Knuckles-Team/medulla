@@ -90,7 +90,13 @@ impl<'a> ReceiptForm335<'a> {
         };
         Self {
             receipt_id: &receipt.receipt_id,
-            disposition: receipt.disposition,
+            // That release knows two values; the refused records are in its counts.
+            disposition: match receipt.disposition {
+                SourceIngestionDisposition::CommittedWithRefusals => {
+                    SourceIngestionDisposition::Committed
+                }
+                other => other,
+            },
             mode: &receipt.mode,
             batch_digest: receipt.batch_digest,
             mappings: receipt.mappings.as_slice().iter().map(mapping).collect(),

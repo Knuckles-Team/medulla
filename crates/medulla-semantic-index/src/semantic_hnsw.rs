@@ -95,6 +95,8 @@ pub struct SemanticStore {
     /// Exact model/preprocessing coordinate space for model-produced queries.
     /// `None` preserves legacy raw-vector stores without inventing an identity.
     pub(super) space: Option<EmbeddingSpaceRef>,
+    /// The length every vector has, who set it, and the rows that wait for a new vector.
+    pub(super) declared: crate::declaration::Declared,
     /// Who built the index and from what, persisted with the store so the compaction
     /// worker reads it from here (MEDULLA-FEDERATED-QUERY-R040.5.6). `None` until the
     /// build declares it.
@@ -122,6 +124,7 @@ impl Clone for SemanticStore {
         Self {
             embeddings: self.embeddings.clone(),
             space,
+            declared: self.declared.clone(),
             identity: self.identity.clone(),
             index: RwLock::new(HnswIndex::empty()),
             generation,

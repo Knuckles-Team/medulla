@@ -373,6 +373,7 @@ METHOD_IDS = frozenset(
         "AddEmbedding",
         "DeclareEmbeddingSpace",
         "SemanticIndex",
+        "EmbeddingSpaceGet",
         "SemanticSearch",
         "Discover",
         "Quantum",

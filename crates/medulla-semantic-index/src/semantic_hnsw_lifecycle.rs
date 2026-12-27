@@ -13,6 +13,7 @@ impl SemanticStore {
         Self {
             embeddings: HashMap::new(),
             space: None,
+            declared: Default::default(),
             identity: None,
             index: RwLock::new(HnswIndex::empty()),
             generation: crate::semantic::GenerationStamp::fresh(),

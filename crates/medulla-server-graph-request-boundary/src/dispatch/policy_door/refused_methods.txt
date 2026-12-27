@@ -160,6 +160,7 @@ DropTrigger
 EdgeCount
 EdgeIndex
 EdgeSearch
+EmbeddingSpaceGet
 EncodeDocument
 EncodedDocumentSearch
 EnrichDocument
