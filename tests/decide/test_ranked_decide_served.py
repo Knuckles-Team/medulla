@@ -90,8 +90,12 @@ def _dataset(schema_body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _publish_head(client: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    body = ds.feature_schema_body([ds.feature("signal", ds.number("signal"))])
+def _publish_head(
+    client: Any, body: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A listwise head over the one feature ``signal``, a number unless `body` says."""
+    if body is None:
+        body = ds.feature_schema_body([ds.feature("signal", ds.number("signal"))])
     schema = publish(
         client, f"rank-schema-{uuid.uuid4().hex[:8]}", "feature_schema", body
     )
