@@ -802,3 +802,34 @@ async fn a_question_of_another_kind_lists_only_the_tools_it_names() {
     assert!(!answer.contains("TOOL_SET_REQUIRED"), "{answer}");
     assert!(!answer.contains("tool-"), "{answer}");
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R134.110.10
+#[tokio::test]
+async fn the_numbers_of_an_answer_are_of_its_own_tools() {
+    use medulla_decision_statistical_types::decision::tool_set::ToolSet;
+    let h = Harness::new().await;
+    let publish = |server: &str, id: &str| {
+        let mut draft = tool_draft(TENANT, id, "report tool", TASK, 10, &[]);
+        draft
+            .attributes
+            .insert("pack.connector".to_string(), server.to_string());
+        h.commit_in(TENANT, draft, None).unwrap();
+    };
+    publish("one", "tool-one");
+    publish("two", "tool-two");
+    let numbers = |server: &str| {
+        let index = ToolIndexCache::of(&h.store).get(&h.store, TENANT).unwrap();
+        index.numbers(&ToolSet::new(Some(&[server.to_string()]), None))
+    };
+    let (one, two) = (numbers("one"), numbers("two"));
+    assert_ne!(one.digest, two.digest);
+    // The second question reads what the first one counted.
+    assert!(std::sync::Arc::ptr_eq(&one, &numbers("one")));
+    publish("two", "tool-two-b");
+    assert_eq!(numbers("one"), one);
+    let grown = numbers("two");
+    assert!(grown.revision > two.revision);
+    assert_ne!(grown.digest, two.digest);
+    // A set of nothing tells nothing of what the tenant has.
+    assert_eq!(numbers("nobody").revision, 0);
+}

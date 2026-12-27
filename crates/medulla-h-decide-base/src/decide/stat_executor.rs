@@ -7,6 +7,7 @@
 //! features over exactly those options → the head's advisory reading → the
 //! act/abstain rule and any budgeted exploration inside the legal set.
 
+use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
@@ -84,6 +85,19 @@ pub struct ExecutionContext<'a> {
     /// their symbols and blame, the open defects), by `triage_read::read_triage_facts`
     /// (MEDULLA-SDLC-R004.3); `None` for every other kind.
     pub defect_triage: Option<&'a super::triage_read::TriageFacts>,
+}
+
+impl ExecutionContext<'_> {
+    /// The head of the component `component_id`, or nothing when it is not there or not shown to
+    /// the asker (MEDULLA-DECISION-ENGINE-R134.110.10).
+    pub fn component(&self, component_id: &str) -> Result<Option<AgentComponentEntry>, String> {
+        let shown =
+            |reader: &super::stat_log_reader::LogReader| reader.shows_component(component_id);
+        if !self.reader.is_none_or(shown) {
+            return Ok(None);
+        }
+        self.store.current_component(self.tenant_id, component_id)
+    }
 }
 
 /// The pinned inputs of one decision.

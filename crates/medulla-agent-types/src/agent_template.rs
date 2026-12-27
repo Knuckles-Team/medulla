@@ -114,6 +114,16 @@ pub const REFUSALS: &[RefusalCode] = &[
     TEMPLATE_OF_A_PACK,
 ];
 
+impl TemplateOrigin {
+    /// The connector whose pack brought the template.
+    pub fn connector(&self) -> Option<&str> {
+        match self {
+            Self::Request => None,
+            Self::PackPrompt { connector, .. } => Some(connector.as_str()),
+        }
+    }
+}
+
 /// Refuse a request that writes the template of a connector pack.
 pub fn refuse_pack_owned(template_id: &str, origin: &TemplateOrigin) -> Result<(), String> {
     match origin {

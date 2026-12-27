@@ -14,7 +14,7 @@ use medulla_decision_stats::decision::skill_plan::{
 };
 use medulla_decision_types::decision::code_registry;
 use medulla_decision_types::decision::statistical::TypedParam;
-use medulla_h_decide_base::decide::family::support::named_tools;
+use medulla_h_decide_base::decide::family::support::{named_tools, seen_of, seen_tools};
 use medulla_h_decide_base::decide::model_profile::{controls_of, model_profile};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
@@ -497,7 +497,7 @@ pub fn with_skill_trees(
     }) else {
         return Ok(plan);
     };
-    let set = named_tools(request.params.as_slice())?.unwrap_or_default();
+    let set = seen_tools(request.params.as_slice(), ctx.reader)?;
     let (skills, hierarchy) = visible_skills(ctx, &set)?;
     let plan_knobs = SkillPlanKnobs::from_policy(policy);
     let rows = skill_relevances(query, &skills, &plan_knobs).map_err(invalid_parameter)?;
@@ -748,7 +748,12 @@ pub fn task_plan(
         .iter()
         .find(|p| is_plan_param(&p.value))
         .ok_or_else(|| invalid_parameter("task_plan carries no proposer parameter"))?;
-    let proposal = match proposal_of(ctx, param, &set.unwrap_or_default(), policy)? {
+    let proposal = match proposal_of(
+        ctx,
+        param,
+        &seen_of(&set.unwrap_or_default(), ctx.reader),
+        policy,
+    )? {
         Proposal::Plan(proposal, notes) => (proposal, notes),
         Proposal::Abstain(planned) => return Ok(Some(planned)),
     };

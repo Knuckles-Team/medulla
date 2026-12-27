@@ -189,6 +189,16 @@ impl AgentLibraryStore {
         &self,
         request: &medulla_agent_types::agent_component::AgentComponentSearchRequest,
     ) -> Result<medulla_agent_types::agent_component::AgentComponentSearchPage, String> {
+        self.search_components_for(request, |_| true)
+    }
+
+    /// [`Self::search_components`] for a reader: a component of which `shows` is false is in no
+    /// page and leaves no mark in the cursor (MEDULLA-DECISION-ENGINE-R134.110.10).
+    pub fn search_components_for(
+        &self,
+        request: &medulla_agent_types::agent_component::AgentComponentSearchRequest,
+        shows: impl Fn(&str) -> bool,
+    ) -> Result<medulla_agent_types::agent_component::AgentComponentSearchPage, String> {
         request.validate()?;
         let resume_after = request
             .cursor
@@ -201,7 +211,7 @@ impl AgentLibraryStore {
             })
             .transpose()?;
         let read = self.read()?;
-        scan_component_search_page(&read, request, resume_after.as_deref())
+        scan_component_search_page(&read, request, resume_after.as_deref(), &shows)
     }
 
     /// Whether the tenant's Agent Library holds any component head at all:
@@ -231,6 +241,7 @@ fn scan_component_search_page(
     read: &ScopedRead<'_, medulla_storage::AgentLibraryOwner>,
     request: &medulla_agent_types::agent_component::AgentComponentSearchRequest,
     resume_after: Option<&str>,
+    shows: &dyn Fn(&str) -> bool,
 ) -> Result<medulla_agent_types::agent_component::AgentComponentSearchPage, String> {
     let limit = request.page_limit();
     let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
@@ -273,7 +284,11 @@ fn scan_component_search_page(
             let on_server = request.server_name.as_deref().is_none_or(|wanted| {
                 super::connector_pack_rows::visibility::pack_connector(component_id) == Some(wanted)
             });
-            if !on_server || !request.matches(&entry) || !visible(component_id)? {
+            if !on_server
+                || !request.matches(&entry)
+                || !visible(component_id)?
+                || !shows(component_id)
+            {
                 return Ok(ControlFlow::Continue(()));
             }
             if matched.len() >= limit

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use medulla_catalog_types::connector_pack::{pack_component_id, PackEntryKind};
 use medulla_decision_run_types::decision::jobs::RecordWindow;
 use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
-use medulla_decision_statistical_types::decision::tool_set::{ToolSet, TOOL_SET_PARAM};
+use medulla_decision_statistical_types::decision::tool_set::{StatedSet, ToolSet, TOOL_SET_PARAM};
 use medulla_decision_stats::decision::usage_guidance::ToolRate;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
@@ -48,7 +48,7 @@ pub struct UsageQuestion {
     pub job_class: String,
     pub(super) graph: String,
     /// The servers and tools the asker may use; the whole tenant when absent.
-    pub tools: ToolSet,
+    pub tools: StatedSet,
 }
 
 /// One object of a triple the pack is read from.
@@ -461,7 +461,10 @@ pub async fn with_usage_guidance_runtime(
     .await?;
     let authority = GraphReadAuthority::from_verified(verified, &state.read().await.isolation)?;
     let (connector, job_class) = (question.connector.clone(), question.job_class.clone());
-    let set = question.tools.clone();
+    let set = super::family::support::seen_of(
+        &question.tools,
+        Some(&LogReader::served(state, verified).await),
+    );
     let facts = medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
         let mut triples = medulla_rdf::mapping::export_triples(&core, &graph)?;
         for pack in &packs {

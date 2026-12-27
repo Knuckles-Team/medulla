@@ -31,7 +31,7 @@ mod source_approval;
 #[cfg(any(test, feature = "test-support"))]
 mod test_access;
 pub(crate) mod visibility;
-pub use visibility::pack_connector;
+pub use visibility::{component_is_shown, pack_connector, pack_is_shown};
 
 /// The registered refusal code of a stored pack row that does not decode.
 pub const PACK_RECORD_UNDECODABLE: &str = "PACK_RECORD_UNDECODABLE";

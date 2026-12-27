@@ -24,6 +24,7 @@ use medulla_agent_types::agent_component::{
     AgentComponentEntry, AgentComponentFacts, AgentComponentKind,
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_stats::decision::tool_relevance::{IndexedTool, ToolCatalog, UnpricedTool};
 use medulla_decision_types::decision::tool_relevance::{
     ToolEntry, MAX_TOOL_CAPABILITIES, TOOL_RELEVANCE_SCHEMA_VERSION,
@@ -62,6 +63,23 @@ pub struct ToolIndex {
     pub catalog_digest: String,
     /// The per-component state the next rebuild diffs against.
     seen: Vec<Seen>,
+    /// The numbers told with an answer, per set that was asked for. They are of this index alone,
+    /// so a change of the library makes them anew, and a set in which a rule leaves out a
+    /// connector is another set.
+    told: Mutex<BTreeMap<ToolSet, Arc<CatalogNumbers>>>,
+}
+
+/// Most sets whose numbers one index keeps.
+const MAX_TOLD_SETS: usize = 256;
+
+/// What an answer tells of the catalog it was read from. Both numbers are made of the tools the
+/// question may see, so nothing outside changes them (MEDULLA-DECISION-ENGINE-R134.110.10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogNumbers {
+    /// It grows with each change of a tool in the set, its retirement included.
+    pub revision: u64,
+    /// SHA-256 over the sorted `(tool_id, definition digest)` pairs, 64 lowercase hex characters.
+    pub digest: String,
 }
 
 /// What the index keeps of one component, whatever its kind.
@@ -81,13 +99,59 @@ enum Held {
     Unpriced(UnpricedTool),
     /// A published toolset: the tool ids it allows, sorted.
     Role(Arc<Vec<String>>),
-    /// A tool or toolset that is retired: it counts for the generation alone.
-    Counted,
+    /// A tool or toolset that is retired, with the connector of the tool: it counts for the
+    /// revision alone.
+    Counted(String),
     /// Any other kind.
     Other,
 }
 
 impl ToolIndex {
+    /// The numbers of the tools in `set`. The first question of a set walks the tools; every other
+    /// one reads what is kept until a component of the tenant changes.
+    pub fn numbers(&self, set: &ToolSet) -> Arc<CatalogNumbers> {
+        if set.is_whole() {
+            return Arc::new(CatalogNumbers {
+                revision: self.generation,
+                digest: self.catalog_digest.clone(),
+            });
+        }
+        if let Some(numbers) = self.told.lock().get(set) {
+            return Arc::clone(numbers);
+        }
+        let numbers = Arc::new(self.count(set));
+        let mut told = self.told.lock();
+        if told.len() >= MAX_TOLD_SETS {
+            told.clear();
+        }
+        told.insert(set.clone(), Arc::clone(&numbers));
+        numbers
+    }
+
+    fn count(&self, set: &ToolSet) -> CatalogNumbers {
+        let mut revision = 0;
+        let mut digest = Sha256::new();
+        for component in self.seen.iter().filter(|component| component.head.visible) {
+            let connector = match &component.held {
+                Held::Tool(tool) => &tool.connector,
+                Held::Unpriced(tool) => &tool.connector,
+                Held::Counted(connector) => connector,
+                Held::Role(_) | Held::Other => continue,
+            };
+            if !set.holds(&component.head.component_id, connector) {
+                continue;
+            }
+            revision += component.head.revision;
+            if matches!(component.held, Held::Tool(_)) {
+                digest_tool(&mut digest, component);
+            }
+        }
+        CatalogNumbers {
+            revision,
+            digest: hex_of(digest),
+        }
+    }
+
     /// The definition digest of the published component behind `tool_id`.
     pub fn definition_digest(&self, tool_id: &str) -> Option<&str> {
         seen_of(&self.seen, tool_id).map(|seen| seen.definition_digest.as_str())
@@ -156,6 +220,7 @@ impl ToolIndex {
             roles: Arc::clone(&self.roles),
             catalog_digest: self.catalog_digest.clone(),
             seen,
+            told: Mutex::default(),
         }
     }
 }
@@ -219,9 +284,23 @@ fn held(entry: &AgentComponentEntry) -> Held {
             allowed.dedup();
             Held::Role(Arc::new(allowed))
         }
-        AgentComponentKind::Tool | AgentComponentKind::Toolset => Held::Counted,
+        AgentComponentKind::Tool | AgentComponentKind::Toolset => {
+            Held::Counted(connector_of(entry))
+        }
         _ => Held::Other,
     }
+}
+
+fn digest_tool(digest: &mut Sha256, tool: &Seen) {
+    digest.update(tool.head.component_id.as_bytes());
+    digest.update([0u8]);
+    digest.update(tool.definition_digest.as_bytes());
+    digest.update(*b"\n");
+}
+
+fn hex_of(digest: Sha256) -> String {
+    let bytes = digest.finalize();
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn build(seen: Vec<Seen>) -> ToolIndex {
@@ -237,10 +316,7 @@ fn build(seen: Vec<Seen>) -> ToolIndex {
         }
         match &component.held {
             Held::Tool(tool) if head.visible => {
-                digest.update(head.component_id.as_bytes());
-                digest.update([0u8]);
-                digest.update(component.definition_digest.as_bytes());
-                digest.update(*b"\n");
+                digest_tool(&mut digest, component);
                 tools.push(Arc::clone(tool));
             }
             Held::Unpriced(tool) if head.visible => unpriced.push(tool.clone()),
@@ -250,24 +326,20 @@ fn build(seen: Vec<Seen>) -> ToolIndex {
             _ => {}
         }
     }
-    let catalog_digest = digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let catalog_digest = hex_of(digest);
     ToolIndex {
         generation,
         catalog: Arc::new(ToolCatalog::new(tools, unpriced)),
         roles: Arc::new(roles),
         catalog_digest,
         seen,
+        told: Mutex::default(),
     }
 }
 
-/// What the index keeps of one published tool component. A tool that declares no schema size has
-/// an unknown cost, and an unknown cost is never read as zero.
-fn tool(entry: &AgentComponentEntry) -> Held {
-    let server_id = entry
+/// The server of a tool as its publisher names it.
+fn server_of(entry: &AgentComponentEntry) -> String {
+    entry
         .attributes
         .get(SERVER_ATTRIBUTE)
         .cloned()
@@ -283,9 +355,20 @@ fn tool(entry: &AgentComponentEntry) -> Held {
                 })
                 .map(|dependency| dependency.component_id.clone())
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The connector of a tool: that of its pack, else its server.
+fn connector_of(entry: &AgentComponentEntry) -> String {
     let connector = entry.attributes.get(CONNECTOR_ATTRIBUTE).cloned();
-    let connector = connector.unwrap_or_else(|| server_id.clone());
+    connector.unwrap_or_else(|| server_of(entry))
+}
+
+/// What the index keeps of one published tool component. A tool that declares no schema size has
+/// an unknown cost, and an unknown cost is never read as zero.
+fn tool(entry: &AgentComponentEntry) -> Held {
+    let server_id = server_of(entry);
+    let connector = connector_of(entry);
     let AgentComponentFacts::Tool {
         schema_tokens: Some(token_cost),
         ..

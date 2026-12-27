@@ -629,7 +629,8 @@ pub(crate) fn designate(
         .collect();
     let k = usize::from(question.k);
     let mut shortlist = k.max(knobs.oversample_factor.max(1) * k).max(1);
-    let within = ask.tool_set();
+    let within =
+        medulla_h_decide_base::decide::family::support::seen_of(&ask.tool_set(), ctx.reader);
     if !question.target_classes.is_empty() || !within.is_whole() {
         // Either filter applies before the cut to k: read every live record.
         let widest = runtime

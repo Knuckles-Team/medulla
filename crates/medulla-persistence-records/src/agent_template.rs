@@ -71,6 +71,9 @@ pub fn template_tables() -> RevisionTables {
     }
 }
 
+/// The words for a template that is not there.
+pub const TEMPLATE_UNKNOWN: &str = "no such agent template in this tenant";
+
 impl RevisionLayer for TemplateLayer {
     type Entry = AgentTemplateEntry;
     type Kind = AgentTemplateMutationKind;
@@ -241,6 +244,16 @@ impl AgentLibraryStore {
         &self,
         request: &medulla_agent_types::agent_template::AgentTemplateListRequest,
     ) -> Result<medulla_agent_types::agent_template::AgentTemplateListPage, String> {
+        self.list_templates_for(request, |_| true)
+    }
+
+    /// [`Self::list_templates`] for a reader: the templates of a connector of which `shows` is
+    /// false are in no page (MEDULLA-DECISION-ENGINE-R134.110.10).
+    pub fn list_templates_for(
+        &self,
+        request: &medulla_agent_types::agent_template::AgentTemplateListRequest,
+        shows: impl Fn(&str) -> bool,
+    ) -> Result<medulla_agent_types::agent_template::AgentTemplateListPage, String> {
         use medulla_agent_types::agent_template::{
             decode_template_list_cursor, encode_template_list_cursor, AgentTemplateListPage,
         };
@@ -288,12 +301,16 @@ impl AgentLibraryStore {
                 .get((tenant_id, template_id, head_revision))
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| "agent template head points to a missing revision".to_string())?;
+            let entry = decode_revision::<TemplateLayer>(value.value())?;
+            if !entry.origin.connector().is_none_or(&shows) {
+                last_consumed = Some(template_id.to_string());
+                continue;
+            }
             bytes += value.value().len();
             if bytes > TEMPLATE_PAGE_BYTES && !templates.is_empty() {
                 truncated = true;
                 break;
             }
-            let entry = decode_revision::<TemplateLayer>(value.value())?;
             require_physical_key::<TemplateLayer>(&entry, tenant_id, template_id, head_revision)?;
             templates.push(entry);
             last_consumed = Some(template_id.to_string());
@@ -351,7 +368,7 @@ impl AgentLibraryStore {
             .get((request.tenant_id.as_str(), request.template_id.as_str()))
             .map_err(|error| error.to_string())?
             .map(|value| value.value())
-            .ok_or_else(|| "no such agent template in this tenant".to_string())?;
+            .ok_or_else(|| TEMPLATE_UNKNOWN.to_string())?;
         let revisions = read.open_owner_table(medulla_storage::AGENT_TEMPLATE_REVISIONS)?;
         let head = revisions
             .get((

@@ -7,7 +7,7 @@
 
 use medulla_decision_statistical_types::decision::process_plan::ProcessPlanRequest;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_statistical_types::decision::tool_set::ToolSet;
+use medulla_decision_statistical_types::decision::tool_set::StatedSet;
 use medulla_decision_types::decision::statistical::{CandidateSource, DecideRequest, TypedValue};
 use medulla_h_decide_base::decide::family::support::{json_param, named_tools};
 use medulla_h_decide_base::decide::{stat_designation, stat_load_set, stat_usage_guidance};
@@ -19,7 +19,7 @@ use medulla_persistence_catalog_ledgers::decision_record::is_connector_kind;
 /// its candidate source names.
 enum Reach {
     /// It reads them within the set that its own typed parameter states.
-    Own(fn(&DecideRequest) -> Result<ToolSet, String>),
+    Own(fn(&DecideRequest) -> Result<StatedSet, String>),
     /// It reads the skills of the library when it plans over them, within the parameter `tool_set`.
     SkillQuery,
     /// It says whether one component is published whose id the request itself names.

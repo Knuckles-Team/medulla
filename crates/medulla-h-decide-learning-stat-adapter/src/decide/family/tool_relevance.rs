@@ -11,12 +11,16 @@
 //! change reaches the ranking through the library generation the index
 //! compares; there is no second catalog hook. Nothing is written.
 
-use medulla_decision_stats::decision::tool_relevance::{fuse_tool_ranks, rank_tools_by_relevance};
+use medulla_decision_statistical_types::decision::tool_set::ToolSet;
+use medulla_decision_stats::decision::tool_relevance::{
+    fuse_tool_ranks, rank_tools_by_relevance, SeenTools,
+};
 use medulla_decision_types::decision::tool_relevance::{
     rrf_k_from_policy, AssignedTool, ToolAssignmentRequest, ToolRankingKnobs, ToolRelevanceRefusal,
     UNKNOWN_ROLE,
 };
 use medulla_graph_core::graph::GraphView;
+use medulla_h_decide_base::decide::family::support::seen_of;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
@@ -87,6 +91,14 @@ fn claim(fact: String, field: &'static str) -> FamilyPremise {
     }
 }
 
+/// The ranking of one question with the index it was read from.
+pub struct FusedRanking {
+    pub index: Arc<ToolIndex>,
+    /// The tools of the question's set that are shown to the asker.
+    pub set: ToolSet,
+    pub tools: Vec<AssignedTool>,
+}
+
 /// The tenant's tool index and the fused ranking of its visible tools for `asked`, best first.
 /// An empty catalog answers an empty ranking before the role is looked up. The one route to a
 /// tool ranking: the `tool_relevance` family and the process plan family (MEDULLA-CQ-ORCH-R704.3)
@@ -95,17 +107,22 @@ pub fn fused_ranking(
     ctx: &ExecutionContext,
     policy: &DecisionPolicy,
     asked: &ToolAssignmentRequest,
-) -> Result<(Arc<ToolIndex>, Vec<AssignedTool>), String> {
+) -> Result<FusedRanking, String> {
+    let set = seen_of(&asked.tool_set(), ctx.reader);
     let index = ToolIndexCache::of(ctx.store)
         .get(ctx.store, ctx.tenant_id)
         .map_err(invalid)?;
     if index.catalog.tools().is_empty() {
-        return Ok((index, Vec::new()));
+        return Ok(FusedRanking {
+            index,
+            set,
+            tools: Vec::new(),
+        });
     }
-    let allowlist = role_tools(&index, asked)?;
-    let fused = fuse_tool_ranks(&index.catalog, asked, allowlist, rrf_k_from_policy(policy))
+    let seen = SeenTools::new(set.clone(), role_tools(&index, asked)?);
+    let tools = fuse_tool_ranks(&index.catalog, asked, &seen, rrf_k_from_policy(policy))
         .map_err(|error| invalid(error.to_string()))?;
-    Ok((index, fused))
+    Ok(FusedRanking { index, set, tools })
 }
 
 /// The tools that the role of `asked` allows, or `None` when it names no role.
@@ -128,9 +145,16 @@ fn role_tools<'a>(
 
 /// How many tools the ranking held, and which it could not hold
 /// (MEDULLA-DECISION-ENGINE-R134.110.5). A role nobody published allows no tool.
-fn considered(index: &ToolIndex, asked: &ToolAssignmentRequest, ranked: usize) -> FamilyPremise {
+fn considered(
+    index: &ToolIndex,
+    set: &ToolSet,
+    asked: &ToolAssignmentRequest,
+    ranked: usize,
+) -> FamilyPremise {
     let allowed = role_tools(index, asked).unwrap_or(Some(&[]));
-    let left_out = index.catalog.left_out(asked, allowed);
+    let left_out = index
+        .catalog
+        .left_out(&SeenTools::new(set.clone(), allowed));
     let named = &left_out[..left_out.len().min(MAX_NAMED_LEFT_OUT)];
     let fact = format!(
         "tools_considered={ranked};unknown_cost={};first={}",
@@ -149,11 +173,15 @@ fn conclude(
     asked
         .validate()
         .map_err(|error| invalid(error.to_string()))?;
-    let (index, fused) = fused_ranking(ctx, policy, asked)?;
+    let FusedRanking {
+        index,
+        set,
+        tools: fused,
+    } = fused_ranking(ctx, policy, asked)?;
     let kind = QuestionKind::ToolRelevance;
     if fused.is_empty() {
         let mut empty = abstained(kind, &ToolRelevanceRefusal::EmptyCatalog);
-        empty.family_premises = vec![considered(&index, asked, 0)];
+        empty.family_premises = vec![considered(&index, &set, asked, 0)];
         return Ok(empty);
     }
     let tool = |assigned: &AssignedTool| {
@@ -216,6 +244,7 @@ fn conclude(
         *scores = BoundedVec::new(ranked).map_err(invalid)?;
     }
     let rank_text = |rank: Option<u32>| rank.map_or("none".to_string(), |rank| rank.to_string());
+    let numbers = index.numbers(&set);
     let mut premises: Vec<FamilyPremise> = chosen
         .iter()
         .map(|assigned| FamilyPremise {
@@ -226,7 +255,7 @@ fn conclude(
                 rank_text(assigned.lexical_rank),
                 rank_text(assigned.embedding_rank),
                 assigned.rank,
-                index.generation
+                numbers.revision
             ),
             class: PremiseClass::Claim,
             source: match index.definition_digest(&assigned.tool_id) {
@@ -239,12 +268,12 @@ fn conclude(
         })
         .collect();
     let mut digest = claim(
-        format!("catalog_digest={}", index.catalog_digest),
+        format!("catalog_digest={}", numbers.digest),
         PARAM_ASSIGNMENT,
     );
     digest.class = PremiseClass::Definition;
     premises.push(digest);
-    premises.push(considered(&index, asked, fused.len()));
+    premises.push(considered(&index, &set, asked, fused.len()));
     executed.family_premises = premises;
     Ok(executed)
 }

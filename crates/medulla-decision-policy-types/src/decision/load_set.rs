@@ -8,7 +8,7 @@ use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_decision_statistical_types::decision::promotion_tier::TieredSkill;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
 use medulla_decision_statistical_types::decision::tool_set::{
-    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
+    StatedSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
 };
 
 /// The graph a load-set question reads capability classes from when it names none.
@@ -82,8 +82,8 @@ pub struct LoadSetQuestion {
 
 impl LoadSetQuestion {
     /// The tools the question may see.
-    pub fn tool_set(&self) -> ToolSet {
-        ToolSet::of(&self.servers, &self.tools)
+    pub fn tool_set(&self) -> StatedSet {
+        StatedSet::of(&self.servers, &self.tools)
     }
 }
 

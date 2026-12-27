@@ -54,6 +54,29 @@ pub fn pack_connector(component_id: &str) -> Option<&str> {
         .map(|(connector, _)| connector)
 }
 
+/// Whether the pack of `connector` is shown to a reader that `may_read` the graphs of packs. A
+/// name that no pack can have is no secret.
+pub fn pack_is_shown(may_read: impl Fn(&str) -> bool, tenant_id: &str, connector: &str) -> bool {
+    let graph = medulla_types_contract::contract::ResourceId::new(connector)
+        .map_err(|error| error.to_string())
+        .and_then(|connector| {
+            medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
+                tenant_id, &connector,
+            )
+        });
+    graph.map_or(true, |graph| may_read(&graph))
+}
+
+/// Whether the component `component_id` is shown to such a reader: that of a pack with the pack.
+pub fn component_is_shown(
+    may_read: impl Fn(&str) -> bool,
+    tenant_id: &str,
+    component_id: &str,
+) -> bool {
+    pack_connector(component_id)
+        .is_none_or(|connector| pack_is_shown(may_read, tenant_id, connector))
+}
+
 /// [`pack_component_visible`] over the rows of one read transaction. The answer depends on the
 /// connector and its head alone, so it is kept for the components of the same connector that
 /// follow: a head is large, and a scan in key order meets all of them in a row.

@@ -4,7 +4,7 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_statistical_types::decision::tool_set::{
-    AskedTools, ToolSet, TOOL_SET_PARAM, TOOL_SET_REQUIRED,
+    AskedTools, StatedSet, ToolSet, TOOL_SET_PARAM, TOOL_SET_REQUIRED,
 };
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::request::LibraryCandidateScope;
@@ -25,6 +25,7 @@ use {
 };
 
 use crate::decide::stat_executor::Executed;
+use crate::decide::stat_log_reader::LogReader;
 use crate::decide::stat_support::refusal;
 use crate::decide::SharedState;
 
@@ -47,9 +48,9 @@ pub fn param<'a>(request: &'a DecideRequest, name: &str) -> Result<Option<&'a Ty
 }
 
 /// The set of tools the parameter `tool_set` of a question names, if it has one
-/// (MEDULLA-DECISION-ENGINE-R134.110.8). The guard of `Decide` and every reader of the library
-/// take the set from here.
-pub fn named_tools(params: &[TypedParam]) -> Result<Option<ToolSet>, String> {
+/// (MEDULLA-DECISION-ENGINE-R134.110.8), as it is stated. The guard of `Decide` and every reader
+/// of the library take the set from here; a reader takes it through [`seen_tools`].
+pub fn named_tools(params: &[TypedParam]) -> Result<Option<StatedSet>, String> {
     let mut found = params.iter().filter(|param| {
         param.name == TOOL_SET_PARAM || matches!(param.value, TypedValue::ToolSet(_))
     });
@@ -64,6 +65,18 @@ pub fn named_tools(params: &[TypedParam]) -> Result<Option<ToolSet>, String> {
             "a question has at most one tool_set, in the parameter {TOOL_SET_PARAM}"
         ))),
     }
+}
+
+/// The tools the asker may see of those the parameter `tool_set` names; all when it is absent.
+/// `reader` is the asker, or `None` for the work of the engine itself.
+pub fn seen_tools(params: &[TypedParam], reader: Option<&LogReader>) -> Result<ToolSet, String> {
+    let stated = named_tools(params)?.unwrap_or_default();
+    Ok(seen_of(&stated, reader))
+}
+
+/// What of `stated` the asker may see.
+pub fn seen_of(stated: &StatedSet, reader: Option<&LogReader>) -> ToolSet {
+    stated.seen_by(|connector| reader.is_none_or(|reader| reader.shows_connector(connector)))
 }
 
 /// Refuse a request that reads the tools or connectors of the tenant and names no set of them,
@@ -100,7 +113,10 @@ pub async fn scoped_tool_set(
     let set = asked.map(AskedTools::tool_set).unwrap_or_default();
     let of_connectors = scope.kinds.iter().any(|kind| is_connector_kind(*kind));
     require_tool_set(state, verified, of_connectors && set.is_whole()).await?;
-    Ok(set)
+    Ok(seen_of(
+        &set,
+        Some(&LogReader::served(state, verified).await),
+    ))
 }
 
 /// The integer parameter `name`, if present; any other type refuses.

@@ -56,7 +56,7 @@ fn commit_slate(
             v1::commit_context(&h.store, v1::TENANT, &format!("slate-{graph}"), nonce),
             &record,
             &digest,
-            None,
+            (None, &|_: &str| true),
         )
         .unwrap();
 }

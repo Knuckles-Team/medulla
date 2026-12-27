@@ -244,7 +244,7 @@ fn commit_assembly(h: &Harness) -> medulla_decision_types::decision::record::Dec
             v1::commit_context(&h.store, v1::TENANT, "why-not", 1),
             &record,
             &digest,
-            None,
+            (None, &|_: &str| true),
         )
         .expect("commits");
     record

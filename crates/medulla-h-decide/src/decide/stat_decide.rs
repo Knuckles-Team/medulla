@@ -725,6 +725,7 @@ pub fn decide_blocking(
                 graph_view,
                 graph_version,
                 principal: &principal,
+                reader: ctx.reader,
                 family: registry,
                 params: request.params.as_slice(),
                 policy: &policy.policy,

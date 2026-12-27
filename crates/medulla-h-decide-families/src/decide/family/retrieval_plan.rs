@@ -72,8 +72,7 @@ fn resolve_pin(
         )));
     }
     let head = ctx
-        .store
-        .current_component(ctx.tenant_id, &pin.component_id)?
+        .component(&pin.component_id)?
         .filter(|entry| entry.kind == pin.kind)
         .ok_or_else(|| {
             coded(

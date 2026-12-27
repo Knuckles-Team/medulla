@@ -76,11 +76,26 @@ def _entries(connector: str) -> list[ConnectorPackEntryContent]:
         media_type="application/json",
         body=json.dumps({"name": "find", "description": "find an order"}).encode(),
         input_schema=b'{"type":"object"}',
-        annotations=PackAnnotations(),
+        annotations=PackAnnotations(schema_tokens=10),
     )
+    parts = [
+        ConnectorPackEntryContent(
+            kind=kind,
+            uri=f"{scheme}://{connector}/{name}",
+            name=name,
+            media_type=media,
+            body=body.encode(),
+            annotations=PackAnnotations(),
+        )
+        for kind, scheme, name, media, body in (
+            (PackEntryKind.PROMPT, "prompt", "hello", "text/markdown", "Say hello."),
+            (PackEntryKind.RESOURCE, "resource", "orders", "text/plain", "The orders."),
+        )
+    ]
     contract = CONTRACT.read_text(encoding="utf-8").replace("{connector}", connector)
     return [
         tool,
+        *parts,
         ontology_entry(
             connector, "surface", SURFACE.format(ont=ONT, connector=connector)
         ),
@@ -257,6 +272,7 @@ Named = Callable[[MedullaClient, str], Awaitable[Any]]
 #: The doors that read the graph the caller names; each is asked for a pack graph.
 BY_NAME: dict[str, Named] = {
     "nodes": lambda c, graph: c.nodes.list(),
+    "label": lambda c, graph: c.nodes.list_by_label("Tool"),
     "sparql": lambda c, graph: c.rdf.sparql(ONE_ROW),
     "uql": lambda c, graph: c.query.uql("MATCH () |> LIMIT 1"),
     "text": lambda c, graph: c.query.uql("MATCH () |> TEXT 'order' |> LIMIT 1"),
@@ -299,6 +315,118 @@ def test_a_denied_pack_is_refused_by_name(doors: Doors, door: str) -> None:
     with pytest.raises(EngineResponseError) as refused:
         asyncio.run(ask(doors.shut))
     assert "ACCESS_DENIED" in str(refused.value), refused.value
+
+
+#: The feature schema that a question names.
+SCHEMAS: dict[str, Any] = {}
+KINDS = ["tool", "mcp_prompt", "mcp_resource"]
+
+
+def _library(op: str, **request: Any) -> Named:
+    """The library asked with `op`; `ID` and `SERVER` stand for the connector."""
+
+    def filled(connector: str) -> dict[str, Any]:
+        known = {"ID": f"mcp:{connector}/tool/find", "SERVER": connector}
+        return {
+            key: known.get(value, value) if isinstance(value, str) else value
+            for key, value in request.items()
+        }
+
+    async def ask(client: MedullaClient, connector: str) -> Any:
+        body = {"tenant_id": TEST_TENANT, **filled(connector)}
+        flat = op in ("current", "history")
+        asked = {"op": op, **body} if flat else {"op": op, "request": body}
+        return await client._send("AgentComponent", {"op": asked})
+
+    return ask
+
+
+async def _whole_library(client: MedullaClient, connector: str) -> Any:
+    """Every page of the library's tools, prompts and resources."""
+    pages, cursor = [], None
+    while True:
+        page = await _library("search", kinds=KINDS, limit=2, cursor=cursor)(
+            client, connector
+        )
+        pages.append([entry["component_id"] for entry in page["entries"]])
+        cursor = page.get("next_cursor")
+        if cursor is None:
+            return [
+                name for page in pages for name in page if f"mcp:{connector}/" in name
+            ]
+
+
+async def _tool_list(client: MedullaClient, connector: str) -> Any:
+    op = {"op": "list", "tenant_id": TEST_TENANT, "kind": "tool", "limit": 200}
+    page = await client._send("AgentLibrary", {"op": op})
+    return [each for each in page["entries"] if f"mcp:{connector}/" in str(each)]
+
+
+async def _tool_get(client: MedullaClient, connector: str) -> Any:
+    name = f"mcp:{connector}/tool/find"
+    op = {"op": "get", "tenant_id": TEST_TENANT, "kind": "tool", "id": name}
+    return await client._send("AgentLibrary", {"op": op})
+
+
+async def _tool_search(client: MedullaClient, connector: str) -> Any:
+    request = dc.tool_assignment_request(
+        TEST_TENANT,
+        "door.tools",
+        SCHEMAS,
+        task_text="find an order",
+        servers=[connector],
+    )
+    record = (await client._send("Decide", {"request": request}))["records"][0]
+    facts = [each["fact"] for each in record["premises"]]
+    return record["outcome"], [fact for fact in facts if "tool" in fact]
+
+
+#: The doors of the library of agents, tools, prompts and resources.
+LIBRARY: dict[str, Named] = {
+    "search": _whole_library,
+    "search_server": _library("search", kinds=KINDS, server_name="SERVER"),
+    "current": _library("current", component_id="ID"),
+    "history": _library("history", component_id="ID"),
+    "content": _library("content", component_id="ID"),
+    "content_of": _library("content", component_id="ID", entry_revision=1),
+    "tool_list": _tool_list,
+    "tool_get": _tool_get,
+    "tool_search": _tool_search,
+}
+
+
+@pytest.mark.parametrize("door", LIBRARY)
+def test_a_denied_pack_answers_in_the_library_as_one_nobody_imported(
+    doors: Doors, door: str
+) -> None:
+    """The person hears of it what it hears of a connector that is not there."""
+    SCHEMAS.update(doors.schema)
+
+    async def told(client: MedullaClient, connector: str) -> str:
+        try:
+            answer = str(await LIBRARY[door](client, connector))
+        except EngineResponseError as refused:
+            answer = f"refused: {refused}"
+        return answer.replace(connector, "CONNECTOR")
+
+    async def exercise() -> None:
+        system = await connect(doors.graph)
+        person = await connect(doors.graph, context=doors.person)
+        gone = f"gone-{uuid.uuid4().hex[:8]}"
+        try:
+            deadline = time.monotonic() + 180
+            nobody = await told(person, gone)
+            for connector in (doors.shut, doors.open):
+                while await told(system, connector) == nobody:
+                    assert time.monotonic() < deadline, f"no answer of {connector}"
+                    await asyncio.sleep(0.5)
+            assert await told(person, doors.open) != nobody
+            assert await told(person, doors.shut) == nobody
+        finally:
+            await person.close()
+            await system.close()
+
+    asyncio.run(exercise())
 
 
 #: The doors that read one graph and no pack beside it, whoever asks.

@@ -756,6 +756,18 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T683 [US6] MEDULLA-DECISION-ENGINE-R046.751 Topology admission hot path
 - [ ] T684 [US7] MEDULLA-DECISION-ENGINE-R134.751 Hot-path proof: tool relevance over the tools of a whole installation
 - [ ] T3487 [US7] MEDULLA-DECISION-ENGINE-R134.110.8 A question about tools names its tools
+- [ ] T3644 [US7] MEDULLA-DECISION-ENGINE-R134.110.10 Narrow a named tool set by the denied packs
+  - Files: `crates/medulla-decision-statistical-types/src/decision/tool_set.rs`, `crates/medulla-h-decide-base/src/decide/tool_index.rs`, `crates/medulla-h-decide-base/src/decide/family/support.rs`, `crates/medulla-persistence-records/src/connector_pack_rows/visibility.rs`, `crates/medulla-h-admin-content/src/admin/agent.rs`.
+  - Types: `StatedSet`, `CatalogNumbers`.
+  - Wire: no change.
+  - Machine: none.
+  - Storage: none.
+  - Outcome: The answer must equal the one for a connector that nobody imported.
+  - Refusal triggers: none.
+  - Out of scope: the ids that a published agent pins.
+  - Release: 3.3.6.
+  - Docs: none.
+  - Accept: `pytest tests/decide/test_ranking_only_narrows_served.py tests/typed_packs/test_a_denied_pack_at_every_door_served.py -q`.
 - [ ] T685 [US8] MEDULLA-DECISION-ENGINE-R650.1 Model
 - [ ] T686 [US8] MEDULLA-DECISION-ENGINE-R650.2.1 Persist descriptors and derive reliability
 - [ ] T687 [US8] MEDULLA-DECISION-ENGINE-R650.2.2 Generate the power descriptor

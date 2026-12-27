@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 use medulla_decision_statistical_types::decision::tool_set::{
-    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
+    StatedSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS,
 };
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
@@ -399,8 +399,8 @@ pub struct DesignationAsk {
 
 impl DesignationAsk {
     /// The tools the question may see.
-    pub fn tool_set(&self) -> ToolSet {
-        ToolSet::of(&self.servers, &self.tools)
+    pub fn tool_set(&self) -> StatedSet {
+        StatedSet::of(&self.servers, &self.tools)
     }
 }
 

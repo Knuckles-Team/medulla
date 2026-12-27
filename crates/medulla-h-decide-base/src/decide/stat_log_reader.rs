@@ -7,6 +7,7 @@ use super::SharedState;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_isolation::isolation::PackSight;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::connector_pack_rows::{component_is_shown, pack_is_shown};
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::record_key;
@@ -65,6 +66,20 @@ impl LogReader {
             packs,
             ..Self::of(verified)
         }
+    }
+
+    /// Whether the connector is shown to this reader: no rule denies it the graph of its pack.
+    pub fn shows_connector(&self, connector: &str) -> bool {
+        pack_is_shown(|graph| self.packs.reads(graph), &self.tenant_id, connector)
+    }
+
+    /// Whether the component `component_id` is shown: that of a pack with the pack.
+    pub fn shows_component(&self, component_id: &str) -> bool {
+        component_is_shown(
+            |graph| self.packs.reads(graph),
+            &self.tenant_id,
+            component_id,
+        )
     }
 
     pub(super) fn sees(&self, entry: &DecisionLogEntry) -> bool {

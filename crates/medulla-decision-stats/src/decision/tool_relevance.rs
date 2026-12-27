@@ -83,17 +83,19 @@ pub struct UnpricedTool {
     pub connector: String,
 }
 
-/// Which tools a question may see: what its role allows, of the set it names.
-struct Asked {
+/// Which tools a question may see: what its role allows, of the set it names, without what the
+/// rules take from the asker.
+pub struct SeenTools {
     allowed: Option<BTreeSet<String>>,
     set: ToolSet,
 }
 
-impl Asked {
-    fn new(request: &ToolAssignmentRequest, allowlist: Option<&[String]>) -> Self {
+impl SeenTools {
+    /// `allowlist` is the `toolset_refs` of the role's published toolset; `None` applies none.
+    pub fn new(set: ToolSet, allowlist: Option<&[String]>) -> Self {
         Self {
             allowed: allowlist.map(|list| list.iter().cloned().collect()),
-            set: request.tool_set(),
+            set,
         }
     }
 
@@ -132,8 +134,7 @@ impl ToolCatalog {
     }
 
     /// Per tool, whether this question may see it.
-    fn seen(&self, request: &ToolAssignmentRequest, allowlist: Option<&[String]>) -> Vec<bool> {
-        let asked = Asked::new(request, allowlist);
+    fn seen(&self, asked: &SeenTools) -> Vec<bool> {
         self.tools
             .iter()
             .map(|tool| tool.visible && asked.sees(&tool.entry.tool_id, &tool.connector))
@@ -141,12 +142,7 @@ impl ToolCatalog {
     }
 
     /// The tools this question may see that have no known cost, so that no ranking holds them.
-    pub fn left_out<'a>(
-        &'a self,
-        request: &ToolAssignmentRequest,
-        allowlist: Option<&[String]>,
-    ) -> Vec<&'a str> {
-        let asked = Asked::new(request, allowlist);
+    pub fn left_out<'a>(&'a self, asked: &SeenTools) -> Vec<&'a str> {
         self.unpriced
             .iter()
             .filter(|tool| asked.sees(&tool.tool_id, &tool.connector))
@@ -172,8 +168,7 @@ fn ranks<S: Copy>(
 /// Rank the tools of `catalog` for `request` by reciprocal-rank fusion of the
 /// lexical and embedding arms.
 ///
-/// `allowlist` is the `toolset_refs` of the role's published toolset; `None`
-/// applies no allowlist. `rrf_k` is the knob `tool_relevance.rrf_k`. The result
+/// `asked` are the tools the question may see. `rrf_k` is the knob `tool_relevance.rrf_k`. The result
 /// holds every tool the question may see, best first: fused score descending, then
 /// tool id. `relevance_q32` is the fused score over its maximum
 /// (`arms / (rrf_k + 1)`), a Q32 value in `[0, 1]`. A tool embedding whose length
@@ -181,10 +176,10 @@ fn ranks<S: Copy>(
 pub fn fuse_tool_ranks(
     catalog: &ToolCatalog,
     request: &ToolAssignmentRequest,
-    allowlist: Option<&[String]>,
+    asked: &SeenTools,
     rrf_k: u32,
 ) -> Result<Vec<AssignedTool>, ToolRelevanceError> {
-    let seen = catalog.seen(request, allowlist);
+    let seen = catalog.seen(asked);
     let tools = catalog.tools.len();
 
     // Lexical arm: only a tool with a positive score has a lexical rank.
@@ -393,6 +388,17 @@ mod tests {
         ]
     }
 
+    /// The ranking for an asker from whom no rule takes a tool.
+    fn ranked_of(
+        catalog: &ToolCatalog,
+        request: &ToolAssignmentRequest,
+        allowlist: Option<&[String]>,
+        rrf_k: u32,
+    ) -> Result<Vec<AssignedTool>, ToolRelevanceError> {
+        let asked = SeenTools::new(request.tool_set().seen_by(|_| true), allowlist);
+        fuse_tool_ranks(catalog, request, &asked, rrf_k)
+    }
+
     fn ids(ranked: &[AssignedTool]) -> Vec<&str> {
         ranked.iter().map(|tool| tool.tool_id.as_str()).collect()
     }
@@ -401,7 +407,7 @@ mod tests {
     #[test]
     fn fused_order_and_visible_only_scores() {
         let request = request("export the quarterly report", Some(vec![ONE, 0]));
-        let ranked = fuse_tool_ranks(&catalog(), &request, None, 60).unwrap();
+        let ranked = ranked_of(&catalog(), &request, None, 60).unwrap();
 
         // t1 leads both arms; t3 is second lexically (export) and second by
         // cosine (45 degrees); t2 is orthogonal; t4 has no embedding and no
@@ -432,12 +438,12 @@ mod tests {
         );
         hidden.visible = false;
         with_hidden.push(hidden);
-        let again = fuse_tool_ranks(&catalog_of(with_hidden), &request, None, 60).unwrap();
+        let again = ranked_of(&catalog_of(with_hidden), &request, None, 60).unwrap();
         assert_eq!(again, ranked);
 
         // The role allowlist filters first: t1 is not in it, so it never ranks.
         let allow = vec!["t2".to_string(), "t3".to_string()];
-        let restricted = fuse_tool_ranks(&catalog(), &request, Some(&allow), 60).unwrap();
+        let restricted = ranked_of(&catalog(), &request, Some(&allow), 60).unwrap();
         assert_eq!(ids(&restricted), ["t3", "t2"]);
 
         // The servers of the question filter in the same way: the scores are those of a
@@ -445,26 +451,24 @@ mod tests {
         let mut within = request.clone();
         within.servers = Some(BoundedVec::new(vec!["t2".into(), "t3".into()]).unwrap());
         assert_eq!(
-            fuse_tool_ranks(&catalog(), &within, None, 60).unwrap(),
+            ranked_of(&catalog(), &within, None, 60).unwrap(),
             restricted
         );
         // Single tools take part beside the servers, or alone.
         within.servers = Some(BoundedVec::new(vec!["t2".into()]).unwrap());
         within.tools = Some(BoundedVec::new(vec!["t3".into()]).unwrap());
-        let beside = fuse_tool_ranks(&catalog(), &within, None, 60).unwrap();
+        let beside = ranked_of(&catalog(), &within, None, 60).unwrap();
         within.servers = None;
         within.tools = Some(BoundedVec::new(vec!["t2".into(), "t3".into()]).unwrap());
-        let alone = fuse_tool_ranks(&catalog(), &within, None, 60).unwrap();
+        let alone = ranked_of(&catalog(), &within, None, 60).unwrap();
         assert_eq!((&beside, &alone), (&restricted, &restricted));
         within.tools = None;
         within.servers = Some(BoundedVec::default());
-        assert!(fuse_tool_ranks(&catalog(), &within, None, 60)
-            .unwrap()
-            .is_empty());
+        assert!(ranked_of(&catalog(), &within, None, 60).unwrap().is_empty());
 
         // Without a task embedding the lexical arm alone ranks, and relevance
         // is scaled by one arm.
-        let text_only = fuse_tool_ranks(
+        let text_only = ranked_of(
             &catalog(),
             &self::request("export the quarterly report", None),
             None,
@@ -476,7 +480,7 @@ mod tests {
         assert!(text_only[0].relevance_q32 >= ONE - 1);
 
         // A different embedding length is refused with the typed code.
-        let mismatched = fuse_tool_ranks(
+        let mismatched = ranked_of(
             &catalog(),
             &self::request("export", Some(vec![ONE, 0, 0])),
             None,

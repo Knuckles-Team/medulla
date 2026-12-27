@@ -47,9 +47,10 @@ use {
 };
 
 use medulla_decision_statistical_types::decision::tool_set::ToolSet;
-use medulla_h_decide_base::decide::family::support::named_tools;
+use medulla_h_decide_base::decide::family::support::seen_tools;
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_base::decide::stat_classes::{current_rules, derive, DerivedClasses};
+use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_support::refusal;
 use medulla_persistence_catalog_ledgers::decision_record::within;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -566,6 +567,8 @@ pub struct CandidateRead<'a> {
     pub graph_version: u64,
     /// The asking principal.
     pub principal: &'a str,
+    /// The asker with what it may read, or `None` for the work of the engine itself.
+    pub reader: Option<&'a LogReader>,
     /// The question's family.
     pub family: &'a dyn DecisionFamily,
     /// The question's typed params.
@@ -588,13 +591,14 @@ pub fn read_candidates(
         graph_view,
         graph_version,
         principal,
+        reader,
         family,
         params,
         policy,
     } = *read;
     match source {
         CandidateSource::AgentLibrary { scope } => {
-            let set = named_tools(params)?.unwrap_or_default();
+            let set = seen_tools(params, reader)?;
             library_candidates(store, tenant_id, scope, &set)
         }
         CandidateSource::Declared { options } => {

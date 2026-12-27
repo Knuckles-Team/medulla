@@ -64,8 +64,7 @@ fn published(
     kind: AgentComponentKind,
 ) -> Result<bool, String> {
     Ok(ctx
-        .store
-        .current_component(ctx.tenant_id, component_id)?
+        .component(component_id)?
         .is_some_and(|entry| entry.kind == kind))
 }
 

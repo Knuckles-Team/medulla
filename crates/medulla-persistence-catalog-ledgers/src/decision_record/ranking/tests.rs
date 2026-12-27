@@ -74,7 +74,7 @@ fn the_best_of_many_matches_are_kept_and_the_record_says_how_many_there_were() {
     let digest = record.inputs.catalog_digest.clone();
     let context = commit_context(&store, TENANT, "commit-best", 200);
     store
-        .commit_decision_record(context, &record, &digest, None)
+        .commit_decision_record(context, &record, &digest, (None, &|_: &str| true))
         .expect("commits");
 }
 

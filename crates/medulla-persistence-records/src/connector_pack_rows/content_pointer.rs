@@ -32,6 +32,12 @@ pub struct ConnectorPackContentPointer {
     pub media_type: String,
 }
 
+/// The words for a component that is not there.
+pub const COMPONENT_UNKNOWN: &str = "agent component does not exist";
+/// The words for a revision that is not there.
+pub const COMPONENT_REVISION_UNKNOWN: &str =
+    "COMPONENT_REVISION_UNKNOWN: the tenant has no such revision of the component";
+
 impl AgentLibraryStore {
     /// Resolve a component revision and its engine-body holder in one Agent
     /// Library snapshot. A content reference without the exact holder is never
@@ -52,16 +58,13 @@ impl AgentLibraryStore {
                 .get((tenant_id, component_id))
                 .map_err(|error| error.to_string())?
                 .map(|value| value.value())
-                .ok_or_else(|| "agent component does not exist".to_string())?,
+                .ok_or_else(|| COMPONENT_UNKNOWN.to_string())?,
         };
         let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
         let entry = revisions
             .get((tenant_id, component_id, revision))
             .map_err(|error| error.to_string())?
-            .ok_or_else(|| {
-                "COMPONENT_REVISION_UNKNOWN: the tenant has no such revision of the component"
-                    .to_string()
-            })?;
+            .ok_or_else(|| COMPONENT_REVISION_UNKNOWN.to_string())?;
         let entry: medulla_agent_types::agent_component::AgentComponentEntry =
             super::decode_stored(entry.value(), "agent component revision")?;
         let body_hex = entry

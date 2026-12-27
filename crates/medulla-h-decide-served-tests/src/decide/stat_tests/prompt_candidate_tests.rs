@@ -352,7 +352,7 @@ async fn a_narrowed_scope_of_more_than_one_record_holds_commits() {
         let context = commit_context(&h.store, TENANT, key, nonce);
         let digest = &record.inputs.catalog_digest;
         h.store
-            .commit_decision_record(context, record, digest, None)
+            .commit_decision_record(context, record, digest, (None, &|_: &str| true))
     };
     commit("narrowed", 200, &decided.record).expect("commits");
     publish(201, "skill-late");

@@ -31,7 +31,7 @@ pub const MAX_TASK_EMBEDDING: usize = 4096;
 /// Most capabilities one request may require.
 pub const MAX_REQUIRED_CAPABILITIES: usize = 64;
 use medulla_decision_statistical_types::decision::tool_set::{
-    ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS, TOOL_SET_REQUIRED,
+    StatedSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS, TOOL_SET_REQUIRED,
 };
 
 /// Refusal: `top_k` outside `1..=50`.
@@ -335,8 +335,8 @@ impl std::error::Error for ToolRelevanceError {}
 
 impl ToolAssignmentRequest {
     /// The tools the question may see.
-    pub fn tool_set(&self) -> ToolSet {
-        ToolSet::of(&self.servers, &self.tools)
+    pub fn tool_set(&self) -> StatedSet {
+        StatedSet::of(&self.servers, &self.tools)
     }
 
     /// Decode a wire value. A `top_k` outside `1..=50` is `TOP_K_OUT_OF_RANGE`,

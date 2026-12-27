@@ -20,7 +20,6 @@ use medulla_agent_types::agent_component::{
     AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind,
 };
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentLibraryMutationContext};
-use medulla_decision_policy_types::decision::approval::RecordedApproval;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::record::DecisionRecord,
@@ -71,7 +70,7 @@ pub trait TopologyDecisionCommitExt {
         expected_catalog_digest: &str,
         evidence: AgentGraphPublishRequest,
         coordinator_txn: &str,
-        approval: Option<&RecordedApproval>,
+        committer: super::Committer<'_>,
     ) -> Result<TopologyCommitParts, String>;
 }
 
@@ -83,8 +82,9 @@ impl TopologyDecisionCommitExt for AgentLibraryStore {
         expected_catalog_digest: &str,
         evidence: AgentGraphPublishRequest,
         coordinator_txn: &str,
-        approval: Option<&RecordedApproval>,
+        committer: super::Committer<'_>,
     ) -> Result<TopologyCommitParts, String> {
+        let (approval, shows) = committer;
         validate_context(self, &context)?;
         if record.tenant_id != context.tenant_id {
             return Err("ACCESS_DENIED: the record belongs to another tenant".to_string());
@@ -158,7 +158,7 @@ impl TopologyDecisionCommitExt for AgentLibraryStore {
                 },
             ),
             |txn, next_revision, replay_context| {
-                snapshot_check(txn, record)?;
+                snapshot_check(txn, record, shows)?;
                 sources::check_sources(txn, record)?;
                 // Fences: any admission other than this transaction's own that holds a
                 // component the record was decided over, or the evidence graph pins, blocks the

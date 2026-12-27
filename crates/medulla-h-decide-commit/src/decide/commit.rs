@@ -424,6 +424,9 @@ async fn commit(
                 .collect()
         })
         .unwrap_or_default();
+    let committer =
+        medulla_h_decide_base::decide::stat_log_reader::LogReader::served(state, verified).await;
+    let shows = |connector: &str| committer.shows_connector(connector);
     let written = medulla_h_decide_base::decide::telemetry::stage(
         medulla_h_decide_base::decide::telemetry::Stage::Commit,
         "assembly",
@@ -440,7 +443,7 @@ async fn commit(
                         &expected_catalog_digest,
                         topology.evidence,
                         &txn_id,
-                        approval.as_ref(),
+                        (approval.as_ref(), &shows),
                     )
                     .map(|parts| (parts.record, Some(parts.evidence_revision)))
             }
@@ -449,7 +452,7 @@ async fn commit(
                     context,
                     &record,
                     &expected_catalog_digest,
-                    approval.as_ref(),
+                    (approval.as_ref(), &shows),
                 )
                 .map(|written| (written, None)),
         },

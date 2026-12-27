@@ -66,6 +66,10 @@ pub const DECISION_BODY_REF_PREFIX: &str = "eg-decision:";
 /// (MEDULLA-DECISION-ENGINE-R019.100.2): the canonical JSON of the receipt.
 pub const APPROVAL_ATTRIBUTE: &str = "approval";
 
+/// Who commits a record: the receipt of the approval, if any, and which connectors are shown to
+/// the committer. The candidates are read again with the same eyes as at the decision.
+pub type Committer<'a> = (Option<&'a RecordedApproval>, &'a dyn Fn(&str) -> bool);
+
 type KindRange<'a> = redb::Range<'a, (&'static str, &'static str, &'static str), u64>;
 
 fn refuse(code: DecisionErrorCode, detail: impl std::fmt::Display) -> String {
@@ -269,7 +273,7 @@ pub trait DecisionRecordExt {
         context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
-        approval: Option<&RecordedApproval>,
+        committer: Committer<'_>,
     ) -> Result<AgentComponentWriteResult, String>;
 }
 
@@ -379,7 +383,7 @@ impl DecisionRecordExt for AgentLibraryStore {
         mut context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
-        approval: Option<&RecordedApproval>,
+        committer: Committer<'_>,
     ) -> Result<AgentComponentWriteResult, String> {
         validate_context(self, &context)?;
         if record.tenant_id != context.tenant_id {
@@ -391,6 +395,7 @@ impl DecisionRecordExt for AgentLibraryStore {
                 "the expected catalog is not the record's",
             ));
         }
+        let (approval, shows) = committer;
         if let Some(existing) = self.current_component(&context.tenant_id, &record.record_id)? {
             return committed_replay(existing, record);
         }
@@ -416,7 +421,7 @@ impl DecisionRecordExt for AgentLibraryStore {
                 },
             ),
             |txn, next_revision, replay_context| {
-                snapshot_check(txn, record)?;
+                snapshot_check(txn, record, shows)?;
                 sources::check_sources(txn, record)?;
                 AgentComponentEntry::create(
                     draft,
@@ -464,6 +469,7 @@ fn committed_replay(
 fn snapshot_check(
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     record: &DecisionRecord,
+    shows: &dyn Fn(&str) -> bool,
 ) -> Result<(), String> {
     let tenant_id = record.tenant_id.as_str();
     let kinds = txn.open_read_table(medulla_storage::AGENT_COMPONENT_KINDS)?;
@@ -504,6 +510,7 @@ fn snapshot_check(
     };
     let asked = record.inputs.request.tool_set.as_ref();
     let set = asked.map(AskedTools::tool_set).unwrap_or_default();
+    let set = set.seen_by(shows);
     let current = scan_scope(
         |kind: AgentComponentKind| kinds.range_from((tenant_id, kind.as_str(), "")),
         tenant_id,

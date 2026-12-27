@@ -500,7 +500,9 @@ async fn guidance_names_only_the_tools_the_asker_named() {
         let question =
             medulla_h_decide_base::decide::stat_usage_guidance::question_of(&request).unwrap();
         let mut read = read_of(pack(vec![]), &[]);
-        read.facts = read.facts.within(&question.tools, CONNECTOR);
+        read.facts = read
+            .facts
+            .within(&question.tools.seen_by(|_| true), CONNECTOR);
         decide_with_read(&h, &request, read)
     };
     let whole = answer(&["notes"], &[]).unwrap();

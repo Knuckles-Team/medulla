@@ -7,6 +7,8 @@
 //! `plan_explicit_tasks`. Evaluate-only: nothing is written. The plan reads the canonical
 //! workflow and the binding links of its step nodes only, never a source format (R704.9).
 
+use medulla_h_decide_base::decide::family::support::seen_of;
+use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -168,7 +170,7 @@ impl Binder<'_> {
             self.policy,
             &asked,
         ) {
-            Ok((_, ranked)) => ranked,
+            Ok(ranking) => ranking.tools,
             Err(detail) => {
                 self.failure.borrow_mut().get_or_insert(detail);
                 Vec::new()
@@ -182,7 +184,11 @@ impl Binder<'_> {
         let BindingTarget::Tool { server, tool, .. } = target else {
             return true;
         };
-        let set = self.asked.tool_set();
+        let shown = |reader: &LogReader| reader.shows_connector(server);
+        if !self.ctx.reader.is_none_or(shown) {
+            return false;
+        }
+        let set = seen_of(&self.asked.tool_set(), self.ctx.reader);
         set.holds(tool, server) || set.holds(&format!("mcp:{server}/tool/{tool}"), server)
     }
 

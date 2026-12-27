@@ -437,13 +437,12 @@ fn profile_facts(
 /// task-class and profile-node facts through the tenant-filtered graph view.
 /// An absent graph fact stays `None` and is never read as `false`.
 pub(crate) fn read_facts(
-    store: &AgentLibraryStore,
-    tenant_id: &str,
+    ctx: &ExecutionContext,
     body: &HarnessConfigRequestBody,
     options: &[DeclaredOption],
     graph_view: Option<&GraphView>,
 ) -> Result<HarnessFacts, String> {
-    let profile = profile_facts(store, tenant_id, body)?;
+    let profile = profile_facts(ctx.store, ctx.tenant_id, body)?;
     let row_of = |iri: &str| graph_view.and_then(|view| view.node_row_object(iri));
     let shell_centric =
         medulla_agent_types::agent_ontology::shell_centric_for_task(&body.task_class, |iri| {
@@ -471,7 +470,7 @@ pub(crate) fn read_facts(
         shell_centric,
         task_token_upper_bound,
         plan_scaffold_no_gain,
-        read_only_claims: read_only_claims(store, tenant_id, options)?,
+        read_only_claims: read_only_claims(ctx, options)?,
     })
 }
 
@@ -782,14 +781,13 @@ const READ_ONLY_FACT_PREFIX: &str = "harness_config.tool_read_only=";
 /// library only; an id the library does not hold, or a tool that makes no
 /// read-only claim, adds nothing (MEDULLA-TYPED-PACKS-R045.7).
 fn read_only_claims(
-    store: &AgentLibraryStore,
-    tenant_id: &str,
+    ctx: &ExecutionContext,
     options: &[DeclaredOption],
 ) -> Result<Vec<ReadOnlyClaim>, String> {
     let mut out = Vec::new();
     for option in options {
-        let Some(entry) = store
-            .current_component(tenant_id, &option.option_id)
+        let Some(entry) = ctx
+            .component(&option.option_id)
             .map_err(invalid_parameter)?
         else {
             continue;
@@ -976,7 +974,7 @@ fn conclude_config(
     let options: &[DeclaredOption] = applied
         .as_ref()
         .map_or(declared, |applied| applied.options.as_slice());
-    let facts = read_facts(ctx.store, ctx.tenant_id, &body, options, graph_view)?;
+    let facts = read_facts(ctx, &body, options, graph_view)?;
     derive_config(
         body,
         declared,

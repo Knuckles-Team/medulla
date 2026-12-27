@@ -889,7 +889,7 @@ async fn an_assembly_reads_only_the_tools_its_asker_names() {
     assert!(refused.starts_with("TOOL_SET_REQUIRED"), "{refused}");
 
     let read = |set: Option<AskedTools>| {
-        let set = set.unwrap().tool_set();
+        let set = set.unwrap().tool_set().seen_by(|_| true);
         let scope = &asked.candidates;
         let found = h.store.assembly_candidates(TENANT, scope, &set).unwrap();
         found

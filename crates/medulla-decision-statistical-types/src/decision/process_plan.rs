@@ -11,7 +11,7 @@ use medulla_types_contract::refusal_code::RefusalCode;
 
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
-use super::tool_set::{ToolSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS};
+use super::tool_set::{StatedSet, MAX_ASKED_SERVERS, MAX_ASKED_TOOLS};
 
 /// A step the plan needs a binding for has none (MEDULLA-CQ-ORCH-R704.6).
 pub const PROCESS_STEP_UNBOUND: &str = "PROCESS_STEP_UNBOUND";
@@ -120,8 +120,8 @@ pub struct ProcessPlanRequest {
 
 impl ProcessPlanRequest {
     /// The tools the question may see.
-    pub fn tool_set(&self) -> ToolSet {
-        ToolSet::of(&self.servers, &self.tools)
+    pub fn tool_set(&self) -> StatedSet {
+        StatedSet::of(&self.servers, &self.tools)
     }
 }
 

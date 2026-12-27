@@ -136,7 +136,7 @@ async fn commit_decision(state: &test_support::SharedState) -> Decision {
             decision_fixture::commit_context(&store, TENANT, "order-decision", 1),
             &record,
             &catalog_digest,
-            None,
+            (None, &|_: &str| true),
         )
         .expect("the decision record commits under the test tenant");
     Decision {

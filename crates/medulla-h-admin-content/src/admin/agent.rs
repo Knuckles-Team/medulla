@@ -6,6 +6,7 @@ use tokio::sync::RwLock;
 
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::context::bind_agent_library_context;
+use medulla_persistence_records::connector_pack_rows::{component_is_shown, pack_is_shown};
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
@@ -119,6 +120,11 @@ pub async fn handle_agent_component(
         Ok(store) => store,
         Err(response) => return response,
     };
+    let sight = state.read().await.isolation.pack_sight(verified.agent_id());
+    let shows = |id: &str| component_is_shown(|graph| sight.reads(graph), verified.tenant(), id);
+    if let Some(unknown) = as_unknown(&op, req_id, &shows) {
+        return unknown;
+    }
     match op {
         AgentComponentOp::Publish { request } => {
             component_publish(state, &store, req_id, verified, request).await
@@ -133,7 +139,7 @@ pub async fn handle_agent_component(
             component_id,
         } => component_history(&store, req_id, tenant_id, component_id),
         AgentComponentOp::Status { request } => component_status(&store, req_id, verified, request),
-        AgentComponentOp::Search { request } => component_search(&store, req_id, request),
+        AgentComponentOp::Search { request } => component_search(&store, req_id, request, &shows),
         AgentComponentOp::Content { request } => {
             super::component_content::handle_component_content(
                 state, &store, req_id, verified, request,
@@ -187,6 +193,52 @@ pub async fn handle_agent_component(
             super::skill_admission::handle_admit_skill_upgrade(&store, req_id, request)
         }
     }
+}
+
+/// The answer to a read of a component whose pack a rule takes from the caller, in the words for
+/// one that is not there. `None` when the component is shown or the operation reads none.
+#[cfg(feature = "redb")]
+fn as_unknown(
+    op: &medulla_agent_types::agent_component::AgentComponentOp,
+    req_id: u64,
+    shows: &dyn Fn(&str) -> bool,
+) -> Option<Response> {
+    use medulla_agent_types::agent_component::AgentComponentOp;
+    use medulla_persistence_records::connector_pack_rows::content_pointer::{
+        COMPONENT_REVISION_UNKNOWN, COMPONENT_UNKNOWN,
+    };
+    let (component_id, words) = match op {
+        AgentComponentOp::Current { component_id, .. } => {
+            return (!shows(component_id)).then(|| {
+                Response::ok(
+                    req_id,
+                    ResultPayload::of_ref::<
+                        medulla_protocol_types::result_contract::storage::AgentComponentCurrent,
+                    >(&None),
+                )
+            })
+        }
+        AgentComponentOp::History { component_id, .. } => {
+            return (!shows(component_id)).then(|| {
+                Response::ok(
+                    req_id,
+                    ResultPayload::of_ref::<
+                        medulla_protocol_types::result_contract::storage::AgentComponentHistory,
+                    >(&Vec::new()),
+                )
+            })
+        }
+        AgentComponentOp::Content { request } => match request.entry_revision {
+            None => (&request.component_id, COMPONENT_UNKNOWN),
+            Some(_) => (&request.component_id, COMPONENT_REVISION_UNKNOWN),
+        },
+        AgentComponentOp::ExportBlueprint { request } => {
+            (&request.component_id, COMPONENT_REVISION_UNKNOWN)
+        }
+        AgentComponentOp::Render { request } => (&request.component_id, COMPONENT_REVISION_UNKNOWN),
+        _ => return None,
+    };
+    (!shows(component_id)).then(|| Response::err(req_id, words))
 }
 
 /// `AgentComponent.record_source_effect`: keep the receipt of an approved
@@ -560,8 +612,9 @@ fn component_search(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     request: medulla_agent_types::agent_component::AgentComponentSearchRequest,
+    shows: &dyn Fn(&str) -> bool,
 ) -> Response {
-    match store.search_components(&request) {
+    match store.search_components_for(&request, shows) {
         Ok(page) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
@@ -603,6 +656,24 @@ pub async fn handle_agent_template(
         Ok(store) => store,
         Err(response) => return response,
     };
+    let sight = state.read().await.isolation.pack_sight(verified.agent_id());
+    let shows = |name: &str| pack_is_shown(|graph| sight.reads(graph), verified.tenant(), name);
+    let hidden = |template_id: &str| {
+        let head = store.current_template(verified.tenant(), template_id)?;
+        let connector = head.as_ref().and_then(|entry| entry.origin.connector());
+        Ok::<_, String>(!connector.is_none_or(&shows))
+    };
+    let unknown = match &op {
+        AgentTemplateOp::Current { template_id, .. }
+        | AgentTemplateOp::History { template_id, .. } => hidden(template_id),
+        AgentTemplateOp::Instantiate { request } => hidden(&request.template_id),
+        _ => Ok(false),
+    };
+    match unknown {
+        Ok(false) => {}
+        Ok(true) => return unknown_template(&op, req_id),
+        Err(error) => return Response::err(req_id, error),
+    }
     match op {
         AgentTemplateOp::Publish { request } => template_publish(&store, req_id, verified, request),
         AgentTemplateOp::Retire { request } => template_retire(&store, req_id, verified, request),
@@ -618,7 +689,7 @@ pub async fn handle_agent_template(
         AgentTemplateOp::Instantiate { request } => {
             template_instantiate(&store, req_id, verified, request)
         }
-        AgentTemplateOp::List { request } => template_list(&store, req_id, request),
+        AgentTemplateOp::List { request } => template_list(&store, req_id, request, &shows),
     }
 }
 
@@ -768,8 +839,9 @@ fn template_list(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     request: medulla_agent_types::agent_template::AgentTemplateListRequest,
+    shows: &dyn Fn(&str) -> bool,
 ) -> Response {
-    match store.list_templates(&request) {
+    match store.list_templates_for(&request, shows) {
         Ok(page) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
@@ -777,6 +849,34 @@ fn template_list(
             >(&page),
         ),
         Err(error) => Response::err(req_id, error),
+    }
+}
+
+/// The answer to a read of a template whose pack a rule takes from the caller, in the words for one
+/// that is not there.
+#[cfg(feature = "redb")]
+fn unknown_template(
+    op: &medulla_agent_types::agent_template::AgentTemplateOp,
+    req_id: u64,
+) -> Response {
+    use medulla_agent_types::agent_template::AgentTemplateOp;
+    match op {
+        AgentTemplateOp::Current { .. } => Response::ok(
+            req_id,
+            ResultPayload::of_ref::<
+                medulla_protocol_types::result_contract::storage::AgentTemplateCurrent,
+            >(&None),
+        ),
+        AgentTemplateOp::History { .. } => Response::ok(
+            req_id,
+            ResultPayload::of_ref::<
+                medulla_protocol_types::result_contract::storage::AgentTemplateHistory,
+            >(&Vec::new()),
+        ),
+        _ => Response::err(
+            req_id,
+            medulla_persistence_records::agent_template::TEMPLATE_UNKNOWN,
+        ),
     }
 }
 
@@ -1032,6 +1132,8 @@ pub async fn handle_agent_library(
         Ok(store) => store,
         Err(response) => return response.into(),
     };
+    let sight = state.read().await.isolation.pack_sight(verified.agent_id());
+    let shows = |id: &str| component_is_shown(|graph| sight.reads(graph), verified.tenant(), id);
     match op {
         medulla_agent_types::agent_library::AgentLibraryOp::Publish { request } => {
             library_publish(&store, req_id, verified, request)
@@ -1061,16 +1163,16 @@ pub async fn handle_agent_library(
             req_id,
             verified,
             &tenant_id,
-            kind.unwrap_or_default(),
-            lifecycle,
+            (kind.unwrap_or_default(), lifecycle),
             (limit, cursor.as_deref()),
+            &shows,
         )
         .into(),
         medulla_agent_types::agent_library::AgentLibraryOp::Get {
             tenant_id,
             kind,
             id,
-        } => library_get(&store, req_id, verified, &tenant_id, kind, &id).into(),
+        } => library_get(&store, req_id, verified, &tenant_id, kind, &id, &shows).into(),
     }
 }
 
@@ -1208,9 +1310,12 @@ fn library_list(
     req_id: u64,
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: &str,
-    kind: medulla_agent_types::agent_library::AgentLibraryKind,
-    lifecycle: Option<medulla_agent_types::agent_library::AgentLibraryLifecycle>,
+    (kind, lifecycle): (
+        medulla_agent_types::agent_library::AgentLibraryKind,
+        Option<medulla_agent_types::agent_library::AgentLibraryLifecycle>,
+    ),
     (limit, cursor): (Option<u32>, Option<&str>),
+    shows: &dyn Fn(&str) -> bool,
 ) -> Response {
     use medulla_agent_types::agent_library::{
         unsupported_kind_refusal, AgentLibraryKind, AgentLibraryListEntry, AgentLibraryPage,
@@ -1228,7 +1333,7 @@ fn library_list(
         // The tool library is the component library's tool heads, paged by the one component
         // scan (MEDULLA-TYPED-PACKS-R011.2).
         AgentLibraryKind::Tool => store
-            .search_components(
+            .search_components_for(
                 &medulla_agent_types::agent_component::AgentComponentSearchRequest {
                     tenant_id: tenant_id.to_string(),
                     task: None,
@@ -1240,6 +1345,7 @@ fn library_list(
                     server_name: None,
                     upstream_name: None,
                 },
+                shows,
             )
             .map(|found| AgentLibraryPage {
                 entries: found
@@ -1273,6 +1379,7 @@ fn library_get(
     tenant_id: &str,
     kind: medulla_agent_types::agent_library::AgentLibraryKind,
     id: &str,
+    shows: &dyn Fn(&str) -> bool,
 ) -> Response {
     use medulla_agent_types::agent_library::{
         unsupported_kind_refusal, AgentLibraryKind, AgentLibraryListEntry,
@@ -1292,6 +1399,7 @@ fn library_get(
                     ..AgentLibraryListEntry::from(&current.entry)
                 })
             }),
+        AgentLibraryKind::Tool if !shows(id) => Ok(None),
         AgentLibraryKind::Tool => store.current_component(tenant_id, id).map(|entry| {
             entry
                 .filter(|entry| {

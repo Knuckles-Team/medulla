@@ -32,7 +32,6 @@ use std::sync::Arc;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
 use medulla_agent_types::agent_ontology::{native_under, CAPABILITY_ROOT};
-use medulla_decision_statistical_types::decision::tool_set::ToolSet;
 use medulla_decision_stats::decision::skill_evolution::{
     merge_candidates, MergeParams, SkillEntry,
 };
@@ -40,7 +39,8 @@ use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, TypedParam, TypedValue,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_h_decide_base::decide::family::support::named_tools;
+use medulla_h_decide_base::decide::family::support::seen_tools;
+use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -97,11 +97,6 @@ const FULL_SCORE: i64 = 1i64 << 32;
 const PPM: i64 = 1_000_000;
 /// Fixed-point scale of a stored embedding component handed to the detector.
 const EMBEDDING_SCALE: f64 = 1_000_000.0;
-
-/// The connectors whose skills take part (MEDULLA-DECISION-ENGINE-R134.110.8).
-fn asked_tools(request: &DecideRequest) -> Result<ToolSet, String> {
-    Ok(named_tools(request.params.as_slice())?.unwrap_or_default())
-}
 
 /// The family of the `skill_evolution` question kind.
 pub struct SkillEvolutionFamily;
@@ -304,7 +299,12 @@ fn evolve(
     };
     let traces = candidate_traces(request)?;
     let pair = named_pair(request)?;
-    let read = library_candidates(ctx.store, ctx.tenant_id, scope, &asked_tools(request)?)?;
+    let read = library_candidates(
+        ctx.store,
+        ctx.tenant_id,
+        scope,
+        &seen_tools(request.params.as_slice(), ctx.reader)?,
+    )?;
     if let Some((a, b)) = &pair {
         check_pair(&read.entries, a, b)?;
     }
@@ -412,7 +412,9 @@ pub async fn with_skill_embeddings(
     else {
         return Ok(request);
     };
-    let read = library_candidates(store, &request.tenant_id, scope, &asked_tools(&request)?)?;
+    let reader = LogReader::served(state, verified).await;
+    let set = seen_tools(request.params.as_slice(), Some(&reader))?;
+    let read = library_candidates(store, &request.tenant_id, scope, &set)?;
     let vectors = graph_vectors(state, verified, &graph).await?;
     let mut embeddings: BTreeMap<String, Vec<i32>> = BTreeMap::new();
     for entry in &read.entries {
