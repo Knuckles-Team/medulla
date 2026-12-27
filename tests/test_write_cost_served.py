@@ -168,6 +168,20 @@ def _limited(item: str) -> dict:
     return request
 
 
+def _wait_until_requests_count(client: SyncMedullaClient) -> None:
+    """After a kill a start refuses by name until no old request can come again."""
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            client.health()
+            return
+        except EngineResponseError as refusal:
+            if "AUTH_REPLAY_WINDOW_UNSEALED" not in str(refusal):
+                raise
+            assert time.monotonic() < deadline, refusal
+            time.sleep(0.2)
+
+
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R028.2.3")
 def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
     tmp_path: Path,
@@ -201,6 +215,7 @@ def test_a_kill_while_the_open_items_are_first_read_leaves_nothing_half(
                 auth_secret=SECRET,
                 verified_context=request_context(),
             )
+            _wait_until_requests_count(client)
             if attempt < len(delays):
                 killer = threading.Timer(delays[attempt], process.kill)
                 killer.start()

@@ -43,6 +43,18 @@ pub fn discover_indexed_shards(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(indexed.into_iter().map(|(_, path)| path).collect())
 }
 
+/// The shard files that a start finds: those of a finished layout, or what a first start left that
+/// ended early. No shard of the second kind holds a row yet, and the start goes on with it.
+pub fn shards_at_start(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    if unfinished_shard_count(dir)?.is_none() {
+        return discover_indexed_shards(dir);
+    }
+    Ok(indexed_shards(dir)?
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect())
+}
+
 /// The shard files of `dir` with their numbers, in order.
 fn indexed_shards(dir: &Path) -> Result<Vec<(usize, PathBuf)>, String> {
     let entries = std::fs::read_dir(dir)
@@ -192,6 +204,7 @@ mod tests {
         assert!(discover_current_shards(dir)
             .unwrap_err()
             .contains("start the engine once"));
+        assert_eq!(shards_at_start(dir).unwrap().len(), 1);
         assert_eq!(reconcile_shard_layout(dir, 8), Ok(4));
         for index in [0, 1, 3] {
             std::fs::write(dir.join(shard_filename(index)), b"").unwrap();

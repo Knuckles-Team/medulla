@@ -38,8 +38,8 @@ def _found(sock, text: str) -> int | str:
     reply = rpc(sock, "Uql", {"text": text})
     if reply.get("error"):
         return str(reply["error"])
-    told = str(reply)
-    return sum(f"note-{number}'" in told for number in range(2 * ROWS))
+    rows = msgpack.unpackb(reply["result"])["Rows"]["rows"]
+    return len({row["id"] for row in rows if row["id"].startswith("note-")})
 
 
 def _text_indexes(data: Path) -> list[Path]:

@@ -75,6 +75,7 @@ pub(super) fn discover(data_dir: &Path) -> Result<Vec<StoreFile>, String> {
 /// index files that wait for their own offline upgrade. A store file that this version does not
 /// know refuses the command by its name, so none is left out in silence.
 pub(super) fn discover_complete(data_dir: &Path, rebind: bool) -> Result<Vec<StoreFile>, String> {
+    medulla_store::redb_layout::discover_indexed_shards(data_dir)?;
     let mut stores = discover(data_dir)?;
     let known: BTreeSet<PathBuf> = stores.iter().map(|store| store.path.clone()).collect();
     let semantic_index = data_dir.join(SEMANTIC_INDEX_DIR);
@@ -162,12 +163,10 @@ fn is_regular_file(path: &Path) -> bool {
 }
 
 fn shard_files(data_dir: &Path) -> Result<Vec<StoreFile>, String> {
-    Ok(
-        medulla_store::redb_layout::discover_indexed_shards(data_dir)?
-            .into_iter()
-            .map(|path| StoreFile::new(data_dir, path, Some(OwnerLayout::GraphShard)))
-            .collect(),
-    )
+    Ok(medulla_store::redb_layout::shards_at_start(data_dir)?
+        .into_iter()
+        .map(|path| StoreFile::new(data_dir, path, Some(OwnerLayout::GraphShard)))
+        .collect())
 }
 
 fn named_files(data_dir: &Path) -> Vec<StoreFile> {
