@@ -70,6 +70,8 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
         verified_context: ctx.verified_context,
         core: ctx.core,
         persistence: ctx.persistence,
+        #[cfg(feature = "security")]
+        policy: None,
         #[cfg(feature = "raft")]
         routed_raft: ctx.routed_raft,
     };

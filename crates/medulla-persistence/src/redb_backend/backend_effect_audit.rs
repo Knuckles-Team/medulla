@@ -96,6 +96,61 @@ impl RedbBackend {
     }
 }
 
+/// One plan or checkpoint that a process wrote for the submitter of a run
+/// (MEDULLA-IDENTITY-R760.41).
+pub struct PublicationAudit<'a> {
+    pub tenant: &'a str,
+    /// The process that holds the lease.
+    pub principal: &'a str,
+    /// The persistence id of the person whose run it is.
+    pub submitter: &'a str,
+    pub op: &'static str,
+    pub run_id: &'a str,
+    pub revision: u64,
+    pub payload_digest: &'a str,
+}
+
+impl RedbBackend {
+    /// Append the audit row of a committed publication. A retry writes the same row once.
+    pub async fn audit_publication(
+        &self,
+        graph_fname: &str,
+        entry: PublicationAudit<'_>,
+    ) -> Result<(), String> {
+        #[cfg(feature = "security")]
+        {
+            let digest = |text: String| hex::encode(sha2::Sha256::digest(text.as_bytes()));
+            let event = medulla_store::redb_store::OperationAuditEvent {
+                tenant: entry.tenant.to_string(),
+                principal: entry.principal.to_string(),
+                op: entry.op.to_string(),
+                surface: "engine".to_string(),
+                params_sha256: digest(format!("{}\0{}", entry.run_id, entry.payload_digest)),
+                status: medulla_store::redb_store::audit_status::AuditStatus::settled(
+                    medulla_store::redb_store::audit_machine::AuditEvent::Succeed,
+                ),
+                request_id: digest(format!(
+                    "{}\0{}\0{}",
+                    entry.op, entry.run_id, entry.revision
+                )),
+                audit_class: "event".to_string(),
+                subject_iri: None,
+                policy_iri: None,
+                evidence: std::collections::BTreeMap::from([(
+                    "submitter".to_string(),
+                    entry.submitter.to_string(),
+                )]),
+            };
+            let outcome = medulla_store::redb_store::audit_machine::AuditEvent::Succeed;
+            self.audit_append_settled(graph_fname, &event, outcome)
+                .await?;
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = (graph_fname, entry);
+        Ok(())
+    }
+}
+
 /// One administrative operation on the whole engine, for its audit rows.
 pub struct AdminAudit<'a> {
     /// The verified tenant id, as `AuditList` looks the rows up.

@@ -300,12 +300,22 @@ fn refuse_foreign_staged_rows(
         return writer.refuse_changed_rows(ctx.core, &judged, kept);
     }
     if keeps_stored_queries(method) {
-        use medulla_kernel::kernel::dispatch_support::{judged_as_marked_row_work, MarkedRowWork};
-        return judged_as_marked_row_work(MarkedRowWork::StoredQuery, || {
+        return judged_as_what_it_keeps(method, || {
             writer.refuse_changed_rows(ctx.core, operations, kept)
         });
     }
     writer.refuse_changed_rows(ctx.core, operations, kept)
+}
+
+/// Run `judge`, in which a method that writes the engine's records of stored queries may write
+/// them; for any other method nothing changes.
+pub(super) fn judged_as_what_it_keeps<T>(method: &Method, judge: impl FnOnce() -> T) -> T {
+    use medulla_kernel::kernel::dispatch_support::{judged_as_marked_row_work, MarkedRowWork};
+    if keeps_stored_queries(method) {
+        judged_as_marked_row_work(MarkedRowWork::StoredQuery, judge)
+    } else {
+        judge()
+    }
 }
 
 /// Whether `method` writes the engine's records of stored queries and nothing else

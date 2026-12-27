@@ -58,6 +58,8 @@ class Session:
     def __init__(self) -> None:
         self.word = uuid.uuid4().hex[:12]
         self.ann, self.bob = (f"usr:{who}-{self.word}" for who in ("ann", "bob"))
+        # Known to the identity store, which takes over nobody registered elsewhere.
+        self.cat = f"usr:cat-{self.word}"
         self.service = f"service:promoter-{self.word}"
         register_commons_agents(self.ann, self.bob, self.service)
         self.open: list[SyncMedullaClient] = []
@@ -215,11 +217,11 @@ def test_a_receipt_in_the_request_approves_no_record(session: Session) -> None:
 def _record_delegation(
     session: Session, operations: list[str], **more: Any
 ) -> dict[str, Any]:
-    """An administrator records a run of an agent for ann; the context of that run."""
+    """An administrator records a run of an agent for cat; the context of that run."""
     name = f"dlg-{uuid.uuid4().hex}"
     record = {
         "tenant": TEST_TENANT,
-        "principal": session.ann,
+        "principal": session.cat,
         "tool": "",
         "kind": "agent_run",
         "run_id": f"run-{session.word}",
@@ -227,8 +229,13 @@ def _record_delegation(
         "operations": operations,
         "expires_at": int(time.time() * 1000) + 600_000,
     }
-    record_for(session.ann, name, record)
-    return {**request_context(agent_id=session.service, **more), "delegation_id": name}
+    record_for(session.cat, name, record, holds=("kg:read", "kg:write", "kg:admin"))
+    return {
+        **request_context(
+            agent_id=session.service, scopes=["identity:delegate"], **more
+        ),
+        "delegation_id": name,
+    }
 
 
 #: Every kind of approval the engine records, with parameters that name nothing real.
@@ -280,7 +287,7 @@ APPROVALS: dict[str, tuple[str, dict[str, Any]]] = {
             "op": {
                 "op": "writeback",
                 "tenant_id": TEST_TENANT,
-                "computation": {"op": "approve", "queue_id": "q", "proposal_id": "p"},
+                "computation": {"kind": "approve", "queue_id": "q", "proposal_id": "p"},
             }
         },
     ),
@@ -354,7 +361,7 @@ def test_a_run_approves_nothing_in_the_name_of_its_person(
     method, params = APPROVALS[what]
     told = "ACCESS_DENIED: a run approves nothing in the name of its person"
     verified = _record_delegation(session, ["kg:write", "kg:admin"])
-    chained = request_context(agent_id=session.service, principal=session.ann)
+    chained = request_context(agent_id=session.service, principal=session.cat)
     for context in (verified, chained):
         run = SyncMedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
@@ -364,11 +371,12 @@ def test_a_run_approves_nothing_in_the_name_of_its_person(
         session.open.append(run)
         with pytest.raises(EngineResponseError, match=told):
             run._send(method, params, GRAPH)
-    # The same words of the person herself reach the operation.
-    try:
-        session.person(session.ann)._send(method, params, GRAPH)
-    except EngineResponseError as refused:
-        assert told not in str(refused)
+    # The same words of a person herself reach the operation.
+    for person in (session.of(session.cat), session.person(session.ann)):
+        try:
+            person._send(method, params, GRAPH)
+        except EngineResponseError as refused:
+            assert told not in str(refused)
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R760.40")

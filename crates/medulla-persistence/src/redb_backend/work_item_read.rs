@@ -18,7 +18,7 @@ use medulla_work_types_orchestration::{
     work_market::GapListRequest, work_market::GapPage, work_market::GapView,
 };
 
-use super::RedbBackend;
+use super::{PublishingCaller, RedbBackend, RunPublisher};
 
 /// A snapshot read keyed by `(graph, tenant, id)` -- the shape of every typed
 /// tenant-bound point read below.
@@ -246,20 +246,21 @@ impl RedbBackend {
         .await
     }
 
-    pub async fn current_plan_owner(
+    /// What `caller` is to the run whose plan it publishes (MEDULLA-IDENTITY-R760.41).
+    pub async fn current_plan_publisher(
         &self,
         graph_fname: &str,
         tenant: &str,
         run_id: &str,
-        actor: &str,
-    ) -> Result<bool, String> {
-        self.owner_point_read(
-            graph_fname,
-            tenant,
-            run_id,
-            actor,
-            medulla_work_store::redb_store::work_item::current_plan::is_owner,
-        )
+        caller: PublishingCaller,
+    ) -> Result<Option<RunPublisher>, String> {
+        let graph = graph_fname.to_owned();
+        let (tenant, run_id) = (tenant.to_owned(), run_id.to_owned());
+        self.read_snapshot(graph_fname, move |shard, crypto| {
+            medulla_work_store::redb_store::work_item::current_plan::publisher(
+                shard, &graph, &tenant, &run_id, &caller, crypto,
+            )
+        })
         .await
     }
 
@@ -293,16 +294,17 @@ impl RedbBackend {
 }
 
 impl RedbBackend {
-    pub async fn checkpoint_owner(
+    /// What `caller` is to the run whose checkpoint it publishes (MEDULLA-IDENTITY-R760.41).
+    pub async fn checkpoint_publisher(
         &self,
         graph_fname: &str,
         request: medulla_work_types::run_checkpoint::GetRunCheckpointRequest,
-        actor: &str,
-    ) -> Result<bool, String> {
-        let (graph, actor) = (graph_fname.to_owned(), actor.to_owned());
+        caller: PublishingCaller,
+    ) -> Result<Option<RunPublisher>, String> {
+        let graph = graph_fname.to_owned();
         self.read_snapshot(graph_fname, move |shard, crypto| {
-            medulla_work_store::redb_store::work_item::checkpoint::is_owner(
-                shard, &graph, &request, &actor, crypto,
+            medulla_work_store::redb_store::work_item::checkpoint::publisher(
+                shard, &graph, &request, &caller, crypto,
             )
         })
         .await

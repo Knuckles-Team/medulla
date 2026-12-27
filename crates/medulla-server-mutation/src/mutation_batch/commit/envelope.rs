@@ -400,6 +400,7 @@ fn publish_vectors(
             .map_err(|error| format!("committed embedding for '{node_id}': {error}"))?;
     }
     drop(semantic);
+    crate::mutation::name_vector_declaration(core, &envelope.mutation);
     report_vectors(core, &vectors.added, envelope, shard);
     Ok(())
 }

@@ -80,6 +80,9 @@ where
         Ok(payload) => Response::ok(ctx.req_id, payload),
         Err(error) => Response::err(ctx.req_id, error),
     };
+    if super::commit_encode::writes_vectors(method) {
+        super::commit_encode::name_vector_declaration(ctx.core, &committed.record.batch);
+    }
     let indexes_maintained = preserves_node_derived_indexes(method);
     commit_finalize(
         ctx,

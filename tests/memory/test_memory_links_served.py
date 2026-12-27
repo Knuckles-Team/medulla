@@ -123,7 +123,10 @@ class Desk:
             "kind": "agent_run",
             "run_id": run,
             **({"agent": self.agent} if named else {}),
-            "operations": ["memory:read", "memory:write", "node:read", "node:write"],
+            "operations": [
+                *("memory:read", "memory:write", "node:read", "node:write"),
+                "query:unified",
+            ],
             "expires_at": int(time.time() * 1000) + 600_000,
         }
         request = {"work_item_id": delegation, "record": record}

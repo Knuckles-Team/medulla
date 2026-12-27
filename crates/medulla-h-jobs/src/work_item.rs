@@ -19,6 +19,8 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 mod effect_evidence;
 #[cfg(feature = "redb")]
 mod lease_kind_policy;
+#[cfg(feature = "redb")]
+mod publication;
 
 /// Already-authorized graph and placement context for one WorkItem transition.
 pub struct HandleContext<'a> {
@@ -28,6 +30,9 @@ pub struct HandleContext<'a> {
     pub verified_context: &'a VerifiedRequestContext,
     pub core: &'a Arc<GraphCore>,
     pub persistence: &'a Option<Arc<dyn PersistenceBackend>>,
+    /// The stored rights, for a publication that a process writes for the submitter of a run.
+    #[cfg(feature = "security")]
+    pub policy: Option<Arc<dyn medulla_isolation::rbac_persist::RbacPolicyStore>>,
     #[cfg(feature = "raft")]
     pub routed_raft: &'a Option<medulla_raft::raft::multi::RoutedRaftHandle>,
 }
@@ -138,23 +143,17 @@ pub(crate) async fn commit_verified_work_item(
     placement_fence: Option<u64>,
     method: Method,
 ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
-    let is_plan = matches!(
-        &method,
-        Method::PublishCurrentPlan { .. } | Method::PublishRunCheckpoint { .. }
-    );
-    let method = prepare_private_publication(ctx, method).await?;
-    let principal = if is_plan {
-        Some(ctx.verified_context.principal())
-    } else {
-        ctx.caller
-    };
-    medulla_server_mutation::mutation_batch::commit_work_item(
+    #[cfg(feature = "redb")]
+    let (method, publication) = publication::prepare(ctx, method).await?;
+    #[cfg(not(feature = "redb"))]
+    let method = refuse_private_publication(method)?;
+    let commit = medulla_server_mutation::mutation_batch::commit_work_item(
         medulla_server_mutation::mutation_batch::WorkItemCommitRequest::new(
             ctx.persistence.as_ref(),
             ctx.core,
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: ctx.req_id,
-                principal,
+                principal: ctx.caller,
             },
             Some(ctx.verified_context.idempotency_key()),
             ctx.graph_name,
@@ -163,8 +162,12 @@ pub(crate) async fn commit_verified_work_item(
         )
         .with_attempt_nonce(ctx.verified_context.attempt_nonce())
         .with_placement_fencing_token(placement_fence),
-    )
-    .await
+    );
+    #[cfg(feature = "redb")]
+    if let Some(publication) = publication {
+        return publication.commit(ctx, commit).await;
+    }
+    commit.await
 }
 
 /// EH-558: the engine, not the client, names who retired a sealed record -- the
@@ -194,119 +197,15 @@ fn stamp_decided_by(method: Method, caller: Option<&str>) -> Result<Method, Stri
     Ok(Method::TransitionControlLease { request })
 }
 
-/// Only private publications replace body retry keys with verified transport identity.
-async fn prepare_private_publication(
-    ctx: &HandleContext<'_>,
-    method: Method,
-) -> Result<Method, String> {
-    match method {
-        Method::PublishCurrentPlan { mut request } => {
-            request.idempotency_key = verified_publication_key(ctx, &request.tenant)?;
-            request.validate()?;
-            prepare_current_plan(ctx, *request).await
-        }
-        Method::PublishRunCheckpoint { mut request } => {
-            request.idempotency_key = verified_publication_key(ctx, &request.tenant)?;
-            let snapshot = &mut request.snapshot;
-            for reference in snapshot
-                .short_term
-                .iter_mut()
-                .chain(&mut snapshot.long_term)
-            {
-                let caller = || ctx.verified_context.agent_id().to_string();
-                reference.owner.get_or_insert_with(caller);
-            }
-            request.validate()?;
-            prepare_checkpoint(ctx, request).await
-        }
-        other => Ok(other),
-    }
-}
-
-fn verified_publication_key(ctx: &HandleContext<'_>, tenant: &str) -> Result<String, String> {
-    medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(
-        tenant,
-        ctx.verified_context.tenant(),
-    )?;
-    Ok(ctx.verified_context.idempotency_key().to_string())
-}
-
-#[cfg(feature = "redb")]
-fn publication_authority<'a>(
-    ctx: &'a HandleContext<'_>,
-    kind: &str,
-) -> Result<
-    (
-        &'a medulla_persistence::redb_backend::RedbBackend,
-        String,
-        String,
-    ),
-    String,
-> {
-    let backend = ctx
-        .persistence
-        .as_ref()
-        .and_then(|backend| backend.as_redb())
-        .ok_or_else(|| format!("{kind} publication requires native persistence"))?;
-    let actor =
-        medulla_server_api::batch_compile::principal_fingerprint(ctx.verified_context.principal())?;
-    Ok((
-        backend,
-        medulla_kernel::persist::sanitize(ctx.graph_name),
-        actor,
-    ))
-}
-
-/// Authorization precedes the ledger lookup even for an expired historical retry.
-async fn prepare_current_plan(
-    ctx: &HandleContext<'_>,
-    request: medulla_decision_outcome_types::current_plan::PublishCurrentPlanRequest,
-) -> Result<Method, String> {
-    #[cfg(feature = "redb")]
-    {
-        let (backend, graph, actor) = publication_authority(ctx, "current-plan")?;
-        if !backend
-            .current_plan_owner(&graph, &request.tenant, &request.snapshot.run_id, &actor)
-            .await?
-        {
-            return Err("ACCESS_DENIED: current-plan owner unavailable".into());
-        }
-        Ok(Method::PublishCurrentPlan {
-            request: Box::new(request),
-        })
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let _ = (ctx, request);
-        Err("current-plan publication requires native persistence".into())
-    }
-}
-
-/// Owner authorization precedes the native retry ledger, including old receipts.
-async fn prepare_checkpoint(
-    ctx: &HandleContext<'_>,
-    request: medulla_work_types::run_checkpoint::PublishRunCheckpointRequest,
-) -> Result<Method, String> {
-    #[cfg(feature = "redb")]
-    {
-        let (backend, graph, actor) = publication_authority(ctx, "checkpoint")?;
-        let read = medulla_work_types::run_checkpoint::GetRunCheckpointRequest {
-            tenant: request.tenant.clone(),
-            work_item_id: request.work_item_id.clone(),
-            run_id: request.run_id.clone(),
-            context_id: request.context_id.clone(),
-            current_claim: None,
-        };
-        if !backend.checkpoint_owner(&graph, read, &actor).await? {
-            return Err("ACCESS_DENIED: checkpoint owner unavailable".into());
-        }
-        Ok(Method::PublishRunCheckpoint { request })
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let _ = (ctx, request);
-        Err("checkpoint publication requires native persistence".into())
-    }
+/// The plan and the checkpoints of a run are kept by native persistence only.
+#[cfg(not(feature = "redb"))]
+fn refuse_private_publication(method: Method) -> Result<Method, String> {
+    let kind = match &method {
+        Method::PublishCurrentPlan { .. } => "current-plan",
+        Method::PublishRunCheckpoint { .. } => "checkpoint",
+        _ => return Ok(method),
+    };
+    Err(format!("{kind} publication requires native persistence"))
 }
 
 #[cfg(all(test, feature = "redb"))]

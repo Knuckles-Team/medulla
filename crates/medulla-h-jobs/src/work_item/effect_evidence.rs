@@ -58,6 +58,28 @@ async fn audit(
     let Some(redb) = ctx.persistence.as_ref().and_then(|p| p.as_redb()) else {
         return Ok(());
     };
+    in_the_chain(ctx, |graph, tenant, principal| async move {
+        redb.audit_effect_write(
+            &graph,
+            medulla_persistence::redb_backend::EffectAudit {
+                tenant: &tenant,
+                principal: &principal,
+                op,
+                result,
+                now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+            },
+        )
+        .await
+    })
+    .await
+}
+
+/// Append audit rows of a committed work-item write to the chain of its graph. `append` gets the
+/// graph, and the tenant and the principal of the verified caller.
+pub(super) async fn in_the_chain<F: std::future::Future<Output = Result<(), String>>>(
+    ctx: &HandleContext<'_>,
+    append: impl FnOnce(String, String, String) -> F,
+) -> Result<(), String> {
     // The append commits a batch in the graph's scope: it runs with its publication under
     // the graph lock, which the work-item commit that precedes it has released.
     let _held =
@@ -67,15 +89,10 @@ async fn audit(
     let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
         ctx.verified_context,
     )?;
-    redb.audit_effect_write(
-        &medulla_kernel::persist::sanitize(ctx.graph_name),
-        medulla_persistence::redb_backend::EffectAudit {
-            tenant: authority.tenant_scope(),
-            principal: authority.actor_scope(),
-            op,
-            result,
-            now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-        },
+    append(
+        medulla_kernel::persist::sanitize(ctx.graph_name),
+        authority.tenant_scope().to_string(),
+        authority.actor_scope().to_string(),
     )
     .await?;
     // Every appended audit entry is one admitted maintenance batch: the scope version is

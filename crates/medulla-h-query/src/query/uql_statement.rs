@@ -199,7 +199,7 @@ pub(crate) async fn handle_uql(
         &stmt_for_run,
         &legs,
         &policy_digest,
-        embeddings,
+        (embeddings, &snap),
     ) {
         // MEDULLA-FEDERATED-QUERY-R706.11: a request under shape policies is evaluated, so
         // its record is owed; a cached answer would owe none.
@@ -455,7 +455,7 @@ fn uql_cache_key(
     stmt: &medulla_uql::Statement,
     legs: &ServedPlanLegs,
     policy_digest: &str,
-    embeddings: Option<u64>,
+    (embeddings, view): (Option<u64>, &medulla_graph_core::graph::GraphView),
 ) -> Result<Option<(u128, Option<medulla_query_cache::dep_scope::DepSet>)>, String> {
     use medulla_uql::{Body, Mode};
     if stmt.mode == Mode::Profile || !legs.cache_admissible() {
@@ -464,7 +464,7 @@ fn uql_cache_key(
     let payload = msgpack_bytes(&(text, params, policy_digest))?;
     let hash = served_cache_hash(ctx, "uql", payload, legs);
     let dep = match (&stmt.body, stmt.mode, stmt.annotations.any()) {
-        (Body::Pipeline(plan), Mode::Run, false) => served_dependency_set(plan, embeddings),
+        (Body::Pipeline(plan), Mode::Run, false) => served_dependency_set(plan, embeddings, view),
         _ => None,
     };
     Ok(Some((hash, dep)))

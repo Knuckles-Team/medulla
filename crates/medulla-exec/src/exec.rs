@@ -67,6 +67,7 @@ pub mod propagate_history;
 mod string_eq;
 // MEDULLA-ORCH-VOCAB-R014.8 — the composed ontology's subclass closure behind a label scan.
 mod subclass_closure;
+pub use subclass_closure::classes_below;
 // EH-529 — the `EVENTS` shape-event stage (feeds the existing `CEP` NFA).
 #[cfg(feature = "timeseries")]
 mod events;

@@ -124,6 +124,8 @@ class Run:
         ada = self.office.ada
         request["context"].update(subject_id=ada, agent_id=ada)
         request["metadata"] = {"delegation_id": delegation}
+        # The cases of this file share the queue of one tenant.
+        request["max_tenant_in_flight"] = 4_096
         self.office.person.work_items.submit(request)
         return item
 

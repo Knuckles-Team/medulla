@@ -230,14 +230,15 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     # assignments of the asset (MEDULLA-TYPED-PACKS-R802.3): a caller the
     # assignments do not govern is refused — and it must be a caller of its
     # own, not the fixture's steward principal under test roles.
-    # The reviewer is a member of the graph (graph-level Read) without the steward
+    # The reviewer is a member of the graph (graph-level Read and Write) without the steward
     # role, so the steward check, not the graph's read gate, is what answers.
     role = "classification-readers"
     try:
         client.rbac.add_role(role)
     except EngineResponseError:
         pass  # another case on this engine already created it
-    client.rbac.add_grant(role, {"Graph": graph}, "Read")
+    for action in ("Read", "Write"):
+        client.rbac.add_grant(role, {"Graph": graph}, action)
     client.consensus.register_identity(
         "plain-reviewer",
         "Agent",

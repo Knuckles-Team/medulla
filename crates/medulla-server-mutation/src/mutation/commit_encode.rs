@@ -214,6 +214,9 @@ pub(super) async fn commit_staged_with_receipt(
             format!("durable mutation projection publish failed: {error}"),
         );
     }
+    if row_delta.operations().iter().any(writes_vectors) {
+        name_vector_declaration(ctx.core, &batch);
+    }
     commit_finalize(
         ctx,
         plan,
@@ -265,6 +268,30 @@ pub(super) fn preserves_node_derived_indexes(method: &Method) -> bool {
             | Method::DeclareEmbeddingSpace { .. }
             | Method::InvalidateEdge { .. }
     )
+}
+
+/// Whether `method` writes or declares vectors.
+pub(super) fn writes_vectors(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::AddEmbedding { .. } | Method::DeclareEmbeddingSpace { .. }
+    )
+}
+
+/// Name the committed `batch` in the declaration of the vectors in memory that it made, as the
+/// store names it (MEDULLA-FEDERATED-QUERY-R039.1.8).
+pub(crate) fn name_vector_declaration(
+    core: &GraphCore,
+    batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+) {
+    use medulla_protocol_types::mutation_batch::MUTATION_ACTOR_HEADER;
+    let writer = batch
+        .outbox
+        .iter()
+        .find_map(|intent| intent.headers.get(MUTATION_ACTOR_HEADER));
+    if let Some(by) = writer {
+        core.name_vector_declaration(by, batch.created_at_ms);
+    }
 }
 
 pub(crate) async fn publish_committed_row_delta(

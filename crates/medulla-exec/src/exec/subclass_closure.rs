@@ -41,6 +41,15 @@ pub(super) fn closure_of(view: &GraphView) -> Arc<Ancestors> {
     built
 }
 
+/// The classes whose nodes a scan of `label` answers beside those that carry it themselves.
+pub fn classes_below(view: &GraphView, label: &str) -> Vec<String> {
+    let ancestors = closure_of(view);
+    let below = ancestors
+        .iter()
+        .filter(|(_, reached)| reached.contains(label));
+    below.map(|(class, _)| class.clone()).collect()
+}
+
 /// True when one of the node's class labels -- the `type`/`node_type`/`label`
 /// scalars and the `labels` array, the SAME fields
 /// [`medulla_graph_core::graph::node_carries_label`] reads -- reaches `label`

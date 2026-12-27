@@ -132,6 +132,15 @@ OWN = {
     ("session", "renew_reference"),
     ("user", "resolve"),
 }
+# The run that acts under a delegation moves its end; everybody else is refused by name.
+OF_ITS_RUN = {("delegation", "extend")}
+RUNNING = [*SCOPES, "work:write"]
+A_MOVED_END = {
+    "tenant": "none",
+    "delegation_id": "none",
+    "work_item_id": "none",
+    "remaining_work_ms": 1,
+}
 
 
 def _sample(annotation: object) -> object:
@@ -186,6 +195,7 @@ ADMINISTERED = (
     - BROKERED
     - PROVISIONED
     - OWN
+    - OF_ITS_RUN
     - {("delegation", "record"), ("mfa", "remove_webauthn")}
 )
 
@@ -275,7 +285,7 @@ def test_a_scope_admits_nobody_without_a_standing(tmp_path: Path):
         _bootstrap(socket_path)
         # The System identity ended the first setup; the store holds nobody yet.
         early = _admitted(socket_path, "nobody", set(OPERATIONS))
-        assert early <= READS | DIRECTORY
+        assert early <= READS | DIRECTORY | OF_ITS_RUN
 
         with _client(socket_path, TEST_AGENT_ID, scopes=SCOPES) as system:
             _install(system)
@@ -293,14 +303,23 @@ def test_a_scope_admits_nobody_without_a_standing(tmp_path: Path):
             )
 
         # No scope of the token counts for a person whose roles do not give it.
-        assert _admitted(socket_path, plain, set(OPERATIONS) - OWN) <= {
-            ("delegation", "record"),
-            ("mfa", "remove_webauthn"),
-        }
+        assert (
+            _admitted(socket_path, plain, set(OPERATIONS) - OWN)
+            <= {
+                ("delegation", "record"),
+                ("mfa", "remove_webauthn"),
+            }
+            | OF_ITS_RUN
+        )
         for stranger in ("nobody", "agent-x"):
             assert (
-                _admitted(socket_path, stranger, set(OPERATIONS)) == READS | DIRECTORY
+                _admitted(socket_path, stranger, set(OPERATIONS) - OF_ITS_RUN)
+                == READS | DIRECTORY
             )
+        for other in (plain, "nobody", "agent-x", boss, TEST_AGENT_ID):
+            with _client(socket_path, other, scopes=RUNNING) as client:
+                with pytest.raises(EngineResponseError, match="DELEGATION_INVALID"):
+                    _identity(client, "delegation", "extend", A_MOVED_END)
         # The registered broker does the broker's work and administers nothing.
         assert _admitted(socket_path, BROKER, ADMINISTERED) == set()
         assert _admitted(socket_path, BROKER, BROKERED) == BROKERED - FOR_A_SESSION

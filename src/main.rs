@@ -733,7 +733,9 @@ async fn spawn_optional_service_listeners(
     spawn_metrics_listener(args.metrics_addr.as_deref()).await?;
     // ── Commits the last process left half written (MEDULLA-DURABLE-KERNEL-R034.2) ─────
     // Finished before any listener opens, so no request reads one graph with a commit and another
-    // without it.
+    // without it. The catalog comes first: without it no graph is known, neither to these commits
+    // nor to a request.
+    recover_durable_catalog(state).await?;
     #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
     medulla_server::open_receipts::finish_at_start(state).await;
     spawn_sparql_listener(state, args.sparql_addr.as_deref()).await?;
@@ -762,7 +764,6 @@ async fn spawn_optional_service_listeners(
     spawn_stomp_listener(state).await?;
     spawn_s3_listener(state).await?;
     spawn_kvcache_listener(state).await?;
-    recover_durable_catalog(state).await?;
     medulla_h_admin::connector_pack_projection::spawn(state.clone());
     // MEDULLA-ORCH-VOCAB-R003.6.1: Agent Library entries into the tenant graph.
     medulla_h_admin_content::agent_library_projection::spawn(state.clone());

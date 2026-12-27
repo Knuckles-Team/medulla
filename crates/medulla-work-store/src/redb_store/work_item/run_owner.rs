@@ -69,6 +69,62 @@ pub fn owned(
         && property_string(row, "node_type") == "WorkItem"
 }
 
+/// Who writes the state of a run: its plan and its checkpoints (MEDULLA-IDENTITY-R760.41).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunPublisher {
+    /// The submitter of the run itself.
+    Submitter,
+    /// The process that claimed the run for its submitter.
+    For {
+        submitter: String,
+        /// The delegation the run was admitted under.
+        delegation_id: Option<String>,
+    },
+}
+
+/// The caller of a publication: the principal, and the persistence id a claim keeps.
+#[derive(Clone)]
+pub struct PublishingCaller {
+    pub principal: String,
+    pub claimant: String,
+}
+
+/// The submitter whose run `actor` writes for: itself, or the one its claim named. The lease is
+/// judged apart from this.
+pub(super) fn owner_written_for(
+    row: &serde_json::Map<String, serde_json::Value>,
+    actor: &str,
+) -> Option<String> {
+    let owner = row.get("run_owner_binding")?.get("principal")?.as_str()?;
+    (owner == actor || lease_holder::works_for_submitter(row, actor)).then(|| owner.to_owned())
+}
+
+/// What `caller` is to the run of `row`, `None` when it writes nothing of it.
+pub(super) fn publisher(
+    row: &serde_json::Map<String, serde_json::Value>,
+    (graph, tenant, run_id, id): (&str, &str, &str, &str),
+    caller: &PublishingCaller,
+) -> Option<RunPublisher> {
+    let owned_by = |owner: &str| binding_matches(row, graph, tenant, run_id, id, owner);
+    if owned_by(&caller.principal) {
+        return Some(RunPublisher::Submitter);
+    }
+    let owner = owner_written_for(row, &caller.claimant).filter(|owner| owned_by(owner))?;
+    if owner == caller.claimant {
+        return Some(RunPublisher::Submitter);
+    }
+    let submitter = medulla_work_types_orchestration::work_item_read::submitter_of_row(row)?;
+    let delegation_id = row
+        .get(ADMISSION_REQUEST)
+        .and_then(|admission| admission.pointer("/metadata/delegation_id"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Some(RunPublisher::For {
+        submitter: submitter.principal,
+        delegation_id,
+    })
+}
+
 /// Historical owner-bound evidence, independent of current execution authority.
 pub fn read_admission(
     shard: &Shard,

@@ -2613,9 +2613,26 @@ impl RowJudge<'_> {
     fn judge(&self, operations: &[Method]) -> Result<Vec<Method>, String> {
         let mut admitted = Vec::with_capacity(operations.len());
         let mut unseen_edges: HashMap<(&str, &str), Vec<Vec<u8>>> = HashMap::new();
+        let removed: BTreeSet<&str> = operations
+            .iter()
+            .filter_map(|operation| match operation {
+                Method::RemoveNode { node_id } => Some(node_id.as_str()),
+                _ => None,
+            })
+            .collect();
         for operation in operations {
             if !self.privileged {
                 refuse_marked_edge(operation)?;
+                // A link is a part of the row it starts at (MEDULLA-IDENTITY-R760.35). The links
+                // of a removed row end with it, whoever wrote them.
+                for (source, target) in edges_of(operation)? {
+                    if ![&source, &target]
+                        .iter()
+                        .any(|end| removed.contains(end.as_str()))
+                    {
+                        self.reader.refuse_reading_only(&source)?;
+                    }
+                }
                 self.writer
                     .refuse_domain_of_others(&self.reader, operation)?;
             }

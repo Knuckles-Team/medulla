@@ -404,7 +404,7 @@ fn apply_claimed_work_item(
     } = input;
     let worker_id = &request.worker_ref;
     let (epoch, attempt) = claim_grant_lease(&mut props, worker_id, now_s, lease_until_s)?;
-    super::lease_holder::record_holder(&mut props, claimant);
+    super::lease_holder::record_holder(&mut props, claimant, request.expected_submitter.is_some());
     let kind = property_string(&props, "kind").to_string();
     let payload_ref = property_string(&props, "payload_ref").to_string();
     let max_attempts = property_u64(&props, "max_attempts").max(1);

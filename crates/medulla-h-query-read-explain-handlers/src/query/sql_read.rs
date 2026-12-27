@@ -595,7 +595,7 @@ pub async fn handle_unified_query(
         Ok(bytes) => bytes.map(|bytes| {
             let hash = served_cache_hash(ctx, "unified", bytes, &legs);
             let stamp = embeddings;
-            (hash, served_dependency_set(&plan, stamp))
+            (hash, served_dependency_set(&plan, stamp, &snap))
         }),
         Err(error) => return Ok(Response::err(req_id, error)),
     };

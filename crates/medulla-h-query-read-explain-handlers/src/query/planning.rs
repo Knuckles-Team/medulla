@@ -43,11 +43,13 @@ pub fn plan_dependency_set(
 /// What a served answer depends on: [`plan_dependency_set`] plus the graph rows that carry
 /// rights. The tenant tree, the stewardship assignments and the members of a source group decide
 /// which rows a caller reads, so a write to one of them retires every kept answer
-/// (MEDULLA-IDENTITY-R943).
+/// (MEDULLA-IDENTITY-R943). A label is answered with the nodes of every class below it, and a
+/// write names the class a node carries, so the answer depends on those classes too.
 #[cfg(feature = "result-cache")]
 pub fn served_dependency_set(
     plan: &medulla_query_types::wire::Plan,
     embedding_generation: Option<u64>,
+    view: &medulla_graph_core::graph::GraphView,
 ) -> Option<medulla_query_cache::dep_scope::DepSet> {
     use medulla_query_cache::dep_scope::{DepSet, Dim};
     let reads = plan_dependency_set(plan, embedding_generation)?;
@@ -56,9 +58,15 @@ pub fn served_dependency_set(
         Dim::Label(medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL.into()),
         Dim::Key("members".into()),
     ];
-    Some(DepSet::new(
-        reads.dims().iter().cloned().chain(rights).collect(),
-    ))
+    let mut dims = reads.dims().to_vec();
+    for read in reads.dims() {
+        if let Dim::Label(label) = read {
+            let below = medulla_exec::exec::classes_below(view, label);
+            dims.extend(below.into_iter().map(Dim::Label));
+        }
+    }
+    dims.extend(rights);
+    Some(DepSet::new(dims))
 }
 
 #[cfg(all(test, feature = "result-cache", feature = "query"))]

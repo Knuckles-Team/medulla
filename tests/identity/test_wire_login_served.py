@@ -368,11 +368,14 @@ def test_an_open_sql_session_ends_with_its_login(
                 statement()
             assert "SESSION_REVOKED" in str(refused.value), refused.value
             assert refused.value.sqlstate == "28000"
+        for session in (asks, writes):
+            session.close()
         # The third one sends nothing: the engine ends it, with the reason.
         told, _, _ = select.select([waits.fileno()], [], [], CACHE_TTL_S + 10)
         assert told, "the engine keeps a session whose login has ended"
         with pytest.raises(psycopg.Error) as closed:
             waits.execute("SELECT 1")
+        waits.close()
         assert "SESSION_REVOKED" in str(closed.value), closed.value
         assert waits.closed
         assert not system.nodes.has(word), "a write of an ended login is stored"

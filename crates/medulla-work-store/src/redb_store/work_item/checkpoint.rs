@@ -80,13 +80,14 @@ fn identity_matches(graph: &str, tenant: &str, run: &str, id: &str) -> Result<bo
     Ok(run_owner::work_item_id(graph, tenant, run)? == id)
 }
 
-pub fn is_owner(
+/// What the caller of a publication is to the run, `None` when it writes nothing of it.
+pub fn publisher(
     shard: &Shard,
     graph: &str,
     request: &GetRunCheckpointRequest,
-    actor: &str,
+    caller: &run_owner::PublishingCaller,
     crypto: DurableCrypto<'_>,
-) -> Result<bool, String> {
+) -> Result<Option<run_owner::RunPublisher>, String> {
     request.validate()?;
     if !identity_matches(
         graph,
@@ -94,25 +95,19 @@ pub fn is_owner(
         &request.run_id,
         &request.work_item_id,
     )? {
-        return Ok(false);
+        return Ok(None);
     }
     let (_, row) = read::snapshot_row(shard, graph, &request.work_item_id, crypto)?;
-    Ok(row.is_some_and(|row| {
-        admitted_context(
-            &row,
-            graph,
-            &request.tenant,
-            &request.run_id,
-            &request.context_id,
-        ) && run_owner::owned(
-            &row,
-            graph,
-            &request.tenant,
-            &request.run_id,
-            &request.work_item_id,
-            actor,
-        )
-    }))
+    let (tenant, run_id) = (request.tenant.as_str(), request.run_id.as_str());
+    Ok(row
+        .filter(|row| {
+            admitted_context(row, graph, tenant, run_id, &request.context_id)
+                && property_string(row, "node_type") == "WorkItem"
+        })
+        .and_then(|row| {
+            let run = (graph, tenant, run_id, request.work_item_id.as_str());
+            run_owner::publisher(&row, run, caller)
+        }))
 }
 
 pub(super) fn head(row: &Row) -> Result<Option<(String, u64, String)>, String> {
@@ -216,7 +211,6 @@ pub fn publish(
     now_ms: u64,
 ) -> Result<RunCheckpointPublished, String> {
     request.validate()?;
-    let actor = actor.unwrap_or_default();
     let mut row: Row = {
         let bytes = tables
             .nodes
@@ -224,6 +218,10 @@ pub fn publish(
             .ok_or("ACCESS_DENIED: checkpoint owner unavailable")?;
         decode_durable(&crypto.unseal(bytes.value())?)?
     };
+    // The row stays the submitter's, whoever holds the lease and writes it.
+    let owner = run_owner::owner_written_for(&row, actor.unwrap_or_default())
+        .ok_or("ACCESS_DENIED: checkpoint owner unavailable")?;
+    let owner = owner.as_str();
     if !identity_matches(
         graph,
         &request.tenant,
@@ -235,7 +233,7 @@ pub fn publish(
         &request.tenant,
         &request.run_id,
         &request.work_item_id,
-        actor,
+        owner,
     ) {
         return Err("ACCESS_DENIED: checkpoint owner unavailable".into());
     }
@@ -284,7 +282,7 @@ pub fn publish(
                 work_item_id: request.work_item_id.clone(),
                 current_claim: None,
             },
-            actor,
+            owner,
             revision,
             &digest,
         )?;
@@ -322,7 +320,7 @@ pub fn publish(
         work_item_id: request.work_item_id.clone(),
         run_id: request.run_id.clone(),
         context_id: request.context_id.clone(),
-        owner: actor.to_owned(),
+        owner: owner.to_owned(),
         claim: CheckpointClaim {
             worker_id: request.worker_id.clone(),
             lease_epoch: request.lease_epoch,

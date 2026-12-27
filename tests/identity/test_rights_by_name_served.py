@@ -184,11 +184,12 @@ def test_a_reader_registers_no_worker_and_runs_no_function(sessions: Sessions) -
 
 @pytest.mark.spec(SERVICE)
 def test_a_person_reads_the_delegations_made_for_them_only(sessions: Sessions) -> None:
-    ann, bob = (sessions.of(who, *ORDINARY) for who in ("ann", "bob"))
+    # The identity store knows the person: it takes over nobody registered elsewhere.
+    cat = sessions.names["cat"] = f"usr:cat-{sessions.word}"
     name = f"dlg-{sessions.word}"
     record = {
         "tenant": TEST_TENANT,
-        "principal": sessions.names["ann"],
+        "principal": cat,
         "tool": "",
         "kind": "agent_run",
         "run_id": "run",
@@ -196,9 +197,10 @@ def test_a_person_reads_the_delegations_made_for_them_only(sessions: Sessions) -
         "operations": ["node:read"],
         "expires_at": int(time.time() * 1000) + 600_000,
     }
-    record_for(sessions.names["ann"], name, record)
+    record_for(cat, name, record)
+    hers, bob = (sessions.of(who, *ORDINARY) for who in ("cat", "bob"))
     asked = ("GetDelegationRecord", {"work_item_id": name})
-    assert not refusal(ann, *asked)
+    assert not refusal(hers, *asked)
     foreign = refusal(bob, *asked)
     absent = refusal(bob, "GetDelegationRecord", {"work_item_id": "none"})
     assert foreign == absent and "DELEGATION_UNKNOWN" in foreign

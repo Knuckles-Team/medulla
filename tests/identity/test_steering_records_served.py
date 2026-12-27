@@ -141,7 +141,7 @@ def test_an_agent_creates_no_record_of_a_landing(
         (kind, write)
         for kind in sorted(ALL)
         for write in sorted(CREATES | CHANGES | MERGES | REMOVALS)
-        if not (kind == "policy-id" and write in SPEAKS_IRIS)
+        if not (kind in {"policy-id"} | NO_IRI and write in SPEAKS_IRIS)
     ],
 )
 def test_not_even_its_owner_changes_a_record_of_a_landing(

@@ -31,6 +31,7 @@ from conftest import (
     TEST_TENANT,
     bootstrap_context,
     find_server_binary,
+    register_administrators,
     register_commons_agents,
     request_context,
     spawn_server,
@@ -748,6 +749,13 @@ def elsewhere(doors: Doors) -> Iterator[Callable[..., Any]]:
         doors.system.rbac.add_grant(
             f"graph-access:{doors.graph}", {"Graph": graph}, action
         )
+    # The change streams and the standing patterns are an administrator's.
+    register_administrators(
+        doors.who,
+        socket_path=doors.engine.socket_path,
+        auth_secret=SECRET,
+        graph=doors.graph,
+    )
     admin = doors.engine.client(graph, agent_id=doors.who)
 
     def ask(method: str, **params: Any) -> Any:

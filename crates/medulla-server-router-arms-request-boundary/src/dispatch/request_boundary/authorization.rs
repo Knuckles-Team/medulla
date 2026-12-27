@@ -574,6 +574,33 @@ impl StartClaims {
         }
         Some(claims)
     }
+
+    /// The claims of an item whose run writes the state it goes on from: only its delegation. The
+    /// agent of a started step is not looked at again.
+    async fn continued(
+        state: &Arc<RwLock<ServerState>>,
+        ctx: GraphOpContext<'_>,
+        tenant: &str,
+        work_item_id: Option<String>,
+    ) -> Option<Self> {
+        let claims = Self::stored(state, ctx, tenant, &work_item_id?).await?;
+        Some(Self {
+            plan_step: None,
+            ..claims
+        })
+    }
+}
+
+/// The item of a run; `None` for an id the publication itself refuses.
+#[cfg(feature = "redb")]
+fn run_item(graph: &str, tenant: &str, run_id: &str) -> Option<String> {
+    let graph = medulla_kernel::persist::sanitize(graph);
+    medulla_persistence::redb_backend::run_work_item_id(&graph, tenant, run_id).ok()
+}
+
+#[cfg(not(feature = "redb"))]
+fn run_item(_graph: &str, _tenant: &str, _run_id: &str) -> Option<String> {
+    None
 }
 
 /// Refuse the start of a work item before anything of it is written.
@@ -586,6 +613,9 @@ impl StartClaims {
 /// oracle. `KgDelegate` admits an agent under an id of its own, for which no record is kept. No
 /// submit can name an id without a record, so a stored item that does and names its target came
 /// from there.
+///
+/// MEDULLA-IDENTITY-R760.41: the plan and the checkpoints of a run are what it goes on from, so
+/// they are written only while the delegation of its item is active.
 ///
 /// MEDULLA-DECISION-ENGINE-R134.111.28: a WorkItem that names a step of a plan in its `plan_step`
 /// metadata starts only while the run holds this plan, the plan has the step with the same agent,
@@ -631,7 +661,14 @@ pub async fn check_work_item_start(
         Method::PublishCurrentPlan { request } => {
             let bound = request.snapshot.task_plan.iter();
             agents.extend(bound.flat_map(|plan| plan.tasks.iter().filter_map(|t| t.agent.clone())));
-            (Vec::new(), false)
+            let item = run_item(&req.graph, &request.tenant, &request.snapshot.run_id);
+            let claims = StartClaims::continued(state, reading(), &request.tenant, item).await;
+            (claims.into_iter().collect(), false)
+        }
+        Method::PublishRunCheckpoint { request } => {
+            let item = Some(request.work_item_id.clone());
+            let claims = StartClaims::continued(state, reading(), &request.tenant, item).await;
+            (claims.into_iter().collect(), false)
         }
         // A withdrawal stays possible when an agent has gone.
         Method::WorkflowRegistry { op } => {

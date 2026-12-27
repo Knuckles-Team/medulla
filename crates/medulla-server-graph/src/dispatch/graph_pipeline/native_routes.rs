@@ -197,6 +197,13 @@ async fn route_native_lifecycle_ops(
     // The WorkItem handler owns its six lifecycle Methods explicitly and keeps
     // their authoritative MutationBatch effect. Submission and reservation
     // operations deliberately fall through to their existing native route.
+    #[cfg(feature = "security")]
+    let policy = match &method {
+        Method::PublishCurrentPlan { .. } | Method::PublishRunCheckpoint { .. } => {
+            ctx.state.read().await.isolation.policy_store()
+        }
+        _ => None,
+    };
     let method = match medulla_h_jobs::work_item::try_handle(
         medulla_h_jobs::work_item::HandleContext {
             req_id,
@@ -205,6 +212,8 @@ async fn route_native_lifecycle_ops(
             verified_context,
             core,
             persistence,
+            #[cfg(feature = "security")]
+            policy,
             #[cfg(feature = "raft")]
             routed_raft,
         },
@@ -278,6 +287,8 @@ pub async fn route_native_store_ops(
                 verified_context,
                 core,
                 persistence,
+                #[cfg(feature = "security")]
+                policy: None,
                 #[cfg(feature = "raft")]
                 routed_raft,
             },

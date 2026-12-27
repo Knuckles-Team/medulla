@@ -1,6 +1,5 @@
-"""Record the delegation a work item of a run names, as the platform does before it submits."""
+"""Record the delegation a work item of a run names, as the platform does."""
 
-import contextlib
 import time
 import uuid
 
@@ -33,14 +32,29 @@ def initialize(client: SyncMedullaClient) -> None:
             raise
 
 
-def record_for(person: str, delegation_id: str, record: dict) -> None:
-    """The administrator of the store records a delegation of `person`, known to it."""
+def record_for(
+    person: str, delegation_id: str, record: dict, holds: tuple[str, ...] = ()
+) -> None:
+    """The administrator of the store records a delegation of `person`, known to it.
+
+    The person holds the rights `holds`: a run gets no right its person does not have.
+    """
     administrator = request_context(scopes=["identity:admin"])
     with SyncMedullaClient.connect(verified_context=administrator) as client:
         initialize(client)
-        user = {"principal_id": person, "username": person, "kind": "human"}
-        with contextlib.suppress(EngineResponseError):
-            _identity(client, "user", "create", {**user, "roles": ["user"]})
+        role = "holds-" + person.rsplit(":", 1)[-1]
+        held = {"role_id": role, "name": role, "scopes": list(holds)}
+        _identity(client, "access", "upsert_role", held)
+        user = {
+            "principal_id": person,
+            "username": person.split(":")[-1],
+            "kind": "human",
+        }
+        try:
+            _identity(client, "user", "create", {**user, "roles": ["user", role]})
+        except EngineResponseError as error:
+            if "IDENTITY_COLLISION" not in str(error):
+                raise
         request = {"work_item_id": delegation_id, "record": record}
         _identity(client, "delegation", "record", request)
 

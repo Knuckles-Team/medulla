@@ -68,16 +68,19 @@ use medulla_store::redb_store::shard::Shard;
 
 #[cfg(feature = "security")]
 pub use audit_queue::{queue_audit, OpenAudit};
-pub use backend_effect_audit::{AdminAudit, EffectAudit};
+pub use backend_effect_audit::{AdminAudit, EffectAudit, PublicationAudit};
 #[cfg(feature = "security")]
 pub use backend_effect_audit::{AttemptRecord, SealedWriteAudit};
+pub use medulla_work_store::redb_store::work_item::run_owner::{
+    work_item_id as run_work_item_id, PublishingCaller, RunPublisher,
+};
 
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 pub mod audit_append_tests;
-#[cfg(feature = "object-store")]
-mod backend_archive;
 #[cfg(feature = "security")]
 mod audit_queue;
+#[cfg(feature = "object-store")]
+mod backend_archive;
 mod backend_audit;
 mod backend_backup;
 mod backend_effect_audit;

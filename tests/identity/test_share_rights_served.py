@@ -211,8 +211,9 @@ def test_only_a_grantee_can_be_a_writer(people: People) -> None:
     node = people.row()
     with pytest.raises((EngineResponseError, ValueError)):
         let_write(people, node, "a", "b")
-    assert "b" not in people.readers(node)
-    assert "b" not in people.changers(node)
+    # The refused share changed nothing: the row is still for everybody to read.
+    assert people.readers(node) == {"owner", "a", "b", "c"}
+    assert people.changers(node) == {"owner"}
 
 
 @pytest.mark.spec(RIGHTS)
@@ -239,7 +240,9 @@ def test_the_owner_of_a_target_sees_no_link_from_a_hidden_row(people: People) ->
     people.clients["a"].edges.add(hidden, target, {"rel": "about"})
     owner = people.clients["owner"]
     assert hidden not in owner.nodes.predecessors(target)
-    assert hidden not in str(owner.query.uql("MATCH (a)-[r]->(b:Named)"))
+    asked = f"MATCH (a)-[r]->(m) WHERE m.id = '{target}' RETURN a.id AS id"
+    assert hidden not in str(owner.query.cypher_read(asked))
+    assert hidden in str(people.clients["a"].query.cypher_read(asked))
     assert hidden in people.system.nodes.predecessors(target)
 
 

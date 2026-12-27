@@ -94,6 +94,13 @@ fn same_rights(before: &Value, after: &Value) -> bool {
 }
 
 impl GraphCore {
+    /// Name the write that made the present declaration of the vectors: who wrote and when. A
+    /// declaration that has its name keeps it.
+    pub fn name_vector_declaration(&self, by: &str, at_ms: u64) {
+        let writer = medulla_semantic_index::declaration::VectorWriter { by, at_ms };
+        self.semantic_store.write().name_declaration(writer);
+    }
+
     /// The mark an answer is kept with. `None` when a policy of the graph decides who reads a
     /// row: it can depend on more than the rows.
     pub fn rights_mark(&self) -> Option<String> {

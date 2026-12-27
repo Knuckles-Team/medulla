@@ -606,7 +606,7 @@ def test_an_admin_scope_without_the_right_takes_no_schedule(
     claims = request_context(agent_id=people.names["b"], scopes=[*MEMBER, "kg:admin"])
     claimant = people._connect(claims)
     try:
-        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+        with pytest.raises(EngineResponseError, match="SCHEDULE_NOT_OWNER"):
             claimant.jobs.schedule_resume(GRAPH, name, seen=seen)
     finally:
         claimant.close()

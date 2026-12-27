@@ -49,13 +49,16 @@ pub fn publish(
         .ok_or("current-plan owner unavailable")?;
     let row: Row = decode_durable(&crypto.unseal(bytes.value())?)?;
     drop(bytes);
+    // The plan stays the submitter's, whoever holds the lease and writes it.
+    let owner = run_owner::owner_written_for(&row, actor.unwrap_or_default())
+        .ok_or("ACCESS_DENIED: current-plan owner unavailable")?;
     if !run_owner::binding_matches(
         &row,
         graph,
         &request.tenant,
         &request.snapshot.run_id,
         &id,
-        actor.unwrap_or_default(),
+        &owner,
     ) {
         return Err("ACCESS_DENIED: current-plan owner unavailable".into());
     }
@@ -135,19 +138,19 @@ fn validate_publication(
     }
 }
 
-/// Owner-only preflight, including before a historical receipt is disclosed.
-/// The write repeats this check atomically; the immutable binding cannot change.
-pub fn is_owner(
+/// What the caller of a publication is to the run, asked also before a historical receipt is
+/// disclosed. The write repeats this check atomically; the immutable binding cannot change.
+pub fn publisher(
     shard: &Shard,
     graph: &str,
     tenant: &str,
     run_id: &str,
-    actor: &str,
+    caller: &run_owner::PublishingCaller,
     crypto: DurableCrypto<'_>,
-) -> Result<bool, String> {
+) -> Result<Option<run_owner::RunPublisher>, String> {
     let id = run_owner::work_item_id(graph, tenant, run_id)?;
     let (_, row) = read::snapshot_row(shard, graph, &id, crypto)?;
-    Ok(row.is_some_and(|row| run_owner::binding_matches(&row, graph, tenant, run_id, &id, actor)))
+    Ok(row.and_then(|row| run_owner::publisher(&row, (graph, tenant, run_id, &id), caller)))
 }
 
 /// Owner, snapshot and lease are decoded from one authoritative MVCC row.

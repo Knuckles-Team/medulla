@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from conftest import request_context
+from conftest import register_administrators, request_context
 
 from identity.row_sight_setup import (
     GRAPH,
@@ -84,11 +84,11 @@ def test_a_read_tells_only_what_the_request_may_see(
 Feed = Callable[[SyncMedullaClient], Any]
 
 
-def _feeds(client: SyncMedullaClient) -> dict[str, Feed]:
+def _feeds(client: SyncMedullaClient, system: SyncMedullaClient) -> dict[str, Feed]:
     """The change feeds of the graph, each from now on."""
     # The head is told beside the gap, too, once the feed dropped its first events.
     asked = {"graph": GRAPH, "from_seq": 0, "limit": 1}
-    head = int(client._send("CdcRead", asked)["head_seq"])
+    head = int(system._send("CdcRead", asked)["head_seq"])
     cursor = client.graph.open_graph_snapshot(GRAPH)["high_water_cursor"]
     return {
         "cdc": lambda c: c.streaming.cdc_read(GRAPH, head),
@@ -101,16 +101,28 @@ def _feeds(client: SyncMedullaClient) -> dict[str, Feed]:
 def test_a_feed_tells_only_what_the_request_may_see(
     rows: RowSightSetup, feed: str
 ) -> None:
-    """A change of a withheld row tells neither the old nor the new content."""
-    plain, holder = _feeds(rows.reader)[feed], _feeds(rows.holder)[feed]
+    """A change of a withheld row tells neither the old nor the new content.
+
+    The two streams are an administrator's: nobody else opens one, and a marking the
+    administrator lacks still withholds the row.
+    """
+    plain = _feeds(rows.reader, rows.system)[feed]
+    holder = _feeds(rows.holder, rows.system)[feed]
+    if feed != "changes":
+        for client, read in ((rows.reader, plain), (rows.holder, holder)):
+            with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+                read(client)
+        register_administrators(f"usr:r-{rows.word}")
     for kind in ("marked", "private", "named", "sourced", "shared"):
         changed = {"word": f"new-{rows.secrets[kind]}"}
         assert rows.author.nodes.compare_and_set(rows.ids[kind], {}, changed)
     told, seen = plain(rows.reader), holder(rows.holder)
-    assert rows.told(told) <= {"shared"}, told
     assert rows.ids["shared"] in str(told), "the feed told nothing at all"
-    if feed != "changes":
-        assert rows.told(seen) == {"shared", "marked"}
+    if feed == "changes":
+        assert rows.told(told) <= {"shared"}, told
+    else:
+        assert "marked" not in rows.told(told), told
+        assert rows.told(seen) >= {"shared", "marked"}
 
 
 @pytest.mark.parametrize("feed", ["cdc", "watch"])
@@ -118,7 +130,8 @@ def test_a_marking_withholds_the_earlier_images_of_a_row(
     rows: RowSightSetup, feed: str
 ) -> None:
     """What a feed kept from before the marking is not told after it."""
-    read = _feeds(rows.reader)[feed]
+    register_administrators(f"usr:r-{rows.word}")
+    read = _feeds(rows.reader, rows.system)[feed]
     node, change = rows.ids["shared"], {"word": f"new-{rows.word}"}
     assert rows.author.nodes.compare_and_set(node, {}, change)
     assert "shared" in rows.told(read(rows.reader))

@@ -147,7 +147,6 @@ use commit_entry::commit_prepare;
 use commit_entry::{commit_finalize, commit_mutation_body, CommitFinalizeOptions, CommitPrep};
 pub use commit_entry::{commit_mutation, commit_mutation_under_lane};
 
-pub(super) use commit_encode::publish_committed_row_delta;
 use commit_encode::{
     commit_mutation_body_commit_staged, diff_and_serialize_staged_mutation, prepublish_success,
     preserves_node_derived_indexes, StagedMutation,
@@ -163,6 +162,7 @@ use commit_encode::{
     feature = "rdf"
 ))]
 use commit_encode::{commit_staged_with_receipt, StagedReceipt};
+pub(super) use commit_encode::{name_vector_declaration, publish_committed_row_delta};
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",

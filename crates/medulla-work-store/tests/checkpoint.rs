@@ -337,7 +337,12 @@ fn mutable_metadata_cannot_rebind_checkpoint_context() {
         context_id: foreign.context_id,
         current_claim: None,
     };
-    assert!(!is_owner(shard, GRAPH, &read, "owner", DurableCrypto::none()).unwrap());
+    let caller = run_owner::PublishingCaller {
+        principal: "owner".into(),
+        claimant: "owner".into(),
+    };
+    let publisher = publisher(shard, GRAPH, &read, &caller, DurableCrypto::none()).unwrap();
+    assert_eq!(publisher, None);
     assert!(
         read_current(shard, GRAPH, &read, "owner", DurableCrypto::none(), 2000)
             .unwrap()
@@ -345,6 +350,53 @@ fn mutable_metadata_cannot_rebind_checkpoint_context() {
     );
     assert_eq!(get(shard, "owner", true, 2000).unwrap(), Some(valid));
     assert_eq!(count(shard), 1);
+}
+
+// spec: MEDULLA-IDENTITY-R760.41
+#[test]
+fn the_process_that_claimed_a_run_for_its_submitter_writes_its_checkpoints() {
+    use medulla_work_store::redb_store::work_item::lease_holder::{
+        LEASE_FOR_SUBMITTER, LEASE_HOLDER,
+    };
+    let tmp = open("checkpoint-for-the-submitter");
+    let shard = &tmp.shard;
+    let admitted = admission(serde_json::json!({"a2a_context_id":"context"}));
+    seed_claim(shard, |row| {
+        row.insert(
+            medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST.into(),
+            serde_json::to_value(admitted).unwrap(),
+        );
+        row.insert(LEASE_HOLDER.into(), "process".into());
+    });
+    let mark = |tag: &str, named: bool| {
+        with_node_rows(shard, tag, |nodes, transitions| {
+            let id = request(None).work_item_id;
+            let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
+            let mut row: Row = decode_durable(bytes.value())?;
+            drop(bytes);
+            row.insert(LEASE_FOR_SUBMITTER.into(), named.into());
+            let crypto = DurableCrypto::none();
+            write_work_item_props(nodes, transitions, GRAPH, &id, &mut row, crypto)
+        })
+    };
+    let refused = "ACCESS_DENIED: checkpoint owner unavailable";
+    // The claim names whom the process works for; without that it writes nothing of the run.
+    mark("unnamed", false);
+    let answer = apply(shard, "unnamed-claim", &request(None), "process", 2000);
+    assert_eq!(answer.unwrap_err(), refused);
+    mark("named", true);
+    let answer = apply(shard, "another", &request(None), "other", 2000);
+    assert_eq!(answer.unwrap_err(), refused);
+    let mut old = request(None);
+    old.fencing_token = 1;
+    assert!(apply(shard, "an-old-counter", &old, "process", 2000).is_err());
+    assert!(apply(shard, "expired", &request(None), "process", 11_000).is_err());
+    apply(shard, "first", &request(None), "process", 2000).unwrap();
+    apply(shard, "second", &request(Some(1)), "process", 2000).unwrap();
+    // The row stays the submitter's: only the submitter reads it.
+    assert!(get(shard, "owner", true, 2000).unwrap().is_some());
+    assert!(get(shard, "process", true, 2000).unwrap().is_none());
+    assert_eq!(count(shard), 2);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R028.1.1

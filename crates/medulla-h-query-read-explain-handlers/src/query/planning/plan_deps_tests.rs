@@ -138,7 +138,8 @@ fn match_all_and_return_channels_keep_the_dependency_scope() {
 #[test]
 fn a_served_answer_depends_on_the_rows_that_carry_rights() {
     let plan = Plan::new(vec![scan("A")]);
-    let served = served_dependency_set(&plan, None).expect("a scan has a dependency set");
+    let view = medulla_graph_core::graph::GraphCore::new().analysis_snapshot();
+    let served = served_dependency_set(&plan, None, &view).expect("a scan has a dependency set");
     for dim in [
         Dim::Label("A".into()),
         Dim::Label("TenantParent".into()),
@@ -147,6 +148,16 @@ fn a_served_answer_depends_on_the_rows_that_carry_rights() {
     ] {
         assert!(served.dims().contains(&dim), "{dim:?} is missing");
     }
+}
+
+// spec: MEDULLA-IDENTITY-R943
+#[test]
+fn a_served_answer_depends_on_the_classes_below_its_label() {
+    let view = medulla_graph_core::graph::GraphCore::new().analysis_snapshot();
+    let plan = Plan::new(vec![scan("Memory")]);
+    let served = served_dependency_set(&plan, None, &view).expect("a scan has a dependency set");
+    let below = Dim::Label("SemanticMemory".into());
+    assert!(served.dims().contains(&below), "{:?}", served.dims());
 }
 
 // spec: MEDULLA-IDENTITY-R943

@@ -41,6 +41,30 @@ pub async fn watched_on<F: Future>(
         .await
 }
 
+/// Run `write`, a step of the running request, with each commit held against `rights` too, beside
+/// those the request was admitted on.
+pub async fn also_on<F: Future>(
+    rights: Arc<dyn medulla_semantic_index::commit_rights::CommitRights>,
+    write: F,
+) -> F::Output {
+    struct Both {
+        request: medulla_semantic_index::commit_rights::RightsAtCommit,
+        also: Arc<dyn medulla_semantic_index::commit_rights::CommitRights>,
+    }
+    impl medulla_semantic_index::commit_rights::CommitRights for Both {
+        fn still_stand(&self) -> Result<(), String> {
+            self.request.ask()?;
+            self.also.still_stand()
+        }
+    }
+    let request = medulla_semantic_index::unreadable::rights_at_commit();
+    let both = Both {
+        request,
+        also: rights,
+    };
+    watched_on(Some(Arc::new(both)), write).await.0
+}
+
 /// What a served request was admitted to (MEDULLA-IDENTITY-R760.29).
 pub enum Admitted {
     /// To write, on the rights the store holds for its caller, when there are any.

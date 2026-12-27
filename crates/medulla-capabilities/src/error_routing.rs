@@ -2452,6 +2452,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
+            // MEDULLA-IDENTITY-R760.41: the process works for a person whose delegation ended.
+            "DELEGATION_INVALID",
             "LEASE_HELD_BY_ANOTHER",
         ],
     ),
@@ -2461,6 +2463,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "CHECKPOINT_DIGEST_MISMATCH",
             "CHECKPOINT_MEMORY_REF_MISSING",
+            "DELEGATION_INVALID",
             "LEASE_HELD_BY_ANOTHER",
             "REPLAY_NONCE_CONSUMED",
         ],

@@ -116,8 +116,11 @@ def test_a_record_stored_again_keeps_its_owner(people: list[SyncMedullaClient]) 
         scopes.append(_send(first, "Participant", {"op": op}))
     assert "two" in str(scopes[1])
 
-    for client in (first, second, first):
-        client.timeseries.register_series(name, field_names=["v"])
+    for _ in range(2):
+        first.timeseries.register_series(name, field_names=["v"])
+    # The series is shared for reading, so nobody else writes its row anew.
+    with pytest.raises(EngineResponseError, match="shared with you for reading"):
+        second.timeseries.register_series(name, field_names=["v"])
     assert system.nodes.properties(f"series:{name}")["_owner_id"] == owner
 
 

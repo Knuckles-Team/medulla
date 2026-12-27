@@ -13,6 +13,10 @@ use super::*;
 /// receipt of the effect may arrive later.
 pub const LEASE_HOLDER: &str = "lease_holder";
 
+/// Whether that claim named the submitter of the item (MEDULLA-IDENTITY-R763.3). Such a holder
+/// works for the submitter and writes the state of its run (MEDULLA-IDENTITY-R760.41).
+pub const LEASE_FOR_SUBMITTER: &str = "lease_for_submitter";
+
 /// What an act needs of the holder.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Needs {
@@ -91,13 +95,25 @@ fn lease_used<'a>(
     }
 }
 
-/// Store on a claimed row who holds its lease.
+/// Store on a claimed row who holds its lease, and whether the claim named the submitter.
 pub fn record_holder(
     props: &mut serde_json::Map<String, serde_json::Value>,
     claimant: Option<&str>,
+    for_submitter: bool,
 ) {
     let holder = claimant.map_or(serde_json::Value::Null, serde_json::Value::from);
     props.insert(LEASE_HOLDER.into(), holder);
+    props.insert(LEASE_FOR_SUBMITTER.into(), for_submitter.into());
+}
+
+/// Whether `caller` made the last claim of the item and named its submitter there.
+pub(super) fn works_for_submitter(
+    props: &serde_json::Map<String, serde_json::Value>,
+    caller: &str,
+) -> bool {
+    !caller.is_empty()
+        && props.get(LEASE_HOLDER).and_then(serde_json::Value::as_str) == Some(caller)
+        && props.get(LEASE_FOR_SUBMITTER) == Some(&true.into())
 }
 
 /// Refuse an act that needs the lease of an item when its verified caller did not claim it.
@@ -198,7 +214,7 @@ mod tests {
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
             "acme".into(),
         );
-        record_holder(&mut props, holder);
+        record_holder(&mut props, holder, false);
         props
     }
 

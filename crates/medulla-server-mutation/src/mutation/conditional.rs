@@ -477,8 +477,7 @@ where
         }
         rows.keep_log(&before);
     }
-    let staged = rows
-        .settle()
+    let staged = super::row_write_guard::judged_as_what_it_keeps(method, || rows.settle())
         .map_err(|error| Response::err(ctx.req_id, error))?;
     // MEDULLA-IDENTITY-R760.6, staged residual: this is the path `CypherQuery` writes
     // actually take, so a Cypher-created node never meets the method stamp — stamp what

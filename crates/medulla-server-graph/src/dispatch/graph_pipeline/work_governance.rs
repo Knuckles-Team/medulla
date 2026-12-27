@@ -505,6 +505,7 @@ pub async fn dispatch_op_workitem_submission_or_resources(
         persistence,
         #[cfg(feature = "raft")]
         routed_raft,
+        ..
     } = ctx;
     let has_budget_debit = matches!(
         &method,

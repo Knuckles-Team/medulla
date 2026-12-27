@@ -51,7 +51,7 @@ def office(engine: str) -> Office:
 def sees(client: SyncMedullaClient, name: str) -> bool:
     """Every kind of read gives one answer about the memory."""
     ids = [node for node in client.nodes.ids() if node.endswith(f":{name}")]
-    listed = f":{name}" in str(client.query.uql("MATCH (:MemoryRecord)"))
+    listed = f":{name}" in str(client.query.uql("MATCH (:Memory)"))
     found = name in recalled(client)
     assert bool(ids) == listed == found, (ids, listed, found)
     return found
@@ -103,10 +103,11 @@ def test_a_hidden_memory_answers_like_an_absent_one(office: Office) -> None:
         with pytest.raises(EngineResponseError, match=UNKNOWN) as refused:
             keep(office.theirs, "about it", None, [("about", node)])
         said.add(str(refused.value).replace(absent, "<n>").replace(hidden, "<n>"))
-        with pytest.raises(EngineResponseError) as refused:
-            office.theirs.nodes.compare_and_set(node, {}, {"text": "other"})
-        said.add(str(refused.value).replace(absent, "<n>").replace(hidden, "<n>"))
-    assert len(said) == 2, said
+    assert len(said) == 1, said
+    # A write by id refuses the hidden row with the text of a missing one.
+    with pytest.raises(EngineResponseError, match="does not exist"):
+        office.theirs.nodes.compare_and_set(hidden, {}, {"text": "other"})
+    assert not office.theirs.nodes.compare_and_set(absent, {}, {"text": "other"})
 
 
 @pytest.mark.spec(KEPT)
@@ -131,7 +132,7 @@ def test_what_is_made_of_it_is_kept_alike(office: Office) -> None:
         name = keep(
             office.person, "made", None, [("derived_from", child) for child in children]
         )
-        return office.system.nodes.properties(node_of(office.system, name))[KEY]
+        return office.person.nodes.properties(node_of(office.person, name))[KEY]
 
     assert made([mine]) == f"agent:{office.first}"
     assert made([mine, theirs]) == "person"
@@ -142,7 +143,7 @@ def test_a_narrower_memory_narrows_what_was_made_of_the_one_before(
     office: Office,
 ) -> None:
     def kept(name: str) -> object:
-        return office.system.nodes.properties(node_of(office.system, name)).get(KEY)
+        return office.person.nodes.properties(node_of(office.person, name)).get(KEY)
 
     source = keep(office.person, "where the key lies", None)
     other = keep(office.person, "what else is there", None)

@@ -104,6 +104,52 @@ impl AdmittedRights {
     }
 }
 
+/// The delegation of a run that a process works on for its submitter.
+struct RunDelegation {
+    store: Arc<dyn RbacPolicyStore>,
+    delegation: ActingDelegation,
+    submitter: String,
+    admitted_ms: u64,
+    since: Instant,
+}
+
+/// The delegation `submitter` gave to a run, to be asked where the state of the run is written:
+/// it is not withdrawn and not over, its person is active and holds every right it names
+/// (MEDULLA-IDENTITY-R760.41).
+pub fn of_a_run(
+    store: Arc<dyn RbacPolicyStore>,
+    delegation: ActingDelegation,
+    submitter: String,
+    admitted_ms: u64,
+) -> Arc<dyn CommitRights> {
+    Arc::new(RunDelegation {
+        store,
+        delegation,
+        submitter,
+        admitted_ms,
+        since: Instant::now(),
+    })
+}
+
+impl CommitRights for RunDelegation {
+    fn still_stand(&self) -> Result<(), String> {
+        let waited = u64::try_from(self.since.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let now_ms = self.admitted_ms.saturating_add(waited);
+        let now = self
+            .store
+            .authority_snapshot()
+            .map_err(|_| POLICY_UNREADABLE)?;
+        let ActingDelegation { id, tenant, scopes } = &self.delegation;
+        let record = self.store.delegation(id).map_err(|_| POLICY_UNREADABLE)?;
+        now.policy()
+            .identity_store()
+            .delegated_actor(record, tenant, now_ms, *scopes)
+            .filter(|actor| actor.principal == self.submitter)
+            .map(drop)
+            .ok_or_else(|| DELEGATION_UNUSABLE.to_string())
+    }
+}
+
 impl CommitRights for AdmittedRights {
     fn still_stand(&self) -> Result<(), String> {
         self.stand_at(self.now_ms())

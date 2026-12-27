@@ -29,6 +29,7 @@ from conftest import (
 
 from identity.every_form import requests_of
 from identity.test_malformed_requests_served import _methods
+from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient, _engine_method_body
 
 pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R779.3")
@@ -258,10 +259,21 @@ def _bodies(name: str) -> dict[str, list[list[dict[str, Any]]]]:
                 iri("connector", "urn:one"),
                 text("graph", name),
                 iri("job_class", "urn:one"),
+                *SOME_TOOLS,
             ]
         ],
         "run_adjustment": [[text("graph", name), text("run_id", "one")]],
     }
+
+
+#: The tools of a question about tools; who names none asks about the whole tenant.
+SOME_TOOLS = dc.tool_set_params(["one"], None)
+#: The candidates that belong to a typed question; without any it is the question id.
+OPTIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
+    "load_set": lambda asked: [],
+    "placement": lambda asked: asked["body"]["candidate_targets"],
+    "topology": lambda asked: [asked["template"]["graph_id"]],
+}
 
 
 def _questions(name: str) -> dict[str, list[dict[str, Any]]]:
@@ -307,6 +319,21 @@ def _questions(name: str) -> dict[str, list[dict[str, Any]]]:
                 asked = {**base["request"], "params": params, "candidates": candidates}
                 asked["question"] = {**asked["question"], "kind": kind}
                 found[kind].append({"request": asked})
+    for kind, options in OPTIONS.items():
+        for written in _with_name(values[kind], name):
+            offered = options(written["value"]) or [
+                base["request"]["question"]["question_id"]
+            ]
+            asked = {
+                **base["request"],
+                "params": [
+                    {"name": kind, "value": written},
+                    *(SOME_TOOLS if kind != "load_set" else []),
+                ],
+                "candidates": dc.declared([dc.DeclaredOption(one) for one in offered]),
+                "question": {**base["request"]["question"], "kind": kind},
+            }
+            found[kind].append({"request": asked})
     return found
 
 

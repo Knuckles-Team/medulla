@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from conftest import (
     TEST_AGENT_ID,
-    TEST_SIGNER_KEY,
+    register_administrators,
     register_commons_agents,
     request_context,
 )
@@ -28,12 +28,20 @@ pytestmark = pytest.mark.spec("MEDULLA-IDENTITY-R945")
 
 # The door of a share is its owner's, and these say in other words who may ask.
 OTHER_DOORS = {"Shutdown"}
+# How the engine refuses who does not administer. Three doors ask before the right of an
+# administrator for a standing in the store of identities, a person, or their own scope.
+CLOSED = (
+    "ACCESS_DENIED: ADMIN_RIGHT_MISSING",
+    "IDENTITY_NOT_AUTHORIZED",
+    "ACCESS_DENIED: a person decides this, not a service, an agent or a run",
+    "ACCESS_DENIED: capacity authority requires controller scope 'capacity:admin'",
+)
 
 
 @pytest.fixture(scope="module")
 def engine_env() -> dict[str, str]:
     """The walk sends the methods of an administrator, so it has its own engine."""
-    return {}
+    return {"MEDULLA_TENANT_CATALOG": "1"}
 
 
 def _connect(agent: str, scopes: list[str]) -> SyncMedullaClient:
@@ -98,7 +106,7 @@ def test_the_scope_alone_administers_nothing(
                 schema = model.model_json_schema() if model else {"type": "object"}
                 params = _example(schema, schema.get("$defs", {}), True, True)
                 said = _answer(client, method, params, "__commons__")
-                if said is not None and "ADMIN_RIGHT_MISSING" not in said:
+                if said is not None and not said.startswith(CLOSED):
                     wrong.append(f"{scopes} {method}: {said}"[:300])
         finally:
             client.close()
@@ -123,23 +131,13 @@ def test_a_withdrawn_capability_closes_at_the_next_request(
     client = _connect(person, ["*"])
     try:
 
-        def register(role: str, roles: list[str]) -> None:
-            system.consensus.register_identity(
-                person,
-                role,
-                [],
-                roles,
-                signer_id=TEST_AGENT_ID,
-                signer_key=TEST_SIGNER_KEY,
-            )
-
         def asks() -> str:
             return str(_answer(client, "CatalogList", {}, "__commons__"))
 
         assert "ADMIN_RIGHT_MISSING" in asks()
-        register("System", [])
+        register_administrators(person)
         assert asks().startswith("answered"), asks()
-        register("Agent", ["commons-access"])
+        register_commons_agents(person)
         assert "ADMIN_RIGHT_MISSING" in asks()
     finally:
         client.close()
