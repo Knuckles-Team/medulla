@@ -2366,13 +2366,14 @@ impl WireSession {
 
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
     /// or a clean error if it doesn't exist or is still being paged in. It never opens a
-    /// cold graph: [`Self::check_access`] does, before it decides, so no graph becomes
-    /// readable here that the access check did not see.
+    /// cold graph: [`Self::check_access`] does, after it asked the right. The right to read is
+    /// asked here again, for the steps that come here without a statement, as a Describe does.
     pub(crate) async fn graph_core(
         &self,
         graph: &str,
     ) -> WireResult<Arc<medulla_graph_core::graph::GraphCore>> {
         let s = self.state.read().await;
+        self.refuse_without_right(&s, graph, AccessLevel::Read)?;
         let Some(entry) = s.registry.loaded(graph).map_err(user_err)? else {
             return Err(user_err(format!("graph '{graph}' not found")));
         };
@@ -2405,38 +2406,34 @@ impl WireSession {
         .await;
     }
 
-    /// Enforce the engine ACL for this connection's authenticated actor against
-    /// `graph` at the requested `access` level (CONCEPT:MEDULLA-KG.query.concept-13).
-    /// Unbound and unprovisioned actors are denied. A cold graph is opened first,
-    /// as a native request does (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog).
-    async fn check_access(&self, graph: &str, access: AccessLevel) -> WireResult<()> {
+    /// Refuse the connection's actor without `access` to `graph`, by the function and in the words
+    /// of the request boundary (MEDULLA-IDENTITY-R779.3): a graph nobody created and one an import
+    /// is still writing are refused like a foreign one.
+    fn refuse_without_right(
+        &self,
+        state: &medulla_server_api::state::ServerState,
+        graph: &str,
+        access: AccessLevel,
+    ) -> WireResult<()> {
         let actor = self.verified_actor()?;
-        self.open_cold_graph(graph).await;
-        let s = self.state.read().await;
-        let (graph_type, owner) = match s.registry.loaded(graph).map_err(user_err)? {
-            Some(e) => (e.graph_type, e.owner.clone()),
-            // A missing graph is reported by the caller's own resolve; allow here so
-            // the not-found error surfaces instead of a misleading ACCESS_DENIED.
-            None => return Ok(()),
-        };
-        let query = medulla_isolation::isolation::AccessQuery {
-            agent_id: &actor,
-            graph_name: graph,
-            graph_type,
-            graph_owner: owner.as_deref(),
-            access,
-            now_ms: medulla_isolation::isolation::access_clock_ms(),
-        };
-        if medulla_server_auth::access::decide_graph_access(&s.isolation, &query) {
-            Ok(())
-        } else {
-            medulla_kernel::metrics::process().access_denied();
-            Err(WireError {
-                // 42501 — insufficient_privilege (what a real pg ACL denial reports).
+        let refusal =
+            medulla_server_auth::access::graph_right_refusal(state, Some(&actor), graph, access);
+        match refusal {
+            None => Ok(()),
+            // 42501 — insufficient_privilege, what PostgreSQL reports for a missing right.
+            Some(message) => Err(WireError {
                 code: "42501".to_owned(),
-                message: format!("permission denied for requested graph access ({access:?})"),
-            })
+                message,
+            }),
         }
+    }
+
+    /// Ask the right to `graph`, then open it when it is cold, as a native request does
+    /// (CONCEPT:MEDULLA-KG.query.concept-13, CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog).
+    async fn check_access(&self, graph: &str, access: AccessLevel) -> WireResult<()> {
+        self.refuse_without_right(&*self.state.read().await, graph, access)?;
+        self.open_cold_graph(graph).await;
+        Ok(())
     }
 
     /// Execute a read (`SELECT`/`WITH`/…) over `graph` by reusing the EXACT
@@ -5945,8 +5942,8 @@ impl WireSession {
         // commit time. Best-effort: a not-found graph here just leaves it
         // `None`, and the later commit path's own `graph_core` call surfaces
         // the real error.
-        self.open_cold_graph(graph).await;
-        if let Ok(core) = self.graph_core(graph).await {
+        let readable = self.check_access(graph, AccessLevel::Read).await;
+        if let (Ok(()), Ok(core)) = (readable, self.graph_core(graph).await) {
             *self.txn_begin_version.lock() = Some(core.version());
         }
         // MEDULLA-ENGINE-PARITY-R002.2: pin the user-table snapshot at BEGIN to
@@ -6315,9 +6312,10 @@ impl WireSession {
         if let Some(guard) = self.activity_guard.lock().as_ref() {
             guard.begin_statement(&self.current_graph(), sql);
         }
-        let outcome = self
-            .on_rights(self.execute_statement(sql, known_kind))
-            .await;
+        let outcome = medulla_server_auth::access::one_entry_for_each_use(
+            self.on_rights(self.execute_statement(sql, known_kind)),
+        )
+        .await;
         if let Some(guard) = self.activity_guard.lock().as_ref() {
             guard.end_statement(self.in_txn());
         }

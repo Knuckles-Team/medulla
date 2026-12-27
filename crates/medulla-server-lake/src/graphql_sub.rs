@@ -392,6 +392,15 @@ async fn authorized_snapshot(
     graph: &str,
     expected_incarnation: Option<&str>,
 ) -> Result<AuthorizedSnapshot, GraphAccessError> {
+    let refusal = medulla_server_auth::access::graph_right_refusal(
+        &*state.read().await,
+        Some(verified.agent_id()),
+        graph,
+        AccessLevel::Read,
+    );
+    if refusal.is_some() {
+        return Err(GraphAccessError::Denied);
+    }
     let _open = medulla_server_api::api::reentry::open_graphs(state, vec![graph.to_string()])
         .await
         .map_err(|_| GraphAccessError::Opening)?;

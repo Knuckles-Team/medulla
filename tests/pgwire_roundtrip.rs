@@ -960,9 +960,72 @@ async fn scram_identity_drives_acl() {
     let err = denied.expect_err("peer graph read must be denied");
     let chain = error_chain(&err);
     assert!(
-        chain.contains("permission denied") || chain.contains("42501"),
+        chain.contains("access_denied"),
         "expected an ACL denial, got chain: {chain}"
     );
+}
+
+/// The refusal of `result`: its SQLSTATE and its words, with the name of the graph taken out.
+fn refusal_of<T>(result: Result<T, tokio_postgres::Error>, graph: &str) -> (String, String) {
+    let Err(error) = result else {
+        panic!("{graph} must be refused");
+    };
+    let refusal = error.as_db_error().expect("a refusal of the server");
+    let words = refusal.message().replace(graph, "<graph>");
+    (refusal.code().code().to_string(), words)
+}
+
+/// A foreign graph, one nobody created and one an import still writes are refused in the same
+/// words, by a statement, by the description of one and inside a transaction.
+// spec: MEDULLA-IDENTITY-R779.3
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_graph_without_a_right_answers_like_none_on_the_wire() {
+    let secret = "dummy-pg-test-secret"; // sanitizer:ignore
+    let state = scram_state(secret);
+    let addr = spawn_listener_mode(state.clone(), pgwire::PgWireAuthMode::Scram).await;
+    let client = scram_client(secret, &addr, "worker").await;
+    let choose = |graph: &str| {
+        let statement = format!("SET graph = '{graph}'");
+        let client = &client;
+        async move { client.simple_query(&statement).await.expect("SET graph") }
+    };
+    choose("agent:worker").await;
+    client
+        .query("SELECT id FROM nodes", &[])
+        .await
+        .expect("read the own graph");
+    state
+        .write()
+        .await
+        .registry
+        .set_importing("agent:worker", Some("import".to_string()));
+
+    let mut answers = Vec::new();
+    for graph in ["agent:peer", "agent:nobody", "agent:worker"] {
+        choose(graph).await;
+        let described = client.prepare("SELECT id FROM nodes").await;
+        let typed = client.prepare("SELECT id FROM nodes WHERE rank = $1").await;
+        let read = client.simple_query("SELECT id FROM nodes").await;
+        let written = client
+            .simple_query("INSERT INTO nodes (id) VALUES ('changed')")
+            .await;
+        client.simple_query("BEGIN").await.expect("BEGIN");
+        let inside = client.simple_query("SELECT id FROM nodes").await;
+        client.simple_query("ROLLBACK").await.expect("ROLLBACK");
+        answers.push([
+            refusal_of(described.map(drop), graph),
+            refusal_of(typed.map(drop), graph),
+            refusal_of(read.map(drop), graph),
+            refusal_of(written.map(drop), graph),
+            refusal_of(inside.map(drop), graph),
+        ]);
+    }
+    for (code, words) in &answers[0] {
+        assert_eq!(code, "42501", "{words}");
+        assert!(words.starts_with("ACCESS_DENIED"), "{words}");
+    }
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!(answers[0], answers[2]);
 }
 
 /// Render a tokio-postgres error's full source chain lowercased, so an assertion
@@ -1511,7 +1574,7 @@ async fn wire_reason_iri_bridges_string_typed_node() {
     let err = denied.expect_err("an unregistered actor must be denied __commons__ graph access");
     let chain = error_chain(&err);
     assert!(
-        chain.contains("permission denied") || chain.contains("42501"),
+        chain.contains("access_denied"),
         "expected a graph-level ACL denial, got chain: {chain}"
     );
 }

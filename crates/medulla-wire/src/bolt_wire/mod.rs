@@ -399,13 +399,28 @@ struct BoltGraphContext {
     cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
 }
 
-async fn graph_context(session: &BoltSession) -> Result<(String, BoltGraphContext), BoltFailure> {
+/// The signed graph of the session, opened when it is cold. The right to it is asked first, by the
+/// function and in the words of the request boundary (MEDULLA-IDENTITY-R779.3).
+async fn graph_context(
+    session: &BoltSession,
+    verified: &VerifiedRequestContext,
+    is_write: bool,
+) -> Result<(String, BoltGraphContext), BoltFailure> {
     let graph = session.graph.clone().ok_or_else(|| {
         BoltFailure::client(
             "Neo.ClientError.Security.Unauthorized",
             "authentication required",
         )
     })?;
+    let refusal = medulla_server_auth::access::graph_right_refusal(
+        &*session.state.read().await,
+        Some(verified.agent_id()),
+        &graph,
+        cypher_access(is_write),
+    );
+    if let Some(refusal) = refusal {
+        return Err(no_right(&refusal));
+    }
     // A graph the catalog knows may not be open yet after a restart.
     medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
         &session.state,
@@ -436,6 +451,18 @@ async fn graph_context(session: &BoltSession) -> Result<(String, BoltGraphContex
     ))
 }
 
+fn cypher_access(is_write: bool) -> medulla_isolation::isolation::AccessLevel {
+    if is_write {
+        medulla_isolation::isolation::AccessLevel::Write
+    } else {
+        medulla_isolation::isolation::AccessLevel::Read
+    }
+}
+
+fn no_right(refusal: &str) -> BoltFailure {
+    BoltFailure::client("Neo.ClientError.Security.Forbidden", refusal)
+}
+
 fn authorize_cypher(
     verified: &VerifiedRequestContext,
     graph: &str,
@@ -459,11 +486,6 @@ fn authorize_cypher(
             "Cypher scope is not authorized",
         ));
     }
-    let level = if is_write {
-        medulla_isolation::isolation::AccessLevel::Write
-    } else {
-        medulla_isolation::isolation::AccessLevel::Read
-    };
     check_graph_access(
         &context.isolation,
         Some(verified.agent_id()),
@@ -471,14 +493,9 @@ fn authorize_cypher(
         context.graph_type,
         context.owner.as_deref(),
         context.importing.as_deref(),
-        level,
+        cypher_access(is_write),
     )
-    .map_err(|_| {
-        BoltFailure::client(
-            "Neo.ClientError.Security.Forbidden",
-            "signed authority cannot access the graph",
-        )
-    })?;
+    .map_err(|refusal| no_right(&refusal))?;
     let carrier = CarrierAuthority::from_verified(verified).map_err(|_| {
         BoltFailure::client(
             "Neo.ClientError.Security.Forbidden",
@@ -621,7 +638,7 @@ async fn commit_writes(
         Some(&verified),
     )
     .await;
-    let (graph, graph_context) = graph_context(session).await?;
+    let (graph, graph_context) = graph_context(session, &verified, true).await?;
     let (carrier, read_authority) = authorize_cypher(&verified, &graph, &graph_context, true)?;
     let method = receipt_method(&writes);
     let plan = MutationPlan::for_method(&method);
@@ -676,7 +693,7 @@ async fn run_read(
             "authentication required",
         )
     })?;
-    let (graph, context) = graph_context(session).await?;
+    let (graph, context) = graph_context(session, verified, false).await?;
     let (_, read_authority) = authorize_cypher(verified, &graph, &context, false)?;
     // perf/row-visibility-index (B-sweep): Bolt autocommit reads (no explicit
     // transaction, no write-set overlay) are exactly the plain-read shape
@@ -715,7 +732,7 @@ async fn run_transaction_statement(
             "authentication required",
         )
     })?;
-    let (graph, context) = graph_context(session).await?;
+    let (graph, context) = graph_context(session, verified, is_write).await?;
     let (_, read_authority) = authorize_cypher(verified, &graph, &context, is_write)?;
     let transaction = session.transaction.as_ref().ok_or_else(|| {
         BoltFailure::client(
@@ -775,7 +792,7 @@ async fn begin_transaction(session: &BoltSession) -> Result<BoltTransaction, Bol
             "authentication required",
         )
     })?;
-    let (graph, context) = graph_context(session).await?;
+    let (graph, context) = graph_context(session, verified, false).await?;
     authorize_cypher(verified, &graph, &context, false)?;
     let _guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
     Ok(BoltTransaction {
@@ -1296,7 +1313,11 @@ mod tests {
     }
 
     fn hello_as(agent: &str) -> PackValue {
-        let request = signed_session_request_as("__commons__", agent);
+        hello_on("__commons__", agent)
+    }
+
+    fn hello_on(graph: &str, agent: &str) -> PackValue {
+        let request = signed_session_request_as(graph, agent);
         PackValue::Structure {
             tag: MSG_HELLO,
             fields: vec![PackValue::map(vec![
@@ -1436,6 +1457,55 @@ mod tests {
         ))
         .await;
         assert_eq!(TestClient::tag_of(&c.recv().await), MSG_FAILURE);
+    }
+
+    /// A foreign graph, one nobody created and one an import still writes are refused in the same
+    /// words, by a read, by a write and by the begin of a transaction.
+    // spec: MEDULLA-IDENTITY-R779.3
+    #[tokio::test]
+    async fn a_graph_without_a_right_answers_like_none() {
+        const AGENT: &str = "service:bolt-test";
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
+        let state = seeded_state();
+        {
+            let mut state = state.write().await;
+            for (graph, owner) in [("foreign", "service:bolt-other"), ("half", AGENT)] {
+                state
+                    .registry
+                    .create_graph(graph, GraphType::Agent, Some(owner.to_string()))
+                    .unwrap();
+            }
+            state
+                .registry
+                .set_importing("half", Some("import".to_string()));
+        }
+        let mut answers = Vec::new();
+        for graph in ["foreign", "nobody", "half"] {
+            let mut replies = Vec::new();
+            for text in ["MATCH (n) RETURN n", "CREATE (:Note)", "BEGIN"] {
+                let mut client = spawn_conn(state.clone());
+                client.handshake().await;
+                client.send(&hello_on(graph, AGENT)).await;
+                assert_eq!(TestClient::tag_of(&client.recv().await), MSG_SUCCESS);
+                let message = match text {
+                    "BEGIN" => PackValue::Structure {
+                        tag: MSG_BEGIN,
+                        fields: vec![PackValue::Map(Vec::new())],
+                    },
+                    _ => run(text),
+                };
+                client.send(&message).await;
+                let reply = client.recv().await;
+                assert_eq!(TestClient::tag_of(&reply), MSG_FAILURE, "{graph}: {text}");
+                let words = format!("{reply:?}").replace(graph, "<graph>");
+                assert!(words.contains("ACCESS_DENIED"), "{words}");
+                replies.push(words);
+            }
+            answers.push(replies);
+        }
+        assert_eq!(answers[0], answers[1]);
+        assert_eq!(answers[0], answers[2]);
     }
 
     #[tokio::test]
