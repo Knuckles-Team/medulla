@@ -2,6 +2,7 @@ use crate::kernel::StoreOpenOptions;
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
 use crate::physical::fault_latch::StorageFaultLatch;
+use crate::physical::kept_bindings::KeptBindings;
 use crate::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
@@ -178,6 +179,7 @@ pub struct PhysicalStore {
     /// Set by the first I/O error of a write and never cleared
     /// (MEDULLA-DURABLE-KERNEL-R884.1).
     fault: Arc<StorageFaultLatch>,
+    kept_bindings: KeptBindings,
     /// Clean-shutdown marker (R006.3). MUST stay the last field: its `Drop`
     /// has to run after `database` has been dropped. A live `ValidatedWrite`
     /// holds a second handle, which can only delay that `Drop`, never run it
@@ -317,6 +319,10 @@ impl PhysicalStore {
         })
     }
 
+    pub(super) fn kept_bindings(&self) -> &KeptBindings {
+        &self.kept_bindings
+    }
+
     /// Revalidate the persisted root, the owner manifest and the declared
     /// table census INSIDE a freshly opened write transaction.
     ///
@@ -357,7 +363,18 @@ impl PhysicalStore {
             .map_err(|error| self.fault.of_begin(&error))
     }
 
+    /// [`Self::validate_physical_root`] for a read, which happens for every look at a store. As
+    /// long as the path names the file that was opened, through no link, one look proves it.
+    /// Anything else gets the full check and its refusal.
+    pub(crate) fn validate_physical_root_for_read(&self) -> Result<(), String> {
+        if self.handle.incarnation.is_still_at(&self.physical_path) {
+            return Ok(());
+        }
+        self.validate_physical_root()
+    }
+
     pub(crate) fn validate_physical_root(&self) -> Result<(), String> {
+        self.validations.path_resolved();
         let (derived, canonical) = StoreIncarnation::derive(&self.physical_path)?;
         if derived != self.handle.incarnation || canonical != self.physical_path {
             return Err("mutation store physical root identity changed".to_string());
@@ -382,6 +399,7 @@ impl PhysicalStore {
     ) -> Self {
         Self {
             fault: Arc::new(StorageFaultLatch::new(physical_path.clone())),
+            kept_bindings: KeptBindings::default(),
             database: std::sync::RwLock::new(Some(database)),
             handle,
             physical_path,

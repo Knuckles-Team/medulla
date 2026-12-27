@@ -1686,3 +1686,5 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3584 MEDULLA-DURABLE-KERNEL-R028.2.4 Finished WorkItems and capacity leases leave the graph by a retention rule
 - [ ] T3585 MEDULLA-DURABLE-KERNEL-R028.2.5 A small write costs the pages of what it changes
 - [x] T3586 MEDULLA-DURABLE-KERNEL-R909.1 The identity of a request comes from what its caller sent
+- [x] T3592 [US4] MEDULLA-DURABLE-KERNEL-R004.10 A read proves with one look that the store path still names the opened file
+- [x] T3593 [US4] MEDULLA-DURABLE-KERNEL-R004.11 The binding of a scope is decoded once for each stored form

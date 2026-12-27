@@ -73,6 +73,37 @@ impl StoreIncarnation {
         ))
     }
 
+    /// Whether this store is still the file at `canonical`, the path [`Self::derive`] answered
+    /// with. The whole check is one look: the path is opened without following a link in any of
+    /// its parts, so if it opens it still is the canonical path of what it names, and that file
+    /// is compared by device and inode. `true` is what [`Self::derive`] would find again; `false`
+    /// proves nothing, and the caller derives.
+    #[cfg(target_os = "linux")]
+    pub fn is_still_at(&self, canonical: &Path) -> bool {
+        use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+        let named = openat2(
+            CWD,
+            canonical,
+            OFlags::PATH | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS,
+        );
+        let Ok(named) = named.map(std::fs::File::from) else {
+            return false;
+        };
+        let root_id = named
+            .metadata()
+            .map_err(|error| error.to_string())
+            .and_then(|metadata| file_root_id(&metadata));
+        root_id.is_ok_and(|root_id| root_id == self.root_id)
+    }
+
+    /// This platform has no such look, so nothing is proved.
+    #[cfg(not(target_os = "linux"))]
+    pub fn is_still_at(&self, _canonical: &Path) -> bool {
+        false
+    }
+
     pub fn identity_digest(&self) -> StoreIdentityDigest {
         self.identity_digest
     }
@@ -213,7 +244,11 @@ fn store_digest(schema_version: u16, root_id: &IncarnationId) -> StoreIdentityDi
 // handle at its OWN unchanged path, which is the control's actual job.
 #[cfg(unix)]
 fn physical_root_id(path: &Path) -> Result<IncarnationId, String> {
-    let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
+    file_root_id(&std::fs::metadata(path).map_err(|error| error.to_string())?)
+}
+
+#[cfg(unix)]
+fn file_root_id(metadata: &std::fs::Metadata) -> Result<IncarnationId, String> {
     if !metadata.is_file() {
         return Err("mutation store physical root is not a regular file".to_string());
     }

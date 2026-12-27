@@ -12801,6 +12801,7 @@ dependencies = [
  "object_store 0.14.2",
  "redb",
  "rmp-serde",
+ "rustix 1.1.6",
  "serde",
  "serde_bytes",
  "serde_json",

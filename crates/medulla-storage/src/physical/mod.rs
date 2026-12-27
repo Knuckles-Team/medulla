@@ -4,6 +4,7 @@
 pub mod binding;
 pub mod clean_marker;
 pub(crate) mod fault_latch;
+mod kept_bindings;
 pub mod manifest;
 pub mod open_stores;
 pub mod root;

@@ -179,43 +179,56 @@ pub(crate) fn binding_for_write(
     store: &PhysicalStore,
     wtx: &ValidatedWrite,
     identity: &MutationScopeIdentity,
-) -> Result<ScopeBinding, String> {
+) -> Result<(), String> {
     store.validations().scope_binding_checked();
-    let handle = &store.handle;
-    identity.validate_digest()?;
-    let key = identity.binding_digest().to_hex();
     let table = wtx
         .open_table(SCOPE_BINDINGS)
         .map_err(|error| error.to_string())?;
-    let bytes = table
-        .get(key.as_str())
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "mutation scope is not bound to this store".to_string())?;
-    validate_binding(decode_binding(bytes.value())?, handle, identity)
+    prove_binding(store, &table, identity)
 }
 
 pub fn binding_for_read(
     store: &PhysicalStore,
     rtx: &ReadTransaction,
     identity: &MutationScopeIdentity,
-) -> Result<ScopeBinding, String> {
-    store.validate_physical_root()?;
-    let handle = &store.handle;
+) -> Result<(), String> {
+    store.validate_physical_root_for_read()?;
     validate_cached_manifest_read(rtx, store.manifest(), store.validated_manifest_bytes())?;
     if !store.table_authority_is_proven() {
         prove_table_authority_read(store, rtx)?;
         store.table_authority_proved();
     }
-    identity.validate_digest()?;
-    let key = identity.binding_digest().to_hex();
     let table = rtx
         .open_table(SCOPE_BINDINGS)
         .map_err(|error| error.to_string())?;
-    let bytes = table
-        .get(key.as_str())
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "mutation scope is not bound to this store".to_string())?;
-    validate_binding(decode_binding(bytes.value())?, handle, identity)
+    prove_binding(store, &table, identity)
+}
+
+/// Prove that the stored row binds exactly `identity` to this store. The row is read each time; it
+/// is decoded and judged only when its bytes are not those that proved the identity before.
+fn prove_binding<T>(
+    store: &PhysicalStore,
+    table: &T,
+    identity: &MutationScopeIdentity,
+) -> Result<(), String>
+where
+    T: ReadableTable<&'static str, &'static [u8]>,
+{
+    let stored = |key: &str| table.get(key).map_err(|error| error.to_string());
+    if let Some(kept) = store.kept_bindings().of(identity) {
+        if stored(&kept.key)?.is_some_and(|bytes| bytes.value() == kept.stored) {
+            return Ok(());
+        }
+        store.kept_bindings().forget(identity);
+    }
+    store.validations().scope_binding_decoded();
+    identity.validate_digest()?;
+    let key = identity.binding_digest().to_hex();
+    let bytes =
+        stored(&key)?.ok_or_else(|| "mutation scope is not bound to this store".to_string())?;
+    validate_binding(decode_binding(bytes.value())?, &store.handle, identity)?;
+    store.kept_bindings().keep(identity, key, bytes.value());
+    Ok(())
 }
 
 /// Prove the declared table census and the persisted root from `rtx`'s snapshot.
@@ -239,13 +252,13 @@ fn validate_binding(
     binding: ScopeBinding,
     handle: &StoreHandle,
     identity: &MutationScopeIdentity,
-) -> Result<ScopeBinding, String> {
+) -> Result<(), String> {
     if binding.identity != *identity
         || binding.store_identity_digest != handle.incarnation.identity_digest()
     {
         return Err("mutation scope binding identity mismatch".to_string());
     }
-    Ok(binding)
+    Ok(())
 }
 
 /// The one durable ledger scope key: the scope *binding* digest, which is what
