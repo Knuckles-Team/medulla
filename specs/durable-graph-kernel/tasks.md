@@ -82,6 +82,16 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T065 [US6] MEDULLA-DURABLE-KERNEL-R039.4.1 Plan-bound call storage works end to end
 - [x] T066 [US6] MEDULLA-DURABLE-KERNEL-R039.4.2 Add `.github/workflows/nightly-work-item-budgets.yml` running `cargo bench --features full --bench redb_write_latency_bench` (shared with R028.4.2 and R028.5.4)
 - [ ] T342 MEDULLA-DURABLE-KERNEL-R039.6 A control lease view carries its decider and its decision time
+- [ ] T3641 MEDULLA-DURABLE-KERNEL-R039.7 Let the lease of an open question span as long as the configuration allows (after T342)
+  - Files: `crates/medulla-types/src/lease_vocab.rs`, `crates/medulla-work-types-orchestration/src/control_lease.rs`, `tests/test_control_lease_view_served.py`.
+  - Types: none new; `longest_span_ms`.
+  - Wire: no method or field changes. Wire change: no.
+  - Refusal triggers: INVALID_ARGUMENT: the span is above the limit of the kind.
+  - Machine: n/a: the states of a lease do not change.
+  - Storage: n/a: the row does not change. Migration: none.
+  - Out of scope: the delegation of the waiting run.
+  - Docs: `specs/public-engine-contract-and-release/contracts/knob-table.md`.
+  - Accept: `pytest tests/test_control_lease_view_served.py`.
 - [x] T067 [US6] MEDULLA-DURABLE-KERNEL-R041.1 PlanCacheKey/PlanCacheLookup are a typed key and a pure lookup decision, refusing to reuse a plan whose schema version has gone stale
 - [x] T068 [US6] MEDULLA-DURABLE-KERNEL-R041.2 PlanCache::prepare is the one entry point a SQL statement handler calls at prepare time
 - [x] T069 [US6] MEDULLA-DURABLE-KERNEL-R040.1 PipelineBatch and BatchCommitDecision are typed, proving one admission maps to exactly one commit with order-preserving replies

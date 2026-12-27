@@ -1,4 +1,7 @@
 use super::*;
+use medulla_types::lease_vocab::{
+    longest_span_ms, MAX_CONTROL_LEASE_SPAN_MS, QUESTION_KINDS, RBAC_ELEVATION_KIND as ELEVATION,
+};
 
 fn issue() -> IssueControlLeaseRequest {
     let mut grant = Map::new();
@@ -52,6 +55,36 @@ fn an_issued_row_projects_back_to_the_request_as_revision_one() {
         ),
         (1_000, 301_000, 901_000)
     );
+}
+
+/// A question outlives a day; a lease that hands out a right does not.
+// spec: MEDULLA-DURABLE-KERNEL-R039.7
+#[test]
+fn only_a_question_has_its_limit_from_the_configuration() {
+    let day = MAX_CONTROL_LEASE_SPAN_MS;
+    assert!(QUESTION_KINDS.contains(&ACTION_APPROVAL_LEASE_KIND));
+    assert_eq!(longest_span_ms(ELEVATION), Some(86_400_000));
+    let spanning = |kind: &str, span: u64| {
+        let mut lease = issue();
+        lease.kind = kind.to_string();
+        lease.hard_expires_at_ms = lease.issued_at_ms + span;
+        lease.validate_body()
+    };
+    for kind in QUESTION_KINDS {
+        spanning(kind, 30 * day).unwrap();
+    }
+    for kind in [
+        ELEVATION,
+        crate::host_start::HOST_START_KIND,
+        crate::source_query_approval::SOURCE_QUERY_APPROVAL_KIND,
+        DECISION_EVALUATION_LEASE_KIND,
+        PENDING_CALL_KIND,
+        "browser.control",
+        "action.approval.other",
+    ] {
+        spanning(kind, day).unwrap();
+        assert!(spanning(kind, day + 1).is_err(), "{kind}");
+    }
 }
 
 #[test]

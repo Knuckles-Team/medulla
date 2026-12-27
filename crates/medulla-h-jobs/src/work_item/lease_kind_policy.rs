@@ -139,6 +139,20 @@ fn refuse_paired_plan(req_id: u64, method: &Method) -> Option<Response> {
     })
 }
 
+/// The open question of a run waits as long as the configuration allows
+/// (MEDULLA-DURABLE-KERNEL-R039.7); every other kind has its limit in the request itself.
+fn check_question_span(method: &Method) -> Result<(), String> {
+    let Method::IssueControlLease { request } = method else {
+        return Ok(());
+    };
+    if medulla_types::lease_vocab::longest_span_ms(&request.kind).is_some() {
+        return Ok(());
+    }
+    let longest =
+        medulla_server_api_knob_config::knob_config::knobs().control_lease_question_max_secs;
+    request.spans_at_most(longest.saturating_mul(1_000))
+}
+
 /// `Some(refusal)` when the verified principal may not write this lease.
 pub(super) async fn refuse_unpermitted_lease_kind(
     ctx: &HandleContext<'_>,
@@ -153,6 +167,9 @@ pub(super) async fn refuse_unpermitted_lease_kind(
     }
     if let Some(refusal) = refuse_paired_plan(ctx.req_id, method) {
         return Some(refusal);
+    }
+    if let Err(refusal) = check_question_span(method) {
+        return Some(Response::err(ctx.req_id, refusal));
     }
     let target = lease_target(method)?;
     let outcome = match policy() {

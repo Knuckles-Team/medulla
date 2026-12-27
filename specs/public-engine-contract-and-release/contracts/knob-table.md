@@ -43,6 +43,7 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_conf
 | `receipt.attempts` | u64 | 5 | [1, 100] | attempts | Tunable | `MEDULLA_RECEIPT_ATTEMPTS` |
 | `receipt.attempt_secs` | u64 | 30 | [1, 3600] | s | Tunable | `MEDULLA_RECEIPT_ATTEMPT_SECS` |
 | `receipt.keep_unwritten_secs` | u64 | 86400 | [60, 31536000] | s | Tunable | `MEDULLA_RECEIPT_KEEP_UNWRITTEN_SECS` |
+| `control_lease.question_max_secs` | u64 | 2592000 | [86400, 31536000] | s | Tunable | `MEDULLA_CONTROL_LEASE_QUESTION_MAX_SECS` |
 | `primitive.max_edges` | u64 | 256 | [16, 1024] | edges | Tunable | `MEDULLA_PRIMITIVE_MAX_EDGES` |
 | `topology.analogy_min` | f64 | 0.6 | [0.1, 1.0] | ratio | Tunable | `MEDULLA_TOPOLOGY_ANALOGY_MIN` |
 | `topology.lease_ttl_ms` | u64 | 900000 | [1000, 86400000] | ms | Tunable | `MEDULLA_TOPOLOGY_LEASE_TTL_MS` |

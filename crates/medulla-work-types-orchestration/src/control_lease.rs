@@ -38,7 +38,7 @@ use medulla_types::{
     keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
     keyset_page::ListScope,
 };
-use medulla_types::{lease_vocab::MAX_CONTROL_LEASE_SPAN_MS, lease_vocab::RBAC_ELEVATION_KIND};
+use medulla_types::{lease_vocab::longest_span_ms, lease_vocab::RBAC_ELEVATION_KIND};
 
 mod kind_policy;
 mod pending_call;
@@ -449,14 +449,24 @@ impl IssueControlLeaseRequest {
         let ordered = 0 < self.issued_at_ms
             && self.issued_at_ms <= self.expires_at_ms
             && self.expires_at_ms <= self.hard_expires_at_ms;
-        if !ordered || self.hard_expires_at_ms - self.issued_at_ms > MAX_CONTROL_LEASE_SPAN_MS {
+        if !ordered {
             return Err(
-                "control lease timing must satisfy 0 < issued <= expires <= hard_expires \
-                 within the native span"
+                "control lease timing must satisfy 0 < issued <= expires <= hard_expires"
                     .to_string(),
             );
         }
-        Ok(())
+        longest_span_ms(&self.kind).map_or(Ok(()), |longest| self.spans_at_most(longest))
+    }
+
+    /// Refuse a lease that spans more than `longest` ms. The times are in order.
+    pub fn spans_at_most(&self, longest: u64) -> Result<(), String> {
+        if self.hard_expires_at_ms.saturating_sub(self.issued_at_ms) <= longest {
+            return Ok(());
+        }
+        Err(format!(
+            "INVALID_ARGUMENT: a control lease of kind '{}' spans at most {longest} ms",
+            self.kind
+        ))
     }
 
     /// The stored row of a freshly issued lease (before the row writer stamps

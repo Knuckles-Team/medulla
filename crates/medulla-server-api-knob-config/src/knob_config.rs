@@ -489,6 +489,9 @@ knobs! {
     receipt_attempt_secs: u64 = "receipt.attempt_secs", U64(30), [1, 3_600], "s", Tunable;
     /// How long a sealed commit that is written nowhere waits for its caller (MEDULLA-DURABLE-KERNEL-R034.2).
     receipt_keep_unwritten_secs: u64 = "receipt.keep_unwritten_secs", U64(86_400), [60, 31_536_000], "s", Tunable;
+    /// How long the open question of a run may wait, and how far its delegation may be extended
+    /// (MEDULLA-DURABLE-KERNEL-R039.7).
+    control_lease_question_max_secs: u64 = "control_lease.question_max_secs", U64(2_592_000), [86_400, 31_536_000], "s", Tunable;
     /// Primitive graph edge cap (MEDULLA-DECISION-ENGINE-R036.100.2).
     primitive_max_edges: u64 = "primitive.max_edges", U64(256), [16, 1_024], "edges", Tunable;
     /// Most rows the steps and workflow parts of a composed execution answer keep (MEDULLA-CQ-ORCH-R008.2).
