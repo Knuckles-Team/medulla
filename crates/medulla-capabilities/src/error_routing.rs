@@ -3430,6 +3430,24 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     ) {
         codes.extend(["AUDIT_UNAVAILABLE", "QUERY_UNSCOPABLE"]);
     }
+    // MEDULLA-TYPED-PACKS-R809.1: an ontology, shapes or data text of the request that is not
+    // Turtle, also in a `REASON` or `VALIDATE SHAPE` stage of a query.
+    if matches!(
+        id,
+        "OntologyInspect"
+            | "ShaclValidate"
+            | "OwlReason"
+            | "OwlReasonDistributed"
+            | "OwlExplain"
+            | "RunRules"
+            | "Uql"
+            | "UnifiedQuery"
+            | "TxnUql"
+            | "TxnUnifiedQuery"
+            | "StoredQueryCall"
+    ) {
+        codes.insert("TURTLE_INVALID");
+    }
     // MEDULLA-IDENTITY-R023.10: typed principal metadata admission runs in the
     // mutation compiler, so every node-writing route can refuse an invalid record.
     if matches!(
@@ -4412,6 +4430,27 @@ mod tests {
                 assert!(method_allows_error(method, code), "{method} {code}");
             }
         }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R809
+    #[test]
+    fn every_method_that_reads_turtle_of_a_request_answers_its_refusal() {
+        for method in [
+            "OntologyCanonicalHash",
+            "OntologyInspect",
+            "ShaclValidate",
+            "OwlReason",
+            "OwlReasonDistributed",
+            "OwlExplain",
+            "RunRules",
+            "Uql",
+            "UnifiedQuery",
+            "TxnUql",
+            "TxnUnifiedQuery",
+        ] {
+            assert!(method_allows_error(method, "TURTLE_INVALID"), "{method}");
+        }
+        assert!(!method_allows_error("GetNode", "TURTLE_INVALID"));
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R740.1

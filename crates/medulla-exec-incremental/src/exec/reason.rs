@@ -43,7 +43,7 @@ impl ReasonMembership {
         let triples = if ontology.trim().is_empty() {
             medulla_reasoner::owl::tbox_triples_from_view(view)
         } else {
-            medulla_rdf::mapping::parse_turtle(ontology)?
+            medulla_rdf::mapping::parse_request_turtle("ontology", ontology)?
         };
         let cls = Reasoner::from_triples(&triples).classify_weighted();
         let target = normalize_class(target_class);

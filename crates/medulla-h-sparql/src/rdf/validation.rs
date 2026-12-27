@@ -213,7 +213,7 @@ fn load_shacl_shapes(core: &GraphCore, shapes: Option<&str>) -> Result<LoadedSha
                 schema_digests: Vec::new(),
                 composed_digest: None,
             })
-            .map_err(|error| format!("ShaclValidate: bad shapes graph: {error}"));
+            .map_err(|error| medulla_rdf::mapping::turtle_refusal("shapes", shapes, &error));
     }
     let sources = core.schema_sources();
     let composed_digest = sources.composed_digest().to_hex();
@@ -257,7 +257,9 @@ fn load_shacl_data(
     }
     if has_turtle {
         return medulla_shacl::graph_from_turtle(data.turtle)
-            .map_err(|error| format!("ShaclValidate: bad data graph: {error}"))
+            .map_err(|error| {
+                medulla_rdf::mapping::turtle_refusal("data_graph", data.turtle, &error)
+            })
             .and_then(stamp_authored_surface);
     }
     let triples = medulla_rdf::mapping::export_triples(core, graph_name)
@@ -370,10 +372,11 @@ pub(super) async fn handle_shex_validate(
         match medulla_shex::graph_from_turtle(&data_graph) {
             Ok(g) => g,
             Err(e) => {
+                let fault = medulla_rdf::mapping::turtle_fault(&data_graph, &e);
                 return Response::err(
                     req_id,
-                    format!("INVALID_ARGUMENT: ShexValidate: bad data graph: {e}"),
-                )
+                    format!("INVALID_ARGUMENT: ShexValidate: bad data graph: {fault}"),
+                );
             }
         }
     };

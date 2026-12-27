@@ -250,8 +250,7 @@ pub fn run_rule_reasoning(req: &RuleReasonRequest) -> Result<RuleReasonResponse,
     let triples = if req.ontology_ttl.trim().is_empty() {
         Vec::new()
     } else {
-        medulla_rdf::mapping::parse_turtle(&req.ontology_ttl)
-            .map_err(|e| format!("turtle parse error: {e}"))?
+        medulla_rdf::mapping::parse_request_turtle("ontology_ttl", &req.ontology_ttl)?
     };
     let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut ruleset = RuleSet::new();
@@ -273,10 +272,10 @@ pub fn run_rule_reasoning_on_view(
 ) -> Result<RuleReasonResponse, String> {
     let mut triples = medulla_reasoner::owl::tbox_triples_from_view(view);
     if !req.ontology_ttl.trim().is_empty() {
-        triples.extend(
-            medulla_rdf::mapping::parse_turtle(&req.ontology_ttl)
-                .map_err(|e| format!("turtle parse error: {e}"))?,
-        );
+        triples.extend(medulla_rdf::mapping::parse_request_turtle(
+            "ontology_ttl",
+            &req.ontology_ttl,
+        )?);
     }
     let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut ruleset = RuleSet::new();

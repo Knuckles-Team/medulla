@@ -378,6 +378,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T305 [US7] MEDULLA-TYPED-PACKS-R807 Connector conformance evidence record and read method
 - [ ] T306 [US7] MEDULLA-TYPED-PACKS-R808 Operator-selected schema import with digest check and readback
 - [ ] T307 [US7] MEDULLA-TYPED-PACKS-R809 Served canonical hash of a Turtle payload
+- [ ] T3548 [US7] MEDULLA-TYPED-PACKS-R809.1 A Turtle text of a request that cannot be read is refused by name and by its place
 - [ ] T308 [US8] MEDULLA-TYPED-PACKS-R110.1 Open metadata type mapping
 - [ ] T309 [US8] MEDULLA-TYPED-PACKS-R110.2 Open metadata record model
 - [ ] T310 [US8] MEDULLA-TYPED-PACKS-R110.3 Inbound open metadata mapping

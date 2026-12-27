@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use {
     medulla_catalog_source_types::ontology_inspection::OntologyClassView,
     medulla_catalog_source_types::ontology_inspection::OntologyCoverageView,
@@ -326,7 +326,8 @@ fn parsed(
     for (name, document) in documents {
         if document.len() > medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES {
             return Err(format!(
-                "{name} exceeds the maximum of {} bytes",
+                "{}: {name}: exceeds the maximum of {} bytes",
+                ServerErrorCode::TurtleInvalid.as_str(),
                 medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             ));
         }
@@ -334,7 +335,7 @@ fn parsed(
             document,
             medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES,
         )
-        .map_err(|error| format!("{name} is not Turtle: {error}"))?;
+        .map_err(|error| medulla_rdf::mapping::turtle_refusal(name, document, &error))?;
         triples.extend(document_triples);
         digests.insert(Digest256::sha256(document.as_bytes()).to_hex());
     }

@@ -1336,7 +1336,8 @@ const R2RML_DOCUMENT_BASE: &str = "urn:medulla:r2rml-mapping";
 /// Returns a `Result` (Turtle can fail to parse, and a malformed map is a real error).
 /// The MEDULLA-101 programmatic + [`parse_mapping`] builders are unaffected.
 pub fn parse_r2rml_turtle(doc: &str) -> Result<VirtualGraph, String> {
-    let triples = medulla_rdf::mapping::parse_turtle_with_base(doc, R2RML_DOCUMENT_BASE)?;
+    let triples = medulla_rdf::mapping::parse_turtle_with_base(doc, R2RML_DOCUMENT_BASE)
+        .map_err(|error| medulla_rdf::mapping::turtle_fault(doc, &error))?;
     let index = R2rmlDoc::from_triples(&triples);
 
     // Discover triples-map anchors: any node carrying the R2RML TriplesMap shape.

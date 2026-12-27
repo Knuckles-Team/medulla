@@ -377,7 +377,7 @@ fn owl_reason(
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
     } else {
-        medulla_rdf::mapping::parse_turtle(ontology)?
+        medulla_rdf::mapping::parse_request_turtle("ontology", ontology)?
     };
     medulla_reasoner::owl::validate_supported_profile(&caller_extra)?;
     let extra = caller_extra;
@@ -551,7 +551,7 @@ fn owl_explain(
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
     } else {
-        medulla_rdf::mapping::parse_turtle(ontology)?
+        medulla_rdf::mapping::parse_request_turtle("ontology", ontology)?
     };
     medulla_reasoner::owl::validate_supported_profile(&caller_extra)?;
     #[cfg(feature = "shacl")]

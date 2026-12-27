@@ -73,7 +73,7 @@ pub(super) fn validate_shape(
 fn shapes_graph(ctx: &PlanCtx, shapes: &str) -> Result<medulla_rdf::oxrdf::Graph, String> {
     if !shapes.trim().is_empty() {
         return medulla_shacl::graph_from_turtle(shapes)
-            .map_err(|error| format!("VALIDATE SHAPE: bad shapes graph: {error}"));
+            .map_err(|error| medulla_rdf::mapping::turtle_refusal("shapes", shapes, &error));
     }
     let Some(source) = ctx.shape_source else {
         return Err(

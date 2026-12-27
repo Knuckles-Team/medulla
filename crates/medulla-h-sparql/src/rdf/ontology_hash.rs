@@ -18,24 +18,19 @@ pub(super) fn handle_ontology_canonical_hash(req_id: u64, turtle: &str) -> Respo
                 medulla_protocol_types_result_contract::result_contract::reasoning::OntologyCanonicalHash,
             >(OntologyCanonicalHashResult { hash }),
         ),
-        Err(refused) if refused.starts_with(ServerErrorCode::QueryTooComplex.as_str()) => {
-            Response::err(req_id, refused)
-        }
-        Err(detail) => Response::err(
-            req_id,
-            format!(
-                "{}: {detail}",
-                ServerErrorCode::TurtleInvalid.as_str()
-            ),
-        ),
+        Err(refused) => Response::err(req_id, refused),
     }
 }
 
 fn canonical_hash(turtle: &str) -> Result<String, String> {
     if turtle.len() > MAX_BYTES {
-        return Err(format!("payload exceeds the maximum of {MAX_BYTES} bytes"));
+        return Err(format!(
+            "{}: turtle: exceeds the maximum of {MAX_BYTES} bytes",
+            ServerErrorCode::TurtleInvalid.as_str()
+        ));
     }
     medulla_rdf::ontology_hash::canonical_turtle_hash(turtle, MAX_TRIPLES)
+        .map_err(|error| medulla_rdf::mapping::turtle_refusal("turtle", turtle, &error))
 }
 
 #[cfg(test)]
@@ -47,6 +42,11 @@ mod tests {
     fn bad_turtle_is_refused_with_the_registered_code() {
         let refused = handle_ontology_canonical_hash(1, "<a> <b>");
         assert_eq!(refused.error.as_deref(), Some("TURTLE_INVALID"));
+        let detail = refused.error_detail.unwrap();
+        assert!(
+            detail.starts_with("turtle: not Turtle at line 1, column "),
+            "{detail}"
+        );
         let ok = handle_ontology_canonical_hash(2, "<http://e/a> <http://e/b> <http://e/c> .");
         assert!(ok.error.is_none());
     }

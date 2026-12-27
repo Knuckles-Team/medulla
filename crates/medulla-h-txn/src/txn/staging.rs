@@ -398,7 +398,10 @@ pub(super) async fn stage_axiom(
     };
     let triples = match medulla_rdf::mapping::parse_turtle(&turtle) {
         Ok(t) => t,
-        Err(e) => return Response::err(req_id, not_staged("TxnAxiom", &e)),
+        Err(e) => {
+            let fault = medulla_rdf::mapping::turtle_fault(&turtle, &e);
+            return Response::err(req_id, not_staged("TxnAxiom", &fault));
+        }
     };
     let methods =
         match medulla_server_ops::api::query_txn::txn_support::triples_to_methods(&triples) {

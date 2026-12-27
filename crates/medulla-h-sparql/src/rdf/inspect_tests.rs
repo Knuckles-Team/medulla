@@ -151,7 +151,7 @@ fn ambiguous_unknown_and_malformed_requests_are_refused() {
     let malformed = inline(&["this is not turtle ."]);
     assert!(malformed
         .unwrap_err()
-        .starts_with("documents[0] is not Turtle"));
+        .starts_with("TURTLE_INVALID: documents[0]: not Turtle at line 1, column "));
 }
 
 #[test]
