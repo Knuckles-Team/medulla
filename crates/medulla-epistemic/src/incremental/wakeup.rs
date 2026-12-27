@@ -20,6 +20,7 @@ pub type ChangedRow = (String, Option<Vec<u8>>);
 /// nothing derived depends on copies nothing.
 pub struct CommittedSource<'a> {
     copy: &'a dyn Fn() -> GraphView,
+    derived: Option<&'a dyn Fn() -> GraphView>,
     view: OnceCell<GraphView>,
     changed_rows: Option<Vec<ChangedRow>>,
 }
@@ -28,9 +29,17 @@ impl<'a> CommittedSource<'a> {
     pub fn new(copy: &'a dyn Fn() -> GraphView) -> Self {
         Self {
             copy,
+            derived: None,
             view: OnceCell::new(),
             changed_rows: None,
         }
+    }
+
+    /// `derived` copies the rows of the index alone ([`IncrementalReasoningIndex::rows_of`]), for
+    /// an event after which the index is made anew.
+    pub fn with_derived_rows(mut self, derived: &'a dyn Fn() -> GraphView) -> Self {
+        self.derived = Some(derived);
+        self
     }
 
     /// `None` when the result does not name every row it changed: then everything is invalid.
@@ -276,7 +285,10 @@ fn apply_invalidate_all(
     context: &mut WakeupContext<'_>,
 ) -> Result<(), String> {
     let prior_epoch = index.recompute_epoch;
-    let mut rebuilt = IncrementalReasoningIndex::from_graph_view(context.source.view())?;
+    let mut rebuilt = match (context.source.view.get(), context.source.derived) {
+        (None, Some(derived)) => IncrementalReasoningIndex::from_graph_view(&derived())?,
+        _ => IncrementalReasoningIndex::from_graph_view(context.source.view())?,
+    };
     rebuilt.recompute_epoch = prior_epoch;
     let materializations: Vec<String> = rebuilt.materializations.keys().cloned().collect();
     for materialization in materializations {

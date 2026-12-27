@@ -14,6 +14,26 @@ pub(super) fn relationship_of(properties: &[u8]) -> Option<String> {
         .map(str::to_ascii_uppercase)
 }
 
+/// The relation of an edge, when it is one the index holds.
+fn held_relation_of(properties: &[u8]) -> Option<String> {
+    relationship_of(properties).filter(|relationship| {
+        matches!(
+            relationship.as_str(),
+            "SUPPORTS"
+                | "CONTRADICTS"
+                | "ATTACKS"
+                | "CAUSES"
+                | "ENABLES"
+                | "DERIVED_FROM"
+                | "GENERATED_BY"
+        )
+    })
+}
+
+pub(super) fn is_held_relation(properties: &[u8]) -> bool {
+    held_relation_of(properties).is_some()
+}
+
 impl IncrementalReasoningIndex {
     pub(super) fn canonical_edge_generators(&self) -> BTreeMap<String, String> {
         let mut generators = BTreeMap::new();
@@ -62,21 +82,9 @@ impl IncrementalReasoningIndex {
         target: &str,
         properties: &[u8],
     ) -> Result<bool, String> {
-        let Some(relationship) = relationship_of(properties) else {
+        let Some(relationship) = held_relation_of(properties) else {
             return Ok(false);
         };
-        if !matches!(
-            relationship.as_str(),
-            "SUPPORTS"
-                | "CONTRADICTS"
-                | "ATTACKS"
-                | "CAUSES"
-                | "ENABLES"
-                | "DERIVED_FROM"
-                | "GENERATED_BY"
-        ) {
-            return Ok(false);
-        }
         self.add_edge_relationship(source, target, &relationship)
     }
 

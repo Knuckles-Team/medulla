@@ -49,7 +49,10 @@ impl Followed {
         });
         let copies = self.core.whole_copies();
         let copy = || self.core.analysis_snapshot();
-        let source = CommittedSource::new(&copy).with_changed_rows(rows);
+        let derived = || IncrementalReasoningIndex::rows_of(&self.core);
+        let source = CommittedSource::new(&copy)
+            .with_derived_rows(&derived)
+            .with_changed_rows(rows);
         let delta = self.index.apply_wakeup(position, &wakeup, &source).unwrap();
         (delta, self.core.whole_copies() - copies)
     }
@@ -63,6 +66,15 @@ impl Followed {
     fn assert_equals_a_rebuild(&self, step: &str) {
         let rebuilt =
             IncrementalReasoningIndex::from_graph_view(&self.core.analysis_snapshot()).unwrap();
+        let of_its_rows = IncrementalReasoningIndex::from_graph_view(
+            &IncrementalReasoningIndex::rows_of(&self.core),
+        )
+        .unwrap();
+        assert_eq!(
+            rmp_serde::to_vec_named(&of_its_rows).unwrap(),
+            rmp_serde::to_vec_named(&rebuilt).unwrap(),
+            "{step}"
+        );
         let index = &self.index;
         assert_eq!(index.epistemic_edges, rebuilt.epistemic_edges, "{step}");
         assert_eq!(index.causal_out, rebuilt.causal_out, "{step}");
@@ -136,7 +148,7 @@ fn what_reads_a_work_item_becomes_stale_when_it_changes() {
 fn a_result_that_names_no_rows_makes_everything_stale() {
     let mut graph = work_items();
     let (delta, copies) = graph.wake(vec![IncrementalReasoningEvent::CommittedRows], None);
-    assert_eq!((delta.newly_stale.len(), copies), (3, 1));
+    assert_eq!((delta.newly_stale.len(), copies), (3, 0));
 }
 
 // spec: MEDULLA-INCREMENTAL-VIEWS-R018

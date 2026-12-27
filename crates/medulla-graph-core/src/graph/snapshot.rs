@@ -658,6 +658,32 @@ impl GraphCore {
         }
     }
 
+    /// The rows `wanted_node` and `wanted_edge` name, at one point in time and without the
+    /// topology. What is derived from few rows of a large graph copies those alone
+    /// (MEDULLA-FEDERATED-QUERY-R747.6).
+    pub fn rows_snapshot(
+        &self,
+        wanted_node: impl Fn(&[u8]) -> bool,
+        wanted_edge: impl Fn(&[u8]) -> bool,
+    ) -> GraphView {
+        let _topology = self.topo.read();
+        GraphView {
+            node_properties: self
+                .node_properties
+                .iter()
+                .filter(|row| wanted_node(row.value()))
+                .map(|row| (row.key().clone(), row.value().clone()))
+                .collect(),
+            edge_properties: self
+                .edge_properties
+                .iter()
+                .filter(|row| row.value().iter().any(|version| wanted_edge(version)))
+                .map(|row| (row.key().clone(), row.value().clone()))
+                .collect(),
+            ..GraphView::default()
+        }
+    }
+
     /// An [`analysis_snapshot`](Self::analysis_snapshot) paired with the OCC
     /// `version()` read UNDER the same topology read lock (CONCEPT:MEDULLA-KG.coordination.distributed-cache-coherence). Taking
     /// both atomically lets the result cache store a query's bytes under exactly the

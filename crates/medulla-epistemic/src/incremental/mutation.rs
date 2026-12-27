@@ -36,6 +36,18 @@ impl IncrementalReasoningIndex {
         Ok(index)
     }
 
+    /// The rows of `core` that the index is made of: those that name what they are derived from,
+    /// and the edges with a relation it holds. It equals the index of a copy of the whole graph.
+    pub fn rows_of(core: &medulla_graph_core::graph::GraphCore) -> GraphView {
+        core.rows_snapshot(
+            |node| {
+                let (dependencies, generator) = crate::resolve_provenance(Some(node), []);
+                !dependencies.is_empty() || generator.is_some()
+            },
+            super::relations::is_held_relation,
+        )
+    }
+
     /// Apply one committed batch exactly once. Replaying the same outbox lease is
     /// harmless; cursor acknowledgement happens only after this state is durable.
     pub fn apply_batch(

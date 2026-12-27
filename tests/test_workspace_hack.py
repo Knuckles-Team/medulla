@@ -10,6 +10,7 @@ missing; the gate runs on a build host.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -111,17 +112,18 @@ def test_generated_crate_matches_a_fresh_generation(fixture_workspace: Path) -> 
 
 
 # spec: MEDULLA-CONTRACT-R069.2
-def test_a_different_tool_version_is_refused() -> None:
+def test_a_different_tool_version_is_refused(tmp_path: Path, monkeypatch) -> None:
+    """The tool that stands first on the path names another version than the pin."""
     _need_hakari()
-    version = subprocess.run(
-        ["cargo", "hakari", "--version"], capture_output=True, text=True
-    ).stdout.split()[-1]
-    if version != PINNED:
-        gate = _gate(ROOT)
-        assert gate.returncode != 0
-        assert "HAKARI_VERSION_MISMATCH" in gate.stderr
-    else:
-        pytest.skip("the tool is the pinned version; the Rust unit test covers refusal")
+    other = tmp_path / "cargo-hakari"
+    other.write_text("#!/bin/sh\necho cargo-hakari 0.0.1\n", encoding="utf-8")
+    other.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    named = _tool("cargo", "hakari", "--version", cwd=tmp_path).stdout.split()[-1]
+    assert named not in ("", PINNED), named
+    gate = _gate(ROOT)
+    assert gate.returncode != 0
+    assert "HAKARI_VERSION_MISMATCH" in gate.stderr, gate.stderr
 
 
 def test_the_pin_is_one_value_everywhere() -> None:

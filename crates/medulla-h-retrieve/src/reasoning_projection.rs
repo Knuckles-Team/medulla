@@ -478,7 +478,9 @@ async fn initialize_index(
                 Ok(true)
             }
             Ok(None) => {
-                let index = IncrementalReasoningIndex::from_graph_view(&core.analysis_snapshot())?;
+                let index = IncrementalReasoningIndex::from_graph_view(
+                    &IncrementalReasoningIndex::rows_of(&core),
+                )?;
                 persist_index(&owner, &index)?;
                 Ok(true)
             }
@@ -823,7 +825,10 @@ fn apply_lease(
             .collect()
     });
     let copy = || core.analysis_snapshot();
-    let source = CommittedSource::new(&copy).with_changed_rows(changed_rows);
+    let derived = || IncrementalReasoningIndex::rows_of(core);
+    let source = CommittedSource::new(&copy)
+        .with_derived_rows(&derived)
+        .with_changed_rows(changed_rows);
     index.apply_wakeup(position, &event.wakeup, &source)
 }
 
