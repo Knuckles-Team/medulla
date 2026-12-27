@@ -13,7 +13,7 @@ import pytest
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
-from .test_named_share_served import TEXT, People
+from .test_named_share_served import TEST_AGENT_ID, TEST_SIGNER_KEY, TEXT, People
 
 RIGHTS = "MEDULLA-IDENTITY-R760.35"
 OPEN = "MEDULLA-IDENTITY-R760.45"
@@ -168,6 +168,30 @@ def test_a_writer_changes_the_row_and_neither_removes_nor_shares_it(
     with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
         a.rbac.share_grant(node, "tenant", [people.names["c"]])
     assert people.readers(node) == {"owner", "a", "b"}
+
+
+@pytest.mark.spec(RIGHTS)
+def test_a_row_of_a_team_shared_with_one_more_person_stays_with_the_team(
+    people: People,
+) -> None:
+    team = f"team:write-{people.word}"
+    for who in ("owner", "a"):
+        people.system.consensus.register_identity(
+            people.names[who],
+            "Agent",
+            [team.removeprefix("team:")],
+            ["commons-access"],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    node = people.row(_shared_scope="private")
+    owner = people.clients["owner"]
+    owner.rbac.share_grant(node, "tenant", [team], writers=[team])
+    assert people.readers(node) == {"owner", "a"}
+    assert people.changers(node) == {"owner", "a"}
+    owner.rbac.share_grant(node, "tenant", [team, people.names["b"]], writers=[team])
+    assert people.readers(node) == {"owner", "a", "b"}
+    assert people.changers(node) == {"owner", "a"}
 
 
 @pytest.mark.spec(RIGHTS)
