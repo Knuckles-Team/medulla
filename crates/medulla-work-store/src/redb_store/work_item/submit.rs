@@ -1147,6 +1147,8 @@ mod tests {
     admitted_kind_test!(scale_intent_revision, "scale_intent_revision");
     admitted_kind_test!(browser_control_call, "browser.control.call");
     admitted_kind_test!(webui_contact_delivery, "webui.contact.delivery");
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R766.4
+    admitted_kind_test!(messaging_intake_lease, "messaging_intake_lease");
     admitted_kind_test!(ingest_source_sync, "arbora.ingest.source_sync");
     admitted_kind_test!(ingest_submission, "arbora.ingest.submission");
     admitted_kind_test!(lane_lifecycle, "lane.lifecycle");

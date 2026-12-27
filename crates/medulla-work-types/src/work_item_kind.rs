@@ -63,6 +63,9 @@ pub enum WorkItemKind {
     /// One contact delivery admitted by the web interface host.
     #[serde(rename = "webui.contact.delivery")]
     WebuiContactDelivery,
+    /// The lease under which one consumer takes in the messages of a messaging channel.
+    #[serde(rename = "messaging_intake_lease")]
+    MessagingIntakeLease,
     /// One connector source sync run.
     #[serde(rename = "arbora.ingest.source_sync")]
     IngestSourceSync,
@@ -88,7 +91,7 @@ pub enum WorkItemKind {
 
 impl WorkItemKind {
     /// Every admitted kind, in registry order.
-    pub const REGISTRY: [WorkItemKind; 25] = [
+    pub const REGISTRY: [WorkItemKind; 26] = [
         Self::BrowserControl,
         Self::FailureCluster,
         Self::GapRemediation,
@@ -107,6 +110,7 @@ impl WorkItemKind {
         Self::ScaleIntentRevision,
         Self::BrowserControlCall,
         Self::WebuiContactDelivery,
+        Self::MessagingIntakeLease,
         Self::IngestSourceSync,
         Self::IngestSubmission,
         Self::LaneLifecycle,
@@ -137,6 +141,7 @@ impl WorkItemKind {
             Self::ScaleIntentRevision => "scale_intent_revision",
             Self::BrowserControlCall => "browser.control.call",
             Self::WebuiContactDelivery => "webui.contact.delivery",
+            Self::MessagingIntakeLease => "messaging_intake_lease",
             Self::IngestSourceSync => "arbora.ingest.source_sync",
             Self::IngestSubmission => "arbora.ingest.submission",
             Self::LaneLifecycle => "lane.lifecycle",

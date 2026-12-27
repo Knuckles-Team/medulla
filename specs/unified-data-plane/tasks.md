@@ -204,6 +204,7 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T193 [US6] MEDULLA-UNIFIED-DATA-PLANE-R764.7 Usage from attached-source query logs
 - [ ] T194 [US6] MEDULLA-UNIFIED-DATA-PLANE-R764.8 Frequent users and usage suggestions
 - [ ] T195 [US6] MEDULLA-UNIFIED-DATA-PLANE-R765 Serve the foreign source catalog: type the probe word as `ProbeState` and add the five wire vectors
+- [ ] T3727 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766.4 The lease of a messaging channel is a work item kind
 - [ ] T211 [US6] MEDULLA-UNIFIED-DATA-PLANE-R766 Engine work item kind for web research
 - [ ] T212 [US1] MEDULLA-UNIFIED-DATA-PLANE-R769 Detach a registered foreign source
 - [ ] T213 [US1] MEDULLA-UNIFIED-DATA-PLANE-R770 Parity read of a registered foreign source
