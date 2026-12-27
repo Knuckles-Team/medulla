@@ -226,7 +226,7 @@ fn a_read_person_has_the_rights_its_session_is_given() {
         apply_kept(store, &op, &admin(), NOW).unwrap();
         agree(store, &alice, "alice-session")
     };
-    step(&mut store, role("reader", &["workflow:registry"]));
+    step(&mut store, role("reader", &["kg:write"]));
     let own = step(&mut store, bind(&alice, "reader", BindingChange::Add));
     assert_eq!(own, (none.0 + 1, none.1 + 1));
     let gone = step(&mut store, bind(&alice, "reader", BindingChange::Remove));
@@ -290,7 +290,7 @@ fn the_holders_of_a_right_are_those_whose_session_has_it() {
             other => panic!("a page of holders, not {other:?}"),
         }
     };
-    let read = || HeldThing::Scope("workflow:registry".to_string());
+    let read = || HeldThing::Scope("kg:write".to_string());
     // The ids of the holders, and the same from the standing of every principal.
     let holders = |store: &IdentityStore| {
         let page = ask(store, read(), None, 100);
@@ -313,7 +313,7 @@ fn the_holders_of_a_right_are_those_whose_session_has_it() {
             .map(|user| user.principal_id)
             .filter(|id| {
                 let scopes = store.resolve(id, resolver).unwrap().scopes;
-                scopes.contains("workflow:registry") || scopes.contains("kg:admin")
+                scopes.contains("kg:write") || scopes.contains("kg:admin")
             })
             .collect();
         by_session.sort();
@@ -322,7 +322,7 @@ fn the_holders_of_a_right_are_those_whose_session_has_it() {
     };
 
     let before = holders(&store).len();
-    step(&mut store, role("reader", &["workflow:registry"]));
+    step(&mut store, role("reader", &["kg:write"]));
     step(&mut store, bind(&ids[0], "reader", BindingChange::Add));
     step(&mut store, bind(&ids[1], "reader", BindingChange::Add));
     step(&mut store, group(&["reader"]));
