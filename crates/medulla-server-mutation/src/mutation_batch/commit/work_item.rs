@@ -96,6 +96,8 @@ fn work_item_tenant_value(method: &Method) -> Result<String, String> {
         Method::RenewWorkItemLease { tenant, .. }
         | Method::CommitWorkItemResult { tenant, .. }
         | Method::CancelWorkItem { tenant, .. }
+        | Method::RecoverWorkItemLease { tenant, .. }
+        | Method::DeleteRunCheckpoints { tenant, .. }
         | Method::DeferWorkItem { tenant, .. } => tenant.clone(),
         Method::ReserveWorkItemResources { request }
         | Method::ReleaseWorkItemResources { request }

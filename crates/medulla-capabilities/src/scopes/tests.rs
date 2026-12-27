@@ -7,6 +7,10 @@ const OP_LEVEL_ACTIONS: &[&str] = &[
     "admin:connector-pack",
     "admin:decision-log",
     "admin:fleet-catalog",
+    "admin:model-policy-register",
+    "admin:policy-capability",
+    "admin:policy-evaluation-write",
+    "admin:training-run-write",
     "agent:claim-read",
     "agent:component-read",
     "agent:decision-evaluate",
@@ -20,6 +24,7 @@ const OP_LEVEL_ACTIONS: &[&str] = &[
     "capacity:lease",
     "capacity:read",
     "capacity:throttle",
+    "connector:catalog-attest",
     "connector:write-back-read",
     "identity:admin",
     "identity:authenticate",
@@ -350,4 +355,48 @@ fn acting_under_a_delegation_is_a_service_only_scope_a_human_never_holds() {
     assert_eq!(entry.owner, "engine");
     assert!(!entry.class.allows_kind(UserKind::Human));
     assert!(entry.class.allows_kind(UserKind::Service));
+}
+
+/// A word in the name of a right that decides, approves or lets somebody act for another.
+const DECIDES: [&str; 6] = [
+    "approve",
+    "decide",
+    "certify",
+    "delegate",
+    "elevation",
+    "payment",
+];
+
+// spec: MEDULLA-IDENTITY-R760.36
+#[test]
+fn no_right_to_decide_is_held_by_an_aggregate_scope() {
+    // Reads, and the writers of a proposal or of the decision engine: they decide for nobody.
+    const HARMLESS: [&str; 3] = ["query:decide", "decide:commit", "rbac:elevation-read"];
+    let held: Vec<&str> = SCOPES
+        .iter()
+        .filter(|entry| entry.covered_by == Coverage::Kg)
+        .filter(|entry| {
+            matches!(entry.class, ScopeClass::Approver | ScopeClass::Admin)
+                || DECIDES.iter().any(|word| entry.scope.contains(word))
+        })
+        .map(|entry| entry.scope)
+        .filter(|scope| !HARMLESS.contains(scope))
+        .collect();
+    assert!(held.is_empty(), "kg:write holds {held:?}");
+    for (scope, covered_by) in [
+        ("finance:approve-live-order", Coverage::Nothing),
+        ("identity:delegate", Coverage::Nothing),
+        ("made:up", Coverage::Nothing),
+        ("stewardship:write", Coverage::Admin),
+        ("approvals:decide", Coverage::Admin),
+        ("source:read", Coverage::Admin),
+        ("runs:control", Coverage::Admin),
+        ("audit:operator", Coverage::Admin),
+        ("service:read", Coverage::Admin),
+        ("worker:register", Coverage::KgWrite),
+        ("udf:exec", Coverage::KgWrite),
+        ("node:write", Coverage::Kg),
+    ] {
+        assert_eq!(super::covered_by(scope), covered_by, "{scope}");
+    }
 }

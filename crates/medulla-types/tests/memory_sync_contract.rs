@@ -19,6 +19,7 @@ fn round_trip<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(val
 
 fn head(revision: u64, content: &str) -> MemorySnapshotHead {
     MemorySnapshotHead {
+        owner: "principal:a".into(),
         doc_id: DocId::new("notes/today.md").unwrap(),
         revision,
         parent_revision: revision.checked_sub(1).filter(|parent| *parent > 0),
@@ -39,6 +40,7 @@ fn submit(expected: Option<u64>, content: &str) -> SyncRequest {
     SyncRequest {
         request_id: RequestId::new("req-2").unwrap(),
         doc_id: DocId::new("notes/today.md").unwrap(),
+        owner: None,
         doc_kind: Default::default(),
         action: SyncAction::Submit {
             expected_revision: expected,
@@ -71,6 +73,7 @@ fn bounded_contract_round_trips_and_refuses_invalid_fields() {
         SyncRequest {
             request_id: RequestId::new("req-3").unwrap(),
             doc_id: DocId::new("notes/today.md").unwrap(),
+            owner: None,
             doc_kind: Default::default(),
             action: SyncAction::ObserveFile {
                 observed_digest: Digest256::sha256(b"one"),
@@ -80,6 +83,7 @@ fn bounded_contract_round_trips_and_refuses_invalid_fields() {
         SyncRequest {
             request_id: RequestId::new("req-4").unwrap(),
             doc_id: DocId::new("notes/today.md").unwrap(),
+            owner: None,
             doc_kind: Default::default(),
             action: SyncAction::Resolve {
                 candidate_revision: 3,
@@ -94,6 +98,7 @@ fn bounded_contract_round_trips_and_refuses_invalid_fields() {
         SyncRequest {
             request_id: RequestId::new("req-5").unwrap(),
             doc_id: DocId::new("notes/today.md").unwrap(),
+            owner: None,
             doc_kind: Default::default(),
             action: SyncAction::Acknowledge {
                 revision: 2,

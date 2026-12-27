@@ -16,8 +16,6 @@ pub const PERSONA_CLASS: &str = "Persona";
 pub const PERSONA_INCLUDES: &str = "includes";
 /// The team whose approver a `Core` or `AlwaysOn` tier needs.
 pub const PLATFORM_TEAM: &str = "platform";
-/// The link from a principal to a team it belongs to.
-pub const MEMBER_OF: &str = "memberOf";
 /// The store key prefix of the tier a skill champion holds.
 pub const TIER_KEY_PREFIX: &str = "skill-tier:";
 /// The premise a tiered promotion seals: the tier the revision is promoted to.
@@ -54,6 +52,9 @@ pub const SCOPE_REVIEW: &str = "skills:review";
 /// The request parameter the engine fills with the verified reviewer of a tiered promotion; a
 /// caller-supplied value is dropped.
 pub const PARAM_TIER_REVIEWER: &str = "tier_reviewer";
+/// The parameter that carries the teams of the bound reviewer as a JSON list: the teams an
+/// administrator registered with the identity. The engine sets it; a caller's value is dropped.
+pub const PARAM_TIER_REVIEWER_TEAMS: &str = "tier_reviewer_teams";
 
 /// The tier refusal table (MEDULLA-DECISION-ENGINE-R714.5, R715.1).
 pub const REFUSALS: &[RefusalCode] = &[
@@ -100,7 +101,8 @@ impl SkillTier {
     }
 }
 
-/// The review receipt of one tier: who approved it for which team.
+/// The review of one tier: for which team, and the approval it refers to. Who reviewed is the
+/// verified caller, or the approver the engine stored with `approval_ref`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -109,8 +111,10 @@ pub struct TierReview {
     pub tier: SkillTier,
     /// The team that reviewed it.
     pub reviewer_team: String,
-    /// The principal that approved it.
-    pub approver_principal: String,
+    /// The approval of a person, as `DecisionLog` `approve` answered it. A service or an agent
+    /// names one; a person who asks in a session of their own is the reviewer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_ref: Option<String>,
     /// The suite report the review read, when it read one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eval_report_ref: Option<String>,
@@ -166,7 +170,7 @@ mod tests {
         let review = TierReview {
             tier: SkillTier::Core,
             reviewer_team: "platform".into(),
-            approver_principal: "principal:ana".into(),
+            approval_ref: None,
             eval_report_ref: None,
         };
         let value = serde_json::to_value(&review).unwrap();
@@ -174,7 +178,7 @@ mod tests {
         assert_eq!(serde_json::from_value::<TierReview>(value).unwrap(), review);
         // A field outside the type is refused.
         assert!(serde_json::from_value::<TierReview>(serde_json::json!({
-            "tier": "core", "reviewer_team": "t", "approver_principal": "p", "extra": 1
+            "tier": "core", "reviewer_team": "t", "extra": 1
         }))
         .is_err());
     }

@@ -97,6 +97,7 @@ impl NativeLaneFixture {
             &method,
             now_ms,
             DurableCrypto::none(),
+            &|_, _| Ok(()),
         )
         .expect("lane transaction")
     }

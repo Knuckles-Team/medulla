@@ -342,7 +342,7 @@ fn assembly_provenance(
         })
         .and_then(|receipt| {
             serde_json::from_str::<
-                medulla_decision_policy_types::decision::approval::RecommendationApproval,
+                medulla_decision_policy_types::decision::approval::RecordedApproval,
             >(&receipt)
             .ok()
         })

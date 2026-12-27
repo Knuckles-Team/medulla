@@ -45,7 +45,10 @@ from .test_promoted_claim_rows_served import WRITES_NO_STATE
 
 __all__ = ["scene"]
 pytestmark = pytest.mark.spec(
-    "MEDULLA-IDENTITY-R760.24", "MEDULLA-IDENTITY-R760.25", "MEDULLA-IDENTITY-R760.32"
+    "MEDULLA-IDENTITY-R760.24",
+    "MEDULLA-IDENTITY-R760.25",
+    "MEDULLA-IDENTITY-R760.32",
+    "MEDULLA-IDENTITY-R760.47",
 )
 
 #: The operations of the development lifecycle keep these; an id alone names one too.
@@ -58,6 +61,12 @@ KEPT = {
     "Proposal": ("urn:proposal:", "Proposal", "evidence"),
     "AssignmentLease": ("urn:lease:", "AssignmentLease", "assignment_id"),
     "AssignmentEffect": ("urn:effect:", "AssignmentEffect", "assignment_id"),
+}
+#: The engine keeps these for a stored query; their ids are read by a call.
+QUERY = {
+    "query": ("stored_query:", "Note", "query"),
+    "query-head": ("stored_query_head:", "Note", "latest"),
+    "query-result": ("stored_query_result:", "Note", "rows"),
 }
 #: These come from the source they were given in, and are one with a `proposal_id` only.
 GIVEN = {
@@ -72,7 +81,7 @@ SET = {
     "layer-id": ("config-layer:", "Note", "settings"),
     "SensitiveDetector": ("urn:detector:", "SensitiveDetector", "field_names"),
 }
-ALL = KEPT | GIVEN | SET
+ALL = KEPT | GIVEN | SET | QUERY
 #: A decision that no operation takes: a source tells of it, or its ingest computes it. Its
 #: owner removes it, and writes beside what is decided.
 DECIDED = {
@@ -101,6 +110,7 @@ def _record(scene: Scene, kind: str) -> Target:
 def _is_refused(refusal: str, kind: str) -> None:
     why = "administrator" if kind in SET else "ingest of its source"
     why = "development lifecycle" if kind in KEPT else why
+    why = "only the engine writes a stored query" if kind in QUERY else why
     why = "ingest that brings it in" if kind in DECIDED else why
     assert "ACCESS_DENIED" in refusal and why in refusal, refusal
 

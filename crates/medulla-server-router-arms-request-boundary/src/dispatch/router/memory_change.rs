@@ -123,7 +123,7 @@ const SYNC_PLAN_ATTEMPTS: usize = 3;
 /// A client-supplied stamp is replaced; a refusal writes nothing.
 async fn handle_sync_memory(
     ctx: DispatchCtx<'_>,
-    request: medulla_mutation_types::memory_sync::SyncRequest,
+    mut request: medulla_mutation_types::memory_sync::SyncRequest,
 ) -> Response {
     use medulla_decision_statistical_types::decision::memory_benchmark::ChangeKind;
     use {
@@ -136,6 +136,7 @@ async fn handle_sync_memory(
         medulla_h_graph_gateway::graph_ops::memory_snapshot::content_change,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::decide_sync,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::exceeds_capacity,
+        medulla_h_graph_gateway::graph_ops::memory_snapshot::name_space,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::outcome_response,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::stamp_for,
         medulla_h_graph_gateway::graph_ops::memory_snapshot::withheld_candidates,
@@ -199,6 +200,10 @@ async fn handle_sync_memory(
             }
         };
         authority.attach_source(&core);
+        // From here on the request says whose document it names.
+        let caller = name_space(&authority).to_string();
+        request.owner.get_or_insert(caller.clone());
+        let doc = request.key(&caller);
         // The right to the document is judged before its rows are compared and before any
         // content is stored (MEDULLA-DURABLE-KERNEL-R085.12).
         if let Err(refusal) = check_document_rights(&core, &authority, &request) {
@@ -208,15 +213,19 @@ async fn handle_sync_memory(
         // as the `Unavailable` standing.
         let head_content_held =
             match medulla_h_graph_gateway::graph_ops::memory_snapshot::head_content_digest(
-                &core,
-                &request.doc_id,
+                &core, &doc,
             ) {
                 Some(digest) => holder::content_held(state, &digest).await,
                 None => true,
             };
-        let withheld = withheld_candidates(&core, &authority, &request.doc_id);
-        let (outcome, snapshot) =
-            decide_sync(&core, &request, &stamp, head_content_held, &withheld);
+        let withheld = withheld_candidates(&core, &authority, &doc);
+        let (outcome, snapshot) = decide_sync(
+            &core,
+            (&request, &caller),
+            &stamp,
+            head_content_held,
+            &withheld,
+        );
         // A document that came to be since the first check is judged as well.
         if let Err(refusal) = check_document_rights(&core, &authority, &request) {
             return Response::err(req.id, refusal);
@@ -228,7 +237,7 @@ async fn handle_sync_memory(
             return outcome_response(req.id, outcome, Vec::new());
         }
         // A write over the tenant's capacity is refused before any effect.
-        if exceeds_capacity(&core, &request.doc_id, &outcome, &snapshot, capacity_bytes) {
+        if exceeds_capacity(&core, &doc, &outcome, &snapshot, capacity_bytes) {
             return Response::err(
                 req.id,
                 medulla_mutation_types::memory_sync::MemorySyncRefusal::RetentionExhausted.as_str(),
@@ -244,7 +253,7 @@ async fn handle_sync_memory(
                     state,
                     verified_context,
                     &req.graph,
-                    request.doc_id.as_str(),
+                    (&request.doc_id, &doc),
                     &format!("sha256:{}", digest.to_hex()),
                 )
                 .await?;
@@ -264,7 +273,7 @@ async fn handle_sync_memory(
         }
         // The content is content-addressed and idempotent, so it reaches the CAS
         // before the commit: a storage failure refuses before anything commits.
-        let staged = match holder::stage_content(state, &request, &snapshot, &outcome).await {
+        let staged = match holder::stage_content(state, &doc, &snapshot, &outcome).await {
             Ok(staged) => staged,
             Err(error) => return Response::err(req.id, error),
         };
@@ -286,7 +295,7 @@ async fn handle_sync_memory(
                 // could not be registered is a warning, and the consumer repairs it.
                 let held = match &staged {
                     Some(staged) => {
-                        holder::hold_staged(state, verified_context, req.id, &request, staged).await
+                        holder::hold_staged(state, verified_context, req.id, &doc, staged).await
                     }
                     None => Ok(()),
                 };

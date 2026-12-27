@@ -737,6 +737,8 @@ macro_rules! __eg_method_chunk_4 {
     /// `TradingPolicy` are rechecked, then the promoted pointer, the `derivedFrom`
     /// history edge and the `OrderAdmissionReceipt` commit in one transaction.
     /// Admission is host review only; no order is submitted.
+    /// `approver` is the verified caller, a person in a session of their own. The receipt is a
+    /// record and no permission to trade: no connector carries out an order on it.
     #[cfg(feature = "finance")]
     FinanceOrderPromote {
         request: Box<medulla_finance_types::finance_order::OrderPromoteRequest>,

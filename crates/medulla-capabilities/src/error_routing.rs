@@ -1267,7 +1267,6 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEMSYNC_CONTENT_TOO_LARGE",
             "MEMSYNC_DIGEST_MISMATCH",
             "MEMSYNC_INCARNATION_EXPIRED",
-            "MEMSYNC_NAME_IN_USE",
             "MEMSYNC_NOT_AVAILABLE",
             "MEMSYNC_RETENTION_EXHAUSTED",
             "MEMSYNC_STORAGE_UNAVAILABLE",
@@ -2447,6 +2446,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "AGENT_DIGEST_CHANGED",
             "AGENT_TAKES_NO_NEW_WORK",
             "AGENT_UNKNOWN",
+            "LEASE_HELD_BY_ANOTHER",
         ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.
@@ -2455,15 +2455,27 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "CHECKPOINT_DIGEST_MISMATCH",
             "CHECKPOINT_MEMORY_REF_MISSING",
+            "LEASE_HELD_BY_ANOTHER",
             "REPLAY_NONCE_CONSUMED",
         ],
     ),
+    // MEDULLA-DURABLE-KERNEL-R028.1.8: only the owner or an administrator, only an ended run.
+    (
+        "DeleteRunCheckpoints",
+        &["POLICY_DENIED", "WORK_ITEM_NOT_TERMINAL"],
+    ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.3: a stale holder gets the fence refusal, never the head.
     ("GetRunCheckpoint", &["CHECKPOINT_FENCE_STALE", "CONFLICT"]),
+    // MEDULLA-IDENTITY-R760.41: the lease of a WorkItem serves the caller that claimed it.
+    ("RenewWorkItemLease", &["LEASE_HELD_BY_ANOTHER"]),
+    ("DeferWorkItem", &["LEASE_HELD_BY_ANOTHER"]),
+    ("CasWorkItemMetadata", &["LEASE_HELD_BY_ANOTHER"]),
+    ("IssueControlLease", &["LEASE_HELD_BY_ANOTHER"]),
     // MEDULLA-DURABLE-KERNEL-R820.4 uncertain-effect refusals.
     (
         "MarkWorkItemEffectStarted",
         &[
+            "LEASE_HELD_BY_ANOTHER",
             "REPLAY_NONCE_CONSUMED",
             "REVISION_CONFLICT",
             "WORK_ITEM_CLAIM_STALE",
@@ -2474,6 +2486,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "EFFECT_RECEIPT_CONFLICT",
             "EFFECT_RECEIPT_MISMATCH",
+            "LEASE_HELD_BY_ANOTHER",
             "REPLAY_NONCE_CONSUMED",
             "REVISION_CONFLICT",
         ],
@@ -2484,6 +2497,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "ADMITTED_REQUEST_DIGEST_MISMATCH",
             "ADMITTED_REQUEST_TOO_LARGE",
             "CONFLICT",
+            "LEASE_HELD_BY_ANOTHER",
             "REPLAY_NONCE_CONSUMED",
             "REVISION_CONFLICT",
         ],
@@ -2498,6 +2512,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "TRACE_MISSING_DIGEST",
             // MEDULLA-ORCH-VOCAB-R812.2: the commit edge decodes the stored status.
             "WORK_ITEM_STATUS_UNKNOWN",
+            "LEASE_HELD_BY_ANOTHER",
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R133.7.3: the typed refusals of the authorized trace critique read.
@@ -3885,6 +3900,7 @@ pub const MACHINE_METHODS: &[&str] = &[
     "SubmitWorkItem",
     "ClaimWorkItem",
     "CancelWorkItem",
+    "RecoverWorkItemLease",
     "ReleaseWorkItemResources",
     "ReleaseCapacity",
     // MEDULLA-PLACEMENT-R786.3: a refused edge of `CapacityLeaseMachine` is `TRANSITION_REFUSED`.

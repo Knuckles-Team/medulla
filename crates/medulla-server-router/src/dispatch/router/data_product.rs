@@ -410,7 +410,9 @@ async fn plan_dataset_share(
     grantees.push(principal.to_string());
     grantees.sort();
     grantees.dedup();
+    let writers = current.writers();
     let grant = ShareGrant::new(dataset.to_string(), ShareScope::Tenant, grantees)
+        .and_then(|grant| grant.with_writers(writers))
         .map_err(|refusal| invalid(format!("{refusal:?}")))?;
     let next = share_transition(&current, &ShareOp::Grant(grant), &actor)
         .map_err(|refusal| refusal.to_string())?;

@@ -10,8 +10,8 @@ macro_rules! persistence_capabilities {
         true
     }
 
-    fn reopens_sealed_values(&self) -> bool {
-        self.has_data_key()
+    fn media_root(&self) -> Option<[u8; 32]> {
+        self.data_key_media_root()
     }
 
     fn supports_native_capacity_leases(&self) -> bool {

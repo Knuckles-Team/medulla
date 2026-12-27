@@ -349,6 +349,8 @@ struct ClaimWorkItemApply<'args, 'table, 'crypto> {
     pub now_s: f64,
     pub lease_until_s: f64,
     pub inflight: u32,
+    /// The verified caller of the claim.
+    pub claimant: Option<&'args str>,
     pub node_id: String,
     pub props: serde_json::Map<String, serde_json::Value>,
     pub changed_work_item_ids: Vec<String>,
@@ -391,6 +393,7 @@ fn apply_claimed_work_item(
         now_s,
         lease_until_s,
         inflight,
+        claimant,
         node_id,
         mut props,
         mut changed_work_item_ids,
@@ -401,6 +404,7 @@ fn apply_claimed_work_item(
     } = input;
     let worker_id = &request.worker_ref;
     let (epoch, attempt) = claim_grant_lease(&mut props, worker_id, now_s, lease_until_s)?;
+    super::lease_holder::record_holder(&mut props, claimant);
     let kind = property_string(&props, "kind").to_string();
     let payload_ref = property_string(&props, "payload_ref").to_string();
     let max_attempts = property_u64(&props, "max_attempts").max(1);
@@ -501,7 +505,10 @@ fn require_expected_submitter(
 
 pub fn apply_claim_work_item_row<'txn, 'crypto>(
     graph: &str,
-    request: &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
+    (request, claimant): (
+        &medulla_result_types::epistemic_operations::ClaimWorkItemRequest,
+        Option<&str>,
+    ),
     nodes: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
     transitions: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str, u64), &'static [u8]>,
     native_work_items: &mut ScopedOwnerTableMut<'txn, (&'static str, &'static str), &'static [u8]>,
@@ -552,6 +559,7 @@ pub fn apply_claim_work_item_row<'txn, 'crypto>(
         now_s,
         lease_until_s,
         inflight,
+        claimant,
         node_id,
         props,
         changed_work_item_ids,

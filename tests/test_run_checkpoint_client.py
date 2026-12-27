@@ -187,7 +187,12 @@ def _store_memory_document(client, doc_id: str, content: str) -> dict[str, Any]:
     ).result(timeout=30)
     head = _gen.graph.decode_sync_memory_snapshot(outcome)
     assert head.outcome == "accepted"
-    return {"document_id": doc_id, "revision": head.head.revision, "digest": digest}
+    return {
+        "document_id": doc_id,
+        "owner": head.head.owner,
+        "revision": head.head.revision,
+        "digest": digest,
+    }
 
 
 # spec: MEDULLA-DURABLE-KERNEL-R028.1.3.2

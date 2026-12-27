@@ -77,6 +77,23 @@ pub fn marked_row_work() -> Option<MarkedRowWork> {
 }
 
 tokio::task_local! {
+    static FINISHING_ADMITTED_WRITE: ();
+}
+
+/// Run `future`, in which the engine finishes one write it has admitted and sealed before
+/// (MEDULLA-DURABLE-KERNEL-R034.2). The rights of the caller were judged when the write was
+/// sealed, so [`finishing_admitted_write`] answers `true` inside and they are not judged again.
+/// `future` runs nothing but the sealed write.
+pub async fn finish_admitted_write<F: std::future::Future>(future: F) -> F::Output {
+    FINISHING_ADMITTED_WRITE.scope((), future).await
+}
+
+/// Whether the current task finishes a write that was admitted before.
+pub fn finishing_admitted_write() -> bool {
+    FINISHING_ADMITTED_WRITE.try_with(|()| ()).is_ok()
+}
+
+tokio::task_local! {
     static DELETED_AT_VERSION: u64;
 }
 
@@ -162,6 +179,7 @@ pub async fn with_engine_clock_frozen_at<F: std::future::Future>(
 pub fn carry_engine_clock<T: Send>(work: impl FnOnce() -> T + Send) -> impl FnOnce() -> T + Send {
     // The note of a read of unreadable vectors (MEDULLA-DURABLE-KERNEL-R895.1) goes with it.
     let work = medulla_semantic_index::unreadable::carry(work);
+    let finishing = finishing_admitted_write();
     #[cfg(feature = "raft")]
     let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
     #[cfg(any(test, feature = "test-support"))]
@@ -184,7 +202,10 @@ pub fn carry_engine_clock<T: Send>(work: impl FnOnce() -> T + Send) -> impl FnOn
             Some(scope) => REPLICATED_APPLY.sync_scope(scope, work),
             None => work(),
         };
-        work()
+        match finishing {
+            true => FINISHING_ADMITTED_WRITE.sync_scope((), work),
+            false => work(),
+        }
     }
 }
 
@@ -207,6 +228,13 @@ pub fn carry_engine_clock_future<F>(
 where
     F: std::future::Future + Send + 'static,
 {
+    let finishing = finishing_admitted_write();
+    let future = async move {
+        match finishing {
+            true => finish_admitted_write(future).await,
+            false => future.await,
+        }
+    };
     #[cfg(feature = "raft")]
     let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
     #[cfg(any(test, feature = "test-support"))]

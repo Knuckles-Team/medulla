@@ -352,3 +352,8 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Out of scope: listing visual units (MEDULLA-INGEST-WORKER-R922.1 and R922.3), the unit bytes read (R922.9) and derived fragment admission (R922.4).
   - Accept: `cargo test -p medulla-types --lib ingest_machine::tests::document_text_machine_edges` and `cargo test -p medulla-rdf --test state_machine_vocabulary document_text_machine`.
   - Docs: `specs/ingest-worker/data-model.md`.
+- [ ] T3627 [US3] MEDULLA-INGEST-WORKER-R936 The position of a source belongs to who first moved it
+  - Files: `crates/medulla-row-guards/src/ingest_rows.rs`, `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`, `tests/ingest/test_connector_binding_served.py`.
+  - Outcome: The position must stay where the batches of its own identity left it.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/ingest/test_connector_binding_served.py`.

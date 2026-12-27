@@ -52,6 +52,8 @@ pub mod run_metrics;
 pub mod runtime_limit;
 #[allow(missing_docs)]
 pub mod schedule_machine;
+/// The machine of an admitted write that the engine finishes (MEDULLA-DURABLE-KERNEL-R034.2).
+pub mod sealed_write_machine;
 pub mod start_order;
 /// The store files that refuse every write since an I/O error.
 pub mod storage_faults;

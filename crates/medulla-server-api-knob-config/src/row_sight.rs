@@ -45,13 +45,15 @@ impl GraphReadAuthority {
             .unwrap_or_default()
     }
 
-    /// Whether `core` holds a row whose markings the request lacks, or a text piece that is no part
+    /// Whether `core` holds a row whose markings the request lacks, one kept for another agent, or
+    /// a text piece that is no part
     /// of a current document.
     pub fn lacks_a_marking_of(&self, core: &GraphCore) -> bool {
         let held = self.held_markings();
         core.node_ids().iter().any(|id| {
             core.get_node_properties(id).is_some_and(|blob| {
                 missing_markings(&blob, &held).is_some()
+                    || !self.reader().sees_blob(&blob)
                     || piece_of(&blob).is_some_and(|piece| !is_piece_of_a_row(core, &piece))
             })
         })
@@ -163,6 +165,7 @@ impl<'a> RowReads<'a> {
             })
         });
         open && missing_markings(blob, &self.authority.held_markings()).is_none()
+            && self.authority.reader().sees_blob(blob)
     }
 
     /// What the caller sees of the row `id`; `None` when the graph has none. A row without

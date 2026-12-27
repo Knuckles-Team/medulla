@@ -101,11 +101,13 @@ macro_rules! persistence_native {
         graph_fname: &str,
         method: Method,
         now_ms: u64,
+        caller: &str,
     ) -> Result<Vec<u8>, String> {
         let (done, rx) = oneshot::channel();
         let cmd = Cmd::CommitDevelopmentLane {
             graph: graph_fname.to_string(),
             method: Box::new(method),
+            caller: caller.to_string(),
             now_ms,
             done,
         };

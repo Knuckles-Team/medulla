@@ -103,6 +103,8 @@ pub enum AdminSagaResultContract {
     Text,
     GraphQlResponse,
     SparqlRecoveryOutcome,
+    /// The end of a sealed transaction: whether it committed, or that the engine gave it up.
+    SealedTransactionOutcome,
     ShardReshardReport,
     RebalanceExecution,
     RestoreReceipt,
@@ -264,7 +266,8 @@ impl AdminSagaResultContract {
 
     pub fn for_private_event(event_type: &str) -> Result<Self, String> {
         match event_type {
-            "transaction_recovery_plan" | "sparql_http_compensation_v1" => Ok(Self::Bool),
+            "transaction_recovery_plan" => Ok(Self::SealedTransactionOutcome),
+            "sparql_http_compensation_v1" => Ok(Self::Bool),
             "sparql_http_recovery_plan_v1" => Ok(Self::SparqlRecoveryOutcome),
             _ => Err(format!(
                 "private admin saga event {event_type:?} has no declared result contract"
@@ -290,7 +293,14 @@ impl AdminSagaResultContract {
             Self::GraphQlResponse => matches!(result, ResultPayload::Raw(_))
                 .then_some(())
                 .ok_or_else(|| "admin saga replay has the wrong GraphQL result type".to_string()),
-            Self::SparqlRecoveryOutcome => validate_sparql_recovery_outcome(result),
+            Self::SparqlRecoveryOutcome => match given_up_refusal(result) {
+                Some(_) => Ok(()),
+                None => validate_sparql_recovery_outcome(result),
+            },
+            Self::SealedTransactionOutcome => match given_up_refusal(result) {
+                Some(_) => Ok(()),
+                None => Self::Bool.validate(result),
+            },
             Self::ShardReshardReport => validate_admin_json::<
                 medulla_protocol_types_result_contract::result_contract::cluster::ShardReshardReport,
             >(result),
@@ -332,7 +342,9 @@ impl AdminSagaResultContract {
             Self::ChannelCreated => "channel-created-v1",
             Self::ChannelDeparture => "channel-departure-v1",
             Self::BeliefMaterialization => "belief-materialization-v1",
-            Self::SparqlRecoveryOutcome => unreachable!("private contract used by public saga"),
+            Self::SparqlRecoveryOutcome | Self::SealedTransactionOutcome => {
+                unreachable!("private contract used by public saga")
+            }
         }
     }
 
@@ -371,6 +383,35 @@ impl AdminSagaResultContract {
         }
     }
 }
+
+/// The end of a sealed write the engine gave up (MEDULLA-DURABLE-KERNEL-R034.2). `refusal` is what
+/// every repeat of its caller is told.
+#[cfg(feature = "redb")]
+pub fn given_up_result(
+    refusal: &str,
+) -> medulla_protocol_types_result_contract::support_04::ResultPayload {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!({
+        "outcome": GIVEN_UP,
+        "message": refusal,
+    }))
+}
+
+/// The refusal of a write the engine gave up, or `None` for every other end.
+#[cfg(feature = "redb")]
+pub fn given_up_refusal(
+    result: &medulla_protocol_types_result_contract::support_04::ResultPayload,
+) -> Option<&str> {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = result
+    else {
+        return None;
+    };
+    let body = value.as_object().filter(|body| body.len() == 2)?;
+    (body.get("outcome")?.as_str()? == GIVEN_UP).then_some(())?;
+    body.get("message")?.as_str()
+}
+
+#[cfg(feature = "redb")]
+const GIVEN_UP: &str = "given_up";
 
 #[cfg(feature = "redb")]
 const PUBLIC_ADMIN_EVENT_PREFIX: &str = "cluster_admin_operation/";

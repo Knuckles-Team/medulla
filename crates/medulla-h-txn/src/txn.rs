@@ -50,6 +50,9 @@ mod commit_prepared;
 mod consensus;
 #[path = "txn/dispatch.rs"]
 mod dispatch;
+#[cfg(all(feature = "redb", feature = "security"))]
+#[path = "txn/finish_sealed.rs"]
+pub mod finish_sealed;
 #[path = "txn/receipts.rs"]
 mod receipts;
 #[path = "txn/reconcile.rs"]
@@ -73,6 +76,13 @@ pub use staging::*;
 #[path = "txn/seam.rs"]
 mod seam;
 pub use seam::TxnSeam;
+
+/// Whether the plan of the current task was judged before: by the leader that proposed it, or when
+/// it was sealed and the engine now finishes it (MEDULLA-DURABLE-KERNEL-R034.2).
+fn plan_was_judged() -> bool {
+    consensus_apply_is_authorized()
+        || medulla_kernel::kernel::dispatch_support::finishing_admitted_write()
+}
 
 fn consensus_apply_is_authorized() -> bool {
     #[cfg(feature = "raft")]

@@ -242,7 +242,6 @@ from ._shared import (
     ReasoningControls,
     ReasoningForm,
     ReasoningStrategy,
-    RecommendationApproval,
     Relation,
     ResolutionKind,
     RowId,
@@ -3311,11 +3310,17 @@ class CheckpointContent(BaseModel):
     short_term: list[CheckpointMemoryRef]
 
 
+class CheckpointState(str, Enum):
+    KEPT = "kept"
+    DELETED = "deleted"
+
+
 class CheckpointMemoryRef(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     digest: str
     document_id: str
+    owner: str | None = None
     revision: Annotated[int, Field(ge=0)]
 
 
@@ -4819,6 +4824,7 @@ class MemoryRewriteProposal(BaseModel):
     policy: str
     policy_ref: DecisionPolicyRef
     record_id: str
+    record_owner: str | None = None
     schema_version: Annotated[int, Field(ge=0)]
     tenant_id: str
     token_count: Annotated[int, Field(ge=0)]
@@ -5154,10 +5160,43 @@ class DecisionLogCompacted(BaseModel):
     retired: Annotated[int, Field(ge=0)]
 
 
+class ApprovalSubjectRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approves: Literal["record"]
+    record_digest: str
+    record_id: str
+
+
+class ApprovalSubjectSkillTier(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approves: Literal["skill_tier"]
+    receipt_digest: str
+    revision: str
+    skill_ref: str
+    tier: SkillTier
+
+
+ApprovalSubject = Annotated[
+    ApprovalSubjectRecord | ApprovalSubjectSkillTier,
+    Field(discriminator="approves"),
+]
+
+
+class RecordedApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval_ref: str
+    approved_at_ms: Annotated[int, Field(ge=0)]
+    reviewer_principal: str
+    subject: ApprovalSubject
+
+
 class DecisionLogEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    approval: RecommendationApproval | None = None
+    approval: RecordedApproval | None = None
     committed_at_ms: Annotated[int, Field(ge=0)]
     committed_by: str
     inputs: EntryInputs | None = None
@@ -5169,10 +5208,18 @@ class DecisionLogEntry(BaseModel):
 class DecisionLogOpCommit(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    approval: RecommendationApproval | None = None
+    approval: str | None = None
     evaluator: NamedEvaluator | None = None
     op: Literal["commit"]
     record: StatisticalDecisionRecord
+
+
+class DecisionLogOpApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    op: Literal["approve"]
+    subject: ApprovalSubject
+    tenant_id: str
 
 
 class DecisionLogOpEvaluate(BaseModel):
@@ -6106,6 +6153,7 @@ class DecisionLogOpFeedbackContinuation(BaseModel):
 
 DecisionLogOp = Annotated[
     DecisionLogOpCommit
+    | DecisionLogOpApprove
     | DecisionLogOpEvaluate
     | DecisionLogOpGet
     | DecisionLogOpAggregate
@@ -14222,6 +14270,20 @@ class MethodCommitWorkItemResult(BaseModel):
     params: MethodCommitWorkItemResultParams
 
 
+class MethodDeleteRunCheckpoints(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeleteRunCheckpoints"]
+    params: MethodDeleteRunCheckpointsParams
+
+
+class MethodRecoverWorkItemLease(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RecoverWorkItemLease"]
+    params: MethodRecoverWorkItemLeaseParams
+
+
 class MethodCancelWorkItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -20234,6 +20296,8 @@ Method = Annotated[
         MethodVerifyWorkItemClaimCapability,
         MethodRenewWorkItemLease,
         MethodCommitWorkItemResult,
+        MethodDeleteRunCheckpoints,
+        MethodRecoverWorkItemLease,
         MethodCancelWorkItem,
         MethodDeferWorkItem,
         MethodCasWorkItemMetadata,
@@ -21382,6 +21446,25 @@ class MethodCancelRequestParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     target_req_id: Annotated[int, Field(ge=0)]
+
+
+class MethodDeleteRunCheckpointsParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    idempotency_key: str
+    run_id: str
+    remover: WorkItemActor | None = None
+    tenant: str
+    work_item_id: str
+
+
+class MethodRecoverWorkItemLeaseParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    idempotency_key: str
+    recoverer: WorkItemActor | None = None
+    tenant: str
+    work_item_id: str
 
 
 class MethodCancelWorkItemParams(BaseModel):
@@ -29214,6 +29297,15 @@ class RunCheckpointPublished(BaseModel):
     work_item_id: str
 
 
+class RunCheckpointsDeleted(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    changed_work_item_ids: list[str]
+    deleted: Annotated[int, Field(ge=0)]
+    run_id: str
+    work_item_id: str
+
+
 class RunCheckpointRead(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -29223,7 +29315,9 @@ class RunCheckpointRead(BaseModel):
     payload_digest: str
     revision: Annotated[int, Field(ge=0)]
     short_term: list[CheckpointMemoryRef]
+    state: CheckpointState
     work_item: WorkItemView
+    written_at_ms: Annotated[int, Field(ge=0)]
 
 
 class TimingPhase(str, Enum):
@@ -36126,6 +36220,12 @@ class WorkItemTransitionPage(BaseModel):
     next_cursor: str | None = None
 
 
+class WorkItemRecoverOutcome(str, Enum):
+    MISSING = "missing"
+    NOT_LEASED = "not_leased"
+    RECOVERED = "recovered"
+
+
 class WorkItemTransition_WorkItemCancelOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -36133,6 +36233,16 @@ class WorkItemTransition_WorkItemCancelOutcome(BaseModel):
     fencing_token: Annotated[int, Field(ge=0)] | None = None
     lease_epoch: Annotated[int, Field(ge=0)] | None = None
     outcome: WorkItemCancelOutcome
+    work_item_id: str | None = None
+
+
+class WorkItemTransition_WorkItemRecoverOutcome(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    changed_work_item_ids: list[str]
+    fencing_token: Annotated[int, Field(ge=0)] | None = None
+    lease_epoch: Annotated[int, Field(ge=0)] | None = None
+    outcome: WorkItemRecoverOutcome
     work_item_id: str | None = None
 
 
@@ -40428,6 +40538,7 @@ class MemorySnapshotHead(BaseModel):
     content_len: Annotated[int, Field(ge=0)]
     doc_id: DocId
     graph_incarnation: str
+    owner: str | None = None
     parent_revision: Annotated[int, Field(ge=0)] | None = None
     provenance: SnapshotProvenance
     retain_until_ms: Annotated[int, Field(ge=0)] | None = None
@@ -40951,6 +41062,7 @@ class MethodReadMemorySnapshotParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     doc_id: str
+    owner: str | None = None
     revision: Annotated[int, Field(ge=0)] | None = None
 
 
@@ -41383,6 +41495,7 @@ class SyncRequest(BaseModel):
     admit_receipt_digests: list[str] | None = None
     doc_id: DocId
     doc_kind: MemoryDocKind | None = None
+    owner: str | None = None
     request_id: RequestId
 
 
@@ -46017,6 +46130,7 @@ class ShareGrant(BaseModel):
     grantees: Annotated[list[str], Field(max_length=64)]
     node_id: str
     scope: ShareScope
+    writers: list[str] = Field(default_factory=list)
 
 
 class ShareRevoke(BaseModel):
@@ -46884,6 +46998,7 @@ class MemoryRememberRequest(BaseModel):
 
     embedding: list[float] = Field(default_factory=list)
     episode: EpisodeSpec | None = None
+    for_agent: str | None = None
     links: list[MemoryLink] = Field(default_factory=list)
     markings: list[str] = Field(default_factory=list)
     record: MemoryRecord
@@ -51399,6 +51514,11 @@ __all__ = [
     "DecisionLogOp",
     "DecisionLogOpAggregate",
     "DecisionLogOpCommit",
+    "DecisionLogOpApprove",
+    "ApprovalSubject",
+    "ApprovalSubjectRecord",
+    "ApprovalSubjectSkillTier",
+    "RecordedApproval",
     "DecisionLogOpCompact",
     "DecisionLogOpEvaluate",
     "DecisionLogOpGet",
@@ -52863,6 +52983,10 @@ __all__ = [
     "MethodBusRosterParams",
     "MethodCancelRequest",
     "MethodCancelRequestParams",
+    "MethodDeleteRunCheckpoints",
+    "MethodDeleteRunCheckpointsParams",
+    "MethodRecoverWorkItemLease",
+    "MethodRecoverWorkItemLeaseParams",
     "MethodCancelWorkItem",
     "MethodCancelWorkItemParams",
     "MethodCapabilityCoverage",
@@ -55508,6 +55632,10 @@ __all__ = [
     "WireLoginRevoke",
     "WireLoginRevoked",
     "WorkItemActor",
+    "CheckpointState",
+    "RunCheckpointsDeleted",
+    "WorkItemRecoverOutcome",
+    "WorkItemTransition_WorkItemRecoverOutcome",
     "WorkItemCancelOutcome",
     "WorkItemClaimCapabilityDecision",
     "WorkItemClaimCapabilityMintRequest",
@@ -56415,7 +56543,6 @@ __all__ = [
     "ReadPathHistoryRequest",
     "ReasoningState",
     "ReasoningStrategy",
-    "RecommendationApproval",
     "RefreshBudget",
     "RefreshPolicy",
     "RefreshPolicyOnChange",

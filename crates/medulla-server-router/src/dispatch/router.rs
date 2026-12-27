@@ -59,6 +59,8 @@ use data_plane::dispatch_sql_source_methods;
 #[cfg(feature = "security")]
 use data_product::dispatch_data_product_methods;
 use decision_plane::dispatch_decision_plane_methods;
+#[cfg(feature = "redb")]
+pub use decision_plane::finish_curation;
 
 use data_plane::{
     dispatch_change_envelope_methods, dispatch_governed_stream_write_methods,

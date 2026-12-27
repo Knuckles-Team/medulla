@@ -241,6 +241,9 @@ pub struct MemoryRewriteProposal {
     pub graph: String,
     /// The id of the memory record the rewrite is for.
     pub record_id: String,
+    /// The owner of the record, for one that somebody shared; the caller when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_owner: Option<String>,
     pub active: RevisionRef,
     pub candidate: RevisionRef,
     pub active_signals: Vec<String>,

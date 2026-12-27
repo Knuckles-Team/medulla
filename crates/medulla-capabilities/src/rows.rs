@@ -331,6 +331,8 @@ pub fn method_rows(method: &Method) -> Result<RowsOf, String> {
         | Method::RenewWorkItemLease { .. }
         | Method::CommitWorkItemResult { .. }
         | Method::CancelWorkItem { .. }
+        | Method::RecoverWorkItemLease { .. }
+        | Method::DeleteRunCheckpoints { .. }
         | Method::DeferWorkItem { .. }
         | Method::CasWorkItemMetadata { .. }
         | Method::ReserveWorkItemResources { .. }

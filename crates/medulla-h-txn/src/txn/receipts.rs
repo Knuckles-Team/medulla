@@ -333,6 +333,9 @@ pub(super) fn begin_txn_receipt(
         attempt_nonce,
     )?;
     let replayed = saga.replayed.clone();
+    if let Some(result) = &replayed {
+        validate_txn_commit_result(result)?;
+    }
     Ok((TxnReceipt { backend, saga }, replayed))
 }
 
@@ -481,7 +484,7 @@ fn txn_receipt_retry_payload(
 }
 
 #[cfg(feature = "redb")]
-fn resume_txn_staging(
+pub(super) fn resume_txn_staging(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     saga: &medulla_server_ops::api::admin::saga::AdminSaga,
     caller: &str,
@@ -591,7 +594,10 @@ pub(super) fn seal_txn_recovery_plan(
     backend: &medulla_persistence::redb_backend::RedbBackend,
     txn: &GraphTxnState,
 ) -> Result<(String, Vec<u8>), String> {
-    let plaintext = txn.encode_recovery_plan()?;
+    let caller = medulla_server_ops::api::admin::saga::current_admin_saga_authority()
+        .ok()
+        .map(|authority| medulla_server_api::sealed_write::SealedCaller::of(&authority));
+    let plaintext = txn.encode_recovery_plan(caller)?;
     let digest = txn.replay_intent_digest()?;
     let cipher = backend.transaction_recovery_cipher().ok_or_else(|| {
         "ENGINE_UNAVAILABLE: transaction durability is not configured".to_string()
@@ -774,10 +780,16 @@ fn bind_plan(s: &ServerState, agent: &str, txn: &mut GraphTxnState) -> Result<()
         // writes no marked row.
         scopes: &[],
         in_agent_run: txn.in_agent_run,
+        reader: txn
+            .reader
+            .as_ref()
+            .unwrap_or(&medulla_graph_core::rls::UNKNOWN_READER),
     };
-    let writer = match writes_as_system(s, agent) {
-        true => TxnWriter::System(writer),
-        false => TxnWriter::Agent(writer),
+    let judged = medulla_kernel::kernel::dispatch_support::finishing_admitted_write();
+    let writer = match (writes_as_system(s, agent), judged) {
+        (true, _) => TxnWriter::System(writer),
+        (false, true) => TxnWriter::Judged(writer),
+        (false, false) => TxnWriter::Agent(writer),
     };
     let replaced = &mut txn.replaced;
     if let Some(entry) = s.registry.loaded(&txn.graph)? {
@@ -837,6 +849,8 @@ fn writes_as_system(s: &ServerState, agent: &str) -> bool {
 enum TxnWriter<'a> {
     System(medulla_server_api_knob_config::caller_rows::RowWriter<'a>),
     Agent(medulla_server_api_knob_config::caller_rows::RowWriter<'a>),
+    /// The agent of a sealed plan. What it can read was judged when the plan was sealed.
+    Judged(medulla_server_api_knob_config::caller_rows::RowWriter<'a>),
 }
 
 fn bind_methods(
@@ -848,7 +862,7 @@ fn bind_methods(
     use medulla_server_api_knob_config::mutation_batch::node_stamp;
     let (rows, owner) = match writer {
         TxnWriter::System(rows) => (rows, node_stamp::OwnerStamp::Never),
-        TxnWriter::Agent(rows) => (rows, node_stamp::OwnerStamp::Always),
+        TxnWriter::Agent(rows) | TxnWriter::Judged(rows) => (rows, node_stamp::OwnerStamp::Always),
     };
     let owner = node_stamp::NodeWriter {
         principal: Some(rows.agent),
@@ -979,6 +993,10 @@ pub(super) fn refuse_txn_rows(
             // writes no marked row.
             scopes: &[],
             in_agent_run: txn.in_agent_run,
+            reader: txn
+                .reader
+                .as_ref()
+                .unwrap_or(&medulla_graph_core::rls::UNKNOWN_READER),
         },
     );
     let extra = txn.extra_writes.iter();
@@ -1133,7 +1151,14 @@ pub(super) fn finish_txn_receipt(
 /// coordinator stores the outer `ResultPayload`, so replay and closure must
 /// validate that envelope before returning it; decoding an outer receipt as a
 /// method body would silently accept a different transaction result family.
+///
+/// A commit the engine gave up answers its refusal to every repeat
+/// (MEDULLA-DURABLE-KERNEL-R034.2).
 pub(super) fn validate_txn_commit_result(result: &ResultPayload) -> Result<(), String> {
+    #[cfg(feature = "redb")]
+    if let Some(refusal) = medulla_server_ops::api::admin::saga::given_up_refusal(result) {
+        return Err(refusal.to_string());
+    }
     // `Commit` declares its unkeyed outcome as the JSON boolean, the same bytes
     // on the wire as a `Bool` payload.
     if matches!(

@@ -50,4 +50,10 @@ pub trait ScopeClassifier {
     /// The one built-in group through which an approver-class scope may be
     /// held (`None` for every other class).
     fn approver_group_of(&self, scope: &str) -> Option<&'static str>;
+
+    /// Whether `scope` is a right to approve something, by its name or by the wildcard of its
+    /// domain. No delegation holds one.
+    fn approves(&self, scope: &str) -> bool {
+        self.class_of(scope) == Some(ScopeClass::Approver)
+    }
 }

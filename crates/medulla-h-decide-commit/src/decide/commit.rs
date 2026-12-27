@@ -72,6 +72,34 @@ pub async fn handle_decision_commit(
     }
 }
 
+/// The recorded approval `approval_ref` names, spent on `record`.
+#[cfg(feature = "decide")]
+async fn approval_of(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    record: &medulla_decision_types::decision::record::DecisionRecord,
+    approval_ref: Option<&str>,
+) -> Result<medulla_decision_policy_types::decision::approval::RecordedApproval, String> {
+    use medulla_decision_policy_types::decision::approval;
+    use medulla_h_decide_base::decide::stat_approval;
+    let approval_ref = approval_ref.ok_or_else(|| approval::ApprovalRefusal::Missing.message())?;
+    let store = state.write().await.ensure_agent_library()?;
+    let approved = approval::ApprovalSubject::Record {
+        record_id: record.record_id.clone(),
+        record_digest: record.record_digest.clone(),
+    };
+    let bounds = (
+        &approved,
+        medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        approval::approval_max_age_s(&record.inputs.policy),
+    );
+    let tenant = verified.tenant();
+    let found = stat_approval::admitted(state, &store, tenant, approval_ref, bounds).await?;
+    let spent = stat_approval::use_row(&store, tenant, approval_ref, &record.record_id)?;
+    store.put_decision_artifacts(tenant, &[spent])?;
+    Ok(found)
+}
+
 #[cfg(feature = "decide")]
 async fn commit(
     state: &SharedState,
@@ -99,19 +127,12 @@ async fn commit(
         );
     }
     // MEDULLA-DECISION-ENGINE-R019.100.2: a pinned policy that requires approval commits only a
-    // record its reviewer's receipt names, before the replay check and before any write.
-    if record.inputs.policy.approval_required {
-        medulla_decision_policy_types::decision::approval::check_approval(
-            approval.as_ref(),
-            &record.record_id,
-            &record.record_digest,
-            medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-            medulla_decision_policy_types::decision::approval::approval_max_age_s(
-                &record.inputs.policy,
-            ),
-        )
-        .map_err(|refusal| refusal.message())?;
-    }
+    // record somebody approved, before the replay check and before any write.
+    let approval = if record.inputs.policy.approval_required {
+        Some(approval_of(state, verified, &record, approval.as_deref()).await?)
+    } else {
+        None
+    };
     let bytes = medulla_compute_assemble::assemble::encoded_len(&record);
     if bytes > MAX_DECISION_RECORD_BYTES {
         return Err(format!(

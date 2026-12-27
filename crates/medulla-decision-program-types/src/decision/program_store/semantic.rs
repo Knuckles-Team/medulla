@@ -285,9 +285,9 @@ pub fn match_key(task_signature: &str) -> String {
     format!("run_record/program_match/{task_signature}")
 }
 
-/// The graph node id of phrasing `k` of the program of `task_signature`.
-pub fn phrasing_node_id(task_signature: &str, k: usize) -> String {
-    format!("program:{task_signature}#phrasing:{k}")
+/// The graph node id of phrasing `k` of the program whose node is `program_node`.
+pub fn phrasing_node_id(program_node: &str, k: usize) -> String {
+    format!("{program_node}#phrasing:{k}")
 }
 
 /// Lowest threshold a program may declare, in cosine millionths.
@@ -878,7 +878,7 @@ mod tests {
         assert_eq!(serde_json::to_value(BindingSource::Fixed).unwrap(), "fixed");
         assert!(serde_json::from_value::<MatchKind>(serde_json::json!("fuzzy")).is_err());
         assert_eq!(match_key("sig"), "run_record/program_match/sig");
-        assert_eq!(phrasing_node_id("sig", 2), "program:sig#phrasing:2");
+        assert_eq!(phrasing_node_id("program:sig", 2), "program:sig#phrasing:2");
         // A commit body without phrasings decodes to an empty list.
         let body = serde_json::json!({
             "kind": "compiled_program",

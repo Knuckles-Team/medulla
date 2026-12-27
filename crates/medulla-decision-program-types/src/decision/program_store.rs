@@ -220,6 +220,14 @@ pub fn pair_signature(task_signature: &str, skill_ref: &str, model_ref: &str) ->
     format!("{task_signature}\u{1f}{skill_ref}\u{1f}{model_ref}")
 }
 
+/// The signature under which the programs of `principal` are kept. The keys and node ids of this
+/// module and of the replays take it, so a person finds, blocks and demotes only programs of
+/// their own (MEDULLA-DECISION-ENGINE-R135.18).
+pub fn own_signature(principal: &str, task_signature: &str) -> String {
+    let owner = medulla_types_contract::contract::Digest256::sha256(principal.as_bytes());
+    format!("{}/{task_signature}", owner.to_hex())
+}
+
 /// The decision-artifact key of the program stored for `task_signature`.
 pub fn program_key(task_signature: &str) -> String {
     format!("run_record/compiled_program/{task_signature}")

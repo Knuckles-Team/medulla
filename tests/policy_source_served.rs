@@ -86,7 +86,7 @@ fn bind_request(policy: &str, version: &str, digest: &str) -> PolicySourceBind {
         source_digest: digest.to_string(),
         policy_iri: policy.to_string(),
         component_version: version.to_string(),
-        approver: "reviewer".to_string(),
+        approver: common::TEST_AGENT.to_string(),
     }
 }
 

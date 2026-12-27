@@ -250,6 +250,12 @@ fn work_item_terminal_key(method: &Method) -> Result<Option<String>, String> {
         | Method::CancelWorkItem {
             idempotency_key, ..
         }
+        | Method::RecoverWorkItemLease {
+            idempotency_key, ..
+        }
+        | Method::DeleteRunCheckpoints {
+            idempotency_key, ..
+        }
         | Method::DeferWorkItem {
             idempotency_key, ..
         } => Some(idempotency_key.clone()),

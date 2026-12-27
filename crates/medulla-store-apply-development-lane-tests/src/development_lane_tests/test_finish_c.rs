@@ -58,6 +58,7 @@ fn native_cancel_lost_ack_is_replay_safe_across_crash_and_reopen() {
             },
             2_000_000,
             DurableCrypto::none(),
+            &|_, _| Ok(()),
         )
         .expect("repair lost cancellation acknowledgement"),
     )

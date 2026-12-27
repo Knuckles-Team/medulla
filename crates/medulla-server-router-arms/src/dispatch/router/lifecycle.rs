@@ -104,12 +104,13 @@ pub struct GraphLifecycleRequest {
     /// The knowledge-bundle import this creation belongs to (MEDULLA-DURABLE-KERNEL-R877.3): the
     /// new graph's registry row and entry carry the id until the import marks it ready.
     importing: Option<String>,
+    /// Whether the request belongs to a run of an agent that acts for the principal.
+    in_agent_run: bool,
+    reader: medulla_graph_core::rls::Reader,
     /// The owning tenant an engine-internal create names for the new graph's
     /// durable `graph_meta` row (MEDULLA-IDENTITY-R765.1), set by
     /// [`Self::with_graph_owner_tenant`]. `None` leaves the row's owner to the
     /// `GraphType::Tenant` rule of the lifecycle row writer.
-    /// Whether the request belongs to a run of an agent that acts for the principal.
-    in_agent_run: bool,
     graph_owner_tenant: Option<String>,
 }
 
@@ -134,6 +135,7 @@ impl GraphLifecycleRequest {
             admitted_name: false,
             scopes: carrier.scopes().to_vec(),
             in_agent_run: carrier.acting_run().is_some(),
+            reader: carrier.reader().clone(),
             principal: verified.principal().to_string(),
             importing: None,
             graph_owner_tenant: None,
@@ -248,6 +250,7 @@ async fn create_declared_graph(
         admitted_name: _,
         scopes: _,
         in_agent_run: _,
+        reader: _,
         principal,
         importing,
         graph_owner_tenant,
@@ -639,6 +642,7 @@ struct Deleter<'a> {
     tenant: &'a str,
     scopes: &'a [String],
     in_agent_run: bool,
+    reader: &'a medulla_graph_core::rls::Reader,
 }
 
 impl<'a> Deleter<'a> {
@@ -657,6 +661,7 @@ impl<'a> Deleter<'a> {
             tenant: self.tenant,
             scopes: self.scopes,
             in_agent_run: self.in_agent_run,
+            reader: self.reader,
         };
         (importing.is_none() && (writer.in_agent_run || !writer.privileged())).then_some(writer)
     }
@@ -715,14 +720,13 @@ async fn admit_delete(
     graph_name: &str,
 ) -> Result<(), String> {
     let s = timed_read(state).await;
-    let importing = s
-        .registry
-        .catalog_record(graph_name)
-        .and_then(|record| record.importing.clone());
+    let record = s.registry.catalog_record(graph_name);
+    let importing = record.as_ref().and_then(|record| record.importing.clone());
+    let owner = record.and_then(|record| record.owner.clone());
     let removes_records = deleter.removes_records(&s);
     if let Some(writer) = deleter.judged_writer(&s.isolation, importing.as_deref()) {
         if let Some(entry) = s.registry.loaded(graph_name)? {
-            writer.admit_delete(&entry.core)?;
+            writer.admit_delete(&entry.core, graph_name, owner.as_deref())?;
         }
     }
     // The purge refuses this as well, but the rights that name the graph are gone by then.
@@ -753,6 +757,7 @@ async fn delete_declared_graph(
         admitted_name: _,
         scopes,
         in_agent_run,
+        reader,
         principal: _,
         importing: _,
         graph_owner_tenant: _,
@@ -762,6 +767,7 @@ async fn delete_declared_graph(
         tenant: &tenant_scope,
         scopes: &scopes,
         in_agent_run,
+        reader: &reader,
     };
     // The graph is opened before its lane is taken: opening takes the same lane. It stays in
     // memory as long as `_opened` is kept.

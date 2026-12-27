@@ -98,6 +98,8 @@ pub fn catalog_json() -> String {
                 "class": crate::scopes::class_name(entry.class),
                 "owner": entry.owner,
                 "approver_group": group,
+                "covered_by": entry.covered_by.names(),
+                "held_by": crate::scopes::held_by(entry.scope),
             })
         })
         .collect();

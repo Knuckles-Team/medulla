@@ -187,19 +187,25 @@ async fn evidence_streams_are_sealed_and_read_back() {
     assert!(denied.starts_with("ACCESS_DENIED"), "{denied}");
 }
 
-// spec: MEDULLA-DECISION-ENGINE-R019.100.2
+/// A person in a session of their own.
+fn own_session(tenant: &str) -> VerifiedRequestContext {
+    let caller = VerifiedRequestContext::verified_for_test_in_tenant("reviewer", tenant);
+    let mut claims = caller.claims().clone();
+    claims.principal = claims.agent_id.clone();
+    VerifiedRequestContext::from_verified_claims(claims, "test:reviewer".to_string())
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R019.100.2, MEDULLA-IDENTITY-R760.39
 #[tokio::test]
 async fn missing_stale_and_mismatched_approval_refuse_without_write() {
-    use medulla_decision_policy_types::decision::approval::RecommendationApproval;
+    use medulla_decision_policy_types::decision::approval::ApprovalSubject;
     use medulla_decision_statistical_types::decision::DecisionPolicy;
+    use medulla_h_decide_base::decide::stat_approval;
 
     let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let approval = |record_id: &str, record_digest: &str, at_ms: u64| RecommendationApproval {
+    let subject = |record_id: &str, record_digest: &str| ApprovalSubject::Record {
         record_id: record_id.to_string(),
         record_digest: record_digest.to_string(),
-        reviewer_principal: "reviewer".to_string(),
-        approved_at_ms: at_ms,
-        approval_revision: 1,
     };
     let max_age_ms = 86_400_000_u64;
 
@@ -232,8 +238,27 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
             .unwrap()
             .len()
     };
+    // Approved by a person in a session of their own, who commits nothing.
+    let person = own_session(TENANT);
+    let mut held = Vec::new();
+    for (id, digest, at_ms) in [
+        ("other", record.record_digest.as_str(), now),
+        (
+            &record.record_id,
+            &record.record_digest,
+            now - max_age_ms - 60_000,
+        ),
+        (&record.record_id, &record.record_digest, now),
+    ] {
+        let approved = subject(id, digest);
+        held.push(
+            stat_approval::record(&h.state, &h.store, &person, approved, at_ms)
+                .await
+                .unwrap(),
+        );
+    }
     let before = logged(&h);
-    let commit = |approval: Option<RecommendationApproval>| DecisionLogOp::Commit {
+    let commit = |approval: Option<String>| DecisionLogOp::Commit {
         record: Box::new(record.clone()),
         evaluator: None,
         approval,
@@ -247,35 +272,22 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
         "APPROVAL_MISSING",
     );
     refused(
-        decode(
-            log_op(
-                &h,
-                "decider",
-                commit(Some(approval("other", &record.record_digest, now))),
-            )
-            .await,
-        ),
+        decode(log_op(&h, "decider", commit(Some(held[0].approval_ref.clone()))).await),
         "APPROVAL_DIGEST_MISMATCH",
     );
     refused(
-        decode(
-            log_op(
-                &h,
-                "decider",
-                commit(Some(approval(
-                    &record.record_id,
-                    &record.record_digest,
-                    now - max_age_ms - 60_000,
-                ))),
-            )
-            .await,
-        ),
+        decode(log_op(&h, "decider", commit(Some(held[1].approval_ref.clone()))).await),
         "APPROVAL_STALE",
     );
+    // An approval nobody recorded is none.
+    refused(
+        decode(log_op(&h, "decider", commit(Some("approval:none".to_string()))).await),
+        "APPROVAL_MISSING",
+    );
     assert_eq!(logged(&h), before, "every refusal writes nothing");
-    let good = approval(&record.record_id, &record.record_digest, now);
+    let good = held[2].clone();
     let committed: DecisionLogCommitted =
-        decode(log_op(&h, "decider", commit(Some(good.clone()))).await).unwrap();
+        decode(log_op(&h, "decider", commit(Some(good.approval_ref.clone()))).await).unwrap();
     assert!(!committed.replayed);
     let entry: Option<DecisionLogEntry> = decode(
         log_op(
@@ -291,7 +303,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     .unwrap();
     assert_eq!(entry.expect("the entry").approval, Some(good.clone()));
     let retried: DecisionLogCommitted =
-        decode(log_op(&h, "decider", commit(Some(good))).await).unwrap();
+        decode(log_op(&h, "decider", commit(Some(good.approval_ref))).await).unwrap();
     assert!(retried.replayed, "an approved retry answers replayed");
 
     // DecisionCommit: the receipt names the DecisionRecord's id and digest.
@@ -332,16 +344,15 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
             )),
         )
     };
-    let commit_request =
-        |key: &str, nonce: u8, approval: Option<RecommendationApproval>| DecisionCommitRequest {
-            context: commit_context(&store, LIBRARY_TENANT, key, nonce),
-            expected_catalog_digest: assembled.inputs.catalog_digest.clone(),
-            record: assembled.clone(),
-            topology: None,
-            retry_of: None,
-            approval,
-        };
-    let try_commit = |key: &'static str, nonce: u8, approval: Option<RecommendationApproval>| {
+    let commit_request = |key: &str, nonce: u8, approval: Option<String>| DecisionCommitRequest {
+        context: commit_context(&store, LIBRARY_TENANT, key, nonce),
+        expected_catalog_digest: assembled.inputs.catalog_digest.clone(),
+        record: assembled.clone(),
+        topology: None,
+        retry_of: None,
+        approval,
+    };
+    let try_commit = |key: &'static str, nonce: u8, approval: Option<String>| {
         let (state, request, verified) = (
             state.clone(),
             commit_request(key, nonce, approval),
@@ -354,22 +365,32 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
             .await
         }
     };
+    let person = own_session(LIBRARY_TENANT);
+    let mut held = Vec::new();
+    for (digest, at_ms) in [
+        ("sha256:other", now),
+        (&assembled.record_digest, now - max_age_ms - 60_000),
+        (&assembled.record_digest, now),
+    ] {
+        let approved = subject(&assembled.record_id, digest);
+        held.push(
+            stat_approval::record(&state, &store, &person, approved, at_ms)
+                .await
+                .unwrap(),
+        );
+    }
     for (key, nonce, receipt, code) in [
         ("missing", 1_u8, None, "APPROVAL_MISSING"),
         (
             "mismatch",
             2,
-            Some(approval(&assembled.record_id, "sha256:other", now)),
+            Some(held[0].approval_ref.clone()),
             "APPROVAL_DIGEST_MISMATCH",
         ),
         (
             "stale",
             3,
-            Some(approval(
-                &assembled.record_id,
-                &assembled.record_digest,
-                now - max_age_ms - 60_000,
-            )),
+            Some(held[1].approval_ref.clone()),
             "APPROVAL_STALE",
         ),
     ] {
@@ -381,8 +402,8 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
             .unwrap()
             .is_none());
     }
-    let good = approval(&assembled.record_id, &assembled.record_digest, now);
-    let response = try_commit("approved", 4, Some(good.clone())).await;
+    let good = held[2].clone();
+    let response = try_commit("approved", 4, Some(good.approval_ref.clone())).await;
     assert!(response.error.is_none(), "{:?}", response.error);
     let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
         response.result
@@ -403,7 +424,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
         Some(serde_json::to_string(&good).unwrap().as_str())
     );
     // An approved retry (same approval, fresh request) answers replayed.
-    let again = try_commit("approved", 4, Some(good)).await;
+    let again = try_commit("approved", 4, Some(good.approval_ref)).await;
     assert!(again.error.is_none(), "{:?}", again.error);
     let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
         again.result

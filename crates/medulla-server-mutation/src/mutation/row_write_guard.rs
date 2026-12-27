@@ -95,6 +95,7 @@ fn refuse_foreign_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
         in_agent_run: in_agent_run(ctx.read_authority),
+        reader: reader_of(ctx.read_authority),
     };
     if !system && matches!(method, Method::ClearGraph) {
         writer.admit_clear(ctx.core, ctx.graph_name, ctx.owner)?;
@@ -152,6 +153,7 @@ pub fn with_readable_ends(
             tenant,
             scopes: scopes_of(read_authority),
             in_agent_run: in_agent_run(read_authority),
+            reader: reader_of(read_authority),
         });
     // A row a write replaces keeps its markings, whoever writes it.
     let method =
@@ -216,6 +218,14 @@ fn in_agent_run(read_authority: Option<&GraphReadAuthority>) -> bool {
         .is_some_and(|carrier| carrier.acting_run().is_some())
 }
 
+/// Who writes, for the rows kept for one agent.
+fn reader_of(read_authority: Option<&GraphReadAuthority>) -> &medulla_graph_core::rls::Reader {
+    read_authority.map_or(
+        &medulla_graph_core::rls::UNKNOWN_READER,
+        GraphReadAuthority::reader,
+    )
+}
+
 /// The verified writer of `ctx`, or `None` for a write without a caller and for a replicated
 /// apply the leader has judged. The rules themselves let `System` pass, except for the markings
 /// of a row.
@@ -230,6 +240,7 @@ fn judged_writer<'a>(ctx: &MutationCtx<'a>) -> Option<RowWriter<'a>> {
         tenant: ctx.tenant_scope,
         scopes: scopes_of(ctx.read_authority),
         in_agent_run: in_agent_run(ctx.read_authority),
+        reader: reader_of(ctx.read_authority),
     })
 }
 

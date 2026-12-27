@@ -8,20 +8,35 @@
 #[cfg(feature = "security")]
 use super::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use super::IsolationLayer;
+#[cfg(feature = "security")]
+use medulla_graph_core::rls::GrantRight;
 
 /// What a write sets on a stored node.
 #[derive(Debug, Clone, Copy)]
 pub enum WriteShape<'a> {
     /// The write merges these fields over the row.
     Fields(&'a [&'a str]),
-    /// The write replaces or removes the whole row.
+    /// The write replaces the whole row.
     Whole,
+    /// The write removes the row.
+    Removal,
+}
+
+/// What a caller may do with one stored row. This is the one judgement of every write
+/// (MEDULLA-IDENTITY-R760.35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowRight {
+    /// The caller does not see the row, so it answers as an absent one.
+    Hidden,
+    /// The row is shared with the caller for reading.
+    Reads,
+    /// The caller may do what it asks for.
+    Writes,
 }
 
 impl IsolationLayer {
-    /// Whether `agent_id` may write the stored node `node_id`, whose stored properties are
-    /// `stored`. `assignments` yields the stewardship assignment blobs of the graph and is
-    /// consulted only when the ordinary row rule hides the node.
+    /// Whether `agent_id` sees the stored node `node_id` as the writer of `shape`: anything but
+    /// [`RowRight::Hidden`].
     pub fn writer_sees_row<I>(
         &self,
         agent_id: &str,
@@ -33,11 +48,39 @@ impl IsolationLayer {
     where
         I: IntoIterator<Item = Vec<u8>>,
     {
+        self.row_right(agent_id, node_id, stored, shape, assignments) != RowRight::Hidden
+    }
+
+    /// What `agent_id` may do with the stored node `node_id`, whose stored properties are
+    /// `stored`, by a write of `shape`. Who sees the row by a share, with a name or with
+    /// everybody, may do what the row states for it; nothing stated is reading
+    /// (MEDULLA-IDENTITY-R760.35, MEDULLA-IDENTITY-R760.45). `assignments` yields the stewardship assignment blobs of the graph and is
+    /// consulted only when the ordinary row rule hides the node.
+    pub fn row_right<I>(
+        &self,
+        agent_id: &str,
+        node_id: &str,
+        stored: &[u8],
+        shape: WriteShape<'_>,
+        assignments: impl FnOnce() -> I,
+    ) -> RowRight
+    where
+        I: IntoIterator<Item = Vec<u8>>,
+    {
         #[cfg(feature = "security")]
         {
             let visibility = medulla_graph_core::rls::row_visibility(stored);
-            if self.can_see_row(agent_id, &visibility) {
-                return true;
+            let reads = self.can_see_row(agent_id, &visibility);
+            if reads {
+                let needed = match shape {
+                    WriteShape::Removal => GrantRight::WriteAndRemove,
+                    WriteShape::Fields(_) | WriteShape::Whole => GrantRight::Write,
+                };
+                if self.writes_without_share(agent_id, &visibility)
+                    || self.shared_right(agent_id, &visibility, stored) >= Some(needed)
+                {
+                    return RowRight::Writes;
+                }
             }
             // MEDULLA-DECISION-ENGINE-R656.2: the envelope-governed record rows
             // (assistant profile, document set) carry their share ACL in the
@@ -48,17 +91,22 @@ impl IsolationLayer {
                 crate::profile_access::envelope_admits_write(self, agent_id, stored),
                 Some(true)
             ) {
-                return true;
+                return RowRight::Writes;
             }
             let assignments: Vec<Vec<u8>> = assignments().into_iter().collect();
             let stewards = stewarded_assets(agent_id, assignments.iter().map(Vec::as_slice));
-            stewards.contains(node_id)
-                && matches!(shape, WriteShape::Fields(fields) if writes_only_approval_fields(fields.iter().copied()))
+            let approves = stewards.contains(node_id)
+                && matches!(shape, WriteShape::Fields(fields) if writes_only_approval_fields(fields.iter().copied()));
+            match (approves, reads) {
+                (true, _) => RowRight::Writes,
+                (false, true) => RowRight::Reads,
+                (false, false) => RowRight::Hidden,
+            }
         }
         #[cfg(not(feature = "security"))]
         {
             let _ = (agent_id, node_id, stored, shape, assignments);
-            true
+            RowRight::Writes
         }
     }
 }

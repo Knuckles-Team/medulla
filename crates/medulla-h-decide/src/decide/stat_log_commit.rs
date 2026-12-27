@@ -1,5 +1,7 @@
 //! The decision-log commit, split out above the replay it verifies with.
 
+use medulla_decision_policy_types::decision::approval::RecordedApproval;
+use medulla_h_decide_base::decide::stat_approval::Approved;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -31,7 +33,7 @@ pub(super) fn commit(
     reader: &LogReader,
     record: &StatisticalDecisionRecord,
     evaluator: Option<&medulla_decision_run_types::decision::statistical::log::NamedEvaluator>,
-    approval: Option<&medulla_decision_policy_types::decision::approval::RecommendationApproval>,
+    approved: &Approved,
     replay_graph: Option<&medulla_graph_core::graph::GraphView>,
     graphs: &GraphSnapshots,
 ) -> Result<DecisionLogCommitted, String> {
@@ -50,13 +52,22 @@ pub(super) fn commit(
     )?;
     if resolved.policy.approval_required {
         medulla_decision_policy_types::decision::approval::check_approval(
-            approval,
-            &record.record_id,
-            &record.record_digest,
+            approved.approval.as_ref(),
+            &medulla_decision_policy_types::decision::approval::ApprovalSubject::Record {
+                record_id: record.record_id.clone(),
+                record_digest: record.record_digest.clone(),
+            },
             ctx.now_ms,
             medulla_decision_policy_types::decision::approval::approval_max_age_s(&resolved.policy),
         )
         .map_err(|refusal| refusal.message())?;
+        // Who commits here made the decision, so the approval is that of somebody else.
+        let own = |approval: &RecordedApproval| approval.reviewer_principal == reader.principal;
+        if approved.approval.as_ref().is_some_and(own) {
+            return Err(
+                "ACCESS_DENIED: another person approves a decision, not who made it".into(),
+            );
+        }
     }
     let logged = match medulla_h_decide_learning::decide::stat_replay::verify_disclosure_event(
         ctx, reader, record,
@@ -92,7 +103,7 @@ pub(super) fn commit(
         committed_by: reader.principal.clone(),
         committed_at_ms: ctx.now_ms,
         inputs: EntryInputs::Inline,
-        approval: approval.cloned(),
+        approval: approved.approval.clone(),
     };
     // EH-395: a named evaluator's grant is written in the same transaction.
     let mut rows = medulla_h_decide_base::decide::stat_evaluator::grant_rows(
@@ -101,7 +112,15 @@ pub(super) fn commit(
         &reader.principal,
         evaluator,
     )?;
-    rows.extend(skill_program_rows(ctx, &logged)?);
+    rows.extend(skill_program_rows(ctx, &reader.principal, &logged)?);
+    for approval_ref in &approved.spent {
+        rows.push(medulla_h_decide_base::decide::stat_approval::use_row(
+            ctx.store,
+            ctx.tenant_id,
+            approval_ref,
+            &logged.record_id,
+        )?);
+    }
     rows.push((key, encode_artifact(&entry)?));
     ctx.store.put_decision_artifacts(ctx.tenant_id, &rows)?;
     Ok(committed(false))

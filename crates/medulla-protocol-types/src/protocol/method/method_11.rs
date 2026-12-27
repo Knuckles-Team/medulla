@@ -912,11 +912,14 @@ macro_rules! __eg_method_chunk_11 {
     },
 
     // ── Memory snapshots (MEDULLA-DURABLE-KERNEL-R085.4) ────────────────────
-    /// Read one document's head, or the retained `revision`, with its bytes.
+    /// Read one document's head, or the retained `revision`, with its bytes. `doc_id` is a name
+    /// of the caller; a document that somebody shared is named with its `owner`.
     /// Needs `memory:read`. See [`medulla_mutation_types::memory_sync`].
     ReadMemorySnapshot {
         doc_id: String,
         revision: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<String>,
     },
     /// List document heads whose id starts with `prefix`, in `doc_id` order.
     /// `limit` defaults to 50 (maximum 200). Needs `memory:read`.

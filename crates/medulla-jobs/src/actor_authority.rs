@@ -119,6 +119,7 @@ pub fn actor_authority(
         tenant: tenant.to_string(),
         scopes,
         delegation: Vec::new(),
+        run: None,
     })
 }
 

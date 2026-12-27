@@ -5067,6 +5067,7 @@ mod tests {
             tenant: "acme".into(),
             scopes: vec!["kg:read".into()],
             delegation: Vec::new(),
+            run: None,
         });
         store.submit(authorized).unwrap();
         assert_eq!(store.unfinished_without_authority().unwrap(), 2);

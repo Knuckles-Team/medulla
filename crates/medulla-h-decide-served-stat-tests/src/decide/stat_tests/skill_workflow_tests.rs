@@ -11,6 +11,7 @@ use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_s
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use medulla_types_contract::contract::Digest256;
 use {
+    medulla_decision_program_types::decision::program_store::own_signature,
     medulla_decision_program_types::decision::program_store::program_key,
     medulla_decision_program_types::decision::program_store::CompiledProgram,
 };
@@ -116,9 +117,15 @@ fn commit(record: StatisticalDecisionRecord) -> DecisionLogOp {
     }
 }
 
+/// `signature` as the programs of the test caller of `tenant` are kept.
+fn own_of(tenant: &str, signature: &str) -> String {
+    let caller = VerifiedRequestContext::verified_for_test_in_tenant("decider", tenant);
+    own_signature(&caller.principal_persistence_id(), signature)
+}
+
 fn stored(h: &Harness, signature: &str) -> bool {
     h.store
-        .decision_artifact(TENANT, &program_key(signature))
+        .decision_artifact(TENANT, &program_key(&own_of(TENANT, signature)))
         .unwrap()
         .is_some()
 }
@@ -201,7 +208,7 @@ async fn other_tenant_cannot_look_up_the_program() {
     assert!(looked_up(&batch.records.as_slice()[0]).is_none());
     assert!(h
         .store
-        .decision_artifact(OTHER, &program_key(&signature))
+        .decision_artifact(OTHER, &program_key(&own_of(OTHER, &signature)))
         .unwrap()
         .is_none());
 }

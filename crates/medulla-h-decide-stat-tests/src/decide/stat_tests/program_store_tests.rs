@@ -4,7 +4,7 @@
 //! refusal stores nothing; another tenant's program is never read.
 
 use super::*;
-#[cfg(test)]
+use medulla_decision_program_types::decision::program_store::own_signature;
 use medulla_decision_program_types::decision::program_store::program_key;
 #[cfg(test)]
 use medulla_decision_program_types::decision::program_store::program_node_id;
@@ -296,10 +296,22 @@ fn program_of(stored: &RunRecordStored) -> CompiledProgram {
     }
 }
 
+/// `signature` as the programs of the test caller of `tenant` are kept.
+pub fn own_of(tenant: &str, signature: &str) -> String {
+    own_signature(&caller_of(tenant), signature)
+}
+
+fn caller_of(tenant: &str) -> String {
+    medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        "decider", tenant,
+    )
+    .principal_persistence_id()
+}
+
 pub async fn commit_op(f: &Fixture, op: DecisionLogOp) -> Result<RunRecordStored, String> {
     decode(
         medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
-            &f.h, "recorder", op,
+            &f.h, "decider", op,
         )
         .await,
     )
@@ -401,7 +413,7 @@ fn lookup_in(
         &request,
         None,
         0,
-        "decider".to_string(),
+        caller_of(tenant),
         std::time::Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -427,7 +439,7 @@ async fn decide_routes_program_lookup() {
         .await
         .unwrap();
     assert!(!stored.replayed);
-    assert_eq!(stored.key, program_key(SIGNATURE));
+    assert_eq!(stored.key, program_key(&own_of(TENANT, SIGNATURE)));
     assert_eq!(stored_rows(&h, TENANT), 2); // the program and its match index (R135.16.3)
 
     // The served lookup returns the committed program, equal field for field.
@@ -480,7 +492,10 @@ async fn decide_routes_program_lookup() {
     h.store
         .put_decision_artifacts(
             FOREIGN,
-            &[(program_key(SIGNATURE), encode_artifact(&foreign).unwrap())],
+            &[(
+                program_key(&own_of(FOREIGN, SIGNATURE)),
+                encode_artifact(&foreign).unwrap(),
+            )],
         )
         .unwrap();
     assert_eq!(
@@ -508,7 +523,7 @@ async fn program_links_source_trace() {
         StoredRun::CompiledProgram { program_node, .. } => program_node.clone(),
         other => panic!("a program record, got {other:?}"),
     };
-    assert_eq!(node, program_node_id(SIGNATURE));
+    assert_eq!(node, program_node_id(&own_of(TENANT, SIGNATURE)));
 
     // A graph query from the program returns its source trace node.
     assert_eq!(
@@ -627,7 +642,7 @@ async fn program_links_source_trace() {
     assert_eq!(stored_rows(h, TENANT), before, "a refusal stores nothing");
     assert!(f
         .core
-        .get_node_properties(&program_node_id("other-task"))
+        .get_node_properties(&program_node_id(&own_of(TENANT, "other-task")))
         .is_none());
 }
 
@@ -665,7 +680,7 @@ async fn overlong_trace_is_refused() {
     let ok = commit_run(&h, trace("run-ok", RunOutcome::Succeeded, 2, "weekly"))
         .await
         .unwrap();
-    let foreign_key = program_key("foreign-only");
+    let foreign_key = program_key(&own_of(FOREIGN, "foreign-only"));
     h.store
         .put_decision_artifacts(
             FOREIGN,
@@ -774,7 +789,7 @@ mod preplan {
         };
         decode(
             medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
-                h, "recorder", op,
+                h, "decider", op,
             )
             .await,
         )
@@ -876,7 +891,8 @@ mod preplan {
         assert_eq!(pattern.program_digest, program.program_digest);
 
         // Independent readback of receipt, pattern and the source trace refs.
-        let read: ReusablePattern = decode_artifact_of(&h, &pattern_key(SIGNATURE));
+        let read: ReusablePattern =
+            decode_artifact_of(&h, &pattern_key(&own_of(TENANT, SIGNATURE)));
         assert_eq!(read, pattern);
         assert_eq!(read.receipt.run_id, read.source_run_id);
         assert_eq!(read.verdict.policy_digest.len(), 64);

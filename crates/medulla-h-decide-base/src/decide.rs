@@ -39,6 +39,8 @@ pub mod prompt_candidates;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_adapter_lo;
 #[cfg(feature = "decide")]
+pub mod stat_approval;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_capability_outcome;
 #[cfg(feature = "decide")]
@@ -92,7 +94,6 @@ pub mod stat_recommend;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_replay_lo;
-#[cfg(feature = "decide")]
 pub mod stat_review;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split

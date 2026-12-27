@@ -26,6 +26,7 @@ use medulla_finance_types::finance_order::{
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
+use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence_catalog_ledgers::decision_record::tests as decision_fixture;
 use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -44,6 +45,9 @@ fn turtle(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// Designated by the policy, and never the sender of a request.
+const ABSENT_APPROVER: &str = "alice";
+
 fn risk_limits() -> Value {
     json!([
         {"id": "qty", "metric": "position_size", "bound": 1000, "scope": "AAPL"},
@@ -51,17 +55,17 @@ fn risk_limits() -> Value {
     ])
 }
 
-fn leverage_limits() -> Value {
-    json!([{"instrument_id": "AAPL", "approvers": ["alice"], "cfd_unavailable_us_retail": true}])
+fn leverage_limits(approvers: &[&str]) -> Value {
+    json!([{"instrument_id": "AAPL", "approvers": approvers, "cfd_unavailable_us_retail": true}])
 }
 
 fn policy() -> TradingPolicy {
     TradingPolicy {
         tenant_id: TENANT.to_string(),
         revision: 3,
-        leverage_limits: leverage_limits(),
+        leverage_limits: leverage_limits(&[common::TEST_AGENT, ABSENT_APPROVER]),
         risk_limits: risk_limits(),
-        designated_approvers: vec!["alice".to_string()],
+        designated_approvers: vec![common::TEST_AGENT.to_string(), ABSENT_APPROVER.to_string()],
     }
 }
 
@@ -150,6 +154,14 @@ struct Served {
 
 impl Served {
     async fn new() -> Self {
+        let mut served = Self::without_policy().await;
+        served
+            .put_policy(&[common::TEST_AGENT, ABSENT_APPROVER])
+            .await;
+        served
+    }
+
+    async fn without_policy() -> Self {
         common::configure_authority();
         let state = test_support::durable_state(SECRET, common::current_isolation());
         let decision = commit_decision(&state).await;
@@ -165,7 +177,6 @@ impl Served {
             })
             .await;
         assert!(created.error.is_none(), "{:?}", created.error_detail);
-        served.put_policy().await;
         served
     }
 
@@ -178,12 +189,12 @@ impl Served {
         .await
     }
 
-    async fn put_policy(&mut self) {
+    async fn put_policy(&mut self, approvers: &[&str]) {
         let fields: BTreeMap<String, String> = [
             ("tradingPolicyRevision", turtle("3")),
             (
                 "tradingPolicyLeverageLimits",
-                turtle(&leverage_limits().to_string()),
+                turtle(&leverage_limits(approvers).to_string()),
             ),
             (
                 "tradingPolicyRiskLimits",
@@ -191,7 +202,7 @@ impl Served {
             ),
             (
                 "tradingPolicyApprovers",
-                turtle(&json!(["alice"]).to_string()),
+                turtle(&json!(approvers).to_string()),
             ),
         ]
         .into_iter()
@@ -223,6 +234,23 @@ impl Served {
             expected_head_revision: head_revision,
             expected_head_digest: head_digest.map(str::to_string),
         })
+        .await
+    }
+
+    /// [`Self::promote`] in the session `context` states.
+    async fn promote_as(
+        &mut self,
+        context: RequestContextClaims,
+        request: OrderPromoteRequest,
+    ) -> Response {
+        self.next_id += 1;
+        let method = Method::FinanceOrderPromote {
+            request: Box::new(request),
+        };
+        test_support::dispatch(
+            &self.state,
+            common::signed_request_with_context(SECRET, self.next_id, GRAPH, context, method),
+        )
         .await
     }
 
@@ -302,7 +330,7 @@ fn promote_request(
                 evidence_digest: format!("sha256:{gate}"),
             })
             .collect(),
-        approver: Some("alice".to_string()),
+        approver: Some(common::TEST_AGENT.to_string()),
         veto_reason: None,
     }
 }
@@ -489,6 +517,13 @@ async fn promote_refuses_each_case_without_writes() {
     served
         .refused(response, "PROMOTE_GATE_FAILED", &before)
         .await;
+    // The policy designates this one, too, but somebody else sends the request.
+    let mut borrowed = promote_request(1, &digest_1, None);
+    borrowed.approver = Some(ABSENT_APPROVER.to_string());
+    let response = served.promote(borrowed).await;
+    served
+        .refused(response, "ORDER_PROMOTION_VETOED", &before)
+        .await;
     let mut stranger = promote_request(1, &digest_1, None);
     stranger.approver = Some("mallory".to_string());
     let response = served.promote(stranger).await;
@@ -504,6 +539,66 @@ async fn promote_refuses_each_case_without_writes() {
     let after = served.nodes().await;
     let response = served.promote(promote_request(1, &digest_1, None)).await;
     served.refused(response, "PROMOTE_HEAD_STALE", &after).await;
+}
+
+// spec: MEDULLA-FINANCE-PRIMITIVES-R015.1.2, MEDULLA-IDENTITY-R760.36, MEDULLA-IDENTITY-R760.39
+#[tokio::test]
+async fn an_order_is_released_by_a_designated_person_who_holds_the_right() {
+    const RIGHT: &str = "finance:approve-live-order";
+    let mut served = Served::without_policy().await;
+    let first = snapshot(&served.decision, 1, None, &order(100, 20_000));
+    let digest_1 = seal(&first);
+    served.put_policy(&[ABSENT_APPROVER]).await;
+    assert!(served.stage(first, None, None).await.error.is_none());
+    let before = served.nodes().await;
+    let ask = || promote_request(1, &digest_1, None);
+    let with = |scopes: &[&str]| {
+        let scopes = scopes.iter().map(|scope| scope.to_string()).collect();
+        common::context_with_scopes(common::TEST_AGENT, scopes)
+    };
+
+    // The right alone releases nothing: the policy designates somebody else.
+    let response = served.promote_as(with(&[RIGHT]), ask()).await;
+    served
+        .refused(response, "ORDER_PROMOTION_VETOED", &before)
+        .await;
+
+    let mut served = Served::new().await;
+    let first = snapshot(&served.decision, 1, None, &order(100, 20_000));
+    let digest_1 = seal(&first);
+    assert!(served.stage(first, None, None).await.error.is_none());
+    let before = served.nodes().await;
+    let ask = || promote_request(1, &digest_1, None);
+    // The designation alone releases nothing, whatever else the person may do.
+    let ordinary = with(&["kg:read", "kg:write", "kg:admin"]);
+    let response = served.promote_as(ordinary, ask()).await;
+    served.refused(response, RIGHT, &before).await;
+    // A run on behalf of the designated person is not that person.
+    let mut run = with(&["*"]);
+    run.delegation = vec![common::TEST_AGENT.to_string(), "agent:run".to_string()];
+    let response = served.promote_as(run, ask()).await;
+    assert!(response.error.is_some());
+    assert_eq!(served.nodes().await, before);
+    // Both together release it.
+    let response = served.promote_as(with(&[RIGHT]), ask()).await;
+    assert!(response.error.is_none(), "{:?}", response.error_detail);
+}
+
+// spec: MEDULLA-FINANCE-PRIMITIVES-R015.1.2
+#[tokio::test]
+async fn an_order_without_a_stored_policy_is_not_released() {
+    let mut served = Served::without_policy().await;
+    let first = snapshot(&served.decision, 1, None, &order(100, 20_000));
+    let digest_1 = seal(&first);
+    let before = served.nodes().await;
+    // Without a policy no revision is staged, so none is there to release.
+    let response = served.stage(first, None, None).await;
+    served
+        .refused(response, "TRADING_POLICY_MISSING", &before)
+        .await;
+    let response = served.promote(promote_request(1, &digest_1, None)).await;
+    assert!(response.error.is_some());
+    assert_eq!(served.nodes().await, before);
 }
 
 // spec: MEDULLA-FINANCE-PRIMITIVES-R015.1.3

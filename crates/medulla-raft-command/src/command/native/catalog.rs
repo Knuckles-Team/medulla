@@ -63,6 +63,8 @@ macro_rules! native_method_catalog {
             record RenewWorkItemLease => WorkItem,
             record CommitWorkItemResult => WorkItem,
             record CancelWorkItem => WorkItem,
+            record RecoverWorkItemLease => WorkItem,
+            record DeleteRunCheckpoints => WorkItem,
             record DeferWorkItem => WorkItem,
             record CasWorkItemMetadata => WorkItem,
             record PublishCurrentPlan => WorkItem,

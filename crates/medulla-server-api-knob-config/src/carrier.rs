@@ -5,6 +5,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::row_visibility;
+use medulla_graph_core::rls::Reader;
 #[cfg(feature = "security")]
 use medulla_isolation::isolation::principal_rows::ReadPrincipal;
 use medulla_isolation::isolation::IsolationLayer;
@@ -48,6 +49,8 @@ pub struct CarrierAuthority {
     loop_principal: bool,
     /// What a carrier without the administrator right lacks; `None` for an administrator.
     admin_missing: Option<AdminRightMissing>,
+    /// Whether the person reads or one of the agents.
+    reader: Reader,
     can_read: bool,
     can_write: bool,
     /// Whether the verified token may list the components of its tenant.
@@ -135,6 +138,11 @@ impl CarrierAuthority {
             // A phase opened by an administrator does not go on after the right is withdrawn.
             authority_fields.push(b"eg/carrier-administrator/v1");
         }
+        let reader = context.reader().key();
+        if context.reader() != Reader::Person {
+            authority_fields.push(b"eg/carrier-reader/v1");
+            authority_fields.push(reader.as_bytes());
+        }
         let authority_digest = Digest256::framed(b"eg/carrier-authority/v1", &authority_fields)?;
         let scopes = &context.claims().scopes;
         // The right as it was decided for the request (MEDULLA-IDENTITY-R945), no word of the token.
@@ -174,6 +182,7 @@ impl CarrierAuthority {
             acting_run: context.acting_host().and_then(|host| host.run.clone()),
             loop_principal: context.is_loop_principal(),
             admin_missing,
+            reader: context.reader(),
             can_read,
             can_write,
             reads_components: context.allows_method("agent:component-read", false),
@@ -235,6 +244,10 @@ impl CarrierAuthority {
         self.loop_principal
     }
 
+    /// Who reads, for the rows kept for one agent.
+    pub fn reader(&self) -> &Reader {
+        &self.reader
+    }
     pub fn delegation_digest(&self) -> Digest256 {
         self.delegation_digest
     }
@@ -277,7 +290,7 @@ impl CarrierAuthority {
     /// nonces, idempotency keys and delegation digests are per request and are not part of it.
     pub fn visibility_key(&self) -> String {
         format!(
-            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}{}",
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}{}",
             self.tenant_scope,
             self.actor_scope,
             self.owner_scope,
@@ -285,6 +298,7 @@ impl CarrierAuthority {
             self.is_admin(),
             self.can_read,
             self.scopes.join(","),
+            self.reader.key(),
             self.identity_actor_key()
         )
     }
@@ -320,10 +334,11 @@ impl CarrierAuthority {
             }
             medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
             view.reader = format!(
-                "{}\0{}\0{held:?}\0{}",
+                "{}\0{}\0{held:?}\0{}\0{}",
                 isolation.read_key(&self.agent_id),
                 self.tenant_scope,
-                self.principal
+                self.principal,
+                self.reader.key()
             );
         }
     }
@@ -331,7 +346,7 @@ impl CarrierAuthority {
     /// The principal the carrier reads for (MEDULLA-IDENTITY-R023.3).
     #[cfg(feature = "security")]
     pub(crate) fn read_principal(&self) -> ReadPrincipal {
-        crate::read_scope::read_principal(&self.principal, self.log_owner().0)
+        crate::read_scope::read_principal(&self.principal, self.log_owner().0, self.reader.clone())
     }
 
     /// The verified identity actor, for the identity store's own check.
@@ -597,6 +612,15 @@ impl GraphReadAuthority {
         &self.principal
     }
 
+    /// Who reads, for the rows kept for one agent. A read that names nobody, or whose result
+    /// outlives the request, is of an unknown reader.
+    pub fn reader(&self) -> &Reader {
+        self.carrier.as_ref().filter(|_| !self.closed).map_or(
+            &medulla_graph_core::rls::UNKNOWN_READER,
+            CarrierAuthority::reader,
+        )
+    }
+
     /// Verified tenant+actor authority for non-graph legs fused into a graph read.
     pub fn carrier(&self) -> Option<&CarrierAuthority> {
         self.carrier.as_ref()
@@ -693,6 +717,7 @@ impl GraphReadAuthority {
                     tenant: carrier.log_owner().0,
                     scopes: carrier.scopes(),
                     in_agent_run: carrier.acting_run().is_some(),
+                    reader: self.reader(),
                 })
         }
         #[cfg(not(feature = "security"))]
@@ -863,7 +888,7 @@ impl GraphReadAuthority {
     pub fn view_cache_key(&self) -> String {
         let markings: Vec<String> = self.held_markings().into_iter().collect();
         format!(
-            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
             self.isolation.read_key(&self.actor),
             self.carrier
                 .as_ref()
@@ -871,6 +896,7 @@ impl GraphReadAuthority {
             markings.join("\0"),
             self.principal,
             if self.closed { "closed" } else { "" },
+            self.reader().key(),
             self.reach_key(),
         )
     }
@@ -1125,6 +1151,7 @@ impl GraphReadAuthority {
     #[cfg(feature = "security")]
     pub fn agent_reads(&self, other: &str, properties_msgpack: &[u8]) -> bool {
         self.agent_admitted(other, properties_msgpack, false)
+            && Reader::Unknown.sees_blob(properties_msgpack)
     }
 
     /// Without `security` every agent reads every row.
@@ -1138,7 +1165,7 @@ impl GraphReadAuthority {
     #[cfg(feature = "security")]
     pub fn may_save_document(&self, properties_msgpack: &[u8]) -> bool {
         self.isolation
-            .may_save_document(&self.actor, &row_visibility(properties_msgpack))
+            .may_save_document(&self.actor, properties_msgpack)
     }
 
     /// Without `security` every caller writes every document.

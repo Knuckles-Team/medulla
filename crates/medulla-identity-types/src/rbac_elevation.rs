@@ -137,6 +137,12 @@ pub enum RbacElevationOp {
 }
 
 impl RbacElevationOp {
+    /// Whether the operation approves something in the name of its caller: no run does that for its
+    /// person (MEDULLA-IDENTITY-R760.40).
+    pub fn approves(&self) -> bool {
+        matches!(self, Self::Approve { .. })
+    }
+
     pub fn is_mutation(&self) -> bool {
         match self {
             Self::Request { .. } | Self::Approve { .. } | Self::Revoke { .. } => true,

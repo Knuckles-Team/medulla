@@ -669,6 +669,7 @@ struct EnvelopeWriter<'a> {
     tenant: &'a str,
     scopes: &'a [String],
     in_agent_run: bool,
+    reader: medulla_graph_core::rls::Reader,
 }
 
 impl<'a> EnvelopeWriter<'a> {
@@ -683,6 +684,12 @@ impl<'a> EnvelopeWriter<'a> {
                 .as_ref()
                 .and_then(GraphReadAuthority::carrier)
                 .is_some_and(|carrier| carrier.acting_run().is_some()),
+            reader: ctx
+                .read_authority
+                .as_ref()
+                .map_or(medulla_graph_core::rls::Reader::Unknown, |authority| {
+                    authority.reader().clone()
+                }),
         }
     }
 }
@@ -710,6 +717,7 @@ async fn admit_envelope_rows(
         tenant,
         scopes,
         in_agent_run,
+        ref reader,
     } = from;
     let mut ends = ReplacedEnds::default();
     if state_machine_authorized {
@@ -743,6 +751,7 @@ async fn admit_envelope_rows(
             tenant,
             scopes,
             in_agent_run,
+            reader,
         }),
         None if system => None,
         None => {

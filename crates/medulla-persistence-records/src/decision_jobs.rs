@@ -349,6 +349,40 @@ impl AgentLibraryStore {
         Ok(out)
     }
 
+    /// At most `limit` decision artifacts of all tenants whose key starts with `prefix`, as tenant,
+    /// key and value. Of a tenant without one, a single row is read.
+    pub fn decision_artifacts_of_every_tenant(
+        &self,
+        prefix: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, String, Vec<u8>)>, String> {
+        let read = self.read()?;
+        let table = read.open_owner_table(DECISION_ARTIFACTS)?;
+        let mut found = Vec::new();
+        let mut from = (String::new(), prefix.to_string());
+        while found.len() < limit {
+            let next = table
+                .range((from.0.as_str(), from.1.as_str())..)
+                .map_err(|error| error.to_string())?
+                .next()
+                .transpose()
+                .map_err(|error| error.to_string())?;
+            let Some((key, value)) = next else {
+                break;
+            };
+            let (tenant, row) = key.value();
+            from = if row.starts_with(prefix) {
+                found.push((tenant.to_string(), row.to_string(), value.value().to_vec()));
+                (tenant.to_string(), format!("{row}\0"))
+            } else if row < prefix {
+                (tenant.to_string(), prefix.to_string())
+            } else {
+                (format!("{tenant}\0"), prefix.to_string())
+            };
+        }
+        Ok(found)
+    }
+
     /// Read one decision artifact of `tenant_id`.
     pub fn decision_artifact(&self, tenant_id: &str, key: &str) -> Result<Option<Vec<u8>>, String> {
         let read = self.read()?;
@@ -577,6 +611,29 @@ pub fn require_head_receipt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R034.2
+    #[test]
+    fn the_open_rows_of_every_tenant_are_found_among_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentLibraryStore::open(dir.path().to_str().unwrap()).unwrap();
+        let put = |tenant: &str, keys: &[&str]| {
+            let rows: Vec<_> = keys.iter().map(|key| (key.to_string(), vec![1])).collect();
+            store.put_decision_artifacts(tenant, &rows).unwrap();
+        };
+        put("a", &["loop:1", "open:1", "open:2", "z:1"]);
+        put("a1", &["loop:1", "z:1"]);
+        put("b", &["open:1"]);
+        let found = |limit| -> Vec<(String, String)> {
+            let rows = store.decision_artifacts_of_every_tenant("open:", limit);
+            let rows = rows.unwrap().into_iter();
+            rows.map(|(tenant, key, _)| (tenant, key)).collect()
+        };
+        let all = [("a", "open:1"), ("a", "open:2"), ("b", "open:1")]
+            .map(|(tenant, key)| (tenant.to_string(), key.to_string()));
+        assert_eq!(found(10), all);
+        assert_eq!(found(2), all[..2]);
+    }
 
     /// MEDULLA-DURABLE-KERNEL-R895: what the writer accepts, the reader accepts.
     #[test]

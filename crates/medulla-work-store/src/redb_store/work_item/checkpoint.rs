@@ -2,9 +2,9 @@
 use super::*;
 use medulla_work_types::{
     run_checkpoint::CheckpointClaim, run_checkpoint::CheckpointContent,
-    run_checkpoint::GetRunCheckpointRequest, run_checkpoint::PublishRunCheckpointRequest,
-    run_checkpoint::RunCheckpointPublished, run_checkpoint::RunCheckpointRead,
-    run_checkpoint::RunCheckpointSnapshot,
+    run_checkpoint::CheckpointState, run_checkpoint::GetRunCheckpointRequest,
+    run_checkpoint::PublishRunCheckpointRequest, run_checkpoint::RunCheckpointPublished,
+    run_checkpoint::RunCheckpointRead, run_checkpoint::RunCheckpointSnapshot,
 };
 use medulla_work_types_orchestration::{
     work_item_read::WORK_ITEM_CHECKPOINT_DIGEST, work_item_read::WORK_ITEM_CHECKPOINT_HISTORY,
@@ -24,7 +24,7 @@ const SHORT_TERM_MAX_REVISIONS: usize = 64;
 
 /// The retained revision references of a run, oldest first. A row written before the
 /// history existed holds none, so its head is the one retained revision.
-fn history(row: &Row, head_reference: Option<&str>) -> Result<Vec<String>, String> {
+pub(super) fn history(row: &Row, head_reference: Option<&str>) -> Result<Vec<String>, String> {
     match row.get(WORK_ITEM_CHECKPOINT_HISTORY) {
         Some(value) => serde_json::from_value(value.clone())
             .map_err(|_| "checkpoint history is malformed".to_string()),
@@ -66,7 +66,7 @@ fn admission_context_matches(
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StoredCheckpoint {
+pub(super) struct StoredCheckpoint {
     pub tenant: String,
     pub work_item_id: String,
     pub run_id: String,
@@ -115,7 +115,7 @@ pub fn is_owner(
     }))
 }
 
-fn head(row: &Row) -> Result<Option<(String, u64, String)>, String> {
+pub(super) fn head(row: &Row) -> Result<Option<(String, u64, String)>, String> {
     let values = (
         row.get(WORK_ITEM_CHECKPOINT_REF),
         row.get(WORK_ITEM_CHECKPOINT_REVISION),
@@ -154,6 +154,9 @@ fn verify_stored(
     {
         return Err("checkpoint binding mismatch".into());
     }
+    if stored.snapshot.state == CheckpointState::Deleted {
+        return Ok(());
+    }
     CheckpointContent {
         content: stored.snapshot.content.clone(),
         payload_digest: stored.snapshot.payload_digest.clone(),
@@ -172,7 +175,7 @@ fn require_memory_refs(
     content: &CheckpointContent,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    use medulla_mutation_types::memory_sync::{revision_node_id, DocId};
+    use medulla_mutation_types::memory_sync::{revision_node_id, DocId, DocKey};
     use medulla_types_contract::contract::ServerErrorCode;
     let missing = || {
         format!(
@@ -182,7 +185,8 @@ fn require_memory_refs(
     };
     for reference in content.short_term.iter().chain(content.long_term.iter()) {
         let doc = DocId::new(reference.document_id.clone()).map_err(|_| missing())?;
-        let id = revision_node_id(&doc, reference.revision);
+        let owner = reference.owner.as_deref().ok_or_else(missing)?;
+        let id = revision_node_id(&DocKey::new(owner, &doc), reference.revision);
         let bytes = tables
             .nodes
             .get((graph, id.as_str()))?
@@ -326,6 +330,8 @@ pub fn publish(
         },
         snapshot: RunCheckpointSnapshot {
             revision,
+            state: CheckpointState::Kept,
+            written_at_ms: now_ms,
             content: request.snapshot.content.clone(),
             payload_digest: digest.clone(),
             short_term: request.snapshot.short_term.clone(),

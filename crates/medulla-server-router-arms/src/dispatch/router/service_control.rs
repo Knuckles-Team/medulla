@@ -3,6 +3,7 @@
 //! (MEDULLA-OBSERVE-R007.3).
 
 use super::*;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Process-level service control: liveness, readiness, in-flight request
@@ -58,14 +59,26 @@ pub async fn dispatch_service_control_methods(
         // Service-level (no graph resolution needed — the registry is keyed by req_id,
         // process-wide) so it works regardless of which graph the target request is
         // running against. `false` covers every "nothing to cancel" case uniformly
-        // (already finished / never cancellable / unknown id) — never an error.
+        // (already finished / never cancellable / unknown id) — never an error. A caller ends
+        // requests of their own; with `service:control` those of
+        // everybody in their tenant (MEDULLA-IDENTITY-R760.37).
         #[cfg(feature = "query")]
-        Method::CancelRequest { target_req_id } => Response::ok(
-            req.id,
-            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::CancelRequest>(
-                medulla_h_query_read_explain_handlers::request_cancel::cancel(target_req_id),
-            ),
-        ),
+        Method::CancelRequest { target_req_id } => {
+            use medulla_h_query_read_explain_handlers::request_cancel::{cancel, Caller};
+            match CarrierAuthority::from_verified(verified_context) {
+                Ok(caller) => Response::ok(
+                    req.id,
+                    ResultPayload::scalar::<
+                        medulla_protocol_types_result_contract::result_contract::cluster::CancelRequest,
+                    >(cancel(
+                        &Caller::of_carrier(&caller),
+                        verified_context.allows_method("service:control", true),
+                        target_req_id,
+                    )),
+                ),
+                Err(error) => Response::err(req.id, error),
+            }
+        }
 
         Method::Shutdown => {
             dispatch_boxed(async {

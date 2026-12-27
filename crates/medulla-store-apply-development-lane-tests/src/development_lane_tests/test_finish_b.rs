@@ -67,6 +67,7 @@ fn native_cancel_advances_fence_and_old_finish_replays_after_reopen() {
             },
             2_000_000,
             DurableCrypto::none(),
+            &|_, _| Ok(()),
         )
         .expect("old tuple finish must repair cancelled lane"),
     )
@@ -95,6 +96,7 @@ fn native_cancel_advances_fence_and_old_finish_replays_after_reopen() {
             },
             2_000_000,
             DurableCrypto::none(),
+            &|_, _| Ok(()),
         )
         .expect("current tuple finish replay"),
     )
@@ -118,6 +120,7 @@ fn native_cancel_advances_fence_and_old_finish_replays_after_reopen() {
             },
             2_000_000,
             DurableCrypto::none(),
+            &|_, _| Ok(()),
         )
         .expect("wrong fence finish response"),
     )

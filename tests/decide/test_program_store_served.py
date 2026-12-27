@@ -165,10 +165,13 @@ def test_compile_then_lookup(clean_graph):
     # The commit stored the program and linked it to its source trace node.
     committed = result["committed"]
     assert committed["replayed"] is False
-    assert committed["key"] == f"run_record/compiled_program/{SIGNATURE}"
+    # The key names the person who stored the program (R135.18).
+    prefix, owner, signature = committed["key"].rsplit("/", 2)
+    assert (prefix, signature) == ("run_record/compiled_program", SIGNATURE)
+    assert len(owner) == 64
     stored = committed["stored"]
     assert stored["kind"] == "compiled_program"
-    assert stored["program_node"] == f"program:{SIGNATURE}"
+    assert stored["program_node"] == f"program:{owner}/{SIGNATURE}"
 
     # The second call returns the program the first committed, parameters and all.
     program = _program_from(result["found"])

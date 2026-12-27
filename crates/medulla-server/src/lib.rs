@@ -269,6 +269,9 @@ pub mod registry_reaper;
 // MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.2: watermark capture of attached SQLite files.
 #[cfg(feature = "federation")]
 pub mod attached_poll;
+/// The engine finishes the commits that nobody saw end (MEDULLA-DURABLE-KERNEL-R034.2).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+pub mod open_receipts;
 // EH-558: policy-driven expiry of sealed records through their owning op.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod sealed_retention;

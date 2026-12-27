@@ -195,7 +195,11 @@ fn check_chain(
 }
 
 #[cfg(feature = "finance")]
-fn admit_stage(core: &GraphCore, scope: &str, method: &Method) -> Result<Staged, String> {
+fn admit_stage(
+    core: &GraphCore,
+    (scope, proposer): (&str, Option<&str>),
+    method: &Method,
+) -> Result<Staged, String> {
     let Method::FinanceOrderStage {
         snapshot,
         expected_head_revision,
@@ -237,6 +241,7 @@ fn admit_stage(core: &GraphCore, scope: &str, method: &Method) -> Result<Staged,
     }
     let mut node = serde_json::json!({
         "type": "OrderProposalSnapshot",
+        "proposedBy": proposer,
         "finance_kind": "OrderProposalSnapshot",
         medulla_types::tenant_identity::NODE_TENANT_PROPERTY: snapshot.tenant_id,
         TENANT_SCOPE_KEY: scope,
@@ -461,12 +466,14 @@ fn check_decision(
         .attributes
         .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
     {
-        let approval: medulla_decision_policy_types::decision::approval::RecommendationApproval =
+        let approval: medulla_decision_policy_types::decision::approval::RecordedApproval =
             serde_json::from_str(receipt)
                 .map_err(|_| mismatch("the stored approval receipt is unreadable".to_owned()))?;
-        if approval.record_id != snapshot.decision_id
-            || approval.record_digest != snapshot.decision_digest
-        {
+        let decided = medulla_decision_policy_types::decision::approval::ApprovalSubject::Record {
+            record_id: snapshot.decision_id.clone(),
+            record_digest: snapshot.decision_digest.clone(),
+        };
+        if approval.subject != decided {
             return Err(mismatch(
                 "the stored approval receipt names another record or digest".to_owned(),
             ));
@@ -534,6 +541,7 @@ fn admit_promote(
             "a live order needs a named acting approver".to_owned(),
         )));
     };
+    // The request boundary compared the name with the verified caller (`named_person`).
     check_approver(&pinned, &order.instrument_id, approver).map_err(refused)?;
     let receipt = OrderAdmissionReceipt {
         proposal_id: snapshot.proposal_id.clone(),
@@ -647,7 +655,11 @@ async fn stage(ctx: &MutationCtx<'_>, method: &Method) -> Response {
     // The check for a competing write and the commit share one hold of the graph's write lane.
     let lane =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
-    match admit_stage(ctx.core, ctx.tenant_scope, method) {
+    // Who proposed the order, for a rule that the approver is somebody else.
+    let proposer = ctx
+        .read_authority
+        .map(|authority| authority.verified_principal());
+    match admit_stage(ctx.core, (ctx.tenant_scope, proposer), method) {
         Err(error) => Response::err(ctx.req_id, error),
         Ok(Staged::Retry(result)) => {
             Response::ok(ctx.req_id, ResultPayload::of::<FinanceOrderStage>(result))

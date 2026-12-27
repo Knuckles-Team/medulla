@@ -32,6 +32,7 @@ security = ["medulla-store-apply/security", "medulla-store/security", "medulla-p
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-work-store = { path = "../medulla-work-store" }
 redb = { workspace = true }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"

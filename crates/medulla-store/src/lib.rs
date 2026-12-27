@@ -18,6 +18,8 @@ macro_rules! work_item_kernel_writes {
         ::medulla_protocol_types::protocol::Method::ClaimWorkItem { .. }
             | ::medulla_protocol_types::protocol::Method::RenewWorkItemLease { .. }
             | ::medulla_protocol_types::protocol::Method::CancelWorkItem { .. }
+            | ::medulla_protocol_types::protocol::Method::RecoverWorkItemLease { .. }
+            | ::medulla_protocol_types::protocol::Method::DeleteRunCheckpoints { .. }
             | ::medulla_protocol_types::protocol::Method::DeferWorkItem { .. }
             | ::medulla_protocol_types::protocol::Method::CasWorkItemMetadata { .. }
             | ::medulla_protocol_types::protocol::Method::PublishCurrentPlan { .. }

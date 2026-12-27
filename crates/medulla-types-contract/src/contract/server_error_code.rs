@@ -274,8 +274,6 @@ closed_error_codes! {
         MemsyncCursorInvalid => "MEMSYNC_CURSOR_INVALID",
         MemsyncDigestMismatch => "MEMSYNC_DIGEST_MISMATCH",
         MemsyncIncarnationExpired => "MEMSYNC_INCARNATION_EXPIRED",
-        /// The caller may not read the document of this name (MEDULLA-DURABLE-KERNEL-R085.12).
-        MemsyncNameInUse => "MEMSYNC_NAME_IN_USE",
         MemsyncNotAvailable => "MEMSYNC_NOT_AVAILABLE",
         MemsyncRetentionExhausted => "MEMSYNC_RETENTION_EXHAUSTED",
         /// MEDULLA-DURABLE-KERNEL-R700.4: a retention policy declares no hold check.
@@ -296,6 +294,11 @@ closed_error_codes! {
         PlanStepUnknown => "PLAN_STEP_UNKNOWN",
         /// MEDULLA-IDENTITY-R763.3: a claim names a submitter who did not submit the item.
         WorkItemSubmitterMismatch => "WORK_ITEM_SUBMITTER_MISMATCH",
+        /// An act needs the lease of a WorkItem that another caller claimed
+        /// (MEDULLA-IDENTITY-R760.41).
+        LeaseHeldByAnother => "LEASE_HELD_BY_ANOTHER",
+        /// An act needs a WorkItem that has ended (MEDULLA-DURABLE-KERNEL-R028.1.8).
+        WorkItemNotTerminal => "WORK_ITEM_NOT_TERMINAL",
         // MEDULLA-IDENTITY-R704.2: the refusal reasons of a resource access decision.
         ResourceUnknown => "RESOURCE_UNKNOWN",
         ResourceGrantMissing => "RESOURCE_GRANT_MISSING",

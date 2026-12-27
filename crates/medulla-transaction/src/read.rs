@@ -116,6 +116,35 @@ pub fn read_batches_under<D: OwnerDomain>(
     Ok(records)
 }
 
+/// At most `limit` receipts of the read's bound scope that still hold a sealed plan, after the id
+/// `after`. A receipt loses its plan in the transaction that ends it, so these are the open ones
+/// (MEDULLA-DURABLE-KERNEL-R034.2).
+pub fn read_open_sealed<D: OwnerDomain>(
+    read: &ScopedRead<'_, D>,
+    after: &str,
+    limit: usize,
+) -> Result<Vec<MutationBatchRecord>, String> {
+    let key = ledger_scope_key(read.scope());
+    let table = read.scoped_table(PRIVATE_PAYLOADS)?;
+    let last = (key.as_str(), MAX_BATCH_ID_SENTINEL);
+    let mut open = Vec::new();
+    for row in table.range_inclusive((key.as_str(), after), last)? {
+        let (id, _) = row.map_err(|error| error.to_string())?;
+        let id = id.value().1;
+        if id == after {
+            continue;
+        }
+        if open.len() == limit {
+            break;
+        }
+        open.push(
+            read_ledger(read, id)?
+                .ok_or_else(|| "private recovery plan has no parent receipt".to_string())?,
+        );
+    }
+    Ok(open)
+}
+
 /// The durable route fence of the read's bound scope, if one was ever written.
 pub fn read_fences<D: OwnerDomain>(read: &ScopedRead<'_, D>) -> Result<Option<ScopeFence>, String> {
     let key = ledger_scope_key(read.scope());

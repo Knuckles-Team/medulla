@@ -543,6 +543,8 @@ const CLASSIFICATION_GOLDEN: &[(&str, &str)] = &[
     ("RenewWorkItemLease", "ControlPlane"),
     ("CommitWorkItemResult", "ControlPlane"),
     ("CancelWorkItem", "ControlPlane"),
+    ("RecoverWorkItemLease", "ControlPlane"),
+    ("DeleteRunCheckpoints", "ControlPlane"),
     ("DeferWorkItem", "ControlPlane"),
     ("CasWorkItemMetadata", "ControlPlane"),
     ("PublishCurrentPlan", "ControlPlane"),

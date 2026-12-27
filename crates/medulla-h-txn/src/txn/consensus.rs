@@ -141,7 +141,7 @@ pub async fn prepare_consensus_commit(
         }
     };
 
-    let recovery_plan = match txn.encode_recovery_plan() {
+    let recovery_plan = match txn.encode_recovery_plan(None) {
         Ok(plan) => plan,
         Err(error) => return Response::err(req_id, error),
     };

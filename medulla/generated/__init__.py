@@ -206,6 +206,8 @@ _SENDERS = {
     "BusRoster": "graph.bus_roster",
     "CancelRequest": "cluster.cancel_request",
     "CancelWorkItem": "coordination.cancel_work_item",
+    "RecoverWorkItemLease": "coordination.recover_work_item_lease",
+    "DeleteRunCheckpoints": "coordination.delete_run_checkpoints",
     "CapabilityCoverage": "storage.capability_coverage",
     "CapacityStatus": "coordination.capacity_status",
     "CasWorkItemMetadata": "coordination.cas_work_item_metadata",

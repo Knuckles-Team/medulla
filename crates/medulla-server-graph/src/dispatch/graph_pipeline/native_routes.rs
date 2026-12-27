@@ -96,6 +96,7 @@ async fn route_native_lifecycle_ops(
         medulla_h_jobs_executor_quality::development_lane::HandleContext {
             req_id,
             graph_name,
+            caller: verified_context.principal_persistence_id(),
             persistence,
             #[cfg(feature = "raft")]
             multi_raft: ctx.multi_raft,

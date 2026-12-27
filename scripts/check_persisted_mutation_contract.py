@@ -557,6 +557,8 @@ def _check_mutation_applier_inventory(
         "RenewWorkItemLease",
         "CommitWorkItemResult",
         "CancelWorkItem",
+        "RecoverWorkItemLease",
+        "DeleteRunCheckpoints",
         "DeferWorkItem",
         "CasWorkItemMetadata",
         "PublishCurrentPlan",

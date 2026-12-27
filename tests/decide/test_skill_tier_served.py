@@ -43,7 +43,13 @@ from _commons_generation import (
 from _commons_generation import (
     connect as commons_connect,
 )
-from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    TEST_TENANT,
+    person_session,
+    request_context,
+)
 from ontology_pack_support import import_entries
 
 from medulla import ConnectorPackEntryContent
@@ -81,8 +87,35 @@ def _rollouts(skill: str, challenger: str, champion: str) -> dict[str, Any]:
     )
 
 
-def _review(tier: str, team: str, approver: str) -> dict[str, Any]:
-    return {"tier": tier, "reviewer_team": team, "approver_principal": approver}
+def _review(
+    tier: str, team: str, approver: str, *, member: bool = True
+) -> dict[str, Any]:
+    """``member``: whether an administrator registered the approver in the team."""
+    teams = [team] if member else []
+    review = {"tier": tier, "reviewer_team": team}
+    return {**review, "approver": approver, "teams": teams}
+
+
+def _approved(
+    review: dict[str, Any], skill: str, revision: str, receipt: str
+) -> dict[str, Any]:
+    """``review`` with the approval its approver records in a session of their own."""
+    named = {key: review[key] for key in ("tier", "reviewer_team")}
+    person = person_session(review["approver"], *review["teams"])
+    try:
+        subject = {
+            "approves": "skill_tier",
+            "skill_ref": skill,
+            "tier": review["tier"],
+            "revision": revision,
+            "receipt_digest": receipt,
+        }
+        op = {"op": "approve", "tenant_id": TEST_TENANT, "subject": subject}
+        approval = person._send("DecisionLog", {"op": op})
+    finally:
+        person.close()
+    assert approval["reviewer_principal"] == review["approver"], approval
+    return {**named, "approval_ref": approval["approval_ref"]}
 
 
 def _suite(skill: str, cases: int) -> list[dict[str, Any]]:
@@ -178,6 +211,11 @@ class _Journey:
         recorded = await self.decisions.log(
             dc.record_rollouts_op(TEST_TENANT, _rollouts(skill, challenger, champion))
         )
+        if review and "approver" in review:
+            receipt = recorded["receipt_digest"]
+            review = await asyncio.to_thread(
+                _approved, review, skill, challenger, receipt
+            )
         request = dc.promotion_request(
             TEST_TENANT,
             f"tier-{uuid.uuid4().hex[:8]}",
@@ -239,26 +277,20 @@ async def _journey(prefix: str) -> dict[str, Any]:
         ana, root, stranger = (
             f"principal:{prefix}-{n}" for n in ("ana", "root", "eve")
         )
-        # The platform team is the engine's constant id (`PLATFORM_TEAM`): a
-        # Core or AlwaysOn review is admitted only when the reviewer's team IS
-        # that id, so the node carries it verbatim. The graph is per-test
-        # (`tier-<prefix>`), so the fixed id cannot collide between runs.
+        # The platform team is the engine's constant id (`PLATFORM_TEAM`).
         support = f"team:{prefix}-support"
         platform = "platform"
         persona = f"persona:{prefix}-support"
         await client.lifecycle.batch_update(
             [
-                *(
-                    _node(node, "Entity")
-                    for node in (ana, root, stranger, support, platform)
-                ),
+                *(_node(node, "Entity") for node in (ana, root, stranger, support)),
                 _node(persona, "Persona"),
                 *(
                     _node(s, "Skill")
                     for s in (domain_skill, core_skill, always_on_skill)
                 ),
-                _edge(ana, support, "memberOf"),
-                _edge(root, platform, "memberOf"),
+                # A row of a graph makes a member of nothing.
+                _edge(stranger, support, "memberOf"),
                 _edge(persona, domain_skill, "includes"),
                 _edge(persona, core_skill, "includes"),
             ]
@@ -272,7 +304,7 @@ async def _journey(prefix: str) -> dict[str, Any]:
             "domain",
             "revision:one",
             "revision:zero",
-            _review("domain", support, stranger),
+            _review("domain", support, stranger, member=False),
         )
         out["outsider"] = json.dumps(outsider["outcome"])
         out["domain"] = await journey.promote(
@@ -443,7 +475,7 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
     admin = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"], verified_context=admin_context
     )
-    graph = f"review-{prefix}"
+    graph, support = f"review-{prefix}", f"team:{prefix}-support"
     try:
         schema = await publish_schema(admin)
         await admin.tenants.create(graph)
@@ -475,7 +507,7 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
         system.consensus.register_identity(
             person,
             "Agent",
-            [],
+            [support],
             [graph_role, head_role],
             signer_id=TEST_AGENT_ID,
             signer_key=TEST_SIGNER_KEY,
@@ -492,16 +524,13 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
         journey = _Journey(decisions, schema, graph)
         own_skill = f"skill:{prefix}-own@1"
         other_skill = f"skill:{prefix}-other@1"
-        support = f"team:{prefix}-support"
         public = {"_visibility": "public"}
         # A person is not the System principal: the row-level rules deny it an
         # unowned untagged row, and a bare `_visibility` tag with no owner
         # grants nothing (MEDULLA-IDENTITY-R760; BUG-064). The seeds the
-        # journey reads back therefore carry an owner: the person node and the
-        # team it belongs to are the person's own, and each skill revision
-        # names its author (`_owner`, which `is_author` reads per R739). The
-        # memberOf edge rides its two visible endpoints, so `teams_of` finds
-        # the person's team and the bound reviewer qualifies for it.
+        # journey reads back therefore name their author (`_owner`, which
+        # `is_author` reads per R739). The person makes itself a member of the
+        # platform team in its own graph, which counts for nothing.
         owned = {"_owner": person}
         await client.lifecycle.batch_update(
             [
@@ -512,10 +541,10 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
                 },
                 {
                     "op": "upsert_node",
-                    "id": support,
+                    "id": "platform",
                     "properties": {"type": "Entity", **owned},
                 },
-                _edge(person, support, "memberOf"),
+                _edge(person, "platform", "memberOf"),
                 {
                     "op": "upsert_node",
                     "id": own_skill,
@@ -532,13 +561,30 @@ async def _review_journey(prefix: str) -> dict[str, Any]:
                 },
             ]
         )
-        # The review names another principal; the engine takes the caller instead.
-        review = _review("domain", support, f"principal:{prefix}-someone")
+        # The review names nobody; the engine takes the caller.
+        review = {"tier": "domain", "reviewer_team": support}
         out: dict[str, Any] = {}
         out["own"] = json.dumps(
             (
                 await journey.ask(
                     own_skill, "domain", "revision:one", "revision:zero", review
+                )
+            )["outcome"]
+        )
+        absent = f"skill:{prefix}-absent@1"
+        out["absent"] = json.dumps(
+            (
+                await journey.ask(
+                    absent, "domain", "revision:one", "revision:zero", review
+                )
+            )["outcome"]
+        )
+        await decisions.skill_eval(_eval_request(other_skill, 20, 4))
+        core = {"tier": "core", "reviewer_team": "platform"}
+        out["platform"] = json.dumps(
+            (
+                await journey.ask(
+                    other_skill, "core", "revision:one", "revision:zero", core
                 )
             )["outcome"]
         )
@@ -556,4 +602,8 @@ def test_a_person_reviews_as_the_caller_and_the_author_is_refused(clean_graph) -
     # spec: MEDULLA-IDENTITY-R739
     out = asyncio.run(_review_journey(uuid.uuid4().hex[:8]))
     assert "TIER_SELF_REVIEW" in out["own"], out["own"]
+    # Nobody can say who wrote a skill the named graph does not hold.
+    assert "TIER_REVIEW_MISSING" in out["absent"], out["absent"]
+    # The person made itself a member of the platform team in its own graph.
+    assert "TIER_REVIEW_MISSING" in out["platform"], out["platform"]
     assert "tier:target=domain" in _facts(out["other"])

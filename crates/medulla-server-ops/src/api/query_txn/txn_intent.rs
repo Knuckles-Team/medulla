@@ -34,13 +34,17 @@
 //!    sweep (`WireSession::recover_owner_intents`) finds it via
 //!    [`list_intents`] and reruns steps 2-5 — self-healing, no torn state.
 //!
+//!
+//!    The engine does not wait for the owner: at its start and in every sweep it finishes the
+//!    intents of all owners ([`list_open`], MEDULLA-DURABLE-KERNEL-R034.2). One it can not
+//!    finish becomes a [`RefusedIntent`], and a repeat of the commit answers its refusal.
+//!
 //! ## Privacy
 //! Like `medulla_server::sql_tables`, this never writes tenant, principal, or
 //! filesystem detail into a filename or an error message: the owner
-//! directory and the intent filename are one-way SHA-256 digests, and the
-//! payload itself carries no tenant/principal string at all — recovery is
-//! ONLY ever driven by a live, already-authenticated session for the
-//! matching owner, so there is nothing identity-bearing to persist.
+//! directory and the intent filename are one-way SHA-256 digests. The payload
+//! names its caller, because the engine finishes the commit for that caller; the
+//! file is sealed with the key of recovery plans whenever one is configured.
 //!
 //! `medulla_table_catalog::TxnOp` is not `Serialize` (durable persistence has never lived
 //! in that crate), so the table-side replay recipe is recorded as the
@@ -54,6 +58,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use medulla_protocol_types::protocol::Method;
+use medulla_server_api::sealed_write::SealedCaller;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 const TXN_INTENT_DIR: &str = "txn-intent";
@@ -92,8 +97,17 @@ pub struct CommitIntent {
     pub forward_methods: Vec<Method>,
     pub compensating_methods: Vec<Method>,
     pub table_steps: Vec<ReplayStep>,
-    #[allow(dead_code)] // recovery diagnostics / future TTL sweep, not read yet
     pub created_at_ms: u64,
+    /// For whom the engine finishes the commit. [`write_intent`] fills it in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    caller: Option<SealedCaller>,
+}
+
+/// The end of an intent the engine gave up.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RefusedIntent {
+    /// What every repeat of the commit is told.
+    pub refusal: String,
 }
 
 impl CommitIntent {
@@ -114,7 +128,13 @@ impl CommitIntent {
             compensating_methods,
             table_steps,
             created_at_ms,
+            caller: None,
         }
+    }
+
+    /// The caller the commit was admitted for.
+    pub fn caller(&self) -> Option<&SealedCaller> {
+        self.caller.as_ref()
     }
 
     pub fn operation_id(&self) -> uuid::Uuid {
@@ -258,7 +278,14 @@ pub fn write_intent(
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
             .map_err(|_| "commit-intent directory permissions could not be applied".to_string())?;
     }
-    let bytes = rmp_serde::to_vec_named(intent)
+    if let Some(refused) = refused_intent(authority, persist_dir, intent.operation_id())? {
+        return Err(refused.refusal);
+    }
+    let named = CommitIntent {
+        caller: Some(SealedCaller::of(authority)),
+        ..intent.clone()
+    };
+    let bytes = rmp_serde::to_vec_named(&named)
         .map_err(|_| "commit-intent record encode failed".to_string())?;
     medulla_types::msgpack::validate_single_value(
         &bytes,
@@ -273,7 +300,7 @@ pub fn write_intent(
             .unwrap_or("commit-intent"),
         uuid::Uuid::new_v4().simple()
     ));
-    write_temporary_intent(&tmp_path, &bytes)?;
+    write_temporary_intent(&tmp_path, &sealed(bytes))?;
 
     #[cfg(test)]
     invoke_pre_install_hook(&tmp_path, &path);
@@ -318,11 +345,8 @@ fn publish_intent(
             let _ = std::fs::remove_file(tmp_path);
             let existing_bytes = std::fs::read(path)
                 .map_err(|_| "existing commit-intent could not be read".to_string())?;
-            let existing = medulla_types::msgpack::decode_bounded::<CommitIntent>(
-                &existing_bytes,
-                medulla_types::msgpack::MsgpackLimits::new(MAX_INTENT_BYTES, MAX_INTENT_ITEMS, 64),
-            )
-            .map_err(|_| "existing commit-intent is corrupt or oversized".to_string())?;
+            let existing: CommitIntent = opened(&existing_bytes)
+                .map_err(|_| "existing commit-intent is corrupt or oversized".to_string())?;
             if existing.operation_id() != intent.operation_id() {
                 return Err("commit-intent path has a different operation id".to_string());
             }
@@ -366,30 +390,117 @@ pub fn delete_intent(
 /// unreadable/corrupt/oversized entry is skipped (never panics a recovery
 /// sweep); it stays on disk for the next sweep to retry.
 pub fn list_intents(authority: &CarrierAuthority, persist_dir: &Path) -> Vec<CommitIntent> {
-    let dir = owner_dir(authority, persist_dir);
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Vec::new();
+    let mut intents = Vec::new();
+    collect_intents(&owner_dir(authority, persist_dir), &mut intents);
+    intents
+}
+
+/// The intents of every owner that nobody has finished, and how many files hold an intent that
+/// can not be read, which stay as they are (MEDULLA-DURABLE-KERNEL-R034.2).
+pub fn list_open(persist_dir: &Path) -> (Vec<CommitIntent>, usize) {
+    let (mut intents, mut unread) = (Vec::new(), 0);
+    if let Ok(owners) = std::fs::read_dir(persist_dir.join(TXN_INTENT_DIR)) {
+        for owner in owners.flatten() {
+            unread += collect_intents(&owner.path(), &mut intents);
+        }
+    }
+    (intents, unread)
+}
+
+/// Add the intents in `dir` to `intents`, and count the files that can not be read.
+fn collect_intents(dir: &Path, intents: &mut Vec<CommitIntent>) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
     };
-    let mut out = Vec::new();
+    let mut unread = 0;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("intent") {
             continue;
         }
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        let Ok(intent) = medulla_types::msgpack::decode_bounded::<CommitIntent>(
-            &bytes,
-            medulla_types::msgpack::MsgpackLimits::new(MAX_INTENT_BYTES, MAX_INTENT_ITEMS, 64),
-        ) else {
-            continue;
-        };
-        if intent.schema_version == INTENT_SCHEMA_VERSION {
-            out.push(intent);
+        let intent = std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| opened::<CommitIntent>(&bytes));
+        match intent {
+            Ok(intent) if intent.schema_version == INTENT_SCHEMA_VERSION => intents.push(intent),
+            _ => unread += 1,
         }
     }
-    out
+    unread
+}
+
+/// Whether the intent of `operation_id` is still open.
+pub fn is_open(authority: &CarrierAuthority, persist_dir: &Path, operation_id: uuid::Uuid) -> bool {
+    intent_path(&owner_dir(authority, persist_dir), operation_id).exists()
+}
+
+/// End the intent of `operation_id` with `refusal`, which a repeat of the commit answers.
+pub fn refuse_intent(
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    operation_id: uuid::Uuid,
+    refusal: &str,
+) -> Result<(), String> {
+    let dir = owner_dir(authority, persist_dir);
+    let path = refused_path(&dir, operation_id);
+    if !path.exists() {
+        let end = RefusedIntent {
+            refusal: refusal.to_string(),
+        };
+        let bytes = rmp_serde::to_vec_named(&end)
+            .map_err(|_| "commit-intent end encode failed".to_string())?;
+        let tmp_path = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+        write_temporary_intent(&tmp_path, &sealed(bytes))?;
+        std::fs::rename(&tmp_path, &path)
+            .map_err(|_| "commit-intent end could not be published".to_string())?;
+        sync_owner_dir(&dir)?;
+    }
+    delete_intent(authority, persist_dir, operation_id)
+}
+
+fn refused_path(dir: &Path, operation_id: uuid::Uuid) -> PathBuf {
+    intent_path(dir, operation_id).with_extension("refused")
+}
+
+fn refused_intent(
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    operation_id: uuid::Uuid,
+) -> Result<Option<RefusedIntent>, String> {
+    match std::fs::read(refused_path(
+        &owner_dir(authority, persist_dir),
+        operation_id,
+    )) {
+        Ok(bytes) => opened(&bytes).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("commit-intent end could not be read".to_string()),
+    }
+}
+
+/// `bytes` sealed with the key of recovery plans, or as they are when none is configured.
+fn sealed(bytes: Vec<u8>) -> Vec<u8> {
+    #[cfg(feature = "security")]
+    if let Some(cipher) = medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery() {
+        return cipher.seal(&bytes);
+    }
+    bytes
+}
+
+fn opened<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    #[cfg(feature = "security")]
+    let plain = match medulla_kernel::crypto::is_sealed(bytes) {
+        true => medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery()
+            .ok_or_else(|| "the key of recovery plans is not configured".to_string())?
+            .unseal(bytes)?,
+        false => bytes.to_vec(),
+    };
+    #[cfg(not(feature = "security"))]
+    let plain = bytes.to_vec();
+    medulla_types::msgpack::decode_bounded(
+        &plain,
+        medulla_types::msgpack::MsgpackLimits::new(MAX_INTENT_BYTES, MAX_INTENT_ITEMS, 64),
+    )
+    .map_err(|_| "commit-intent record is corrupt or oversized".to_string())
 }
 
 #[cfg(test)]

@@ -561,4 +561,6 @@ impl<'de> serde::de::Visitor<'de> for &mut Texts {
 }
 
 #[cfg(test)]
+mod person_fields;
+#[cfg(test)]
 mod tests;

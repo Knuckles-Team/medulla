@@ -1,35 +1,52 @@
 //! The approval receipt checked before a recommendation commits
 //! (MEDULLA-DECISION-ENGINE-R019.100.2).
 //!
-//! A policy that sets `approval_required` commits a record only when the
-//! request carries a [`RecommendationApproval`] naming that record's id and
-//! digest, issued within `commit.approval_max_age`. Arbora issues the receipt
-//! and checks the reviewer's scope; medulla checks it against the record.
+//! A policy that sets `approval_required` commits a record only when the request names a
+//! [`RecordedApproval`] of that record's id and digest, recorded within
+//! `commit.approval_max_age`. The approver records it in a session of their own.
 
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
+use medulla_decision_statistical_types::decision::promotion_tier::SkillTier;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
     medulla_decision_statistical_types::decision::knobs::KnobValue,
 };
 
-/// A reviewer's approval of one recommendation record.
+/// What somebody approves: one record at one digest, or one revision of a skill for one tier on
+/// the evidence it was judged by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "approves", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum ApprovalSubject {
+    /// The decision record the reviewer saw.
+    Record {
+        record_id: String,
+        record_digest: String,
+    },
+    /// A tiered promotion: the revision, the tier it takes and the receipt of its evidence.
+    SkillTier {
+        skill_ref: String,
+        tier: SkillTier,
+        revision: String,
+        receipt_digest: String,
+    },
+}
+
+/// One recorded approval. The engine writes it from the verified caller and its own clock; a
+/// commit names it by `approval_ref`, so no request states who approved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct RecommendationApproval {
-    /// The record the reviewer approved.
-    pub record_id: String,
-    /// The digest of the record the reviewer saw.
-    pub record_digest: String,
-    /// The principal that approved.
+pub struct RecordedApproval {
+    pub approval_ref: String,
+    pub subject: ApprovalSubject,
+    /// The verified principal that approved.
     pub reviewer_principal: String,
-    /// Unix milliseconds of the approval.
+    /// Unix milliseconds of the engine's clock.
     pub approved_at_ms: u64,
-    /// The revision of the approval, for the reviewer's own bookkeeping.
-    pub approval_revision: u64,
 }
 
 /// Index of `commit.approval_max_age` in [`KNOBS`].
@@ -64,6 +81,10 @@ pub enum ApprovalRefusal {
     DigestMismatch,
     /// The approval is dated after the clock or older than the age bound.
     Stale,
+    /// Another record was committed under the approval.
+    Used,
+    /// The approver may not approve any more.
+    Withdrawn,
 }
 
 impl ApprovalRefusal {
@@ -73,32 +94,35 @@ impl ApprovalRefusal {
             Self::Missing => "APPROVAL_MISSING",
             Self::DigestMismatch => "APPROVAL_DIGEST_MISMATCH",
             Self::Stale => "APPROVAL_STALE",
+            Self::Used => "APPROVAL_USED",
+            Self::Withdrawn => "APPROVAL_WITHDRAWN",
         }
     }
 
     /// The refusal as `<CODE>: <detail>`.
     pub fn message(self) -> String {
         let detail = match self {
-            Self::Missing => "the pinned policy requires an approval receipt for this commit",
-            Self::DigestMismatch => "the approval names another record id or digest",
+            Self::Missing => "no recorded approval is named that the caller's tenant holds",
+            Self::DigestMismatch => "the approval was given for something else",
             Self::Stale => {
                 "the approval is dated after the clock or older than commit.approval_max_age"
             }
+            Self::Used => "the approval was used for another record",
+            Self::Withdrawn => "the approver does not hold the right to approve any more",
         };
         format!("{}: {detail}", self.code())
     }
 }
 
-/// Check `approval` against the record it must cover, at `now_ms`.
+/// Check `approval` against what it must cover, at `now_ms`.
 pub fn check_approval(
-    approval: Option<&RecommendationApproval>,
-    record_id: &str,
-    record_digest: &str,
+    approval: Option<&RecordedApproval>,
+    subject: &ApprovalSubject,
     now_ms: u64,
     max_age_s: u64,
 ) -> Result<(), ApprovalRefusal> {
     let approval = approval.ok_or(ApprovalRefusal::Missing)?;
-    if approval.record_id != record_id || approval.record_digest != record_digest {
+    if approval.subject != *subject {
         return Err(ApprovalRefusal::DigestMismatch);
     }
     if approval.approved_at_ms > now_ms
@@ -113,13 +137,19 @@ pub fn check_approval(
 mod tests {
     use super::*;
 
-    fn receipt(at_ms: u64) -> RecommendationApproval {
-        RecommendationApproval {
-            record_id: "r".to_string(),
+    fn record(id: &str) -> ApprovalSubject {
+        ApprovalSubject::Record {
+            record_id: id.to_string(),
             record_digest: "sha256:d".to_string(),
+        }
+    }
+
+    fn receipt(at_ms: u64) -> RecordedApproval {
+        RecordedApproval {
+            approval_ref: "approval:1".to_string(),
+            subject: record("r"),
             reviewer_principal: "reviewer".to_string(),
             approved_at_ms: at_ms,
-            approval_revision: 1,
         }
     }
 
@@ -127,8 +157,8 @@ mod tests {
     #[test]
     fn age_bounds_and_future_receipts() {
         let now = 10_000_000;
-        let check = |approval: Option<&RecommendationApproval>, at: u64| {
-            check_approval(approval, "r", "sha256:d", at, 60)
+        let check = |approval: Option<&RecordedApproval>, at: u64| {
+            check_approval(approval, &record("r"), at, 60)
         };
         assert_eq!(check(None, now), Err(ApprovalRefusal::Missing));
         assert_eq!(check(Some(&receipt(now)), now), Ok(()));
@@ -145,11 +175,19 @@ mod tests {
         );
         // Another record id or digest is a mismatch before age is read.
         assert_eq!(
-            check_approval(Some(&receipt(now)), "other", "sha256:d", now, 60),
+            check_approval(Some(&receipt(now)), &record("other"), now, 60),
             Err(ApprovalRefusal::DigestMismatch)
         );
         assert_eq!(
-            check_approval(Some(&receipt(now)), "r", "sha256:other", now, 60),
+            check_approval(
+                Some(&receipt(now)),
+                &ApprovalSubject::Record {
+                    record_id: "r".to_string(),
+                    record_digest: "sha256:other".to_string(),
+                },
+                now,
+                60
+            ),
             Err(ApprovalRefusal::DigestMismatch)
         );
         assert!(ApprovalRefusal::Missing

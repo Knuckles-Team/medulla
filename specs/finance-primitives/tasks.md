@@ -562,3 +562,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Out of scope: Placing an order, holding venue credentials, confirming a proposal (arbora `order.proposal.confirm` and MEDULLA-FINANCE-PRIMITIVES-R015.1.2 own confirmation and promotion), and the venue's own door refusal (the venue connector row). This row proposes only and executes nothing.
   - Accept: `cargo test -p medulla-engine --test finance_order_proposal_served --features finance placement`.
   - Docs: `specs/finance-primitives/data-model.md` lists the check method and its result.
+- [ ] T3606 [US1] MEDULLA-FINANCE-PRIMITIVES-R015.3 Who proposed an order does not approve it
+  - Files: `crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs`, `tests/finance_order_proposal_served.rs`.
+  - Outcome: Who proposed an order does not approve it.
+  - Refusal triggers: ORDER_PROMOTION_VETOED.
+  - Accept: `cargo test -p medulla-engine --test finance_order_proposal_served --features finance`.
+- [ ] T3607 [US1] MEDULLA-FINANCE-PRIMITIVES-R015.4 A gate receipt comes from a gate
+  - Files: `crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs`, `tests/finance_order_proposal_served.rs`.
+  - Outcome: A gate receipt comes from a gate.
+  - Refusal triggers: PROMOTE_GATE_UNAVAILABLE.
+  - Accept: `cargo test -p medulla-engine --test finance_order_proposal_served --features finance`.

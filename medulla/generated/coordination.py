@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     RenewWorkItemLeaseRequest = _models.MethodRenewWorkItemLeaseParams
     CommitWorkItemResultRequest = _models.MethodCommitWorkItemResultParams
     CancelWorkItemRequest = _models.MethodCancelWorkItemParams
+    RecoverWorkItemLeaseRequest = _models.MethodRecoverWorkItemLeaseParams
+    DeleteRunCheckpointsRequest = _models.MethodDeleteRunCheckpointsParams
     DeferWorkItemRequest = _models.MethodDeferWorkItemParams
     CasWorkItemMetadataRequest = _models.MethodCasWorkItemMetadataParams
     PublishCurrentPlanRequest = _models.MethodPublishCurrentPlanParams
@@ -911,6 +913,104 @@ def decode_cancel_work_item(
     return decode_result(
         "CancelWorkItem", models().WorkItemTransition_WorkItemCancelOutcome, result
     )
+
+
+async def send_recover_work_item_lease(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        RecoverWorkItemLease
+    Authorization:
+        work:write
+    Durability:
+        GraphRedb
+    Replay:
+        OperationIdentity
+    Result:
+        ResultPayload::Json
+    Result schema:
+        contract/schemas/result.coordination.json
+        #/methods/RecoverWorkItemLease
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CONFLICT
+        - IDEMPOTENCY_CONFLICT
+        - REDIRECTED
+        - READ_ONLY
+    """
+    models().MethodRecoverWorkItemLeaseParams.model_validate(params or {})
+    payload = await client._send(
+        "RecoverWorkItemLease",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("RecoverWorkItemLease", payload)
+
+
+def decode_recover_work_item_lease(
+    result: OpaqueResult,
+) -> _models.WorkItemTransition_WorkItemRecoverOutcome:
+    """Validate this method's result against its contract model."""
+    return decode_result(
+        "RecoverWorkItemLease",
+        models().WorkItemTransition_WorkItemRecoverOutcome,
+        result,
+    )
+
+
+async def send_delete_run_checkpoints(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        DeleteRunCheckpoints
+    Authorization:
+        work:write
+    Durability:
+        GraphRedb
+    Replay:
+        OperationIdentity
+    Result:
+        ResultPayload::Raw
+    Result schema:
+        contract/schemas/result.coordination.json
+        #/methods/DeleteRunCheckpoints
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CONFLICT
+        - IDEMPOTENCY_CONFLICT
+        - REDIRECTED
+        - READ_ONLY
+    """
+    models().MethodDeleteRunCheckpointsParams.model_validate(params or {})
+    payload = await client._send(
+        "DeleteRunCheckpoints",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("DeleteRunCheckpoints", payload)
+
+
+def decode_delete_run_checkpoints(
+    result: OpaqueResult,
+) -> _models.RunCheckpointsDeleted:
+    """Validate this method's result against its contract model."""
+    return decode_result("DeleteRunCheckpoints", models().RunCheckpointsDeleted, result)
 
 
 async def send_defer_work_item(
@@ -2979,6 +3079,8 @@ _REQUEST_METHODS = frozenset(
         "RenewWorkItemLease",
         "CommitWorkItemResult",
         "CancelWorkItem",
+        "RecoverWorkItemLease",
+        "DeleteRunCheckpoints",
         "DeferWorkItem",
         "CasWorkItemMetadata",
         "PublishCurrentPlan",

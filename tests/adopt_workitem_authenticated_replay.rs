@@ -1162,6 +1162,7 @@ async fn checkpoint_native_authenticated_cas_replay_and_owner_isolation() {
             "refs" => changed.snapshot.short_term.push(
                 medulla_work_types::run_checkpoint::CheckpointMemoryRef {
                     document_id: "private-memory".into(),
+                    owner: None,
                     revision: 1,
                     digest: "a".repeat(64),
                 },
@@ -1461,6 +1462,7 @@ async fn cross_tenant_memory_ref_is_indistinguishable_from_absent() {
             content: content.clone(),
             short_term: vec![CheckpointMemoryRef {
                 document_id: document_id.into(),
+                owner: None,
                 revision: 1,
                 digest: "a".repeat(64),
             }],

@@ -4129,7 +4129,8 @@ class WorkItemClient:
         """Read the owner's private checkpoint and WorkItem from one snapshot.
 
         A current claim additionally requires a live matching fence for resume.
-        Reading never executes work or advances a checkpoint.
+        Reading never executes work or advances a checkpoint. ``state`` is ``"kept"``, or
+        ``"deleted"`` when the run has ended and its content is gone.
         """
         result = await _gen.coordination.send_get_run_checkpoint(
             self._client,
@@ -4184,6 +4185,34 @@ class WorkItemClient:
             idempotency_key=idempotency_key,
         )
         return _gen.coordination.decode_publish_run_checkpoint(result).model_dump(
+            mode="json"
+        )
+
+    async def delete_checkpoints(
+        self,
+        *,
+        tenant: str,
+        work_item_id: str,
+        run_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        """Take the content out of the checkpoints of a run of the caller that has ended.
+
+        Number, time and digest of each revision stay. ``deleted`` is the number of
+        revisions that lost their content now. No live claim is asked. A run that
+        succeeded or was cancelled lost its content already when it ended.
+        """
+        result = await _gen.coordination.send_delete_run_checkpoints(
+            self._client,
+            {
+                "tenant": tenant,
+                "work_item_id": work_item_id,
+                "run_id": run_id,
+                "idempotency_key": idempotency_key,
+            },
+            idempotency_key=idempotency_key,
+        )
+        return _gen.coordination.decode_delete_run_checkpoints(result).model_dump(
             mode="json"
         )
 
@@ -4606,6 +4635,27 @@ class WorkItemClient:
                     "idempotency_key": idempotency_key,
                     "reason_ref": reason_ref,
                     "now_ms": int(now_ms),
+                },
+                idempotency_key=idempotency_key,
+            )
+        ).payload
+
+    async def recover_lease(
+        self, *, tenant: str, work_item_id: str, idempotency_key: str
+    ) -> dict[str, Any]:
+        """End the lease of a worker that is gone, as an administrator of the items.
+
+        The item is ready again, or dead-lettered when no attempt is left, and the old
+        holder is fenced. No worker name and no token are asked. For anybody else, and
+        for an unknown id, the answer is ``outcome="missing"``.
+        """
+        return (
+            await _gen.coordination.send_recover_work_item_lease(
+                self._client,
+                {
+                    "tenant": tenant,
+                    "work_item_id": work_item_id,
+                    "idempotency_key": idempotency_key,
                 },
                 idempotency_key=idempotency_key,
             )
@@ -17416,6 +17466,7 @@ class RbacClient:
         grantees: list[str] | None = None,
         *,
         commons: bool = False,
+        writers: list[str] | None = None,
     ) -> str:
         """Share one node of the client's graph (MEDULLA-IDENTITY-R023.13.3).
 
@@ -17424,7 +17475,10 @@ class RbacClient:
         ``"tenant"``: principals, or ``team:<name>`` for a registered team. None means
         every member of the owner's tenant, but on a node shared with names it withdraws
         the last of them, and then only the owner reads the node; revoke the share first
-        to open it to everyone. ``commons=True`` promotes the node to the
+        to open it to everyone. A share is for reading; ``writers`` names the
+        grantees that may also change the node, its links and its vector, or is
+        ``["*"]`` on a share with every member. Removing the
+        node and sharing it on stay with the owner. ``commons=True`` promotes the node to the
         ``__commons__`` graph. Only the node's owner or a ``kg:admin`` holder may
         share. Returns ``"share_granted"``, followed by who reads the node when the
         share is with names."""
@@ -17433,6 +17487,7 @@ class RbacClient:
             "scope": scope,
             "commons": commons,
             "grantees": list(grantees or []),
+            "writers": list(writers or []),
         }
         return (
             await _gen.security.send_rbac_admin(

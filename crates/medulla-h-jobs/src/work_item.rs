@@ -49,6 +49,8 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
         | Method::RenewWorkItemLease { .. }
         | Method::CommitWorkItemResult { .. }
         | Method::CancelWorkItem { .. }
+        | Method::RecoverWorkItemLease { .. }
+        | Method::DeleteRunCheckpoints { .. }
         | Method::DeferWorkItem { .. }
         | Method::CasWorkItemMetadata { .. }
         | Method::PublishCurrentPlan { .. }
@@ -205,6 +207,15 @@ async fn prepare_private_publication(
         }
         Method::PublishRunCheckpoint { mut request } => {
             request.idempotency_key = verified_publication_key(ctx, &request.tenant)?;
+            let snapshot = &mut request.snapshot;
+            for reference in snapshot
+                .short_term
+                .iter_mut()
+                .chain(&mut snapshot.long_term)
+            {
+                let caller = || ctx.verified_context.agent_id().to_string();
+                reference.owner.get_or_insert_with(caller);
+            }
             request.validate()?;
             prepare_checkpoint(ctx, request).await
         }

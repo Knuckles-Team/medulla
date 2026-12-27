@@ -11,6 +11,10 @@
 //! proposed body go to the decision store in one owner write before the plan is answered; each is
 //! keyed by the proposal id, so a replay writes nothing twice. A refusal writes nothing and
 //! leaves every flag `Open`.
+//!
+//! The same owner write keeps the planned graph write as an open row, with its caller. The router
+//! removes the row after the graph commit; when the process stops between the two, the engine
+//! finishes the planned write ([`open_plan`], MEDULLA-DURABLE-KERNEL-R034.2).
 
 use medulla_decision_policy_types::knowledge_curation::CurationOp;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -20,6 +24,9 @@ use medulla_h_decide_base::decide::SharedState;
 
 /// The scope every curation op needs.
 pub const SCOPE_CURATE: &str = "knowledge:curate";
+
+#[cfg(all(feature = "decide", feature = "redb"))]
+pub mod open_plan;
 
 /// Plan one `KnowledgeCuration` operation for the verified caller.
 pub async fn handle_knowledge_curation(
@@ -93,7 +100,7 @@ mod served {
         medulla_decision_stats_records::decision::knowledge_curation::KnowledgeIndex,
     };
 
-    use super::{CurationOp, SCOPE_CURATE};
+    use super::{open_plan, CurationOp, SCOPE_CURATE};
     use medulla_h_decide_base::decide::planned_write::PlannedWrite;
     use medulla_h_decide_base::decide::SharedState;
     use {
@@ -128,6 +135,8 @@ mod served {
         revision_id: String,
         receipt_id: String,
         created_ms: u64,
+        /// The graph that holds the node of the proposal.
+        graph: String,
     }
 
     fn refuse(
@@ -612,19 +621,30 @@ mod served {
         }
         let record_key = format!("{PROPOSAL_PREFIX}{}", proposal.proposal_id);
         let node = proposal_node_id(&proposal.proposal_id);
+        if let Some(refusal) = open_plan::refusal_of(store, tenant, &proposal.proposal_id)? {
+            return Err(refusal);
+        }
         if let Some(bytes) = store.decision_artifact(tenant, &record_key)? {
-            // A replay of an admitted proposal answers the stored answer and writes nothing.
+            // A replay of an admitted proposal answers the stored answer.
             let record: ProposalRecord = decode_artifact(&bytes, "knowledge proposal")?;
-            if record.proposal != proposal {
+            if record.proposal != proposal || record.graph != graph {
                 return Err(invalid_parameter(format!(
                     "proposal {} was admitted with other content",
                     proposal.proposal_id
                 )));
             }
-            return Ok(read_only(
+            // The record is written before the graph. A stop between the two leaves no node, and
+            // the replay writes it (MEDULLA-DURABLE-KERNEL-R034.2).
+            let operations = if view.node_properties.contains_key(&node) {
+                Vec::new()
+            } else {
+                proposal_operations(view, tenant, &record)
+            };
+            return Ok(PlannedWrite {
                 graph,
-                ResultPayload::of::<KnowledgeCurationPropose>(admitted_of(&record))?,
-            ));
+                operations,
+                reply: ResultPayload::of::<KnowledgeCurationPropose>(admitted_of(&record))?,
+            });
         }
         for flag_id in &proposal.flag_ids {
             let open = flag_by_id(view, tenant, flag_id)
@@ -674,8 +694,19 @@ mod served {
             receipt_id: receipt_id.clone(),
             created_ms: now_ms,
             proposal: proposal.clone(),
+            graph: graph.clone(),
         };
+        let operations = proposal_operations(view, tenant, &record);
+        let open = open_plan::OpenPlan::new(
+            verified,
+            &proposal.proposal_id,
+            node,
+            &graph,
+            &operations,
+            now_ms,
+        )?;
         let rows = vec![
+            (open.key(), encode_artifact(&open)?),
             (revision.key(), encode_artifact(&revision)?),
             (record_key, encode_artifact(&record)?),
             (
@@ -687,6 +718,20 @@ mod served {
                 Vec::new(),
             ),
         ];
+        // The one owner write: open plan, revision, record, body and cycle marker. A failure
+        // writes none.
+        store.put_decision_artifacts(tenant, &rows)?;
+        Ok(PlannedWrite {
+            graph,
+            operations,
+            reply: ResultPayload::of::<KnowledgeCurationPropose>(admitted_of(&record))?,
+        })
+    }
+
+    /// The node of the admitted proposal `record` and its edges to the flags, traces and target.
+    fn proposal_operations(view: &GraphView, tenant: &str, record: &ProposalRecord) -> Vec<Value> {
+        let (proposal, receipt_id) = (&record.proposal, &record.receipt_id);
+        let node = proposal_node_id(&proposal.proposal_id);
         let mut operations = vec![json!({
             "op": "upsert_node",
             "id": node,
@@ -700,13 +745,13 @@ mod served {
                 "edit_op": serde_json::to_value(proposal.edit.op).unwrap_or(Value::Null),
                 "body_digest": proposal.edit.body_digest,
                 "evidence_digest": proposal.evidence_digest,
-                "revision_id": revision.id,
+                "revision_id": record.revision_id,
                 "stage": "evaluated",
                 "receipt_id": receipt_id,
             },
         })];
         for flag_id in &proposal.flag_ids {
-            operations.push(edge_operation(&node, flag_id, ADDRESSES, &receipt_id));
+            operations.push(edge_operation(&node, flag_id, ADDRESSES, receipt_id));
         }
         let mut read: Vec<&String> = proposal
             .rationale_trace_ids
@@ -716,27 +761,16 @@ mod served {
         read.sort();
         read.dedup();
         for trace in read {
-            operations.push(edge_operation(&node, trace, READ, &receipt_id));
+            operations.push(edge_operation(&node, trace, READ, receipt_id));
         }
         if let Some(target) = view
             .node_properties
             .contains_key(&proposal.target_ref)
             .then_some(&proposal.target_ref)
         {
-            operations.push(edge_operation(
-                &node,
-                target,
-                CURATION_PROPOSES,
-                &receipt_id,
-            ));
+            operations.push(edge_operation(&node, target, CURATION_PROPOSES, receipt_id));
         }
-        // The one owner write: revision, record, body and cycle marker. A failure writes none.
-        store.put_decision_artifacts(tenant, &rows)?;
-        Ok(PlannedWrite {
-            graph,
-            operations,
-            reply: ResultPayload::of::<KnowledgeCurationPropose>(admitted_of(&record))?,
-        })
+        operations
     }
 
     fn admitted_of(record: &ProposalRecord) -> CurationAdmitted {

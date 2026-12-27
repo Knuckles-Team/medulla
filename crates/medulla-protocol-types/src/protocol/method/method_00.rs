@@ -466,6 +466,31 @@ macro_rules! __eg_method_chunk_0 {
         now_ms: u64,
     },
 
+    /// Take the content out of every stored checkpoint of a run that has ended: its text and its
+    /// memory references. Number, time and digest of each revision stay. An act of the owner of
+    /// the run or of an administrator of the items (MEDULLA-DURABLE-KERNEL-R028.1.8).
+    DeleteRunCheckpoints {
+        tenant: String,
+        work_item_id: String,
+        run_id: String,
+        idempotency_key: String,
+        /// ENGINE-WRITTEN: who deletes, stamped before consensus. A client value is refused.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remover: Option<Box<medulla_result_types::epistemic_operations::WorkItemActor>>,
+    },
+
+    /// Take a WorkItem out of the lease of its worker, as if the lease had expired now: the item
+    /// is ready again, or dead-lettered when no attempt is left. An act of an administrator of the
+    /// items; for anybody else the item is `missing` (MEDULLA-IDENTITY-R760.41).
+    RecoverWorkItemLease {
+        tenant: String,
+        work_item_id: String,
+        idempotency_key: String,
+        /// ENGINE-WRITTEN: who recovers, stamped before consensus. A client value is refused.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recoverer: Option<Box<medulla_result_types::epistemic_operations::WorkItemActor>>,
+    },
+
     /// Release a leased WorkItem back to `ready` at an explicit retry time
     /// without consuming an execution attempt. This is the native transition
     /// for self-polling barriers and other cooperative deferrals.

@@ -50,6 +50,9 @@ fn a_row_judged_alone_is_seen_as_in_the_whole_graph() {
             ("alice", &["kg:read"][..]),
             ("alice", &["kg:read", "marking:pii"][..]),
             ("bob", &["kg:read", "marking:pii", "marking:gold"][..]),
+            ("alice/person", &["kg:read"][..]),
+            ("alice/run", &["kg:read"][..]),
+            ("alice/unnamed", &["kg:read"][..]),
         ] {
             let hidden = authority(agent, scopes).hidden_rows(&core, "g");
             let reader = authority(agent, scopes);
@@ -208,4 +211,36 @@ fn the_rows_judged_follow_the_question_and_not_the_graph() {
     assert!(seen.node_properties("n1").is_some() && seen.predecessors("n1").is_empty());
     assert_eq!(seen.judged.borrow().len(), 2);
     assert!(seen.whole.get().is_none());
+}
+
+/// One actor and one principal on one version of the graph: the person, their agent and a run
+/// that names no agent. Each has rows of its own, and no kept view of one is found by another.
+// spec: MEDULLA-DECISION-ENGINE-R651.15
+#[test]
+fn a_person_and_their_agents_get_no_kept_rows_of_each_other() {
+    let core = GraphCore::new();
+    for (id, kept_for) in [("mine", "agent:alice"), ("other", "agent:bob")] {
+        let row = json!({"type": "Doc", "_owner_id": "alice", "_kept_for": kept_for});
+        core.add_node(id.into(), blob(&row));
+    }
+    core.add_node(
+        "open".into(),
+        blob(&json!({"type": "Doc", "_owner_id": "alice"})),
+    );
+    core.mark_dirty();
+    let mut keys = BTreeSet::new();
+    for (name, rows) in [
+        ("alice/person", &["mine", "open", "other"][..]),
+        ("alice/run", &["mine", "open"][..]),
+        ("alice/unnamed", &["open"][..]),
+    ] {
+        let reader = authority(name, &["kg:read"]);
+        let hidden = reader.hidden_rows(&core, "g");
+        let seen: Vec<&str> = ["mine", "open", "other"]
+            .into_iter()
+            .filter(|id| !hidden.contains(*id))
+            .collect();
+        assert_eq!(seen, rows, "{name}");
+        assert!(keys.insert(reader.view_cache_key()), "{name}");
+    }
 }

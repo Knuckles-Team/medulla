@@ -798,7 +798,11 @@ pub async fn catalog_sql_response(
     let hive = hive_scope(state, &authority).await;
     let hive_for_task = hive.clone();
     let cancel = medulla_sql::sql::CancellationToken::new();
-    let _cancel_guard = crate::request_cancel::register(req_id, cancel.clone());
+    let _cancel_guard = crate::request_cancel::register(
+        crate::request_cancel::Caller::of_carrier(&authority),
+        req_id,
+        cancel.clone(),
+    );
     let timeout_task = crate::request_cancel::spawn_timeout(cancel.clone());
     let cancel_for_task = cancel.clone();
     let resp = match compute_off_lock(req_id, move || {

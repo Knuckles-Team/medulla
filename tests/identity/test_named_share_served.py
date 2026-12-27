@@ -96,7 +96,8 @@ class People:
             try:
                 client.nodes.compare_and_set(node, {}, {"changed_by": who})
             except EngineResponseError as refused:
-                assert "does not exist" in str(refused), refused
+                told = str(refused)
+                assert "does not exist" in told or "for reading" in told, refused
             if self.system.nodes.properties(node).get("changed_by") == who:
                 done.add(who)
         return done

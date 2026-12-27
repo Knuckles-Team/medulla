@@ -1622,7 +1622,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3196 [US1] MEDULLA-DURABLE-KERNEL-R085.12 Judge the right to the document before the synchronization decides.
   - Files: `crates/medulla-h-graph-gateway/src/graph_ops/memory_snapshot.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/memory_change.rs`, `crates/medulla-mutation-types/src/memory_sync.rs`, `tests/memory_sync_served.rs`.
   - Outcome: The test must send each kind of request as a second ordinary person of the same tenant, must find only the code in the answer, and must compare the store before and after, content included. It must save as the owner, as a member of the team, as a reader and as `System`, and must find the owner and the sharing unchanged.
-  - Refusal triggers: ACCESS_DENIED, MEMSYNC_NAME_IN_USE, MEMSYNC_NOT_AVAILABLE, MEMSYNC_STORAGE_UNAVAILABLE.
+  - Refusal triggers: ACCESS_DENIED, MEMSYNC_NOT_AVAILABLE, MEMSYNC_STORAGE_UNAVAILABLE.
   - Release: 3.3.6.
   - Accept: `cargo nextest run --test integration memory_sync_served`.
 - [ ] T3330 [US1] MEDULLA-DURABLE-KERNEL-R086.13 Refuse the commit of a request that met an unreadable stored row.
@@ -1683,6 +1683,21 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3506 [US1] MEDULLA-DURABLE-KERNEL-R086.21 Latency: the memory census reads a graph again only when it changed
 - [x] T3582 MEDULLA-DURABLE-KERNEL-R068.7 Coordinated writes on different graphs do not refuse each other
 - [ ] T3583 MEDULLA-DURABLE-KERNEL-R070.8 The removal of a node reads the edges of that node only
+- [ ] T3596 [US1] MEDULLA-DURABLE-KERNEL-R028.1.8 The content of a checkpoint goes when its run has ended
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/checkpoint_removal.rs`, `crates/medulla-store-apply/src/redb_store/store_native.rs`, `medulla/client.py`.
+  - Outcome: The content must leave the checkpoint table in the transaction that ends the run.
+  - Refusal triggers: WORK_ITEM_NOT_TERMINAL, POLICY_DENIED.
+  - Accept: `pytest tests/test_checkpoint_deletion_served.py -q`.
+- [ ] T3597 [US1] MEDULLA-DURABLE-KERNEL-R938 Media records open for as long as the store opens
+  - Files: `crates/medulla-kernel/src/crypto.rs`, `crates/medulla-h-ingest-repository/src/modality.rs`, `crates/medulla-server-router/src/dispatch/router/data_plane.rs`.
+  - Outcome: Every stored media record must still be read after a change of the sign-in secret.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/test_modality_data_key_served.py -q`.
+- [ ] T3598 [US1] MEDULLA-DURABLE-KERNEL-R085.13 A name of a memory document counts for its owner
+  - Files: `crates/medulla-mutation-types/src/memory_sync.rs`, `crates/medulla-core/src/memory_snapshot.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/memory_snapshot.rs`, `tests/memory_sync_served.rs`.
+  - Outcome: The name must stand for the own document, whatever names other people use.
+  - Refusal triggers: MEMSYNC_NOT_AVAILABLE.
+  - Accept: `cargo test --test memory_sync_served two_people_use_one_name_without_knowing`.
 - [ ] T3584 MEDULLA-DURABLE-KERNEL-R028.2.4 Finished WorkItems and capacity leases leave the graph by a retention rule
 - [ ] T3585 MEDULLA-DURABLE-KERNEL-R028.2.5 A small write costs the pages of what it changes
 - [x] T3586 MEDULLA-DURABLE-KERNEL-R909.1 The identity of a request comes from what its caller sent

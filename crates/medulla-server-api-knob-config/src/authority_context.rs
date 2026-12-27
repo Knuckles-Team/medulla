@@ -7,6 +7,8 @@
 //! context through an alternate path.
 
 use hmac::{Hmac, Mac};
+use medulla_capabilities::scopes::Coverage;
+use medulla_graph_core::rls::Reader;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_types_contract::contract::{Digest256, Nonce};
 use sha2::Sha256;
@@ -92,6 +94,11 @@ pub struct AgentRun {
     pub stated: bool,
 }
 
+/// Whether `scopes` allow a method that writes under the right `action`.
+pub fn scopes_allow_method(scopes: &[String], action: &str) -> bool {
+    ScopeGrants::of(scopes).method(action, true)
+}
+
 /// What a list of scopes grants.
 #[derive(Debug, Clone, Default)]
 struct ScopeGrants {
@@ -110,9 +117,16 @@ impl ScopeGrants {
         }
     }
 
-    /// Whether the list grants `action`. The global scope covers an administrator's action only
-    /// for an `administrator` (MEDULLA-IDENTITY-R945).
+    /// Whether the list grants `action`, by its name or by the name of the action it is held by.
     fn action(&self, action: &str, administrator: bool) -> bool {
+        self.names(action, administrator)
+            || medulla_capabilities::scopes::held_by(action)
+                .is_some_and(|by| self.names(by, administrator))
+    }
+
+    /// Whether the list names `action`. The global scope covers an action that no coarse scope
+    /// covers only for an `administrator` (MEDULLA-IDENTITY-R945).
+    fn names(&self, action: &str, administrator: bool) -> bool {
         self.exact.contains(action)
             || (self.exact.contains("*") && (administrator || !administers(action)))
             || action
@@ -121,20 +135,22 @@ impl ScopeGrants {
     }
 
     fn method(&self, action: &str, mutates: bool, administrator: bool) -> bool {
-        if administrator || self.action(action, administrator) {
+        if self.action(action, administrator) {
             return true;
         }
-        if administers(action) {
-            return false;
+        match medulla_capabilities::scopes::covered_by(action) {
+            Coverage::Nothing => false,
+            Coverage::Admin => administrator,
+            Coverage::KgWrite => self.covers("kg:write"),
+            // A write workflow may perform non-mutating precondition reads on the same graph.
+            // This does not widen it into another write domain.
+            Coverage::Kg => self.covers("kg:write") || (!mutates && self.covers("kg:read")),
         }
-        // The scope of an administrator covers what `kg:read` and `kg:write` cover, also for a
-        // person who is no administrator here: the rights to each graph still decide. A write
-        // workflow may perform non-mutating precondition reads on the same graph. This does not
-        // widen it into another write domain.
-        self.covers("kg:write") || (!mutates && self.covers("kg:read"))
     }
 
-    /// Whether the list names `scope` or the scope of an administrator.
+    /// Whether the list names `scope` or the scope of an administrator, which covers what
+    /// `kg:read` and `kg:write` cover, also for a person who is no administrator here: the rights
+    /// to each graph still decide.
     fn covers(&self, scope: &str) -> bool {
         self.exact.contains(scope) || self.exact.contains(ADMIN_SCOPE)
     }
@@ -472,9 +488,43 @@ impl VerifiedRequestContext {
         acting.acting_host = Some(ActingHost {
             principal: runner.to_string(),
             agent_id: runner.to_string(),
-            run: None,
+            run: authority.run.as_ref().map(|run| AgentRun {
+                run_id: run.run_id.clone(),
+                agent: Some(run.agent.clone()),
+                stated: run.stated,
+            }),
         });
         acting
+    }
+
+    /// The caller of a write that was admitted and sealed before, for the engine that finishes it
+    /// (MEDULLA-DURABLE-KERNEL-R034.2). `caller` is the tenant, the opaque principal and the agent
+    /// from inside the seal. No request reaches this constructor.
+    pub fn finishing_sealed_write(
+        server: &ServerContext,
+        caller: [&str; 3],
+        idempotency_key: String,
+    ) -> Self {
+        let policy = server.request_policy().ok();
+        let [tenant, principal, agent] = caller.map(str::to_string);
+        Self::from_verified_claims_with_nonce(
+            RequestContextClaims {
+                principal,
+                tenant,
+                audience: policy.map_or_else(String::new, |of| of.expected_audience.clone()),
+                agent_id: agent,
+                roles: vec!["sealed-write".to_string()],
+                scopes: vec!["*".to_string()],
+                policy_version: policy
+                    .map_or_else(String::new, |of| of.expected_policy_version.clone()),
+                delegation: Vec::new(),
+                node: None,
+                priority: None,
+                delegation_id: None,
+            },
+            idempotency_key,
+            Some(Nonce::minted()),
+        )
     }
 
     /// Reconstruct the privacy-safe authority carried by a committed Raft entry.
@@ -531,6 +581,37 @@ impl VerifiedRequestContext {
             || claims.principal.starts_with("agent:")
             || !claims.delegation.is_empty()
             || claims.agent_id != claims.principal
+    }
+
+    /// Whether a run, a job or an agent sends the request on behalf of its principal: under a
+    /// verified delegation, along a delegation path, or as an effective agent that is not the
+    /// principal (MEDULLA-IDENTITY-R760.40).
+    pub fn acts_for_another(&self) -> bool {
+        self.acting_host.is_some()
+            || (self.origin == AuthorityOrigin::Verified
+                && (!self.claims.delegation.is_empty()
+                    || self.claims.agent_id != self.claims.principal))
+    }
+
+    /// Whether the caller is a person in a session of their own: no service, no agent, and nobody
+    /// who acts for the person.
+    pub fn is_person_in_session(&self) -> bool {
+        !self.acts_for_another() && !self.is_loop_principal()
+    }
+
+    /// Who reads through this context, for the rows kept for one agent
+    /// (MEDULLA-DECISION-ENGINE-R651.15). A run whose agent nobody names, a tool task and a job
+    /// that belongs to no run are [`Reader::Unknown`].
+    pub fn reader(&self) -> Reader {
+        match &self.acting_host {
+            Some(host) => host
+                .run
+                .as_ref()
+                .and_then(|run| run.agent.clone())
+                .map_or(Reader::Unknown, Reader::Agent),
+            None if self.is_loop_principal() => Reader::Agent(self.claims.agent_id.clone()),
+            None => Reader::Person,
+        }
     }
 
     /// The role names of the verified (MAC-covered) request context.
@@ -652,8 +733,9 @@ impl VerifiedRequestContext {
     /// Exact capability scopes and domain wildcards remain the most precise
     /// grant. ``kg:read``/``kg:write`` are the served API's stable aggregate
     /// scopes and are interpreted using the capability ledger's ``mutates``
-    /// bit. Administrative/control-plane actions are never implied by
-    /// ``kg:write``; they require ``kg:admin`` or an exact primitive scope.
+    /// bit. The registry says for every action which aggregate scope holds it: administration
+    /// and the rights to decide, approve or delegate need ``kg:admin`` or their own name, and
+    /// the release of an order needs its own name (MEDULLA-IDENTITY-R760.36).
     pub fn allows_method(&self, action: &str, mutates: bool) -> bool {
         if action == ADMIN_SCOPE {
             return self.administrator;
@@ -1225,6 +1307,7 @@ mod job_context_tests {
             tenant: "tenant:a".to_string(),
             scopes: vec!["kg:read".to_string(), "work:submit".to_string()],
             delegation: vec![],
+            run: None,
         };
         let context = VerifiedRequestContext::acting_for_job(&authority, "engine:job-runner");
         // The principal, the effective agent and the tenant are the originator's.
@@ -1304,35 +1387,13 @@ pub fn iceberg_bearer_scopes(claimed: &HashSet<String>) -> Result<Vec<String>, S
 /// (MEDULLA-IDENTITY-R945); the other half is the capability the engine holds.
 pub const ADMIN_SCOPE: &str = "kg:admin";
 
-/// Whether `action` needs its own scope or the administrator right: no coarse scope covers it.
+/// Whether `action` needs its own scope or the administrator right: `kg:read` and `kg:write` do
+/// not cover it.
 fn administers(action: &str) -> bool {
-    coarse_kg_admin_only(action) || explicit_scope_only(action)
-}
-
-/// Actions that a coarse ``kg:write`` grant must never authorize.
-///
-/// Exact fine-grained scopes still work, and ``kg:admin`` remains the explicit
-/// aggregate grant. The string classification is over MethodPolicy's canonical
-/// action, not method names, so new methods inherit the correct posture when
-/// they declare an ``*:admin``/``*:control``/``admin:*`` capability.
-pub fn coarse_kg_admin_only(action: &str) -> bool {
-    action.starts_with("admin:")
-        || action.starts_with("security:")
-        || action.ends_with(":admin")
-        || action.ends_with(":control")
-        // A shared-namespace write reaches every principal of the tenant+graph:
-        // only its own action or kg:admin grants it, never coarse kg:write.
-        || action.ends_with(":shared:write")
-        // Runtime introspection and profiling (`observe:read`, `observe:profile`)
-        // return sampler output, task dumps and registry rows: operator-only.
-        || action.starts_with("observe:")
-}
-
-/// Actions the aggregate `kg:read` and `kg:write` grants never cover: they read governed source
-/// material (ontology samples and slices, transcripts, code explanations), so a caller holds the
-/// action's own scope or `kg:admin` (MEDULLA-INGEST-WORKER-R913.3, default deny).
-pub fn explicit_scope_only(action: &str) -> bool {
-    action == "source:read"
+    matches!(
+        medulla_capabilities::scopes::covered_by(action),
+        Coverage::Nothing | Coverage::Admin
+    )
 }
 
 /// Deployment policy used to turn signed v2 claims into a trusted context.

@@ -270,7 +270,7 @@ class SkillTier(str, Enum):
 class TierReview(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    approver_principal: str
+    approval_ref: str | None = None
     eval_report_ref: str | None = None
     reviewer_team: str
     tier: SkillTier

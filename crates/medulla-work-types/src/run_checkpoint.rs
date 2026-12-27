@@ -9,6 +9,9 @@ pub const MAX_CHECKPOINT_BYTES: usize = 1024 * 1024;
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct CheckpointMemoryRef {
     pub document_id: String,
+    /// The owner of the document; the engine writes the caller when a publish names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     pub revision: u64,
     pub digest: String,
 }
@@ -73,11 +76,39 @@ pub struct RunCheckpointPublished {
     pub payload_digest: String,
 }
 
+/// Whether the content of a stored checkpoint revision is still there
+/// (MEDULLA-DURABLE-KERNEL-R028.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum CheckpointState {
+    /// The content can be read by the owner of the run.
+    Kept,
+    /// The content is gone; revision, time and digest stay.
+    Deleted,
+}
+
+/// The answer to `DeleteRunCheckpoints`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct RunCheckpointsDeleted {
+    pub changed_work_item_ids: Vec<String>,
+    pub work_item_id: String,
+    pub run_id: String,
+    /// The revisions that lost their content by this call; 0 when all had lost it before.
+    pub deleted: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct RunCheckpointSnapshot {
     pub revision: u64,
+    /// `deleted`: the run has ended and `content`, `short_term` and `long_term` are empty.
+    pub state: CheckpointState,
+    /// The commit time of the revision.
+    pub written_at_ms: u64,
     pub content: String,
     pub payload_digest: String,
     pub short_term: Vec<CheckpointMemoryRef>,

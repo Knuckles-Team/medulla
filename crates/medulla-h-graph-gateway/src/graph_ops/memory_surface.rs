@@ -28,6 +28,7 @@ use medulla_decision_memory::memory::episodes::{
     episodes_visible_at, first_session_overlap, valid_episode, RecordStamp,
 };
 use medulla_decision_stats_records::decision::memory as kernel;
+use medulla_graph_core::rls::{KeptFor, KEPT_FOR_KEY};
 use medulla_graph_core::rls::{
     AUTHOR_AGENT_KEY, AUTHOR_KIND_KEY, AUTHOR_RUN_KEY, AUTHOR_STATED_KEY, MARKINGS_KEY,
 };
@@ -191,7 +192,7 @@ fn stamp_origin(
 
 /// One digest over the links and markings of `request`, whatever their order; `None` without any.
 fn links_digest(request: &MemoryRememberRequest) -> Option<String> {
-    if request.links.is_empty() && request.markings.is_empty() {
+    if request.links.is_empty() && request.markings.is_empty() && request.for_agent.is_none() {
         return None;
     }
     let links: BTreeSet<_> = request
@@ -202,7 +203,9 @@ fn links_digest(request: &MemoryRememberRequest) -> Option<String> {
     let markings: BTreeSet<&String> = request.markings.iter().collect();
     Some(hex_digest(
         "medulla/memory-links/v1",
-        serde_json::json!([links, markings]).to_string().as_bytes(),
+        serde_json::json!([links, markings, request.for_agent])
+            .to_string()
+            .as_bytes(),
     ))
 }
 
@@ -224,7 +227,7 @@ fn link_operations(
     core: &GraphCore,
     who: &Rememberer<'_>,
     id: &str,
-    request: &MemoryRememberRequest,
+    (request, kept): (&MemoryRememberRequest, Option<&KeptFor>),
 ) -> Result<Vec<serde_json::Value>, String> {
     if request.links.len() > MAX_MEMORY_LINKS {
         return Err(invalid(format!(
@@ -266,6 +269,9 @@ fn link_operations(
             operations.push(serde_json::json!({
                 "op": "upsert_node", "id": link.target, "properties": {"forgotten": true},
             }));
+            if let Some(kept) = kept {
+                operations.extend(narrowed(core, who, &link.target, kept)?);
+            }
         }
         operations.push(edge_operation(
             id,
@@ -281,6 +287,59 @@ fn link_operations(
         .filter(|node| core.has_node(node) && (who.reads)(node))
     {
         operations.push(edge_operation(id, node, MEMORY_AUTHOR));
+    }
+    Ok(operations)
+}
+
+/// The edges from a row to the memories it is made of.
+const MADE_OF: [&str; 4] = ["memoryDerivedFrom", CONTAINS, "SUMMARIZES", "CONSOLIDATES"];
+
+/// The operations that keep the memory `replaced`, and every row of the owner that is made of it,
+/// as narrowly as the memory that takes its place (MEDULLA-DECISION-ENGINE-R651.15). They land
+/// with the new memory, so no agent reads in a summary what is not kept for it any more.
+fn narrowed(
+    core: &GraphCore,
+    who: &Rememberer<'_>,
+    replaced: &str,
+    kept: &KeptFor,
+) -> Result<Vec<serde_json::Value>, String> {
+    let made_of = |maker: &str, source: &str| {
+        core.get_edge_properties(maker, source).iter().any(|edge| {
+            medulla_types::msgpack::decode_property_object(edge).is_ok_and(|edge| {
+                let relation = edge.get("relationship").and_then(serde_json::Value::as_str);
+                relation.is_some_and(|relation| MADE_OF.contains(&relation))
+            })
+        })
+    };
+    let (mut found, mut asked) = (BTreeSet::new(), vec![replaced.to_owned()]);
+    let mut operations = Vec::new();
+    while let Some(id) = asked.pop() {
+        let Some(row) = core
+            .get_node_properties(&id)
+            .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+            .filter(|row| row.get("_owner_id").and_then(serde_json::Value::as_str) == who.owner)
+        else {
+            continue;
+        };
+        if !found.insert(id.clone()) {
+            continue;
+        }
+        if found.len() > PLAN_RECORD_CAP {
+            return Err(refuse(
+                MEMORY_LINK_NOT_ALLOWED.as_str(),
+                format!("more than {PLAN_RECORD_CAP} rows are made of the memory {replaced}"),
+            ));
+        }
+        let held = KeptFor::of(&row);
+        let narrow = KeptFor::of_all([held.clone(), Some(kept.clone())]);
+        if narrow != held {
+            operations.push(serde_json::json!({
+                "op": "upsert_node", "id": id,
+                "properties": {KEPT_FOR_KEY: narrow.as_ref().map(KeptFor::stored)},
+            }));
+        }
+        let makers = core.get_predecessors(&id).unwrap_or_default();
+        asked.extend(makers.into_iter().filter(|maker| made_of(maker, &id)));
     }
     Ok(operations)
 }
@@ -444,6 +503,8 @@ struct Stored {
     record: MemoryRecord,
     author: Option<MemoryAuthor>,
     links_digest: Option<String>,
+    /// The agent the record is kept for, when it is kept for one.
+    kept: Option<KeptFor>,
 }
 
 /// The session of the stored record `memory_id` of `tenant`, when the record is stored and names
@@ -469,10 +530,13 @@ pub struct SessionTurn {
     pub text: String,
 }
 
-/// The turns `tenant` holds for `session_id` that name a speaker, oldest first. A record of
+/// The turns `tenant` holds for `session_id` that name a speaker, oldest first. A record kept for
+/// one agent is no turn here, since what is derived from the turns is for everybody in the
+/// session. A record of
 /// another tenant never counts, even when it names the same session id.
 pub fn session_turns(core: &GraphCore, tenant: &str, session_id: &str) -> Vec<SessionTurn> {
     let mut turns: Vec<SessionTurn> = each_memory(core, tenant, &TIERS)
+        .filter(|stored| stored.kept.is_none())
         .map(|stored| stored.record)
         .filter(|record| !record.forgotten)
         .filter(|record| {
@@ -555,6 +619,7 @@ fn decode_row(
         return None;
     }
     let author = stored_author(&props);
+    let kept = KeptFor::of(&props);
     let links_digest = props
         .get(LINKS_DIGEST_KEY)
         .and_then(serde_json::Value::as_str)
@@ -565,6 +630,7 @@ fn decode_row(
         record,
         author,
         links_digest,
+        kept,
     })
 }
 
@@ -641,6 +707,7 @@ fn plan_episode(
     who: &Rememberer<'_>,
     record: &MemoryRecord,
     spec: &EpisodeSpec,
+    mut kept: Option<KeptFor>,
 ) -> Result<EpisodePlan, String> {
     let tenant = who.tenant;
     let Some(session) = spec.session_id.as_ref() else {
@@ -678,6 +745,7 @@ fn plan_episode(
         {
             return Err(outside(id));
         }
+        kept = KeptFor::of_all([kept, held.kept.clone()]);
         stamps.push(RecordStamp {
             record_id: id.as_str().to_string(),
             timestamp_ms: held.record.timestamp_ms,
@@ -752,6 +820,7 @@ fn plan_episode(
     props.insert("type".into(), EPISODE_TYPE.into());
     props.insert(TENANT_KEY.into(), tenant.into());
     who.stamp(&mut props);
+    keep_for(&mut props, kept.as_ref());
     let mut operations = vec![serde_json::json!({"op": "add_node", "id": id, "properties": props})];
     for record_id in &episode.record_ids {
         operations.push(serde_json::json!({
@@ -802,16 +871,69 @@ pub fn absent_record(memory_id: &str) -> String {
     )
 }
 
-fn node_props(who: &Rememberer<'_>, request: &MemoryRememberRequest) -> serde_json::Value {
+/// Which agent the new record is kept for (MEDULLA-DECISION-ENGINE-R651.15): the one the request
+/// names, and the one the rows it is made of are kept for. A run names no other agent than its own.
+fn kept_for(
+    core: &GraphCore,
+    who: &Rememberer<'_>,
+    request: &MemoryRememberRequest,
+) -> Result<Option<KeptFor>, String> {
+    let writer = who.author.as_ref().and_then(|by| by.author.agent.as_ref());
+    let named = match (&request.for_agent, writer) {
+        (Some(agent), _)
+            if agent.trim().is_empty()
+                || agent.len() > MAX_AGENT_BYTES
+                || agent.chars().any(char::is_control) =>
+        {
+            return Err(invalid("for_agent names no agent"))
+        }
+        (Some(agent), Some(writer)) if agent != writer => {
+            return Err(refuse(
+                "ACCESS_DENIED",
+                "an agent keeps a memory for itself only; the person keeps one for any agent",
+            ))
+        }
+        (agent, _) => agent.clone().map(KeptFor::Agent),
+    };
+    let kept = |id: &str| KeptFor::of_blob(&core.get_node_properties(id)?);
+    // What an agent says of a memory kept for it stays with it. The person may say of one what
+    // all their agents read, unless the memory is made of it.
+    let sources = request
+        .links
+        .iter()
+        .filter(|link| writer.is_some() || link.relation == MemoryRelation::DerivedFrom)
+        .map(|link| kept(&link.target));
+    Ok(KeptFor::of_all(std::iter::once(named).chain(sources)))
+}
+
+/// Most bytes of the name of an agent a memory is kept for.
+const MAX_AGENT_BYTES: usize = 256;
+
+fn keep_for(props: &mut serde_json::Map<String, serde_json::Value>, kept: Option<&KeptFor>) {
+    if let Some(kept) = kept {
+        props.insert(KEPT_FOR_KEY.into(), kept.stored().into());
+    }
+}
+
+fn node_props(
+    who: &Rememberer<'_>,
+    request: &MemoryRememberRequest,
+    kept: Option<&KeptFor>,
+) -> serde_json::Value {
     let mut props = request.record.to_props();
     props.insert(TENANT_KEY.into(), who.tenant.into());
     who.stamp(&mut props);
     stamp_origin(who, request, &mut props);
+    keep_for(&mut props, kept);
     serde_json::Value::Object(props)
 }
 
-pub fn node_blob(who: &Rememberer<'_>, request: &MemoryRememberRequest) -> Result<Vec<u8>, String> {
-    rmp_serde::to_vec_named(&node_props(who, request)).map_err(|error| {
+pub fn node_blob(
+    who: &Rememberer<'_>,
+    request: &MemoryRememberRequest,
+    kept: Option<&KeptFor>,
+) -> Result<Vec<u8>, String> {
+    rmp_serde::to_vec_named(&node_props(who, request, kept)).map_err(|error| {
         refuse(
             "PARAMETER_INVALID",
             format!("record encoding failed: {error}"),
@@ -933,7 +1055,8 @@ pub fn admit_remember(
         ));
     }
     // MEDULLA-DECISION-ENGINE-R651.4: the bytes the node would store, measured before any write.
-    let blob = node_blob(who, request)?;
+    let kept = kept_for(core, who, request)?;
+    let blob = node_blob(who, request, kept.as_ref())?;
     let max_entry_bytes = usize::try_from(knob_integer(&ENTRY_MAX_BYTES)).unwrap_or(usize::MAX);
     if blob.len() > max_entry_bytes {
         return Err(refuse(
@@ -988,7 +1111,7 @@ pub fn admit_remember(
     let episode_plan = request
         .episode
         .as_ref()
-        .map(|spec| plan_episode(core, who, record, spec))
+        .map(|spec| plan_episode(core, who, record, spec, kept.clone()))
         .transpose()?;
     let episode_view = episode_plan.as_ref().map(|plan| plan.episode.view());
     let episode_ops = episode_plan.map(|plan| plan.operations).unwrap_or_default();
@@ -1015,7 +1138,7 @@ pub fn admit_remember(
             core,
             who,
             &id,
-            request,
+            (request, kept.as_ref()),
             (blob.len() as u64, tenant_max_bytes),
             episode_ops,
         )?;
@@ -1077,7 +1200,7 @@ fn admitted_batch(
     core: &GraphCore,
     who: &Rememberer<'_>,
     id: &str,
-    request: &MemoryRememberRequest,
+    (request, kept): (&MemoryRememberRequest, Option<&KeptFor>),
     (blob_len, max_tenant): (u64, u64),
     episode_ops: Vec<serde_json::Value>,
 ) -> Result<Method, String> {
@@ -1092,7 +1215,7 @@ fn admitted_batch(
             format!("the writer does not hold the marking '{marking}'"),
         ));
     }
-    let links = link_operations(core, who, id, request)?;
+    let links = link_operations(core, who, id, (request, kept))?;
     let replaced = core
         .get_node_properties(id)
         .map_or(0, |stored| stored.len() as u64);
@@ -1107,7 +1230,7 @@ fn admitted_batch(
         ));
     }
     let mut operations = vec![
-        serde_json::json!({"op": "add_node", "id": id, "properties": node_props(who, request)}),
+        serde_json::json!({"op": "add_node", "id": id, "properties": node_props(who, request, kept)}),
         serde_json::json!({"op": "add_node", "id": usage_node_id(tenant), "properties": usage_props(tenant, projected)}),
     ];
     operations.extend(links);

@@ -7,7 +7,7 @@ use medulla_core::memory_snapshot as store;
 use medulla_core::memory_snapshot::SnapshotSlot;
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::memory_sync::{
-    DocId, RequestId, SyncAction, SyncOutcome, SyncRequest, SyncStamp,
+    DocId, DocKey, RequestId, SyncAction, SyncOutcome, SyncRequest, SyncStamp,
 };
 use medulla_types_contract::contract::Digest256;
 
@@ -26,6 +26,7 @@ fn submit(id: &str, expected: Option<u64>, content: &str) -> SyncRequest {
     SyncRequest {
         request_id: RequestId::new(id).unwrap(),
         doc_id: DocId::new(DOC).unwrap(),
+        owner: None,
         doc_kind: Default::default(),
         action: SyncAction::Submit {
             expected_revision: expected,
@@ -40,9 +41,15 @@ fn submit(id: &str, expected: Option<u64>, content: &str) -> SyncRequest {
 #[test]
 fn planned_content_is_read_from_the_plan_before_the_commit() {
     let core = GraphCore::new();
-    let doc = DocId::new(DOC).unwrap();
+    let doc = DocKey::new("writer", &DocId::new(DOC).unwrap());
     let first = submit("p1", None, "one");
-    let (outcome, plan) = decide_sync(&core, &first, &stamp(), true, &Default::default());
+    let (outcome, plan) = decide_sync(
+        &core,
+        (&first, "writer"),
+        &stamp(),
+        true,
+        &Default::default(),
+    );
     // Nothing is committed yet: the content comes from the plan alone.
     assert!(store::load_head(&core, &doc).is_none());
     assert_eq!(
@@ -53,7 +60,13 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
 
     // A competing save is retained as a candidate and its bytes are staged.
     let competing = submit("p2", None, "two");
-    let (outcome, plan) = decide_sync(&core, &competing, &stamp(), true, &Default::default());
+    let (outcome, plan) = decide_sync(
+        &core,
+        (&competing, "writer"),
+        &stamp(),
+        true,
+        &Default::default(),
+    );
     let SyncOutcome::ConflictRetained {
         candidate_revision, ..
     } = outcome
@@ -76,7 +89,7 @@ fn planned_content_is_read_from_the_plan_before_the_commit() {
 }
 
 /// Set `keys` on the stored head.
-fn mark_head(core: &GraphCore, doc: &DocId, keys: &serde_json::Value) {
+fn mark_head(core: &GraphCore, doc: &DocKey, keys: &serde_json::Value) {
     let id = store::head_node_id(doc);
     let blob = core.get_node_properties(&id).unwrap();
     let mut row = medulla_types::msgpack::decode_property_object(&blob).unwrap();
@@ -88,9 +101,17 @@ fn mark_head(core: &GraphCore, doc: &DocId, keys: &serde_json::Value) {
 #[test]
 fn a_save_writes_every_row_with_the_stored_access() {
     let core = GraphCore::new();
-    let doc = DocId::new(DOC).unwrap();
-    let plan_of =
-        |request: &SyncRequest| decide_sync(&core, request, &stamp(), true, &Default::default()).1;
+    let doc = DocKey::new("writer", &DocId::new(DOC).unwrap());
+    let plan_of = |request: &SyncRequest| {
+        decide_sync(
+            &core,
+            (request, "writer"),
+            &stamp(),
+            true,
+            &Default::default(),
+        )
+        .1
+    };
     store::apply_plan(&core, &plan_of(&submit("k1", None, "one")));
     let keys = medulla_graph_core::rls::HELD_KEYS;
     let check = |plan: &medulla_mutation_types::memory_sync::SnapshotPlan,
@@ -142,7 +163,7 @@ fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
     let core = GraphCore::new();
     let (_, plan) = decide_sync(
         &core,
-        &submit("u1", None, "one"),
+        (&submit("u1", None, "one"), "writer"),
         &stamp(),
         true,
         &Default::default(),
@@ -151,13 +172,20 @@ fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
     let observe = SyncRequest {
         request_id: RequestId::new("u2").unwrap(),
         doc_id: DocId::new(DOC).unwrap(),
+        owner: None,
         doc_kind: Default::default(),
         action: SyncAction::ObserveFile {
             observed_digest: Digest256::sha256(b"one"),
         },
         admit_receipt_digests: Vec::new(),
     };
-    let (held, _) = decide_sync(&core, &observe, &stamp(), true, &Default::default());
+    let (held, _) = decide_sync(
+        &core,
+        (&observe, "writer"),
+        &stamp(),
+        true,
+        &Default::default(),
+    );
     assert!(matches!(
         held,
         SyncOutcome::Observed {
@@ -165,7 +193,13 @@ fn a_head_the_cas_cannot_serve_reads_as_the_unavailable_standing() {
             ..
         }
     ));
-    let (lost, plan) = decide_sync(&core, &observe, &stamp(), false, &Default::default());
+    let (lost, plan) = decide_sync(
+        &core,
+        (&observe, "writer"),
+        &stamp(),
+        false,
+        &Default::default(),
+    );
     assert!(matches!(
         lost,
         SyncOutcome::Observed {

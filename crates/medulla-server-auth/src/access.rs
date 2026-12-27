@@ -126,6 +126,9 @@ pub fn graphql_is_mutation(query: &str) -> bool {
 /// `check_access` decides: peer agent graphs are denied,
 /// managers reach subordinate graphs, team graphs are member-read/manager-write,
 /// the `__commons__` stays open to all authenticated agents.
+///
+/// A write the engine finishes for a caller was judged when it was sealed, and is not judged again
+/// (MEDULLA-DURABLE-KERNEL-R034.2).
 pub fn check_graph_access(
     isolation: &IsolationLayer,
     caller: Option<&str>,
@@ -135,6 +138,9 @@ pub fn check_graph_access(
     importing: Option<&str>,
     access: AccessLevel,
 ) -> Result<(), String> {
+    if medulla_kernel::kernel::dispatch_support::finishing_admitted_write() {
+        return Ok(());
+    }
     check_graph_access_with_policy(
         isolation,
         caller,

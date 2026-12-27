@@ -4,7 +4,9 @@
 
 use super::*;
 use medulla_decision_run_types::decision::jobs::DecisionJobStatusRequest;
-use medulla_mutation_types::memory_sync::{DocId, RequestId, SyncAction, SyncRequest, SyncStamp};
+use medulla_mutation_types::memory_sync::{
+    DocId, DocKey, RequestId, SyncAction, SyncRequest, SyncStamp,
+};
 use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkDataset,
@@ -52,6 +54,7 @@ async fn seed_head(h: &Harness) -> u64 {
         let request = SyncRequest {
             request_id: RequestId::new(format!("seed-{index}")).unwrap(),
             doc_id: DocId::new(DOC).unwrap(),
+            owner: None,
             doc_kind: Default::default(),
             action: SyncAction::Submit {
                 expected_revision: expected,
@@ -62,7 +65,7 @@ async fn seed_head(h: &Harness) -> u64 {
         };
         let (_, plan) = medulla_h_graph_gateway::graph_ops::memory_snapshot::decide_sync(
             &core,
-            &request,
+            (&request, "decider"),
             &stamp,
             true,
             &Default::default(),
@@ -70,15 +73,20 @@ async fn seed_head(h: &Harness) -> u64 {
         medulla_core::memory_snapshot::apply_plan(&core, &plan);
         expected = Some(index as u64 + 1);
     }
-    medulla_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
+    medulla_core::memory_snapshot::load_head(&core, &stored_doc())
         .expect("the seeded head")
         .revision
+}
+
+/// The document as the caller of these tests names it.
+fn stored_doc() -> DocKey {
+    DocKey::new("decider", &DocId::new(DOC).unwrap())
 }
 
 async fn head_digest(h: &Harness) -> Digest256 {
     let state = h.state.read().await;
     let core = state.registry.get(GRAPH).unwrap().core.clone();
-    medulla_core::memory_snapshot::load_head(&core, &DocId::new(DOC).unwrap())
+    medulla_core::memory_snapshot::load_head(&core, &stored_doc())
         .expect("the head")
         .content_digest
 }
@@ -104,6 +112,7 @@ fn proposal(h: &Harness, key: &str, kept: usize, active_revision: u64) -> Memory
         idempotency_key: key.into(),
         graph: GRAPH.into(),
         record_id: DOC.into(),
+        record_owner: None,
         active: RevisionRef {
             revision: active_revision,
             digest: "a".repeat(64),

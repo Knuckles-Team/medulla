@@ -195,7 +195,7 @@ async fn resolve_cross_modal_target(
             entry.importing.clone(),
         )
     };
-    if !consensus_apply_is_authorized() {
+    if !plan_was_judged() {
         let s = state.read().await;
         check_graph_access(
             &s.isolation,

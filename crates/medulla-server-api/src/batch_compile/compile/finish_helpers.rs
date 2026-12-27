@@ -232,7 +232,7 @@ pub(super) fn memory_snapshot_intents(
                         .map(|payload| MutationOutboxIntent {
                             topic: medulla_protocol_types::mutation_batch::MEMORY_SNAPSHOT_TOPIC
                                 .to_string(),
-                            key: request.doc_id.as_str().to_string(),
+                            key: request.key("anonymous").row_part(),
                             payload,
                             headers: BTreeMap::from([(
                                 "request_id".to_string(),

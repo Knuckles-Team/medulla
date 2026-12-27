@@ -16,9 +16,12 @@ import pytest
 from conftest import (
     TEST_AGENT_ID,
     TEST_SIGNER_KEY,
+    _start_engine,
     bootstrap_context,
     request_context,
     spawn_one_engine,
+    stop_server,
+    wait_for_server,
 )
 
 from medulla.client import EngineResponseError, SyncMedullaClient
@@ -29,10 +32,12 @@ import campaign_multimodal as media
 SECRET = "test-medulla-secret"
 
 
-def _client(socket_path: str, graph: str, context=None) -> SyncMedullaClient:
+def _client(
+    socket_path: str, graph: str, context=None, secret: str = SECRET
+) -> SyncMedullaClient:
     return SyncMedullaClient.connect(
         socket_path=socket_path,
-        auth_secret=SECRET,
+        auth_secret=secret,
         graph_name=graph,
         verified_context=context or request_context(),
     )
@@ -94,3 +99,36 @@ def test_a_media_record_is_refused_without_a_data_key(tmp_path: Path, key: str) 
         with _client(engine.socket_path, graph) as client:
             assert _value_after_load(client, "plain") == 7
             assert len(client.modalities.query("document")["records"]) == bool(key)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R938")
+@pytest.mark.parametrize("changed", ["secret", "policy"])
+def test_media_records_outlive_the_secret_of_the_sign_in(
+    tmp_path: Path, changed: str
+) -> None:
+    environment = {"MEDULLA_ENCRYPTION_KEY": "k" * 32}
+    with spawn_one_engine(tmp_path, environment) as engine:
+        with _client(engine.socket_path, "__commons__", bootstrap_context()) as first:
+            first.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        with _client(engine.socket_path, "__commons__") as client:
+            _ingest(client)
+            before = client.modalities.query("document")["records"]
+    assert len(before) == 1
+
+    secret, context = SECRET, request_context()
+    if changed == "secret":
+        secret = environment["GRAPH_SERVICE_AUTH_SECRET"] = "another-test-secret"
+    else:
+        policy = environment["MEDULLA_POLICY_VERSION"] = "policy:next"
+        context["policy_version"] = policy
+    process, socket_path, log_path = _start_engine(tmp_path, "solo", environment)
+    try:
+        wait_for_server(process, socket_path, name="engine solo", log_path=log_path)
+        with _client(socket_path, "__commons__", context, secret) as client:
+            assert client.modalities.query("document")["records"] == before
+    finally:
+        stop_server(process, name="engine solo", log_path=log_path)

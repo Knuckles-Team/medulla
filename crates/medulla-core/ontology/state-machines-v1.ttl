@@ -13047,3 +13047,106 @@
     :fromState :CatalogRowsMachine_Current ;
     :toState :CatalogRowsMachine_Written ;
     :firedBy :CatalogRowsMachine_Event_Write .
+
+# spec: MEDULLA-DURABLE-KERNEL-R034.2
+# The sealed write machine. The Rust edge table SEALED_WRITE_MACHINE is the same table; the
+# ontology test asserts equal edge sets.
+
+:SealedWriteState a owl:Class ;
+    rdfs:label "Sealed write State"@en ;
+    rdfs:comment "A state of the sealed write machine."@en ;
+    rdfs:subClassOf :State .
+
+:SealedWriteTerminalState a owl:Class ;
+    rdfs:label "Sealed write Terminal State"@en ;
+    rdfs:comment "A terminal state of the sealed write machine."@en ;
+    rdfs:subClassOf :TerminalState, :SealedWriteState .
+
+:SealedWriteTransition a owl:Class ;
+    rdfs:label "Sealed write Transition"@en ;
+    rdfs:comment "A transition of the sealed write machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:SealedWriteEvent a owl:Class ;
+    rdfs:label "Sealed write Event"@en ;
+    rdfs:comment "An event of the sealed write machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:SealedWriteGuard a owl:Class ;
+    rdfs:label "Sealed write Guard"@en ;
+    rdfs:comment "A guard of the sealed write machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:SealedWriteMachine a :StateMachine ;
+    rdfs:label "Sealed write machine"@en ;
+    :initialState :SealedWriteMachine_Sealed ;
+    :hasState :SealedWriteMachine_Sealed, :SealedWriteMachine_Running, :SealedWriteMachine_Done, :SealedWriteMachine_Refused .
+
+:SealedWriteMachine_Sealed a :SealedWriteState ;
+    rdfs:label "Sealed write Sealed"@en ;
+    rdfs:comment "The write was admitted and its plan is stored. Nobody works on it."@en ;
+    :storedForm "sealed" .
+
+:SealedWriteMachine_Running a :SealedWriteState ;
+    rdfs:label "Sealed write Running"@en ;
+    rdfs:comment "One worker of the engine finishes the write."@en ;
+    :storedForm "running" .
+
+:SealedWriteMachine_Done a :SealedWriteTerminalState ;
+    rdfs:label "Sealed write Done"@en ;
+    rdfs:comment "Every part of the write has its result, and the plan is erased."@en ;
+    :storedForm "done" .
+
+:SealedWriteMachine_Refused a :SealedWriteTerminalState ;
+    rdfs:label "Sealed write Refused"@en ;
+    rdfs:comment "The engine gave the write up. The receipt names what is written and what is missing."@en ;
+    :storedForm "refused" .
+
+:SealedWriteMachine_Event_Take a :SealedWriteEvent ;
+    rdfs:label "Sealed write Take"@en ;
+    rdfs:comment "A worker takes the write under the lock of its receipt."@en .
+
+:SealedWriteMachine_Event_Finish a :SealedWriteEvent ;
+    rdfs:label "Sealed write Finish"@en ;
+    rdfs:comment "Every part of the write has its result."@en .
+
+:SealedWriteMachine_Event_Fail a :SealedWriteEvent ;
+    rdfs:label "Sealed write Fail"@en ;
+    rdfs:comment "The attempt did not reach the end, or the process stopped in it."@en .
+
+:SealedWriteMachine_Event_GiveUp a :SealedWriteEvent ;
+    rdfs:label "Sealed write GiveUp"@en ;
+    rdfs:comment "The last allowed attempt failed, or nothing is written and nobody repeated the write in time."@en .
+
+:SealedWriteMachine_Guard_AttemptsLeft a :SealedWriteGuard ;
+    rdfs:label "Sealed write AttemptsLeft"@en ;
+    rdfs:comment "The write has been tried less often than the configuration allows."@en .
+
+:SealedWriteMachine_F01 a :SealedWriteTransition ;
+    rdfs:label "Sealed write F01"@en ;
+    :edgeId "F01" ;
+    :fromState :SealedWriteMachine_Sealed ;
+    :toState :SealedWriteMachine_Running ;
+    :firedBy :SealedWriteMachine_Event_Take .
+
+:SealedWriteMachine_F02 a :SealedWriteTransition ;
+    rdfs:label "Sealed write F02"@en ;
+    :edgeId "F02" ;
+    :fromState :SealedWriteMachine_Running ;
+    :toState :SealedWriteMachine_Done ;
+    :firedBy :SealedWriteMachine_Event_Finish .
+
+:SealedWriteMachine_F03 a :SealedWriteTransition ;
+    rdfs:label "Sealed write F03"@en ;
+    :edgeId "F03" ;
+    :fromState :SealedWriteMachine_Running ;
+    :toState :SealedWriteMachine_Sealed ;
+    :firedBy :SealedWriteMachine_Event_Fail ;
+    :guardedBy :SealedWriteMachine_Guard_AttemptsLeft .
+
+:SealedWriteMachine_F04 a :SealedWriteTransition ;
+    rdfs:label "Sealed write F04"@en ;
+    :edgeId "F04" ;
+    :fromState :SealedWriteMachine_Running ;
+    :toState :SealedWriteMachine_Refused ;
+    :firedBy :SealedWriteMachine_Event_GiveUp .

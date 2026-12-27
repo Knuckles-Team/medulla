@@ -166,6 +166,7 @@ mod tests {
             idempotency_key: "key-1".into(),
             graph: "default".into(),
             record_id: "memory:1".into(),
+            record_owner: None,
             active: RevisionRef {
                 revision: 4,
                 digest: "a".repeat(64),

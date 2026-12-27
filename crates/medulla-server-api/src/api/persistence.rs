@@ -95,10 +95,11 @@ pub trait PersistenceBackend: Send + Sync {
         false
     }
 
-    /// Whether this backend encrypts its rows with a data key, which a write of a served media
-    /// record requires. The default is fail-closed for test and memory backends.
-    fn reopens_sealed_values(&self) -> bool {
-        false
+    /// The secret served media records are sealed with. It follows from the data key this backend
+    /// encrypts its rows with; `None` without a key, and then no media record is written. The
+    /// default is fail-closed for test and memory backends.
+    fn media_root(&self) -> Option<[u8; 32]> {
+        None
     }
 
     /// Whether this backend owns the native capacity-cell/lease authority.
@@ -648,6 +649,7 @@ pub trait PersistenceBackend: Send + Sync {
         _graph_fname: &str,
         _method: Method,
         _now_ms: u64,
+        _caller: &str,
     ) -> Result<Vec<u8>, String> {
         Err("persistence backend does not support native development-lane mutations".to_string())
     }

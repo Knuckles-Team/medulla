@@ -791,6 +791,7 @@ pub fn store_admit_receipts(
             idempotency_key: format!("rewrite-receipt:{record_id}:{candidate_digest}"),
             graph: graph.to_string(),
             record_id: record_id.to_string(),
+            record_owner: None,
             active: RevisionRef {
                 revision: head_revision,
                 digest: "a".repeat(64),

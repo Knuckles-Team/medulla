@@ -438,20 +438,57 @@ impl IsolationLayer {
             .any(|grant| super::grant_admits(grant, agent_id, teams))
     }
 
-    /// Whether `agent_id` may save over the memory document whose head has `visibility`: its
-    /// owner, `System`, or a member of a team the document names. Every other reader only reads
-    /// it (MEDULLA-DURABLE-KERNEL-R085.12).
+    /// Whether `agent_id` may save over the memory document whose head is stored as `row`: its
+    /// owner, `System`, or whom the head is shared with for writing, a team it was written for
+    /// included. Every other reader only reads it (MEDULLA-DURABLE-KERNEL-R085.12).
     #[cfg(feature = "security")]
-    pub fn may_save_document(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
-        let teams: Vec<String> = visibility
+    pub fn may_save_document(&self, agent_id: &str, row: &[u8]) -> bool {
+        self.is_system(agent_id)
+            || row_visibility(row).owner.as_deref() == Some(agent_id)
+            || self.granted_right(agent_id, row) >= Some(GrantRight::Write)
+    }
+
+    /// Whether `agent_id` writes a row of `visibility` whatever is stated for a share: its owner,
+    /// `System`, or who manages the owner. A row nobody owns and a row of a schema are written by
+    /// everybody who sees them, as the rights on the graph say.
+    #[cfg(feature = "security")]
+    pub(super) fn writes_without_share(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
+        let mut own = visibility.clone();
+        own.grants.clear();
+        own.public &= own.owner.is_none();
+        self.can_see_row(agent_id, &own)
+    }
+
+    /// The right the stored `row` gives `agent_id` by a share, with a name or with everybody.
+    #[cfg(feature = "security")]
+    pub(super) fn shared_right(
+        &self,
+        agent_id: &str,
+        visibility: &RowVisibility,
+        row: &[u8],
+    ) -> Option<GrantRight> {
+        if !visibility.public {
+            return self.granted_right(agent_id, row);
+        }
+        let row = medulla_types::msgpack::decode_property_object(row).ok()?;
+        Some(GrantRight::of(&row, medulla_graph_core::rls::EVERY_READER))
+    }
+
+    /// The most that a name in the grants of the stored `row` gives `agent_id`; `None` when no
+    /// name admits it.
+    #[cfg(feature = "security")]
+    pub(super) fn granted_right(&self, agent_id: &str, row: &[u8]) -> Option<GrantRight> {
+        let teams = self
+            .agents
+            .get(agent_id)
+            .map_or(&[][..], |identity| identity.teams.as_slice());
+        let decoded = medulla_types::msgpack::decode_property_object(row).ok()?;
+        row_visibility(row)
             .grants
             .iter()
-            .filter(|grant| grant.starts_with(super::TEAM_GRANT_PREFIX))
-            .cloned()
-            .collect();
-        self.is_system(agent_id)
-            || visibility.owner.as_deref() == Some(agent_id)
-            || self.grants_admit(agent_id, &teams)
+            .filter(|name| super::grant_admits(name, agent_id, teams))
+            .map(|name| GrantRight::of(&decoded, name))
+            .max()
     }
 
     fn is_manager_of(&self, agent_id: &str, subordinate_id: &str) -> bool {

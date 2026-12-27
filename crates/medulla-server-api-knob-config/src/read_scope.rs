@@ -29,6 +29,7 @@ use {
 use crate::carrier::GraphReadAuthority;
 use crate::row_sight::RowReads;
 
+use medulla_graph_core::rls::Reader;
 use medulla_graph_core::rls::MARKING_SCOPE_PREFIX;
 use medulla_isolation::isolation::principal_rows::{
     is_label, kept_from, node_unit, METADATA_LABELS,
@@ -50,6 +51,8 @@ pub struct ReadCaller {
     /// The markings the caller holds: one per `marking:<name>` scope of the verified
     /// carrier.
     pub held_markings: BTreeSet<String>,
+    /// Whether the person reads or one of the agents.
+    pub reader: Reader,
 }
 
 impl ReadCaller {
@@ -67,6 +70,7 @@ impl ReadCaller {
             .unwrap_or_default()
             .to_owned();
         Self {
+            reader: authority.map_or(Reader::Unknown, |authority| authority.reader().clone()),
             held_markings: carrier
                 .map(|c| {
                     c.scopes()
@@ -169,15 +173,19 @@ fn redacted_nodes(view: &GraphView, caller: &ReadCaller) -> Vec<String> {
 
 /// The principal `id` of `tenant` as the rows of principals name their owner.
 #[must_use]
-pub fn read_principal(id: &str, tenant: &str) -> ReadPrincipal {
+pub fn read_principal(id: &str, tenant: &str, reader: Reader) -> ReadPrincipal {
     let persistence_id = crate::mutation_batch::identity_metadata::principal_persistence_id(id);
-    ReadPrincipal::new(id, persistence_id, tenant)
+    ReadPrincipal::new(id, persistence_id, tenant, reader)
 }
 
 /// The ids of the principal metadata the caller may not read: a record is its owner's, except a
 /// shared `Preference` (MEDULLA-IDENTITY-R023.8).
 fn hidden_metadata(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
-    let reader = read_principal(&caller.principal.id, &caller.principal.tenant);
+    let reader = read_principal(
+        &caller.principal.id,
+        &caller.principal.tenant,
+        caller.reader.clone(),
+    );
     let mut hidden = BTreeSet::new();
     for label in METADATA_LABELS {
         for (id, map) in nodes_with(view, label.as_bytes()) {
@@ -520,7 +528,11 @@ pub(crate) fn withheld_row(
     let Some(map) = object(blob) else {
         return false;
     };
-    let reader = read_principal(&caller.principal.id, &caller.principal.tenant);
+    let reader = read_principal(
+        &caller.principal.id,
+        &caller.principal.tenant,
+        caller.reader.clone(),
+    );
     let metadata = |label: &str| is_label(&map, label) && kept_from(id, &map, Some(&reader), "");
     labels.into_iter().any(metadata)
         || (unit
@@ -590,6 +602,7 @@ mod tests {
             },
             tenant: TenantId::new(tenant).ok(),
             held_markings: BTreeSet::new(),
+            reader: Reader::Person,
         }
     }
 

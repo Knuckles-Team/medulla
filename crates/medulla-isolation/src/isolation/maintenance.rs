@@ -33,7 +33,7 @@ pub const MAINTENANCE_ROLE: &str = "engine-maintenance";
 /// boundary is the row rule, not this list:
 ///
 /// * It holds no admin-tier scope: admin-tier methods stay refused by
-///   `coarse_kg_admin_only`, and user rows stay refused by
+///   the scope registry, and user rows stay refused by
 ///   `IsolationLayer::can_see_row` plus the commit chokepoint's row write
 ///   guard, so the catalogue cannot widen the maintenance role past its row
 ///   boundary (schema rows, and rows it owns).

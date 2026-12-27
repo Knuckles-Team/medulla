@@ -1,9 +1,9 @@
 //! Memory snapshot rows on the request graph (MEDULLA-DURABLE-KERNEL-R085.3,
 //! R085.4, R085.6): the node layout and the reads of it.
 //!
-//! Layout: head `memsnap:<doc_id>`, revision `memrev:<doc_id>@<revision>`,
-//! retained candidate `memcand:<doc_id>@<n>` and acknowledgment
-//! `memack:<doc_id>`. This is the lowest crate the graph handler and the decide
+//! Layout: head `memsnap:<doc>`, revision `memrev:<doc>@<revision>`,
+//! retained candidate `memcand:<doc>@<n>` and acknowledgment `memack:<doc>`, where `<doc>` is the
+//! digest of the owner and the `doc_id` ([`DocKey::row_part`]). This is the lowest crate the graph handler and the decide
 //! handler both depend on, so both read the rows through one set of helpers.
 //! Writes are planned by the graph handler as a
 //! [`SnapshotPlan`](medulla_mutation_types::memory_sync::SnapshotPlan) and
@@ -12,7 +12,8 @@
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::rls::HELD_KEYS;
 use medulla_mutation_types::memory_sync::{
-    revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan, SnapshotRowWrite,
+    revision_node_id, DocKey, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan,
+    SnapshotRowWrite,
 };
 use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
@@ -90,18 +91,18 @@ pub fn decode_row<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Option<T> {
 }
 
 /// The node id of a document's head.
-pub fn head_node_id(doc: &DocId) -> String {
-    format!("memsnap:{}", doc.as_str())
+pub fn head_node_id(doc: &DocKey) -> String {
+    format!("memsnap:{}", doc.row_part())
 }
 
 /// The id prefix of a document's retained candidates.
-pub fn candidate_prefix(doc: &DocId) -> String {
-    format!("memcand:{}@", doc.as_str())
+pub fn candidate_prefix(doc: &DocKey) -> String {
+    format!("memcand:{}@", doc.row_part())
 }
 
 /// The node id of a document's acknowledgment.
-pub fn ack_node_id(doc: &DocId) -> String {
-    format!("memack:{}", doc.as_str())
+pub fn ack_node_id(doc: &DocKey) -> String {
+    format!("memack:{}", doc.row_part())
 }
 
 /// One typed row of `id`, if it exists and decodes.
@@ -111,12 +112,12 @@ pub fn load_row<T: for<'de> Deserialize<'de>>(core: &GraphCore, id: &str) -> Opt
 }
 
 /// The accepted head of `doc`, if any.
-pub fn load_head(core: &GraphCore, doc: &DocId) -> Option<MemorySnapshotHead> {
+pub fn load_head(core: &GraphCore, doc: &DocKey) -> Option<MemorySnapshotHead> {
     load_row::<RevisionRow>(core, &head_node_id(doc)).map(|row| row.head)
 }
 
 /// The head (`revision` `None`) or a retained revision, with its bytes.
-pub fn read(core: &GraphCore, doc: &DocId, revision: Option<u64>) -> Option<MemorySnapshotRead> {
+pub fn read(core: &GraphCore, doc: &DocKey, revision: Option<u64>) -> Option<MemorySnapshotRead> {
     let id = match revision {
         None => head_node_id(doc),
         Some(revision) => revision_node_id(doc, revision),
@@ -134,7 +135,12 @@ pub fn read_of(row: &[u8]) -> Option<MemorySnapshotRead> {
     })
 }
 
-/// Every head whose `doc_id` starts with `prefix`, in `doc_id` order.
+/// The place of a head in a list: `doc_id`, then owner. A `doc_id` holds no space.
+pub fn list_position(head: &MemorySnapshotHead) -> String {
+    format!("{} {}", head.doc_id.as_str(), head.owner)
+}
+
+/// Every head whose `doc_id` starts with `prefix`, in the order of [`list_position`].
 pub fn list_heads(core: &GraphCore, prefix: &str) -> Vec<MemorySnapshotHead> {
     let mut heads: Vec<MemorySnapshotHead> = core
         .get_nodes_by_label(HEAD_LABEL, usize::MAX)
@@ -143,12 +149,12 @@ pub fn list_heads(core: &GraphCore, prefix: &str) -> Vec<MemorySnapshotHead> {
         .map(|row| row.head)
         .filter(|head| head.doc_id.as_str().starts_with(prefix))
         .collect();
-    heads.sort_by(|a, b| a.doc_id.cmp(&b.doc_id));
+    heads.sort_by_cached_key(list_position);
     heads
 }
 
 /// The retained candidates of `doc`, with their numbers.
-pub fn candidates(core: &GraphCore, doc: &DocId) -> Vec<(u64, CandidateRow)> {
+pub fn candidates(core: &GraphCore, doc: &DocKey) -> Vec<(u64, CandidateRow)> {
     let prefix = candidate_prefix(doc);
     core.get_nodes_by_label(CANDIDATE_LABEL, usize::MAX)
         .into_iter()
@@ -181,10 +187,10 @@ pub enum SnapshotSlot {
 impl SnapshotSlot {
     /// The blob holder id: `memory_snapshot:<doc>@<n>` for revision `n`,
     /// `memory_snapshot:<doc>@c<n>` for candidate `n`.
-    pub fn holder_id(&self, doc: &DocId) -> String {
+    pub fn holder_id(&self, doc: &DocKey) -> String {
         match self {
-            Self::Revision(n) => format!("memory_snapshot:{}@{n}", doc.as_str()),
-            Self::Candidate(n) => format!("memory_snapshot:{}@c{n}", doc.as_str()),
+            Self::Revision(n) => format!("memory_snapshot:{}@{n}", doc.row_part()),
+            Self::Candidate(n) => format!("memory_snapshot:{}@c{n}", doc.row_part()),
         }
     }
 }
@@ -197,7 +203,7 @@ impl SnapshotSlot {
 /// resolution; an unresolved conflict candidate is never released.
 pub fn retention_plan(
     core: &GraphCore,
-    doc: &DocId,
+    doc: &DocKey,
     now_ms: u64,
     history_retention_s: u64,
     max_revisions: u64,
@@ -304,13 +310,14 @@ fn access_of(blob: &[u8]) -> serde_json::Map<String, serde_json::Value> {
 /// other row is private to the owner, so a withdrawn share closes the whole document at once
 /// (MEDULLA-DURABLE-KERNEL-R085.12).
 fn row_access(
-    doc: &DocId,
+    doc: &DocKey,
     id: &str,
     access: &serde_json::Map<String, serde_json::Value>,
 ) -> serde_json::Map<String, serde_json::Value> {
     let mut access = access.clone();
     if id != head_node_id(doc) {
         access.remove("_grants");
+        access.remove("_grant_rights");
         access.insert("_shared_scope".into(), "private".into());
         access.insert("_visibility".into(), "private".into());
     }
@@ -332,7 +339,9 @@ pub fn shared_as_head(blob: &[u8], head: &[u8]) -> Vec<u8> {
         "_owner",
         "_shared_scope",
         "_grants",
+        "_grant_rights",
         "_visibility",
+        medulla_graph_core::rls::KEPT_FOR_KEY,
     ] {
         row.remove(key);
         if let Some(value) = head.get(key) {
@@ -346,7 +355,7 @@ pub fn shared_as_head(blob: &[u8], head: &[u8]) -> Vec<u8> {
 /// the owner, the sharing or the markings of a document (MEDULLA-DURABLE-KERNEL-R085.12).
 pub fn with_stored_access(
     core: &GraphCore,
-    doc: &DocId,
+    doc: &DocKey,
     mut writes: Vec<SnapshotRowWrite>,
 ) -> Vec<SnapshotRowWrite> {
     let Some(head) = core.get_node_properties(&head_node_id(doc)) else {
@@ -365,7 +374,7 @@ pub fn with_stored_access(
 }
 
 /// Whether every row `plan` writes still has the access of the stored head.
-fn keeps_stored_access(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bool {
+fn keeps_stored_access(core: &GraphCore, doc: &DocKey, plan: &SnapshotPlan) -> bool {
     let Some(head) = core.get_node_properties(&head_node_id(doc)) else {
         return true;
     };
@@ -383,7 +392,7 @@ fn keeps_stored_access(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bo
 /// Whether `core` still holds the pre-image `plan` was decided against: the same
 /// head revision, the same owner, sharing and markings, and the same number of retained
 /// candidates of `doc`.
-pub fn plan_is_current(core: &GraphCore, doc: &DocId, plan: &SnapshotPlan) -> bool {
+pub fn plan_is_current(core: &GraphCore, doc: &DocKey, plan: &SnapshotPlan) -> bool {
     load_head(core, doc).map(|head| head.revision) == plan.base_revision
         && candidates(core, doc).len() as u64 == plan.base_candidates
         && keeps_stored_access(core, doc, plan)

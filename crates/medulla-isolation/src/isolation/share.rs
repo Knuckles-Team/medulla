@@ -11,13 +11,17 @@
 //! A commons share is the node's own `_shared_scope = commons`: no second copy of the node
 //! exists, so nothing can diverge from it and nothing needs reconciling.
 
+use medulla_graph_core::rls::{GrantRight, EVERY_READER};
 use medulla_identity_core_types_relations::segment::ShareScope;
+use std::collections::BTreeMap;
 use {medulla_identity_core_types::acl::ShareGrant, medulla_identity_core_types::acl::ShareRevoke};
 
 /// The node key of the share scope: `private`, `org` or `commons`.
 pub const SHARED_SCOPE_KEY: &str = "_shared_scope";
 /// The node key of the named grantees.
 pub const GRANTS_KEY: &str = "_grants";
+/// The node key of what each named grantee may do (MEDULLA-IDENTITY-R760.35).
+pub const GRANT_RIGHTS_KEY: &str = medulla_graph_core::rls::RLS_GRANT_RIGHTS_KEY;
 /// The node key of the owner.
 pub const OWNER_ID_KEY: &str = "_owner_id";
 
@@ -55,6 +59,8 @@ pub struct ShareState {
     pub shared_scope: String,
     /// `_grants`: the named grantees, sorted.
     pub grants: Vec<String>,
+    /// `_grant_rights`: what each of [`Self::grants`] may do, or everybody the node is open to.
+    pub rights: BTreeMap<String, GrantRight>,
     /// The share is with [`Self::grants`] only. It stays so when the last name is withdrawn:
     /// then only the owner reads the node.
     pub named: bool,
@@ -68,8 +74,26 @@ impl ShareState {
             owner_id: owner_id.map(str::to_string),
             shared_scope: SCOPE_PRIVATE.to_string(),
             grants: Vec::new(),
+            rights: BTreeMap::new(),
             named: false,
         }
+    }
+
+    /// The teams the node was written for. Their right stays until the share is withdrawn.
+    fn teams(&self) -> impl Iterator<Item = &String> {
+        self.rights
+            .iter()
+            .filter(|(_, right)| **right == GrantRight::WriteAndRemove)
+            .map(|(name, _)| name)
+    }
+
+    /// The names that may change the node by a share for writing.
+    pub fn writers(&self) -> Vec<String> {
+        self.rights
+            .iter()
+            .filter(|(_, right)| **right == GrantRight::Write)
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 
     /// Whether every member of the tenant reads the node.
@@ -151,14 +175,18 @@ pub enum ShareRefusal {
     NotOwner,
     /// The operation names another node than the state it applies to.
     NodeMismatch,
+    /// A product delegate shares for writing, which only the owner or an administrator does.
+    WritersNotOwn,
+    /// Everybody may write a node that stays shared with names only.
+    NodeIsNamed,
 }
 
 impl ShareRefusal {
     /// The registered refusal code.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::NotOwner => "ACCESS_DENIED",
-            Self::NodeMismatch => "INVALID_ARGUMENT",
+            Self::NotOwner | Self::WritersNotOwn => "ACCESS_DENIED",
+            Self::NodeMismatch | Self::NodeIsNamed => "INVALID_ARGUMENT",
         }
     }
 }
@@ -169,6 +197,16 @@ impl std::fmt::Display for ShareRefusal {
             Self::NotOwner => write!(
                 f,
                 "{}: only the owner or a kg:admin holder may change a share",
+                self.code()
+            ),
+            Self::WritersNotOwn => write!(
+                f,
+                "{}: only the owner or a kg:admin holder may share for writing",
+                self.code()
+            ),
+            Self::NodeIsNamed => write!(
+                f,
+                "{}: the node is shared with names; revoke the share before everybody may change it",
                 self.code()
             ),
             Self::NodeMismatch => write!(
@@ -188,6 +226,11 @@ impl std::fmt::Display for ShareRefusal {
 /// it withdraws the last of them, and only a revoke makes the node one that can be opened again.
 /// With `commons` it writes `_shared_scope = commons`. A revoke clears `_grants`
 /// and sets `private`.
+///
+/// A share is for reading. The grantees among `writers` may change the node, and the node states
+/// it for every name (MEDULLA-IDENTITY-R760.35). A team the node was written for stays named with
+/// its right while the node is shared with names; a private grant, a commons share and a revoke
+/// end it.
 pub fn share_transition(
     current: &ShareState,
     op: &ShareOp,
@@ -196,11 +239,18 @@ pub fn share_transition(
     if op.node_id() != current.node_id {
         return Err(ShareRefusal::NodeMismatch);
     }
-    if share_authority(current, actor).is_none() {
+    let Some(authority) = share_authority(current, actor) else {
         return Err(ShareRefusal::NotOwner);
+    };
+    if let (ShareAuthority::Delegate(_), ShareOp::Grant(grant)) = (&authority, op) {
+        let writes = |name: &String| current.rights.get(name) >= Some(&GrantRight::Write);
+        if !grant.writers.iter().all(writes) {
+            return Err(ShareRefusal::WritersNotOwn);
+        }
     }
     let mut next = ShareState {
         grants: Vec::new(),
+        rights: BTreeMap::new(),
         shared_scope: SCOPE_PRIVATE.to_string(),
         named: false,
         ..current.clone()
@@ -212,8 +262,27 @@ pub fn share_transition(
             }
             (ShareScope::Tenant, false) => {
                 next.shared_scope = SCOPE_ORG.to_string();
-                next.grants = grant.grantees.clone();
-                next.named = current.named || !grant.grantees.is_empty();
+                next.rights = grant
+                    .grantees
+                    .iter()
+                    .map(|name| {
+                        let writes = grant.writers.contains(name);
+                        let right = [GrantRight::Read, GrantRight::Write][usize::from(writes)];
+                        (name.clone(), right)
+                    })
+                    .collect();
+                for team in current.teams() {
+                    next.rights.insert(team.clone(), GrantRight::WriteAndRemove);
+                }
+                next.grants = next.rights.keys().cloned().collect();
+                next.named = current.named || !next.grants.is_empty();
+                if grant.writers.iter().any(|name| name == EVERY_READER) {
+                    if next.named {
+                        return Err(ShareRefusal::NodeIsNamed);
+                    }
+                    next.rights
+                        .insert(EVERY_READER.to_string(), GrantRight::Write);
+                }
             }
             // Private clears everything; Placement is refused when the payload
             // is built, so it never reaches here.

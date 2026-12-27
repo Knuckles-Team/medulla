@@ -42,7 +42,9 @@ mod response;
 
 use ingest::ingest_stream;
 
-/// Verified, privacy-safe authority for one request. Raw tenant, subject, policy,
+/// Verified, privacy-safe authority for one request. The keys and names of the stored records follow
+/// from the data key of the store and the tenant only: the secret and the policy version of the
+/// sign-in may change while records are stored (MEDULLA-DURABLE-KERNEL-R938). Raw tenant, subject, policy,
 /// role, scope, and delegation values never leave request memory.
 #[derive(Clone, Debug)]
 pub struct ModalityAuthority {
@@ -55,35 +57,30 @@ pub struct ModalityAuthority {
 
 impl ModalityAuthority {
     pub fn from_verified(
-        server_secret: &str,
+        media_root: &[u8; 32],
         claims: &RequestContextClaims,
         administrator: bool,
     ) -> Result<Self, String> {
-        if server_secret.is_empty() || claims.tenant.is_empty() || claims.policy_version.is_empty()
-        {
+        if claims.tenant.is_empty() || claims.policy_version.is_empty() {
             return Err("verified modality authority is incomplete".to_string());
         }
-        let tenant_token = keyed_token(server_secret, "tenant", &[&claims.tenant])?;
-        let policy_token = keyed_token(
-            server_secret,
-            "access-policy",
-            &[&claims.tenant, &claims.policy_version],
-        )?;
-        let purpose_token = keyed_token(server_secret, "purpose", &["served-modality-v1"])?;
+        let tenant_token = keyed_token(media_root, "tenant", &[&claims.tenant])?;
+        let policy_token = keyed_token(media_root, "access-policy", &[&claims.tenant])?;
+        let purpose_token = keyed_token(media_root, "purpose", &["served-modality-v1"])?;
         let partition_token = keyed_token(
-            server_secret,
+            media_root,
             "partition",
-            &[&claims.tenant, &claims.policy_version, "served-modality-v1"],
+            &[&claims.tenant, "served-modality-v1"],
         )?;
         let key_material = keyed_bytes(
-            server_secret,
+            media_root,
             "state-key",
-            &[&claims.tenant, &claims.policy_version, "served-modality-v1"],
+            &[&claims.tenant, "served-modality-v1"],
         )?;
         let lexeme_key = keyed_bytes(
-            server_secret,
+            media_root,
             "lexeme-key",
-            &[&claims.tenant, &claims.policy_version, "served-modality-v1"],
+            &[&claims.tenant, "served-modality-v1"],
         )?;
         let maximum_classification =
             if administrator || has_scope(claims, "modality:classification:restricted") {
@@ -149,8 +146,8 @@ fn has_scope(claims: &RequestContextClaims, expected: &str) -> bool {
     claims.scopes.iter().any(|scope| scope == expected)
 }
 
-fn keyed_bytes(secret: &str, domain: &str, values: &[&str]) -> Result<[u8; 32], String> {
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes())
+fn keyed_bytes(secret: &[u8], domain: &str, values: &[&str]) -> Result<[u8; 32], String> {
+    let mut mac = HmacSha256::new_from_slice(secret)
         .map_err(|_| "failed to derive modality authority".to_string())?;
     mac.update(domain.as_bytes());
     for value in values {
@@ -160,7 +157,7 @@ fn keyed_bytes(secret: &str, domain: &str, values: &[&str]) -> Result<[u8; 32], 
     Ok(mac.finalize().into_bytes().into())
 }
 
-fn keyed_token(secret: &str, domain: &str, values: &[&str]) -> Result<String, String> {
+fn keyed_token(secret: &[u8], domain: &str, values: &[&str]) -> Result<String, String> {
     Ok(hex::encode(keyed_bytes(secret, domain, values)?))
 }
 
@@ -909,8 +906,7 @@ mod tests {
             policy_version: "v1".to_string(),
             ..Default::default()
         };
-        ModalityAuthority::from_verified("bug-017-test-secret", &claims, true)
-            .expect("valid authority")
+        ModalityAuthority::from_verified(&[17; 32], &claims, true).expect("valid authority")
     }
 
     fn document_value(authority: &ModalityAuthority) -> DocumentData {

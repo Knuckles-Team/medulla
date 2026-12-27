@@ -39,7 +39,7 @@ use medulla_agent_types::{
     agent_library::AgentLibraryLifecycle, agent_library::AgentLibraryMutationContext,
 };
 use {
-    medulla_decision_policy_types::decision::approval::RecommendationApproval,
+    medulla_decision_policy_types::decision::approval::RecordedApproval,
     medulla_decision_statistical_types::decision::tool_set::{AskedTools, ToolSet},
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::digest,
@@ -184,7 +184,7 @@ pub fn candidate_facts(entries: &[AgentComponentEntry]) -> Result<Vec<CandidateF
 fn record_component(
     context: &AgentLibraryMutationContext,
     record: &DecisionRecord,
-    approval: Option<&RecommendationApproval>,
+    approval: Option<&RecordedApproval>,
 ) -> AgentComponentDraft {
     let hex = record
         .record_digest
@@ -269,7 +269,7 @@ pub trait DecisionRecordExt {
         context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
-        approval: Option<&RecommendationApproval>,
+        approval: Option<&RecordedApproval>,
     ) -> Result<AgentComponentWriteResult, String>;
 }
 
@@ -379,7 +379,7 @@ impl DecisionRecordExt for AgentLibraryStore {
         mut context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
-        approval: Option<&RecommendationApproval>,
+        approval: Option<&RecordedApproval>,
     ) -> Result<AgentComponentWriteResult, String> {
         validate_context(self, &context)?;
         if record.tenant_id != context.tenant_id {

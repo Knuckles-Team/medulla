@@ -464,6 +464,35 @@ fn apply_native_publication(
         *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
         return Ok(true);
     }
+    if let Method::DeleteRunCheckpoints {
+        tenant,
+        work_item_id,
+        run_id,
+        remover,
+        ..
+    } = method
+    {
+        use medulla_work_store::redb_store::work_item::checkpoint_removal::{delete, Deletion};
+        if generated_result.is_some() || batch.operations.len() != 1 {
+            return Err("a checkpoint deletion requires one operation".into());
+        }
+        let deletion = Deletion {
+            tenant,
+            work_item_id,
+            run_id,
+            caller: batch
+                .envelope
+                .operation()
+                .map(|op| op.authority.actor.as_str()),
+            administers: remover.as_ref().is_some_and(|actor| actor.any_item),
+        };
+        let result = delete(&mut tables.graph, graph_fname, &deletion, crypto)?;
+        let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::coordination::DeleteRunCheckpoints,
+        >(result)?;
+        *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
+        return Ok(true);
+    }
     if let Method::PublishCurrentPlan { request } = method {
         let actor = batch
             .envelope
@@ -498,6 +527,17 @@ pub(crate) fn apply_native_work_item_family_operation(
     crypto: DurableCrypto<'_>,
     committed_at_ms: u64,
 ) -> Result<(), String> {
+    let caller = batch
+        .envelope
+        .operation()
+        .map(|op| op.authority.actor.as_str());
+    medulla_work_store::redb_store::work_item::lease_holder::refuse_foreign_lease(
+        graph_fname,
+        method,
+        caller,
+        &tables.graph.nodes,
+        crypto,
+    )?;
     if apply_native_publication(
         graph_fname,
         method,
@@ -514,6 +554,7 @@ pub(crate) fn apply_native_work_item_family_operation(
             graph: graph_fname,
             batch_id: batch.batch_id.as_str(),
             method,
+            caller,
             nodes: &mut tables.graph.nodes,
             transitions: &mut tables.graph.work_item_transitions,
             holds: &mut tables.lane_holds,
@@ -540,6 +581,17 @@ pub(crate) fn apply_native_work_item_family_operation(
                 .to_string(),
         );
     }
+    let changed =
+        medulla_protocol_types_result_contract::result_contract::coordination::changed_work_item_ids(
+            &result, true,
+        )?;
+    medulla_work_store::redb_store::work_item::checkpoint_removal::settle(
+        &mut tables.graph,
+        graph_fname,
+        &changed,
+        crypto,
+        committed_at_ms,
+    )?;
     *generated_result = Some(rmp_serde::to_vec_named(&result).map_err(|e| e.to_string())?);
     Ok(())
 }

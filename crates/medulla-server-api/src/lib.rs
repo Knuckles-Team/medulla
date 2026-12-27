@@ -79,6 +79,9 @@ pub mod state;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod test_support;
 
+/// The writes the engine has admitted and not finished (MEDULLA-DURABLE-KERNEL-R034.2).
+pub mod sealed_write;
+
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod txn;

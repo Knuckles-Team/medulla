@@ -99,7 +99,9 @@ pub(crate) async fn fresh_memory_ids(
             &medulla_h_graph_gateway::graph_ops::memory_surface::node_id(&scope, id),
         )
         .is_some();
-    if stored || request.record.speaker.is_none() {
+    // What is derived from a session is for everybody in it, so a turn kept for one agent is not
+    // derived from.
+    if stored || request.record.speaker.is_none() || request.for_agent.is_some() {
         BTreeSet::new()
     } else {
         BTreeSet::from([id.to_string()])

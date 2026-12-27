@@ -20,6 +20,7 @@ pub mod consensus;
 pub mod delegated_actor;
 pub mod in_scope;
 pub mod method_errors;
+mod named_person;
 pub mod saga;
 
 pub use authorization::{
@@ -332,6 +333,8 @@ pub async fn dispatch_preamble_checks<'a>(
     // MEDULLA-DURABLE-KERNEL-R095.1002: a bus write names the verified tenant
     // and principal, never the request fields; a replica applies the stamp.
     if !state_machine_authorized {
+        named_person::check(&req.method, verified_context)
+            .map_err(|refusal| Box::new(Response::err(req.id, refusal)))?;
         authorization::stamp_bus_identity(&mut req.method, verified_context);
         stamp_work_item_actor(state, &mut req, verified_context).await?;
     }

@@ -148,3 +148,118 @@ impl RedbBackend {
         Ok(())
     }
 }
+
+/// One admitted write that the engine finishes for its caller (MEDULLA-DURABLE-KERNEL-R034.2).
+#[cfg(feature = "security")]
+pub struct SealedWriteAudit<'a> {
+    /// The verified tenant id of the caller.
+    pub tenant: &'a str,
+    /// The persistence id of the caller.
+    pub principal: &'a str,
+    /// Which kind of write.
+    pub kind: &'static str,
+    /// The id of its receipt.
+    pub receipt_id: &'a str,
+    /// When the caller had the write admitted.
+    pub sealed_at_ms: u64,
+}
+
+/// What an attempt to finish a write is, by the records of the attempts before it.
+#[cfg(feature = "security")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttemptRecord {
+    /// Nobody has made this attempt yet.
+    New,
+    /// It was made before, and the process ended in it or it failed.
+    Spent,
+}
+
+#[cfg(feature = "security")]
+impl RedbBackend {
+    /// Record that the engine begins attempt `attempt` to finish the write. The record is durable
+    /// before the attempt, so an attempt that ends the process counts.
+    pub async fn audit_attempt(
+        &self,
+        entry: &SealedWriteAudit<'_>,
+        attempt: u64,
+    ) -> Result<AttemptRecord, String> {
+        let reserved = medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial;
+        let receipt = self
+            .audit_sealed(entry, "receipt.finish", attempt, reserved)
+            .await?;
+        Ok(match receipt.replayed {
+            true => AttemptRecord::Spent,
+            false => AttemptRecord::New,
+        })
+    }
+
+    /// Record how attempt `attempt` ended.
+    pub async fn audit_attempt_end(
+        &self,
+        entry: &SealedWriteAudit<'_>,
+        attempt: u64,
+        finished: bool,
+    ) -> Result<(), String> {
+        use medulla_store::redb_store::{audit_machine::AuditEvent, audit_status::AuditStatus};
+        let status = AuditStatus::settled(match finished {
+            true => AuditEvent::Succeed,
+            false => AuditEvent::Fail,
+        });
+        self.audit_sealed(entry, "receipt.finish", attempt, status)
+            .await
+            .map(|_| ())
+    }
+
+    /// Record that the engine gave the write up.
+    pub async fn audit_given_up(&self, entry: &SealedWriteAudit<'_>) -> Result<(), String> {
+        use medulla_store::redb_store::audit_machine::{AuditEvent, AUDIT_MACHINE};
+        use medulla_store::redb_store::audit_status::AuditStatus;
+        for status in [
+            AUDIT_MACHINE.initial,
+            AuditStatus::settled(AuditEvent::Fail),
+        ] {
+            self.audit_sealed(entry, "receipt.refused", 0, status)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn audit_sealed(
+        &self,
+        entry: &SealedWriteAudit<'_>,
+        op: &str,
+        attempt: u64,
+        status: medulla_store::redb_store::audit_status::AuditStatus,
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
+        String,
+    > {
+        let receipt = hex::encode(sha2::Sha256::digest(entry.receipt_id.as_bytes()));
+        let evidence = [
+            ("finished_by", "engine".to_string()),
+            ("kind", entry.kind.to_string()),
+            ("sealed_at_ms", entry.sealed_at_ms.to_string()),
+        ];
+        let event = medulla_store::redb_store::OperationAuditEvent {
+            tenant: entry.tenant.to_string(),
+            principal: entry.principal.to_string(),
+            op: op.to_string(),
+            surface: "engine".to_string(),
+            params_sha256: receipt.clone(),
+            status,
+            request_id: format!("{receipt}:{attempt}"),
+            audit_class: "event".to_string(),
+            subject_iri: None,
+            policy_iri: None,
+            evidence: evidence
+                .map(|(key, value)| (key.to_string(), value))
+                .into_iter()
+                .collect(),
+        };
+        let chain = medulla_store::redb_store::read_audit_chain_scope(
+            entry.tenant,
+            &medulla_kernel::persist::sanitize("__commons__"),
+        );
+        self.audit_append(&chain, event).await
+    }
+}

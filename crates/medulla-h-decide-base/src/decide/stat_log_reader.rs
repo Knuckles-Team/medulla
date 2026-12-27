@@ -42,6 +42,17 @@ impl LogReader {
         }
     }
 
+    /// A reader of the rows `principal` keeps under its own key; it holds no role and no pack.
+    pub fn of_principal(tenant_id: &str, principal: &str) -> Self {
+        Self {
+            tenant_id: tenant_id.to_string(),
+            principal: principal.to_string(),
+            roles: Vec::new(),
+            retention: Retention::none(),
+            packs: PackSight::nothing(),
+        }
+    }
+
     /// A reader that restores compacted inputs from the served Blob CAS.
     pub async fn served(state: &SharedState, verified: &VerifiedRequestContext) -> Self {
         let (retention, packs) = {

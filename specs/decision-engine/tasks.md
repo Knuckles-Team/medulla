@@ -444,7 +444,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T375 [US4] MEDULLA-DECISION-ENGINE-R151.6 Hot-path proof
 - [ ] T376 [US7] MEDULLA-DECISION-ENGINE-R139.100 RETIRED: graph-backed source resolution is the `GraphIntake` family (R163).
 - [x] T377 [US2] MEDULLA-DECISION-ENGINE-R019.100.1 Evidence-stream references sealed into records
-- [ ] T378 [US2] MEDULLA-DECISION-ENGINE-R019.100.2 Approval receipt checked before commit: `approval.rs` with `RecommendationApproval`, `check_approval` and knob `commit.approval_max_age`; three `DecisionErrorCode` variants; fields on both commit requests and `DecisionPolicy`; checks first in both `commit` functions.
+- [ ] T378 [US2] MEDULLA-DECISION-ENGINE-R019.100.2 Approval receipt checked before commit: `approval.rs` with `RecordedApproval`, `check_approval` and knob `commit.approval_max_age`; three `DecisionErrorCode` variants; fields on both commit requests and `DecisionPolicy`; checks first in both `commit` functions.
 - [ ] T379 [US6] MEDULLA-DECISION-ENGINE-R029.100 Retrieval command config and inference-mode digest binding
 - [ ] T380 [US7] MEDULLA-DECISION-ENGINE-R140.100 Complexity-gated K-trajectory decision
 - [ ] T381 [US7] MEDULLA-DECISION-ENGINE-R140.101 Provenance-preserving trajectory projection and reinsertion
@@ -1048,6 +1048,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T954 [US7] MEDULLA-DECISION-ENGINE-R135.17.1 Replay record model and commit
 - [ ] T955 [US7] MEDULLA-DECISION-ENGINE-R135.17.2 Demotion at lookup, its refusal and its evidence
 - [ ] T956 [US7] MEDULLA-DECISION-ENGINE-R135.17.3 Hot-path proof: reported fallbacks demote a program
+- [ ] T3626 [US7] MEDULLA-DECISION-ENGINE-R135.18 A stored program belongs to who stored it
 - [ ] T957 [US7] MEDULLA-DECISION-ENGINE-R173.7 The engine moves core:editStatus: HarnessEdit serves the edit lifecycle through EditMachine
 - [ ] T958 [US7] MEDULLA-DECISION-ENGINE-R173.8 The mutation compiler refuses every caller write of editStatus; HarnessEdit gains Create
 - [ ] T969 [US7] MEDULLA-DECISION-ENGINE-R869 Action and decision provenance is queryable (rollup)
@@ -2590,3 +2591,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: The stored author must be the one the request was verified for.
   - Refusal triggers: ACCESS_DENIED, MEMORY_LINK_NOT_ALLOWED.
   - Accept: `pytest tests/memory/test_memory_links_served.py -q`.
+- [ ] T3600 [US8] MEDULLA-DECISION-ENGINE-R651.15 A memory can be kept for one agent of its owner
+  - Files: `crates/medulla-graph-core/src/rls.rs`, `crates/medulla-isolation/src/isolation/principal_rows.rs`, `crates/medulla-server-api-knob-config/src/carrier.rs`, `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`, `tests/memory/test_memory_for_one_agent_served.py`.
+  - Outcome: No agent must read a memory kept for another one.
+  - Refusal triggers: ACCESS_DENIED, PARAMETER_INVALID.
+  - Accept: `pytest tests/memory/test_memory_for_one_agent_served.py -q`.

@@ -6,6 +6,9 @@ pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
     pub graph: &'args str,
     pub batch_id: &'args str,
     pub method: &'args Method,
+    /// The verified caller of the batch, who holds the lease of a claim; `None` for a batch of
+    /// the engine itself.
+    pub caller: Option<&'args str>,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     /// The WorkItem transition ledger (MEDULLA-DURABLE-KERNEL-R028.2.1).
     pub transitions:
@@ -48,6 +51,7 @@ pub fn apply_work_item_rows(
         graph,
         batch_id,
         method,
+        caller,
         nodes,
         transitions,
         holds,
@@ -105,7 +109,7 @@ pub fn apply_work_item_rows(
         }
         Method::ClaimWorkItem { request } => apply_claim_work_item_row(
             graph,
-            request,
+            (request, caller),
             nodes,
             transitions,
             native_work_items,
@@ -211,6 +215,19 @@ pub fn apply_work_item_rows(
             policies,
             crypto,
         }),
+        Method::RecoverWorkItemLease {
+            tenant,
+            work_item_id,
+            recoverer,
+            ..
+        } => super::lease_holder::apply_recover_lease_row(
+            (graph, tenant, work_item_id),
+            recoverer.as_deref(),
+            committed_at_ms,
+            nodes,
+            transitions,
+            crypto,
+        ),
         Method::DeferWorkItem {
             tenant,
             work_item_id,

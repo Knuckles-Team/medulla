@@ -33,6 +33,7 @@ use medulla_decision_program_types::decision::program_store::TraceSource;
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::commit_op,
     medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::lookup_request,
+    medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::own_of,
     medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::trace,
     medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::Fixture,
     medulla_h_decide_stat_tests::decide::stat_tests::program_store_tests::GRAPH,
@@ -74,7 +75,10 @@ async fn replay_row_is_stored_once() {
     let first = commit(&h, "decider", replay(ReplayOutcome::Hit))
         .await
         .unwrap();
-    assert_eq!(first.key, replay_key("summarize-report", "run-7"));
+    assert_eq!(
+        first.key,
+        replay_key(&own_of(TENANT, "summarize-report"), "run-7")
+    );
     assert!(!first.replayed);
     let StoredRun::ProgramReplay { replay: stored } = &first.stored else {
         panic!("a replay row, got {:?}", first.stored);
@@ -112,7 +116,7 @@ async fn replay_row_is_stored_once() {
     let refused = commit(&h, "decider", broken).await.unwrap_err();
     assert!(refused.starts_with("PARAMETER_INVALID"), "{refused}");
     assert!(refused.contains("REPLAY_RECORD_INVALID"), "{refused}");
-    let key = replay_key("summarize-report", "run-8");
+    let key = replay_key(&own_of(TENANT, "summarize-report"), "run-8");
     assert!(h.store.decision_artifact(TENANT, &key).unwrap().is_none());
 }
 
@@ -173,14 +177,14 @@ async fn commit_writes_vectors_and_lookup_reads_them() {
     // The stored index, the phrasing node, its `phrasing_of` edge and one vector per node.
     let bytes =
         f.h.store
-            .decision_artifact(TENANT, &match_key("summarize-report"))
+            .decision_artifact(TENANT, &match_key(&own_of(TENANT, "summarize-report")))
             .unwrap()
             .expect("every commit stores an index");
     let index: ProgramMatchIndex = decode_artifact(&bytes, "program match index").unwrap();
     assert_eq!(index.slots.as_slice(), ["p0"]);
     assert!(index.space_digest.is_some());
-    let program_node = program_node_id("summarize-report");
-    let phrasing_node = phrasing_node_id("summarize-report", 0);
+    let program_node = program_node_id(&own_of(TENANT, "summarize-report"));
+    let phrasing_node = phrasing_node_id(&program_node, 0);
     assert!(f.core.get_node_properties(&phrasing_node).is_some());
     assert!(f
         .core
@@ -338,7 +342,7 @@ async fn each_match_refusal_names_its_code() {
         assert_eq!(run_rows(&f.h), 0, "{code} stores nothing");
         assert!(f
             .core
-            .get_node_properties(&program_node_id("summarize-report"))
+            .get_node_properties(&program_node_id(&own_of(TENANT, "summarize-report")))
             .is_none());
     }
     f.core
@@ -361,7 +365,7 @@ async fn each_match_refusal_names_its_code() {
     assert_eq!(run_rows(&f.h), 0);
     assert!(f
         .core
-        .get_node_properties(&program_node_id("summarize-report"))
+        .get_node_properties(&program_node_id(&own_of(TENANT, "summarize-report")))
         .is_none());
 
     // Lookup refusals.
@@ -649,6 +653,52 @@ async fn replay_fallbacks_demote_the_program() {
     .await
     .unwrap();
     assert_eq!(abstain_codes(&text), ["PROGRAM_DEMOTED"]);
+}
+
+/// The signature is known to everybody and the program is not: another person of the tenant finds
+/// nothing, blocks nothing and demotes nothing.
+// spec: MEDULLA-DECISION-ENGINE-R135.18
+#[tokio::test]
+async fn a_program_belongs_to_the_person_who_stored_it() {
+    let f = Fixture::new().await;
+    let program = commit_program(&f, "run-own", "own-task").await;
+    let other = VerifiedRequestContext::verified_for_test_in_tenant("recorder", TENANT);
+    let lookup = async |request: DecideRequest| {
+        decode::<DecisionBatch>(
+            medulla_h_decide::decide::statistical::handle_decide(&f.h.state, 7, &other, request)
+                .await,
+        )
+        .unwrap()
+    };
+    let text = with_text(
+        plain_lookup(&f.h, "own-task"),
+        "own-task",
+        "anything at all",
+    );
+    let near = with_text(plain_lookup(&f.h, "own-task"), "near-task", "own task");
+    for request in [plain_lookup(&f.h, "own-task"), text, near] {
+        assert_eq!(abstain_codes(&lookup(request).await), ["NO_PROGRAM"]);
+    }
+
+    // Replays of somebody else count for their own programs alone.
+    for index in 0..6 {
+        let mut row = replay(ReplayOutcome::Fallback);
+        row.task_signature = "own-task".into();
+        row.run_id = format!("other-{index}");
+        row.program_digest = Some(program.clone());
+        row.failed_step = Some(1);
+        commit(&f.h, "recorder", row).await.unwrap();
+    }
+    let answer = decide(&f.h, plain_lookup(&f.h, "own-task")).await.unwrap();
+    let record = &answer.records.as_slice()[0];
+    assert!(matches!(
+        record.outcome,
+        StatisticalOutcome::Advisory { .. }
+    ));
+    assert!(record
+        .premises
+        .iter()
+        .any(|p| p.fact == "program.replays=0"));
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R135.16.6

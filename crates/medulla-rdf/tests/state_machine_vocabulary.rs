@@ -1923,3 +1923,10 @@ fn object_root_machine_matches_its_ontology() {
     sm::assert_matches(&medulla_types_contract::object_root_machine::OBJECT_ROOT_MACHINE);
     sm::assert_extends_core("ObjectRoot");
 }
+
+// spec: MEDULLA-DURABLE-KERNEL-R034.2
+#[test]
+fn sealed_write_machine_matches_its_ontology() {
+    sm::assert_matches(&medulla_types_contract::sealed_write_machine::SEALED_WRITE_MACHINE);
+    sm::assert_extends_core("SealedWrite");
+}

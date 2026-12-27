@@ -2,8 +2,7 @@
 //!
 //! An ingest names no owner. A record and a source group therefore name the identity that first
 //! brought them in, and only that identity or `System` sends them again. The other rows of an
-//! ingest belong to no single source, as the position of a stream or an entity two sources
-//! mention: any ingest may replace them, and they are known by the ids the engine gives them.
+//! ingest belong to no single source, as an entity two sources mention: any ingest may replace them, and they are known by the ids the engine gives them.
 
 use serde_json::{Map, Value};
 
@@ -13,10 +12,12 @@ use medulla_graph_core::rls::BROUGHT_IN_BY_KEY;
 
 type Row = Map<String, Value>;
 
-/// The ids of the rows that name who brought them in: records, bookmarks, papers, groups,
-/// ontology proposals and the threads and messages of a transcript.
-const NAMED: [&str; 7] = [
+/// The ids of the rows that name who brought them in: records, the position of a stream
+/// (MEDULLA-INGEST-WORKER-R936), bookmarks, papers, groups, ontology proposals and the threads
+/// and messages of a transcript.
+const NAMED: [&str; 8] = [
     "source:",
+    "source-live-set:",
     "source_group:",
     "bookmark:",
     "paper:",
@@ -28,7 +29,7 @@ const NAMED: [&str; 7] = [
 /// The ids of the rows every ingest may replace: an id is a digest over the tenant and the parts
 /// of the row, or an id the engine checked. A record of an action is not among them: it is
 /// written once, and another content under its key is refused.
-const SHARED: [&str; 17] = [
+const SHARED: [&str; 16] = [
     "candidate_claim:",
     "chunk_facts:",
     "fact_entity:",
@@ -43,7 +44,6 @@ const SHARED: [&str; 17] = [
     CONTAINER,
     "source-enum-run:",
     "source-ingest:",
-    "source-live-set:",
     "source-reconcile-plan:",
     "source-relationship:",
 ];
@@ -174,7 +174,7 @@ pub fn name_who_brought_in(
             if id.starts_with("paper:") && is_stub(&row) {
                 continue;
             }
-            for key in ["_shared_scope", "_grants"] {
+            for key in ["_shared_scope", "_grants", "_grant_rights"] {
                 if let Some(kept) = before.get(key) {
                     row.insert(key.into(), kept.clone());
                 }
@@ -303,7 +303,7 @@ mod tests {
             is_shared_by_ingests(id, &rmp_serde::to_vec_named(&row).unwrap())
         };
         let none = || serde_json::json!({"type": "Tool"});
-        assert!(shared("source-live-set:1", none()) && shared("source:nameless", none()));
+        assert!(shared("source-enum-run:1", none()) && shared("source:nameless", none()));
         assert!(shared(
             "bookmark:1",
             serde_json::json!({SOURCE_RECORD_ID: "1"})
@@ -318,6 +318,7 @@ mod tests {
             "bookmark:1",
             "paper:1",
             "source_group:1",
+            "source-live-set:1",
             "ontology_proposal:1",
             "policycandidate:repo:1",
             "chunk:1",

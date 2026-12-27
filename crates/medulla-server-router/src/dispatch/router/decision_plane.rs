@@ -59,6 +59,73 @@ async fn commit_planned_write(
     Response::ok(req_id, plan.reply)
 }
 
+/// One curation operation. The graph write of a proposal is stored with its record, so the engine
+/// finishes it when the process stops before the graph has it (MEDULLA-DURABLE-KERNEL-R034.2).
+async fn commit_curation(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified: &VerifiedRequestContext,
+    op: medulla_decision_policy_types::knowledge_curation::CurationOp,
+) -> Response {
+    use medulla_decision_policy_types::knowledge_curation::CurationOp;
+    use medulla_h_decide_commit::decide::knowledge_curation;
+    #[cfg(feature = "redb")]
+    let proposed = match &op {
+        CurationOp::Propose { proposal, .. } => Some(proposal.proposal_id.clone()),
+        _ => None,
+    };
+    #[cfg(feature = "redb")]
+    let _worker = match &proposed {
+        Some(id) => Some(knowledge_curation::open_plan::lock_proposal(verified.tenant(), id).await),
+        None => None,
+    };
+    let response = match knowledge_curation::handle_knowledge_curation(state, verified, op).await {
+        Ok(plan) => commit_planned_write(state, req_id, verified, plan).await,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
+    #[cfg(feature = "redb")]
+    if let (Some(id), None) = (&proposed, response.refusal_text()) {
+        let closed = knowledge_curation::open_plan::close(state, verified.tenant(), id).await;
+        if let Err(refusal) = closed {
+            return Response::err(req_id, refusal);
+        }
+    }
+    response
+}
+
+/// Finish the open graph write of a curation proposal for the caller it was admitted for
+/// (MEDULLA-DURABLE-KERNEL-R034.2). `Ok` says that the graph has it.
+#[cfg(feature = "redb")]
+pub async fn finish_curation(
+    state: &Arc<RwLock<ServerState>>,
+    open: &medulla_h_decide_commit::decide::knowledge_curation::open_plan::OpenPlan,
+) -> Result<(), String> {
+    use medulla_h_decide_commit::decide::knowledge_curation::open_plan;
+    let (tenant, id) = (open.caller.tenant.as_str(), open.proposal_id.as_str());
+    let _worker = open_plan::lock_proposal(tenant, id).await;
+    if !open_plan::is_open(state, tenant, id).await? {
+        return Ok(());
+    }
+    let context = open.caller.context(&state.read().await.context, id);
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)?;
+    let graph = open.graph().to_string();
+    let cores = medulla_server_api::api::reentry::open_graphs(state, vec![graph]).await?;
+    let written = cores.iter().any(|(_, core)| core.has_node(open.node()));
+    if !written {
+        let plan = open.planned()?;
+        let work = medulla_server_ops::api::admin::saga::scope_admin_saga_authority(
+            authority,
+            commit_planned_write(state, 0, &context, plan),
+        );
+        let response = medulla_kernel::kernel::dispatch_support::finish_admitted_write(work).await;
+        if let Some(refusal) = response.refusal_text() {
+            return Err(refusal);
+        }
+    }
+    open_plan::close(state, tenant, id).await
+}
+
 async fn dispatch_write_back_method(
     ctx: DispatchCtx<'_>,
     method: Method,
@@ -532,19 +599,7 @@ async fn dispatch_decision_methods(
             .await
         }
         Method::KnowledgeCuration { op } => {
-            dispatch_boxed(async {
-                match medulla_h_decide_commit::decide::knowledge_curation::handle_knowledge_curation(
-                    state,
-                    verified_context,
-                    *op,
-                )
-                .await
-                {
-                    Ok(plan) => commit_planned_write(state, req.id, verified_context, plan).await,
-                    Err(refusal) => Response::err(req.id, refusal),
-                }
-            })
-            .await
+            dispatch_boxed(commit_curation(state, req.id, verified_context, *op)).await
         }
         Method::FrictionReport { op } => {
             dispatch_boxed(async {

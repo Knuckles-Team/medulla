@@ -53,6 +53,7 @@ pub struct WorkItemFenceKey<'args> {
 
 mod cancel;
 pub mod checkpoint;
+pub mod checkpoint_removal;
 mod claim;
 pub mod commit;
 pub mod control_lease;
@@ -61,6 +62,7 @@ pub mod current_plan;
 mod dispatch;
 pub mod effect;
 mod lease;
+pub mod lease_holder;
 pub mod machine;
 mod market;
 mod policy_record;

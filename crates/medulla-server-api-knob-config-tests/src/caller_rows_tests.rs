@@ -464,6 +464,7 @@ mod tests {
             tenant: "t",
             scopes: &[],
             in_agent_run: false,
+            reader: &medulla_graph_core::rls::Reader::Person,
         };
         let bob = authority("bob");
         for writer in [root, bob.row_writer().unwrap()] {
@@ -482,6 +483,21 @@ mod tests {
                 });
             }
         }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.46
+    #[test]
+    fn a_granted_right_deletes_no_rows_of_others() {
+        let alice = authority("alice");
+        let writer = alice.row_writer().unwrap();
+        let core = medulla_graph_core::graph::GraphCore::new();
+        core.add_node("own".into(), blob(json!({"_owner_id": "alice"})));
+        assert_eq!(writer.admit_delete(&core, "g", Some("bob")), Ok(()));
+        core.add_node("other".into(), blob(json!({"_owner_id": "bob"})));
+        let refused = writer.admit_delete(&core, "g", Some("bob")).unwrap_err();
+        assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+        assert!(!refused.contains("other'") && !refused.contains("bob"));
+        assert_eq!(writer.admit_delete(&core, "g", Some("alice")), Ok(()));
     }
 
     // spec: MEDULLA-IDENTITY-R944
@@ -509,10 +525,10 @@ mod tests {
             let refused = refused.unwrap_err();
             assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
             assert!(!refused.contains("marked'") && !refused.contains("secret"));
-            assert_eq!(writer.admit_delete(&core), Err(refused));
+            assert_eq!(writer.admit_delete(&core, "g", Some("alice")), Err(refused));
         }
         assert_eq!(judge(&holder), [Ok(()), Ok(())]);
-        assert_eq!(holder.admit_delete(&core), Ok(()));
+        assert_eq!(holder.admit_delete(&core, "g", Some("alice")), Ok(()));
         let mut layer = IsolationLayer::new();
         layer.register_agent(AgentIdentity {
             agent_id: "root".into(),
@@ -527,9 +543,10 @@ mod tests {
             tenant: "t",
             scopes: &[],
             in_agent_run: false,
+            reader: &medulla_graph_core::rls::Reader::Person,
         };
         assert!(root.admit_clear(&core, "g", None).is_err());
-        assert_eq!(root.admit_delete(&core), Ok(()));
+        assert_eq!(root.admit_delete(&core, "g", None), Ok(()));
     }
 
     /// What a change request says of its subject, its reviewers and its decision is written by the

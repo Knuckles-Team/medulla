@@ -14,7 +14,8 @@
 
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::{
-    RLS_GRANTS_KEY, RLS_OWNER_ID_KEY, RLS_OWNER_KEY, RLS_SHARED_SCOPE_KEY, RLS_VISIBILITY_KEY,
+    RLS_GRANTS_KEY, RLS_GRANT_RIGHTS_KEY, RLS_OWNER_ID_KEY, RLS_OWNER_KEY, RLS_SHARED_SCOPE_KEY,
+    RLS_VISIBILITY_KEY,
 };
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::wire::BatchOperation;
@@ -134,6 +135,7 @@ fn share_with_tenant(map: &mut Properties, exists: bool) -> bool {
         RLS_OWNER_ID_KEY,
         RLS_SHARED_SCOPE_KEY,
         RLS_GRANTS_KEY,
+        RLS_GRANT_RIGHTS_KEY,
         RLS_VISIBILITY_KEY,
     ];
     if exists || said.iter().any(|key| map.contains_key(*key)) {

@@ -1004,8 +1004,10 @@ pub struct SourceLiveSetMarker {
     pub committed_graph_version: u64,
     /// The mapping revision that batch was committed at.
     pub mapping_revision: u64,
-    /// The owner and tenant the commit chokepoint stamps on every node it creates
-    /// (MEDULLA-IDENTITY-R760.6). Read, never written: the stamp is the engine's.
+    /// The owner, the tenant and who first moved the stream, as the commit chokepoint stamps them
+    /// (MEDULLA-IDENTITY-R760.6). Read, never written: the stamps are the engine's.
+    #[serde(default, rename = "_brought_in_by", skip_serializing)]
+    _stamped_bringer: Option<String>,
     #[serde(default, rename = "_owner_id", skip_serializing)]
     _stamped_owner: Option<String>,
     #[serde(default, rename = "tenant", skip_serializing)]
@@ -1148,6 +1150,7 @@ pub async fn reconcile_batch(
         receipt_id: receipt_id.into(),
         committed_graph_version: ctx.graph_version.saturating_add(1),
         mapping_revision: entry_revision,
+        _stamped_bringer: None,
         _stamped_owner: None,
         _stamped_tenant: None,
     };

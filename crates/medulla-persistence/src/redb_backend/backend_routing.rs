@@ -144,13 +144,17 @@ impl RedbBackend {
         self.shard0().txn_recovery_cipher.clone()
     }
 
-    /// Whether this store seals its rows with a configured data key.
-    pub(super) fn has_data_key(&self) -> bool {
+    /// The media secret of the data key this store seals its rows with; `None` without a key.
+    pub(super) fn data_key_media_root(&self) -> Option<[u8; 32]> {
         #[cfg(feature = "security")]
-        let configured = self.shard0().cipher.is_some();
+        let root = self
+            .shard0()
+            .cipher
+            .as_ref()
+            .map(|cipher| cipher.media_root());
         #[cfg(not(feature = "security"))]
-        let configured = false;
-        configured
+        let root = None;
+        root
     }
 
     /// The rule that keeps a backup and [`Self::reshard_graph`] apart.

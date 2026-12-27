@@ -73,6 +73,7 @@ fn sync(request_id: &str, action: SyncAction) -> Method {
         request: Box::new(SyncRequest {
             request_id: RequestId::new(request_id).expect("request id"),
             doc_id: DocId::new(DOC).expect("doc id"),
+            owner: None,
             doc_kind: Default::default(),
             action,
             admit_receipt_digests: Vec::new(),
@@ -125,7 +126,16 @@ fn submit(request_id: &str, expected: Option<u64>, content: &str) -> Method {
 
 async fn read(state: &test_support::SharedState, id: u64, revision: Option<u64>) -> Response {
     let doc_id = DOC.to_string();
-    send(state, id, Method::ReadMemorySnapshot { doc_id, revision }).await
+    send(
+        state,
+        id,
+        Method::ReadMemorySnapshot {
+            doc_id,
+            revision,
+            owner: None,
+        },
+    )
+    .await
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R085.3
@@ -217,6 +227,7 @@ async fn authorized_read_list_and_cursor_isolation() {
             request: Box::new(SyncRequest {
                 request_id: RequestId::new(format!("list-{doc}")).expect("request id"),
                 doc_id: DocId::new(doc).expect("doc id"),
+                owner: None,
                 doc_kind: Default::default(),
                 action: SyncAction::Submit {
                     expected_revision: None,
@@ -285,6 +296,7 @@ async fn wire_methods_reach_durable_gateway() {
         request: Box::new(SyncRequest {
             request_id: RequestId::new("forged").expect("request id"),
             doc_id: DocId::new(DOC).expect("doc id"),
+            owner: None,
             doc_kind: Default::default(),
             action: SyncAction::Submit {
                 expected_revision: None,
@@ -313,6 +325,7 @@ async fn wire_methods_reach_durable_gateway() {
         Method::ReadMemorySnapshot {
             doc_id: "forged".to_string(),
             revision: None,
+            owner: None,
         },
     )
     .await;
@@ -646,6 +659,7 @@ async fn conflicts_survive_gc_and_retention_refusal() {
         Method::ReadMemorySnapshot {
             doc_id: "notes/b.md".to_string(),
             revision: None,
+            owner: None,
         },
     )
     .await;
@@ -777,6 +791,28 @@ async fn send_as(
     graph: &str,
     method: Method,
 ) -> Response {
+    // The clients of this file share the document of the first one, and say so.
+    send_exactly(state, agent, id, graph, of_alpha(method)).await
+}
+
+/// `method` with the owner of the shared document where it names none.
+fn of_alpha(mut method: Method) -> Method {
+    let owner = match &mut method {
+        Method::SyncMemorySnapshot { request, .. } => &mut request.owner,
+        Method::ReadMemorySnapshot { owner, .. } => owner,
+        _ => return method,
+    };
+    owner.get_or_insert_with(|| CLIENT_ALPHA.to_string());
+    method
+}
+
+async fn send_exactly(
+    state: &test_support::SharedState,
+    agent: &str,
+    id: u64,
+    graph: &str,
+    method: Method,
+) -> Response {
     test_support::dispatch(
         state,
         common::signed_request_as(SECRET, id, graph, agent, method),
@@ -807,6 +843,7 @@ async fn complete_memory_sync_journey() {
         Method::ReadMemorySnapshot {
             doc_id: DOC.to_string(),
             revision: None,
+            owner: None,
         },
     )
     .await;
@@ -936,6 +973,7 @@ async fn complete_memory_sync_journey() {
         Method::ReadMemorySnapshot {
             doc_id: DOC.to_string(),
             revision: None,
+            owner: None,
         },
     )
     .await;
@@ -957,6 +995,7 @@ async fn complete_memory_sync_journey() {
         Method::ReadMemorySnapshot {
             doc_id: DOC.to_string(),
             revision: None,
+            owner: None,
         },
     )
     .await;
@@ -973,6 +1012,7 @@ async fn complete_memory_sync_journey() {
             Method::ReadMemorySnapshot {
                 doc_id: DOC.to_string(),
                 revision: None,
+                owner: None,
             },
         )
         .await;
@@ -995,6 +1035,7 @@ async fn complete_memory_sync_journey() {
                 Method::ReadMemorySnapshot {
                     doc_id: DOC.to_string(),
                     revision: Some(1),
+                    owner: None,
                 },
             )
             .await,
@@ -1032,6 +1073,13 @@ async fn memory_rows(
         .collect()
 }
 
+/// The part the row ids of the shared document have in common.
+#[cfg(feature = "security")]
+fn shared_doc() -> String {
+    let doc = DocId::new(DOC).expect("doc id");
+    medulla_mutation_types::memory_sync::DocKey::new(CLIENT_ALPHA, &doc).row_part()
+}
+
 #[cfg(feature = "security")]
 fn named(mut method: Method, doc: &str) -> Method {
     if let Method::SyncMemorySnapshot { request, .. } = &mut method {
@@ -1046,7 +1094,7 @@ async fn change_head(
     state: &test_support::SharedState,
     change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) {
-    let id = format!("memsnap:{DOC}");
+    let id = format!("memsnap:{}", shared_doc());
     let bytes = {
         let s = state.read().await;
         let core = &s.registry.get(GRAPH).unwrap().core;
@@ -1087,7 +1135,7 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
     })
     .await;
     let refused = send_as(&state, CLIENT_OUTSIDE, 3, GRAPH, submit("b1", None, "x")).await;
-    assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+    assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
     let again: SyncOutcome = json_of(
         send_as(
             &state,
@@ -1122,7 +1170,7 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
         assert!(refused.error_detail.unwrap_or_default().contains(DOC));
     }
     let outside = send_as(&state, CLIENT_OUTSIDE, 20, GRAPH, submit("b2", None, "x")).await;
-    assert_eq!(outside.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+    assert_eq!(outside.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
     assert!(!format!("{outside:?}").contains(DOC));
     assert_eq!(memory_rows(&state).await, before);
 
@@ -1133,7 +1181,7 @@ async fn a_head_of_an_earlier_version_is_never_answered_as_absent() {
     })
     .await;
     let marked = send_as(&state, CLIENT_ALPHA, 21, GRAPH, submit("a3", None, "x")).await;
-    assert_eq!(marked.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+    assert_eq!(marked.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
 }
 
 /// A row that somebody else keeps under the id of a document row is not written over.
@@ -1150,7 +1198,7 @@ async fn a_sync_never_replaces_the_row_of_another_under_a_document_id() {
     )
     .await;
     let planted = Method::AddNode {
-        node_id: format!("memack:{DOC}"),
+        node_id: format!("memack:{}", shared_doc()),
         properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"note": "mine"})).unwrap(),
     };
     let stored = send_as(&state, CLIENT_OUTSIDE, 2, GRAPH, planted).await;
@@ -1175,7 +1223,8 @@ async fn a_sync_never_replaces_the_row_of_another_under_a_document_id() {
 #[cfg(feature = "security")]
 async fn head_access(state: &test_support::SharedState) -> Vec<Option<serde_json::Value>> {
     let rows = memory_rows(state).await;
-    let head: serde_json::Value = rmp_serde::from_slice(&rows[&format!("memsnap:{DOC}")]).unwrap();
+    let head: serde_json::Value =
+        rmp_serde::from_slice(&rows[&format!("memsnap:{}", shared_doc())]).unwrap();
     medulla_graph_core::rls::HELD_KEYS
         .iter()
         .map(|key| head.get(*key).cloned())
@@ -1247,6 +1296,7 @@ async fn a_save_keeps_the_owner_and_the_sharing_and_a_reader_does_not_save() {
     let reader_reads = Method::ReadMemorySnapshot {
         doc_id: DOC.to_string(),
         revision: None,
+        owner: None,
     };
     let read = send_as(&state, CLIENT_OUTSIDE, 20, GRAPH, reader_reads).await;
     assert_eq!(json_of::<MemorySnapshotRead>(read).content, "text 4");
@@ -1345,6 +1395,7 @@ async fn a_withdrawn_share_closes_every_row_of_the_document() {
     let older = |revision| Method::ReadMemorySnapshot {
         doc_id: DOC.to_string(),
         revision,
+        owner: None,
     };
     let read = send_as(&state, CLIENT_BETA, 6, GRAPH, older(Some(1))).await;
     assert_eq!(json_of::<MemorySnapshotRead>(read).content, "text one");
@@ -1420,7 +1471,7 @@ fn later_requests() -> [(&'static str, Method); 5] {
 // spec: MEDULLA-DURABLE-KERNEL-R085.12
 #[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_name_of_another_person_is_in_use_and_tells_nothing_more() {
+async fn a_document_of_another_person_tells_nothing() {
     let (dir, _backend, state) = durable_graph(
         SECRET,
         ENCRYPTION_KEY,
@@ -1451,7 +1502,7 @@ async fn a_name_of_another_person_is_in_use_and_tells_nothing_more() {
     for (id, (request_id, text)) in (3..).zip(saves) {
         let save = submit(request_id, None, text);
         let refused = send_as(&state, CLIENT_OUTSIDE, id, GRAPH, save).await;
-        assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NAME_IN_USE"));
+        assert_eq!(refused.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
         assert!(refused.result.is_none(), "{refused:?}");
         let answer = format!("{refused:?}");
         for told in [
@@ -1526,7 +1577,7 @@ async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
     };
     // The row of an earlier version names no author.
     for (number, author) in [(1, None), (2, Some(CLIENT_OUTSIDE))] {
-        let id = format!("memcand:{DOC}@{number}");
+        let id = format!("memcand:{}@{number}", shared_doc());
         test_support::store_row(&state, GRAPH, &id, encode_row(&row(author))).await;
     }
     let before = memory_rows(&state).await;
@@ -1545,7 +1596,7 @@ async fn a_conflict_of_a_person_without_the_document_is_not_offered() {
             assert_eq!(answer.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
         }
         let point = Method::GetNodeProperties {
-            node_id: format!("memcand:{DOC}@{candidate_revision}"),
+            node_id: format!("memcand:{}@{candidate_revision}", shared_doc()),
         };
         let point = send_as(&state, CLIENT_ALPHA, id * 10 + 5, GRAPH, point).await;
         assert!(!format!("{point:?}").contains("outside text"));
@@ -1668,6 +1719,7 @@ async fn search_state_wire_reaches_the_gateway() {
             Method::ReadMemorySnapshot {
                 doc_id: DOC.to_string(),
                 revision: None,
+                owner: None,
             },
         ),
     )
@@ -1849,6 +1901,7 @@ async fn state_evidence_lists_four_digests() {
             Method::ReadMemorySnapshot {
                 doc_id: note_doc.to_string(),
                 revision: None,
+                owner: None,
             },
         )
         .await,
@@ -2215,4 +2268,59 @@ async fn two_engines_in_one_process_hold_their_own_capacity() {
         answers[0]
     );
     assert!(answers[1].error.is_none(), "{:?}", answers[1]);
+}
+
+/// Two people use one name; neither learns of the other, and a shared document is named with its
+/// owner.
+// spec: MEDULLA-DURABLE-KERNEL-R085.13
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread")]
+async fn two_people_use_one_name_without_knowing() {
+    let (_dir, _backend, state) = durable_graph(
+        SECRET,
+        ENCRYPTION_KEY,
+        "memory-sync-names",
+        journey_isolation(),
+        GRAPH,
+    )
+    .await;
+    let read_of = |owner: Option<&str>| Method::ReadMemorySnapshot {
+        doc_id: DOC.to_string(),
+        revision: None,
+        owner: owner.map(str::to_owned),
+    };
+    let texts = [
+        (CLIENT_ALPHA, "alpha text"),
+        (CLIENT_OUTSIDE, "outside text"),
+    ];
+    for (id, (person, text)) in (2..).zip(texts) {
+        let save = submit("same", None, text);
+        let saved: SyncOutcome = json_of(send_exactly(&state, person, id, GRAPH, save).await);
+        let SyncOutcome::Accepted { head } = saved else {
+            panic!("the name is free for {person}: {saved:?}");
+        };
+        assert_eq!((head.owner.as_str(), head.revision), (person, 1));
+    }
+    for (id, (person, text)) in (10..).zip(texts) {
+        let own: MemorySnapshotRead =
+            json_of(send_exactly(&state, person, id, GRAPH, read_of(None)).await);
+        assert_eq!(own.content, text);
+    }
+    // One of another person and one of nobody are refused alike, for a read and for a save.
+    let mut refusals = Vec::new();
+    for (id, owner) in [(20, CLIENT_ALPHA), (30, "nobody")] {
+        let mut save = submit(&format!("s{id}"), None, "x");
+        if let Method::SyncMemorySnapshot { request, .. } = &mut save {
+            request.owner = Some(owner.to_string());
+        }
+        for (step, method) in (0..).zip([read_of(Some(owner)), save]) {
+            let answer = send_exactly(&state, CLIENT_OUTSIDE, id + step, GRAPH, method).await;
+            assert_eq!(answer.error.as_deref(), Some("MEMSYNC_NOT_AVAILABLE"));
+            refusals.push(answer.error_detail);
+        }
+    }
+    assert_eq!(refusals[..2], refusals[2..]);
+    // A client of the team of the owner reads it by its owner.
+    let read = send_exactly(&state, CLIENT_BETA, 40, GRAPH, read_of(Some(CLIENT_ALPHA))).await;
+    assert_eq!(json_of::<MemorySnapshotRead>(read).content, "alpha text");
 }

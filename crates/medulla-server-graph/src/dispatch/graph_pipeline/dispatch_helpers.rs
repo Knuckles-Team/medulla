@@ -525,7 +525,7 @@ pub async fn apply_served_modality(
         };
         // Media is stored only where the whole store is encrypted. The write is refused here,
         // before the replicated and the local path part.
-        if !persistence.reopens_sealed_values() {
+        if persistence.media_root().is_none() {
             return Response::err(
                 ctx.req_id,
                 "MODALITY_DATA_KEY_REQUIRED: this server stores its rows without a data key; \

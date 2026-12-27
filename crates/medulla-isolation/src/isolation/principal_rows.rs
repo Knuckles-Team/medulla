@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use medulla_graph_core::graph::{props_carry_label, GraphView};
+use medulla_graph_core::rls::{KeptFor, Reader, KEPT_FOR_KEY};
 use medulla_identity_core_types_relations::segment::{
     owner_or_matching_scope, KnowledgeUnit, ShareScope, UnitPrincipal,
 };
@@ -29,15 +30,18 @@ pub struct ReadPrincipal {
     id: String,
     persistence_id: String,
     tenant: String,
+    reader: Reader,
 }
 
 impl ReadPrincipal {
     /// `persistence_id` is the hashed form of `id`, which metadata records name their owner by.
-    pub fn new(id: &str, persistence_id: String, tenant: &str) -> Self {
+    /// `reader` says whether the person reads or one of the agents.
+    pub fn new(id: &str, persistence_id: String, tenant: &str, reader: Reader) -> Self {
         Self {
             id: id.to_owned(),
             persistence_id,
             tenant: tenant.to_owned(),
+            reader,
         }
     }
 }
@@ -51,11 +55,13 @@ pub fn is_label(row: &Map<String, Value>, label: &str) -> bool {
     props_carry_label(row, label)
 }
 
-/// Whether the stored row names one of the labels anywhere, in one pass and without decoding it.
+/// Whether the stored row names one of the labels or an agent it is kept for, in one pass and
+/// without decoding it.
 fn mentions_a_label(blob: &[u8]) -> bool {
     blob.iter().enumerate().any(|(at, byte)| {
-        matches!(byte, b'K' | b'P' | b'C' | b'I')
-            && std::iter::once(KNOWLEDGE_UNIT_LABEL)
+        matches!(byte, b'K' | b'P' | b'C' | b'I' | b'_')
+            && [KNOWLEDGE_UNIT_LABEL, KEPT_FOR_KEY]
+                .into_iter()
                 .chain(METADATA_LABELS)
                 .any(|label| blob[at..].starts_with(label.as_bytes()))
     })
@@ -97,7 +103,8 @@ pub fn node_unit(id: &str, row: &Map<String, Value>) -> Option<(KnowledgeUnit, U
 }
 
 /// Whether the row `id` belongs to a principal that does not share it with the reader. Any row
-/// that is neither a knowledge unit nor principal metadata belongs to none.
+/// that is neither a knowledge unit nor principal metadata belongs to none. A row kept for one
+/// agent is kept from every other one, and from a reader nobody names.
 ///
 /// `reader` is absent for work that knows no principal; it reads only what is shared. A unit whose
 /// owner or sharing can not be read is kept from everybody but `agent` as the owner of the row.
@@ -107,6 +114,12 @@ pub fn kept_from(
     reader: Option<&ReadPrincipal>,
     agent: &str,
 ) -> bool {
+    if !reader
+        .map_or(&Reader::Unknown, |reader| &reader.reader)
+        .sees(KeptFor::of(row).as_ref())
+    {
+        return true;
+    }
     if is_label(row, KNOWLEDGE_UNIT_LABEL) && unit_is_kept(id, row, reader, agent) {
         return true;
     }
@@ -186,6 +199,32 @@ pub fn blob_kept_from(
             .is_ok_and(|row| kept_from(id, &row, reader().as_ref(), agent))
 }
 
+/// Remove from `view` every row kept for one agent, for a copy that others read later.
+pub fn remove_rows_of_agents(view: &mut GraphView) {
+    let kept: HashSet<String> = view
+        .node_properties
+        .iter()
+        .filter(|(_, blob)| !Reader::Unknown.sees_blob(blob))
+        .map(|(id, _)| id.clone())
+        .collect();
+    remove_nodes(view, &kept);
+}
+
+/// Remove the nodes `kept` from `view`, with their edges.
+fn remove_nodes(view: &mut GraphView, kept: &HashSet<String>) {
+    if kept.is_empty() {
+        return;
+    }
+    for id in kept {
+        if let Some(index) = view.node_map.remove(id) {
+            view.graph.remove_node(index);
+        }
+        view.node_properties.remove(id);
+    }
+    view.edge_properties
+        .retain(|(source, target), _| !kept.contains(source) && !kept.contains(target));
+}
+
 /// Remove from `view` every row a principal keeps from the reader, and count the knowledge units
 /// among them for the read audit (MEDULLA-IDENTITY-R023.5).
 pub fn remove_kept_rows(view: &mut GraphView, reader: Option<&ReadPrincipal>, agent: &str) {
@@ -204,16 +243,7 @@ pub fn remove_kept_rows(view: &mut GraphView, reader: Option<&ReadPrincipal>, ag
         }
     }
     view.hidden_units += units;
-    if !kept.is_empty() {
-        for id in &kept {
-            if let Some(index) = view.node_map.remove(id) {
-                view.graph.remove_node(index);
-            }
-            view.node_properties.remove(id);
-        }
-        view.edge_properties
-            .retain(|(source, target), _| !kept.contains(source) && !kept.contains(target));
-    }
+    remove_nodes(view, &kept);
     remove_edges_of_unseen_records(view);
 }
 
@@ -268,7 +298,7 @@ mod tests {
     }
 
     fn reader(id: &str) -> ReadPrincipal {
-        ReadPrincipal::new(id, format!("hash-of-{id}"), "acme")
+        ReadPrincipal::new(id, format!("hash-of-{id}"), "acme", Reader::Person)
     }
 
     fn left(core: &GraphCore, reader: Option<&ReadPrincipal>, agent: &str) -> (Vec<String>, usize) {

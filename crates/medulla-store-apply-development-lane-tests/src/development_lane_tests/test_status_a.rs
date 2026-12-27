@@ -65,6 +65,7 @@ fn native_same_branch_and_worktree_races_leave_one_winner() {
                 &Method::ReserveDevelopmentLane { request },
                 TEST_NOW,
                 DurableCrypto::none(),
+                &|_, _| Ok(()),
             )
             .expect("branch race transaction");
             rmp_serde::from_slice::<DevelopmentLaneResult>(&bytes)
@@ -85,6 +86,7 @@ fn native_same_branch_and_worktree_races_leave_one_winner() {
                 &Method::ReserveDevelopmentLane { request },
                 TEST_NOW,
                 DurableCrypto::none(),
+                &|_, _| Ok(()),
             )
             .expect("branch race transaction");
             rmp_serde::from_slice::<DevelopmentLaneResult>(&bytes)
@@ -297,6 +299,7 @@ fn native_same_branch_and_worktree_races_leave_one_winner() {
                 &Method::ReserveDevelopmentLane { request },
                 TEST_NOW,
                 DurableCrypto::none(),
+                &|_, _| Ok(()),
             )
             .expect("worktree race transaction");
             rmp_serde::from_slice::<DevelopmentLaneResult>(&bytes)
@@ -317,6 +320,7 @@ fn native_same_branch_and_worktree_races_leave_one_winner() {
                 &Method::ReserveDevelopmentLane { request },
                 TEST_NOW,
                 DurableCrypto::none(),
+                &|_, _| Ok(()),
             )
             .expect("worktree race transaction");
             rmp_serde::from_slice::<DevelopmentLaneResult>(&bytes)

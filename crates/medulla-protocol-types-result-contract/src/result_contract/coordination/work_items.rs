@@ -77,6 +77,19 @@ pub enum WorkItemCancelOutcome {
     Cancelled,
 }
 
+/// The outcome a `RecoverWorkItemLease` answers with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum WorkItemRecoverOutcome {
+    /// No WorkItem with this id is visible to the caller.
+    Missing,
+    /// Nobody holds a lease of the WorkItem; nothing changed.
+    NotLeased,
+    /// The lease ended; the WorkItem can be claimed again when an attempt is left.
+    Recovered,
+}
+
 /// A terminal-direction WorkItem transition (`CommitWorkItemResult`,
 /// `CancelWorkItem`). The WorkItem id and fence are present once the item was found;
 /// the fence is present only when the transition applied.

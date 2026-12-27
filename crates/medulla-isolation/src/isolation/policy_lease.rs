@@ -502,6 +502,8 @@ impl PolicyDecisionLease {
             &self.originating_principal,
             format!("principal:sha256:{hashed}"),
             &self.tenant,
+            // A lease outlives the request and does not hold the run it was asked for in.
+            medulla_graph_core::rls::Reader::Unknown,
         )
     }
 

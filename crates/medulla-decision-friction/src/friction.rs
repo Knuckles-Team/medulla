@@ -452,6 +452,12 @@ pub enum FrictionOp {
 }
 
 impl FrictionOp {
+    /// Whether the operation approves something in the name of its caller: no run does that for its
+    /// person (MEDULLA-IDENTITY-R760.40).
+    pub fn approves(&self) -> bool {
+        matches!(self, Self::Transition { transition, .. } if transition.to == FrictionState::Approved)
+    }
+
     /// Whether the op writes: `Report` and `Transition` do, `Group` and `Get` do not.
     pub fn is_mutation(&self) -> bool {
         matches!(self, Self::Report { .. } | Self::Transition { .. })

@@ -102,9 +102,12 @@ class Desk:
     def connect(self, context: dict[str, object]) -> SyncMedullaClient:
         return connect(self.socket_path, context)
 
-    def run_of_agent(self, *, own: bool = False) -> tuple[SyncMedullaClient, str]:
+    def run_of_agent(
+        self, *, own: bool = False, named: bool = True
+    ) -> tuple[SyncMedullaClient, str]:
         """A client that acts for ada inside one run of the agent. ``own``: ada's own
-        session names the delegation, not a host that acts for others."""
+        session names the delegation, not a host that acts for others. ``named``: the
+        delegation says which agent runs."""
         run, delegation = f"run-{uuid.uuid4().hex}", f"dlg-{uuid.uuid4().hex}"
         record = {
             "tenant": TEST_TENANT,
@@ -112,7 +115,7 @@ class Desk:
             "tool": "",
             "kind": "agent_run",
             "run_id": run,
-            "agent": self.agent,
+            **({"agent": self.agent} if named else {}),
             "operations": ["memory:read", "memory:write", "node:read", "node:write"],
             "expires_at": int(time.time() * 1000) + 600_000,
         }
@@ -132,6 +135,7 @@ def remember(
     client: SyncMedullaClient, text: str, links: list[tuple[str, str]], **more: Any
 ) -> str:
     name = more.pop("memory_id", f"m-{uuid.uuid4().hex}")
+    for_agent = more.pop("for_agent", None)
     record = {
         "memory_id": name,
         "tenant": TEST_TENANT,
@@ -147,6 +151,8 @@ def remember(
         "embedding": VECTOR,
         "links": [{"relation": rel, "target": to} for rel, to in links],
     }
+    if for_agent is not None:
+        request["for_agent"] = for_agent
     client._send("MemoryRemember", {"request": request}, GRAPH)
     return name
 

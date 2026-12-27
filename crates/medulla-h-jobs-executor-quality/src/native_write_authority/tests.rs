@@ -118,6 +118,14 @@ fn writes(tenant: &str) -> Vec<(&'static str, Value)> {
             "result_ref": null})),
         ),
         (
+            "RecoverWorkItemLease",
+            json!({"tenant": tenant, "work_item_id": "w", "idempotency_key": "k"}),
+        ),
+        (
+            "DeleteRunCheckpoints",
+            json!({"tenant": tenant, "work_item_id": "w", "run_id": "r", "idempotency_key": "k"}),
+        ),
+        (
             "CancelWorkItem",
             json!({"tenant": tenant, "work_item_id": "w",
             "idempotency_key": "k", "now_ms": 1}),

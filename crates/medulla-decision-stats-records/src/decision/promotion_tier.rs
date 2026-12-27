@@ -43,9 +43,7 @@ pub fn tier_gate(
         return Err(TIER_SELF_REVIEW);
     }
     if ctx.current.is_some_and(|current| current > tier) {
-        let approved = review.is_some_and(|review| {
-            review.tier == tier && !review.approver_principal.is_empty() && ctx.approver_in_team
-        });
+        let approved = review.is_some_and(|review| review.tier == tier && ctx.approver_in_team);
         return if approved {
             Ok(())
         } else {
@@ -54,7 +52,7 @@ pub fn tier_gate(
     }
     let review = review
         .filter(|review| review.tier == tier)
-        .filter(|review| !review.reviewer_team.is_empty() && !review.approver_principal.is_empty())
+        .filter(|review| !review.reviewer_team.is_empty())
         .ok_or(TIER_REVIEW_MISSING)?;
     if !ctx.approver_in_team {
         return Err(TIER_REVIEW_MISSING);
@@ -98,7 +96,7 @@ mod tests {
         TierReview {
             tier,
             reviewer_team: team.into(),
-            approver_principal: "principal:ana".into(),
+            approval_ref: None,
             eval_report_ref: None,
         }
     }

@@ -165,7 +165,10 @@ def test_a_merge_lays_the_part_a_branch_wrote_over_the_row(
 
 
 @pytest.mark.spec("MEDULLA-ENGINE-PARITY-R009.5")
-@pytest.mark.parametrize("source", ["VALUES ('{id}', 'new')", "SELECT id, 'new' FROM nodes WHERE id = '{id}'"])
+@pytest.mark.parametrize(
+    "source",
+    ["VALUES ('{id}', 'new')", "SELECT id, 'new' FROM nodes WHERE id = '{id}'"],
+)
 def test_on_conflict_holds_for_a_stored_node(stored, source: str) -> None:
     client, target, _ = stored
     rows = source.format(id=target.node)

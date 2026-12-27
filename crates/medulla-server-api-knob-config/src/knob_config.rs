@@ -479,6 +479,16 @@ knobs! {
     capacity_build_slot_queue_ttl_ms: u64 = "capacity.build_slot.queue_ttl_ms", U64(7_200_000), [1_000, 604_800_000], "ms", Tunable;
     /// Seconds between two capacity-lease sweeps (MEDULLA-PLACEMENT-R786.4).
     capacity_sweep_secs: u64 = "capacity.sweep_secs", U64(5), [1, 3_600], "s", Tunable;
+    /// Seconds between two sweeps of commits that nobody finished (MEDULLA-DURABLE-KERNEL-R034.2).
+    receipt_sweep_secs: u64 = "receipt.sweep_secs", U64(30), [1, 3_600], "s", Tunable;
+    /// Open receipts one step of the sweep reads (MEDULLA-DURABLE-KERNEL-R034.2).
+    receipt_page: u64 = "receipt.page", U64(256), [1, 10_000], "receipts", Tunable;
+    /// How often the engine tries to finish a commit before it gives it up (MEDULLA-DURABLE-KERNEL-R034.2).
+    receipt_attempts: u64 = "receipt.attempts", U64(5), [1, 100], "attempts", Tunable;
+    /// How long one attempt to finish a commit takes at most (MEDULLA-DURABLE-KERNEL-R034.2).
+    receipt_attempt_secs: u64 = "receipt.attempt_secs", U64(30), [1, 3_600], "s", Tunable;
+    /// How long a sealed commit that is written nowhere waits for its caller (MEDULLA-DURABLE-KERNEL-R034.2).
+    receipt_keep_unwritten_secs: u64 = "receipt.keep_unwritten_secs", U64(86_400), [60, 31_536_000], "s", Tunable;
     /// Primitive graph edge cap (MEDULLA-DECISION-ENGINE-R036.100.2).
     primitive_max_edges: u64 = "primitive.max_edges", U64(256), [16, 1_024], "edges", Tunable;
     /// Most rows the steps and workflow parts of a composed execution answer keep (MEDULLA-CQ-ORCH-R008.2).

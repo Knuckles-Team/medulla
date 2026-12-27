@@ -441,6 +441,9 @@ pub struct GraphTxnState {
     /// Whether a run of an agent opened the transaction or took part in it. Its writes are judged
     /// before the plan is sealed, so a recovered plan does not say it again.
     pub in_agent_run: bool,
+    /// Who takes part in the transaction, for the rows kept for one agent; `None` before a request
+    /// names it.
+    pub reader: Option<medulla_graph_core::rls::Reader>,
 }
 
 /// One staged time-series measurement batch (CONCEPT:MEDULLA-KG.backend.cross-modal-atomic-commit). Carries the decoded points
@@ -526,6 +529,7 @@ impl GraphTxnState {
             plan_writeback: Vec::new(),
             replaced: Default::default(),
             in_agent_run: false,
+            reader: None,
         }
     }
 

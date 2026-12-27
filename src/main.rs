@@ -721,6 +721,11 @@ async fn spawn_optional_service_listeners(
     args: &Args,
 ) -> Result<(), Box<dyn std::error::Error>> {
     spawn_metrics_listener(args.metrics_addr.as_deref()).await?;
+    // ── Commits the last process left half written (MEDULLA-DURABLE-KERNEL-R034.2) ─────
+    // Finished before any listener opens, so no request reads one graph with a commit and another
+    // without it.
+    #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+    medulla_server::open_receipts::finish_at_start(state).await;
     spawn_sparql_listener(state, args.sparql_addr.as_deref()).await?;
     spawn_policy_export_listener(state, args.policy_export_addr.as_deref()).await?;
     run_fuseki_startup_health_check();
@@ -2200,6 +2205,19 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
             medulla_server_api_knob_config::knob_config::knobs().foreign_sqlite_poll_interval_ms,
             "attached_sqlite_poll",
             move || server_startup::attached_poll_tick(poll_state.clone()),
+        );
+    }
+
+    // ── Commits that nobody saw end (MEDULLA-DURABLE-KERNEL-R034.2) ─────────────────
+    // A part that was refused, or a store that did not answer, leaves a commit in one graph and
+    // not in another. The sweep finishes it for its caller.
+    #[cfg(all(feature = "sparql-http", feature = "redb"))]
+    {
+        let receipt_state = state.clone();
+        spawn_periodic_sweep(
+            medulla_server_api_knob_config::knob_config::knobs().receipt_sweep_secs,
+            "open_receipts",
+            move || medulla_server::open_receipts::tick(receipt_state.clone()),
         );
     }
 

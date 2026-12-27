@@ -14,11 +14,11 @@ use medulla_catalog_source_types::stewardship::{
     StewardRole, StewardshipAssignment, StewardshipScope,
 };
 
-use super::share::{GRANTS_KEY, SHARED_SCOPE_KEY};
+use super::share::{GRANTS_KEY, GRANT_RIGHTS_KEY, SHARED_SCOPE_KEY};
 
 /// The fields an approval writes onto a dataset node, and the only ones a steward's elevated
 /// access may change.
-pub const APPROVAL_FIELDS: [&str; 2] = [SHARED_SCOPE_KEY, GRANTS_KEY];
+pub const APPROVAL_FIELDS: [&str; 3] = [SHARED_SCOPE_KEY, GRANTS_KEY, GRANT_RIGHTS_KEY];
 
 /// Whether the stored property blob is a stewardship assignment node. A cheap byte probe keeps
 /// every other node from paying a decode.

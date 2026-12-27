@@ -217,6 +217,41 @@ def provision_pack_admin_agent(
     return PACK_ADMIN_AGENT
 
 
+def person_session(person: str, *teams: str) -> SyncMedullaClient:
+    """A client of ``person`` in a session of their own, who holds the Admin capability.
+    ``teams``: the teams the administrator registers the person in.
+
+    What a person decides (an approval, a review, a policy bind) the engine takes from
+    the verified caller only (MEDULLA-IDENTITY-R760.39), so a served test
+    signs in as them.
+    """
+    socket_path = os.environ["GRAPH_SERVICE_SOCKET"]
+    system = SyncMedullaClient.connect(
+        socket_path=socket_path, verified_context=request_context()
+    )
+    try:
+        for role in ("commons-access", PACK_ADMIN_CAP_ROLE):
+            system.rbac.add_role(role)
+        for action in ("Read", "Write"):
+            system.rbac.add_grant("commons-access", {"Graph": "__commons__"}, action)
+        system.rbac.add_grant(PACK_ADMIN_CAP_ROLE, "All", "Admin", "Allow")
+        system.consensus.register_identity(
+            person,
+            "Agent",
+            sorted(teams),
+            ["commons-access", PACK_ADMIN_CAP_ROLE],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
+    return SyncMedullaClient.connect(
+        socket_path=socket_path,
+        graph_name="__commons__",
+        verified_context=request_context(agent_id=person),
+    )
+
+
 def strict_server_env(
     state_dir: str, *, auth_secret: str, persist_dir: str | None = None
 ) -> dict[str, str]:

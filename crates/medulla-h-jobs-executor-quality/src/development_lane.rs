@@ -17,6 +17,8 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 pub struct HandleContext<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
+    /// The persistence id of the verified caller.
+    pub caller: String,
     pub persistence: &'a Option<Arc<dyn PersistenceBackend>>,
     #[cfg(feature = "raft")]
     pub multi_raft: &'a Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
@@ -190,7 +192,7 @@ async fn commit(
     };
     operation
         .backend
-        .commit_development_lane(&operation.graph, method, operation.now_ms)
+        .commit_development_lane(&operation.graph, method, operation.now_ms, &ctx.caller)
         .await
         .map(|receipt| Response::ok(ctx.req_id, declared(&receipt)))
         .unwrap_or_else(|error| {

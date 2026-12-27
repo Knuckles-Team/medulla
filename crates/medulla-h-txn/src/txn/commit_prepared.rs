@@ -23,7 +23,7 @@ pub(super) fn commit_prepared_authorize(
             )));
         }
     };
-    if !consensus_apply_is_authorized() {
+    if !plan_was_judged() {
         if let Err(denied) = check_graph_access(
             &s.isolation,
             caller,

@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import TEST_TENANT
+from conftest import TEST_TENANT, person_session
 from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by name)
     authenticated_plan_client,
 )
@@ -114,6 +114,7 @@ def _review(
 
 
 def _record(client: Any, review: dict[str, Any]) -> dict[str, Any]:
+    """Record ``review`` as ``client``."""
     from medulla import decision_client as dc
 
     return client._send(
@@ -124,6 +125,15 @@ def _record(client: Any, review: dict[str, Any]) -> dict[str, Any]:
             )
         },
     )
+
+
+def _reviewed(review: dict[str, Any]) -> dict[str, Any]:
+    """Record ``review`` as its reviewer, a person in a session of their own."""
+    reviewer = person_session(review["reviewer"])
+    try:
+        return _record(reviewer, review)
+    finally:
+        reviewer.close()
 
 
 def _subject(repo: str) -> dict[str, Any]:
@@ -206,7 +216,7 @@ def _active(client: Any, repo: str) -> str | None:
 
 
 def _activate(client: Any, review: dict[str, Any]) -> None:
-    evidence = _record(client, review)
+    evidence = _reviewed(review)
     assert evidence["recorded"] == "policy_review", evidence
     record = _decide(client, review)
     assert "promotion.verdict=promote" in [p["fact"] for p in record["premises"]]
@@ -269,14 +279,14 @@ def test_missing_or_modified_review_preserves_prior_policy(
         assert _active(client, repo) == prior
 
         # A modified review (another reviewer under the recorded receipt) is refused.
-        _record(client, revised)
+        _reviewed(revised)
         modified = json.loads(json.dumps(revised))
         modified["reviewer"] = "mallory"
         with pytest.raises(Exception, match="POLICY_REVIEW_MISMATCH"):
-            _record(client, modified)
+            _reviewed(modified)
         # The first source's review no longer holds for the re-indexed source.
         with pytest.raises(Exception, match="POLICY_REVIEW_STALE"):
-            _record(client, _review(_candidates_of(first), f"stale-{repo}"))
+            _reviewed(_review(_candidates_of(first), f"stale-{repo}"))
         assert _active(client, repo) == prior
     finally:
         client.close()
@@ -314,7 +324,7 @@ def test_review_activate_and_decide_uses_active_rule(
         review = _review(_candidates(client, repo), f"activate-{repo}")
         # The author cannot approve their own set: the gate abstains and nothing moves.
         selfie = _review(_candidates(client, repo), f"self-{repo}", reviewer="alice")
-        _record(client, selfie)
+        _reviewed(selfie)
         abstained = _decide(client, selfie)
         assert "promotion.verdict=promote" not in [
             p["fact"] for p in abstained["premises"]

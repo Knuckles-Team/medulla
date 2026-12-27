@@ -206,6 +206,9 @@ fn judge(method: &Method, rows: &mut RowsSoFar<'_>, records: RecordWrites) -> Re
         if !records.authors() {
             crate::authority_guard::refuse_changed_author(current.as_ref(), after.as_ref())?;
         }
+        if let Some(after) = &after {
+            medulla_graph_core::rls::refuse_unreadable_rights(after)?;
+        }
         if let (Some(after), false) = (&after, by_machine) {
             for kind in stateful_records() {
                 refuse_moved(&kind, write.node_id(), current.as_ref(), after)?;

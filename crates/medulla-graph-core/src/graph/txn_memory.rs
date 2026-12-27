@@ -126,6 +126,7 @@ impl<'a> GraphTxn<'a> {
             }
             obj.insert(k, v);
         }
+        self.keep_for_the_agent_of(&children, &mut obj);
         obj.entry("type".to_string())
             .or_insert_with(|| serde_json::json!("SummaryNode"));
         obj.insert("summary_level".to_string(), serde_json::json!(level));
@@ -242,6 +243,22 @@ impl<'a> GraphTxn<'a> {
         (tx_from_min, tx_to_max, any_open)
     }
 
+    /// Keep the row `made` for the agent that the rows it is made of are kept for, and for the
+    /// person alone when they name several (MEDULLA-DECISION-ENGINE-R651.15).
+    fn keep_for_the_agent_of(
+        &self,
+        sources: &[String],
+        made: &mut serde_json::Map<String, serde_json::Value>,
+    ) {
+        use crate::rls::{KeptFor, KEPT_FOR_KEY};
+        let of_sources = sources
+            .iter()
+            .map(|id| self.node_object(id).and_then(|row| KeptFor::of(&row)));
+        if let Some(kept) = KeptFor::of_all(of_sources.chain([KeptFor::of(made)])) {
+            made.insert(KEPT_FOR_KEY.to_string(), kept.stored().into());
+        }
+    }
+
     /// Build the semantic node object: merge onto any existing node (upsert),
     /// then caller props, then the computed markers (caller values win).
     pub(super) fn build_semantic_object(
@@ -258,6 +275,7 @@ impl<'a> GraphTxn<'a> {
             }
             obj.insert(k, v);
         }
+        self.keep_for_the_agent_of(cluster, &mut obj);
         obj.entry("type".to_string())
             .or_insert_with(|| serde_json::json!("SemanticMemory"));
         obj.insert(

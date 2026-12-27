@@ -190,7 +190,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T120 MEDULLA-IDENTITY-R736 Engine scopes for arbora's served operations: reuse or add, decided per scope
 - [ ] T121 MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions
 - [ ] T122 MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym; the engine derives it
-- [ ] T123 MEDULLA-IDENTITY-R739 One scope `skills:review`; platform or team review is the reviewer's graph role; the author never reviews
+- [ ] T123 MEDULLA-IDENTITY-R739 One scope `skills:review`; platform or team review follows the registered teams of the reviewer; the author never reviews
 - [ ] T124 MEDULLA-IDENTITY-R740 One read-only method serves the layered configuration of its caller
 - [ ] T125 MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, check and disable inside the identity `mfa` ops
 - [ ] T126 MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
@@ -613,6 +613,66 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: none.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_front_door_served.py -q`.
+- [ ] T3596 [US1] MEDULLA-IDENTITY-R760.35 A share is for reading unless its owner says otherwise
+  - Files: `crates/medulla-graph-core/src/rls.rs`, `crates/medulla-isolation/src/isolation/row_write.rs`, `crates/medulla-isolation/src/isolation/share.rs`, `crates/medulla-server-api-knob-config/src/caller_rows.rs`, `tests/identity/test_share_rights_served.py`.
+  - Outcome: The stored right must decide every write.
+  - Refusal triggers: ACCESS_DENIED, INVALID_ARGUMENT.
+  - Accept: `pytest tests/identity/test_share_rights_served.py -q`.
+- [ ] T3612 [US1] MEDULLA-IDENTITY-R760.45 A row open to the tenant is changed by others only when its owner says so
+  - Files: `crates/medulla-graph-core/src/rls.rs`, `crates/medulla-isolation/src/isolation/row_write.rs`, `crates/medulla-isolation/src/isolation/share.rs`, `crates/medulla-identity-core-types/src/acl.rs`, `tests/identity/test_share_rights_served.py`.
+  - Outcome: The engine must change an open row of somebody else only when its owner opened it for changes.
+  - Refusal triggers: ACCESS_DENIED, INVALID_ARGUMENT.
+  - Accept: `pytest tests/identity/test_share_rights_served.py -q`.
+- [ ] T3613 [US1] MEDULLA-IDENTITY-R760.46 A graph with rows of other people is deleted only by its owner or an administrator
+  - Files: `crates/medulla-server-api-knob-config/src/caller_rows.rs`, `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs`, `tests/identity/test_delete_shared_graph_served.py`.
+  - Outcome: No granted right must remove a row of another person.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_delete_shared_graph_served.py -q`.
+- [ ] T3614 [US1] MEDULLA-IDENTITY-R760.47 The ids of stored queries belong to the engine
+  - Files: `crates/medulla-row-guards/src/authority_guard.rs`, `tests/identity/test_steering_records_served.py`.
+  - Outcome: The engine must refuse a write under such an id.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_steering_records_served.py -q`.
+- [ ] T3597 [US1] MEDULLA-IDENTITY-R760.36 Ask rights to decide by their own name
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-server-api-knob-config/src/authority_context.rs`, `tests/identity/test_rights_by_name_served.py`.
+  - Outcome: No aggregate scope must hold a right to decide.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_rights_by_name_served.py -q`.
+- [ ] T3598 [US1] MEDULLA-IDENTITY-R760.37 Give the state of the installation a right of its own
+  - Files: `crates/medulla-capabilities/src/scopes.rs`, `crates/medulla-h-query-read-explain-handlers/src/request_cancel.rs`, `tests/identity/test_rights_by_name_served.py`.
+  - Outcome: A call must end no request of another tenant.
+  - Refusal triggers: ACCESS_DENIED, DELEGATION_UNKNOWN.
+  - Accept: `pytest tests/identity/test_rights_by_name_served.py -q`.
+- [ ] T3599 [US1] MEDULLA-IDENTITY-R760.38 Ask a right to write where a record is stored
+  - Files: `crates/medulla-capabilities/src/domains/ingestion.rs`, `crates/medulla-capabilities/src/scopes.rs`.
+  - Outcome: A right to read must store nothing.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_rights_by_name_served.py -q`.
+- [ ] T3601 [US1] MEDULLA-IDENTITY-R760.39 Who approves is the verified caller, in an act of its own
+  - Files: `crates/medulla-h-decide-base/src/decide/stat_approval.rs`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/named_person.rs`, `tests/identity/test_who_decides_served.py`.
+  - Outcome: No request must state who approved.
+  - Refusal triggers: ACCESS_DENIED, APPROVAL_MISSING, APPROVAL_USED, APPROVAL_WITHDRAWN.
+  - Accept: `pytest tests/identity/test_who_decides_served.py -q`.
+- [ ] T3602 [US1] MEDULLA-IDENTITY-R760.40 A run approves nothing in the name of its person
+  - Files: `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/named_person.rs`.
+  - Outcome: A run must approve nothing.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_who_decides_served.py -q`.
+- [ ] T3603 [US1] MEDULLA-IDENTITY-R760.41 A lease is held by who claimed it
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/lease_holder.rs`, `crates/medulla-store-apply/src/redb_store/store_native.rs`, `tests/identity/test_lease_holder_served.py`.
+  - Outcome: The engine must refuse a caller who did not claim the lease.
+  - Refusal triggers: LEASE_HELD_BY_ANOTHER.
+  - Accept: `pytest tests/identity/test_lease_holder_served.py -q`.
+- [ ] T3604 [US1] MEDULLA-IDENTITY-R760.42 The author of a policy is who wrote it
+  - Files: `crates/medulla-h-decide/src/decide/stat_learning.rs`.
+  - Outcome: A request must not state the author of a policy.
+  - Refusal triggers: POLICY_REVIEW_MISMATCH.
+  - Accept: `pytest tests/identity/test_who_decides_served.py -q`.
+- [ ] T3605 [US1] MEDULLA-IDENTITY-R760.43 A read of the identity records costs no write lock
+  - Files: `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs`.
+  - Outcome: A read must not stop the writers.
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_identity_reads_served.py -q`.
 - [ ] T3497 [US1] MEDULLA-IDENTITY-R760.31 Name the writer and the request in the audit line of a write
 - [x] T3538 [US1] MEDULLA-IDENTITY-R760.32 A given decision and a legal hold are not written by a plain write
 - [x] T3545 MEDULLA-IDENTITY-R760.10 Only the media runtime writes the rows of its records

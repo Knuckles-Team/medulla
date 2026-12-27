@@ -216,15 +216,25 @@ async fn open_txn(
     to_ledger: Vec<Method>,
     to_journal: Vec<Method>,
 ) {
+    open_txn_of(state, ledger, (TENANT, id), to_ledger, to_journal).await;
+}
+
+async fn open_txn_of(
+    state: &Arc<RwLock<ServerState>>,
+    ledger: &medulla_graph_core::graph::GraphCore,
+    (tenant_scope, id): (&str, &str),
+    to_ledger: Vec<Method>,
+    to_journal: Vec<Method>,
+) {
     let mut txn = GraphTxnState::new(
         ledger,
         NewTxnArgs {
             graph: LEDGER.to_string(),
-            tenant_scope: TENANT.to_string(),
+            tenant_scope: tenant_scope.to_string(),
             begin_version: ledger.version(),
             isolation: medulla_server_api::txn::IsolationLevel::Snapshot,
             predicate: None,
-            agent: receipts::txn_owner_scope(TENANT, CALLER).expect("the owner scope"),
+            agent: receipts::txn_owner_scope(tenant_scope, CALLER).expect("the owner scope"),
             now_ms: now_ms(),
         },
     );
@@ -391,7 +401,7 @@ async fn cut_after_ledger(
                 principal: Some(&principal),
             },
             batch::CommitScope {
-                tenant: TENANT,
+                tenant: &txn.tenant_scope,
                 graph: LEDGER,
             },
             &child,
@@ -503,6 +513,123 @@ async fn a_half_written_commit_names_its_graphs_and_can_be_finished() {
         .core
         .clone();
     assert_eq!(journal.edge_count(), 1);
+    close_test_state(state, backend, dir).await;
+}
+
+/// A half-written commit of [`CALLER`] whose identity is gone since, as a stop of the process
+/// leaves it: the state, the store and the open receipt.
+async fn half_written_by_a_caller_who_is_gone(
+    label: &str,
+    to_journal: Vec<Method>,
+) -> (
+    Arc<RwLock<ServerState>>,
+    Arc<dyn PersistenceBackend>,
+    Arc<RedbBackend>,
+    PathBuf,
+) {
+    let (state, backend, ledger, dir) = two_graphs(label).await;
+    let authority = lifecycle_authority("half", [7; 32]);
+    let key = (authority.tenant_scope(), "half");
+    let work = async {
+        open_txn_of(&state, &ledger, key, vec![node("account", 2)], to_journal).await;
+        cut_after_ledger(&state, &backend, &ledger, "half").await;
+    };
+    saga_scope(&authority, work).await;
+    state.write().await.isolation = medulla_isolation::isolation::IsolationLayer::new();
+    let store: Arc<dyn PersistenceBackend> = backend.clone();
+    (state, store, backend, dir)
+}
+
+async fn saga_scope<T>(
+    authority: &CarrierAuthority,
+    work: impl std::future::Future<Output = T>,
+) -> T {
+    medulla_server_ops::api::admin::saga::scope_admin_saga_authority(authority.clone(), work).await
+}
+
+fn open_receipts(
+    backend: &RedbBackend,
+) -> Vec<medulla_protocol_types::mutation_batch::MutationBatchRecord> {
+    let read = backend.admin_mutations_read().expect("the receipts");
+    medulla_transaction::read_open_sealed(&read, "", 10).expect("the open receipts")
+}
+
+/// The rights were judged when the plan was sealed: the engine finishes it, as the caller, though
+/// the caller could not write any more. A second run changes nothing.
+// spec: MEDULLA-DURABLE-KERNEL-R034.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_engine_finishes_a_half_written_commit_of_a_caller_who_is_gone() {
+    let (state, store, backend, dir) =
+        half_written_by_a_caller_who_is_gone("txn-engine-finish", vec![node("entry", 2)]).await;
+    let authority = lifecycle_authority("half", [8; 32]);
+    let tenant = Some(authority.tenant_scope());
+    let own = saga_scope(
+        &authority,
+        commit(&state, 1, Some(CALLER), "half", None, None, tenant),
+    )
+    .await;
+    assert_eq!(own.error.as_deref(), Some("ACCESS_DENIED"), "{own:?}");
+
+    let open = open_receipts(&backend);
+    let [record] = open.as_slice() else {
+        panic!("one receipt is open, got {}", open.len());
+    };
+    assert!(finish_sealed::is_transaction(record));
+    let caller = finish_sealed::sealed_caller(&store, record).expect("the caller");
+    assert_eq!(
+        (caller.tenant.as_str(), caller.agent.as_str()),
+        (TENANT, CALLER)
+    );
+    let progress = finish_sealed::progress(&store, record)
+        .await
+        .expect("the parts");
+    assert_eq!(progress.written, [LEDGER]);
+    assert_eq!(progress.missing, [JOURNAL]);
+
+    for _ in 0..2 {
+        finish_sealed::finish(&state, record)
+            .await
+            .expect("finished");
+        assert_eq!(value_of(&backend, LEDGER, "account").await, Some(2));
+        assert_eq!(value_of(&backend, JOURNAL, "entry").await, Some(2));
+        assert!(open_receipts(&backend).is_empty());
+    }
+    drop(store);
+    close_test_state(state, backend, dir).await;
+}
+
+/// A commit that the engine gives up has ended: the refusal names the parts, and every repeat
+/// answers it.
+// spec: MEDULLA-DURABLE-KERNEL-R034.2
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_commit_the_engine_gives_up_answers_the_same_refusal_to_every_repeat() {
+    let (state, store, backend, dir) =
+        half_written_by_a_caller_who_is_gone("txn-engine-give-up", vec![edge("a", "b")]).await;
+    let record = open_receipts(&backend).remove(0);
+    let cause = finish_sealed::finish(&state, &record)
+        .await
+        .expect_err("the journal cannot take the edge");
+    let refusal = finish_sealed::give_up(&state, &record, &cause)
+        .await
+        .expect("the receipt ends");
+    for part in [
+        "TRANSACTION_PARTIALLY_COMMITTED: ".to_string(),
+        format!("written: '{LEDGER}'"),
+        format!("missing: '{JOURNAL}'"),
+    ] {
+        assert!(refusal.contains(&part), "{part} is missing in {refusal}");
+    }
+    assert!(open_receipts(&backend).is_empty());
+
+    let authority = lifecycle_authority("half", [9; 32]);
+    let tenant = Some(authority.tenant_scope());
+    for _ in 0..2 {
+        let work = commit(&state, 1, Some(CALLER), "half", None, None, tenant);
+        let repeat = saga_scope(&authority, work).await;
+        assert_eq!(repeat.refusal_text().as_deref(), Some(refusal.as_str()));
+    }
+    assert_eq!(value_of(&backend, JOURNAL, "a").await, None);
+    drop(store);
     close_test_state(state, backend, dir).await;
 }
 

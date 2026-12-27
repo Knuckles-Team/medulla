@@ -54,6 +54,7 @@ medulla-raft-command = { path = "../medulla-raft-command" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
@@ -119,7 +120,7 @@ argon2 = { version = "0.5", optional = true, default-features = false, features 
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-decide-commit = { path = "../medulla-h-decide-commit", features = ["decide"] }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
 medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }

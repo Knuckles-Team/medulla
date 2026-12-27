@@ -503,6 +503,9 @@ impl ResourceGrant {
     }
 }
 
+/// The writer that stands for every member of the tenant in a share without named grantees.
+pub const EVERY_MEMBER: &str = "*";
+
 /// The most grantees one `ShareGrant` names.
 pub const MAX_SHARE_GRANTEES: usize = 64;
 
@@ -517,10 +520,13 @@ struct ShareGrantWire {
     #[serde(default)]
     commons: bool,
     grantees: Vec<String>,
+    #[serde(default)]
+    writers: Vec<String>,
 }
 
 /// Share one node: with nobody, with every member of the owner's tenant, or with the named
-/// `grantees` only. An empty list on a node shared with names withdraws the last of them and
+/// `grantees` only, who read it. The `writers` among them may change it, too; removing it and sharing
+/// it on stay with the owner. An empty list on a node shared with names withdraws the last of them and
 /// opens it to nobody.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -531,13 +537,18 @@ pub struct ShareGrant {
     #[serde(default)]
     pub commons: bool,
     pub grantees: Vec<String>,
+    /// The grantees that may change the node, its links and its vector (MEDULLA-IDENTITY-R760.35).
+    /// `*` alone, without grantees, is every member of the tenant (MEDULLA-IDENTITY-R760.45).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writers: Vec<String>,
 }
 
 impl TryFrom<ShareGrantWire> for ShareGrant {
     type Error = IdentityRefusal;
 
     fn try_from(wire: ShareGrantWire) -> Result<Self, Self::Error> {
-        Self::checked(wire.node_id, wire.scope, wire.commons, wire.grantees)
+        Self::checked(wire.node_id, wire.scope, wire.commons, wire.grantees)?
+            .with_writers(wire.writers)
     }
 }
 
@@ -569,6 +580,9 @@ impl ShareGrant {
         grantees
             .iter()
             .try_for_each(|grantee| validate_principal_id(grantee))?;
+        if grantees.iter().any(|grantee| grantee == EVERY_MEMBER) {
+            return Err(IdentityRefusal::InvalidRequest);
+        }
         let open = grantees.is_empty();
         let allowed = match scope {
             ShareScope::Placement => false,
@@ -585,7 +599,28 @@ impl ShareGrant {
             scope,
             commons,
             grantees,
+            writers: Vec::new(),
         })
+    }
+
+    /// The same share, in which `writers` may change the node. Each of them is a grantee; a share
+    /// with the whole tenant names [`EVERY_MEMBER`] or nobody.
+    pub fn with_writers(mut self, mut writers: Vec<String>) -> Result<Self, IdentityRefusal> {
+        let open = self.scope == ShareScope::Tenant && !self.commons && self.grantees.is_empty();
+        let known = |writer: &String| {
+            if open {
+                writer == EVERY_MEMBER
+            } else {
+                self.grantees.contains(writer)
+            }
+        };
+        if !writers.iter().all(known) {
+            return Err(IdentityRefusal::InvalidRequest);
+        }
+        writers.sort();
+        writers.dedup();
+        self.writers = writers;
+        Ok(self)
     }
 }
 

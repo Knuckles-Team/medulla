@@ -18,6 +18,8 @@ WORK_ITEM_METHODS = {
     "RenewWorkItemLease",
     "CommitWorkItemResult",
     "CancelWorkItem",
+    "RecoverWorkItemLease",
+    "DeleteRunCheckpoints",
     "DeferWorkItem",
     "CasWorkItemMetadata",
     # graph-os MEDULLA-2: native control-lease writes share the WorkItem kernel.

@@ -63,7 +63,7 @@ pub fn holds_right_on_all_work_items(
         && (context.claims().delegation.is_empty() || holds(context.principal()))
 }
 
-/// The five WorkItem calls whose every row is bound to the caller's verified tenant.
+/// The WorkItem calls whose every row is bound to the caller's verified tenant.
 fn is_tenant_scoped_work_item_call(method: &Method) -> bool {
     matches!(
         method,
@@ -72,6 +72,8 @@ fn is_tenant_scoped_work_item_call(method: &Method) -> bool {
             | Method::GetWorkItem { .. }
             | Method::ListWorkItems { .. }
             | Method::CancelWorkItem { .. }
+            | Method::RecoverWorkItemLease { .. }
+            | Method::DeleteRunCheckpoints { .. }
     )
 }
 

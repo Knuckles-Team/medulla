@@ -270,16 +270,18 @@ pub(super) async fn try_handle_node_reads(
         Method::BusRoster { tenant, now_ms } => {
             medulla_h_graph_gateway::graph_ops::bus::roster(req_id, core, &tenant, now_ms)
         }
-        Method::ReadMemorySnapshot { doc_id, revision } => {
-            medulla_h_graph_gateway::graph_ops::memory_snapshot::read(
-                req_id,
-                core,
-                raw_core,
-                read_authority,
-                &doc_id,
-                revision,
-            )
-        }
+        Method::ReadMemorySnapshot {
+            doc_id,
+            revision,
+            owner,
+        } => medulla_h_graph_gateway::graph_ops::memory_snapshot::read(
+            req_id,
+            core,
+            raw_core,
+            read_authority,
+            (&doc_id, owner.as_deref()),
+            revision,
+        ),
         Method::ListMemorySnapshots {
             prefix,
             limit,

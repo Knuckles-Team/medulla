@@ -68,6 +68,8 @@ fn work_item_body_tenants(method: &Method) -> Vec<&str> {
         Method::RenewWorkItemLease { tenant, .. }
         | Method::CommitWorkItemResult { tenant, .. }
         | Method::CancelWorkItem { tenant, .. }
+        | Method::RecoverWorkItemLease { tenant, .. }
+        | Method::DeleteRunCheckpoints { tenant, .. }
         | Method::DeferWorkItem { tenant, .. } => vec![tenant.as_str()],
         Method::SubmitWorkItem { request } => vec![request.context.tenant_id.as_str()],
         Method::KgDelegate { request } => vec![request.context.tenant_id.as_str()],

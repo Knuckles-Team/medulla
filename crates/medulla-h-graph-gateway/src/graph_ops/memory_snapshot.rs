@@ -18,10 +18,10 @@ use medulla_core::memory_snapshot as store;
 use medulla_core::memory_snapshot::{AckRow, CandidateRow, RevisionRow, SnapshotSlot};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::memory_sync::{
-    decide, revision_node_id, Decision, DocId, ListCursor, MemoryDocKind, MemorySnapshotHead,
-    MemorySnapshotList, MemorySnapshotRead, MemorySyncError, MemorySyncRefusal, Resolution,
-    SearchStateEvidence, SnapshotPlan, SnapshotProvenance, SnapshotRowWrite, SyncAction,
-    SyncOutcome, SyncReceipt, SyncRequest, SyncStamp, SyncStanding,
+    decide, revision_node_id, Decision, DocId, DocKey, ListCursor, MemoryDocKind,
+    MemorySnapshotHead, MemorySnapshotList, MemorySnapshotRead, MemorySyncError, MemorySyncRefusal,
+    Resolution, SearchStateEvidence, SnapshotPlan, SnapshotProvenance, SnapshotRowWrite,
+    SyncAction, SyncOutcome, SyncReceipt, SyncRequest, SyncStamp, SyncStanding,
 };
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::graph as results;
@@ -51,8 +51,21 @@ fn payload(req_id: u64, body: Result<ResultPayload, String>) -> Response {
     }
 }
 
-fn parse_doc(req_id: u64, doc_id: &str) -> Result<DocId, Box<Response>> {
-    DocId::new(doc_id).map_err(|MemorySyncError { code, .. }| Box::new(refuse(req_id, code)))
+/// Whose names the caller uses: its own. An engine without sign-in has one name space.
+pub fn name_space(authority: &GraphReadAuthority) -> &str {
+    authority.actor().unwrap_or("anonymous")
+}
+
+/// The document a caller names: `doc_id` of `owner`, or its own.
+fn parse_doc(
+    req_id: u64,
+    authority: &GraphReadAuthority,
+    doc_id: &str,
+    owner: Option<&str>,
+) -> Result<DocKey, Box<Response>> {
+    DocId::new(doc_id)
+        .map(|doc| DocKey::new(owner.unwrap_or(name_space(authority)), &doc))
+        .map_err(|MemorySyncError { code, .. }| Box::new(refuse(req_id, code)))
 }
 
 /// The retained `revision` of a document whose head the caller reads in full in `core`. The
@@ -62,7 +75,7 @@ fn read_revision(
     core: &GraphCore,
     raw_core: &GraphCore,
     authority: &GraphReadAuthority,
-    doc: &DocId,
+    doc: &DocKey,
     revision: u64,
 ) -> Option<MemorySnapshotRead> {
     use medulla_server_api_knob_config::row_sight::RowSight;
@@ -82,10 +95,10 @@ pub fn read(
     core: &GraphCore,
     raw_core: &GraphCore,
     authority: &GraphReadAuthority,
-    doc_id: &str,
+    (doc_id, owner): (&str, Option<&str>),
     revision: Option<u64>,
 ) -> Response {
-    let doc = match parse_doc(req_id, doc_id) {
+    let doc = match parse_doc(req_id, authority, doc_id, owner) {
         Ok(doc) => doc,
         Err(response) => return *response,
     };
@@ -184,7 +197,7 @@ pub fn check_doc_kind(
     let (SyncOutcome::Accepted { head } | SyncOutcome::Resolved { head }) = outcome else {
         return Ok(());
     };
-    let Some((_, content)) = planned_content(plan, &request.doc_id, outcome) else {
+    let Some((_, content)) = planned_content(plan, &head.key(), outcome) else {
         return Ok(());
     };
     let max = super::memory_surface::search_state_max_bytes();
@@ -243,9 +256,9 @@ fn owned_by_its_writer(_authority: &GraphReadAuthority, _blob: &[u8]) -> Option<
 
 /// Refuse a sync of a document the caller may not read, and every sync but an observation of one
 /// the caller may read and not save, before anything is compared or stored
-/// (MEDULLA-DURABLE-KERNEL-R085.12). A save that expects no document answers
-/// `MEMSYNC_NAME_IN_USE`; every other action answers what it answers for a name nobody uses.
-/// Neither tells anything of the document. A stored head that does not decode is not an absent
+/// (MEDULLA-DURABLE-KERNEL-R085.12). A document of another owner that is absent and one the caller
+/// may not read answer alike, and nobody makes a document in the names of another owner
+/// (MEDULLA-DURABLE-KERNEL-R085.13). A stored head that does not decode is not an absent
 /// one: a caller who may read it gets a refusal that names the document.
 pub fn check_document_rights(
     core: &GraphCore,
@@ -253,21 +266,19 @@ pub fn check_document_rights(
     request: &SyncRequest,
 ) -> Result<(), String> {
     let coded = |refusal: MemorySyncRefusal| Err(refusal.as_str().to_string());
-    let head_id = store::head_node_id(&request.doc_id);
+    let caller = name_space(authority);
+    let head_id = store::head_node_id(&request.key(caller));
     let Ok(stored) = core.get_node_properties_checked(&head_id) else {
         return coded(MemorySyncRefusal::StorageUnavailable);
     };
     let Some(blob) = stored else {
-        return Ok(());
+        return match request.owner.as_deref() {
+            Some(owner) if owner != caller => coded(MemorySyncRefusal::NotAvailable),
+            _ => Ok(()),
+        };
     };
     if !head_readable(core, authority, &head_id, &blob) {
-        return coded(match request.action {
-            SyncAction::Submit {
-                expected_revision: None,
-                ..
-            } => MemorySyncRefusal::NameInUse,
-            _ => MemorySyncRefusal::NotAvailable,
-        });
+        return coded(MemorySyncRefusal::NotAvailable);
     }
     let saves =
         authority.may_save_document(&blob) || owned_by_its_writer(authority, &blob).is_some();
@@ -296,7 +307,7 @@ fn require_decodable(blob: &[u8], request: &SyncRequest) -> Result<(), String> {
 pub fn withheld_candidates(
     core: &GraphCore,
     authority: &GraphReadAuthority,
-    doc: &DocId,
+    doc: &DocKey,
 ) -> BTreeSet<u64> {
     let head = core.get_node_properties(&store::head_node_id(doc));
     store::candidates(core, doc)
@@ -381,7 +392,7 @@ fn list_page(
         .filter(|head| {
             after
                 .as_deref()
-                .is_none_or(|last| head.doc_id.as_str() > last)
+                .is_none_or(|last| store::list_position(head).as_str() > last)
         })
         .take(limit as usize + 1)
         .collect();
@@ -392,7 +403,7 @@ fn list_page(
             ListCursor::new(memory_cursor::encode(
                 scope.secret,
                 &binding,
-                last.doc_id.as_str(),
+                &store::list_position(last),
                 scope.now_s,
             ))
             .map_err(|error| error.code)?,
@@ -435,7 +446,7 @@ fn write_of<T: serde::Serialize>(node_id: String, row: &T) -> SnapshotRowWrite {
 
 /// The revision row and the head row of one accepted or resolved revision.
 fn revision_writes(
-    request: &SyncRequest,
+    (request, owner): (&SyncRequest, &str),
     stamp: &SyncStamp,
     revision: u64,
     parent_revision: Option<u64>,
@@ -443,6 +454,7 @@ fn revision_writes(
     content_digest: Digest256,
 ) -> (MemorySnapshotHead, Vec<SnapshotRowWrite>) {
     let head = MemorySnapshotHead {
+        owner: owner.to_string(),
         doc_id: request.doc_id.clone(),
         revision,
         parent_revision,
@@ -463,9 +475,9 @@ fn revision_writes(
         content,
         committed_at_ms: Some(stamp.committed_at_ms),
     };
-    let revision_write = write_of(revision_node_id(&request.doc_id, revision), &row);
+    let revision_write = write_of(revision_node_id(&head.key(), revision), &row);
     let head_write = write_of(
-        store::head_node_id(&request.doc_id),
+        store::head_node_id(&head.key()),
         &RevisionRow {
             label: store::HEAD_LABEL.to_string(),
             ..row
@@ -480,7 +492,7 @@ fn refused(code: MemorySyncRefusal) -> SyncOutcome {
 
 fn plan_resolve(
     core: &GraphCore,
-    request: &SyncRequest,
+    (request, owner): (&SyncRequest, &str),
     stamp: &SyncStamp,
     candidate_revision: u64,
     resolution: Resolution,
@@ -490,7 +502,7 @@ fn plan_resolve(
     if withheld.contains(&candidate_revision) {
         return (refused(MemorySyncRefusal::NotAvailable), Vec::new());
     }
-    let doc = &request.doc_id;
+    let doc = &request.key(owner);
     let candidate_id = format!("{}{candidate_revision}", store::candidate_prefix(doc));
     let Some(mut candidate) =
         store::load_row::<CandidateRow>(core, &candidate_id).filter(|c| !c.resolved)
@@ -512,7 +524,7 @@ fn plan_resolve(
         } => (content, content_digest),
     };
     let (head, rows) = revision_writes(
-        request,
+        (request, owner),
         stamp,
         new_revision,
         Some(head.revision),
@@ -525,7 +537,7 @@ fn plan_resolve(
 
 fn plan_acknowledge(
     core: &GraphCore,
-    request: &SyncRequest,
+    (request, owner): (&SyncRequest, &str),
     standing: SyncStanding,
     withheld: &BTreeSet<u64>,
 ) -> (SyncOutcome, Vec<SnapshotRowWrite>) {
@@ -537,7 +549,7 @@ fn plan_acknowledge(
     else {
         return (refused(MemorySyncRefusal::VersionMalformed), Vec::new());
     };
-    let doc = &request.doc_id;
+    let doc = &request.key(owner);
     let unresolved = store::candidates(core, doc)
         .iter()
         .any(|(number, c)| !c.resolved && !withheld.contains(number));
@@ -570,13 +582,15 @@ fn plan_acknowledge(
 /// count as absent for the caller ([`withheld_candidates`]).
 pub fn decide_sync(
     core: &GraphCore,
-    request: &SyncRequest,
+    (request, caller): (&SyncRequest, &str),
     stamp: &SyncStamp,
     head_content_held: bool,
     withheld: &BTreeSet<u64>,
 ) -> (SyncOutcome, SnapshotPlan) {
-    let head = store::load_head(core, &request.doc_id);
-    let candidate_rows = store::candidates(core, &request.doc_id);
+    let owner = request.owner.as_deref().unwrap_or(caller);
+    let doc = request.key(caller);
+    let head = store::load_head(core, &doc);
+    let candidate_rows = store::candidates(core, &doc);
     let (outcome, writes) = match decide(head.as_ref(), request) {
         Decision::Reply(SyncOutcome::Observed {
             head_revision,
@@ -602,7 +616,7 @@ pub fn decide_sync(
             content_digest,
         } => {
             let (head, writes) = revision_writes(
-                request,
+                (request, owner),
                 stamp,
                 revision,
                 parent_revision,
@@ -629,10 +643,7 @@ pub fn decide_sync(
                     resolved_at_ms: None,
                     author: Some(stamp.actor.clone()),
                 };
-                let id = format!(
-                    "{}{candidate_revision}",
-                    store::candidate_prefix(&request.doc_id)
-                );
+                let id = format!("{}{candidate_revision}", store::candidate_prefix(&doc));
                 (
                     SyncOutcome::ConflictRetained {
                         head,
@@ -648,7 +659,7 @@ pub fn decide_sync(
             new_revision,
         } => plan_resolve(
             core,
-            request,
+            (request, owner),
             stamp,
             candidate_revision,
             resolution,
@@ -657,7 +668,7 @@ pub fn decide_sync(
         ),
         Decision::Acknowledge { standing } => plan_acknowledge(
             core,
-            request,
+            (request, owner),
             if head_content_held {
                 standing
             } else {
@@ -666,7 +677,7 @@ pub fn decide_sync(
             withheld,
         ),
     };
-    let writes = store::with_stored_access(core, &request.doc_id, writes);
+    let writes = store::with_stored_access(core, &doc, writes);
     (
         outcome,
         SnapshotPlan {
@@ -679,7 +690,7 @@ pub fn decide_sync(
 
 /// The hex digest of the accepted head's content, the CAS key the router checks
 /// before it decides a standing reading. `None` for an absent document.
-pub fn head_content_digest(core: &GraphCore, doc: &DocId) -> Option<String> {
+pub fn head_content_digest(core: &GraphCore, doc: &DocKey) -> Option<String> {
     store::load_head(core, doc).map(|head| head.content_digest.to_hex())
 }
 
@@ -718,7 +729,7 @@ pub fn content_change(
 /// reads the plan, so the content can reach the CAS before the graph commit.
 pub fn planned_content(
     plan: &SnapshotPlan,
-    doc: &DocId,
+    doc: &DocKey,
     outcome: &SyncOutcome,
 ) -> Option<(SnapshotSlot, String)> {
     let written = |node_id: String| {
@@ -753,7 +764,7 @@ pub fn planned_content(
 /// The router refuses `MEMSYNC_RETENTION_EXHAUSTED` before any effect.
 pub fn exceeds_capacity(
     core: &GraphCore,
-    doc: &DocId,
+    doc: &DocKey,
     outcome: &SyncOutcome,
     plan: &SnapshotPlan,
     capacity_bytes: u64,
@@ -799,13 +810,14 @@ pub async fn sync(ctx: &MutationCtx<'_>, plan: &MutationPlan, method: &Method) -
             "INTERNAL: a memory sync reached the graph route without its plan".to_string(),
         );
     };
-    let doc = request.doc_id.clone();
+    let caller = ctx.read_authority.map_or("anonymous", name_space);
+    let doc = request.key(caller);
     let snapshot = (**snapshot).clone();
     commit_gateway(ctx, plan, method, |core| {
         let permitted = match ctx.read_authority {
             Some(authority) => check_document_rights(core, authority, request),
             None => core
-                .get_node_properties(&store::head_node_id(&request.doc_id))
+                .get_node_properties(&store::head_node_id(&doc))
                 .map_or(Ok(()), |blob| require_decodable(&blob, request)),
         }
         .is_ok();

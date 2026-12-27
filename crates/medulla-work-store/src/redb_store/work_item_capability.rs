@@ -426,6 +426,7 @@ const WORK_ITEM_AUTHORITY_KEYS: &[&str] = &[
     medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
     "lease_owner",
     "last_lease_owner",
+    "lease_holder",
     "worker_ref",
     "session",
     "idempotency_key",
@@ -490,6 +491,7 @@ fn validate_submission_properties(
     for key in [
         "lease_owner",
         "last_lease_owner",
+        "lease_holder",
         "worker_ref",
         "session",
         "lease_epoch",

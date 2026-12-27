@@ -233,7 +233,7 @@ fn participant_plan(parent_id: &str, txn: &GraphTxnState) -> (u64, Vec<u8>) {
         group_id: 0,
         placement_epoch: 0,
         fencing_token: None,
-        recovery_plan: txn.encode_recovery_plan().unwrap(),
+        recovery_plan: txn.encode_recovery_plan(None).unwrap(),
         row_owner: None,
     };
     (participant_id, rmp_serde::to_vec_named(&plan).unwrap())

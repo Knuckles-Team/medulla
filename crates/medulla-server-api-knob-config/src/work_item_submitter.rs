@@ -31,6 +31,18 @@ pub fn refuse_client_actor(method: &Method) -> Result<(), String> {
     {
         return Err("INVALID_ARGUMENT: canceller is written by the engine".to_string());
     }
+    if let Method::RecoverWorkItemLease {
+        recoverer: Some(_), ..
+    } = method
+    {
+        return Err("INVALID_ARGUMENT: recoverer is written by the engine".to_string());
+    }
+    if let Method::DeleteRunCheckpoints {
+        remover: Some(_), ..
+    } = method
+    {
+        return Err("INVALID_ARGUMENT: remover is written by the engine".to_string());
+    }
     Ok(())
 }
 
@@ -48,6 +60,15 @@ pub fn require_actor(method: &Method) -> Result<(), String> {
     {
         return Err("ACCESS_DENIED: a WorkItem cancel has no verified caller".to_string());
     }
+    if let Method::RecoverWorkItemLease {
+        recoverer: None, ..
+    } = method
+    {
+        return Err("ACCESS_DENIED: a lease recovery has no verified caller".to_string());
+    }
+    if let Method::DeleteRunCheckpoints { remover: None, .. } = method {
+        return Err("ACCESS_DENIED: a checkpoint deletion has no verified caller".to_string());
+    }
     Ok(())
 }
 
@@ -61,10 +82,15 @@ pub fn submitter_of(context: &VerifiedRequestContext) -> WorkItemSubmitter {
 }
 
 /// The right on all items of the tenant that `method` would use, `None` when it uses none: a
-/// cancel needs Admin, a dependency on an item needs the right to read it.
+/// cancel, a lease recovery and a checkpoint deletion need Admin, a dependency on an item needs the right to read it.
 pub fn wanted_right(method: &Method) -> Option<medulla_identity_core_types::acl::RbacAction> {
     use medulla_identity_core_types::acl::RbacAction;
-    if matches!(method, Method::CancelWorkItem { .. }) {
+    if matches!(
+        method,
+        Method::CancelWorkItem { .. }
+            | Method::RecoverWorkItemLease { .. }
+            | Method::DeleteRunCheckpoints { .. }
+    ) {
         return Some(RbacAction::Admin);
     }
     submissions(method)
@@ -87,6 +113,14 @@ pub fn stamp_actor(method: &mut Method, context: &VerifiedRequestContext, any_it
         Method::SubmitWorkItems { request } => request.requests.as_mut_slice(),
         Method::CancelWorkItem { canceller, .. } => {
             *canceller = actor;
+            return;
+        }
+        Method::RecoverWorkItemLease { recoverer, .. } => {
+            *recoverer = actor;
+            return;
+        }
+        Method::DeleteRunCheckpoints { remover, .. } => {
+            *remover = actor;
             return;
         }
         _ => return,

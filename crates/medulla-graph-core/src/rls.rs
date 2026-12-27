@@ -83,6 +83,87 @@ pub const RLS_VISIBILITY_KEY: &str = "_visibility";
 #[cfg(feature = "security")]
 pub const RLS_GRANTS_KEY: &str = "_grants";
 
+/// The row key that says what a name in [`RLS_GRANTS_KEY`] may do besides reading the row: a map
+/// from the name to the stored form of a [`GrantRight`] (MEDULLA-IDENTITY-R760.35).
+pub const RLS_GRANT_RIGHTS_KEY: &str = "_grant_rights";
+
+/// What a name in `_grants` may do with the row, each step including the ones before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GrantRight {
+    /// Read the row. This holds for a name without a stated right, too.
+    Read,
+    /// Change the row, its links and its vector. Whose it is and who shares it stay as they are.
+    Write,
+    /// Remove the row, too: the right of a team whose member wrote the row for it.
+    WriteAndRemove,
+}
+
+impl GrantRight {
+    /// The stored spelling.
+    pub fn stored(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::WriteAndRemove => "write_and_remove",
+        }
+    }
+
+    /// The right a stored spelling names.
+    pub fn from_stored(stored: &str) -> Option<Self> {
+        [Self::Read, Self::Write, Self::WriteAndRemove]
+            .into_iter()
+            .find(|right| right.stored() == stored)
+    }
+
+    /// The right the stored `row` states for `name`. What is not stated or can not be read gives
+    /// reading only.
+    pub fn of(row: &serde_json::Map<String, serde_json::Value>, name: &str) -> Self {
+        row.get(RLS_GRANT_RIGHTS_KEY)
+            .and_then(|rights| rights.get(name)?.as_str())
+            .and_then(Self::from_stored)
+            .unwrap_or(Self::Read)
+    }
+}
+
+/// The name in [`RLS_GRANT_RIGHTS_KEY`] that stands for everybody a row without named readers is
+/// open to (MEDULLA-IDENTITY-R760.45).
+pub const EVERY_READER: &str = "*";
+
+/// Refuse a row whose stated rights can not be read: each is one of the closed list and belongs to
+/// a name the row is shared with. A row without named readers states at most what everybody it is
+/// open to may do, and that is never to remove it.
+pub fn refuse_unreadable_rights(
+    row: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    use serde_json::Value;
+    let rights = match row.get(RLS_GRANT_RIGHTS_KEY) {
+        None | Some(Value::Null) => return Ok(()),
+        Some(rights) => rights,
+    };
+    let names = named_readers(row.get(RLS_GRANTS_KEY));
+    let readable = rights.as_object().is_some_and(|rights| {
+        rights.iter().all(|(name, right)| {
+            let right = right.as_str().and_then(GrantRight::from_stored);
+            match &names {
+                Some(names) => names.contains(name) && right.is_some(),
+                None => {
+                    name == EVERY_READER
+                        && matches!(right, Some(GrantRight::Read | GrantRight::Write))
+                }
+            }
+        })
+    });
+    if readable {
+        Ok(())
+    } else {
+        Err(
+            "INVALID_ARGUMENT: '_grant_rights' states read, write or write_and_remove for names \
+             in '_grants', and read or write for '*' where the row names no reader"
+                .to_string(),
+        )
+    }
+}
+
 /// `agent-utilities`' `tenant_sharing.py` convention (BUG-052 / GOC-61
 /// read-both compatibility — see [`RowVisibility`]'s doc comment). Named
 /// canonical going forward by
@@ -394,11 +475,12 @@ pub const MARKINGS_KEY: &str = "_markings";
 pub const SOURCE_ACCESS_MARKINGS_KEY: &str = "source_access_markings";
 /// The keys of a stored row that say whose it is, who wrote it and who may read it. A write in a language
 /// that has no word for them, and a save of a memory document, leaves them as they are.
-pub const HELD_KEYS: [&str; 12] = [
+pub const HELD_KEYS: [&str; 14] = [
     "_owner_id",
     "_owner",
     "_shared_scope",
     "_grants",
+    RLS_GRANT_RIGHTS_KEY,
     "_visibility",
     medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
     MARKINGS_KEY,
@@ -407,6 +489,7 @@ pub const HELD_KEYS: [&str; 12] = [
     AUTHOR_AGENT_KEY,
     AUTHOR_RUN_KEY,
     AUTHOR_STATED_KEY,
+    KEPT_FOR_KEY,
 ];
 /// The property a redacted node keeps in place of its stored properties.
 pub const REDACTED_KEY: &str = "_redacted";
@@ -511,11 +594,12 @@ pub struct SourceAccess {
 pub const BROUGHT_IN_BY_KEY: &str = "_brought_in_by";
 
 /// The row keys whose change is a change of access: every key the row rule reads.
-pub const ACCESS_KEYS: [&str; 5] = [
+pub const ACCESS_KEYS: [&str; 6] = [
     "_owner_id",
     "_owner",
     "_shared_scope",
     "_grants",
+    RLS_GRANT_RIGHTS_KEY,
     "_visibility",
 ];
 
@@ -529,7 +613,7 @@ pub fn carry_access(
     else {
         return;
     };
-    for key in ACCESS_KEYS {
+    for key in ACCESS_KEYS.into_iter().chain([KEPT_FOR_KEY]) {
         if let Some(value) = row.get(key) {
             written.entry(key).or_insert_with(|| value.clone());
         }
@@ -558,6 +642,106 @@ pub const AUTHOR_KEYS: [&str; 4] = [
     AUTHOR_RUN_KEY,
     AUTHOR_STATED_KEY,
 ];
+
+/// The row key that keeps a row for one agent of its owner (MEDULLA-DECISION-ENGINE-R651.15). Only
+/// `MemoryRemember` sets it, and the engine on what it makes of such a row.
+pub const KEPT_FOR_KEY: &str = "_kept_for";
+
+/// Whom a row is kept for among the agents of its owner. It only narrows what the other row rules
+/// let somebody read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptFor {
+    /// One agent, and the person.
+    Agent(String),
+    /// The person alone: the row is made of rows of several agents.
+    Person,
+}
+
+impl KeptFor {
+    const PERSON: &str = "person";
+    const AGENT: &str = "agent:";
+
+    /// The stored spelling.
+    pub fn stored(&self) -> String {
+        match self {
+            Self::Agent(agent) => format!("{}{agent}", Self::AGENT),
+            Self::Person => Self::PERSON.to_string(),
+        }
+    }
+
+    /// Whom the stored `row` is kept for; `None` for every agent. A value nobody can read keeps the
+    /// row for the person alone.
+    pub fn of(row: &serde_json::Map<String, serde_json::Value>) -> Option<Self> {
+        let stored = row.get(KEPT_FOR_KEY).filter(|value| !value.is_null())?;
+        let agent = stored
+            .as_str()
+            .and_then(|stored| stored.strip_prefix(Self::AGENT));
+        Some(agent.map_or(Self::Person, |agent| Self::Agent(agent.to_string())))
+    }
+
+    /// [`Self::of`] for a stored row. A row without the key pays no decode.
+    pub fn of_blob(blob: &[u8]) -> Option<Self> {
+        let key = KEPT_FOR_KEY.as_bytes();
+        if !blob.windows(key.len()).any(|at| at == key) {
+            return None;
+        }
+        medulla_types::msgpack::decode_property_object(blob)
+            .map_or(Some(Self::Person), |row| Self::of(&row))
+    }
+
+    /// Whom a row is kept for that is made of rows kept for `sources`: for their one agent, or for
+    /// the person when they name several.
+    pub fn of_all(sources: impl IntoIterator<Item = Option<Self>>) -> Option<Self> {
+        sources
+            .into_iter()
+            .flatten()
+            .reduce(|all, one| if all == one { all } else { Self::Person })
+    }
+}
+
+/// Who reads, as the rows kept for one agent see it. Every way that can not say it is
+/// [`Self::Unknown`], so a forgotten one hides such a row (MEDULLA-DECISION-ENGINE-R651.15).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reader {
+    /// A person in a session of their own, outside of any run.
+    Person,
+    /// The agent with this id.
+    Agent(String),
+    /// Nobody said who reads.
+    Unknown,
+}
+
+/// The reader of work that names none.
+pub static UNKNOWN_READER: Reader = Reader::Unknown;
+
+impl Reader {
+    /// Whether the reader sees a row kept for `kept`, as far as this rule goes.
+    pub fn sees(&self, kept: Option<&KeptFor>) -> bool {
+        let Some(kept) = kept else {
+            return true;
+        };
+        match (self, kept) {
+            (Self::Person, _) => true,
+            (Self::Agent(reader), KeptFor::Agent(agent)) => reader == agent,
+            (Self::Agent(_), KeptFor::Person) | (Self::Unknown, _) => false,
+        }
+    }
+
+    /// [`Self::sees`] for a stored row.
+    pub fn sees_blob(&self, blob: &[u8]) -> bool {
+        self.sees(KeptFor::of_blob(blob).as_ref())
+    }
+
+    /// The part of the key of a kept result that names the reader. Two readers with one key see
+    /// the same rows.
+    pub fn key(&self) -> String {
+        match self {
+            Self::Person => "person".to_string(),
+            Self::Agent(agent) => format!("agent:{agent}"),
+            Self::Unknown => "unknown".to_string(),
+        }
+    }
+}
 
 /// The identity that first brought a row in, read through `get`. A row with an owner was written
 /// by somebody else than an ingest, so a name in it counts for nothing.

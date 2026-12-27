@@ -103,7 +103,7 @@ pub fn stamp_owner_id_if_applicable(
             .get_identity(caller_id)
             .map(|identity| identity.teams)
             .unwrap_or_default();
-        let head_id = medulla_core::memory_snapshot::head_node_id(&request.doc_id);
+        let head_id = medulla_core::memory_snapshot::head_node_id(&request.key(caller_id));
         for write in &mut plan.writes {
             if let Some(stamped) = medulla_isolation::isolation::stamp_owner_id_if_absent(
                 &write.properties_msgpack,
@@ -2268,7 +2268,7 @@ mod tests {
     #[test]
     fn memory_sync_rows_carry_the_callers_owner_stamp() {
         use medulla_mutation_types::memory_sync::{
-            DocId, RequestId, SnapshotPlan, SnapshotRowWrite, SyncAction, SyncRequest,
+            DocId, DocKey, RequestId, SnapshotPlan, SnapshotRowWrite, SyncAction, SyncRequest,
         };
         use medulla_types_contract::contract::Digest256;
 
@@ -2279,6 +2279,7 @@ mod tests {
             request: Box::new(SyncRequest {
                 request_id: RequestId::new("sync-1").unwrap(),
                 doc_id: DocId::new("notes/a.md").unwrap(),
+                owner: None,
                 doc_kind: Default::default(),
                 action: SyncAction::Submit {
                     expected_revision: None,
@@ -2292,7 +2293,10 @@ mod tests {
                 base_candidates: 0,
                 writes: vec![
                     SnapshotRowWrite {
-                        node_id: "memsnap:notes/a.md".to_string(),
+                        node_id: medulla_core::memory_snapshot::head_node_id(&DocKey::new(
+                            "client-alpha",
+                            &DocId::new("notes/a.md").unwrap(),
+                        )),
                         properties_msgpack: plain.clone(),
                     },
                     SnapshotRowWrite {

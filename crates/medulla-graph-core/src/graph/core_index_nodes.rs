@@ -218,10 +218,12 @@ impl GraphCore {
 /// Every RLS key `row_visibility` reads (EITHER naming convention — `crate::isolation::
 /// RowVisibility`'s doc): the fields whose change can change a node's visibility decision.
 #[cfg(feature = "security")]
-const RLS_ROW_KEYS: [&str; 5] = [
+const RLS_ROW_KEYS: [&str; 7] = [
     crate::rls::RLS_OWNER_KEY,
     crate::rls::RLS_VISIBILITY_KEY,
     crate::rls::RLS_GRANTS_KEY,
+    crate::rls::RLS_GRANT_RIGHTS_KEY,
+    crate::rls::KEPT_FOR_KEY,
     crate::rls::RLS_OWNER_ID_KEY,
     crate::rls::RLS_SHARED_SCOPE_KEY,
 ];

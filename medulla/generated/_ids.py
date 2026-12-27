@@ -241,6 +241,8 @@ METHOD_IDS = frozenset(
         "RenewWorkItemLease",
         "CommitWorkItemResult",
         "CancelWorkItem",
+        "RecoverWorkItemLease",
+        "DeleteRunCheckpoints",
         "DeferWorkItem",
         "CasWorkItemMetadata",
         "PublishCurrentPlan",

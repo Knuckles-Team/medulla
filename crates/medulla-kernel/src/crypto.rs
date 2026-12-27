@@ -222,6 +222,7 @@ const NONCE_LEN: usize = 12;
 pub struct ValueCipher {
     aead: Arc<ChaCha20Poly1305>,
     key_ref: EncryptionKeyRef,
+    media_root: [u8; 32],
 }
 
 impl std::fmt::Debug for ValueCipher {
@@ -248,7 +249,19 @@ impl ValueCipher {
         ValueCipher {
             aead: Arc::new(ChaCha20Poly1305::new(key)),
             key_ref,
+            media_root: Sha256::new()
+                .chain_update(b"medulla-media-root-v1\0")
+                .chain_update(key_bytes)
+                .finalize()
+                .into(),
         }
+    }
+
+    /// The secret the names and the payloads of served media records are made with. It follows
+    /// from the data key, so whoever opens the store opens its media records too, after a change of
+    /// the secret of the sign-in as well (MEDULLA-DURABLE-KERNEL-R938).
+    pub fn media_root(&self) -> [u8; 32] {
+        self.media_root
     }
 
     /// Construct a cipher from a resolved environment/KMS configuration.

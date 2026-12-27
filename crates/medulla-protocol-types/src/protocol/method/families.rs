@@ -64,6 +64,8 @@ impl Method {
             | Self::RenewWorkItemLease { .. }
             | Self::CommitWorkItemResult { .. }
             | Self::CancelWorkItem { .. }
+            | Self::RecoverWorkItemLease { .. }
+            | Self::DeleteRunCheckpoints { .. }
             | Self::DeferWorkItem { .. }
             | Self::CasWorkItemMetadata { .. }
             | Self::PublishCurrentPlan { .. }

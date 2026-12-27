@@ -233,7 +233,7 @@ mod tests {
         // The native commands of a caller wait for the same writer.
         let native = medulla_server_api::request_scope::watched_on(Some(rights.clone()), async {
             let lane = backend
-                .commit_development_lane(GRAPH, Method::Ping, 1)
+                .commit_development_lane(GRAPH, Method::Ping, 1, "nobody")
                 .await;
             let cell = backend.commit_capacity_lease(GRAPH, Method::Ping).await;
             let topic = backend.subscribe_mutation_outbox(GRAPH, "c", "t").await;

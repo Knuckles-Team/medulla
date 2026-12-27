@@ -36,8 +36,8 @@ fn recovery_plan_is_canonical_and_omits_raw_agent_identity() {
         .read_set
         .insert("node-b".to_string(), NodeFingerprint::Absent);
 
-    let encoded = first.encode_recovery_plan().unwrap();
-    assert_eq!(encoded, second.encode_recovery_plan().unwrap());
+    let encoded = first.encode_recovery_plan(None).unwrap();
+    assert_eq!(encoded, second.encode_recovery_plan(None).unwrap());
     assert!(!encoded
         .windows(b"raw-personal-identity".len())
         .any(|window| window == b"raw-personal-identity"));
@@ -88,12 +88,14 @@ fn replay_intent_ignores_observations_but_recovery_preserves_them() {
         retry.replay_intent_digest().unwrap()
     );
     assert_ne!(
-        first.encode_recovery_plan().unwrap(),
-        retry.encode_recovery_plan().unwrap()
+        first.encode_recovery_plan(None).unwrap(),
+        retry.encode_recovery_plan(None).unwrap()
     );
-    let recovered =
-        GraphTxnState::decode_recovery_plan(&retry.encode_recovery_plan().unwrap(), "owner".into())
-            .unwrap();
+    let recovered = GraphTxnState::decode_recovery_plan(
+        &retry.encode_recovery_plan(None).unwrap(),
+        "owner".into(),
+    )
+    .unwrap();
     assert_eq!(recovered.read_set, retry.read_set);
     assert_eq!(recovered.begin_version, 999);
     assert_eq!(recovered.predicate_reads[0].1, 999);

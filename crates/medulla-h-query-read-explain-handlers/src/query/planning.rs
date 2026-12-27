@@ -1578,6 +1578,7 @@ mod tenant_scope_served_tests {
             },
             tenant: TenantId::new(tenant).ok(),
             held_markings: Default::default(),
+            reader: medulla_graph_core::rls::Reader::Person,
         }
     }
 

@@ -143,7 +143,7 @@ pub struct DecisionLogEntry {
     /// The approval receipt the commit carried, when its policy required one
     /// (MEDULLA-DECISION-ENGINE-R019.100.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub approval: Option<medulla_decision_policy_types::decision::approval::RecommendationApproval>,
+    pub approval: Option<medulla_decision_policy_types::decision::approval::RecordedApproval>,
 }
 
 /// Most entries one compaction call touches.
@@ -423,10 +423,17 @@ pub enum DecisionLogOp {
         record: Box<StatisticalDecisionRecord>,
         #[serde(default)]
         evaluator: Option<NamedEvaluator>,
-        /// The reviewer's approval receipt, checked when the record's pinned
-        /// policy sets `approval_required` (MEDULLA-DECISION-ENGINE-R019.100.2).
+        /// The approval the commit refers to, as `approve` answered it. Read when the
+        /// record's pinned policy sets `approval_required` (MEDULLA-DECISION-ENGINE-R019.100.2).
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        approval: Option<medulla_decision_policy_types::decision::approval::RecommendationApproval>,
+        approval: Option<String>,
+    },
+    /// Approve one record or one tiered promotion, as the verified caller
+    /// (MEDULLA-IDENTITY-R760.39). A person approves in a session of their own; the answer is
+    /// the approval a later commit refers to.
+    Approve {
+        tenant_id: String,
+        subject: medulla_decision_policy_types::decision::approval::ApprovalSubject,
     },
     /// Join one independent evaluation to a committed record.
     Evaluate {
@@ -932,6 +939,8 @@ pub enum LogOpClass {
     Write,
     /// Join independent evidence to a committed record.
     Evaluate,
+    /// Approve what somebody else commits.
+    Approve,
     /// Change what the engine serves (fitted heads, adapters, generations).
     Govern,
     /// Log maintenance.
@@ -945,6 +954,7 @@ impl LogOpClass {
         match self {
             Self::Write => "agent:decision-write",
             Self::Evaluate => "agent:decision-evaluate",
+            Self::Approve => "approvals:decide",
             Self::Govern => "admin:decision-head",
             Self::Admin => "admin:decision-log",
             Self::Read => "agent:decision-read",
@@ -953,10 +963,25 @@ impl LogOpClass {
 }
 
 impl DecisionLogOp {
+    /// Whether the operation approves something in the name of its caller: no run does that for its
+    /// person (MEDULLA-IDENTITY-R760.40).
+    pub fn approves(&self) -> bool {
+        use medulla_decision_program_types::decision::statistical::writeback::WritebackOp;
+        match self {
+            Self::Approve { .. } | Self::ApproveRule { .. } => true,
+            Self::Review { review, .. } => review.decision == ReviewDecision::Approve,
+            Self::Writeback { computation, .. } => {
+                matches!(computation, WritebackOp::Approve { .. })
+            }
+            _ => false,
+        }
+    }
+
     /// The operation's authorization class; the one classifier.
     pub fn class(&self) -> LogOpClass {
         match self {
             Self::Commit { .. } | Self::CapabilityOutcome { .. } => LogOpClass::Write,
+            Self::Approve { .. } => LogOpClass::Approve,
             Self::Evaluate { .. } | Self::Resolve { .. } => LogOpClass::Evaluate,
             Self::Compact { .. } => LogOpClass::Admin,
             Self::Get { .. }
@@ -1006,7 +1031,8 @@ impl DecisionLogOp {
     pub fn tenant_id(&self) -> &str {
         match self {
             Self::Commit { record, .. } => &record.tenant_id,
-            Self::Evaluate { tenant_id, .. }
+            Self::Approve { tenant_id, .. }
+            | Self::Evaluate { tenant_id, .. }
             | Self::Get { tenant_id, .. }
             | Self::Compact { tenant_id, .. }
             | Self::Verify { tenant_id, .. }

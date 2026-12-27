@@ -2,7 +2,7 @@
 
 use medulla_core::memory_snapshot::*;
 use medulla_graph_core::graph::GraphCore;
-use medulla_mutation_types::memory_sync::{revision_node_id, DocId, MemorySnapshotHead};
+use medulla_mutation_types::memory_sync::{revision_node_id, DocId, DocKey, MemorySnapshotHead};
 use medulla_types_contract::contract::Digest256;
 
 mod retention_tests {
@@ -11,7 +11,7 @@ mod retention_tests {
 
     fn put_revision(
         core: &GraphCore,
-        doc: &DocId,
+        doc: &DocKey,
         revision: u64,
         committed_at_ms: u64,
         head: bool,
@@ -20,7 +20,8 @@ mod retention_tests {
         let row = RevisionRow {
             label: REVISION_LABEL.to_string(),
             head: MemorySnapshotHead {
-                doc_id: doc.clone(),
+                owner: "a".into(),
+                doc_id: DocId::new("notes/a.md").unwrap(),
                 revision,
                 parent_revision: revision.checked_sub(1).filter(|p| *p > 0),
                 content_digest: Digest256::sha256(content.as_bytes()),
@@ -46,14 +47,14 @@ mod retention_tests {
     // spec: MEDULLA-DURABLE-KERNEL-R085.4
     #[test]
     fn revision_and_candidate_holders_never_share_an_id() {
-        let doc = DocId::new("notes/a.md").unwrap();
+        let doc = DocKey::new("a", &DocId::new("notes/a.md").unwrap());
         assert_eq!(
             SnapshotSlot::Revision(2).holder_id(&doc),
-            "memory_snapshot:notes/a.md@2"
+            format!("memory_snapshot:{}@2", doc.row_part())
         );
         assert_eq!(
             SnapshotSlot::Candidate(2).holder_id(&doc),
-            "memory_snapshot:notes/a.md@c2"
+            format!("memory_snapshot:{}@c2", doc.row_part())
         );
     }
 
@@ -61,7 +62,7 @@ mod retention_tests {
     #[test]
     fn a_superseded_revision_releases_after_the_superseding_commit_plus_retention() {
         let core = GraphCore::new();
-        let doc = DocId::new("notes/a.md").unwrap();
+        let doc = DocKey::new("a", &DocId::new("notes/a.md").unwrap());
         put_revision(&core, &doc, 1, 1_000, false);
         put_revision(&core, &doc, 2, 5_000, true);
         let retention_s = 10;
@@ -83,7 +84,7 @@ mod retention_tests {
     #[test]
     fn a_row_without_a_commit_time_is_read_and_its_history_is_kept() {
         let core = GraphCore::new();
-        let doc = DocId::new("notes/a.md").unwrap();
+        let doc = DocKey::new("a", &DocId::new("notes/a.md").unwrap());
         put_revision(&core, &doc, 1, 1_000, false);
         put_revision(&core, &doc, 2, 5_000, true);
         for id in [

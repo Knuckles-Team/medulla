@@ -57,6 +57,7 @@ fn snapshot_limit_includes_content_escaping_and_reference_overhead() {
     let mut snapshot = content("{}");
     let reference = CheckpointMemoryRef {
         document_id: "d".repeat(512),
+        owner: None,
         revision: 1,
         digest: "a".repeat(64),
     };
@@ -83,6 +84,7 @@ fn memory_references_require_bounded_ids_and_lowercase_sha256() {
             let mut snapshot = content("{}");
             let reference = CheckpointMemoryRef {
                 document_id: id,
+                owner: None,
                 revision: 7,
                 digest,
             };

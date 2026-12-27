@@ -215,10 +215,12 @@ pub fn visibility_of(record: &StatisticalDecisionRecord, principal: &str) -> Rec
 /// it is a conflict, never an overwrite.
 pub fn skill_program_rows(
     ctx: &ExecutionContext,
+    principal: &str,
     record: &StatisticalDecisionRecord,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
     use {
+        medulla_decision_program_types::decision::program_store::own_signature,
         medulla_decision_program_types::decision::program_store::program_key,
         medulla_decision_program_types::decision::program_store::CompiledProgram,
     };
@@ -231,7 +233,7 @@ pub fn skill_program_rows(
             format!("the compiled skill program is invalid: {error:?}"),
         )
     })?;
-    let key = program_key(&program.task_signature);
+    let key = program_key(&own_signature(principal, &program.task_signature));
     if let Some(bytes) = ctx.store.decision_artifact(ctx.tenant_id, &key)? {
         let existing: CompiledProgram = decode_artifact(&bytes, "compiled program")?;
         if existing == **program {
@@ -775,6 +777,8 @@ pub fn logged_dataset(
 /// The graph reads a `DecisionLog` op carries into its blocking half, all
 /// opened before it.
 pub struct ReadGraphs<'a> {
+    /// The approvals a commit rests on.
+    pub approved: &'a super::stat_approval::Approved,
     /// The view a committed family answer re-reads.
     pub replay: Option<&'a medulla_graph_core::graph::GraphView>,
     /// The graph rows a commit re-reads at their versions.

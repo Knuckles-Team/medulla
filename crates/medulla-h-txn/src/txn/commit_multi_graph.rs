@@ -79,7 +79,7 @@ pub(super) async fn commit_multi_graph(
                 Some(e) => e,
                 None => return Response::err(req_id, format!("Graph '{}' not found", graph_name)),
             };
-            if !consensus_apply_is_authorized() {
+            if !plan_was_judged() {
                 if let Err(denied) = check_graph_access(
                     &s.isolation,
                     caller,
@@ -157,7 +157,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
                     format!("Graph '{graph_name}' changed type during coordination"),
                 );
             }
-            if !consensus_apply_is_authorized() {
+            if !plan_was_judged() {
                 if let Err(denied) = check_graph_access(
                     &current.isolation,
                     caller,
@@ -235,7 +235,7 @@ pub(super) async fn commit_recoverable_slices(
     // transaction or a coordinated SPARQL update staged it, before any slice is written
     // by the single-group or the cross-shard route. A replicated apply was judged by the
     // coordinator that proposed it.
-    if !consensus_apply_is_authorized() {
+    if !plan_was_judged() {
         let s = state.read().await;
         let writes = slices.iter().map(|slice| {
             (

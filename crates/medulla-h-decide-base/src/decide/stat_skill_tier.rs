@@ -7,16 +7,23 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_types::decision::statistical::{DecideRequest, TypedParam, TypedValue};
+use crate::decide::SharedState;
+use medulla_decision_policy_types::decision::approval::{approval_max_age_s, ApprovalSubject};
+use medulla_decision_policy_types::decision::held_out::RevisionSubject;
+use medulla_decision_statistical_types::decision::DecisionPolicy;
+use medulla_decision_types::decision::statistical::{
+    CandidateSource, DecideRequest, TypedParam, TypedValue,
+};
 use medulla_graph_core::graph::GraphView;
-use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_records::agent_library::{AgentLibraryStateExt, AgentLibraryStore};
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::promotion_tier::SkillTier,
-    medulla_decision_statistical_types::decision::promotion_tier::MEMBER_OF,
+    medulla_decision_statistical_types::decision::promotion_tier::TierReview,
     medulla_decision_statistical_types::decision::promotion_tier::PARAM_TIER_REVIEWER,
+    medulla_decision_statistical_types::decision::promotion_tier::PARAM_TIER_REVIEWER_TEAMS,
     medulla_decision_statistical_types::decision::promotion_tier::PERSONA_CLASS,
     medulla_decision_statistical_types::decision::promotion_tier::PERSONA_INCLUDES,
     medulla_decision_statistical_types::decision::promotion_tier::SCOPE_REVIEW,
@@ -85,36 +92,104 @@ pub fn always_on_set(tiers: &BTreeMap<String, SkillTier>) -> Vec<String> {
         .collect()
 }
 
-/// Whether the graph shows `principal` as a member of `team`.
-pub fn is_member(view: &GraphView, principal: &str, team: &str) -> bool {
-    edges_named(view, MEMBER_OF)
-        .iter()
-        .any(|(source, target)| source == principal && target == team)
+/// The refusal of a tiered review without its scope.
+pub fn review_scope_required() -> String {
+    format!(
+        "{}: a tiered promotion needs the scope {SCOPE_REVIEW}",
+        TIER_REVIEW_SCOPE_REQUIRED.as_str()
+    )
+}
+
+/// The one text a request states under `name`.
+fn text_of<'a>(request: &'a DecideRequest, name: &str) -> Option<&'a str> {
+    let param = request.params.iter().find(|param| param.name == name)?;
+    match &param.value {
+        TypedValue::Text(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// Who reviews the tiered promotion `request` asks, and the approval that says so
+/// (MEDULLA-IDENTITY-R739). A person who asks in a session of their own reviews; a service, an
+/// agent and a run refer to the approval of a person, which the engine reads from its store.
+/// Without one nobody it knows approved, and the family abstains.
+async fn reviewer_of(
+    (state, store): (&SharedState, &AgentLibraryStore),
+    verified: &VerifiedRequestContext,
+    request: &DecideRequest,
+    now_ms: u64,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let review: TierReview = match text_of(request, "tier_review").map(serde_json::from_str) {
+        Some(Ok(review)) => review,
+        // The family refuses it with its own reason.
+        _ => return Ok(None),
+    };
+    let Some(approval_ref) = review.approval_ref else {
+        if !verified.is_person_in_session() {
+            return Ok(None);
+        }
+        if !verified.allows_action(SCOPE_REVIEW) {
+            return Err(review_scope_required());
+        }
+        return Ok(Some((verified.principal().to_owned(), None)));
+    };
+    let subject = text_of(request, "subject").map(serde_json::from_str::<RevisionSubject>);
+    let (Some(Ok(RevisionSubject::Skill { skill_ref, .. })), Some(receipt)) =
+        (subject, text_of(request, "receipt_digest"))
+    else {
+        return Ok(None);
+    };
+    let revision = match &request.candidates {
+        CandidateSource::Declared { options } => options.iter().next(),
+        _ => None,
+    };
+    let Some(revision) = revision else {
+        return Ok(None);
+    };
+    let approved = ApprovalSubject::SkillTier {
+        skill_ref,
+        tier: review.tier,
+        revision: revision.option_id.clone(),
+        receipt_digest: receipt.to_owned(),
+    };
+    let max_age_s = approval_max_age_s(&DecisionPolicy::engine_default());
+    let bounds = (&approved, now_ms, max_age_s);
+    let approval =
+        super::stat_approval::admitted(state, store, verified.tenant(), &approval_ref, bounds)
+            .await?;
+    Ok(Some((approval.reviewer_principal, Some(approval_ref))))
 }
 
 /// The review chokepoint of a tiered skill promotion (MEDULLA-IDENTITY-R739). A request that
-/// carries a `tier_review` needs the scope `skills:review`; the reviewer of a person is the
-/// verified caller, bound here as the parameter `tier_reviewer` whatever the request named, so a
-/// person cannot review as another principal. A service or agent keeps the approver its review
-/// names. Whether the reviewer reviews for the platform or for a team is then read from the
-/// graph by the promotion family, and the author is refused there.
-pub fn bind_reviewer(
+/// carries a `tier_review` needs the scope `skills:review`; the reviewer the engine found is
+/// bound here as the parameter `tier_reviewer` whatever the request named, together with the teams
+/// an administrator registered for it. No row of a graph makes a member of a team. The promotion
+/// family then refuses the author.
+pub async fn bind_reviewer(
+    state: &SharedState,
     verified: &VerifiedRequestContext,
     mut request: DecideRequest,
 ) -> Result<DecideRequest, String> {
     let mut params = request.params.as_slice().to_vec();
-    params.retain(|param| param.name != PARAM_TIER_REVIEWER);
+    params.retain(|param| {
+        param.name != PARAM_TIER_REVIEWER && param.name != PARAM_TIER_REVIEWER_TEAMS
+    });
     if params.iter().any(|param| param.name == "tier_review") {
         if !verified.allows_action(SCOPE_REVIEW) {
-            return Err(format!(
-                "{}: a tiered promotion needs the scope {SCOPE_REVIEW}",
-                TIER_REVIEW_SCOPE_REQUIRED.as_str()
-            ));
+            return Err(review_scope_required());
         }
-        if !verified.is_loop_principal() {
+        let store = state.write().await.ensure_agent_library()?;
+        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        if let Some((reviewer, _)) =
+            reviewer_of((state, &store), verified, &request, now_ms).await?
+        {
+            params.push(TypedParam {
+                name: PARAM_TIER_REVIEWER_TEAMS.to_owned(),
+                value: TypedValue::Text(teams_of(state, &reviewer).await?),
+            });
             params.push(TypedParam {
                 name: PARAM_TIER_REVIEWER.to_owned(),
-                value: TypedValue::Text(verified.agent_id().to_owned()),
+                value: TypedValue::Text(reviewer),
             });
         }
     }
@@ -122,24 +197,52 @@ pub fn bind_reviewer(
     Ok(request)
 }
 
-/// Every team the graph shows `principal` as a member of, sorted.
-pub fn teams_of(view: &GraphView, principal: &str) -> std::collections::BTreeSet<String> {
-    edges_named(view, MEMBER_OF)
-        .into_iter()
-        .filter(|(source, _)| source == principal)
-        .map(|(_, team)| team)
-        .collect()
+/// The approval a promotion record was decided on, for its commit. The reviewer the record
+/// states is found again, so a record that somebody wrote with another name is refused.
+pub async fn committed_reviewer(
+    (state, store): (&SharedState, &AgentLibraryStore),
+    verified: &VerifiedRequestContext,
+    request: &DecideRequest,
+    now_ms: u64,
+) -> Result<Option<String>, String> {
+    let stated = text_of(request, PARAM_TIER_REVIEWER);
+    let found = reviewer_of((state, store), verified, request, now_ms).await?;
+    if stated != found.as_ref().map(|(reviewer, _)| reviewer.as_str()) {
+        return Err("ACCESS_DENIED: the record names a reviewer nobody bound".into());
+    }
+    if let Some((reviewer, _)) = &found {
+        let teams = teams_of(state, reviewer).await?;
+        if text_of(request, PARAM_TIER_REVIEWER_TEAMS) != Some(teams.as_str()) {
+            return Err("ACCESS_DENIED: the record names teams the reviewer is not in".into());
+        }
+    }
+    Ok(found.and_then(|(_, approval_ref)| approval_ref))
+}
+
+/// The teams an administrator registered for `principal`, as a sorted JSON list.
+async fn teams_of(state: &SharedState, principal: &str) -> Result<String, String> {
+    let mut teams = state
+        .read()
+        .await
+        .isolation
+        .get_identity(principal)
+        .map(|identity| identity.teams)
+        .unwrap_or_default();
+    teams.sort_unstable();
+    teams.dedup();
+    serde_json::to_string(&teams).map_err(|error| error.to_string())
 }
 
 /// Whether `principal` authored the skill revision node `skill_ref`: the node names it as its
-/// owner or author. A revision the view does not hold has no known author, so nobody is it.
-pub fn is_author(view: &GraphView, skill_ref: &str, principal: &str) -> bool {
-    view.node_row_object(skill_ref).is_some_and(|row| {
-        ["_owner", "_owner_id", "authored_by"]
-            .iter()
-            .filter_map(|key| row.get(*key).and_then(|value| value.as_str()))
-            .any(|found| found == principal)
-    })
+/// owner, its author or the one who brought it in. `None` when the view does not hold the skill,
+/// so nobody can say who wrote it.
+pub fn is_author(view: &GraphView, skill_ref: &str, principal: &str) -> Option<bool> {
+    let row = view.node_row_object(skill_ref)?;
+    let named = ["_owner", "_owner_id", "authored_by", "_brought_in_by"]
+        .iter()
+        .filter_map(|key| row.get(*key).and_then(|value| value.as_str()))
+        .any(|found| found == principal);
+    Some(named)
 }
 
 /// The tier a decision record promoted to: the value of its `tier:target=` premise.

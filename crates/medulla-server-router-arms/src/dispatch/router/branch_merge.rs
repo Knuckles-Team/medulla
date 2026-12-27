@@ -366,6 +366,7 @@ impl RouterMergeEffects<'_> {
             tenant: authority.tenant_scope(),
             scopes: authority.scopes(),
             in_agent_run: authority.acting_run().is_some(),
+            reader: authority.reader(),
         };
         let read = |id: &str| {
             let stored = [&target, &source].into_iter().flatten();

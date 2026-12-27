@@ -17,14 +17,14 @@ use medulla_capabilities::rows::{method_rows, RowsOf};
 use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_types::fleet_catalog::registry_record_fields;
 use medulla_graph_core::graph::{edge_endpoint_not_found, GraphCore, GraphSnapshot};
-use medulla_graph_core::rls::{carry_access, ACCESS_KEYS};
+use medulla_graph_core::rls::{carry_access, Reader, ACCESS_KEYS};
 use medulla_graph_core::rls::{
     markings_of_scopes, required_markings, source_access, RequiredMarkings, HELD_KEYS,
     MARKINGS_KEY, SOURCE_ACCESS_MARKINGS_KEY,
 };
 use medulla_graph_core::rls::{AUTHOR_KIND_KEY, ENGINE_RECORD_KEY};
 use medulla_graph_core::row_markings::{missing_markings, piece_of};
-use medulla_isolation::isolation::row_write::WriteShape;
+use medulla_isolation::isolation::row_write::{RowRight, WriteShape};
 use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_kernel::graph_delta::GraphRowDelta;
@@ -95,6 +95,8 @@ pub struct RowWriter<'a> {
     pub scopes: &'a [String],
     /// Whether the request belongs to a run of an agent that acts for the principal.
     pub in_agent_run: bool,
+    /// Who writes, for the rows kept for one agent. An unknown writer finds none of them.
+    pub reader: &'a Reader,
 }
 
 impl RowWriter<'_> {
@@ -283,6 +285,12 @@ impl RowWriter<'_> {
             return Err(absent(id));
         }
         refuse_marked_edge(method)?;
+        for source in edge_sources(method)? {
+            reader.refuse_reading_only(&source)?;
+        }
+        let rows = method_rows(method)?;
+        let removes =
+            |id: &String| matches!(&rows, RowsOf::Known(rows) if rows.deletes.contains(id));
         // `written_nodes` leaves out a create that replaces no stored row.
         if let Method::CreateNodeIfAbsent { node_id, .. } = method {
             refuse_reserved_id(node_id, reader.kept)?;
@@ -295,28 +303,29 @@ impl RowWriter<'_> {
             let names: Vec<&str> = fields.iter().flatten().map(String::as_str).collect();
             let shape = match &fields {
                 Some(_) => WriteShape::Fields(&names),
+                None if removes(&node_id) => WriteShape::Removal,
                 None => WriteShape::Whole,
             };
             // The supplier captures only the shared core reference, so it is Copy:
             // passing it by value copies it, and the steward rule's capture plus
             // the next iteration still see `assignments`.
-            let sees =
-                self.isolation
-                    .writer_sees_row(caller, &node_id, &stored, shape, assignments);
+            let right = self
+                .isolation
+                .row_right(caller, &node_id, &stored, shape, assignments);
             // Judged here too, before a later rule can tell what the row holds.
-            let sees = sees
-                || reader.synchronizes(&node_id, &stored)
+            let keeps = reader.synchronizes(&node_id, &stored)
                 || reader.counts(&node_id, &stored)
                 || reader.keeps_tenant_record(&stored)
                 || reader.keeps_participants(&stored);
             // The review of a claim is the work of the asset's steward, whoever owns the asset.
             let stamps = stamps_a_claim(method);
-            let sees = sees || (stamps && reader.stewards(&node_id));
+            let keeps = keeps || (stamps && reader.stewards(&node_id));
             // The registry has judged the caller itself; its tenant and markings are judged here.
-            let sees = sees
+            let keeps = keeps
                 || fields
                     .as_ref()
                     .is_some_and(|fields| is_a_registry_write(&node_id, &stored, fields));
+            let sees = keeps || right != RowRight::Hidden;
             let withheld = reader.withholds(&stored) && !stamps;
             let refused_by_source = reader.source_verdict(&stored) == Some(false);
             if !sees || withheld || refused_by_source || !reader.tenant_admits(&stored) {
@@ -330,6 +339,9 @@ impl RowWriter<'_> {
                 }
                 return Err(absent(&node_id));
             }
+            if !keeps && right == RowRight::Reads {
+                return Err(shared_for_reading(&node_id));
+            }
         }
         self.refuse_domain_of_others(reader, method)?;
         if let Method::Batch { operations } = method {
@@ -337,10 +349,13 @@ impl RowWriter<'_> {
                 self.refuse_unprivileged(reader, &Method::from(operation), false)?;
             }
         }
-        match method_rows(method)? {
+        match rows {
             RowsOf::Known(rows) => {
-                if let Some(id) = rows.embeddings.iter().find(|id| reader.hides(id)) {
-                    return Err(absent(id));
+                for id in &rows.embeddings {
+                    if reader.hides(id) {
+                        return Err(absent(id));
+                    }
+                    reader.refuse_reading_only(id)?;
                 }
             }
             RowsOf::NotKnownBeforehand | RowsOf::EngineRecords => {}
@@ -557,13 +572,14 @@ impl RowWriter<'_> {
         Ok(method)
     }
 
-    /// The pending rows of `label` a claim of this writer passes over. `first` ends the search at
+    /// The pending rows of `label` a claim of this writer passes over: the ones it does not see
+    /// or only reads. `first` ends the search at
     /// the row a single claim takes; a batch may take more than one.
     pub fn unclaimable(&self, core: &GraphCore, label: &str, first: bool) -> Vec<String> {
         let mut hidden = Vec::new();
         let reader = RowReader::new(self, core);
         for id in core.pending_rows(label) {
-            if reader.hides(&id) {
+            if reader.hides(&id) || reader.only_reads(&id) {
                 hidden.push(id);
             } else if first {
                 break;
@@ -586,12 +602,23 @@ impl RowWriter<'_> {
         if !reader.privileged {
             refuse_log_changes(stored, operations)?;
         }
+        let removed: BTreeSet<&String> = operations
+            .iter()
+            .filter_map(|operation| match operation {
+                Method::RemoveNode { node_id } => Some(node_id),
+                _ => None,
+            })
+            .collect();
         for operation in operations {
             if !reader.privileged {
                 self.refuse_domain_of_others(&reader, operation)?;
             }
-            for source in edge_sources(operation)? {
+            for (source, target) in edges_of(operation)? {
                 self.refuse_change_of_the_person(stored, &source)?;
+                // The links to a row end with it, whoever wrote them.
+                if !reader.privileged && !removed.contains(&target) {
+                    reader.refuse_reading_only(&source)?;
+                }
             }
             let (id, written) = match operation {
                 Method::AddNode {
@@ -666,10 +693,20 @@ impl RowWriter<'_> {
                 reader.keeps_tenant_record(before)
                     && written.is_some_and(|row| kind(row).is_some() && kind(row) == kind(before))
             };
-            if before.is_some_and(|before| {
-                !keeps(&before) && !self.changes(&reader, id, &before, written)
-            }) {
-                return Err(absent(id));
+            if let Some(before) = before.as_deref().filter(|before| !keeps(before)) {
+                let removes = matches!(operation, Method::RemoveNode { .. });
+                match self.right_to_change(&reader, id, before, written, removes) {
+                    RowRight::Writes => {}
+                    RowRight::Reads => return Err(shared_for_reading(id)),
+                    RowRight::Hidden => return Err(absent(id)),
+                }
+                if written.is_some_and(|row| self.gives_a_right_to_write(before, row)) {
+                    return Err(
+                        "ACCESS_DENIED: only the owner of a row or an administrator shares it \
+                         for writing"
+                            .to_string(),
+                    );
+                }
             }
             self.refuse_forged_access(stored, operation, &|row| self.owns_record(row))?;
             self.refuse_change_of_the_person(stored, id)?;
@@ -677,31 +714,55 @@ impl RowWriter<'_> {
         Ok(())
     }
 
-    /// Whether the writer may turn the stored row `before` into `written`, or remove it.
-    fn changes(
+    /// Whether `written` gives a name a right to change the row that `before` does not give it,
+    /// though the row is not the writer's.
+    fn gives_a_right_to_write(&self, before: &[u8], written: &[u8]) -> bool {
+        use medulla_graph_core::rls::{named_readers, GrantRight, EVERY_READER, RLS_GRANTS_KEY};
+        if crate::mutation_batch::node_stamp::row_owned_by(before, self.agent) {
+            return false;
+        }
+        let (Some(before), Some(written)) = (decode(before), decode(written)) else {
+            return false;
+        };
+        named_readers(written.get(RLS_GRANTS_KEY))
+            .unwrap_or_else(|| vec![EVERY_READER.to_string()])
+            .iter()
+            .any(|name| GrantRight::of(&written, name) > GrantRight::of(&before, name))
+    }
+
+    /// What the writer may do with the stored row `before`: turn it into `written`, write its
+    /// vector, or remove it.
+    fn right_to_change(
         &self,
         reader: &RowReader<'_>,
         id: &str,
         before: &[u8],
         written: Option<&[u8]>,
-    ) -> bool {
+        removes: bool,
+    ) -> RowRight {
         let names = written.map(|written| changed_fields(before, written));
         let names: Option<Vec<&str>> = names
             .as_ref()
             .map(|names| names.iter().map(String::as_str).collect());
         let shape = match &names {
             Some(names) => WriteShape::Fields(names),
+            None if removes => WriteShape::Removal,
             None => WriteShape::Whole,
         };
-        let sees = self
-            .isolation
-            .writer_sees_row(self.agent, id, before, shape, || {
-                stored_assignments(reader.core)
-            })
-            || (is_a_claim_stamp(before, written) && reader.stewards(id))
+        let right = self.isolation.row_right(self.agent, id, before, shape, || {
+            stored_assignments(reader.core)
+        });
+        let keeps = (is_a_claim_stamp(before, written) && reader.stewards(id))
             || written
                 .is_some_and(|row| is_a_registry_write(id, before, &changed_fields(before, row)));
-        sees && reader.source_verdict(before) != Some(false) && reader.tenant_admits(before)
+        if reader.source_verdict(before) == Some(false) || !reader.tenant_admits(before) {
+            return RowRight::Hidden;
+        }
+        if keeps {
+            RowRight::Writes
+        } else {
+            right
+        }
     }
 
     /// Refuse the removal of the whole content of a graph that holds a row whose markings the
@@ -724,15 +785,49 @@ impl RowWriter<'_> {
         Ok(())
     }
 
-    /// Admit the deletion of the graph `core`. Only `System` and an administrator delete a graph
-    /// that holds a row whose marking they lack, so that a graph nobody can read any more can
-    /// still be removed (MEDULLA-IDENTITY-R944).
-    pub fn admit_delete(&self, core: &GraphCore) -> Result<(), String> {
+    /// Admit the deletion of `graph`. As for [`Self::admit_clear`], a graph with rows of others is
+    /// deleted by its owner or an administrator only (MEDULLA-IDENTITY-R760.46). Only `System` and
+    /// an administrator delete a graph that holds a row whose marking they lack, so that a graph
+    /// nobody can read any more can still be removed (MEDULLA-IDENTITY-R944).
+    pub fn admit_delete(
+        &self,
+        core: &GraphCore,
+        graph: &str,
+        graph_owner: Option<&str>,
+    ) -> Result<(), String> {
         self.refuse_removal_of_the_person(core)?;
         if self.privileged() {
             return Ok(());
         }
-        self.refuse_marked_removal(&RowReader::new(self, core))
+        self.refuse_marked_removal(&RowReader::new(self, core))?;
+        self.refuse_removal_of_others(core, graph, graph_owner, "delete")
+    }
+
+    /// Refuse to `removal` all rows of `graph` while one is of somebody else, unless the writer
+    /// owns the graph or administers it.
+    fn refuse_removal_of_others(
+        &self,
+        core: &GraphCore,
+        graph: &str,
+        graph_owner: Option<&str>,
+        removal: &str,
+    ) -> Result<(), String> {
+        if graph_owner == Some(self.agent) || self.privileged() {
+            return Ok(());
+        }
+        let of_others = |id: &String| {
+            !is_marker(id, graph)
+                && core.get_node_properties(id).is_none_or(|row| {
+                    !crate::mutation_batch::node_stamp::row_owned_by(&row, self.agent)
+                })
+        };
+        if core.node_ids().iter().any(of_others) {
+            return Err(format!(
+                "ACCESS_DENIED: graph '{graph}' holds rows of others; only its owner or an \
+                 administrator may {removal} it"
+            ));
+        }
+        Ok(())
     }
 
     /// Admit the removal of the whole content of `graph`. A writer who is neither its owner nor an
@@ -746,21 +841,7 @@ impl RowWriter<'_> {
     ) -> Result<(), String> {
         self.refuse_marked_removal(&RowReader::new(self, core))?;
         self.refuse_removal_of_the_person(core)?;
-        if graph_owner == Some(self.agent) || self.privileged() {
-            return Ok(());
-        }
-        let holds_rows_of_others = core.node_ids().iter().any(|id| {
-            !is_marker(id, graph)
-                && core.get_node_properties(id).is_none_or(|row| {
-                    !crate::mutation_batch::node_stamp::row_owned_by(&row, self.agent)
-                })
-        });
-        if holds_rows_of_others {
-            return Err(format!(
-                "ACCESS_DENIED: graph '{graph}' holds rows of others; only its owner or an administrator may clear it"
-            ));
-        }
-        Ok(())
+        self.refuse_removal_of_others(core, graph, graph_owner, "clear")
     }
 
     /// The same for an operation of a change envelope, whose commit refuses a missing end of a
@@ -783,6 +864,11 @@ impl RowWriter<'_> {
             }
         })
     }
+}
+
+/// The answer to a change of a row that the writer reads by a share.
+fn shared_for_reading(id: &str) -> String {
+    format!("ACCESS_DENIED: the row '{id}' is shared with you for reading")
 }
 
 /// Whether `method` ages or strengthens memories with values it computes itself.
@@ -821,21 +907,47 @@ pub fn person_answers_for(core: &GraphCore, id: &str) -> bool {
 
 /// The rows whose links `method` adds, changes or ends: a link belongs to the row it starts at.
 fn edge_sources(method: &Method) -> Result<Vec<String>, String> {
+    let edges = edges_of(method)?.into_iter();
+    Ok(edges.map(|(source, _)| source).collect())
+}
+
+/// The source and the target of each link `method` adds, changes or ends.
+fn edges_of(method: &Method) -> Result<Vec<(String, String)>, String> {
     Ok(match method {
-        Method::AddEdge { source_id, .. }
-        | Method::RemoveEdge { source_id, .. }
-        | Method::InvalidateEdge { source_id, .. } => vec![source_id.clone()],
+        Method::AddEdge {
+            source_id,
+            target_id,
+            ..
+        }
+        | Method::RemoveEdge {
+            source_id,
+            target_id,
+            ..
+        }
+        | Method::InvalidateEdge {
+            source_id,
+            target_id,
+            ..
+        } => vec![(source_id.clone(), target_id.clone())],
         Method::SupersedeEdge {
             source_id,
+            target_id,
             prior_source,
+            prior_target,
             ..
-        } => vec![source_id.clone(), prior_source.clone()],
+        } => vec![
+            (source_id.clone(), target_id.clone()),
+            (prior_source.clone(), prior_target.clone()),
+        ],
         Method::BatchUpdate { operations_msgpack } => batch_operations(operations_msgpack)
             // The apply refuses a batch that does not decode.
             .unwrap_or_default()
             .iter()
             .filter(|row| is_edge_operation(row))
-            .filter_map(|row| Some(row.get("source")?.as_str()?.to_owned()))
+            .filter_map(|row| {
+                let end = |key: &str| Some(row.get(key)?.as_str()?.to_owned());
+                Some((end("source")?, end("target")?))
+            })
             .collect(),
         _ => Vec::new(),
     })
@@ -953,6 +1065,48 @@ impl<'a> RowReader<'a> {
         }
     }
 
+    /// Whether the writer reads the stored row `id` and may not change it or its links: the row is
+    /// shared with it for reading, by a name, by the source of the row or by a stewardship. A row
+    /// it does not see is no such row; [`Self::hides`] tells of that one.
+    fn only_reads(&self, id: &str) -> bool {
+        let Ok(Some(stored)) = self.core.get_node_properties_checked(id) else {
+            return false;
+        };
+        !self.works_on(id, &stored)
+            && self.reads(id, &stored)
+            && !self.owns(&stored)
+            && !self.writer.follows_the_source(&stored)
+            && self.writer.isolation.row_right(
+                self.writer.agent,
+                id,
+                &stored,
+                WriteShape::Whole,
+                Vec::<Vec<u8>>::new,
+            ) != RowRight::Writes
+    }
+
+    fn refuse_reading_only(&self, id: &str) -> Result<(), String> {
+        if self.only_reads(id) {
+            return Err(shared_for_reading(id));
+        }
+        Ok(())
+    }
+
+    /// Whether the writer, or the operation it calls, works on the stored row whatever the row
+    /// rules say.
+    fn works_on(&self, id: &str, stored: &[u8]) -> bool {
+        // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
+        let engine =
+            marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
+        self.privileged
+            || engine
+            || self.synchronizes(id, stored)
+            || self.counts(id, stored)
+            || self.links_to_tenant_record(stored)
+            || self.keeps_participants(stored)
+            || self.joins_a_thread(id, stored)
+    }
+
     /// Whether the writer may read the content `stored` of the row `id`. Of a `privileged` writer
     /// only the markings are asked; they are asked first here, since the answer tells no reason.
     fn reads(&self, id: &str, stored: &[u8]) -> bool {
@@ -962,17 +1116,7 @@ impl<'a> RowReader<'a> {
         if self.names_a_planted_participant(id, stored) {
             return false;
         }
-        // An edge of an ingest may end at any row the engine keeps; the row stays as it is.
-        let engine =
-            marked_row_work() == Some(MarkedRowWork::SourceSync) && self.is_of_the_engine(stored);
-        if self.privileged
-            || engine
-            || self.synchronizes(id, stored)
-            || self.counts(id, stored)
-            || self.links_to_tenant_record(stored)
-            || self.keeps_participants(stored)
-            || self.joins_a_thread(id, stored)
-        {
+        if self.works_on(id, stored) {
             return true;
         }
         let admitted = self.source_verdict(stored).unwrap_or_else(|| {
@@ -998,7 +1142,8 @@ impl<'a> RowReader<'a> {
         let document =
             piece_of(stored).and_then(|piece| self.core.get_node_properties(piece.document_id()?));
         let judged = document.as_deref().unwrap_or(stored);
-        missing_markings(judged, held).is_some() && !self.writer.follows_the_source(judged)
+        !self.writer.reader.sees_blob(judged)
+            || (missing_markings(judged, held).is_some() && !self.writer.follows_the_source(judged))
     }
 
     /// What the source of the row says about the writer; `None` for a row no source governs. The

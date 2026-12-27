@@ -131,6 +131,7 @@ DeclareEmbeddingSpace
 DeferWorkItem
 DegreeCentrality
 DegreeCentralityAll
+DeleteRunCheckpoints
 DeliveryFeedback
 DeliveryList
 DeliveryOpen
@@ -430,6 +431,7 @@ RecordDeployment
 RecordEffectReceipt
 RecordGateVerdict
 RecordRelease
+RecoverWorkItemLease
 RefreshMatView
 RegimeForecast
 RegimeSizingInput

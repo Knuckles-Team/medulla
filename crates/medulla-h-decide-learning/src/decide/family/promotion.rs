@@ -52,6 +52,7 @@ use {
     medulla_decision_statistical_types::decision::promotion_tier::TierKnobs,
     medulla_decision_statistical_types::decision::promotion_tier::TierReview,
     medulla_decision_statistical_types::decision::promotion_tier::PARAM_TIER_REVIEWER,
+    medulla_decision_statistical_types::decision::promotion_tier::PARAM_TIER_REVIEWER_TEAMS,
     medulla_decision_statistical_types::decision::promotion_tier::PLATFORM_TEAM,
     medulla_decision_statistical_types::decision::promotion_tier::PREMISE_ALWAYS_ON,
     medulla_decision_statistical_types::decision::promotion_tier::PREMISE_TARGET,
@@ -156,9 +157,11 @@ struct Ask {
     regression: Option<String>,
     /// The review receipt of the tier a skill is promoted to (R714.2).
     tier_review: Option<TierReview>,
-    /// The verified reviewer the engine bound to a tiered promotion of a person; `None` for a
-    /// service, whose review names its approver (MEDULLA-IDENTITY-R739).
+    /// The reviewer the engine bound to a tiered promotion; `None` when nobody it knows
+    /// approved (MEDULLA-IDENTITY-R739).
     reviewer: Option<String>,
+    /// The teams an administrator registered for the reviewer.
+    reviewer_teams: std::collections::BTreeSet<String>,
 }
 
 fn parse(request: &DecideRequest) -> Result<Ask, String> {
@@ -180,6 +183,7 @@ fn parse(request: &DecideRequest) -> Result<Ask, String> {
     let [only] = options.as_slice() else {
         return Err(invalid("a promotion question declares exactly one option"));
     };
+    let names = |name: &str| request.params.iter().any(|param| param.name == name);
     Ok(Ask {
         subject,
         receipt,
@@ -187,15 +191,15 @@ fn parse(request: &DecideRequest) -> Result<Ask, String> {
         option: only.option_id.clone(),
         traffic: unsigned_param(request, PARAM_TRAFFIC)?,
         regression: text_param(request, PARAM_REGRESSION)?.map(str::to_owned),
-        tier_review: match request
-            .params
-            .iter()
-            .any(|param| param.name == PARAM_TIER_REVIEW)
-        {
+        tier_review: match names(PARAM_TIER_REVIEW) {
             true => Some(json_param(request, PARAM_TIER_REVIEW)?),
             false => None,
         },
         reviewer: text_param(request, PARAM_TIER_REVIEWER)?.map(str::to_owned),
+        reviewer_teams: match names(PARAM_TIER_REVIEWER_TEAMS) {
+            true => json_param(request, PARAM_TIER_REVIEWER_TEAMS)?,
+            false => std::collections::BTreeSet::new(),
+        },
     })
 }
 
@@ -364,10 +368,8 @@ fn tier_verdict(
     use {
         medulla_h_decide_base::decide::stat_skill_tier::always_on_set,
         medulla_h_decide_base::decide::stat_skill_tier::is_author,
-        medulla_h_decide_base::decide::stat_skill_tier::is_member,
         medulla_h_decide_base::decide::stat_skill_tier::read_tier,
         medulla_h_decide_base::decide::stat_skill_tier::read_tiers,
-        medulla_h_decide_base::decide::stat_skill_tier::teams_of,
     };
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let tiers = read_tiers(ctx.store, ctx.tenant_id)?;
@@ -375,40 +377,33 @@ fn tier_verdict(
         .into_iter()
         .filter(|held| held != skill_ref)
         .count() as u64;
-    // The reviewer is the verified caller of a person (bound by `bind_reviewer`), else the
-    // approver a service names. A person's team is decided by the graph: the platform team when
-    // the reviewer is a member of it, else the team the review names when the reviewer is a
-    // member, else the first team the reviewer belongs to; a reviewer in no team has none.
-    let reviewer = ask.reviewer.clone().or_else(|| {
-        ask.tier_review
-            .as_ref()
-            .map(|review| review.approver_principal.clone())
-    });
-    let (review, approver_in_team, reviewer_is_author) = match (&ask.tier_review, graph, reviewer) {
-        (Some(review), Some(view), Some(reviewer)) => {
-            let author = is_author(view, skill_ref, &reviewer);
-            if ask.reviewer.is_some() {
-                let teams = teams_of(view, &reviewer);
+    // The reviewer is the one the engine bound (`bind_reviewer`). The team is decided by
+    // the teams an administrator registered for it: the platform team when the reviewer is a
+    // member of it, else the team the review names when the reviewer is a member, else the first
+    // team the reviewer belongs to; a reviewer in no team has none, and a review without a
+    // reviewer is no receipt. The graph has to hold the skill, because without its row nobody
+    // can say that the reviewer did not write it.
+    let (review, approver_in_team, reviewer_is_author) =
+        match (&ask.tier_review, graph, &ask.reviewer) {
+            (Some(review), Some(view), Some(reviewer)) => {
+                let author = is_author(view, skill_ref, reviewer);
+                let teams = &ask.reviewer_teams;
                 let team = if teams.contains(PLATFORM_TEAM) {
                     PLATFORM_TEAM.to_owned()
                 } else if teams.contains(&review.reviewer_team) {
                     review.reviewer_team.clone()
                 } else {
-                    teams.into_iter().next().unwrap_or_default()
+                    teams.iter().next().cloned().unwrap_or_default()
                 };
+                let in_team = !team.is_empty() && author.is_some();
                 let derived = TierReview {
-                    reviewer_team: team.clone(),
-                    approver_principal: reviewer,
+                    reviewer_team: team,
                     ..review.clone()
                 };
-                (Some(derived), !team.is_empty(), author)
-            } else {
-                let member = is_member(view, &review.approver_principal, &review.reviewer_team);
-                (Some(review.clone()), member, author)
+                (Some(derived), in_team, author.unwrap_or(false))
             }
-        }
-        (review, _, _) => (review.clone(), false, false),
-    };
+            (review, _, _) => (review.clone(), false, false),
+        };
     let context = TierContext {
         current: read_tier(ctx.store, ctx.tenant_id, skill_ref)?,
         approver_in_team,

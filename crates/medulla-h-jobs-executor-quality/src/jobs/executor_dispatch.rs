@@ -74,6 +74,7 @@ pub(super) async fn execute_dispatch_claim(
                 .map(|scope| (*scope).to_string())
                 .collect(),
             delegation: Vec::new(),
+            run: None,
         });
     let context = VerifiedRequestContext::acting_for_job(&authority, JOB_RUNNER);
     let response = dispatch_verified_request(

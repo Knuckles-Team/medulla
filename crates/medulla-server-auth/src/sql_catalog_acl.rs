@@ -467,12 +467,19 @@ impl SqlSourceAuthorityWrite<'_, '_> {
     ) -> Result<SqlSourceAclSnapshot, String> {
         let snapshot = self.snapshot(table)?;
         require_source_ordering(snapshot.ordering, self.cluster_active)?;
-        if snapshot.privileges.contains(&privilege) {
+        if holds_privilege(&snapshot, privilege) {
             Ok(snapshot)
         } else {
             Err(ACCESS_DENIED.to_string())
         }
     }
+}
+
+/// Whether the caller of `snapshot` holds `privilege`. The engine finishes a sealed write with the
+/// privileges its caller held when it was sealed (MEDULLA-DURABLE-KERNEL-R034.2).
+fn holds_privilege(snapshot: &SqlSourceAclSnapshot, privilege: SqlPrivilege) -> bool {
+    medulla_kernel::kernel::dispatch_support::finishing_admitted_write()
+        || snapshot.privileges.contains(&privilege)
 }
 
 /// Whether source authority must be replicated: a clustered build configured as a Raft node.
@@ -953,7 +960,7 @@ fn authorized_snapshot(
     )?;
     let snapshot = source_acl_snapshot(persist_dir, authority, table)?;
     require_source_ordering(snapshot.ordering, cluster_source_ordering_required())?;
-    if snapshot.privileges.contains(&privilege) {
+    if holds_privilege(&snapshot, privilege) {
         Ok(snapshot)
     } else {
         Err(ACCESS_DENIED.to_string())

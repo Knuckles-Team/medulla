@@ -497,12 +497,26 @@ macro_rules! writer_command_arms {
         Cmd::CommitDevelopmentLane {
             graph,
             method,
+            caller,
             now_ms,
             done,
         } => {
             flush(pending);
             let res = medulla_lane_store::redb_store::development_lane::commit_development_lane(
-                shard, &graph, &method, now_ms, crypto,
+                shard,
+                &graph,
+                &method,
+                now_ms,
+                crypto,
+                &|method, items| {
+                    medulla_work_store::redb_store::work_item::lease_holder::refuse_foreign_lease(
+                        &graph,
+                        method,
+                        Some(&caller),
+                        items,
+                        crypto,
+                    )
+                },
             );
             let _ = done.send(res);
             false

@@ -848,6 +848,33 @@ pub(super) fn work_item_audit_line(method: &Method) -> Option<String> {
             work_item_id,
             ..
         } => Some(format!("CANCEL_WORK_ITEM|{tenant}|{work_item_id}")),
+        Method::DeleteRunCheckpoints {
+            tenant,
+            work_item_id,
+            run_id,
+            remover,
+            ..
+        } => {
+            let by = remover
+                .as_ref()
+                .map_or("", |actor| actor.principal.as_str());
+            Some(format!(
+                "DELETE_RUN_CHECKPOINTS|{tenant}|{work_item_id}|{run_id}|{by}"
+            ))
+        }
+        Method::RecoverWorkItemLease {
+            tenant,
+            work_item_id,
+            recoverer,
+            ..
+        } => {
+            let by = recoverer
+                .as_ref()
+                .map_or("", |actor| actor.principal.as_str());
+            Some(format!(
+                "RECOVER_WORK_ITEM_LEASE|{tenant}|{work_item_id}|{by}"
+            ))
+        }
         Method::DeferWorkItem {
             tenant,
             work_item_id,

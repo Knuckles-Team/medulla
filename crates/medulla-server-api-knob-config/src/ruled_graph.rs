@@ -71,6 +71,19 @@ fn right_keys() -> Vec<(&'static str, Vec<Value>)> {
         ),
         ("source_access_markings", vec![json!(["pii"])]),
         ("_brought_in_by", vec![json!("etl"), json!("bob")]),
+        (
+            medulla_graph_core::rls::KEPT_FOR_KEY,
+            vec![
+                json!("agent:alice"),
+                json!("agent:bob"),
+                json!("person"),
+                json!(7),
+            ],
+        ),
+        (
+            medulla_graph_core::rls::RLS_GRANT_RIGHTS_KEY,
+            vec![json!({"alice": "write"}), json!({"bob": "odd"})],
+        ),
     ]
 }
 
@@ -177,8 +190,24 @@ pub fn random_graph(seed: u64) -> Arc<GraphCore> {
     Arc::new(core)
 }
 
-/// The authority of `agent` of the tenant `acme`; `etl` is a `System` identity.
+/// The authority of `agent` of the tenant `acme`; `etl` is a `System` identity. The person
+/// `alice` reads as `alice/person`, her agent as `alice/run` and a run that names no agent as
+/// `alice/unnamed`: one actor and one principal, and three readers of the rows kept for one agent.
 pub fn authority(agent: &str, scopes: &[&str]) -> GraphReadAuthority {
+    let (agent, reader) = agent.split_once('/').unwrap_or((agent, ""));
+    let mut context = VerifiedRequestContext::verified_for_test_with_scopes(agent, "acme", scopes);
+    if !reader.is_empty() {
+        let mut claims = context.claims().clone();
+        claims.principal = agent.to_string();
+        context = VerifiedRequestContext::from_verified_claims(claims, format!("test:{agent}"));
+    }
+    if reader != "person" && !reader.is_empty() {
+        let named = (reader == "run").then(|| agent.to_string());
+        let scopes = scopes.iter().map(|scope| (*scope).to_string()).collect();
+        context = context
+            .acting_under_delegation(agent, Vec::new(), scopes, Some("run-1".to_string()), named)
+            .unwrap();
+    }
     let mut isolation = IsolationLayer::new();
     for (agent_id, role) in [
         ("alice", AgentRole::Agent),
@@ -192,9 +221,5 @@ pub fn authority(agent: &str, scopes: &[&str]) -> GraphReadAuthority {
             roles: Vec::new(),
         });
     }
-    GraphReadAuthority::from_verified(
-        &VerifiedRequestContext::verified_for_test_with_scopes(agent, "acme", scopes),
-        &isolation,
-    )
-    .unwrap()
+    GraphReadAuthority::from_verified(&context, &isolation).unwrap()
 }

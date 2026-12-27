@@ -24,7 +24,6 @@ use {
     medulla_decision_statistical_types::decision::promotion_tier::SkillTier,
     medulla_decision_statistical_types::decision::promotion_tier::TierReview,
     medulla_decision_statistical_types::decision::promotion_tier::ALWAYS_ON_CAPACITY_REACHED,
-    medulla_decision_statistical_types::decision::promotion_tier::MEMBER_OF,
     medulla_decision_statistical_types::decision::promotion_tier::TIER_DOWNGRADE_NEEDS_REVIEW,
     medulla_decision_statistical_types::decision::promotion_tier::TIER_REVIEW_MISSING,
     medulla_decision_statistical_types::decision::promotion_tier::TIER_SELF_REVIEW,
@@ -41,19 +40,24 @@ use {
 
 const SKILL: &str = "skill:triage@3";
 const GRAPH: &str = "__commons__";
-/// The caller of every promotion in this file: the engine reads its team membership and its
-/// authorship from the graph under this agent id (MEDULLA-IDENTITY-R739).
+/// The caller of every promotion in this file: the engine reads its teams from the
+/// identity store and its authorship from the graph under this agent id (MEDULLA-IDENTITY-R739).
 const REVIEWER: &str = "decider";
 
 /// A person that holds the review scope: its principal is its own effective agent, with no
 /// delegation and no service prefix, so the engine binds it as the reviewer.
 fn reviewer() -> VerifiedRequestContext {
+    caller(REVIEWER)
+}
+
+/// `principal` in a session of its own, with the review scope.
+fn caller(principal: &str) -> VerifiedRequestContext {
     VerifiedRequestContext::from_verified_claims(
         medulla_identity_core_types::acl::RequestContextClaims {
-            principal: REVIEWER.to_string(),
+            principal: principal.to_string(),
             tenant: TENANT.to_string(),
             audience: "medulla".to_string(),
-            agent_id: REVIEWER.to_string(),
+            agent_id: principal.to_string(),
             roles: Vec::new(),
             scopes: vec!["kg:read".to_string(), "skills:review".to_string()],
             policy_version: "policy-test".to_string(),
@@ -62,18 +66,26 @@ fn reviewer() -> VerifiedRequestContext {
             priority: None,
             delegation_id: None,
         },
-        format!("test:{REVIEWER}"),
+        format!("test:{principal}"),
     )
 }
 
 /// A decision is logged by the principal that made it: the reviewer decided every record here,
 /// so the reviewer commits it (the shared `commit` helper commits as the plain test principal).
 async fn commit(h: &Harness, record: &StatisticalDecisionRecord) -> DecisionLogCommitted {
+    commit_as(h, &reviewer(), record).await.unwrap()
+}
+
+async fn commit_as(
+    h: &Harness,
+    caller: &VerifiedRequestContext,
+    record: &StatisticalDecisionRecord,
+) -> Result<DecisionLogCommitted, String> {
     decode(
         medulla_h_decide::decide::log::handle_decision_log(
             &h.state,
             9,
-            &reviewer(),
+            caller,
             DecisionLogOp::Commit {
                 record: Box::new(record.clone()),
                 evaluator: None,
@@ -82,7 +94,6 @@ async fn commit(h: &Harness, record: &StatisticalDecisionRecord) -> DecisionLogC
         )
         .await,
     )
-    .unwrap()
 }
 
 /// A promotion decided by a caller that holds the review scope.
@@ -114,11 +125,11 @@ fn skill_set(challenger: &str, champion: &str) -> RolloutSet {
     }
 }
 
-fn review(tier: SkillTier, team: &str, approver: &str) -> TierReview {
+fn review(tier: SkillTier, team: &str) -> TierReview {
     TierReview {
         tier,
         reviewer_team: team.to_owned(),
-        approver_principal: approver.to_owned(),
+        approval_ref: None,
         eval_report_ref: None,
     }
 }
@@ -171,19 +182,30 @@ async fn graph_core(h: &Harness) -> std::sync::Arc<medulla_graph_core::graph::Gr
         .clone()
 }
 
-fn member(core: &medulla_graph_core::graph::GraphCore, principal: &str, team: &str) {
-    for node in [principal, team] {
-        core.add_node(
-            node.to_string(),
-            rmp_serde::to_vec_named(&json!({"type": "Entity"})).unwrap(),
-        );
-    }
-    core.add_edge(
-        principal.to_string(),
-        team.to_string(),
-        rmp_serde::to_vec_named(&json!({"relationship": MEMBER_OF})).unwrap(),
-    )
-    .unwrap();
+/// `principal` joins `team` the way an administrator registers it.
+async fn member(h: &Harness, principal: &str, team: &str) {
+    let mut state = h.state.write().await;
+    let mut identity = state.isolation.get_identity(principal).unwrap_or_else(|| {
+        medulla_identity_core_types::acl::AgentIdentity {
+            agent_id: principal.to_owned(),
+            role: medulla_identity_core_types::acl::AgentRole::Agent,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        }
+    });
+    identity.teams.push(team.to_owned());
+    state.isolation.register_agent(identity);
+}
+
+/// The skill as somebody else than the reviewer wrote it, or as `owner` did.
+fn put_skill(core: &medulla_graph_core::graph::GraphCore, owner: &str) {
+    core.add_node(
+        SKILL.to_string(),
+        rmp_serde::to_vec_named(
+            &json!({"type": "Skill", "tenant_id": TENANT, "_owner": owner, "_visibility": "public"}),
+        )
+        .unwrap(),
+    );
 }
 
 fn facts(batch: &DecisionBatch) -> Vec<String> {
@@ -240,12 +262,13 @@ async fn a_skill_climbs_domain_core_and_always_on() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
-    member(&core, REVIEWER, "support");
-    member(&core, REVIEWER, "platform");
+    put_skill(&core, "someone-else");
+    member(&h, REVIEWER, "support").await;
+    member(&h, REVIEWER, "platform").await;
     let store = h.state.write().await.ensure_agent_library().unwrap();
 
     // Domain: a team approver.
-    let domain = review(SkillTier::Domain, "support", "principal:ana");
+    let domain = review(SkillTier::Domain, "support");
     let batch = promote_to(
         &h,
         &pins.0,
@@ -266,7 +289,7 @@ async fn a_skill_climbs_domain_core_and_always_on() {
     );
 
     // Core: the platform team and a healthy suite report of enough cases.
-    let core_review = review(SkillTier::Core, "platform", "principal:root");
+    let core_review = review(SkillTier::Core, "platform");
     let digest = record_set(&h, &skill_set("revision:two", "revision:one")).await;
     let missing_report = decide(
         &h,
@@ -340,7 +363,7 @@ async fn a_skill_climbs_domain_core_and_always_on() {
         )
         .unwrap();
     }
-    let always_on = review(SkillTier::AlwaysOn, "platform", "principal:root");
+    let always_on = review(SkillTier::AlwaysOn, "platform");
     let batch = promote_to(
         &h,
         &pins.0,
@@ -382,6 +405,7 @@ async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_appr
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
+    put_skill(&core, "someone-else");
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
 
@@ -393,7 +417,7 @@ async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_appr
     .await
     .unwrap();
     assert_eq!(abstain_code(&none), TIER_REVIEW_MISSING.as_str());
-    let stranger = review(SkillTier::Domain, "support", "principal:eve");
+    let stranger = review(SkillTier::Domain, "support");
     let outsider = decide(
         &h,
         tiered_request(
@@ -409,7 +433,7 @@ async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_appr
     assert_eq!(abstain_code(&outsider), TIER_REVIEW_MISSING.as_str());
 
     // A skill that holds Core moves down to Domain only with an approver.
-    member(&core, REVIEWER, "support");
+    member(&h, REVIEWER, "support").await;
     write_tier(&store, TENANT, SKILL, SkillTier::Core).unwrap();
     let down = decide(
         &h,
@@ -418,7 +442,7 @@ async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_appr
     .await
     .unwrap();
     assert_eq!(abstain_code(&down), TIER_DOWNGRADE_NEEDS_REVIEW.as_str());
-    let approved = review(SkillTier::Domain, "support", "principal:ana");
+    let approved = review(SkillTier::Domain, "support");
     let down = decide(
         &h,
         tiered_request(
@@ -440,10 +464,11 @@ async fn a_tiered_promotion_needs_the_review_scope_and_the_reviewer_is_the_verif
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
-    member(&core, REVIEWER, "support");
-    member(&core, "principal:root", "platform");
+    put_skill(&core, "someone-else");
+    member(&h, REVIEWER, "support").await;
+    member(&h, "principal:root", "platform").await;
     let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
-    let domain = review(SkillTier::Domain, "support", "principal:ana");
+    let domain = review(SkillTier::Domain, "support");
 
     // Without the scope the request is refused before anything is read.
     let refused = decide_as(
@@ -461,15 +486,14 @@ async fn a_tiered_promotion_needs_the_review_scope_and_the_reviewer_is_the_verif
     .expect_err("the review scope is required");
     assert!(refused.contains("TIER_REVIEW_SCOPE_REQUIRED"), "{refused}");
 
-    // The review names a platform member as its approver and a forged `tier_reviewer` names the
-    // same one, but the reviewer is the verified caller, who is in the support team only: a Core
+    // A forged `tier_reviewer` names a platform member, but the reviewer is the verified caller, who is in the support team only: a Core
     // review is no receipt.
     let mut forged = tiered_request(
         &pins.0,
         SkillTier::Core,
         &digest,
         "revision:one",
-        Some(&review(SkillTier::Core, "platform", "principal:root")),
+        Some(&review(SkillTier::Core, "platform")),
     );
     let mut params = forged.params.as_slice().to_vec();
     params.push(TypedParam {
@@ -483,10 +507,11 @@ async fn a_tiered_promotion_needs_the_review_scope_and_the_reviewer_is_the_verif
 
 // spec: MEDULLA-IDENTITY-R739
 #[tokio::test]
-async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
+async fn platform_or_team_review_is_decided_by_the_reviewers_registered_teams() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
+    put_skill(&core, "someone-else");
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
     let put_report = || {
@@ -508,8 +533,8 @@ async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
     write_tier(&store, TENANT, SKILL, SkillTier::Domain).unwrap();
 
     // A team member claims the platform team for a Core review: the claim decides nothing.
-    member(&core, REVIEWER, "support");
-    let claim = review(SkillTier::Core, "platform", "principal:ana");
+    member(&h, REVIEWER, "support").await;
+    let claim = review(SkillTier::Core, "platform");
     let team_only = decide(
         &h,
         tiered_request(
@@ -525,7 +550,7 @@ async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
     assert_eq!(abstain_code(&team_only), TIER_REVIEW_MISSING.as_str());
 
     // The same team member reviews for a Domain skill by its team and the review is accepted.
-    let domain = review(SkillTier::Domain, "platform", "principal:ana");
+    let domain = review(SkillTier::Domain, "platform");
     let team_review = decide(
         &h,
         tiered_request(
@@ -540,8 +565,8 @@ async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
     .unwrap();
     assert!(facts(&team_review).contains(&"tier:target=domain".to_owned()));
 
-    // Once the graph shows the reviewer in the platform team, the Core review is accepted.
-    member(&core, REVIEWER, "platform");
+    // Once the reviewer is registered in the platform team, the Core review is accepted.
+    member(&h, REVIEWER, "platform").await;
     let platform = decide(
         &h,
         tiered_request(
@@ -567,21 +592,13 @@ async fn the_author_cannot_review_its_own_revision_and_another_reviewer_can() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
-    member(&core, REVIEWER, "support");
+    put_skill(&core, "someone-else");
+    member(&h, REVIEWER, "support").await;
     let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
-    let domain = review(SkillTier::Domain, "support", "principal:ana");
-    let put_skill = |owner: &str| {
-        core.add_node(
-            SKILL.to_string(),
-            rmp_serde::to_vec_named(
-                &json!({"type": "Skill", "tenant_id": TENANT, "_owner": owner, "_visibility": "public"}),
-            )
-            .unwrap(),
-        );
-    };
+    let domain = review(SkillTier::Domain, "support");
 
     // The reviewer wrote the revision: refused, with the code of the two-person rule.
-    put_skill(REVIEWER);
+    put_skill(&core, REVIEWER);
     let own = decide(
         &h,
         tiered_request(
@@ -597,7 +614,7 @@ async fn the_author_cannot_review_its_own_revision_and_another_reviewer_can() {
     assert_eq!(abstain_code(&own), TIER_SELF_REVIEW.as_str());
 
     // Another principal wrote it: the same reviewer is accepted.
-    put_skill("someone-else");
+    put_skill(&core, "someone-else");
     let other = decide(
         &h,
         tiered_request(
@@ -611,4 +628,67 @@ async fn the_author_cannot_review_its_own_revision_and_another_reviewer_can() {
     .await
     .unwrap();
     assert!(facts(&other).contains(&"tier:target=domain".to_owned()));
+}
+
+// spec: MEDULLA-IDENTITY-R739, MEDULLA-IDENTITY-R760.39
+#[tokio::test]
+async fn a_service_carries_out_a_promotion_that_a_person_approved() {
+    use medulla_decision_policy_types::decision::approval::ApprovalSubject;
+    use medulla_h_decide_base::decide::stat_approval;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
+    let pins = pins(&h, TENANT);
+    let core = graph_core(&h).await;
+    put_skill(&core, "someone-else");
+    member(&h, "ana", "support").await;
+    let store = h.state.write().await.ensure_agent_library().unwrap();
+    let digest = record_set(&h, &skill_set("revision:one", "revision:zero")).await;
+    let service = caller("service:deployer");
+    let subject = |revision: &str| ApprovalSubject::SkillTier {
+        skill_ref: SKILL.to_owned(),
+        tier: SkillTier::Domain,
+        revision: revision.to_owned(),
+        receipt_digest: digest.clone(),
+    };
+    let now = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let ask = |approval_ref: Option<String>| {
+        let named = TierReview {
+            approval_ref,
+            ..review(SkillTier::Domain, "support")
+        };
+        tiered_request(
+            &pins.0,
+            SkillTier::Domain,
+            &digest,
+            "revision:one",
+            Some(&named),
+        )
+    };
+
+    // Nobody approved, and the service can not approve either.
+    let none = decide_as(&h, &service, ask(None)).await.unwrap();
+    assert_eq!(abstain_code(&none), TIER_REVIEW_MISSING.as_str());
+    let own = stat_approval::record(&h.state, &store, &service, subject("revision:one"), now).await;
+    assert!(own.unwrap_err().starts_with("ACCESS_DENIED"));
+
+    // A person's approval of another revision covers nothing here.
+    let ana = caller("ana");
+    let other = stat_approval::record(&h.state, &store, &ana, subject("revision:two"), now)
+        .await
+        .unwrap();
+    let refused = decide_as(&h, &service, ask(Some(other.approval_ref))).await;
+    assert!(refused.unwrap_err().starts_with("APPROVAL_DIGEST_MISMATCH"));
+
+    // The approval of this revision counts, for one record.
+    let given = stat_approval::record(&h.state, &store, &ana, subject("revision:one"), now)
+        .await
+        .unwrap();
+    assert_eq!(given.reviewer_principal, "ana");
+    let batch = decide_as(&h, &service, ask(Some(given.approval_ref.clone())))
+        .await
+        .unwrap();
+    assert!(facts(&batch).contains(&"tier:target=domain".to_owned()));
+    let record = batch.records.as_slice()[0].clone();
+    commit_as(&h, &service, &record).await.unwrap();
+    let spent = stat_approval::use_row(&store, TENANT, &given.approval_ref, "record:another");
+    assert!(spent.unwrap_err().starts_with("APPROVAL_USED"));
 }

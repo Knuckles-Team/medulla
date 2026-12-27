@@ -846,6 +846,8 @@ mod tests {
         ("RenewWorkItemLease", "dedicated engine-native MutationBatch lease-fence transition in mutation_batch.rs/redb_store.rs"),
         ("CommitWorkItemResult", "dedicated engine-native MutationBatch result/dependency transition in mutation_batch.rs/redb_store.rs"),
         ("CancelWorkItem", "dedicated engine-native MutationBatch pending-cancellation transition in mutation_batch.rs/redb_store.rs"),
+        ("RecoverWorkItemLease", "dedicated engine-native MutationBatch lease-recovery transition in mutation_batch.rs/redb_store.rs"),
+        ("DeleteRunCheckpoints", "dedicated engine-native MutationBatch checkpoint-content removal in store_native.rs"),
         ("DeferWorkItem", "dedicated engine-native MutationBatch fenced deferral transition in mutation_batch.rs/redb_store.rs"),
         ("PublishCurrentPlan", "dedicated engine-native MutationBatch owner/fence/revision current-plan publication in store_native.rs"),
         ("MarkWorkItemEffectStarted", "dedicated engine-native MutationBatch live-claim effect-start CAS in redb_store/work_item/effect.rs (MEDULLA-DURABLE-KERNEL-R820.3)"),

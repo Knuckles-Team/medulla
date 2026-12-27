@@ -505,7 +505,9 @@ fn multisig_mutation_response(response: Response) -> Response {
 }
 
 /// `GetDelegationRecord`: the stored delegation of one WorkItem under the verified
-/// request tenant. A foreign-tenant record resolves exactly as an absent one.
+/// request tenant. A person reads their own; a record of somebody else needs `identity:read` and
+/// resolves without it, like one of a foreign tenant, exactly as an absent one
+/// (MEDULLA-IDENTITY-R760.37).
 #[cfg(feature = "security")]
 async fn dispatch_get_delegation_record(
     state: &Arc<RwLock<ServerState>>,
@@ -534,7 +536,14 @@ async fn dispatch_get_delegation_record(
             &medulla_capabilities::scopes::ScopeRegistry,
         )
     };
-    match found {
+    let readable = |delegation: &medulla_identity_core_types::identity::DelegationState| {
+        delegation.record.principal == context.principal()
+            || context.allows_method(
+                medulla_identity_core_types::identity::IDENTITY_READ_SCOPE,
+                false,
+            )
+    };
+    match found.filter(readable) {
         Some(delegation) => Response::ok(
             req_id,
             ResultPayload::of::<

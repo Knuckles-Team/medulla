@@ -20,7 +20,7 @@ use medulla_agent_types::agent_component::{
     AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind,
 };
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentLibraryMutationContext};
-use medulla_decision_policy_types::decision::approval::RecommendationApproval;
+use medulla_decision_policy_types::decision::approval::RecordedApproval;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::record::DecisionRecord,
@@ -71,7 +71,7 @@ pub trait TopologyDecisionCommitExt {
         expected_catalog_digest: &str,
         evidence: AgentGraphPublishRequest,
         coordinator_txn: &str,
-        approval: Option<&RecommendationApproval>,
+        approval: Option<&RecordedApproval>,
     ) -> Result<TopologyCommitParts, String>;
 }
 
@@ -83,7 +83,7 @@ impl TopologyDecisionCommitExt for AgentLibraryStore {
         expected_catalog_digest: &str,
         evidence: AgentGraphPublishRequest,
         coordinator_txn: &str,
-        approval: Option<&RecommendationApproval>,
+        approval: Option<&RecordedApproval>,
     ) -> Result<TopologyCommitParts, String> {
         validate_context(self, &context)?;
         if record.tenant_id != context.tenant_id {

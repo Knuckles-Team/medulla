@@ -4,6 +4,7 @@ use medulla_decision_types::decision::digest::statistical_record_digest;
 use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_base::decide::stat_classes::current_rules;
+use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_support::refusal;
 use medulla_h_decide_learning_stat_adapter::decide::stat_belief::points;
 use {
@@ -62,6 +63,13 @@ pub(super) fn replay_family_conclusion(
     let (pinned, policy) = pinned_and_policy(ctx, record)?;
     let request = replay_request(record);
     let family = super::family::registry::for_kind(record.question.kind);
+    // A program lookup reads the programs of who asked (MEDULLA-DECISION-ENGINE-R135.18).
+    let asker = (record.question.kind == QuestionKind::ProgramLookup)
+        .then(|| LogReader::of_principal(ctx.tenant_id, &record.caller_principal));
+    let ctx = &ExecutionContext {
+        reader: asker.as_ref().or(ctx.reader),
+        ..*ctx
+    };
     let Some(concluded) = family.conclude(ctx, &request, &policy.policy, graph_view) else {
         return Err(refusal(
             StatisticalErrorCode::ParameterInvalid,

@@ -111,6 +111,8 @@ mod test_finish_a;
 mod test_finish_b;
 #[path = "development_lane_tests/test_finish_c.rs"]
 mod test_finish_c;
+#[path = "development_lane_tests/test_lease_holder.rs"]
+mod test_lease_holder;
 #[path = "development_lane_tests/test_lifecycle_a.rs"]
 mod test_lifecycle_a;
 #[path = "development_lane_tests/test_lifecycle_b.rs"]

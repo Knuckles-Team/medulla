@@ -126,7 +126,18 @@ fn submitter_authority(
         .acting_host_scope()
         .map(|host| vec![authority.agent_id().to_string(), host.to_string()])
         .unwrap_or_default();
-    medulla_jobs::JobAuthority::capture(authority.agent_id(), tenant, held, held, delegation).ok()
+    let mut captured =
+        medulla_jobs::JobAuthority::capture(authority.agent_id(), tenant, held, held, delegation)
+            .ok()?;
+    // The job of a run reads what the agent of the run reads (MEDULLA-DECISION-ENGINE-R651.15).
+    captured.run = authority.acting_run().and_then(|run| {
+        Some(medulla_jobs::JobRun {
+            run_id: run.run_id.clone(),
+            agent: run.agent.clone()?,
+            stated: run.stated,
+        })
+    });
+    Some(captured)
 }
 
 /// The verified actor of the engine's own scheduler service.

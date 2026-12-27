@@ -3,6 +3,7 @@
 use super::stat_log_commit::commit;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_h_decide_base::decide::stat_approval::Approved;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_resolve::resolve;
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -10,7 +11,7 @@ use medulla_h_decide_base::decide::telemetry;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_h_decide_learning::decide::stat_replay::replay_view;
 #[cfg(feature = "redb")]
-use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+use medulla_persistence_records::agent_library::{AgentLibraryStateExt, AgentLibraryStore};
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -55,13 +56,13 @@ pub(super) fn dispatch(
         DecisionLogOp::Commit {
             record,
             evaluator,
-            approval,
+            ..
         } => ResultPayload::of::<DecisionLogCommit>(commit(
             ctx,
             reader,
             &record,
             evaluator.as_ref(),
-            approval.as_ref(),
+            read.approved,
             read.replay,
             read.snapshots,
         )?),
@@ -216,6 +217,9 @@ pub(super) fn dispatch(
         ),
         DecisionLogOp::GenerationSpace { .. } => {
             Err("generation_space is served on the async path".to_string())
+        }
+        DecisionLogOp::Approve { .. } => {
+            Err("approve is served on the async path".to_string())
         }
         DecisionLogOp::WritebackAudit {
             tenant_id,
@@ -410,6 +414,50 @@ fn is_replay(payload: &ResultPayload) -> bool {
     }
 }
 
+/// What a commit rests on: the approval it refers to and the one its promotion was decided on.
+async fn approved_of(
+    state: &SharedState,
+    store: &AgentLibraryStore,
+    verified: &VerifiedRequestContext,
+    op: &DecisionLogOp,
+) -> Result<Approved, String> {
+    let DecisionLogOp::Commit {
+        record, approval, ..
+    } = op
+    else {
+        return Ok(Approved::default());
+    };
+    let mut approved = Approved::default();
+    if let Some(approval_ref) = approval {
+        let tenant = verified.tenant();
+        let found = medulla_h_decide_base::decide::stat_approval::referred(
+            state,
+            store,
+            tenant,
+            approval_ref,
+        )
+        .await?;
+        approved.spent.push(found.approval_ref.clone());
+        approved.approval = Some(found);
+    }
+    if record.question.kind
+        == medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::Promotion
+    {
+        let request = medulla_h_decide_learning::decide::stat_replay::replay_request(record);
+        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        approved.spent.extend(
+            medulla_h_decide_base::decide::stat_skill_tier::committed_reviewer(
+                (state, store),
+                verified,
+                &request,
+                now_ms,
+            )
+            .await?,
+        );
+    }
+    Ok(approved)
+}
+
 pub(super) async fn serve(
     state: &SharedState,
     req_id: u64,
@@ -438,6 +486,17 @@ pub(super) async fn serve(
             medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogGenerationSpace,
         >(read);
     }
+    if let DecisionLogOp::Approve { subject, .. } = op {
+        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        let recorded = medulla_h_decide_base::decide::stat_approval::record(
+            state, &store, verified, subject, now_ms,
+        )
+        .await?;
+        return ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogApprove,
+        >(recorded);
+    }
+    let approved = approved_of(state, &store, verified, &op).await?;
     let reader = LogReader::served(state, verified).await;
     let index = medulla_h_decide_base::decide::stat_designation::shared_capability_index(
         &*state.read().await,
@@ -531,6 +590,7 @@ pub(super) async fn serve(
                     snapshots: &graphs,
                     correction_labels: &correction_labels,
                     provenance: &provenance,
+                    approved: &approved,
                 },
             )
             .map(Served::Payload),

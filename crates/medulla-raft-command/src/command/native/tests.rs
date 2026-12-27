@@ -217,6 +217,8 @@ fn work_item_native_inventory_excludes_read_only_reservation_queries() {
         "RenewWorkItemLease",
         "CommitWorkItemResult",
         "CancelWorkItem",
+        "RecoverWorkItemLease",
+        "DeleteRunCheckpoints",
         "DeferWorkItem",
         "CasWorkItemMetadata",
         "ReserveWorkItemResources",

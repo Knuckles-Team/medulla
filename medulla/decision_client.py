@@ -243,8 +243,8 @@ def promotion_request(
     A request that carries a ``tier_review`` needs the scope ``skills:review``. The
     reviewer of a person is the verified caller, never a field of the review: the
     engine reads the caller's team and platform membership from ``graph`` and refuses
-    ``TIER_SELF_REVIEW`` when the caller authored the skill revision. A service keeps
-    the ``approver_principal`` its review names.
+    ``TIER_SELF_REVIEW`` when the caller authored the skill revision. A service or an
+    agent names the ``approval_ref`` a person's ``DecisionLog`` ``approve`` answered.
 
     ``subject`` is a ``RevisionSubject`` wire body (``{"kind": "skill",
     "skill_ref": ..., "tier": "domain"}`` for a tiered skill). ``graph`` names the
@@ -3009,6 +3009,7 @@ class DecisionClient:
         episode: Mapping[str, Any] | None = None,
         links: Sequence[Mapping[str, str]] = (),
         markings: Sequence[str] = (),
+        for_agent: str | None = None,
         idempotency_key: str | None = None,
     ) -> Any:
         """Send ``MemoryRemember``: store one memory record and the embedding it is
@@ -3017,7 +3018,9 @@ class DecisionClient:
         preceding ones into one immutable episode. ``links`` holds at most 64
         ``{"relation": ..., "target": <row id>}`` and ``markings`` names markings the
         caller holds; record, links, markings and embedding land in one commit or not
-        at all. The engine takes the author from the request itself."""
+        at all. The engine takes the author from the request itself. ``for_agent``
+        keeps the memory for one agent of the owner: only that agent and the owner read
+        it, and what the engine makes of it is kept alike."""
         request: dict[str, Any] = {
             "record": dict(record),
             "embedding": [float(v) for v in embedding],
@@ -3026,6 +3029,8 @@ class DecisionClient:
             request["links"] = [dict(link) for link in links]
         if markings:
             request["markings"] = list(markings)
+        if for_agent is not None:
+            request["for_agent"] = for_agent
         if episode is not None:
             request["episode"] = dict(episode)
         result = await self.client._send(

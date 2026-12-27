@@ -139,6 +139,19 @@ pub struct JobAuthority {
     pub scopes: Vec<String>,
     /// The ordered delegation path from the originator to the acting agent.
     pub delegation: Vec<String>,
+    /// The run of an agent the job was enqueued in, so that the job reads and writes as that agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<JobRun>,
+}
+
+/// The run of an agent a job belongs to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobRun {
+    pub run_id: String,
+    pub agent: String,
+    /// Whether the host only stated the run, to an engine without sign-in.
+    #[serde(default)]
+    pub stated: bool,
 }
 
 /// Why a job authority could not be captured.
@@ -174,6 +187,7 @@ impl JobAuthority {
             tenant: tenant.to_string(),
             scopes,
             delegation,
+            run: None,
         })
     }
 

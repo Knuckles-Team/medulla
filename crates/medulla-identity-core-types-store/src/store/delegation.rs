@@ -97,6 +97,11 @@ impl IdentityStore {
             }
             DelegationKind::AgentRun => agent_run_shape(record, now_ms)?,
         }
+        // A person approves in a session of their own; not even an administrator hands it on.
+        let mut handed_on = record.operations.iter().chain([&record.tool]);
+        if handed_on.any(|operation| ctx.classifier.approves(operation)) {
+            return Err(IdentityRefusal::DelegationExceedsGrants);
+        }
         if !self.administers(&stamp.actor, ctx.classifier, ctx.engine) {
             self.self_delegation_bounds(record, stamp, ctx)?;
         }

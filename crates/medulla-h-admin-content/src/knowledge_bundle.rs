@@ -50,9 +50,11 @@ fn without_source_identity(properties: &Value) -> Value {
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
             medulla_isolation::isolation::share::OWNER_ID_KEY,
             medulla_isolation::isolation::share::GRANTS_KEY,
+            medulla_isolation::isolation::share::GRANT_RIGHTS_KEY,
         ]
         .into_iter()
         .chain(medulla_graph_core::rls::AUTHOR_KEYS)
+        .chain([medulla_graph_core::rls::KEPT_FOR_KEY])
         {
             row.remove(key);
         }
@@ -208,6 +210,8 @@ fn projected_snapshot(
 ) -> Result<GraphView, String> {
     let mut view = core.analysis_snapshot();
     GraphReadAuthority::from_verified(verified, isolation)?.filter_view(&mut view);
+    // Nor does it hold a row the exporter keeps for one of their agents.
+    medulla_isolation::isolation::principal_rows::remove_rows_of_agents(&mut view);
     medulla_graph_core::row_markings::withhold_marked_rows(&mut view, &BTreeSet::new());
     Ok(view)
 }

@@ -42,9 +42,6 @@ pub enum MemorySyncRefusal {
     CursorInvalid,
     CursorExpired,
     RetentionExhausted,
-    /// A save without an expected revision names a document the caller may not read
-    /// (MEDULLA-DURABLE-KERNEL-R085.12).
-    NameInUse,
 }
 
 impl MemorySyncRefusal {
@@ -60,7 +57,6 @@ impl MemorySyncRefusal {
         Self::CursorInvalid,
         Self::CursorExpired,
         Self::RetentionExhausted,
-        Self::NameInUse,
     ];
 
     /// The registered server error code of this refusal.
@@ -76,7 +72,6 @@ impl MemorySyncRefusal {
             Self::CursorInvalid => ServerErrorCode::MemsyncCursorInvalid,
             Self::CursorExpired => ServerErrorCode::MemsyncCursorExpired,
             Self::RetentionExhausted => ServerErrorCode::MemsyncRetentionExhausted,
-            Self::NameInUse => ServerErrorCode::MemsyncNameInUse,
         }
     }
 
@@ -114,10 +109,32 @@ fn refusal(code: MemorySyncRefusal, detail: &'static str) -> MemorySyncError {
 #[cfg_attr(feature = "contract-schema", schemars(with = "String"))]
 pub struct DocId(String);
 
+/// The full name of a stored document: a name counts for its owner only, so two people use the
+/// same `doc_id` and neither learns of the other (MEDULLA-DURABLE-KERNEL-R085.13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocKey {
+    owner: Digest256,
+    doc: DocId,
+}
+
+impl DocKey {
+    pub fn new(owner: &str, doc: &DocId) -> Self {
+        Self {
+            owner: Digest256::sha256(owner.as_bytes()),
+            doc: doc.clone(),
+        }
+    }
+
+    /// The part the ids of all rows and blob holders of the document share.
+    pub fn row_part(&self) -> String {
+        format!("{}/{}", self.owner.to_hex(), self.doc.as_str())
+    }
+}
+
 /// The node id of one accepted revision of `doc`. The memory snapshot store
 /// writes it and the run checkpoint reads it, so both name the row one way.
-pub fn revision_node_id(doc: &DocId, revision: u64) -> String {
-    format!("memrev:{}@{revision}", doc.as_str())
+pub fn revision_node_id(doc: &DocKey, revision: u64) -> String {
+    format!("memrev:{}@{revision}", doc.row_part())
 }
 
 impl DocId {
@@ -244,6 +261,8 @@ pub struct SnapshotProvenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MemorySnapshotHead {
+    /// Whose name `doc_id` is. A reader the document is shared with names both.
+    pub owner: String,
     pub doc_id: DocId,
     pub revision: u64,
     pub parent_revision: Option<u64>,
@@ -258,6 +277,10 @@ pub struct MemorySnapshotHead {
 }
 
 impl MemorySnapshotHead {
+    pub fn key(&self) -> DocKey {
+        DocKey::new(&self.owner, &self.doc_id)
+    }
+
     /// Refuses a head that names more content than the fixed ceiling or a
     /// parent that is not older than the revision.
     pub fn validate(&self) -> Result<(), MemorySyncError> {
@@ -346,6 +369,10 @@ impl MemoryDocKind {
 pub struct SyncRequest {
     pub request_id: RequestId,
     pub doc_id: DocId,
+    /// The owner of the document, for one that somebody shared; the caller when absent
+    /// (MEDULLA-DURABLE-KERNEL-R085.13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     /// What the document is. The type carries the meaning: a `SearchState`
     /// document is validated as a search state before its revision commits
     /// (MEDULLA-DECISION-ENGINE-R149.3).
@@ -375,6 +402,11 @@ fn check_content(content: &str, digest: &Digest256) -> Result<(), MemorySyncErro
 }
 
 impl SyncRequest {
+    /// The stored document the request names; `caller` owns it when it names no owner.
+    pub fn key(&self, caller: &str) -> DocKey {
+        DocKey::new(self.owner.as_deref().unwrap_or(caller), &self.doc_id)
+    }
+
     /// Checks every bound of the request that needs no store.
     pub fn validate(&self) -> Result<(), MemorySyncError> {
         match &self.action {

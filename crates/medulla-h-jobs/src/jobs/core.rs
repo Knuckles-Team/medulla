@@ -302,6 +302,7 @@ mod job_record_tests {
             tenant: "tenant-a".to_string(),
             scopes: vec!["jobs:submit".to_string()],
             delegation: vec!["engine:runner".to_string()],
+            run: None,
         };
         for (authority, housekeeping) in [(Some(authority), false), (None, true)] {
             let durable = job(JobPolicy {
@@ -339,6 +340,7 @@ mod job_record_tests {
                 tenant: "tenant-a".to_string(),
                 scopes: vec!["jobs:submit".to_string()],
                 delegation: vec!["engine:runner".to_string()],
+                run: None,
             }),
             housekeeping: true,
             ..JobPolicy::default()

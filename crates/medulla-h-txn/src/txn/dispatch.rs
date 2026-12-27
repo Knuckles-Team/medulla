@@ -62,6 +62,12 @@ pub(super) async fn try_handle_prepare(
                 return Err(Response::err(req_id, TRANSACTION_NOT_OF_CALLER));
             }
             txn.in_agent_run |= carrier_authority.acting_run().is_some();
+            // Several readers in one transaction are no reader.
+            let reader = carrier_authority.reader();
+            txn.reader = match txn.reader.take() {
+                Some(before) if before != *reader => Some(medulla_graph_core::rls::Reader::Unknown),
+                _ => Some(reader.clone()),
+            };
         };
     }
     let derived_read_authority = if is_derived_read_stage(method) {

@@ -1518,6 +1518,85 @@ impl TxnBeginVersion {
     }
 }
 
+/// The lane of one mixed commit, by its operation id.
+async fn lock_commit_intent(operation_id: uuid::Uuid) -> tokio::sync::OwnedMutexGuard<()> {
+    static LOCKS: std::sync::OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> =
+        std::sync::OnceLock::new();
+    let key = operation_id.simple().to_string();
+    medulla_server_api_knob_config::routed_write_coalescer::striped_lock(&LOCKS, &key).await
+}
+
+/// The engine finishes the commit of `intent`, which its session did not see end, for the caller
+/// it was admitted for (MEDULLA-DURABLE-KERNEL-R034.2). `Ok` says that the intent has ended: both
+/// stores have the commit, or neither.
+pub async fn finish_commit_intent(
+    state: &Arc<RwLock<ServerState>>,
+    intent: medulla_server_ops::api::query_txn::txn_intent::CommitIntent,
+    authority: CarrierAuthority,
+) -> Result<(), String> {
+    use medulla_kernel::kernel::dispatch_support::finish_admitted_write;
+    use medulla_server_ops::api::{admin::saga, query_txn::txn_intent};
+    let persist_dir = state
+        .read()
+        .await
+        .persist_dir
+        .clone()
+        .ok_or_else(|| "a sealed SQL commit requires the persistence directory".to_string())?;
+    let persist_dir = Path::new(&persist_dir);
+    let operation_id = intent.operation_id();
+    let session = WireSession::new(Arc::clone(state), intent.graph.clone());
+    let actor = authority.agent_id().to_string();
+    session
+        .bind_authority(authority.clone(), &actor)
+        .map_err(|error| error.message)?;
+    // The engine names the intent itself; the sweep of the session is not needed.
+    session
+        .recovered_intents
+        .store(true, std::sync::atomic::Ordering::Release);
+    let work = session.resolve_commit_intent(
+        &authority,
+        persist_dir,
+        intent,
+        medulla_server_api::txn::IsolationLevel::Snapshot,
+        TxnBeginVersion::Autocommit,
+        None,
+    );
+    let answer =
+        finish_admitted_write(saga::scope_admin_saga_authority(authority.clone(), work)).await;
+    // A commit that was undone in the graph has ended too.
+    match (
+        answer,
+        txn_intent::is_open(&authority, persist_dir, operation_id),
+    ) {
+        (_, false) => Ok(()),
+        (Err(error), true) => Err(error.message),
+        (Ok(()), true) => Err("the commit intent could not be removed".to_string()),
+    }
+}
+
+/// End the commit of `intent`, which the engine could not finish, with `refusal`.
+pub async fn give_up_commit_intent(
+    state: &Arc<RwLock<ServerState>>,
+    intent: &medulla_server_ops::api::query_txn::txn_intent::CommitIntent,
+    authority: &CarrierAuthority,
+    refusal: &str,
+) -> Result<(), String> {
+    use medulla_server_ops::api::query_txn::txn_intent;
+    let operation_id = intent.operation_id();
+    let _worker = lock_commit_intent(operation_id).await;
+    let persist_dir = state
+        .read()
+        .await
+        .persist_dir
+        .clone()
+        .ok_or_else(|| "a sealed SQL commit requires the persistence directory".to_string())?;
+    let persist_dir = Path::new(&persist_dir);
+    match txn_intent::is_open(authority, persist_dir, operation_id) {
+        true => txn_intent::refuse_intent(authority, persist_dir, operation_id, refusal),
+        false => Ok(()),
+    }
+}
+
 impl WireSession {
     /// Resolve this session's captured BEGIN-time version for a REAL open
     /// transaction's commit (CONCEPT:MEDULLA-KG.txn.serializable-zero-cost — NE-071). `None` here means
@@ -3525,6 +3604,18 @@ impl WireSession {
     ) -> WireResult<()> {
         let operation_id = intent.operation_id();
         let recovering = live_table_txn.is_none();
+        // One worker at a time: the statement itself, another connection of its owner, or the
+        // engine (MEDULLA-DURABLE-KERNEL-R034.2).
+        let _worker = lock_commit_intent(operation_id).await;
+        if recovering
+            && !medulla_server_ops::api::query_txn::txn_intent::is_open(
+                authority,
+                persist_dir,
+                operation_id,
+            )
+        {
+            return Ok(());
+        }
         let table_operation = intent.table_operation_descriptor().map_err(user_err)?;
         let forward = match recovering {
             true => GraphWrites::Recorded(intent.forward_methods.clone()),

@@ -1025,7 +1025,8 @@ too: a program that reads one of the old names needs the 3.3.6 client.
 | `DocumentDelete` | answer | `index_pending` | `orphan_report` | Do not read it. |
 | `DecisionLog` harness adoption | answer | `supersedes_ref` | gone | Do not read it. |
 | `SyncMemorySnapshot` | answer | `state` | `standing` | Read the new name. |
-| `SyncMemorySnapshot`, first save under a name that is taken by a document the caller may not read | answer | `conflict_retained` | refused with `MEMSYNC_NAME_IN_USE` | Save under another name. |
+| `SyncMemorySnapshot`, `ReadMemorySnapshot`, run checkpoints | request | the name of a memory document counts for the whole graph | it counts for its owner; `owner` names the document of somebody else | Give `owner` for a shared document. |
+| `SyncMemorySnapshot`, `ReadMemorySnapshot`, `ListMemorySnapshots` | answer | a head has no `owner` | it has one | Upgrade the client. |
 | `MutationOutbox`, `SemanticIndex` | answer | `status` | `standing` of a consumer, `disposition` of an outcome | Read the new name. |
 | `SourceIngest` with `full` | answer | `connector_pack_digest` | `connector_pack_content_digest` | Read the new name. |
 | `AnalyticsJob` | answer | `cancel_requested`, `lease`, `not_before_ms`, checkpoint `stage` | gone; `label` | Upgrade the client. |

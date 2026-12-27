@@ -114,6 +114,8 @@ method_results! {
     RenewWorkItemLease(RenewWorkItemLease) => Json<WorkItemLeaseRenewal>;
     CommitWorkItemResult(CommitWorkItemResult) => Json<WorkItemTransition<WorkItemCommitOutcome>>;
     CancelWorkItem(CancelWorkItem) => Json<WorkItemTransition<WorkItemCancelOutcome>>;
+    RecoverWorkItemLease(RecoverWorkItemLease) => Json<WorkItemTransition<WorkItemRecoverOutcome>>;
+    DeleteRunCheckpoints(DeleteRunCheckpoints) => Raw<medulla_work_types::run_checkpoint::RunCheckpointsDeleted>;
     DeferWorkItem(DeferWorkItem) => Json<WorkItemDeferral>;
     CasWorkItemMetadata(CasWorkItemMetadata) => Raw<CasWorkItemMetadataResult>;
     // EH-219 typed WorkItem reads. `null` when no WorkItem with this id is
@@ -243,6 +245,7 @@ method_results! {
     DecisionEvalSkillEvalCalibrate(DecisionEval / "skill_eval_calibrate") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalCalibrated>;
     DecisionEvalDelegationQuality(DecisionEval / "delegation_quality") => Raw<medulla_decision_policy_types::decision::delegation_quality::DelegationQualityOutcome>;
     DecisionLogCommit(DecisionLog / "commit") => Raw<DecisionLogCommitted>;
+    DecisionLogApprove(DecisionLog / "approve") => Raw<medulla_decision_policy_types::decision::approval::RecordedApproval>;
     DecisionLogEvaluate(DecisionLog / "evaluate") => Raw<StoredEvaluation>;
     DecisionLogGet(DecisionLog / "get") => Raw<Option<DecisionLogEntry>>;
     DecisionLogAggregate(DecisionLog / "aggregate") => Raw<OutcomeAggregate>;

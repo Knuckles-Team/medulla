@@ -131,6 +131,7 @@ pub fn apply(
             )
             .unwrap();
         apply_work_item_rows(WorkItemApplyRequest {
+            caller: None,
             graph: GRAPH,
             batch_id: tag,
             method: &method,

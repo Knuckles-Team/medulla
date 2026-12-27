@@ -13,7 +13,7 @@ use std::sync::Arc;
 use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::memory_rewrite::evaluate_rewrite;
-use medulla_mutation_types::memory_sync::DocId;
+use medulla_mutation_types::memory_sync::{DocId, DocKey};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -57,8 +57,8 @@ fn coded(code: RefusalCode, detail: impl std::fmt::Display) -> String {
 /// The stored head revision of the memory record a rewrite names, read from
 /// the proposal's graph behind the caller's read access. An unknown record, an
 /// unreadable graph and a head of another revision all answer
-/// `MEMORY_REVISION_STALE`. The row itself is not judged: a caller of the graph
-/// who names the stored revision learns that the record exists.
+/// `MEMORY_REVISION_STALE`, and so does a record the caller may not read
+/// (MEDULLA-IDENTITY-R779.1).
 pub(super) async fn stored_head_revision(
     state: &SharedState,
     verified: &VerifiedRequestContext,
@@ -69,7 +69,25 @@ pub(super) async fn stored_head_revision(
         medulla_h_decide_base::decide::topology_read::graph_core(state, &proposal.graph, verified)
             .await
             .ok()?;
-    medulla_core::memory_snapshot::load_head(&core, &doc).map(|head| head.revision)
+    let owner = proposal.record_owner.as_deref();
+    let doc = DocKey::new(owner.unwrap_or(verified.agent_id()), &doc);
+    visible_revision(state, verified, &core, &doc).await.ok()?
+}
+
+/// The head revision of `doc`, when the caller reads its head.
+async fn visible_revision(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    doc: &DocKey,
+) -> Result<Option<u64>, String> {
+    let authority =
+        medulla_h_decide_base::decide::stat_support::decision_authority(state, verified, core)
+            .await?;
+    if !authority.row_readable(core, &medulla_core::memory_snapshot::head_node_id(doc)) {
+        return Ok(None);
+    }
+    Ok(medulla_core::memory_snapshot::load_head(core, doc).map(|head| head.revision))
 }
 
 fn hex_digest(digest: &str) -> &str {
@@ -241,10 +259,14 @@ pub async fn consolidate_candidate(
     // A semantic node a consolidation created is revision 1 even though no snapshot
     // head names it, so a receipt taken before the node existed (revision 0) is stale.
     let created = core.get_node_properties(&record_id).is_some();
-    let head_revision = DocId::new(record_id.clone())
-        .ok()
-        .and_then(|doc| medulla_core::memory_snapshot::load_head(&core, &doc))
-        .map_or(u64::from(created), |head| head.revision);
+    let stored = match DocId::new(record_id.clone()) {
+        Ok(doc) => {
+            let doc = DocKey::new(verified.agent_id(), &doc);
+            visible_revision(state, verified, &core, &doc).await?
+        }
+        Err(_) => None,
+    };
+    let head_revision = stored.unwrap_or(u64::from(created));
     Ok(MemoryChangeCandidate {
         record_id,
         candidate_digest,
@@ -252,24 +274,22 @@ pub async fn consolidate_candidate(
     })
 }
 
-/// The candidate a sync of document `record_id` makes: the digest of the content
+/// The candidate a sync of the document `record_id`, stored as `doc`, makes: the digest of the content
 /// it writes and the stored head revision of the document in `graph` (0 when the
 /// document has no head).
 pub async fn sync_candidate(
     state: &SharedState,
     verified: &VerifiedRequestContext,
     graph: &str,
-    record_id: &str,
+    (record_id, doc): (&DocId, &DocKey),
     candidate_digest: &str,
 ) -> Result<MemoryChangeCandidate, String> {
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
-    let head_revision = DocId::new(record_id.to_string())
-        .ok()
-        .and_then(|doc| medulla_core::memory_snapshot::load_head(&core, &doc))
-        .map_or(0, |head| head.revision);
+    let head_revision =
+        medulla_core::memory_snapshot::load_head(&core, doc).map_or(0, |head| head.revision);
     Ok(MemoryChangeCandidate {
-        record_id: record_id.to_string(),
+        record_id: record_id.as_str().to_string(),
         candidate_digest: candidate_digest.to_string(),
         head_revision,
     })

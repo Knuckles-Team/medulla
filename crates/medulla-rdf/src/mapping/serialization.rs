@@ -357,8 +357,10 @@ pub fn is_identity_stamp_key(key: &str) -> bool {
         || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY
         || key == medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY
         || key == medulla_graph_core::rls::RLS_GRANTS_KEY
+        || key == medulla_graph_core::rls::RLS_GRANT_RIGHTS_KEY
         || key == medulla_graph_core::rls::RLS_VISIBILITY_KEY
-        || medulla_graph_core::rls::AUTHOR_KEYS.contains(&key);
+        || medulla_graph_core::rls::AUTHOR_KEYS.contains(&key)
+        || key == medulla_graph_core::rls::KEPT_FOR_KEY;
     stamp
 }
 

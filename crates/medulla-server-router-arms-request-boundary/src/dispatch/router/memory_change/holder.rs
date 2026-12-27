@@ -64,7 +64,7 @@ pub(super) async fn content_held(
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) async fn stage_content(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
-    request: &medulla_mutation_types::memory_sync::SyncRequest,
+    doc: &medulla_mutation_types::memory_sync::DocKey,
     plan: &medulla_mutation_types::memory_sync::SnapshotPlan,
     outcome: &medulla_mutation_types::memory_sync::SyncOutcome,
 ) -> Result<Option<StagedContent>, String> {
@@ -72,7 +72,7 @@ pub(super) async fn stage_content(
     use medulla_mutation_types::memory_sync::MemorySyncRefusal;
     use medulla_server_blob::blob::BlobStateExt;
 
-    let Some((slot, content)) = planned_content(plan, &request.doc_id, outcome) else {
+    let Some((slot, content)) = planned_content(plan, doc, outcome) else {
         return Ok(None);
     };
     let store = {
@@ -94,7 +94,7 @@ pub(super) async fn stage_content(
 #[cfg(not(all(feature = "redb", feature = "blob")))]
 pub(super) async fn stage_content(
     _: &Arc<RwLock<medulla_server_api::state::ServerState>>,
-    _: &medulla_mutation_types::memory_sync::SyncRequest,
+    _: &medulla_mutation_types::memory_sync::DocKey,
     _: &medulla_mutation_types::memory_sync::SnapshotPlan,
     _: &medulla_mutation_types::memory_sync::SyncOutcome,
 ) -> Result<Option<StagedContent>, String> {
@@ -107,7 +107,7 @@ pub(super) async fn hold_staged(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
     verified: &VerifiedRequestContext,
     request_id: u64,
-    request: &medulla_mutation_types::memory_sync::SyncRequest,
+    doc: &medulla_mutation_types::memory_sync::DocKey,
     staged: &StagedContent,
 ) -> Result<(), String> {
     use medulla_server_blob::blob::store::{HolderChange, HolderId};
@@ -124,10 +124,10 @@ pub(super) async fn hold_staged(
         medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let holder = HolderChange::acquire(
         &staged.digest,
-        HolderId::new(&staged.slot.holder_id(&request.doc_id))?,
+        HolderId::new(&staged.slot.holder_id(doc))?,
         &medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(
             verified.tenant(),
-            request.doc_id.as_str(),
+            &doc.row_part(),
         ),
     )?;
     let method = medulla_protocol_types::protocol::Method::BlobRef {
@@ -159,7 +159,7 @@ pub(super) async fn hold_staged(
     _: &Arc<RwLock<medulla_server_api::state::ServerState>>,
     _: &VerifiedRequestContext,
     _: u64,
-    _: &medulla_mutation_types::memory_sync::SyncRequest,
+    _: &medulla_mutation_types::memory_sync::DocKey,
     _: &StagedContent,
 ) -> Result<(), String> {
     Ok(())

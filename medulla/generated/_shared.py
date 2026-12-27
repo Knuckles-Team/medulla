@@ -891,16 +891,6 @@ DecisionOutcome = Annotated[
 ]
 
 
-class RecommendationApproval(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
-
-    approval_revision: Annotated[int, Field(ge=0)]
-    approved_at_ms: Annotated[int, Field(ge=0)]
-    record_digest: str
-    record_id: str
-    reviewer_principal: str
-
-
 class DecisionPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -3257,7 +3247,6 @@ __all__ = [
     "PromptSelection",
     "SelectedPromptFacts",
     "ReasoningStrategy",
-    "RecommendationApproval",
     "SideEffectClass",
     "SkillTransformation",
     "SqlColumnProfile",

@@ -545,10 +545,17 @@ async fn dispatch_served_modality_method(ctx: DispatchCtx<'_>, method: Method) -
                 let req_agent_id = req.agent_id.clone();
                 let req_graph = req.graph.clone();
                 {
-                    let auth_secret = timed_read(state).await.auth_secret.clone();
+                    // A store without a data key holds no media record and takes none, so a read
+                    // of it needs no secret (MEDULLA-DURABLE-KERNEL-R938).
+                    let media_root = timed_read(state)
+                        .await
+                        .persistence
+                        .as_ref()
+                        .and_then(|persistence| persistence.media_root())
+                        .unwrap_or_default();
                     let authority =
                     match medulla_h_ingest_repository::modality::ModalityAuthority::from_verified(
-                        &auth_secret,
+                        &media_root,
                         verified_context.claims(),
                         verified_context.is_administrator(),
                     ) {

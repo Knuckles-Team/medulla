@@ -387,7 +387,8 @@ pub(super) async fn serve(
     // A tiered `promotion` binds its reviewer to the verified caller and needs the review scope
     // before anything is read (MEDULLA-IDENTITY-R739).
     let request = if request.question.kind == QuestionKind::Promotion {
-        medulla_h_decide_base::decide::stat_skill_tier::bind_reviewer(verified, request)?
+        medulla_h_decide_base::decide::stat_skill_tier::bind_reviewer(state, verified, request)
+            .await?
     } else {
         request
     };

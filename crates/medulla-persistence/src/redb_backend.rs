@@ -67,6 +67,8 @@ use medulla_persistence_shardops::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_K
 use medulla_store::redb_store::shard::Shard;
 
 pub use backend_effect_audit::{AdminAudit, EffectAudit};
+#[cfg(feature = "security")]
+pub use backend_effect_audit::{AttemptRecord, SealedWriteAudit};
 
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 pub mod audit_append_tests;

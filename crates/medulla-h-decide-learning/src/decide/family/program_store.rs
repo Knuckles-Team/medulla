@@ -14,8 +14,10 @@ use medulla_h_decide_base::decide::stat_log_reader::held_in_memory;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_types::evidence_class::EvidenceClass;
 use {
+    medulla_decision_program_types::decision::program_store::own_signature,
     medulla_decision_program_types::decision::program_store::preplan::pattern_key,
     medulla_decision_program_types::decision::program_store::preplan::ReusablePattern,
+    medulla_decision_program_types::decision::program_store::program_key,
 };
 use {
     medulla_decision_program_types::decision::program_store::semantic::bind_request,
@@ -132,10 +134,22 @@ fn signature(request: &DecideRequest) -> Result<String, String> {
     }
 }
 
-/// The stored program for `task_signature` in the caller's tenant, if any.
+/// The signature the caller's own programs are kept under
+/// (MEDULLA-DECISION-ENGINE-R135.18); a read without a caller finds none.
+fn own(ctx: &ExecutionContext, task_signature: &str) -> Option<String> {
+    let reader = ctx.reader?;
+    Some(own_signature(&reader.principal, task_signature))
+}
+
+/// The program the caller stored for `task_signature`, if any.
 fn stored(ctx: &ExecutionContext, task_signature: &str) -> Result<Option<CompiledProgram>, String> {
-    let key = medulla_decision_program_types::decision::program_store::program_key(task_signature);
-    let Some(bytes) = ctx.store.decision_artifact(ctx.tenant_id, &key)? else {
+    let Some(own) = own(ctx, task_signature) else {
+        return Ok(None);
+    };
+    let Some(bytes) = ctx
+        .store
+        .decision_artifact(ctx.tenant_id, &program_key(&own))?
+    else {
         return Ok(None);
     };
     let program: CompiledProgram = decode_artifact(&bytes, "compiled program")?;
@@ -145,15 +159,18 @@ fn stored(ctx: &ExecutionContext, task_signature: &str) -> Result<Option<Compile
     Ok(Some(program))
 }
 
-/// The pattern promoted for `task_signature` in the caller's tenant, if any
+/// The pattern the caller promoted for `task_signature`, if any
 /// (MEDULLA-DECISION-ENGINE-R135.7). It is indexed here, beside the program.
 fn promoted(
     ctx: &ExecutionContext,
     task_signature: &str,
 ) -> Result<Option<ReusablePattern>, String> {
+    let Some(own) = own(ctx, task_signature) else {
+        return Ok(None);
+    };
     let Some(bytes) = ctx
         .store
-        .decision_artifact(ctx.tenant_id, &pattern_key(task_signature))?
+        .decision_artifact(ctx.tenant_id, &pattern_key(&own))?
     else {
         return Ok(None);
     };
@@ -174,9 +191,12 @@ fn stored_index(
     ctx: &ExecutionContext,
     task_signature: &str,
 ) -> Result<Option<ProgramMatchIndex>, String> {
+    let Some(own) = own(ctx, task_signature) else {
+        return Ok(None);
+    };
     let Some(bytes) = ctx
         .store
-        .decision_artifact(ctx.tenant_id, &match_key(task_signature))?
+        .decision_artifact(ctx.tenant_id, &match_key(&own))?
     else {
         return Ok(None);
     };
@@ -185,16 +205,17 @@ fn stored_index(
 
 /// The demotion of `program` by its recent replays (MEDULLA-DECISION-ENGINE-R135.17.2): the
 /// abstention it answers when its newest replays fell back too often, else the two replay
-/// counts to state as premises. Rows are read from the caller's tenant under the task signature.
+/// counts to state as premises. Only the caller's own replays count.
 fn demotion(
     ctx: &ExecutionContext,
     policy: &DecisionPolicy,
     task_signature: &str,
     program: &CompiledProgram,
 ) -> Result<(Option<Executed>, Vec<FamilyPremise>), String> {
+    let own = own(ctx, task_signature).unwrap_or_default();
     let rows: Vec<StoredReplay> = held_in_memory(
         ctx.store
-            .decision_rows(ctx.tenant_id, &replay_prefix(task_signature))
+            .decision_rows(ctx.tenant_id, &replay_prefix(&own))
             .map(|row| decode_artifact(&row?.1, "program replay")),
     )?;
     let verdict = replay_verdict(
@@ -504,7 +525,10 @@ pub async fn with_program_candidates(
     let exact = store
         .decision_artifact(
             &request.tenant_id,
-            &medulla_decision_program_types::decision::program_store::program_key(&task_signature),
+            &program_key(&own_signature(
+                &verified.principal_persistence_id(),
+                &task_signature,
+            )),
         )?
         .is_some();
     let mut candidates = ProgramCandidates {

@@ -1,7 +1,7 @@
 //! `DecisionLog` run records (MEDULLA-DECISION-ENGINE-R135.3).
 //!
 //! The engine compiles a successful run into a stored program keyed by task
-//! signature. The key is `run_record/compiled_program/<task_signature>` in the
+//! signature. The key is `run_record/compiled_program/<owner>/<task_signature>` in the
 //! tenant's decision artifact store. `Decide` reads it and writes nothing;
 //! this handler is the single write authority.
 
@@ -23,6 +23,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_persistence_records::decision_jobs::record_key as decision_record_key;
 use {
     medulla_decision_program_types::decision::program_store::compile_program,
+    medulla_decision_program_types::decision::program_store::own_signature,
     medulla_decision_program_types::decision::program_store::preplan::max_receipt_age_ms,
     medulla_decision_program_types::decision::program_store::preplan::pattern_key,
     medulla_decision_program_types::decision::program_store::preplan::verify_preplan,
@@ -236,7 +237,7 @@ fn link_batch(
         embedding: vectors.signature.clone(),
     });
     for (k, (phrasing, vector)) in phrasings.iter().zip(&vectors.phrasings).enumerate() {
-        let phrasing_id = phrasing_node_id(&program.task_signature, k);
+        let phrasing_id = phrasing_node_id(node_id, k);
         methods.push(Method::AddNode {
             node_id: phrasing_id.clone(),
             properties_msgpack: encode(serde_json::json!({
@@ -478,13 +479,14 @@ fn commit(
                     phrasings: embedded,
                 });
             }
-            let key = program_key(&program.task_signature);
-            let program_node = program_node_id(&program.task_signature);
+            let own = own_signature(principal, &program.task_signature);
+            let key = program_key(&own);
+            let program_node = program_node_id(&own);
             let replayed = ctx.store.decision_artifact(ctx.tenant_id, &key)?.is_some();
             let program = store_once(ctx, key.clone(), "compiled program", program, |a, b| a == b)?;
             let _index: ProgramMatchIndex = store_once(
                 ctx,
-                match_key(&program.task_signature),
+                match_key(&own),
                 "program match index",
                 index,
                 |a, b| a == b,
@@ -493,7 +495,7 @@ fn commit(
                 None => None,
                 Some(pattern) => Some(store_once(
                     ctx,
-                    pattern_key(&program.task_signature),
+                    pattern_key(&own),
                     "reusable pattern",
                     pattern,
                     |a, b| a == b,
@@ -701,7 +703,10 @@ fn commit(
             replay
                 .validate()
                 .map_err(|detail| refusal(StatisticalErrorCode::ParameterInvalid, detail))?;
-            let key = replay_key(&replay.task_signature, &replay.run_id);
+            let key = replay_key(
+                &own_signature(principal, &replay.task_signature),
+                &replay.run_id,
+            );
             let replayed = ctx.store.decision_artifact(ctx.tenant_id, &key)?.is_some();
             let replay = store_once(
                 ctx,

@@ -15,13 +15,13 @@ use medulla_graph_core::rls::row_visibility;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::RowVisibility;
 #[cfg(feature = "security")]
-use medulla_graph_core::rls::RLS_GRANTS_KEY;
-#[cfg(feature = "security")]
 use medulla_graph_core::rls::RLS_OWNER_ID_KEY;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::RLS_OWNER_KEY;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY;
+#[cfg(feature = "security")]
+use medulla_graph_core::rls::{GrantRight, RLS_GRANTS_KEY, RLS_GRANT_RIGHTS_KEY};
 
 /// Access level for a graph operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +97,8 @@ pub fn grant_admits(grant: &str, agent_id: &str, teams: &[String]) -> bool {
 }
 
 /// Mark a memory-sync row as the private row of its writer's sync group: `_shared_scope: private`
-/// and `_grants` naming each team of the writer (MEDULLA-DURABLE-KERNEL-R085.8). The owner stays
+/// and `_grants` naming the team of the writer, with its right to change and remove the row stated
+/// in `_grant_rights` (MEDULLA-DURABLE-KERNEL-R085.8, MEDULLA-IDENTITY-R760.35). The owner stays
 /// readable through `_owner_id`, every other member of the team reads through the grant, and a
 /// client outside the team reads nothing. The group is declared only by membership in exactly one
 /// team: a writer with no team, or with several (which one is meant is unknown), keeps the row
@@ -121,6 +122,12 @@ pub fn stamp_team_grants_if_absent(blob: &[u8], teams: &[String]) -> Option<Vec<
         map.insert(
             RLS_GRANTS_KEY.to_string(),
             serde_json::Value::String(format!("{TEAM_GRANT_PREFIX}{team}")),
+        );
+        map.insert(
+            RLS_GRANT_RIGHTS_KEY.to_string(),
+            serde_json::json!({
+                format!("{TEAM_GRANT_PREFIX}{team}"): GrantRight::WriteAndRemove.stored(),
+            }),
         );
     }
     rmp_serde::to_vec_named(&map).ok()

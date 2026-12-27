@@ -97,6 +97,13 @@ pub fn record_lane_invocation(
     Ok(true)
 }
 
+/// Judges in the transaction whether the verified caller may do the act on the items it reads: a
+/// lane is worked under the lease of its WorkItem (MEDULLA-IDENTITY-R760.41).
+pub type LaneAdmission<'a> = &'a dyn Fn(
+    &Method,
+    &ScopedOwnerTableMut<'_, (&'static str, &'static str), &'static [u8]>,
+) -> Result<(), String>;
+
 /// Apply one lane mutation to this graph's rows inside an already-admitted
 /// group.  Answers the generated result bytes and whether any row changed.
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
@@ -105,6 +112,7 @@ pub fn apply_lane_mutation(
     graph: &str,
     method: &Method,
     crypto: DurableCrypto<'_>,
+    admit: LaneAdmission<'_>,
 ) -> Result<(Vec<u8>, bool), String> {
     validate_method_bounds(graph, method).map_err(|decision| {
         format!(
@@ -126,6 +134,8 @@ pub fn apply_lane_mutation(
     let mut resource_reservations =
         member.open_scoped_table(medulla_store::redb_store::RESOURCE_RESERVATIONS)?;
     let nodes = member.open_scoped_table(NODES)?;
+    // Before the replay: it answers with the hold, which is the holder's alone.
+    admit(method, &nodes)?;
 
     if let Some(replayed) = replay_lane_invocation(&invocations, graph, method, crypto)? {
         return Ok(replayed);
@@ -217,7 +227,7 @@ pub fn apply_lane_mutation(
 /// Commit one lane mutation atomically in redb and return its generated typed
 /// result bytes.  `authoritative_now_ms` is supplied by the eventual dispatch
 /// seam; the caller's serialized `now_ms` is overwritten before validation,
-/// idempotency hashing, or persistence.
+/// idempotency hashing, or persistence. `admit` judges the verified caller.
 #[cfg_attr(not(any(test, feature = "server")), allow(dead_code))]
 pub fn commit_development_lane(
     shard: &Shard,
@@ -225,6 +235,7 @@ pub fn commit_development_lane(
     method: &Method,
     authoritative_now_ms: u64,
     crypto: DurableCrypto<'_>,
+    admit: LaneAdmission<'_>,
 ) -> Result<Vec<u8>, String> {
     let method = normalize_now(method, authoritative_now_ms)
         .ok_or_else(|| "method is not a development-lane operation".to_string())?;
@@ -249,7 +260,7 @@ pub fn commit_development_lane(
     let op_id = lane_op_id(graph, method_name(&method), authoritative_now_ms);
     let (group, batches) = shard.admit_maintenance(&members, &op_id)?;
     let write = ShardWrite::open(shard, &group, &members, &batches)?;
-    let applied = apply_lane_mutation(&write, graph, &method, crypto);
+    let applied = apply_lane_mutation(&write, graph, &method, crypto, admit);
     write.finish()?;
     match applied {
         // A replay, or a refusal that wrote no row, must not bump the graph's

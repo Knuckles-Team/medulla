@@ -952,7 +952,7 @@ fn tenant_total_admission_keeps_a_durable_counter() {
         record("tenant-a", "m:3", MemoryTier::Semantic, "third"),
         vec![],
     );
-    let third_len = node_blob(&Rememberer::engine("tenant-a"), &third)
+    let third_len = node_blob(&Rememberer::engine("tenant-a"), &third, None)
         .unwrap()
         .len() as u64;
     let known = Default::default();
@@ -983,7 +983,7 @@ fn tenant_total_admission_keeps_a_durable_counter() {
         record("tenant-b", "m:1", MemoryTier::Semantic, "first"),
         vec![],
     );
-    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other)
+    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other, None)
         .unwrap()
         .len() as u64;
     assert!(admit_remember(
@@ -1083,7 +1083,7 @@ fn remember_refuses_over_tenant_capacity() {
         record("tenant-b", "m:1", MemoryTier::Semantic, "first"),
         vec![],
     );
-    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other)
+    let other_len = node_blob(&Rememberer::engine("tenant-b"), &other, None)
         .unwrap()
         .len() as u64;
     assert!(admit_remember(

@@ -136,6 +136,18 @@ struct SparqlRecoveryPlan {
     /// the field existed and on a compensation marker.
     #[serde(default)]
     request_sha256: String,
+    /// For whom, and with which default graph, the engine finishes the plan
+    /// (MEDULLA-DURABLE-KERNEL-R034.2). A compensation marker has none: its parent has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sealed_for: Option<SealedFor>,
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SealedFor {
+    caller: medulla_server_api::sealed_write::SealedCaller,
+    default_graph: String,
 }
 
 #[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
@@ -148,6 +160,9 @@ fn coordinator_result_is_compensated(result: &ResultPayload) -> bool {
 /// (MEDULLA-FEDERATED-QUERY-R749.1), or `None` for any other outcome.
 #[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
 fn coordinator_result_base_stale(result: &ResultPayload) -> Option<String> {
+    if let Some(refusal) = medulla_server_ops::api::admin::saga::given_up_refusal(result) {
+        return Some(refusal.to_string());
+    }
     let ResultPayload::Json(value) = result else {
         return None;
     };
@@ -689,11 +704,20 @@ async fn build_sparql_update_plan(
     refuse_planned_records(coord, &planned, writer.system)
         .await
         .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
+    let caller = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        coord.verified_context,
+    )
+    .map(|authority| medulla_server_api::sealed_write::SealedCaller::of(&authority))
+    .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
     let plan = SparqlRecoveryPlan {
         schema_version: 1,
         graphs: planned,
         counts,
         request_sha256: sparql_request_sha256(query),
+        sealed_for: Some(SealedFor {
+            caller,
+            default_graph: default_graph.to_string(),
+        }),
     };
     let saga = begin_sealed_sparql_saga(
         coord,
@@ -1000,6 +1024,7 @@ async fn try_sparql_forward_commit(
         graphs: Vec::new(),
         counts: medulla_query_types::rdf_report::UpdateReport::default(),
         request_sha256: String::new(),
+        sealed_for: None,
     };
     match begin_sealed_sparql_saga(
         coord,
@@ -1118,6 +1143,7 @@ async fn take_back_written_graphs(
             graphs: vec![update.clone()],
             counts: medulla_query_types::rdf_report::UpdateReport::default(),
             request_sha256: String::new(),
+            sealed_for: None,
         };
         let Some(version) = written else {
             // The version is read first: a write after it keeps the graph.
@@ -1354,10 +1380,30 @@ async fn run_coordinated_sparql_http_update(
     query: &str,
     default_graph: &str,
 ) -> Response {
+    // One worker at a time: a request, its repeat, or the engine that finishes it.
+    let _worker = lock_update(coord.parent_id).await;
     let (saga, plan) = match stage_sparql_update(coord, query, default_graph).await {
         Ok(value) => value,
         Err(response) => return *response,
     };
+    drive_sparql_update(coord, saga, plan).await
+}
+
+/// The lane of one update, by its receipt. The graphs of the update are locked inside it.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn lock_update(parent_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    static LOCKS: std::sync::OnceLock<Vec<Arc<tokio::sync::Mutex<()>>>> =
+        std::sync::OnceLock::new();
+    medulla_server_api_knob_config::routed_write_coalescer::striped_lock(&LOCKS, parent_id).await
+}
+
+/// Drive the staged update to its end.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn drive_sparql_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+    plan: SparqlRecoveryPlan,
+) -> Response {
     let existing_marker = match medulla_server_ops::api::admin::saga::resume_named_admin_saga(
         coord.redb,
         coord.compensation_id,
@@ -1459,6 +1505,197 @@ pub async fn coordinated_sparql_http_update(
         keyed: idempotency_key.is_some(),
     };
     run_coordinated_sparql_http_update(&coord, &query, default_graph).await
+}
+
+/// The engine finishes a sealed SPARQL update that its caller did not see end
+/// (MEDULLA-DURABLE-KERNEL-R034.2).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+pub mod finish_sealed {
+    use super::*;
+    use medulla_kernel::kernel::dispatch_support::finish_admitted_write;
+    use medulla_persistence::redb_backend::RedbBackend;
+    use medulla_protocol_types::mutation_batch::{MutationBatchRecord, MutationBatchStatus};
+    use medulla_server_api::sealed_write::{SealedCaller, SealedProgress};
+    use medulla_server_ops::api::admin::saga;
+
+    /// Whether `record` is the receipt of an update over several graphs.
+    pub fn is_update(record: &MutationBatchRecord) -> bool {
+        private_coordinator_plan_digest(&record.batch, SPARQL_RECOVERY_EVENT).is_ok()
+    }
+
+    fn opened_plan(
+        redb: &RedbBackend,
+        record: &MutationBatchRecord,
+    ) -> Result<(SparqlRecoveryPlan, SealedFor), String> {
+        let sealed = medulla_transaction::read_private_payload(
+            &redb.admin_mutations_read()?,
+            &record.batch.batch_id,
+        )?
+        .ok_or_else(|| "the receipt holds no sealed plan".to_string())?;
+        let plan: SparqlRecoveryPlan =
+            open_private_coordinator_plan(redb, &record.batch, SPARQL_RECOVERY_EVENT, &sealed)?;
+        let sealed_for = plan
+            .sealed_for
+            .clone()
+            .ok_or_else(|| "the sealed plan names no caller".to_string())?;
+        Ok((plan, sealed_for))
+    }
+
+    /// The caller the plan of the open receipt `record` was sealed for.
+    pub fn sealed_caller(
+        redb: &RedbBackend,
+        record: &MutationBatchRecord,
+    ) -> Result<SealedCaller, String> {
+        opened_plan(redb, record).map(|(_, sealed_for)| sealed_for.caller)
+    }
+
+    /// Finish the update of `record`. `Ok` says that its receipt has ended: the update is
+    /// written, or it is taken back because a graph had moved.
+    pub async fn finish(
+        state: &Arc<RwLock<ServerState>>,
+        record: &MutationBatchRecord,
+    ) -> Result<(), String> {
+        with_open_update(state, record, |coord, open, plan| {
+            Box::pin(async move {
+                let work = drive_sparql_update(coord, open, plan);
+                let authority =
+                    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+                        coord.verified_context,
+                    )?;
+                let response =
+                    finish_admitted_write(saga::scope_admin_saga_authority(authority, work)).await;
+                let ended = medulla_transaction::read_ledger(
+                    &coord.redb.admin_mutations_read()?,
+                    coord.parent_id,
+                )?
+                .is_some_and(|record| record.status == MutationBatchStatus::Committed);
+                match ended {
+                    true => Ok(()),
+                    false => Err(response
+                        .refusal_text()
+                        .unwrap_or_else(|| "the update has not ended".to_string())),
+                }
+            })
+        })
+        .await
+        .map(|_| ())
+    }
+
+    /// Which graphs of the open receipt `record` have its update. A graph the update made counts
+    /// as written, and so does one that waits to be taken back.
+    pub async fn progress(
+        state: &Arc<RwLock<ServerState>>,
+        record: &MutationBatchRecord,
+    ) -> Result<SealedProgress, String> {
+        with_open_update(state, record, |coord, _, plan| {
+            Box::pin(async move { progress_of(coord, &plan).await })
+        })
+        .await
+        .map(Option::unwrap_or_default)
+    }
+
+    async fn progress_of(
+        coord: &SparqlUpdateCoordination<'_>,
+        plan: &SparqlRecoveryPlan,
+    ) -> Result<SealedProgress, String> {
+        let mut progress = SealedProgress::default();
+        for update in &plan.graphs {
+            let graph = update.graph.as_str();
+            let forward = written_version(coord, coord.parent_id, graph).await;
+            let back = written_version(coord, coord.compensation_id, graph).await;
+            let made =
+                !update.existed_before && timed_read(coord.state).await.registry.exists(graph);
+            let written = matches!((forward, back), (Ok(Some(_)), Ok(None)));
+            match written || made {
+                true => progress.written.push(update.graph.clone()),
+                false => progress.missing.push(update.graph.clone()),
+            }
+        }
+        Ok(progress)
+    }
+
+    /// End the update of `record`, which the engine does not finish. Answers the refusal that
+    /// every repeat gets; it names the graphs that have the update and those that have not.
+    pub async fn give_up(
+        state: &Arc<RwLock<ServerState>>,
+        record: &MutationBatchRecord,
+        cause: &str,
+    ) -> Result<String, String> {
+        let cause = cause.to_string();
+        let refusal = with_open_update(state, record, |coord, open, plan| {
+            Box::pin(async move {
+                let refusal = progress_of(coord, &plan).await?.refusal(&cause);
+                let marker = saga::resume_named_admin_saga(
+                    coord.redb,
+                    coord.compensation_id,
+                    Some(coord.verified_actor),
+                )?;
+                if let Some(marker) = marker.filter(|marker| marker.prepared) {
+                    let end = ResultPayload::Bool(false);
+                    saga::finish_admin_saga(coord.redb, marker.batch, marker.created_at_ms, end)?;
+                }
+                let end = saga::given_up_result(&refusal);
+                saga::finish_admin_saga(coord.redb, open.batch, open.created_at_ms, end)?;
+                Ok(refusal)
+            })
+        })
+        .await?;
+        Ok(refusal.unwrap_or_default())
+    }
+
+    type Work<'a, T> =
+        std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, String>> + Send + 'a>>;
+
+    /// Run `work` on the open update of `record` in its lane, or answer `None` when it has ended
+    /// since it was listed.
+    async fn with_open_update<T: Send>(
+        state: &Arc<RwLock<ServerState>>,
+        record: &MutationBatchRecord,
+        work: impl for<'a> FnOnce(
+                &'a SparqlUpdateCoordination<'a>,
+                saga::AdminSaga,
+                SparqlRecoveryPlan,
+            ) -> Work<'a, T>
+            + Send,
+    ) -> Result<Option<T>, String> {
+        let parent_id = record.batch.batch_id.as_str();
+        let _worker = lock_update(parent_id).await;
+        let backend = timed_read(state)
+            .await
+            .persistence
+            .clone()
+            .ok_or_else(|| "a sealed update requires a store".to_string())?;
+        let redb = backend
+            .as_redb()
+            .ok_or_else(|| "a sealed update requires durable redb".to_string())?;
+        let actor = record.committing_actor()?;
+        let open = saga::resume_named_admin_saga(redb, parent_id, Some(actor))?;
+        let Some(open) = open.filter(|open| open.prepared) else {
+            return Ok(None);
+        };
+        let (plan, sealed_for) = opened_plan(redb, record)?;
+        let context = sealed_for
+            .caller
+            .context(&timed_read(state).await.context, parent_id);
+        let compensation_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+            "sparql-http-compensation",
+            &sealed_for.default_graph,
+            parent_id,
+        );
+        let request_sha256 = plan.request_sha256.clone();
+        let coord = SparqlUpdateCoordination {
+            state,
+            req_id: 0,
+            verified_context: &context,
+            verified_actor: &sealed_for.caller.agent,
+            redb,
+            parent_id,
+            compensation_id: &compensation_id,
+            request_sha256: &request_sha256,
+            keyed: false,
+        };
+        work(&coord, open, plan).await.map(Some)
+    }
 }
 
 /// Write one RDF body to one graph (MEDULLA-FEDERATED-QUERY-R740.3, R740.5). `query` is the
@@ -1876,6 +2113,7 @@ mod coordinator_restart_tests {
             }],
             counts: medulla_query_types::rdf_report::UpdateReport::default(),
             request_sha256: String::new(),
+            sealed_for: None,
         };
         let (digest, encrypted) =
             seal_private_coordinator_plan_with_cipher(&cipher, &plan).unwrap();
@@ -1929,6 +2167,7 @@ mod coordinator_restart_tests {
             graphs: Vec::new(),
             counts: medulla_query_types::rdf_report::UpdateReport::default(),
             request_sha256: String::new(),
+            sealed_for: None,
         };
         let (parent_digest, parent_encrypted) =
             seal_private_coordinator_plan_with_cipher(&cipher, &parent_plan).unwrap();
@@ -2509,6 +2748,7 @@ mod tests {
             graphs: Vec::new(),
             counts: medulla_query_types::rdf_report::UpdateReport::default(),
             request_sha256: String::new(),
+            sealed_for: None,
         };
         begin_sealed_sparql_saga(
             &update,

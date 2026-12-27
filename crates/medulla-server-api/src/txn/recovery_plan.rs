@@ -7,9 +7,9 @@ use super::*;
 /// serialize this deterministic shape, encrypt it with the environment-managed
 /// data key, and atomically attach only the ciphertext to the parent receipt.
 ///
-/// `agent` and wall-clock activity are deliberately absent.  Retry authorization
-/// is bound by the parent's principal fingerprint, avoiding durable raw identity;
-/// idle bookkeeping is reconstructed in memory.
+/// `caller` names whom the engine finishes the plan for (MEDULLA-DURABLE-KERNEL-R034.2); a retry
+/// is bound by the principal fingerprint of the parent. Wall-clock activity is deliberately
+/// absent: idle bookkeeping is reconstructed in memory.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct DurableTxnPlan {
     schema_version: u16,
@@ -30,6 +30,31 @@ struct DurableTxnPlan {
     /// Absent in a plan that names no unreadable row, as in every plan of an earlier version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     replaced: Option<medulla_server_api_knob_config::caller_rows::ReplacedEnds>,
+    /// Absent in a plan of the clustered protocol, whose leader finishes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    caller: Option<crate::sealed_write::SealedCaller>,
+}
+
+fn decode_plan(bytes: &[u8]) -> Result<DurableTxnPlan, String> {
+    let plan: DurableTxnPlan = medulla_types::msgpack::decode_bounded(
+        bytes,
+        medulla_types::msgpack::MsgpackLimits::new(
+            MAX_DURABLE_TXN_PLAN_BYTES,
+            MAX_DURABLE_TXN_PLAN_ITEMS,
+            64,
+        ),
+    )
+    .map_err(|_| "transaction recovery plan is corrupt".to_string())?;
+    if plan.schema_version != DURABLE_TXN_PLAN_VERSION {
+        return Err(format!(
+            "unsupported transaction recovery plan version {}",
+            plan.schema_version
+        ));
+    }
+    if plan.graph.is_empty() || plan.tenant_scope.is_empty() {
+        return Err("transaction recovery plan has incomplete authority".to_string());
+    }
+    Ok(plan)
 }
 
 const DURABLE_TXN_PLAN_VERSION: u16 = 2;
@@ -40,7 +65,10 @@ impl GraphTxnState {
     /// Serialize the complete staged transaction into a stable canonical ordering.
     /// The returned bytes are plaintext only in process memory and MUST be sealed
     /// before persistence.
-    pub fn encode_recovery_plan(&self) -> Result<Vec<u8>, String> {
+    pub fn encode_recovery_plan(
+        &self,
+        caller: Option<crate::sealed_write::SealedCaller>,
+    ) -> Result<Vec<u8>, String> {
         let plan = DurableTxnPlan {
             schema_version: DURABLE_TXN_PLAN_VERSION,
             graph: self.graph.clone(),
@@ -66,6 +94,7 @@ impl GraphTxnState {
             constructs: self.constructs.clone(),
             plan_writeback: self.plan_writeback.clone(),
             replaced: (!self.replaced.is_empty()).then(|| self.replaced.clone()),
+            caller,
         };
         let bytes = rmp_serde::to_vec_named(&plan)
             .map_err(|_| "transaction recovery plan encode failed".to_string())?;
@@ -81,28 +110,18 @@ impl GraphTxnState {
         Ok(bytes)
     }
 
+    /// The caller a sealed plan names.
+    pub fn sealed_caller(bytes: &[u8]) -> Result<crate::sealed_write::SealedCaller, String> {
+        decode_plan(bytes)?
+            .caller
+            .ok_or_else(|| "transaction recovery plan names no caller".to_string())
+    }
+
     /// Reconstruct an ephemeral staged transaction from authenticated private
     /// recovery bytes.  The retrying caller is held only in RAM; its durable scope
     /// was already verified against the parent receipt before this method is called.
     pub fn decode_recovery_plan(bytes: &[u8], agent: String) -> Result<Self, String> {
-        let plan: DurableTxnPlan = medulla_types::msgpack::decode_bounded(
-            bytes,
-            medulla_types::msgpack::MsgpackLimits::new(
-                MAX_DURABLE_TXN_PLAN_BYTES,
-                MAX_DURABLE_TXN_PLAN_ITEMS,
-                64,
-            ),
-        )
-        .map_err(|_| "transaction recovery plan is corrupt".to_string())?;
-        if plan.schema_version != DURABLE_TXN_PLAN_VERSION {
-            return Err(format!(
-                "unsupported transaction recovery plan version {}",
-                plan.schema_version
-            ));
-        }
-        if plan.graph.is_empty() || plan.tenant_scope.is_empty() {
-            return Err("transaction recovery plan has incomplete authority".to_string());
-        }
+        let plan = decode_plan(bytes)?;
         Ok(GraphTxnState {
             graph: plan.graph,
             tenant_scope: plan.tenant_scope,
@@ -122,6 +141,7 @@ impl GraphTxnState {
             plan_writeback: plan.plan_writeback,
             replaced: plan.replaced.unwrap_or_default(),
             in_agent_run: false,
+            reader: None,
         })
     }
 }

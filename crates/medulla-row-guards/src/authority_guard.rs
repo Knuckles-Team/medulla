@@ -116,6 +116,7 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         rls::AUTHOR_AGENT_KEY,
         rls::AUTHOR_RUN_KEY,
         rls::AUTHOR_STATED_KEY,
+        rls::KEPT_FOR_KEY,
         rls::RLS_SCHEMA_KEY,
         rls::MARKINGS_KEY,
         rls::SOURCE_ACCESS_MARKINGS_KEY,
@@ -276,6 +277,9 @@ pub fn refuse_authority_forgery(
             && marked_row_work() != Some(MarkedRowWork::ClaimStamp)
         {
             return denied("only the review of a classification claim writes a promoted one");
+        }
+        if current != after && is_a_stored_query(write.node_id()) {
+            return denied("only the engine writes a stored query, its head and its kept results");
         }
         if let Some(why) = landing_refusal(write.node_id(), current.as_ref(), after.as_ref()) {
             return denied(why);
@@ -625,6 +629,7 @@ pub fn decisions_changed(
             || changes_what_was_given(current, after)
             || lifts_a_legal_hold(current, after)
             || landing_refusal(id, current, after).is_some()
+            || (current != after && is_a_stored_query(id))
     };
     operations
         .iter()
@@ -652,6 +657,19 @@ fn is_promoted_claim(row: &Row) -> bool {
 /// The ids of the landing policy of a branch, of the verdict of a gate and of the mode of a
 /// project. All are read by id.
 const LANDING_PREFIXES: [&str; 3] = ["landing_policy:", "gate_verdict:", "projectmode:"];
+
+/// Whether `node_id` is the id of a stored query, of the head of its name or of a kept result.
+/// All three are read by id, and a call answers from them for others (MEDULLA-IDENTITY-R760.47).
+fn is_a_stored_query(node_id: &str) -> bool {
+    starts_with_any(
+        node_id,
+        &[
+            "stored_query:",
+            "stored_query_head:",
+            "stored_query_result:",
+        ],
+    )
+}
 
 /// Whether `node_id` starts with one of `prefixes`, in the form of an IRI too.
 pub(crate) fn starts_with_any(node_id: &str, prefixes: &[&str]) -> bool {
@@ -1106,21 +1124,23 @@ pub fn is_conversation_of_others(node_id: &str) -> bool {
     }
 }
 
-/// Refuse a write that sets, changes or takes away who wrote a memory, whoever sends it
-/// (MEDULLA-DECISION-ENGINE-R651.14). A removal of the whole row changes nothing here.
+/// Refuse a write that sets, changes or takes away who wrote a memory or which agent it is kept
+/// for, whoever sends it (MEDULLA-DECISION-ENGINE-R651.14,
+/// MEDULLA-DECISION-ENGINE-R651.15). A removal of the whole row changes nothing here.
 pub(crate) fn refuse_changed_author(
     current: Option<&Row>,
     after: Option<&Row>,
 ) -> Result<(), String> {
     let changes = |after: &Row| {
         medulla_graph_core::rls::AUTHOR_KEYS
-            .iter()
-            .any(|key| current.and_then(|row| row.get(*key)) != after.get(*key))
+            .into_iter()
+            .chain([medulla_graph_core::rls::KEPT_FOR_KEY])
+            .any(|key| current.and_then(|row| row.get(key)) != after.get(key))
     };
     if after.is_some_and(changes) {
         return Err(
-            "ACCESS_DENIED: who wrote a memory comes from the verified request of its \
-             'MemoryRemember'; no other write sets or changes it"
+            "ACCESS_DENIED: who wrote a memory and which agent it is kept for come from its \
+             'MemoryRemember'; no other write sets or changes them"
                 .to_string(),
         );
     }

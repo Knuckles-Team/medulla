@@ -40,7 +40,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 mod worker {
     use super::*;
     use medulla_core::memory_snapshot as store;
-    use medulla_mutation_types::memory_sync::{DocId, SyncRequest};
+    use medulla_mutation_types::memory_sync::{DocKey, SyncRequest};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::{ChunkStore, HolderChange, HolderId};
     use medulla_server_blob::blob::BlobStateExt;
@@ -176,7 +176,7 @@ mod worker {
         }
         let request: SyncRequest = rmp_serde::from_slice(&intent.payload)
             .map_err(|_| "CONFLICT: memory snapshot intent payload is invalid")?;
-        reconcile(state, graph, &request.doc_id, &intent.key, true).await
+        reconcile(state, graph, &request.key("anonymous"), &intent.key, true).await
     }
 
     /// The deadline tick: release every blob past its retention deadline, for
@@ -199,7 +199,7 @@ mod worker {
                 .map(|entry| entry.core.clone());
             let Some(core) = core else { continue };
             for head in store::list_heads(&core, "") {
-                reconcile(state, &graph, &head.doc_id, "retention-tick", false).await?;
+                reconcile(state, &graph, &head.key(), "retention-tick", false).await?;
             }
         }
         Ok(())
@@ -210,7 +210,7 @@ mod worker {
     async fn reconcile(
         state: &Arc<RwLock<ServerState>>,
         graph: &str,
-        doc: &DocId,
+        doc: &DocKey,
         key: &str,
         hold_retained: bool,
     ) -> Result<(), String> {
@@ -237,7 +237,7 @@ mod worker {
         // router registered, never under the service actor's own scope.
         let owner_scope = medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(
             context.tenant(),
-            doc.as_str(),
+            &doc.row_part(),
         );
         // A revision releases past its retention deadline or beyond the newest
         // `max_revisions_per_doc`, oldest first; a resolved candidate releases

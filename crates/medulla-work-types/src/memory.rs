@@ -933,6 +933,10 @@ pub struct MemoryRememberRequest {
     /// Markings the row carries from its first commit on; the writer holds each of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markings: Vec<String>,
+    /// The one agent of the owner that reads the row beside the person; absent for all of them. A
+    /// run names its own agent only (MEDULLA-DECISION-ENGINE-R651.15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_agent: Option<String>,
 }
 
 impl MemoryRememberRequest {
@@ -944,6 +948,7 @@ impl MemoryRememberRequest {
             episode: None,
             links: Vec::new(),
             markings: Vec::new(),
+            for_agent: None,
         }
     }
 }

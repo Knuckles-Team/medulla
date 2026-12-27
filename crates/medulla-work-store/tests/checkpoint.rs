@@ -1,8 +1,10 @@
 //! The run checkpoints of a work item, through the public surface of the store.
 #![cfg(feature = "test-support")]
 
+use medulla_mutation_types::memory_sync::{revision_node_id, DocId, DocKey};
 use medulla_store::redb_store::*;
 use medulla_work_store::redb_store::work_item::checkpoint::*;
+use medulla_work_store::redb_store::work_item::checkpoint_removal::settle;
 use medulla_work_store::redb_store::work_item::run_owner;
 use medulla_work_store::redb_store::work_item::test_shard::run_fixture::{
     admission, seed_claim, with_rows,
@@ -11,8 +13,8 @@ use medulla_work_store::redb_store::work_item::test_shard::{
     open, with_node_rows, with_nodes, with_write, GRAPH,
 };
 use medulla_work_types::run_checkpoint::{
-    CheckpointClaim, CheckpointContent, GetRunCheckpointRequest, PublishRunCheckpointRequest,
-    RunCheckpointPublished, RunCheckpointRead,
+    CheckpointClaim, CheckpointContent, CheckpointState, GetRunCheckpointRequest,
+    PublishRunCheckpointRequest, RunCheckpointPublished, RunCheckpointRead,
 };
 use medulla_work_types_orchestration::work_item_read::{
     WORK_ITEM_CHECKPOINT_HISTORY, WORK_ITEM_CHECKPOINT_REF,
@@ -493,7 +495,8 @@ fn conflicting_original_context_bindings_refuse_without_mutation() {
 }
 
 fn seed_memory_revision(shard: &Shard, graph_tag: &str, doc: &str, revision: u64, digest: &str) {
-    let id = format!("memrev:{doc}@{revision}");
+    let doc_id = DocId::new(doc).unwrap();
+    let id = revision_node_id(&DocKey::new("agent", &doc_id), revision);
     let row = serde_json::json!({
         "label": "MemoryRevision",
         "head": {"doc_id": doc, "revision": revision, "content_digest": digest},
@@ -521,6 +524,7 @@ fn memory_ref(
 ) -> medulla_work_types::run_checkpoint::CheckpointMemoryRef {
     medulla_work_types::run_checkpoint::CheckpointMemoryRef {
         document_id: doc.into(),
+        owner: Some("agent".into()),
         revision,
         digest: digest.into(),
     }
@@ -581,4 +585,78 @@ fn memory_refs_must_name_an_existing_revision_with_the_same_digest() {
     )
     .unwrap();
     assert_eq!(count(shard), 1);
+}
+
+/// End the seeded run in `status` at `now`, as the write of its result does.
+fn end(shard: &Shard, status: &str, now: u64) {
+    let id = request(None).work_item_id;
+    with_node_rows(shard, status, |nodes, transitions| {
+        let bytes = nodes.get((GRAPH, id.as_str()))?.unwrap();
+        let mut row: Row = decode_durable(bytes.value())?;
+        drop(bytes);
+        row.insert("status".into(), status.into());
+        write_work_item_props(
+            nodes,
+            transitions,
+            GRAPH,
+            &id,
+            &mut row,
+            DurableCrypto::none(),
+        )
+    });
+    follow(shard, &[id], now);
+}
+
+fn follow(shard: &Shard, changed: &[String], now: u64) {
+    with_rows(shard, &format!("follow-{now}"), now, |rows| {
+        settle(rows, GRAPH, changed, DurableCrypto::none(), now)
+    })
+    .unwrap();
+}
+
+/// The state of the newest revision, whose number and digest never change.
+fn state(shard: &Shard) -> CheckpointState {
+    let snapshot = get(shard, "owner", false, 2000).unwrap().unwrap().snapshot;
+    let asked = request(None).snapshot;
+    assert_eq!(snapshot.revision, 1);
+    assert_eq!(snapshot.payload_digest, asked.payload_digest);
+    let kept = snapshot.state == CheckpointState::Kept;
+    assert_eq!(snapshot.content == asked.content, kept);
+    assert_eq!(snapshot.content.is_empty(), !kept);
+    snapshot.state
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.1.8
+#[test]
+fn a_run_that_ended_for_good_loses_the_content_at_once() {
+    for status in ["succeeded", "cancelled"] {
+        let tmp = open(&format!("checkpoint-{status}"));
+        let shard = &tmp.shard;
+        seed(shard);
+        apply(shard, "first", &request(None), "owner", 2000).unwrap();
+        assert_eq!(state(shard), CheckpointState::Kept);
+        end(shard, status, 3000);
+        assert_eq!(state(shard), CheckpointState::Deleted);
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R028.1.8
+#[test]
+fn the_content_of_a_failed_run_goes_when_its_time_is_over() {
+    const WEEK_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+    let tmp = open("checkpoint-failed");
+    let shard = &tmp.shard;
+    seed(shard);
+    apply(shard, "first", &request(None), "owner", 2000).unwrap();
+    // A run without a final state keeps its content whatever its age.
+    follow(shard, &[request(None).work_item_id], 2500);
+    follow(shard, &[], 9 * WEEK_MS);
+    assert_eq!(state(shard), CheckpointState::Kept);
+    let failed = 10 * WEEK_MS;
+    end(shard, "failed", failed);
+    follow(shard, &[], failed + WEEK_MS - 1);
+    assert_eq!(state(shard), CheckpointState::Kept);
+    follow(shard, &[], failed + WEEK_MS);
+    assert_eq!(state(shard), CheckpointState::Deleted);
+    assert_eq!(count(shard), 1, "the entry of the time is gone too");
 }

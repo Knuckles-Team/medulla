@@ -7,10 +7,13 @@
 //! `row_visibility` reads the committed keys. No second visibility store exists.
 
 use super::*;
+use medulla_graph_core::rls::{GrantRight, EVERY_READER};
 use medulla_identity_core_types::acl::RbacAdminOp;
 use medulla_isolation::isolation::share::{
-    share_transition, ShareActor, ShareOp, ShareState, GRANTS_KEY, OWNER_ID_KEY, SHARED_SCOPE_KEY,
+    share_transition, ShareActor, ShareOp, ShareState, GRANTS_KEY, GRANT_RIGHTS_KEY, OWNER_ID_KEY,
+    SHARED_SCOPE_KEY,
 };
+use std::collections::BTreeMap;
 
 pub type Properties = serde_json::Map<String, serde_json::Value>;
 
@@ -37,11 +40,19 @@ pub fn state_of(node_id: &str, properties: &Properties) -> ShareState {
         .is_some_and(|names| !names.is_empty() || shared_scope != SCOPE_PRIVATE);
     let mut grants = readers.unwrap_or_default();
     grants.sort();
+    let mut rights: BTreeMap<String, GrantRight> = grants
+        .iter()
+        .map(|name| (name.clone(), GrantRight::of(properties, name)))
+        .collect();
+    if !named && GrantRight::of(properties, EVERY_READER) == GrantRight::Write {
+        rights.insert(EVERY_READER.to_string(), GrantRight::Write);
+    }
     ShareState {
         node_id: node_id.to_string(),
         owner_id: text(OWNER_ID_KEY),
         shared_scope,
         grants,
+        rights,
         named,
     }
 }
@@ -199,6 +210,14 @@ async fn share_op_outcome(
     };
     if !visible_to(&current, &actor) {
         return Err(node_absent(&node_id));
+    }
+    // What is kept for one agent is shared by the person only (MEDULLA-DECISION-ENGINE-R651.15).
+    if medulla_graph_core::rls::KeptFor::of(&properties).is_some()
+        && verified_context.reader() != medulla_graph_core::rls::Reader::Person
+    {
+        return Err(format!(
+            "ACCESS_DENIED: node '{node_id}' is kept for one agent; only the person shares it"
+        ));
     }
     let next = share_transition(&current, &share, &actor).map_err(|refusal| refusal.to_string())?;
 
@@ -390,8 +409,8 @@ pub async fn commit_share(
 ) -> Result<(), String> {
     let node_id = node_id.to_string();
     let graph = req.graph.as_str();
-    // Both keys, so that a share decided on an older list never brings a withdrawn name back.
-    let conditions: Properties = [SHARED_SCOPE_KEY, GRANTS_KEY]
+    // Every key, so that a share decided on an older list never brings a withdrawn name back.
+    let conditions: Properties = [SHARED_SCOPE_KEY, GRANTS_KEY, GRANT_RIGHTS_KEY]
         .into_iter()
         .map(|key| {
             let read = properties.get(key).cloned();
@@ -410,6 +429,18 @@ pub async fn commit_share(
             serde_json::Value::Null
         } else {
             serde_json::Value::from(next.grants.clone())
+        },
+    );
+    let rights = next.rights.iter();
+    let rights: Properties = rights
+        .map(|(name, right)| (name.clone(), right.stored().into()))
+        .collect();
+    updates.insert(
+        GRANT_RIGHTS_KEY.to_string(),
+        if rights.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::Value::Object(rights)
         },
     );
     let committed = write(
