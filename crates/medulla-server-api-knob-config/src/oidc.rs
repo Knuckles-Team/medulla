@@ -133,6 +133,24 @@ const PRIMARY_AUDIENCE_ENVS: &[&str] = &["MEDULLA_OIDC_JWT_AUDIENCE", "OIDC_AUDI
 /// as [`JWKS_URL_ENV`].
 const PRIMARY_JWKS_URL_ENV: &str = "MEDULLA_OIDC_JWKS_URL";
 
+/// Env: the clients of the identity provider whose roles count, separated by commas or blanks, for
+/// every surface. Without it only the client named like the audience counts (MEDULLA-IDENTITY-R001.2).
+const ROLE_CLIENTS_ENV: &str = "MEDULLA_OIDC_ROLE_CLIENTS";
+
+/// The clients whose roles count for a surface with `audience`, from the setting's text.
+fn role_clients(setting: Option<&str>, audience: &str) -> Vec<String> {
+    let named: Vec<String> = setting
+        .unwrap_or_default()
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|client| !client.is_empty())
+        .map(str::to_string)
+        .collect();
+    if named.is_empty() {
+        return vec![audience.to_string()];
+    }
+    named
+}
+
 /// The issuer settings, audience settings and key setting of every surface that verifies a
 /// token. The first issuer and audience name of a surface is its own; the others are shared.
 const SURFACE_SETTINGS: [(&[&str], &[&str], &str); 5] = [
@@ -353,6 +371,8 @@ pub struct VerifiedTokenClaims {
 pub struct JwtValidator {
     issuer: String,
     audience: String,
+    /// The clients whose roles count (MEDULLA-IDENTITY-R001.2).
+    role_clients: Vec<String>,
     jwks_url: String,
     keys: RwLock<HashMap<String, DecodingKey>>, // kid -> RSA decoding key
     /// MEDULLA-IDENTITY-R001: signing keys rotated OUT of the realm's JWKS
@@ -609,6 +629,7 @@ impl JwtValidator {
         };
         let v = JwtValidator {
             issuer,
+            role_clients: role_clients(env_first(&[ROLE_CLIENTS_ENV]).as_deref(), &audience),
             audience,
             jwks_url,
             keys: RwLock::new(HashMap::new()),
@@ -653,9 +674,11 @@ impl JwtValidator {
         keys: HashMap<String, DecodingKey>,
         overlap_until: Option<u64>,
     ) -> Self {
+        let audience = audience.into();
         JwtValidator {
             issuer: issuer.into(),
-            audience: audience.into(),
+            role_clients: role_clients(None, &audience),
+            audience,
             jwks_url: String::new(),
             keys: RwLock::new(keys),
             retired: RwLock::new(HashMap::new()),
@@ -825,6 +848,20 @@ impl JwtValidator {
         None
     }
 
+    /// Count a client of a token whose roles do not count, and say so at most once a minute. The
+    /// line names the setting and not the client, which is text of the token.
+    fn note_ignored_client(&self) {
+        const REASON: &str = "the roles of another client";
+        if let Some(left_out) = self.limits.refusal_to_log(REASON, Instant::now()) {
+            tracing::warn!(
+                left_out,
+                setting = ROLE_CLIENTS_ENV,
+                expected_audience = %self.audience,
+                "a token holds roles of a client that is not named; they are ignored"
+            );
+        }
+    }
+
     /// [`decode_with_at`](Self::decode_with_at) on the deployment's own clock.
     fn decode_with<T: serde::de::DeserializeOwned>(&self, token: &str) -> Option<T> {
         self.decode_with_at(token, Self::now_secs())
@@ -855,9 +892,11 @@ impl JwtValidator {
         if let Some(realm) = claims.realm_access {
             roles.extend(realm.roles);
         }
-        if let Some(resource) = claims.resource_access {
-            for entry in resource.into_values() {
+        for (client, entry) in claims.resource_access.into_iter().flatten() {
+            if self.role_clients.contains(&client) {
                 roles.extend(entry.roles);
+            } else if !entry.roles.is_empty() {
+                self.note_ignored_client();
             }
         }
         let mut scopes = HashSet::new();
@@ -891,6 +930,42 @@ pub mod tests {
     use super::*;
     use jsonwebtoken::{encode, EncodingKey, Header};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    // spec: MEDULLA-IDENTITY-R001.2
+    #[test]
+    fn only_the_roles_of_a_named_client_count() {
+        assert_eq!(role_clients(None, "medulla"), ["medulla"]);
+        assert_eq!(role_clients(Some(" , "), "medulla"), ["medulla"]);
+        assert_eq!(
+            role_clients(Some("door, other"), "medulla"),
+            ["door", "other"]
+        );
+
+        let claims = serde_json::json!({
+            "iss": ISSUER, "aud": AUDIENCE, "exp": now() + 300, "sub": "svc",
+            "realm_access": {"roles": ["realm-role"]},
+            "resource_access": {
+                "medulla": {"roles": ["kg:read"]},
+                "door": {"roles": ["kg:write"]},
+                "foreign": {"roles": ["kg:admin", "*"]},
+            },
+        });
+        let token = sign(KID, &claims);
+        let roles_with = |clients: Option<&str>| {
+            let mut validator = validator();
+            validator.role_clients = role_clients(clients, AUDIENCE);
+            let mut roles: Vec<String> = validator
+                .validate_claims(&token)
+                .expect("the token is valid")
+                .roles
+                .into_iter()
+                .collect();
+            roles.sort();
+            roles
+        };
+        assert_eq!(roles_with(None), ["kg:read", "realm-role"]);
+        assert_eq!(roles_with(Some("door")), ["kg:write", "realm-role"]);
+    }
 
     #[test]
     fn jwt_configuration_is_absent_without_an_issuer() {
