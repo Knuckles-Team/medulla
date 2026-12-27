@@ -8,7 +8,10 @@ and the answer is the one of a question where the option does not exist.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -24,11 +27,19 @@ from conftest import (
     request_context,
 )
 from identity.row_sight_setup import register_marking
+from typed_packs.ontology_pack_support import import_entries
 
 from decide.test_ranked_decide_served import _publish_head, _publish_policy
+from medulla import ConnectorPackEntryContent, MedullaClient
 from medulla import decision_client as dc
 from medulla import decision_stat as ds
 from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.generated.connector_pack import (
+    PackAnnotations,
+    PackEntryKind,
+    PackHeadRef,
+)
+from medulla.generated.digest import framed_sha256
 
 GRAPH = "__commons__"
 MARKING = "ranking-narrows"
@@ -323,3 +334,134 @@ def test_no_explanation_of_a_logged_decision_tells_the_option(
         for option in (setup.winner, f"never-{setup.word}")
     )
     assert asked == unknown
+
+
+TASK = "export the quarterly sales report to a file"
+
+
+def _tool(connector: str, name: str, description: str) -> ConnectorPackEntryContent:
+    return ConnectorPackEntryContent(
+        kind=PackEntryKind.TOOL,
+        uri=f"tool://{connector}/{name}",
+        name=name,
+        media_type="application/json",
+        body=json.dumps({"name": name, "description": description}).encode(),
+        input_schema=b'{"type":"object"}',
+        annotations=PackAnnotations(schema_tokens=10),
+    )
+
+
+@dataclass
+class Connectors:
+    """Two connectors; the best tool for the task is one of the first."""
+
+    best: str
+    other: str
+    schema: dict[str, Any]
+    head: PackHeadRef | None = None
+
+    def offer(self, connector: str, *, whole: bool = True) -> None:
+        """Import the pack of `connector`; not `whole`: without its best tool."""
+        tools = [
+            _tool(connector, f"file_{index}", f"write file number {index}")
+            for index in range(3)
+        ]
+        first = connector == self.best
+        if first and whole:
+            tools.append(_tool(connector, "winner", TASK))
+
+        async def imported() -> dict[str, Any]:
+            client = await MedullaClient.connect(
+                socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+                graph_name=GRAPH,
+                verified_context=request_context(),
+            )
+            try:
+                head = self.head if first else None
+                result = await import_entries(client, connector, tools, head)
+                assert result["result"] == "imported", result
+                return result
+            finally:
+                await client.close()
+
+        result = asyncio.run(imported())
+        if first:
+            receipt = result["receipt"]
+            self.head = PackHeadRef(
+                pack_digest=receipt["pack_digest"],
+                binding_revision=receipt["binding_revision"],
+            )
+
+    def shows(self, client: SyncMedullaClient, connector: str, best: bool) -> None:
+        """Wait until the pack is there, with its best tool or without."""
+        deadline = time.monotonic() + 60
+        while True:
+            found = str(self.ask(client, connector)["outcome"])
+            if f"{connector}/" in found and ("winner" in found) is best:
+                return
+            assert time.monotonic() < deadline, found
+            time.sleep(0.2)
+
+    def graph(self, connector: str) -> str:
+        """The graph a pack is kept in; a denial on it is a denial on the pack."""
+        domain = b"eg/connector-pack-projection-graph/v1"
+        digest = framed_sha256(domain, [TEST_TENANT.encode(), connector.encode()])
+        return f"pack__{digest.removeprefix('sha256:')}"
+
+    def ask(self, client: SyncMedullaClient, *servers: str) -> dict[str, Any]:
+        request = dc.tool_assignment_request(
+            TEST_TENANT,
+            "tools.narrow",
+            self.schema,
+            task_text=TASK,
+            top_k=10,
+            servers=list(servers),
+        )
+        return client._send("Decide", {"request": request})["records"][0]
+
+
+@pytest.fixture
+def connectors(setup: Setup) -> Connectors:
+    body = ds.feature_schema_body([ds.feature("signal", ds.number("signal"))])
+    schema = publish(setup.system, f"tools-schema-{setup.word}", "feature_schema", body)
+    made = Connectors(f"best-{setup.word}", f"other-{setup.word}", schema)
+    for connector in (made.best, made.other):
+        made.offer(connector)
+        made.shows(setup.system, connector, connector == made.best)
+    return made
+
+
+def _told_of_tools(record: dict[str, Any]) -> tuple[Any, list[str]]:
+    """The answer and the reasons of a question about tools."""
+    return record["outcome"], sorted(str(each["fact"]) for each in record["premises"])
+
+
+def test_a_denied_pack_gives_the_tool_search_nothing(
+    setup: Setup, connectors: Connectors
+) -> None:
+    both = (connectors.best, connectors.other)
+    for client in (setup.system, setup.reader):
+        first = _order(connectors.ask(client, *both))[0]
+        assert connectors.best in first and "winner" in first
+    role = f"suite:denied-{setup.word}"
+    setup.system.rbac.add_role(role)
+    denied = {"Graph": connectors.graph(connectors.best)}
+    setup.system.rbac.add_grant(role, denied, "Read", "Deny")
+    setup.register_reader(role)
+    record = connectors.ask(setup.reader, *both)
+    assert connectors.best not in str(record)
+    alone = connectors.ask(setup.reader, connectors.other)
+    assert _told_of_tools(record) == _told_of_tools(alone)
+
+
+def test_a_tool_its_connector_withdrew_is_in_no_search(
+    setup: Setup, connectors: Connectors
+) -> None:
+    both = (connectors.best, connectors.other)
+    of_other = _told_of_tools(connectors.ask(setup.reader, connectors.other))
+    assert "winner" in _order(connectors.ask(setup.reader, *both))[0]
+    connectors.offer(connectors.best, whole=False)
+    connectors.shows(setup.system, connectors.best, False)
+    assert "winner" not in str(connectors.ask(setup.reader, *both))
+    # Nor does a number tell somebody without that connector that it changed.
+    assert _told_of_tools(connectors.ask(setup.reader, connectors.other)) == of_other
