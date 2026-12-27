@@ -31,7 +31,8 @@ impl<'a> GraphTxn<'a> {
                 HexLedger(&properties_msgpack)
             )
         });
-        self.edge_properties
+        self.image
+            .edge_properties
             .entry((source_id.clone(), target_id.clone()))
             .or_default()
             .push(Arc::new(properties_msgpack));
@@ -69,7 +70,7 @@ impl<'a> GraphTxn<'a> {
             .map_err(|e| format!("INTERNAL: failed to encode typed edge properties: {e}"))?;
 
         let key = (source_id.clone(), target_id.clone());
-        if let Some(mut entry) = self.edge_properties.get_mut(&key) {
+        if let Some(mut entry) = self.image.edge_properties.get_mut(&key) {
             if let Some(existing) = entry
                 .value_mut()
                 .iter_mut()
@@ -93,7 +94,7 @@ impl<'a> GraphTxn<'a> {
     pub fn remove_typed_edge(&mut self, source_id: &str, target_id: &str, relation_type: &str) {
         let key = (source_id.to_string(), target_id.to_string());
         let removed = {
-            let Some(mut entry) = self.edge_properties.get_mut(&key) else {
+            let Some(mut entry) = self.image.edge_properties.get_mut(&key) else {
                 return;
             };
             let before = entry.value().len();
@@ -120,11 +121,12 @@ impl<'a> GraphTxn<'a> {
                 }
             }
             if self
+                .image
                 .edge_properties
                 .get(&key)
                 .is_some_and(|entry| entry.value().is_empty())
             {
-                self.edge_properties.remove(&key);
+                self.image.edge_properties.remove(&key);
             }
             self.push_ledger(format!(
                 "REMOVE_TYPED_EDGE|{}|{}|{}",
@@ -166,7 +168,8 @@ impl<'a> GraphTxn<'a> {
             for edge_idx in edge_indices {
                 self.topo.graph.remove_edge(edge_idx);
             }
-            self.edge_properties
+            self.image
+                .edge_properties
                 .remove(&(source_id.clone(), target_id.clone()));
             self.push_ledger(format!("REMOVE_EDGE|{}|{}", source_id, target_id));
         }
@@ -188,7 +191,7 @@ impl<'a> GraphTxn<'a> {
         conditions: &serde_json::Map<String, serde_json::Value>,
         updates: &serde_json::Map<String, serde_json::Value>,
     ) -> bool {
-        let bytes = match self.node_properties.get(node_id) {
+        let bytes = match self.image.node_properties.get(node_id) {
             Some(b) => b.value().clone(),
             None => return false,
         };
@@ -221,7 +224,8 @@ impl<'a> GraphTxn<'a> {
             self.move_memory_usage(&tenant, bytes.len() as u64, reenc.len() as u64);
         }
         note_policy(self.names_policy, &reenc);
-        self.node_properties
+        self.image
+            .node_properties
             .insert(node_id.to_string(), Arc::new(reenc));
         self.push_ledger(log);
         true
@@ -263,7 +267,7 @@ impl<'a> GraphTxn<'a> {
     /// Whether any edge `source_id -> target_id` carries `relationship`, open or closed.
     fn has_relationship(&self, source_id: &str, target_id: &str, relationship: &str) -> bool {
         let key = (source_id.to_string(), target_id.to_string());
-        self.edge_properties.get(&key).is_some_and(|entry| {
+        self.image.edge_properties.get(&key).is_some_and(|entry| {
             entry.value().iter().any(|blob| {
                 decode_property_value(blob.as_slice()).is_ok_and(|val| {
                     val.get("relationship").and_then(|v| v.as_str()) == Some(relationship)
@@ -284,7 +288,7 @@ impl<'a> GraphTxn<'a> {
         invalid_at: u64,
     ) -> Result<(), String> {
         let key = (source_id.to_string(), target_id.to_string());
-        let Some(entry) = self.edge_properties.get(&key) else {
+        let Some(entry) = self.image.edge_properties.get(&key) else {
             return Ok(());
         };
         for blob in entry.value().iter() {
@@ -318,7 +322,7 @@ impl<'a> GraphTxn<'a> {
         tx_now: u64,
     ) -> usize {
         let key = (source_id.to_string(), target_id.to_string());
-        let mut entry = match self.edge_properties.get_mut(&key) {
+        let mut entry = match self.image.edge_properties.get_mut(&key) {
             Some(e) => e,
             None => return 0,
         };
@@ -442,7 +446,7 @@ impl<'a> GraphTxn<'a> {
 
     /// The relationship types of every parallel edge `source_id → target_id`.
     pub fn edge_rels(&self, source_id: &str, target_id: &str) -> crate::index::EdgeRels {
-        pair_edge_rels(self.edge_properties, source_id, target_id)
+        pair_edge_rels(&self.image.edge_properties, source_id, target_id)
     }
 
     /// The relationship types of every edge incident to `node_id` — exactly the edges a

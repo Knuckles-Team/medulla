@@ -25,23 +25,22 @@ impl GraphCore {
         target_id: String,
         properties_msgpack: Vec<u8>,
     ) -> Result<(), String> {
-        {
-            let mut topo = self.topo.write();
-            let source_idx = *topo
-                .node_map
-                .get(&source_id)
-                .ok_or_else(|| edge_endpoint_not_found("Source", &source_id))?;
-            let target_idx = *topo
-                .node_map
-                .get(&target_id)
-                .ok_or_else(|| edge_endpoint_not_found("Target", &target_id))?;
-            topo.graph.add_edge(
-                source_idx,
-                target_idx,
-                format!("{}:{}", source_id, target_id),
-            );
-        }
-        self.edge_properties
+        let (image, mut topo) = self.images.write();
+        let source_idx = *topo
+            .node_map
+            .get(&source_id)
+            .ok_or_else(|| edge_endpoint_not_found("Source", &source_id))?;
+        let target_idx = *topo
+            .node_map
+            .get(&target_id)
+            .ok_or_else(|| edge_endpoint_not_found("Target", &target_id))?;
+        topo.graph.add_edge(
+            source_idx,
+            target_idx,
+            format!("{}:{}", source_id, target_id),
+        );
+        image
+            .edge_properties
             .entry((source_id, target_id))
             .or_default()
             .push(Arc::new(properties_msgpack));
@@ -94,7 +93,8 @@ impl GraphCore {
     /// (read by [`blob_relation_type`]) paired with its full property blob;
     /// an endpoint pair with no stored edges returns an empty `Vec`.
     pub fn typed_edges_between(&self, source_id: &str, target_id: &str) -> Vec<(String, Vec<u8>)> {
-        self.edge_properties
+        self.image()
+            .edge_properties
             .get(&(source_id.to_string(), target_id.to_string()))
             .map(|v| {
                 v.iter()
@@ -106,11 +106,12 @@ impl GraphCore {
 
     /// Every pair of nodes that an edge of `node_id` connects.
     pub fn incident_pairs(&self, node_id: &str) -> std::collections::BTreeSet<(String, String)> {
-        super::txn_edges::incident_pairs(&self.topo.read(), node_id)
+        super::txn_edges::incident_pairs(&self.image().topo.read(), node_id)
     }
 
     pub fn has_edge(&self, source_id: &str, target_id: &str) -> bool {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         if let (Some(&src_idx), Some(&tgt_idx)) =
             (topo.node_map.get(source_id), topo.node_map.get(target_id))
         {
@@ -128,8 +129,9 @@ impl GraphCore {
     /// [`Self::get_edges_page`] (bounded, keyset-paginated) instead of adding a
     /// new unguarded caller here.
     pub fn get_edges(&self) -> Vec<(String, String, Vec<u8>)> {
+        let image = self.image();
         let mut res = Vec::new();
-        for entry in self.edge_properties.iter() {
+        for entry in image.edge_properties.iter() {
             let (src, tgt) = entry.key();
             for props in entry.value() {
                 res.push((src.clone(), tgt.clone(), (**props).clone()));
@@ -142,14 +144,7 @@ impl GraphCore {
     /// Same unbounded-materialization caveat; prefer [`Self::get_edges_page`]
     /// for a bounded read.
     pub fn get_edges_arc(&self) -> Vec<(String, String, Arc<Vec<u8>>)> {
-        let mut res = Vec::new();
-        for entry in self.edge_properties.iter() {
-            let (src, tgt) = entry.key();
-            for props in entry.value() {
-                res.push((src.clone(), tgt.clone(), props.clone()));
-            }
-        }
-        res
+        self.image().edges()
     }
 
     /// Deterministic keyset page over the edge store (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation — the edge
@@ -176,20 +171,21 @@ impl GraphCore {
         after: Option<(&str, &str, u32)>,
         limit: usize,
     ) -> Vec<(String, String, u32, Vec<u8>)> {
+        let image = self.image();
         {
-            let guard = self.edge_key_index.read();
+            let guard = image.edge_key_index.read();
             if let Some(keys) = guard.as_ref() {
-                return Self::collect_edge_page(keys, &self.edge_properties, after, limit);
+                return Self::collect_edge_page(keys, &image.edge_properties, after, limit);
             }
         }
-        let mut keys: Vec<(String, String)> = self
+        let mut keys: Vec<(String, String)> = image
             .edge_properties
             .iter()
             .map(|entry| entry.key().clone())
             .collect();
         keys.sort_unstable();
-        let out = Self::collect_edge_page(&keys, &self.edge_properties, after, limit);
-        *self.edge_key_index.write() = Some(keys);
+        let out = Self::collect_edge_page(&keys, &image.edge_properties, after, limit);
+        *image.edge_key_index.write() = Some(keys);
         out
     }
 
@@ -262,7 +258,8 @@ impl GraphCore {
     }
 
     pub fn get_edge_properties(&self, source_id: &str, target_id: &str) -> Vec<Vec<u8>> {
-        self.edge_properties
+        self.image()
+            .edge_properties
             .get(&(source_id.to_string(), target_id.to_string()))
             .map(|v| v.iter().map(|a| (**a).clone()).collect())
             .unwrap_or_default()
@@ -270,7 +267,8 @@ impl GraphCore {
 
     /// Whether an edge from `source_id` to `target_id` stores the relationship `name`.
     pub fn holds_relationship(&self, source_id: &str, target_id: &str, name: &str) -> bool {
-        self.edge_properties
+        self.image()
+            .edge_properties
             .get(&(source_id.to_string(), target_id.to_string()))
             .is_some_and(|held| {
                 held.iter().any(|blob| {
@@ -283,6 +281,6 @@ impl GraphCore {
         // Topology and edge-property rows are updated in the same GraphTxn. The
         // StableGraph maintains its cardinality, so this is O(1) instead of walking
         // every endpoint pair and parallel-edge property vector.
-        self.topo.read().graph.edge_count()
+        self.image().topo.read().graph.edge_count()
     }
 }

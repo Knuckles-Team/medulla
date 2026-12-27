@@ -10,7 +10,7 @@ use std::sync::Arc;
 use petgraph::visit::EdgeRef;
 
 use super::snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
-use super::GraphCore;
+use super::{GraphCore, Image};
 
 /// Why a graph gives no image of some of its rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,10 +38,11 @@ impl GraphCore {
     /// The rows that were added, changed or removed since `copy` was taken of this graph. `None`
     /// when that can not be said: rows are out of memory, or the graph has another schema.
     pub fn changed_since(&self, copy: &GraphSnapshot) -> Option<ChangedRows> {
+        let image = self.image();
         use std::collections::HashMap;
         let same = |now: &Arc<Vec<u8>>, then: &Arc<Vec<u8>>| Arc::ptr_eq(now, then) || now == then;
-        let _topo = self.topo.read();
-        if !self.holds_every_row() || *self.schema_sources.read() != copy.schema_sources {
+        let _topo = image.topo.read();
+        if !self.holds_every_row() || *image.schema_sources.read() != copy.schema_sources {
             return None;
         }
         let mut changed = ChangedRows::default();
@@ -50,7 +51,7 @@ impl GraphCore {
             .iter()
             .map(|(id, row)| (id.as_str(), row))
             .collect();
-        for row in &self.node_properties {
+        for row in &image.node_properties {
             let before = then.remove(row.key().as_str());
             if !before.is_some_and(|before| same(row.value(), before)) {
                 changed.nodes.insert(row.key().clone());
@@ -63,7 +64,7 @@ impl GraphCore {
             let of_source = then.entry(source).or_default();
             of_source.entry(target).or_default().push(row);
         }
-        for rows in &self.edge_properties {
+        for rows in &image.edge_properties {
             let (source, target) = rows.key();
             let before = then
                 .get_mut(source.as_str())
@@ -94,8 +95,9 @@ impl GraphCore {
         &self,
         ids: impl IntoIterator<Item = &'i str>,
     ) -> Result<(GraphSnapshot, u64), RowsImageRefusal> {
+        let image = self.image();
         // As in `snapshot`: the read guard excludes every writer, so the rows are of one version.
-        let topo = self.topo.read();
+        let topo = image.topo.read();
         if !self.holds_every_row() {
             return Err(RowsImageRefusal::Evicted);
         }
@@ -107,7 +109,7 @@ impl GraphCore {
         }
         let mut nodes = Vec::with_capacity(rows.len());
         for id in rows.keys() {
-            let Some(properties) = self.node_properties.get(*id) else {
+            let Some(properties) = image.node_properties.get(*id) else {
                 return Err(RowsImageRefusal::Evicted);
             };
             nodes.push(((*id).to_string(), Arc::clone(properties.value())));
@@ -122,7 +124,7 @@ impl GraphCore {
                 .collect();
             for target in targets {
                 let key = ((*source).to_string(), target.to_string());
-                if let Some(parallel) = self.edge_properties.get(&key) {
+                if let Some(parallel) = image.edge_properties.get(&key) {
                     for properties in parallel.value() {
                         edges.push((key.0.clone(), key.1.clone(), Arc::clone(properties)));
                     }
@@ -132,21 +134,22 @@ impl GraphCore {
         Ok((
             GraphSnapshot {
                 schema_version: GRAPH_SNAPSHOT_SCHEMA_VERSION,
-                schema_sources: Arc::clone(&self.schema_sources.read()),
+                schema_sources: image.schema_sources(),
                 nodes,
                 edges,
                 ledger: Vec::new(),
-                semantic_store: self.vectors_of(rows.keys().copied())?,
+                semantic_store: self.vectors_of(&image, rows.keys().copied())?,
             },
-            self.version(),
+            image.version(),
         ))
     }
 
     fn vectors_of<'i>(
         &self,
+        image: &Image,
         ids: impl Iterator<Item = &'i str>,
     ) -> Result<medulla_semantic_index::semantic::SemanticStore, RowsImageRefusal> {
-        let live = self.semantic_store.read();
+        let live = image.semantic_store.read();
         if live.is_unreadable() {
             return Err(RowsImageRefusal::VectorsUnreadable);
         }

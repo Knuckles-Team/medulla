@@ -48,7 +48,7 @@ fn collect_lifecycle_removals(
     let mut to_remove: Vec<String> = Vec::new();
     let mut archived = 0usize;
 
-    for entry in core.node_properties.iter() {
+    for entry in core.image().node_properties.iter() {
         let (node_id, props_json) = (entry.key(), entry.value());
         if let Ok(val) = serde_json::from_slice::<serde_json::Value>(props_json.as_slice()) {
             if node_should_be_pruned(&val, now, max_age_secs, min_score) {
@@ -68,6 +68,7 @@ fn remove_pruned_nodes(core: &GraphCore, to_remove: &[String]) -> usize {
     for node_id in to_remove {
         // Count edges that will be removed
         let edge_keys: Vec<(String, String)> = core
+            .image()
             .edge_properties
             .iter()
             .map(|e| e.key().clone())

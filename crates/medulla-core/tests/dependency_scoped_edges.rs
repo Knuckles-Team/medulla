@@ -80,7 +80,7 @@ fn traversal_deps() -> DepSet {
 }
 
 fn cached(core: &GraphCore) -> Option<Vec<u8>> {
-    core.result_cache().get_dep(Q, 0, core.dep_clock())
+    core.result_cache().get_dep(Q, 0, &core.dep_clock())
 }
 
 /// Ground truth for `Scan(A) → Traverse(KNOWS, 1 hop)`: sorted KNOWS targets of `A` nodes.
@@ -241,7 +241,7 @@ fn a_vector_ranked_entry_follows_the_embedding_generation() {
         .is_some());
     assert!(
         core.result_cache()
-            .get_dep(Q, 0, DepProbe::from(core.dep_clock()))
+            .get_dep(Q, 0, DepProbe::from(&core.dep_clock()))
             .is_none(),
         "a probe blind to the store must refuse an embedding-dependent entry"
     );

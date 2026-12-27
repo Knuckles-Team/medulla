@@ -6,7 +6,7 @@
 use aho_corasick::{AhoCorasick, MatchKind};
 use dashmap::DashMap;
 use medulla_graph_schema_sources::GraphSchemaSources;
-use parking_lot::{Mutex, RwLock, RwLockWriteGuard};
+use parking_lot::{Mutex, RwLock};
 use petgraph::stable_graph::{NodeIndex, StableDiGraph};
 use petgraph::visit::EdgeRef;
 use std::collections::HashMap;
@@ -43,6 +43,8 @@ pub use core_readthrough::StoredRow;
 mod core_scene;
 mod core_schema_analysis;
 mod core_state;
+mod image;
+pub use image::{Image, ImageRef, TopologyWrite, Vectors};
 mod index_policy;
 pub use index_policy::IndexPolicy;
 mod core_stream_enqueue;
@@ -54,6 +56,7 @@ mod rights_mark;
 mod rows;
 mod rows_image;
 mod snapshot;
+pub use snapshot::WritesSeen;
 mod txn_edges;
 mod txn_maintenance;
 mod txn_memory;
@@ -345,51 +348,12 @@ impl ChangeNotifier {
 
 #[derive(Debug)]
 pub struct GraphCore {
-    pub topo: RwLock<Topology>,
-    pub node_properties: DashMap<String, Arc<Vec<u8>>>,
-    /// Property blobs for every ordered `(source, target)` pair, keyed by the pair
-    /// and holding a `Vec` of ONE ENTRY PER PARALLEL EDGE (CONCEPT:MEDULLA-KG.compute.
-    /// edge-write-read-model) — the topology graph is a real `petgraph` multigraph
-    /// (`Topology::graph`), and this `Vec` is its property-storage sibling, ordinal-
-    /// aligned with it (see `GraphCore::get_edges_page`'s `ordinal`).
-    ///
-    /// **This is deliberate, not an accident of implementation** — two established,
-    /// independent uses both need more than one entry per pair:
-    ///   1. **Distinct typed edges.** A pair may legitimately carry more than one
-    ///      `relationship`-tagged edge at once (e.g. `PART_OF` AND a separately
-    ///      asserted `SUPPORTS`) — `plain add_edge` never guards against this, and
-    ///      most readers correctly treat each blob as an independent logical edge,
-    ///      filtering by its own `relationship` field (`medulla-rdf::update::edge_rel`,
-    ///      `medulla-plan::exec::rel_matches`, `mining`/`graphlearn`'s
-    ///      `edge_matches_relation`, `GraphTxn::has_relationship_edge`).
-    ///   2. **Bitemporal history.** `GraphTxn::invalidate_edge` / `supersede_edge`
-    ///      NEVER delete — they close a matching entry's `valid_until`/`tx_to`
-    ///      window in place and, for `supersede_edge`, push a new entry alongside
-    ///      it. The prior and current state of one `relationship` therefore
-    ///      legitimately coexist in the same `Vec`, selected by
-    ///      `valid_from`/`valid_until`/`tx_from`/`tx_to`, exactly as
-    ///      `medulla-plan::exec::live_at`/`Op::AsOf` already select among NODE property
-    ///      history for the same four keys.
-    ///
-    /// **The defect this codebase actually had** was never the storage shape — it
-    /// was that some readers picked ONE entry (`.first()`/`.last()`/`.next()`)
-    /// without applying either selection rule above, so whichever entry a writer
-    /// happened to push last (or first) silently shadowed the others for that
-    /// reader. The measured, severe instance was reasoning materialisation
-    /// relabeling an asserted edge (fixed by the connect-only guard,
-    /// `pair_already_connected` in `medulla-compute::reasoning`, commit `28968274`);
-    /// smaller instances (a CDC pre-image, an epistemic-projection bootstrap
-    /// silently dropping a shadowed `GENERATED_BY`/`DERIVED_FROM` edge) are fixed
-    /// alongside this note. A NEW reader over `edge_properties` must pick among
-    /// multiple entries EXPLICITLY — by `relationship`, by bitemporal liveness, or
-    /// both — never by Vec position.
-    pub edge_properties: DashMap<(String, String), Vec<Arc<Vec<u8>>>>,
+    /// The rows with what was built from them. A whole new image takes the place of the one before
+    /// in one step (MEDULLA-DURABLE-KERNEL-R064.10).
+    images: Arc<image::Images>,
+    /// The vectors of those rows.
+    pub semantic_store: image::Vectors,
     pub ledger: Mutex<Vec<String>>,
-    pub semantic_store: RwLock<medulla_semantic_index::semantic::SemanticStore>,
-    /// Authoritative keyed shapes and ontology sources for this graph. The
-    /// immutable core catalog and graph-local dynamic set are one snapshot value,
-    /// so rollback, recovery and Raft installation cannot mix schema versions.
-    schema_sources: RwLock<Arc<GraphSchemaSources>>,
     /// Rows a claim over this image does not pick: its caller may not read them. Only a staged
     /// image of one write holds any; it is no part of a snapshot.
     unclaimable: RwLock<std::collections::HashSet<String>>,
@@ -397,76 +361,12 @@ pub struct GraphCore {
     /// `true` so a freshly created or loaded graph is observed once; authoritative
     /// durability is handled separately at each mutation commit.
     pub dirty: std::sync::atomic::AtomicBool,
-    /// Monotonic write-version counter for optimistic concurrency control
-    /// (CONCEPT:MEDULLA-KG.txn.occ-graph-core — OCC ACID transactions). Bumped once per COMMITTED write
-    /// (every single-op/coalesced write via `mark_dirty`, and once per multi-op
-    /// txn commit). A staged OCC transaction snapshots this at begin and re-checks
-    /// it (plus the read-set node versions) under the commit lock; a concurrent
-    /// inline/coalesced write that bumped it forces the txn to re-validate. Read
-    /// cheaply via `version()`; never gates a read path.
-    pub version: std::sync::atomic::AtomicU64,
     /// Change-notification fan-out (CONCEPT:MEDULLA-KG.compute.cdc-event-emit). `mark_dirty` (and the
     /// remote-change path) emit a [`ChangeEvent`] carrying the bumped `version`; a
     /// server-layer GraphQL subscription carrier subscribes to turn a poll-only
     /// subscription into a real push (re-resolve-on-change). Dep-light + off the hot
     /// path when there are no subscribers, so the default/Pi build is unaffected.
     changes: ChangeNotifier,
-    /// Cached aho-corasick index of capability-node terms for the lexical
-    /// classification gate (CONCEPT:MEDULLA-ORCH.routing.lexical-capability-escalation). Built lazily and reused while the
-    /// node count is unchanged, so `match_ontology_terms` is ~µs per query
-    /// instead of a full node scan. `None` until first use / after invalidation.
-    ontology_index: RwLock<Option<OntologyTermIndex>>,
-    /// Cached secondary label index (CONCEPT:MEDULLA-KG.compute.consult-lazy): `label → node ids` so
-    /// `get_nodes_by_label` is an O(1) map lookup instead of a full DashMap scan
-    /// that deserializes every node's properties. Built lazily on first label
-    /// lookup and invalidated when a successful node write can affect labels — a property update can change a
-    /// node's label without changing `node_count`, so this index must NOT key its
-    /// validity on node count the way the ontology index does. `None` until first
-    /// use / after invalidation. A node appears under every label it carries
-    /// across `type`/`node_type`/`label`/`labels` (mirrors `get_nodes_by_label`).
-    label_index: RwLock<Option<HashMap<String, Vec<String>>>>,
-    /// Sorted node ids for the unlabeled keyset scan. Without this derived cache,
-    /// every `MATCH (n) ... LIMIT k` page copied and sorted all N ids before
-    /// returning k rows. It is built lazily from topology and invalidated with the
-    /// other node-derived caches after a committed write, making warm pages
-    /// O(log N + k) instead of O(N log N). Property bytes are never retained here.
-    node_id_index: RwLock<Option<Vec<String>>>,
-    /// Sorted `(source, target)` edge-key pairs for the keyset-paginated edge scan
-    /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation — the edge sibling of `node_id_index`'s unlabeled
-    /// keyset scan). Without this derived cache, every `get_edges_page` call would
-    /// re-collect and re-sort every edge key before returning one page. Built
-    /// lazily on first `get_edges_page` call. Invalidated UNCONDITIONALLY on every
-    /// committed write (both `mark_dirty` and `mark_dirty_preserving_indexes`,
-    /// unlike the node-derived caches above) because a "pure edge batch" — the one
-    /// case `mark_dirty_preserving_indexes` exists for — is exactly the case that
-    /// changes this index; it cannot ride that node-only skip. Property bytes are
-    /// never retained here — only the lightweight key pairs.
-    edge_key_index: RwLock<Option<Vec<(String, String)>>>,
-    /// Cached secondary PROPERTY index (CONCEPT:MEDULLA-KG.query.concept-12): for each indexed
-    /// property key, a `value → node ids` map so `nodes_by_property(key, value)`
-    /// is an O(1) map lookup instead of a full DashMap scan that deserializes
-    /// every node's properties (the perf win behind SQL `WHERE prop = 'x'`
-    /// predicate pushdown in medulla-query). The set of indexed keys is BOUNDED and
-    /// demand-driven: a key is indexed on its FIRST `nodes_by_property` call and
-    /// then cached, up to `MEDULLA_MAX_INDEXED_PROPERTIES` keys (default
-    /// 32); keys named in `MEDULLA_INDEXED_PROPERTIES` (comma-separated)
-    /// are pre-seeded on first use. Indexing every key would be unbounded memory,
-    /// hence the cap. Invalidated when a successful node write touches a covered
-    /// key (or has unknown scope), so it never serves a
-    /// stale view across a mutation (a property write can change an indexed value
-    /// without changing `node_count`, so validity must NOT key on node count).
-    /// `None` until first use / after invalidation; the inner map only ever holds
-    /// the keys demanded so far.
-    property_index: RwLock<Option<PropertyIndex>>,
-    /// Cached inverted JSONPath path-index (CONCEPT:MEDULLA-KG.compute.json-deep-indexing — document/JSON deep
-    /// indexing): `jsonpath → value → ids` (equality/`->>`) + `jsonpath → ids`
-    /// (existence/`@>` selectivity), so a deep JSON filter is index-accelerated
-    /// instead of a full node scan. Bounded + demand-driven exactly like
-    /// `property_index`, and invalidated when a node write can affect a covered path —
-    /// a JSON write can change a nested value without changing `node_count`, so
-    /// validity must NOT key on node count. `None` until first use / after
-    /// invalidation.
-    path_index: RwLock<Option<PathIndex>>,
     /// Durable persistence for the JSONPath path-index (CONCEPT:MEDULLA-KG.storage.path-index-store). When a store
     /// is attached (a persist dir is configured), the demand-driven `path_index` is
     /// written through on each (re)build and rehydrated at boot via
@@ -493,35 +393,7 @@ pub struct GraphCore {
     /// off authoritative mode) means a miss is a genuine absence — behavior is then
     /// byte-for-byte unchanged. See `medulla_graph_durable_tier::read_through`.
     read_through: RwLock<Option<Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough>>>,
-    /// Bloom-filter guard on the `read_through` NEGATIVE-lookup path
-    /// (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard): populated on every
-    /// `AddNode` and on every full/complete node-set (re)materialization, so a
-    /// RAM miss for a node id that was NEVER seen skips the blocking redb
-    /// point-read entirely. `RwLock` because the filter is replaced wholesale
-    /// (resized) on a full re-materialization (`replace_snapshot`); ordinary
-    /// inserts only need the read guard (bit words are `AtomicU64`). See
-    /// `medulla_graph_durable_tier::bloom`.
-    node_bloom: RwLock<medulla_graph_durable_tier::bloom::NodeBloomFilter>,
-    /// Whether `node_bloom` currently reflects the COMPLETE known durable node-id
-    /// set for this graph (as opposed to only the ids added so far in a
-    /// paged-lazy-open still in progress — CONCEPT:MEDULLA-KG.sharding.paged-lazy-open).
-    /// While `false`, `read_through_get` never consults the filter (falls
-    /// through to the original always-read behavior), so a not-yet-paged-in
-    /// node can never be mistaken for a genuine absence. Set by the registry on
-    /// a full/eager load and on the final page of a paged-lazy open; also set by
-    /// `replace_snapshot`, which always rebuilds the filter from a COMPLETE
-    /// node set.
-    bloom_complete: std::sync::atomic::AtomicBool,
     names_policy: std::sync::atomic::AtomicBool,
-    /// Version stamps for the lazy node-derived indexes (CONCEPT:MEDULLA-KG.storage.incremental-index-stamp,
-    /// W1.6/P7). Each records the graph `version()` through which its index's CONTENTS have been
-    /// maintained (built or incrementally updated by `maintain_indexes`). `mark_dirty` drops an
-    /// index only when its stamp is STALE relative to the write's new version — so a write whose
-    /// maintenance step already brought the index current (an ADD/REMOVE incrementally applied to
-    /// the postings, rather than a full rebuild) is PRESERVED, while a write that bypassed
-    /// maintenance (leaving a stale stamp) still invalidates. Stamps are read + written under
-    /// each index's own `RwLock`, so the stamp and its index contents move atomically.
-    index_stamps: IndexStamps,
     /// Count of FULL rebuilds of the node-derived label / property / JSONPath indexes
     /// (CONCEPT:MEDULLA-KG.storage.incremental-index-stamp, W1.6/P7 — the "rebuild count under continuous
     /// ingest ~0" metric). Incremented once per `build_label_index` / `build_property_value_map` /
@@ -529,83 +401,12 @@ pub struct GraphCore {
     /// maintenance. Under continuous ingest this stays ~1 (the initial warm build) instead of
     /// growing one-per-write. Observability only; never on a read hot path.
     index_rebuilds: std::sync::atomic::AtomicU64,
-    /// Dependency clock for the result cache's dependency-scoped invalidation
-    /// (CONCEPT:MEDULLA-KG.coordination.dependency-scoped-cache-invalidation, W1.6/P7, feature `result-cache`).
-    /// A write bumps only the label / key / node / edge dimensions it touched; a cached result
-    /// survives every write disjoint from the query's dependency set. See `crate::dep_scope`.
-    /// `Arc`-wrapped (not a bare value) so [`Self::analysis_snapshot_versioned`] can hand a
-    /// SHARED, live handle to it into a [`ProjectionScope`] riding along on a [`GraphView`] —
-    /// the same continuously-fed clock instance, not a fork of its state — letting `medulla-query`'s
-    /// GDS procedures (which see only `&GraphView`, never the lock-bearing `GraphCore`) validate
-    /// a named graph projection against it (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,
-    /// W4.5/N5). Every existing accessor/call site is unaffected: `&DepClock` methods take
-    /// `&self` (interior mutability throughout), so they resolve through the `Arc` via ordinary
-    /// auto-deref with no call-site changes.
-    #[cfg(feature = "result-cache")]
-    dep_clock: Arc<medulla_query_cache::dep_scope::DepClock>,
-    /// Version-keyed query-RESULT cache (CONCEPT:MEDULLA-KG.coordination.distributed-cache-coherence, feature `result-cache`).
-    /// Caches the serialized bytes of a read query (`Sql`/`Cypher`/`Sparql`/
-    /// `UnifiedQuery`) keyed by `(query-hash, version())`. A repeated identical query
-    /// on an UNCHANGED graph hits; any write bumps `version` so the next lookup keys
-    /// on a new version and misses (recompute) — staleness is impossible by
-    /// construction. Bounded LRU, pure-Rust, so it folds into the lean Pi tier.
-    #[cfg(feature = "result-cache")]
-    result_cache: medulla_query_cache::result_cache::ResultCache,
-    /// Named graph-projection catalog (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog, W4.5 /
-    /// N5, feature `result-cache`) — the `gds.graph.project`-equivalent: a materialized
-    /// projection an algorithm re-runs against without re-scanning the graph, invalidated via
-    /// [`Self::dep_clock`] (reused, not duplicated). `Arc`-wrapped for the SAME reason as
-    /// `dep_clock`: shared into a [`GraphView`]'s [`ProjectionScope`] so `medulla-query`'s `gds.*`
-    /// procedures can populate/consult it. See `crate::projection_catalog`.
-    #[cfg(feature = "result-cache")]
-    graph_projections: Arc<medulla_query_cache::projection_catalog::ProjectionCatalog>,
-    /// D-OP-1 / D-OB-20 — bounded per-actor cache of `GraphReadAuthority::project_core`'s
-    /// RLS projection, invalidated by `version` advancing. See
-    /// `crate::rls_projection_cache` for the full rationale (mirrors the
-    /// invalidate-on-version-change idiom `ontology_index`/`label_index` already use,
-    /// extended to be per-actor). Only ever populated/consulted from the
-    /// `security`-gated half of `project_core` (`src/server/access.rs`).
-    #[cfg(feature = "security")]
-    rls_projection_cache: crate::rls_projection_cache::ProjectionCache,
-    /// perf/cold-query-floor-analysis (UNCOMPILED proposal, not yet wired into any
-    /// caller) — bounded per-actor cache of the RLS-FILTERED `GraphView`
-    /// `Method::CypherQuery`'s cache-miss path would build, sibling of
-    /// `rls_projection_cache` immediately above (same invalidate-on-version-change +
-    /// whole-image `generation` idiom) but holding the lighter-weight `GraphView`
-    /// instead of a second whole `GraphCore`. See `crate::rls_view_cache`.
-    #[cfg(feature = "security")]
-    rls_view_cache: crate::rls_view_cache::FilteredViewCache,
     /// On a copy made for one reader: `GraphView::kept_until_ms` of the view it was made from.
     pub kept_until_ms: Option<u64>,
     /// On such a copy: `GraphView::hidden_units` of that view.
     pub hidden_units: usize,
     /// On such a copy: `GraphView::tenant_reach` of that view.
     pub tenant_reach: Option<Arc<std::collections::BTreeSet<String>>>,
-    /// perf/row-visibility-index: cached `node_id -> RowVisibility` for every
-    /// currently-live node, mirroring `label_index`'s exact shape and idiom
-    /// (`RwLock<Option<HashMap<..>>>`, built lazily via [`Self::live_visibility_index`]
-    /// / [`Self::build_visibility_index`], stamped via `index_stamps.visibility`,
-    /// dropped by [`Self::invalidate_indexes`] / [`Self::invalidate_node_indexes_if_stale`]
-    /// exactly like the other node-derived caches) — EXCEPT this one is also
-    /// incrementally MAINTAINED on every add/remove/RLS-key-touching update
-    /// (`Self::visibility_index_set`/`Self::visibility_index_remove`, called from
-    /// `Self::invalidate_indexes_for_change`), so once warm it never needs a full
-    /// rebuild again under continuous ingest — only the ONE node a write actually
-    /// touched is re-decoded. This is what makes the FIRST query after a write-driven
-    /// `FilteredViewCache`/`rls_projection_cache` invalidation (`crate::rls_view_cache`,
-    /// `crate::rls_projection_cache` — both amortize the FILTERED result across
-    /// queries, not the per-node decode itself) cheap too: `IsolationLayer::can_see_node`
-    /// consults a per-snapshot copy of this map (`GraphView::visibility_index`,
-    /// captured by `Self::live_visibility_index` at snapshot time) as an O(1) lookup
-    /// instead of re-running `crate::isolation::row_visibility`'s full bounded
-    /// msgpack decode over every node in the graph. Every entry is produced by
-    /// calling that SAME function on the node's raw blob — this index never
-    /// reimplements or approximates the RLS decode, only memoizes it — so a warm
-    /// lookup is byte-for-byte identical to what a cold decode of the same blob
-    /// would have produced. Gated by `security` (the only build where
-    /// `crate::isolation::RowVisibility` exists at all).
-    #[cfg(feature = "security")]
-    visibility_index: RwLock<Option<HashMap<String, crate::rls::RowVisibility>>>,
     /// perf/row-visibility-index: count of FULL rebuilds of `visibility_index`
     /// (the row-visibility sibling of [`Self::index_rebuilds`], kept separate so
     /// this new index's own "rebuild count under continuous ingest ~1" signal is
@@ -673,8 +474,6 @@ pub struct GraphCore {
     version_commits: VersionCommitLog,
     /// The rows written per version, held while a [`WriteWatch`] asks for them.
     write_log: write_watch::WriteLog,
-    /// Ends the answers that were kept under rights somebody may have lost since.
-    rights_mark: Arc<rights_mark::RightsMark>,
     /// The mark of the graph this image is a working copy of, from before it was read.
     carried_rights: std::sync::OnceLock<Option<String>>,
     /// BUG A1 follow-up (2026-08-12): count of ledger entries permanently
@@ -769,14 +568,10 @@ struct BrokerClaim {
 /// Property writes still go through the DashMap (lock-free per key) but are ordered
 /// by the held topology guard for structural consistency. (Phase C-B)
 pub struct GraphTxn<'a> {
-    pub topo: RwLockWriteGuard<'a, Topology>,
-    node_properties: &'a DashMap<String, Arc<Vec<u8>>>,
-    edge_properties: &'a DashMap<(String, String), Vec<Arc<Vec<u8>>>>,
+    pub topo: TopologyWrite,
+    /// The image whose structure is locked. The graph shows no other one meanwhile.
+    image: Arc<Image>,
     ledger: &'a Mutex<Vec<String>>,
-    /// Read-guard access to `GraphCore::node_bloom` (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard) —
-    /// `add_node` records every id it inserts, lock-free (`fetch_or` on `AtomicU64`
-    /// words) under a shared read guard.
-    node_bloom: &'a RwLock<medulla_graph_durable_tier::bloom::NodeBloomFilter>,
     /// Shared with `GraphCore::ledger_dropped_total` (BUG A1 follow-up) — every
     /// PRODUCTION ledger write goes through `Self::push_ledger`, which applies
     /// the cap + drop-accounting policy via `push_ledger_impl`.

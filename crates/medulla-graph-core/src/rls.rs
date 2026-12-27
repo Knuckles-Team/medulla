@@ -448,6 +448,20 @@ pub const SOURCE_GROUP_REF_PREFIX: &str = "group:";
 /// Prefix of the node id of a source group.
 pub const SOURCE_GROUP_NODE_PREFIX: &str = "source_group:";
 
+/// The label of a link between two tenants, which widens what the first one reads.
+pub const TENANT_PARENT_LABEL: &str = "TenantParent";
+
+/// Whether the row `id` stored as `blob` gives rights on other rows: a source group, or a row that
+/// names a stewardship assignment or a link between tenants. Such a row counts only as long as the graph has it, also for a
+/// request that reads an older image (MEDULLA-DURABLE-KERNEL-R064.10).
+pub fn gives_rights(id: &str, blob: &[u8]) -> bool {
+    use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+    id.starts_with(SOURCE_GROUP_NODE_PREFIX)
+        || [ASSIGNMENT_LABEL, TENANT_PARENT_LABEL]
+            .iter()
+            .any(|label| memchr::memmem::find(blob, label.as_bytes()).is_some())
+}
+
 /// The registry default of knob `ingest.acl_stale_after_s`, used only where no loader ran.
 const DEFAULT_SOURCE_ACL_STALE_AFTER_S: u64 = 3_600;
 

@@ -126,6 +126,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3315 [US1] MEDULLA-DURABLE-KERNEL-R064.6 A row written while the label index is built is in the index
 - [ ] T3350 [US1] MEDULLA-DURABLE-KERNEL-R064.7 The rows of a committed change envelope are published row by row, not with a copy of the graph
 - [ ] T3490 [US1] MEDULLA-DURABLE-KERNEL-R064.8 A commit stores the rows of a graph, and no copy of them in a log
+- [ ] T3725 [US1] MEDULLA-DURABLE-KERNEL-R064.10 A graph takes over a whole new image of its rows in one step
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise

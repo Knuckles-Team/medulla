@@ -38,18 +38,20 @@ impl GraphCore {
     /// blob's canonical `relationship` field.
     pub(super) fn edge_has_relationship(
         &self,
+        image: &Image,
         source_id: &str,
         target_id: &str,
         relationship: &str,
     ) -> bool {
-        edge_declares_relationship(&self.edge_properties, source_id, target_id, relationship)
+        edge_declares_relationship(&image.edge_properties, source_id, target_id, relationship)
     }
 
     /// The sorted, deduplicated targets of `id`'s outgoing edges that declare
     /// `relationship`. Empty when the node is absent or has no such edge.
     pub(super) fn related_targets(&self, id: &str, relationship: &str) -> Vec<String> {
+        let image = self.image();
         let targets: Vec<String> = {
-            let topo = self.topo.read();
+            let topo = image.topo.read();
             let Some(&idx) = topo.node_map.get(id) else {
                 return Vec::new();
             };
@@ -60,7 +62,7 @@ impl GraphCore {
         };
         let mut out: Vec<String> = targets
             .into_iter()
-            .filter(|t| self.edge_has_relationship(id, t, relationship))
+            .filter(|t| self.edge_has_relationship(&image, id, t, relationship))
             .collect();
         out.sort();
         out.dedup();

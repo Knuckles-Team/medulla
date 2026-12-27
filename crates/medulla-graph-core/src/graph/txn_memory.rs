@@ -21,7 +21,7 @@ impl<'a> GraphTxn<'a> {
         &self,
         node_id: &str,
     ) -> Option<serde_json::Map<String, serde_json::Value>> {
-        let bytes = self.node_properties.get(node_id)?.value().clone();
+        let bytes = self.image.node_properties.get(node_id)?.value().clone();
         match decode_property_value(&bytes) {
             Ok(serde_json::Value::Object(o)) => Some(o),
             _ => None,
@@ -32,7 +32,7 @@ impl<'a> GraphTxn<'a> {
     /// is noted, so the commit refuses instead of replacing it.
     fn mergeable_object(&self, node_id: &str) -> serde_json::Map<String, serde_json::Value> {
         let held = self.node_object(node_id);
-        if held.is_none() && self.node_properties.contains_key(node_id) {
+        if held.is_none() && self.image.node_properties.contains_key(node_id) {
             crate::unreadable::note(node_id, "the row is no object");
         }
         held.unwrap_or_default()
@@ -59,7 +59,12 @@ impl<'a> GraphTxn<'a> {
         target_id: &str,
         relationship: &str,
     ) -> bool {
-        edge_declares_relationship(self.edge_properties, source_id, target_id, relationship)
+        edge_declares_relationship(
+            &self.image.edge_properties,
+            source_id,
+            target_id,
+            relationship,
+        )
     }
 
     /// Deterministic id for a summary node over `(level, sorted child ids)`
@@ -306,7 +311,7 @@ impl<'a> GraphTxn<'a> {
         semantic_id: &str,
     ) -> Vec<(String, String, Vec<u8>)> {
         let mut to_add: Vec<(String, String, Vec<u8>)> = Vec::new();
-        for entry in self.edge_properties.iter() {
+        for entry in self.image.edge_properties.iter() {
             let (src, tgt) = entry.key();
             let src_in = cluster_set.contains(src.as_str());
             let tgt_in = cluster_set.contains(tgt.as_str());

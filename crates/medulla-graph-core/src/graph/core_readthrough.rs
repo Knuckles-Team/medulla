@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::atomic::Ordering;
 
 /// What a rule about who may read a row finds under its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,21 +14,23 @@ pub enum StoredRow {
 
 impl GraphCore {
     pub fn get_nodes_arc(&self) -> Vec<(String, Arc<Vec<u8>>)> {
-        self.node_properties
+        self.image()
+            .node_properties
             .iter()
             .map(|e| (e.key().clone(), e.value().clone()))
             .collect()
     }
 
     pub fn get_node_properties(&self, node_id: &str) -> Option<Vec<u8>> {
-        if let Some(a) = self.node_properties.get(node_id) {
+        let image = self.image();
+        if let Some(a) = image.node_properties.get(node_id) {
             return Some((**a).clone());
         }
         // A durable node may have been
         // evicted from RAM to bound memory (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised); fetch its stored
         // blob from the durable tier so an evicted node still reads back correctly.
         // Without an installed read-through this is a genuine absence.
-        self.read_through_get(node_id)
+        self.read_through_get(&image, node_id)
     }
 
     /// Consult the durable read-through on a RAM miss (CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised). Returns
@@ -37,8 +40,8 @@ impl GraphCore {
     /// the (possibly blocking) durable point-read so it never holds the lock across
     /// I/O. Serve-only — it does NOT repopulate RAM, so a full scan over evicted
     /// nodes cannot re-grow the resident set past the cap (memory stays bounded).
-    pub(super) fn read_through_get(&self, node_id: &str) -> Option<Vec<u8>> {
-        match self.read_through_outcome(node_id) {
+    pub(super) fn read_through_get(&self, image: &Image, node_id: &str) -> Option<Vec<u8>> {
+        match self.read_through_outcome(image, node_id) {
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => Some(blob),
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent => None,
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(reason) => {
@@ -67,10 +70,11 @@ impl GraphCore {
         &self,
         node_id: &str,
     ) -> Result<Option<Vec<u8>>, medulla_graph_durable_tier::read_through::ReadThroughError> {
-        if let Some(a) = self.node_properties.get(node_id) {
+        let image = self.image();
+        if let Some(a) = image.node_properties.get(node_id) {
             return Ok(Some((**a).clone()));
         }
-        match self.read_through_outcome(node_id) {
+        match self.read_through_outcome(&image, node_id) {
             medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => {
                 Ok(Some(blob))
             }
@@ -91,14 +95,15 @@ impl GraphCore {
         node_ids: &[&str],
     ) -> Result<Vec<Option<Vec<u8>>>, medulla_graph_durable_tier::read_through::ReadThroughError>
     {
+        let image = self.image();
         use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThroughError};
-        let held = |id: &&str| self.node_properties.get(*id).map(|row| (**row).clone());
+        let held = |id: &&str| image.node_properties.get(*id).map(|row| (**row).clone());
         let mut rows: Vec<Option<Vec<u8>>> = node_ids.iter().map(held).collect();
         let Some(tier) = self.read_through.read().clone() else {
             return Ok(rows);
         };
         let missed: Vec<usize> = (0..node_ids.len())
-            .filter(|at| rows[*at].is_none() && !self.is_known_absent(node_ids[*at]))
+            .filter(|at| rows[*at].is_none() && !self.is_known_absent(&image, node_ids[*at]))
             .collect();
         if missed.is_empty() {
             return Ok(rows);
@@ -122,9 +127,14 @@ impl GraphCore {
     /// The row `node_id`, for a rule about who may read it (MEDULLA-IDENTITY-R944). A row the
     /// graph names and whose content does not come is [`StoredRow::Unreadable`] and never absent.
     pub fn stored_row(&self, node_id: &str) -> StoredRow {
+        let image = self.image();
+        if let Some(row) = image.node_properties.get(node_id) {
+            return StoredRow::Row((**row).clone());
+        }
+        let named = image.topo.read().node_map.contains_key(node_id);
         match self.get_node_properties_checked(node_id) {
             Ok(Some(row)) => StoredRow::Row(row),
-            Ok(None) if !self.has_node(node_id) => StoredRow::Absent,
+            Ok(None) if !named => StoredRow::Absent,
             Ok(None) => StoredRow::Unreadable,
             Err(error) => {
                 crate::unreadable::unavailable(node_id, &error.reason);
@@ -137,11 +147,12 @@ impl GraphCore {
     /// holds and can not read is there; a store that does not answer refuses
     /// (MEDULLA-DURABLE-KERNEL-R086.13).
     pub fn is_stored(&self, node_id: &str) -> Result<bool, String> {
+        let image = self.image();
         use medulla_graph_durable_tier::read_through::NodeReadOutcome;
-        if self.node_properties.contains_key(node_id) || self.has_node(node_id) {
+        if image.node_properties.contains_key(node_id) || self.has_node(node_id) {
             return Ok(true);
         }
-        match self.read_through_outcome(node_id) {
+        match self.read_through_outcome(&image, node_id) {
             NodeReadOutcome::Present(_) => Ok(true),
             NodeReadOutcome::Absent => Ok(false),
             NodeReadOutcome::Unavailable(reason) => crate::unreadable::stored(node_id, &reason),
@@ -150,6 +161,7 @@ impl GraphCore {
 
     fn read_through_outcome(
         &self,
+        image: &Image,
         node_id: &str,
     ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
         let Some(rt) = self.read_through.read().clone() else {
@@ -161,17 +173,20 @@ impl GraphCore {
         // paged-in-but-durable node would otherwise be wrongly reported absent. When
         // incomplete this is a no-op guard and behavior is byte-for-byte the
         // pre-bloom original: every miss falls through to the durable point-read.
-        if self.is_known_absent(node_id) {
+        if self.is_known_absent(image, node_id) {
             return medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent;
         }
         rt.read_node_blob(node_id)
     }
 
     /// Whether the filter over all stored ids is complete and does not hold `node_id`.
-    fn is_known_absent(&self, node_id: &str) -> bool {
-        self.bloom_complete
-            .load(std::sync::atomic::Ordering::Acquire)
-            && !self.node_bloom.read().might_contain(node_id)
+    fn is_known_absent(&self, image: &Image, node_id: &str) -> bool {
+        if image.is_closed() && image.bloom_complete.load(Ordering::Acquire) {
+            // The store has the rows of the image that followed.
+            return !image.topo.read().node_map.contains_key(node_id);
+        }
+        image.bloom_complete.load(Ordering::Acquire)
+            && !image.node_bloom.read().might_contain(node_id)
     }
 
     /// Mark `node_bloom` as reflecting the COMPLETE known durable node-id set for
@@ -181,17 +196,19 @@ impl GraphCore {
     /// never gates on the filter, so an in-progress paged open cannot regress.
     #[doc(hidden)]
     pub fn mark_bloom_complete(&self) {
-        self.bloom_complete
+        let image = self.image();
+        image
+            .bloom_complete
             .store(true, std::sync::atomic::Ordering::Release);
     }
 
     pub fn node_count(&self) -> usize {
-        self.topo.read().node_map.len()
+        self.image().topo.read().node_map.len()
     }
 
     /// Return all node IDs without properties (lightweight enumeration).
     pub fn node_ids(&self) -> Vec<String> {
-        self.topo.read().node_map.keys().cloned().collect()
+        self.image().topo.read().node_map.keys().cloned().collect()
     }
 
     // ── Edge CRUD ────────────────────────────────────────────────────────

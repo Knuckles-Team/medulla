@@ -308,19 +308,24 @@ pub(crate) async fn publish_committed_row_delta(
     // A bypass writer or an unexpected projection error cannot undo the already
     // committed authority. Repair from redb only on that exceptional path; the
     // normal path installs `D` affected rows and performs no full-image read.
-    let (snapshot, version) = persistence
-        .read_authoritative_graph_snapshot(graph_fname)
-        .await?
-        .ok_or_else(|| "committed graph projection is missing".to_string())?;
     let expected_target = source_version
         .checked_add(1)
         .ok_or_else(|| "committed graph version overflow".to_string())?;
-    if version != expected_target {
-        return Err("committed graph projection has an unexpected version".to_string());
+    loop {
+        let since = core.writes_seen();
+        let (snapshot, version) = persistence
+            .read_authoritative_graph_snapshot(graph_fname)
+            .await?
+            .ok_or_else(|| "committed graph projection is missing".to_string())?;
+        if version != expected_target {
+            return Err("committed graph projection has an unexpected version".to_string());
+        }
+        // The caller still owns the normal finalize/mark-dirty step. Install at the
+        // source version so that step advances exactly once and emits one change.
+        if core.prepare_snapshot_publish(snapshot, source_version, &since)? {
+            return Ok(());
+        }
     }
-    // The caller still owns the normal finalize/mark-dirty step. Install at the
-    // source version so that step advances exactly once and emits one change.
-    core.prepare_snapshot_publish(snapshot, source_version)
 }
 
 pub(super) fn mutation_snapshot_max_bytes() -> usize {

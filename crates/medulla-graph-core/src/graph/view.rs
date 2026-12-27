@@ -115,6 +115,80 @@ pub struct GraphView {
     /// they were read from may be hidden from the reader, so they are not looked up in the copy
     /// (MEDULLA-IDENTITY-R727.1).
     pub tenant_reach: Option<Arc<BTreeSet<String>>>,
+    /// The graph as it is now, when this copy is of an older image that the request goes on
+    /// reading. A right somebody lost since counts ([`Self::narrow_also_by_now`]).
+    pub present: Option<Arc<GraphView>>,
+}
+
+impl GraphView {
+    /// Narrow the copy as `narrow` does, by its own rows and by the graph as it is now: a row
+    /// stays only when both show it (MEDULLA-DURABLE-KERNEL-R064.10).
+    pub fn narrow_also_by_now(&mut self, narrow: impl Fn(&mut GraphView)) {
+        let Some(present) = self.present.take() else {
+            return narrow(self);
+        };
+        let mut now = Arc::unwrap_or_clone(present);
+        // A row the graph has no more is judged by the rights of now as it was. One that gave
+        // rights gives none any more, so it is gone here too.
+        for (id, blob) in &self.node_properties {
+            if !now.node_map.contains_key(id) && !crate::rls::gives_rights(id, blob) {
+                let index = now.graph.add_node(id.clone());
+                now.node_map.insert(id.clone(), index);
+                now.node_properties.insert(id.clone(), Arc::clone(blob));
+            }
+        }
+        narrow(&mut now);
+        // A text piece shows no more than its document, whose content may be withheld now.
+        let pieces: Vec<(String, Option<String>)> = self
+            .node_properties
+            .iter()
+            .filter_map(|(id, blob)| {
+                let piece = crate::row_markings::piece_of(blob)?;
+                Some((id.clone(), piece.document_id().map(str::to_owned)))
+            })
+            .collect();
+        // The rows that give rights in this image count for it, so it is narrowed as a whole.
+        narrow(self);
+        let mut hidden: BTreeSet<String> = self
+            .node_map
+            .keys()
+            .filter(|id| !now.node_map.contains_key(*id))
+            .cloned()
+            .collect();
+        let withheld = |id: &str| {
+            let row = now.node_properties.get(id);
+            row.is_none_or(|row| crate::rls::is_withheld(row))
+        };
+        loop {
+            let before = hidden.len();
+            for (id, document) in &pieces {
+                let open = document
+                    .as_deref()
+                    .is_some_and(|document| !withheld(document) && !hidden.contains(document));
+                if !open && self.node_map.contains_key(id) {
+                    hidden.insert(id.clone());
+                }
+            }
+            if hidden.len() == before {
+                break;
+            }
+        }
+        for id in &hidden {
+            if let Some(index) = self.node_map.remove(id) {
+                self.graph.remove_node(index);
+            }
+            self.node_properties.remove(id);
+        }
+        let shown = &self.node_map;
+        self.edge_properties
+            .retain(|(from, to), _| shown.contains_key(from) && shown.contains_key(to));
+        let notices = self.node_map.keys().filter_map(|id| {
+            let notice = now.node_properties.get(id)?;
+            crate::rls::is_withheld(notice).then(|| (id.clone(), Arc::clone(notice)))
+        });
+        let notices = notices.collect();
+        crate::row_markings::put_notices(self, &notices);
+    }
 }
 
 /// Graph-level handles threaded into a [`GraphView`] (CONCEPT:MEDULLA-KG.query.named-graph-projection-catalog,
@@ -204,6 +278,7 @@ impl GraphView {
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
             tenant_reach: self.tenant_reach.clone(),
+            present: self.present.clone(),
         }
     }
 }

@@ -22,15 +22,16 @@ impl GraphCore {
     /// advanced explicitly to retire stale cached reads.
     #[cfg(feature = "result-cache")]
     pub fn invalidate_for_remote_change(&self) {
-        let new_version = self
+        let image = self.live();
+        let new_version = image
             .version
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
             + 1;
-        self.result_cache.invalidate_all();
+        image.result_cache.invalidate_all();
         // The dependency clock backs the SAME result cache; a remote change is un-attributable
         // here (its footprint landed on another node), so floor every dependency dimension at the
         // new version — no dependency-scoped entry may survive it (W1.6/P7).
-        self.dep_clock.invalidate_all(new_version);
+        image.dep_clock.invalidate_all(new_version);
         // The label/property/path caches are derived state; retire them too so a
         // subsequent local read after a remote-applied change rebuilds them. Same
         // carved block as `mark_dirty` (CONCEPT:MEDULLA-KG.storage.index-manager-seam).
@@ -45,7 +46,9 @@ impl GraphCore {
     /// this at begin and an OCC commit re-reads it under the topology write lock to
     /// detect concurrent writes. Cheap atomic load — never on a read hot path.
     pub fn version(&self) -> u64 {
-        self.version.load(std::sync::atomic::Ordering::Acquire)
+        self.image()
+            .version
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// The first millisecond at which time alone closes one of the rows `ids` to its readers;
@@ -71,7 +74,13 @@ impl GraphCore {
     /// of a stable external API, just this crate's own internal facade boundary.
     #[cfg(feature = "security")]
     pub fn cached_projection(&self, actor: &str, current_version: u64) -> Option<Arc<GraphCore>> {
-        self.rls_projection_cache.get(actor, current_version)
+        if self.is_superseded() {
+            // It was made before the rights of now.
+            return None;
+        }
+        self.image()
+            .rls_projection_cache
+            .get(actor, current_version)
     }
 
     /// U-142/U-143/U-145 (BUG-130) — the current whole-image generation of the
@@ -83,7 +92,7 @@ impl GraphCore {
     /// `crate::rls_projection_cache`'s `generation` field doc for the full rationale.
     #[cfg(feature = "security")]
     pub fn projection_cache_generation(&self) -> u64 {
-        self.rls_projection_cache.generation()
+        self.image().rls_projection_cache.generation()
     }
 
     /// D-OP-1 / D-OB-20 — store a freshly built RLS projection for `actor` at
@@ -102,8 +111,10 @@ impl GraphCore {
         generation: u64,
         projected: Arc<GraphCore>,
     ) {
+        let image = self.image();
         let until_ms = projected.kept_until_ms;
-        self.rls_projection_cache
+        image
+            .rls_projection_cache
             .put(actor, version, generation, until_ms, projected);
     }
 
@@ -119,7 +130,8 @@ impl GraphCore {
     /// entry point.
     #[cfg(feature = "security")]
     pub(super) fn invalidate_projection_cache(&self) {
-        self.rls_projection_cache.invalidate_all();
+        let image = self.live();
+        image.rls_projection_cache.invalidate_all();
     }
 
     /// perf/cold-query-floor-analysis (UNCOMPILED proposal) — look up a cached
@@ -132,7 +144,10 @@ impl GraphCore {
         actor: &str,
         current_version: u64,
     ) -> Option<Arc<GraphView>> {
-        self.rls_view_cache.get(actor, current_version)
+        if self.is_superseded() {
+            return None;
+        }
+        self.image().rls_view_cache.get(actor, current_version)
     }
 
     /// perf/cold-query-floor-analysis (UNCOMPILED proposal) — the filtered-view cache's
@@ -141,7 +156,7 @@ impl GraphCore {
     /// to [`Self::put_cached_filtered_view`]. Mirrors [`Self::projection_cache_generation`].
     #[cfg(feature = "security")]
     pub fn filtered_view_cache_generation(&self) -> u64 {
-        self.rls_view_cache.generation()
+        self.image().rls_view_cache.generation()
     }
 
     /// perf/cold-query-floor-analysis (UNCOMPILED proposal) — store a freshly filtered
@@ -155,8 +170,10 @@ impl GraphCore {
         generation: u64,
         view: Arc<GraphView>,
     ) {
+        let image = self.image();
         let until_ms = view.kept_until_ms;
-        self.rls_view_cache
+        image
+            .rls_view_cache
             .put(actor, version, generation, until_ms, view);
     }
 
@@ -166,7 +183,8 @@ impl GraphCore {
     /// same-version whole-image transitions apply identically to this cache).
     #[cfg(feature = "security")]
     pub(super) fn invalidate_filtered_view_cache(&self) {
-        self.rls_view_cache.invalidate_all();
+        let image = self.live();
+        image.rls_view_cache.invalidate_all();
     }
 
     /// Atomically read-and-clear the dirty flag. The checkpoint calls this BEFORE
@@ -182,12 +200,11 @@ impl GraphCore {
     /// Single-op convenience methods below open a one-shot txn; multi-op callers
     /// (batch_update, reasoning) hold one txn so the whole batch is atomic.
     pub fn txn(&self) -> GraphTxn<'_> {
+        let (image, topo) = self.images.write();
         GraphTxn {
-            topo: self.topo.write(),
-            node_properties: &self.node_properties,
-            edge_properties: &self.edge_properties,
+            topo,
+            image,
             ledger: &self.ledger,
-            node_bloom: &self.node_bloom,
             ledger_dropped_total: &self.ledger_dropped_total,
             node_history: &self.node_history,
             names_policy: &self.names_policy,

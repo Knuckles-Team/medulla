@@ -15,6 +15,7 @@ mod core_readthrough_tests;
 mod edge_identity_tests;
 mod graph_concurrency_tests;
 mod graph_tests;
+mod image_tests;
 mod index_tests;
 mod jsonpath_tests;
 mod lifecycle_tests;

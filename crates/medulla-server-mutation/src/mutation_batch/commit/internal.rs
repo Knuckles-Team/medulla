@@ -794,12 +794,16 @@ fn install_replay_at_source(
     version: u64,
     descriptor: &MutationStateDescriptor,
 ) -> Result<(), String> {
+    let since = core.writes_seen();
     let delta = medulla_kernel::graph_delta::GraphRowDelta::between(&core.snapshot(), &snapshot)?;
     let bytes = delta.to_msgpack()?;
     if hex::encode(Sha256::digest(bytes)) != descriptor.digest {
         return Err("committed internal graph image does not match its state digest".to_string());
     }
-    core.install_committed_snapshot(snapshot, version)
+    if core.install_read_snapshot(snapshot, version, &since)? {
+        return Ok(());
+    }
+    Err("serving graph version cannot accept the committed replay".to_string())
 }
 
 fn verify_current_replay(
@@ -1384,9 +1388,11 @@ pub async fn commit_staged_graph_delta(
 }
 
 /// The stored rows of a graph in a new core, read page by page, with their version. The caller
-/// holds the lane of the graph; a version that moves between two pages refuses all the same.
+/// holds the lane of the graph; a version that moves between two pages refuses all the same. A row
+/// that `shown` has too is held once.
 fn load_beside(
     persistence: &Arc<dyn PersistenceBackend>,
+    shown: &GraphCore,
     graph: &str,
     graph_fname: &str,
 ) -> Result<(GraphCore, u64), String> {
@@ -1402,6 +1408,13 @@ fn load_beside(
             }
         }
         medulla_core::registry::apply_material_page(graph, &filled, &page);
+        filled.share_rows_with(
+            shown,
+            page.nodes.iter().map(|(id, _)| id.as_str()),
+            page.edges
+                .iter()
+                .map(|(from, to, _)| (from.as_str(), to.as_str())),
+        );
         cursor = page.next_cursor;
         if cursor.is_none() {
             break;
@@ -1436,10 +1449,12 @@ async fn show_staged_commit(
     let shown = {
         let (backend, core) = (Arc::clone(persistence), Arc::clone(&kept.core));
         let (graph, name) = (graph.to_string(), graph_fname.to_string());
-        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || {
-            let (filled, version) = load_beside(&backend, &graph, &name)?;
-            core.install_loaded_core(filled, version);
-            Ok::<_, String>(())
+        medulla_kernel::kernel::dispatch_support::spawn_blocking(move || loop {
+            let since = core.writes_seen();
+            let (filled, version) = load_beside(&backend, &core, &graph, &name)?;
+            if core.install_loaded_core(filled, version, &since) {
+                return Ok::<_, String>(());
+            }
         })
         .await
         .map_err(|error| error.to_string())

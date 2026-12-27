@@ -665,7 +665,7 @@ async fn evaluate_sparql(
                     #[cfg(feature = "result-cache")]
                     if let Some(until_ms) = keep.filter(|_| !not_kept) {
                         medulla_query_cache::result_cache::cache_result(
-                            core.result_cache(),
+                            &core.result_cache(),
                             hash,
                             version,
                             until_ms,

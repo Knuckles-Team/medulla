@@ -527,6 +527,16 @@ impl PolicyDecisionLease {
             self.held_markings,
             self.originating_principal
         );
+        view.narrow_also_by_now(|view| self.narrow_rows(&authority, view));
+        Ok(())
+    }
+
+    /// [`Self::filter_view`] by the rows of one image.
+    fn narrow_rows(
+        &self,
+        authority: &crate::rbac_persist::RbacAuthoritySnapshot,
+        view: &mut medulla_graph_core::graph::GraphView,
+    ) {
         // The rows other principals keep to themselves: no role is exempt.
         super::principal_rows::remove_kept_rows(
             view,
@@ -538,7 +548,7 @@ impl PolicyDecisionLease {
             // (contract §2.2) — not a new privilege, see that section. No one is exempt from
             // the markings of a row (MEDULLA-IDENTITY-R944).
             medulla_graph_core::row_markings::withhold_marked_rows(view, &self.held_markings);
-            return Ok(());
+            return;
         }
         let groups = super::access_policy::SourceGroupMemo::default();
         let hidden: HashSet<String> = view
@@ -571,7 +581,6 @@ impl PolicyDecisionLease {
             .into_iter()
             .flatten()
             .min();
-        Ok(())
     }
 }
 

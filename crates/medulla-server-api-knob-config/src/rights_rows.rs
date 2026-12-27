@@ -83,6 +83,7 @@ pub(crate) fn source_groups(core: &GraphCore, is_system: &dyn Fn(&str) -> bool) 
 
 fn scan(core: &GraphCore, wanted: impl Fn(&str, &[u8]) -> bool) -> Vec<Row> {
     let mut rows: Vec<Row> = core
+        .image()
         .node_properties
         .iter()
         .filter(|row| wanted(row.key(), row.value()))

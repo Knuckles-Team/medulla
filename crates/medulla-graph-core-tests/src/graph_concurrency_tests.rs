@@ -68,11 +68,19 @@ fn a_row_written_while_the_label_index_is_built_is_in_it() {
     core.mark_dirty();
     // The scan takes the rows in the order of this iteration, so it stops at the last one while
     // that is held here, and every other row is behind it.
-    let last = core.node_properties.iter().last().unwrap().key().clone();
-    let held = core.node_properties.get_mut(&last).unwrap();
+    let last = core
+        .image()
+        .node_properties
+        .iter()
+        .last()
+        .unwrap()
+        .key()
+        .clone();
+    let image = core.image();
+    let held = image.node_properties.get_mut(&last).unwrap();
     let passed = (0..)
         .map(|i| format!("new-{i}"))
-        .find(|id| !core.node_properties.try_get(id).is_locked())
+        .find(|id| !core.image().node_properties.try_get(id).is_locked())
         .unwrap();
     let mut threads = BoundedThreads::new("label index build and a write", 2);
     let reader = Arc::clone(&core);
@@ -86,7 +94,7 @@ fn a_row_written_while_the_label_index_is_built_is_in_it() {
     std::thread::sleep(pause);
     let (writer, id) = (Arc::clone(&core), passed.clone());
     threads.spawn(move || write(&writer, &id));
-    while !core.node_properties.contains_key(&passed) {
+    while !core.image().node_properties.contains_key(&passed) {
         std::thread::yield_now();
     }
     std::thread::sleep(pause);

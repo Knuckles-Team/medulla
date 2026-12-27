@@ -2,6 +2,7 @@ use super::*;
 
 impl GraphCore {
     pub fn memory_estimate(&self) -> u64 {
+        let image = self.image();
         // Per-node structural overhead: a petgraph node + a node_map entry (the id
         // String is counted via its bytes below) + a node_properties slot. Per-edge:
         // a petgraph edge + an edge_properties Vec slot. Calibrated constants, not a
@@ -12,14 +13,14 @@ impl GraphCore {
         let mut bytes: u64 = 0;
 
         // Node property blobs + their id-string bytes.
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             bytes += entry.key().len() as u64;
             bytes += entry.value().len() as u64;
             bytes += NODE_OVERHEAD;
         }
 
         // Edge property blobs + the (src, tgt) key bytes.
-        for entry in self.edge_properties.iter() {
+        for entry in image.edge_properties.iter() {
             let (src, tgt) = entry.key();
             let key_bytes = (src.len() + tgt.len()) as u64;
             for props in entry.value() {
@@ -28,7 +29,7 @@ impl GraphCore {
         }
 
         // Embedding vectors: sum of each live vector's `len × 4` bytes (f32).
-        bytes += self.semantic_store.read().embedding_bytes();
+        bytes += image.semantic_store.read().embedding_bytes();
 
         bytes
     }
@@ -44,7 +45,8 @@ impl GraphCore {
         node_id: &str,
         direction: petgraph::Direction,
     ) -> Result<usize, String> {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let idx = topo
             .node_map
             .get(node_id)
@@ -60,7 +62,8 @@ impl GraphCore {
         node_id: &str,
         direction: petgraph::Direction,
     ) -> Result<Vec<String>, String> {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let idx = topo
             .node_map
             .get(node_id)
@@ -97,7 +100,8 @@ impl GraphCore {
 
     /// All neighbors (both directions, deduplicated).
     pub fn get_neighbors(&self, node_id: &str) -> Result<Vec<String>, String> {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let idx = topo
             .node_map
             .get(node_id)
@@ -125,7 +129,8 @@ impl GraphCore {
     /// callers that need to distinguish "absent" from "no neighbors" should
     /// pair this with `has_batch`. Order matches `node_ids`.
     pub fn get_neighbors_batch(&self, node_ids: Vec<String>) -> Vec<(String, Vec<String>)> {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         node_ids
             .into_iter()
             .map(|node_id| {

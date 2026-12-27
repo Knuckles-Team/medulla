@@ -18,9 +18,10 @@ impl GraphCore {
     /// the caller must then full-scan. Returns `Some(vec)` (possibly empty) when the
     /// key IS indexed: an empty vec means "indexed, no node has that value".
     pub fn nodes_by_property(&self, key: &str, value: &str) -> Option<Vec<String>> {
+        let image = self.image();
         // Fast path: key already indexed in the cached map.
         {
-            let guard = self.property_index.read();
+            let guard = image.property_index.read();
             if let Some(idx) = guard.as_ref() {
                 if let Some(by_value) = idx.keys.get(key) {
                     return Some(by_value.get(value).cloned().unwrap_or_default());
@@ -32,11 +33,12 @@ impl GraphCore {
         // subsequently incrementally-maintained write. `fetch_max` never regresses a stamp a
         // concurrent maintenance already advanced (the newly-scanned key reflects live data, so
         // the pre-build version is a safe lower bound).
-        let built_at = self.version();
-        let mut guard = self.property_index.write();
+        let built_at = image.version();
+        let mut guard = image.property_index.write();
         let idx = guard.get_or_insert_with(PropertyIndex::default);
-        let indexed = self.ensure_key_indexed(idx, key);
-        self.index_stamps
+        let indexed = self.ensure_key_indexed(&image, idx, key);
+        image
+            .index_stamps
             .property
             .fetch_max(built_at, std::sync::atomic::Ordering::AcqRel);
         indexed?;
@@ -109,7 +111,12 @@ impl GraphCore {
     // means we must NOT insert when the map is full — `entry` always inserts, so the
     // explicit `contains_key`/`len`-then-`insert` is the correct shape here.
     #[allow(clippy::map_entry)]
-    pub(super) fn ensure_key_indexed(&self, idx: &mut PropertyIndex, key: &str) -> Option<()> {
+    pub(super) fn ensure_key_indexed(
+        &self,
+        image: &Image,
+        idx: &mut PropertyIndex,
+        key: &str,
+    ) -> Option<()> {
         let cap = self.index_policy.max_properties;
         // First-build pre-seed: index every env-named key (subject to the cap).
         if idx.keys.is_empty() {
@@ -117,7 +124,7 @@ impl GraphCore {
                 if idx.keys.len() >= cap || idx.keys.contains_key(&seed) {
                     continue;
                 }
-                let map = self.build_property_value_map(&seed);
+                let map = self.build_property_value_map(image, &seed);
                 idx.keys.insert(seed, map);
             }
         }
@@ -128,7 +135,7 @@ impl GraphCore {
             // Cap reached and this key isn't indexed — refuse (full-scan fallback).
             return None;
         }
-        let map = self.build_property_value_map(key);
+        let map = self.build_property_value_map(image, key);
         idx.keys.insert(key.to_string(), map);
         Some(())
     }
@@ -136,7 +143,11 @@ impl GraphCore {
     /// Scan the node store once and build the `value → node ids` map for one
     /// property `key`. Each node is filed under the canonical string form of its
     /// `key` value (if present and a scalar). Ids are sorted + deduped.
-    pub(super) fn build_property_value_map(&self, key: &str) -> HashMap<String, Vec<String>> {
+    pub(super) fn build_property_value_map(
+        &self,
+        image: &Image,
+        key: &str,
+    ) -> HashMap<String, Vec<String>> {
         let n = self
             .index_rebuilds
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -145,12 +156,12 @@ impl GraphCore {
             target: "medulla::index_rebuild",
             index = "property",
             key,
-            nodes = self.node_properties.len(),
+            nodes = image.node_properties.len(),
             total_rebuilds = n,
             "full property-value-map rebuild (cold key); warm ingest maintains it incrementally"
         );
         let mut by_value: HashMap<String, Vec<String>> = HashMap::new();
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             let Ok(val) = decode_property_value(entry.value().as_slice()) else {
                 continue;
             };

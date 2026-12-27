@@ -14,9 +14,11 @@ impl GraphCore {
         node_id: &str,
         version: u64,
     ) -> Result<Option<Arc<Vec<u8>>>, NodeHistoryError> {
+        let image = self.image();
         self.node_history
             .image_at(node_id, version, self.version(), || {
-                self.node_properties
+                image
+                    .node_properties
                     .get(node_id)
                     .map(|image| image.value().clone())
             })
@@ -39,9 +41,11 @@ impl GraphCore {
     /// Record the image of `node_id` before a caller that edits `node_properties`
     /// in place replaces it, so the history keeps it.
     pub fn record_prior_image(&self, node_id: &str) {
+        let image = self.live();
         self.node_history.record_prior(
             node_id,
-            self.node_properties
+            image
+                .node_properties
                 .get(node_id)
                 .map(|image| image.value().clone()),
         );
@@ -123,8 +127,9 @@ impl GraphCore {
     /// retires the caches again: the data of that commit may be applied only now, and a
     /// cache built in between holds the version with the content of the one before.
     fn advance_to(&self, first: u64, target: u64, invalidate_node_indexes: bool) -> bool {
+        let image = self.live();
         use std::sync::atomic::Ordering;
-        let mut seen = self.version.load(Ordering::Acquire);
+        let mut seen = image.version.load(Ordering::Acquire);
         loop {
             if seen > target {
                 return false;
@@ -133,7 +138,7 @@ impl GraphCore {
                 self.retire_caches_at(target);
                 return false;
             }
-            match self.version.compare_exchange_weak(
+            match image.version.compare_exchange_weak(
                 seen,
                 target,
                 Ordering::AcqRel,
@@ -154,12 +159,13 @@ impl GraphCore {
     /// stored version (MEDULLA-DURABLE-KERNEL-R031.6). Every answer kept at this version goes,
     /// because its key no longer tells the content before the write from the content after it.
     pub fn note_unversioned_change(&self) {
+        let image = self.live();
         let version = self.version();
         self.retire_caches_at(version);
         #[cfg(feature = "result-cache")]
         {
-            self.result_cache.invalidate_all();
-            self.dep_clock.invalidate_all(version);
+            image.result_cache.invalidate_all();
+            image.dep_clock.invalidate_all(version);
         }
         #[cfg(feature = "security")]
         {
@@ -171,17 +177,19 @@ impl GraphCore {
 
     /// Retire every cache without moving the counter (see [`Self::advance_to`]).
     fn retire_caches_at(&self, version: u64) {
+        let image = self.live();
         self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
         self.invalidate_indexes();
         self.node_history.note_published();
         self.invalidate_edge_key_index();
         #[cfg(feature = "result-cache")]
-        self.dep_clock.note_version_bump(version);
+        image.dep_clock.note_version_bump(version);
         #[cfg(not(feature = "result-cache"))]
         let _ = version;
     }
 
     pub(super) fn mark_dirty_inner(&self, invalidate_node_indexes: bool) {
+        let image = self.live();
         self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
         // Bump the OCC write-version (CONCEPT:MEDULLA-KG.txn.occ-graph-core): every committed write —
         // single-op, coalesced batch, and (via the commit path) a multi-op txn —
@@ -189,7 +197,7 @@ impl GraphCore {
         // step observes any concurrent write that landed since it began. AcqRel so
         // the bump is visible to a commit that reads `version()` under the topo
         // write lock.
-        let new_version = self
+        let new_version = image
             .version
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
             + 1;
@@ -205,11 +213,12 @@ impl GraphCore {
         new_version: u64,
         invalidate_node_indexes: bool,
     ) {
+        let image = self.live();
         // The node images the writes since the last bump replaced become the history
         // of this version (MEDULLA-DECISION-ENGINE-R121.2).
         self.node_history.stamp(new_version);
         self.write_log.published(new_version);
-        self.rights_mark.published(new_version);
+        image.rights_mark.published(new_version);
         self.version_commits
             .record(new_version, super::version_commits::now_epoch_ms());
         // Retire the lazy secondary indexes made stale by this write — but only the ones a
@@ -233,7 +242,7 @@ impl GraphCore {
         // for by a `maintain_indexes` footprint — i.e. only for a write that bypassed the
         // change-set path (a follower's replicated apply). A footprinted write does not floor.
         #[cfg(feature = "result-cache")]
-        self.dep_clock.note_version_bump(new_version);
+        image.dep_clock.note_version_bump(new_version);
         // CONCEPT:MEDULLA-KG.compute.cdc-event-emit — fan out a change notification (post-write version) to any
         // live subscribers (the GraphQL subscription carrier). A single relaxed
         // atomic load when there are none, so this is off the write hot path.
@@ -250,22 +259,27 @@ impl GraphCore {
     /// dropped so the next read rebuilds it. The stamp check runs UNDER the cache's own write lock
     /// so it is atomic with the maintainer's stamp store (no torn stamp-vs-content read).
     pub(super) fn invalidate_node_indexes_if_stale(&self, new_version: u64) {
-        Self::drop_if_stale(&self.label_index, &self.index_stamps.label, new_version);
-        Self::drop_if_stale(&self.node_id_index, &self.index_stamps.node_id, new_version);
+        let image = self.live();
+        Self::drop_if_stale(&image.label_index, &image.index_stamps.label, new_version);
         Self::drop_if_stale(
-            &self.property_index,
-            &self.index_stamps.property,
+            &image.node_id_index,
+            &image.index_stamps.node_id,
             new_version,
         );
-        Self::drop_if_stale(&self.path_index, &self.index_stamps.path, new_version);
+        Self::drop_if_stale(
+            &image.property_index,
+            &image.index_stamps.property,
+            new_version,
+        );
+        Self::drop_if_stale(&image.path_index, &image.index_stamps.path, new_version);
         // perf/row-visibility-index: same stamp-aware preserve-or-drop treatment as
         // the four caches above — a write whose `invalidate_indexes_for_change` step
         // already incrementally re-filed the touched node(s) (stamp >= new_version)
         // is preserved; a write that bypassed maintenance is dropped.
         #[cfg(feature = "security")]
         Self::drop_if_stale(
-            &self.visibility_index,
-            &self.index_stamps.visibility,
+            &image.visibility_index,
+            &image.index_stamps.visibility,
             new_version,
         );
     }

@@ -101,4 +101,5 @@ async fn run(
         }
     })
     .await;
+    medulla_server_api::request_scope::read_anew();
 }

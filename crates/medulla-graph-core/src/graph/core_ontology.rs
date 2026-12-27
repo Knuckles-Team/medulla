@@ -2,21 +2,22 @@ use super::*;
 
 impl GraphCore {
     pub fn match_ontology_terms(&self, query: &str) -> Vec<OntologyMatch> {
+        let image = self.image();
         if query.trim().is_empty() {
             return Vec::new();
         }
-        let current_count = self.node_properties.len();
+        let current_count = image.node_properties.len();
         {
-            let guard = self.ontology_index.read();
+            let guard = image.ontology_index.read();
             if let Some(idx) = guard.as_ref() {
                 if idx.node_count == current_count {
                     return Self::run_ontology_match(&idx.ac, &idx.metas, query);
                 }
             }
         }
-        let (ac, metas) = self.build_ontology_index();
+        let (ac, metas) = self.build_ontology_index(&image);
         let hits = Self::run_ontology_match(&ac, &metas, query);
-        *self.ontology_index.write() = Some(OntologyTermIndex {
+        *image.ontology_index.write() = Some(OntologyTermIndex {
             node_count: current_count,
             ac,
             metas,
@@ -27,9 +28,9 @@ impl GraphCore {
     /// Scan the node store once, collecting the deduped capability-term → metadata
     /// map and compiling it into an aho-corasick automaton. Terms shorter than 3
     /// chars are dropped (too noise-prone for whole-word matching).
-    pub(super) fn build_ontology_index(&self) -> (AhoCorasick, Vec<OntologyMatch>) {
+    pub(super) fn build_ontology_index(&self, image: &Image) -> (AhoCorasick, Vec<OntologyMatch>) {
         let mut dedup: HashMap<String, OntologyMatch> = HashMap::new();
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             let Ok(val) = decode_property_value(entry.value().as_slice()) else {
                 continue;
             };

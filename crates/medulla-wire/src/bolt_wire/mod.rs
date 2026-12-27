@@ -696,6 +696,25 @@ async fn run_read(
     query: String,
     params: medulla_cypher::cypher::Params,
 ) -> Result<QueryResult, BoltFailure> {
+    let read = async {
+        medulla_server_api::request_scope::read_one_image();
+        run_read_in_scope(session, query, params).await
+    };
+    let (result, unreadable) = medulla_server_api::request_scope::watched(read).await;
+    if unreadable {
+        return Err(BoltFailure::client(
+            "Neo.DatabaseError.General.UnknownError",
+            medulla_server_api::request_scope::VECTORS_UNREADABLE,
+        ));
+    }
+    result
+}
+
+async fn run_read_in_scope(
+    session: &BoltSession,
+    query: String,
+    params: medulla_cypher::cypher::Params,
+) -> Result<QueryResult, BoltFailure> {
     let verified = session.authority.as_ref().ok_or_else(|| {
         BoltFailure::client(
             "Neo.ClientError.Security.Unauthorized",

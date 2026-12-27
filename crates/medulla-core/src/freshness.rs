@@ -34,13 +34,14 @@ pub fn policy_version(core: &GraphCore) -> u64 {
         MAX_STALENESS_KEY,
     ]
     .map(|key| Dim::Key(key.to_string()));
-    medulla_query_cache::dep_scope::last_write_version(core.dep_clock(), &dims)
+    medulla_query_cache::dep_scope::last_write_version(&core.dep_clock(), &dims)
 }
 
 /// The graph's resolved class volatility policy. Scans the resident node blobs once, decoding
 /// only those that contain the annotation key.
 pub fn volatility_policy(core: &GraphCore) -> ResolvedVolatility {
     let mut declarations: Vec<_> = core
+        .image()
         .node_properties
         .iter()
         .filter(|entry| contains(entry.value(), VOLATILITY_NEEDLE))

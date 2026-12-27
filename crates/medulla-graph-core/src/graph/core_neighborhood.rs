@@ -7,11 +7,12 @@ use medulla_graph_neighborhood::neighborhood::{NeighborLink, NeighborhoodSource}
 /// holds none between calls.
 impl NeighborhoodSource for GraphCore {
     fn has_node(&self, id: &str) -> bool {
-        self.topo.read().node_map.contains_key(id)
+        self.image().topo.read().node_map.contains_key(id)
     }
 
     fn links(&self, id: &str) -> Vec<NeighborLink> {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let Some(&idx) = topo.node_map.get(id) else {
             return Vec::new();
         };
@@ -37,7 +38,7 @@ impl NeighborhoodSource for GraphCore {
                 } else {
                     (neighbor.clone(), id.to_string())
                 };
-                let types = self
+                let types = image
                     .edge_properties
                     .get(&key)
                     .map(|blobs| {
@@ -54,7 +55,8 @@ impl NeighborhoodSource for GraphCore {
     }
 
     fn degree(&self, id: &str) -> usize {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         topo.node_map.get(id).map_or(0, |idx| {
             topo.graph
                 .edges_directed(*idx, petgraph::Direction::Outgoing)

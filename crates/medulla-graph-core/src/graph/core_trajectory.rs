@@ -58,8 +58,9 @@ impl GraphCore {
         &self,
         traj_id: &str,
     ) -> Vec<(String, serde_json::Map<String, serde_json::Value>)> {
+        let image = self.image();
         let targets: Vec<String> = {
-            let topo = self.topo.read();
+            let topo = image.topo.read();
             let Some(&idx) = topo.node_map.get(traj_id) else {
                 return Vec::new();
             };
@@ -70,7 +71,7 @@ impl GraphCore {
         };
         let mut steps: Vec<(String, serde_json::Map<String, serde_json::Value>)> = targets
             .into_iter()
-            .filter(|t| self.edge_has_relationship(traj_id, t, "HAS_STEP"))
+            .filter(|t| self.edge_has_relationship(&image, traj_id, t, "HAS_STEP"))
             .filter_map(|t| self.step_object(&t).map(|o| (t, o)))
             .collect();
         steps.sort_by(|a, b| {

@@ -35,7 +35,8 @@ impl<'a> GraphTxn<'a> {
     /// Compound mutations use this accessor while this transaction already holds
     /// the graph's write guard.
     pub fn get_node_properties(&self, node_id: &str) -> Option<Vec<u8>> {
-        self.node_properties
+        self.image
+            .node_properties
             .get(node_id)
             .map(|properties| (**properties).clone())
     }
@@ -64,6 +65,7 @@ impl<'a> GraphTxn<'a> {
     pub fn add_node(&mut self, node_id: String, properties_msgpack: Vec<u8>) {
         if let Some(tenant) = memory_tenant_of(&node_id, &properties_msgpack) {
             let replaced = self
+                .image
                 .node_properties
                 .get(&node_id)
                 .map_or(0, |prior| prior.len() as u64);
@@ -77,16 +79,18 @@ impl<'a> GraphTxn<'a> {
             .then(|| format!("ADD_NODE|{}|{}", node_id, HexLedger(&properties_msgpack)));
         self.node_history.record_prior(
             &node_id,
-            self.node_properties
+            self.image
+                .node_properties
                 .get(&node_id)
                 .map(|prior| prior.value().clone()),
         );
         note_policy(self.names_policy, &properties_msgpack);
-        self.node_properties
+        self.image
+            .node_properties
             .insert(node_id.clone(), Arc::new(properties_msgpack));
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — record every id ever
         // added so a later durable-read-through miss can trust a bloom "no".
-        self.node_bloom.read().insert(&node_id);
+        self.image.node_bloom.read().insert(&node_id);
         if let Some(log) = log {
             self.push_ledger(log);
         }
@@ -132,9 +136,12 @@ impl<'a> GraphTxn<'a> {
 
     pub fn remove_node(&mut self, node_id: String) {
         if let Some(idx) = self.topo.node_map.get(&node_id).copied() {
-            if let Some((tenant, bytes)) = self.node_properties.get(&node_id).and_then(|prior| {
-                memory_tenant_of(&node_id, prior.value()).map(|tenant| (tenant, prior.len() as u64))
-            }) {
+            if let Some((tenant, bytes)) =
+                self.image.node_properties.get(&node_id).and_then(|prior| {
+                    memory_tenant_of(&node_id, prior.value())
+                        .map(|tenant| (tenant, prior.len() as u64))
+                })
+            {
                 self.move_memory_usage(&tenant, bytes, 0);
             }
             // Derive the exact endpoint pairs from petgraph's adjacency lists before
@@ -163,13 +170,14 @@ impl<'a> GraphTxn<'a> {
             // would resurrect a half-deleted node). Topology is the source of truth.
             self.node_history.record_prior(
                 &node_id,
-                self.node_properties
+                self.image
+                    .node_properties
                     .get(&node_id)
                     .map(|prior| prior.value().clone()),
             );
-            self.node_properties.remove(&node_id);
+            self.image.node_properties.remove(&node_id);
             for key in incident {
-                self.edge_properties.remove(&key);
+                self.image.edge_properties.remove(&key);
             }
             self.topo.node_map.remove(&node_id);
             self.topo.graph.remove_node(idx);
@@ -219,12 +227,12 @@ impl<'a> GraphTxn<'a> {
             }
         }
         for (node_id, index) in &selected_nodes {
-            self.node_properties.remove(*node_id);
+            self.image.node_properties.remove(*node_id);
             self.topo.node_map.remove(*node_id);
             self.topo.graph.remove_node(*index);
         }
         for key in incident {
-            self.edge_properties.remove(&key);
+            self.image.edge_properties.remove(&key);
         }
         selected_nodes.len()
     }
@@ -258,7 +266,7 @@ impl<'a> GraphTxn<'a> {
         let held = self
             .node_row_map(node_id)
             .and_then(|row| row.get(field).and_then(serde_json::Value::as_i64));
-        if held.is_none() && self.node_properties.contains_key(node_id) {
+        if held.is_none() && self.image.node_properties.contains_key(node_id) {
             crate::unreadable::note(node_id, "the counter holds no number");
         }
         held.unwrap_or(0)
@@ -272,7 +280,7 @@ impl<'a> GraphTxn<'a> {
         &self,
         node_id: &str,
     ) -> Option<serde_json::Map<String, serde_json::Value>> {
-        let bytes = self.node_properties.get(node_id)?.value().clone();
+        let bytes = self.image.node_properties.get(node_id)?.value().clone();
         let val = decode_property_value(&bytes).ok()?;
         let mut map = match val {
             serde_json::Value::Object(o) => o,

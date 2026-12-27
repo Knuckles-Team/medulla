@@ -7,7 +7,8 @@ impl GraphCore {
         val: &serde_json::Value,
         target_version: u64,
     ) {
-        let mut guard = self.property_index.write();
+        let image = self.image();
+        let mut guard = image.property_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
@@ -16,7 +17,8 @@ impl GraphCore {
                 insert_sorted(by_value.entry(vk).or_default(), id);
             }
         }
-        self.index_stamps
+        image
+            .index_stamps
             .property
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -29,7 +31,8 @@ impl GraphCore {
         val: Option<&serde_json::Value>,
         target_version: u64,
     ) {
-        let mut guard = self.property_index.write();
+        let image = self.image();
+        let mut guard = image.property_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
@@ -50,7 +53,8 @@ impl GraphCore {
                 }
             }
         }
-        self.index_stamps
+        image
+            .index_stamps
             .property
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -65,7 +69,8 @@ impl GraphCore {
         current: Option<&serde_json::Value>,
         target_version: u64,
     ) {
-        let mut guard = self.property_index.write();
+        let image = self.image();
+        let mut guard = image.property_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
@@ -86,7 +91,8 @@ impl GraphCore {
             }
         }
         if touched {
-            self.index_stamps
+            image
+                .index_stamps
                 .property
                 .store(target_version, std::sync::atomic::Ordering::Release);
         }

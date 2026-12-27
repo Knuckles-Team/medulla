@@ -55,12 +55,19 @@ struct Inner<T> {
     generation: u64,
 }
 
+/// Every image of a graph has a cache of its own. A build that began over one of them must not be
+/// stored in the cache of the next, so no two caches count from the same number.
+fn first_generation() -> u64 {
+    static CACHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    CACHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32
+}
+
 impl<T> Default for Inner<T> {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
             order: VecDeque::new(),
-            generation: 0,
+            generation: first_generation(),
         }
     }
 }

@@ -50,9 +50,11 @@ impl GraphCore {
     /// past the current version so no dependency-scoped result computed before it survives
     /// (EH-393 soundness).
     fn note_schema_membership_change(&self) {
+        let image = self.image();
         #[cfg(feature = "result-cache")]
-        self.dep_clock
-            .note_unattributed(self.version().saturating_add(1));
+        image
+            .dep_clock
+            .note_unattributed(image.version().saturating_add(1));
     }
 
     /// Is `id` CURRENTLY ontology schema (TBox)? DERIVED from the live reverse
@@ -84,7 +86,8 @@ impl GraphCore {
     }
 
     pub fn diff_against(&self, other: &GraphView) -> String {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let self_nodes: std::collections::HashSet<&String> = topo.node_map.keys().collect();
         let other_nodes: std::collections::HashSet<&String> = other.node_map.keys().collect();
 
@@ -94,14 +97,14 @@ impl GraphCore {
 
         let mut modified: Vec<&String> = Vec::new();
         for node_id in self_nodes.intersection(&other_nodes) {
-            let self_props = self.node_properties.get(*node_id).map(|a| a.clone());
+            let self_props = image.node_properties.get(*node_id).map(|a| a.clone());
             let other_props = other.node_properties.get(*node_id).cloned();
             if self_props != other_props {
                 modified.push(node_id);
             }
         }
 
-        let self_edges: std::collections::HashSet<(String, String)> = self
+        let self_edges: std::collections::HashSet<(String, String)> = image
             .edge_properties
             .iter()
             .map(|e| e.key().clone())
@@ -138,8 +141,9 @@ impl GraphCore {
     // ── Compaction ───────────────────────────────────────────────────────
 
     pub fn compact_nodes_by_type(&self, node_type: &str, threshold: usize) -> Vec<String> {
+        let image = self.image();
         let mut candidates: Vec<String> = Vec::new();
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             let (node_id, props_json) = (entry.key(), entry.value());
             if let Ok(val) = serde_json::from_slice::<serde_json::Value>(props_json.as_slice()) {
                 if let Some(t) = val.get("type").and_then(|v| v.as_str()) {

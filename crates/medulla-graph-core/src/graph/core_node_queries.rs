@@ -2,11 +2,12 @@ use super::*;
 
 impl GraphCore {
     pub fn has_node(&self, node_id: &str) -> bool {
-        self.topo.read().node_map.contains_key(node_id)
+        self.image().topo.read().node_map.contains_key(node_id)
     }
 
     pub fn get_nodes(&self) -> Vec<(String, Vec<u8>)> {
-        self.node_properties
+        self.image()
+            .node_properties
             .iter()
             .map(|e| (e.key().clone(), (**e.value()).clone()))
             .collect()
@@ -16,7 +17,8 @@ impl GraphCore {
     /// after few rows of a large graph reads it this way (MEDULLA-FEDERATED-QUERY-R747.6). `keep`
     /// runs under the lock of the row and calls nothing else of this graph.
     pub fn filter_map_nodes<T>(&self, keep: impl Fn(&str, &[u8]) -> Option<T>) -> Vec<T> {
-        self.node_properties
+        self.image()
+            .node_properties
             .iter()
             .filter_map(|row| keep(row.key(), row.value()))
             .collect()
@@ -47,8 +49,9 @@ impl GraphCore {
         after: Option<&str>,
         limit: usize,
     ) -> Vec<(String, Vec<u8>)> {
+        let image = self.image();
         if label.is_empty() {
-            return self.collect_unlabeled(after, limit);
+            return self.collect_unlabeled(&image, after, limit);
         }
         // CONCEPT:MEDULLA-KG.compute.consult-lazy — consult the lazy `label → ids` index so a label
         // lookup is an O(1) map hit instead of a full DashMap scan that
@@ -56,9 +59,9 @@ impl GraphCore {
         // after any successful write (the same dirty flag the checkpoint uses), so
         // it never serves a stale view across a mutation.
         {
-            let guard = self.label_index.read();
+            let guard = image.label_index.read();
             if let Some(idx) = guard.as_ref() {
-                return Self::collect_by_label(idx, &self.node_properties, label, after, limit);
+                return Self::collect_by_label(idx, &image.node_properties, label, after, limit);
             }
         }
         // The scan runs under the write guard of the cache. A write changes its row first and
@@ -66,15 +69,16 @@ impl GraphCore {
         // files itself in it (MEDULLA-DURABLE-KERNEL-R064.6). The stamp (W1.6/P7,
         // CONCEPT:MEDULLA-KG.storage.incremental-index-stamp) is read before the scan: too low, it costs a
         // rebuild, too high, it would keep an index that lacks a write.
-        let built_at = self.version();
-        let mut guard = self.label_index.write();
+        let built_at = image.version();
+        let mut guard = image.label_index.write();
         let index = guard.get_or_insert_with(|| {
-            self.index_stamps
+            image
+                .index_stamps
                 .label
                 .store(built_at, std::sync::atomic::Ordering::Release);
-            self.build_label_index()
+            self.build_label_index(&image)
         });
-        Self::collect_by_label(index, &self.node_properties, label, after, limit)
+        Self::collect_by_label(index, &image.node_properties, label, after, limit)
     }
 
     /// Every node of `label` in id order, however many there are. The rows are read page by page and
@@ -99,21 +103,22 @@ impl GraphCore {
     }
 
     /// Build the index of sorted ids unless it is there.
-    fn build_node_id_index(&self) {
+    fn build_node_id_index(&self, image: &Image) {
         // Build and publish while holding the topology read guard. Every
         // structural writer takes the matching write guard, so it cannot slip a
         // node add/remove between this snapshot and publication; its later
         // mark_dirty invalidates the cache before the next committed-state read.
-        if self.node_id_index.read().is_none() {
-            let built_at = self.version();
-            let topo = self.topo.read();
-            let mut cache = self.node_id_index.write();
+        if image.node_id_index.read().is_none() {
+            let built_at = image.version();
+            let topo = image.topo.read();
+            let mut cache = image.node_id_index.write();
             if cache.is_none() {
                 let mut ids: Vec<String> = topo.node_map.keys().cloned().collect();
                 ids.sort_unstable();
                 // Stamp at the built version (W1.6/P7) so `mark_dirty` preserves this scan cache
                 // when a later add/remove is incrementally applied, and drops it otherwise.
-                self.index_stamps
+                image
+                    .index_stamps
                     .node_id
                     .store(built_at, std::sync::atomic::Ordering::Release);
                 *cache = Some(ids);
@@ -129,8 +134,9 @@ impl GraphCore {
 
     /// Every row whose id starts with `prefix`, in id order, from the index of sorted ids.
     pub fn rows_with_prefix(&self, prefix: &str) -> Vec<(String, Vec<u8>)> {
-        self.build_node_id_index();
-        let cache = self.node_id_index.read();
+        let image = self.image();
+        self.build_node_id_index(&image);
+        let cache = image.node_id_index.read();
         let ids = cache.as_deref().unwrap_or_default();
         let start = ids.partition_point(|id| id.as_str() < prefix);
         ids.iter()
@@ -139,7 +145,7 @@ impl GraphCore {
             .filter_map(|id| {
                 Some((
                     id.clone(),
-                    (**self.node_properties.get(id)?.value()).clone(),
+                    (**image.node_properties.get(id)?.value()).clone(),
                 ))
             })
             .collect()
@@ -150,11 +156,12 @@ impl GraphCore {
     /// Only ids are sorted; property blobs are cloned for the requested page.
     pub(super) fn collect_unlabeled(
         &self,
+        image: &Image,
         after: Option<&str>,
         limit: usize,
     ) -> Vec<(String, Vec<u8>)> {
-        self.build_node_id_index();
-        let cache = self.node_id_index.read();
+        self.build_node_id_index(image);
+        let cache = image.node_id_index.read();
         let ids = cache.as_deref().unwrap_or_default();
         let start = after.map_or(0, |cursor| ids.partition_point(|id| id.as_str() <= cursor));
         let capacity = if limit == 0 {
@@ -167,7 +174,7 @@ impl GraphCore {
             if limit != 0 && out.len() >= limit {
                 break;
             }
-            if let Some(props) = self.node_properties.get(id) {
+            if let Some(props) = image.node_properties.get(id) {
                 out.push((id.clone(), (**props.value()).clone()));
             }
         }
@@ -218,7 +225,7 @@ impl GraphCore {
     ///     graph_compute normalises `type` ⇒ `node_type` on read-back, so the
     ///     index MUST honour both or a label-scoped MATCH under-returns every
     ///     node_type-keyed node), `label`, and the multi-valued `labels` array.
-    pub(super) fn build_label_index(&self) -> HashMap<String, Vec<String>> {
+    pub(super) fn build_label_index(&self, image: &Image) -> HashMap<String, Vec<String>> {
         // O(V) full rebuild — the exact cost W1.6/P7 incremental maintenance exists to avoid.
         // Counting + logging it is the "rebuild count under ingest ~0" observability signal.
         let n = self
@@ -228,12 +235,12 @@ impl GraphCore {
         tracing::debug!(
             target: "medulla::index_rebuild",
             index = "label",
-            nodes = self.node_properties.len(),
+            nodes = image.node_properties.len(),
             total_rebuilds = n,
             "full label-index rebuild (cold cache); warm ingest maintains it incrementally"
         );
         let mut index: HashMap<String, Vec<String>> = HashMap::new();
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             let Ok(val) = decode_property_value(entry.value().as_slice()) else {
                 continue;
             };

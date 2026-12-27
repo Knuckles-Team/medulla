@@ -154,11 +154,13 @@ async fn end_with_its_graph(
     if let Some(core) = core {
         let _graph =
             medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
-        let (snapshot, version) = backend
-            .read_authoritative_graph_snapshot(&medulla_kernel::persist::sanitize(&txn.graph))
-            .await?
-            .ok_or_else(|| "committed transaction graph image is missing".to_string())?;
-        core.install_committed_snapshot(snapshot, version)?;
+        medulla_server_api::api::persistence::show_stored_graph(
+            backend.as_ref(),
+            &medulla_kernel::persist::sanitize(&txn.graph),
+            &core,
+        )
+        .await?
+        .ok_or_else(|| "committed transaction graph image is missing".to_string())?;
     }
     finish_txn_receipt(receipt, result).map(|_| ())
 }

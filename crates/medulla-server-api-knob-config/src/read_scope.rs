@@ -260,7 +260,11 @@ fn stored_tenant_tree(rows: impl Iterator<Item = Map<String, Value>>) -> TenantT
 pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
     let mut links: Vec<_> = nodes_with(view, TENANT_PARENT_LABEL.as_bytes()).collect();
     links.sort_unstable_by_key(|(id, _)| *id);
-    reach_of(links.into_iter().map(|(_, map)| map), reader_tenant)
+    let reach = reach_of(links.into_iter().map(|(_, map)| map), reader_tenant);
+    match view.present.as_ref() {
+        Some(now) => &reach & &tenant_reach(now, reader_tenant),
+        None => reach,
+    }
 }
 
 /// [`tenant_reach`] of a graph in memory, read from its link rows alone and without a copy of
@@ -268,10 +272,16 @@ pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
 /// contradict each other give the same reach.
 pub fn tenant_reach_of(core: &GraphCore, reader_tenant: &str) -> BTreeSet<String> {
     let links = crate::rights_rows::rows_of_label(core, TENANT_PARENT_LABEL);
-    reach_of(
+    let reach = reach_of(
         links.iter().filter_map(|(_, blob)| object(blob)),
         reader_tenant,
-    )
+    );
+    if !core.is_superseded() {
+        return reach;
+    }
+    // A tenant the reader reaches no more counts at once, also for an older image.
+    let now = || tenant_reach_of(core, reader_tenant);
+    &reach & &medulla_semantic_index::unreadable::at_present(now)
 }
 
 fn reach_of(

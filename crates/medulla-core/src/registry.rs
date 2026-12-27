@@ -602,12 +602,14 @@ impl GraphRegistry {
         let commons_incarnation = Self::BOOTSTRAP_COMMONS_INCARNATION.to_string();
         let commons_cancel = Arc::new(AtomicBool::new(false));
         let mut graphs = HashMap::new();
+        let commons = GraphCore::new();
+        commons.serve();
         graphs.insert(
             "__commons__".to_string(),
             GraphEntry {
                 name: "__commons__".to_string(),
                 graph_type: GraphType::Commons,
-                core: Arc::new(GraphCore::new()),
+                core: Arc::new(commons),
                 owner: None,
                 importing: None,
                 incarnation_id: commons_incarnation.clone(),
@@ -805,6 +807,7 @@ impl GraphRegistry {
             ))),
         );
         self.entered += 1;
+        core.serve();
         self.graphs.insert(
             name.to_string(),
             GraphEntry {
@@ -876,6 +879,7 @@ impl GraphRegistry {
             ))),
         );
         self.entered += 1;
+        core.serve();
         self.graphs.insert(
             name.to_string(),
             GraphEntry {
@@ -1163,6 +1167,7 @@ impl GraphRegistry {
     /// Make `core` the resident graph for the ticket's name, under the ticket's identity.
     fn install_graph(&mut self, ticket: &LazyOpenTicket, core: Arc<GraphCore>) {
         self.entered += 1;
+        core.serve();
         self.graphs.insert(
             ticket.name.clone(),
             GraphEntry {

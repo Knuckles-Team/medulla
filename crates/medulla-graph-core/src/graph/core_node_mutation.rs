@@ -45,16 +45,15 @@ impl GraphCore {
     /// ledger must reflect real history. The updates of node_map, graph,
     /// node_properties and bloom are those of `add_node`.
     pub fn add_node_no_ledger(&self, node_id: String, properties_msgpack: Vec<u8>) {
-        {
-            let mut topo = self.topo.write();
-            if !topo.node_map.contains_key(&node_id) {
-                let new_idx = topo.graph.add_node(node_id.clone());
-                topo.node_map.insert(node_id.clone(), new_idx);
-            }
+        let (image, mut topo) = self.images.write();
+        if !topo.node_map.contains_key(&node_id) {
+            let new_idx = topo.graph.add_node(node_id.clone());
+            topo.node_map.insert(node_id.clone(), new_idx);
         }
-        self.node_bloom.read().insert(&node_id);
+        image.node_bloom.read().insert(&node_id);
         note_policy(&self.names_policy, &properties_msgpack);
-        self.node_properties
+        image
+            .node_properties
             .insert(node_id, Arc::new(properties_msgpack));
     }
 

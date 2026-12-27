@@ -87,6 +87,7 @@ pub async fn until_loaded(state: &Arc<RwLock<ServerState>>, tenant: &str, graphs
         }
     })
     .await;
+    crate::request_scope::read_anew();
 }
 
 /// How many calls of the server and of one tenant may wait at the same time.

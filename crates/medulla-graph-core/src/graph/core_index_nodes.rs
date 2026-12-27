@@ -2,15 +2,16 @@ use super::*;
 
 impl GraphCore {
     pub(super) fn drop_node_derived_caches(&self) {
-        *self.label_index.write() = None;
-        *self.property_index.write() = None;
-        *self.path_index.write() = None;
+        let image = self.live();
+        *image.label_index.write() = None;
+        *image.property_index.write() = None;
+        *image.path_index.write() = None;
         // perf/row-visibility-index: an unknown-scope CAS could have touched
         // an RLS key just as easily as any other — same conservative
         // whole-index drop as the other node-derived caches above.
         #[cfg(feature = "security")]
         {
-            *self.visibility_index.write() = None;
+            *image.visibility_index.write() = None;
         }
     }
 
@@ -109,7 +110,8 @@ impl GraphCore {
         id: &str,
         fallback: Option<&[u8]>,
     ) -> Option<serde_json::Value> {
-        if let Some(props) = self.node_properties.get(id) {
+        let image = self.live();
+        if let Some(props) = image.node_properties.get(id) {
             if let Ok(val) = decode_property_value(props.value().as_slice()) {
                 return Some(val);
             }
@@ -125,10 +127,11 @@ impl GraphCore {
         change: &crate::index::ChangeSet,
         target_version: u64,
     ) {
+        let image = self.live();
         if change.added_nodes.is_empty() && change.removed_nodes.is_empty() {
             return;
         }
-        let mut guard = self.node_id_index.write();
+        let mut guard = image.node_id_index.write();
         let Some(ids) = guard.as_mut() else {
             return;
         };
@@ -138,21 +141,24 @@ impl GraphCore {
         for id in &change.removed_nodes {
             remove_sorted(ids, id);
         }
-        self.index_stamps
+        image
+            .index_stamps
             .node_id
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
 
     /// File `id` under every label it carries in the WARM label index (no-op when cold). Stamped.
     pub(super) fn label_index_add(&self, id: &str, val: &serde_json::Value, target_version: u64) {
-        let mut guard = self.label_index.write();
+        let image = self.live();
+        let mut guard = image.label_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
         for label in labels_of(val) {
             insert_sorted(index.entry(label).or_default(), id);
         }
-        self.index_stamps
+        image
+            .index_stamps
             .label
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -166,7 +172,8 @@ impl GraphCore {
         val: Option<&serde_json::Value>,
         target_version: u64,
     ) {
-        let mut guard = self.label_index.write();
+        let image = self.live();
+        let mut guard = image.label_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
@@ -184,7 +191,8 @@ impl GraphCore {
                 }
             }
         }
-        self.index_stamps
+        image
+            .index_stamps
             .label
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -197,7 +205,8 @@ impl GraphCore {
         current: Option<&serde_json::Value>,
         target_version: u64,
     ) {
-        let mut guard = self.label_index.write();
+        let image = self.live();
+        let mut guard = image.label_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
@@ -209,7 +218,8 @@ impl GraphCore {
                 insert_sorted(index.entry(label).or_default(), id);
             }
         }
-        self.index_stamps
+        image
+            .index_stamps
             .label
             .store(target_version, std::sync::atomic::Ordering::Release);
     }

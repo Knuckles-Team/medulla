@@ -509,9 +509,12 @@ async fn reconcile_projection_from_authority(
     graph_fname: &str,
     core: &Arc<GraphCore>,
 ) -> Result<(), String> {
-    let (snapshot, version) = persistence
-        .read_authoritative_graph_snapshot(graph_fname)
-        .await?
-        .ok_or_else(|| "committed graph image is missing".to_string())?;
-    core.install_committed_snapshot(snapshot, version)
+    medulla_server_api::api::persistence::show_stored_graph(
+        persistence.as_ref(),
+        graph_fname,
+        core,
+    )
+    .await?
+    .ok_or_else(|| "committed graph image is missing".to_string())?;
+    Ok(())
 }

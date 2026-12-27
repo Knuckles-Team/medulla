@@ -265,6 +265,7 @@ fn publish_whole_image(
     target_version: u64,
 ) -> Result<(), String> {
     let staged = GraphCore::new();
+    let since = core.writes_seen();
     let (live, complete) = core.snapshot_to_install();
     staged.install_committed_snapshot(live, source_version)?;
     for operation in envelopes
@@ -282,7 +283,13 @@ fn publish_whole_image(
     if !complete {
         core.note_eviction();
     }
-    core.install_committed_snapshot(staged.snapshot(), target_version)
+    if core.install_read_snapshot(staged.snapshot(), target_version, &since)? {
+        return Ok(());
+    }
+    Err(format!(
+        "ChangeEnvelope projection raced another write: expected version {source_version}, current {}",
+        core.version()
+    ))
 }
 
 /// Apply one committed operation to the staged copy.

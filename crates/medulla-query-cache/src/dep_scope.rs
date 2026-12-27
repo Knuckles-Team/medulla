@@ -132,17 +132,45 @@ impl DepSet {
 /// [`Dim::EmbeddingGeneration`] dimension validates only against `embedding_generation`. A probe
 /// built from the clock alone (`From<&DepClock>`) cannot see the embedding store, so every
 /// embedding-dependent entry is invalid through it — the sound default.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct DepProbe<'a> {
-    clock: &'a DepClock,
+    clock: Clock<'a>,
     embedding_generation: Option<u64>,
+}
+
+/// The clock a probe reads: a borrowed one, or that of the rows a request reads, which it holds.
+#[derive(Debug, Clone)]
+enum Clock<'a> {
+    Borrowed(&'a DepClock),
+    Shared(std::sync::Arc<DepClock>),
+}
+
+impl std::ops::Deref for Clock<'_> {
+    type Target = DepClock;
+
+    fn deref(&self) -> &DepClock {
+        match self {
+            Self::Borrowed(clock) => clock,
+            Self::Shared(clock) => clock,
+        }
+    }
+}
+
+impl DepProbe<'static> {
+    /// [`DepProbe::new`] over a clock the probe holds.
+    pub fn shared(clock: std::sync::Arc<DepClock>, embedding_generation: Option<u64>) -> Self {
+        Self {
+            clock: Clock::Shared(clock),
+            embedding_generation,
+        }
+    }
 }
 
 impl<'a> DepProbe<'a> {
     /// A probe over `clock` that also knows the live embedding generation.
     pub fn new(clock: &'a DepClock, embedding_generation: Option<u64>) -> Self {
         Self {
-            clock,
+            clock: Clock::Borrowed(clock),
             embedding_generation,
         }
     }
@@ -154,7 +182,7 @@ impl<'a> DepProbe<'a> {
 
     /// Is an entry with `deps`, computed at graph version `computed_at`, still valid?
     pub fn is_valid(&self, deps: &DepSet, computed_at: u64) -> bool {
-        is_valid_at(self.clock, deps, computed_at, self.embedding_generation)
+        is_valid_at(&self.clock, deps, computed_at, self.embedding_generation)
     }
 
     /// The generation of one graph dimension: the graph version of its last write
@@ -163,8 +191,14 @@ impl<'a> DepProbe<'a> {
     pub fn generation(&self, dim: &Dim) -> Option<u64> {
         match dim {
             Dim::EmbeddingGeneration(_) => None,
-            graph => Some(last_write_version(self.clock, std::slice::from_ref(graph))),
+            graph => Some(last_write_version(&self.clock, std::slice::from_ref(graph))),
         }
+    }
+}
+
+impl<'a> From<&'a std::sync::Arc<DepClock>> for DepProbe<'a> {
+    fn from(clock: &'a std::sync::Arc<DepClock>) -> Self {
+        Self::new(clock, None)
     }
 }
 

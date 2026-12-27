@@ -19,6 +19,8 @@ pub(super) struct MutationBatchCommitArgs<'a> {
 /// One ordinary mutation, staged from the durable pre-image and not yet committed.
 pub(super) struct StagedOrdinaryMutation {
     pub(super) snapshot: medulla_graph_core::graph::GraphSnapshot,
+    /// What was written to the graph before the staged copy was made.
+    pub(super) since: medulla_graph_core::graph::WritesSeen,
     /// The rows the mutation changes. They are what is committed, so the row rules of the
     /// applier judge a replicated write as they judge any other, and rows it leaves alone
     /// (a record, a claimed WorkItem) stay as they are.
@@ -153,6 +155,7 @@ impl MedullaStore {
 
         let StagedOrdinaryMutation {
             snapshot: staged_snapshot,
+            since,
             rows,
             source_version,
             result: graph_result,
@@ -205,7 +208,7 @@ impl MedullaStore {
             core,
             persistence,
             &committed,
-            staged_snapshot,
+            (staged_snapshot, since),
             source_version,
         )
         .await?;
@@ -247,6 +250,7 @@ impl MedullaStore {
             &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<StagedOrdinaryMutation, String> {
+        let since = core.writes_seen();
         let (base_snapshot, source_version, stored) = self
             .resolve_mutation_base_snapshot(req, core, persistence)
             .await?;
@@ -268,6 +272,7 @@ impl MedullaStore {
         Ok(StagedOrdinaryMutation {
             rows: medulla_kernel::graph_delta::GraphRowDelta::between(&before, &snapshot)?,
             snapshot,
+            since,
             source_version,
             result,
         })
@@ -388,14 +393,22 @@ impl MedullaStore {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         persistence: &Arc<dyn PersistenceBackend>,
         committed: &medulla_protocol_types::mutation_batch::MutationBatchCommit,
-        staged_snapshot: medulla_graph_core::graph::GraphSnapshot,
+        (staged_snapshot, since): (
+            medulla_graph_core::graph::GraphSnapshot,
+            medulla_graph_core::graph::WritesSeen,
+        ),
         source_version: u64,
     ) -> Result<(), String> {
         if committed.replayed {
             self.install_authoritative_graph_snapshot(req, core, persistence)
                 .await?;
         } else {
-            core.prepare_snapshot_publish(staged_snapshot, source_version)?;
+            if !core.prepare_snapshot_publish(staged_snapshot, source_version, &since)? {
+                // Somebody wrote since the base was read: the staged copy lacks those rows.
+                return self
+                    .install_authoritative_graph_snapshot(req, core, persistence)
+                    .await;
+            }
             match committed.record.committed_version.graph_target() {
                 Some(version) => {
                     core.mark_dirty_at(version);

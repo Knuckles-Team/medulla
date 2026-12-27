@@ -23,18 +23,29 @@ pub fn stored_policies(
     if !core.names_policy() {
         return Ok(None);
     }
-    let policies = core.get_nodes_by_label(QUERY_POLICY_LABEL, 0);
-    if policies.is_empty() {
-        return Ok(None);
-    }
     let mut view = GraphView::default();
-    for rows in [
-        policies,
-        core.get_nodes_by_label(CLASSIFICATION_CLAIM_LABEL, 0),
-        core.get_nodes_by_label(medulla_identity_types::classification::MARKING_LABEL, 0),
-    ] {
-        view.node_properties
-            .extend(rows.into_iter().map(|(id, row)| (id, row.into())));
+    if core.is_superseded() {
+        // The request reads an older image. A policy written since binds it all the same.
+        medulla_semantic_index::unreadable::at_present(|| policy_rows(core, &mut view));
+        let now = std::mem::take(&mut view.node_properties);
+        policy_rows(core, &mut view);
+        for (id, row) in now {
+            let known = view.node_properties.get(&id);
+            if known.is_some_and(|known| *known == row) {
+                continue;
+            }
+            let id = if known.is_some() {
+                format!("{id}\0now")
+            } else {
+                id
+            };
+            view.node_properties.insert(id, row);
+        }
+    } else {
+        policy_rows(core, &mut view);
+    }
+    if view.node_properties.is_empty() {
+        return Ok(None);
     }
     load_policy_set(tenant, &view)
         .inspect_err(|error| {
@@ -46,6 +57,22 @@ pub fn stored_policies(
             );
         })
         .map(Some)
+}
+
+/// Put the rows a policy of `core` is made of into `view`; none when it holds no policy.
+fn policy_rows(core: &GraphCore, view: &mut GraphView) {
+    let policies = core.get_nodes_by_label(QUERY_POLICY_LABEL, 0);
+    if policies.is_empty() {
+        return;
+    }
+    for rows in [
+        policies,
+        core.get_nodes_by_label(CLASSIFICATION_CLAIM_LABEL, 0),
+        core.get_nodes_by_label(medulla_identity_types::classification::MARKING_LABEL, 0),
+    ] {
+        view.node_properties
+            .extend(rows.into_iter().map(|(id, row)| (id, row.into())));
+    }
 }
 
 impl PolicySet {

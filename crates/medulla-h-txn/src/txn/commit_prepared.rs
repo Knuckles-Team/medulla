@@ -472,11 +472,10 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
 
     #[cfg(feature = "metrics")]
     {
-        let topo = core.topo.read();
         medulla_kernel::metrics::process().set_graph_size(
             &graph_name,
-            topo.graph.node_count() as i64,
-            topo.graph.edge_count() as i64,
+            core.node_count() as i64,
+            core.edge_count() as i64,
         );
     }
 
@@ -518,18 +517,14 @@ pub(super) async fn commit_prepared_replayed(
     };
     match decode_validated_txn_result(bytes) {
         Ok(stored) => {
-            let (snapshot, version) = match authority
-                .read_authoritative_graph_snapshot(&fname)
+            match medulla_server_api::api::persistence::show_stored_graph(authority, &fname, core)
                 .await
             {
-                Ok(Some(value)) => value,
+                Ok(Some(_)) => {}
                 Ok(None) => {
                     return Response::err(req_id, "committed transaction graph image is missing");
                 }
                 Err(error) => return Response::err(req_id, error),
-            };
-            if let Err(error) = core.install_committed_snapshot(snapshot, version) {
-                return Response::err(req_id, error);
             }
             match finish_txn_receipt(receipt, stored) {
                 Ok(result) => Response::ok(req_id, result),

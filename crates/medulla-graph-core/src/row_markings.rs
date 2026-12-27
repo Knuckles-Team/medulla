@@ -184,12 +184,23 @@ pub fn withhold_marked_rows(view: &mut GraphView, held: &BTreeSet<String>) {
         view.edge_properties
             .retain(|(source, target), _| !closed.contains(source) && !closed.contains(target));
     }
+    let notices = withheld
+        .into_iter()
+        .map(|(id, reason)| (id, std::sync::Arc::new(reason.notice())));
+    put_notices(view, &notices.collect());
+}
+
+/// Put `withheld`, the notices by the ids of their rows, in place of the content of these rows.
+pub(crate) fn put_notices(
+    view: &mut GraphView,
+    withheld: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
+) {
     if withheld.is_empty() {
         return;
     }
-    for (id, reason) in &withheld {
+    for (id, notice) in withheld {
         view.node_properties
-            .insert(id.clone(), std::sync::Arc::new(reason.notice()));
+            .insert(id.clone(), std::sync::Arc::clone(notice));
         #[cfg(feature = "security")]
         view.visibility_index.remove(id);
     }

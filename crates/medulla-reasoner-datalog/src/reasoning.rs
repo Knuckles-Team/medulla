@@ -36,7 +36,7 @@ type KnownPropertyFacts = HashSet<PropertyFact>;
 /// decodes and names a `relationship`; a blob that does not is skipped, never guessed.
 fn edge_relationship_facts(core: &GraphCore) -> Vec<(String, String, String)> {
     let mut facts = Vec::new();
-    for entry in core.edge_properties.iter() {
+    for entry in core.live().edge_properties.iter() {
         let ((src, tgt), props_msgpack_list) = (entry.key(), entry.value());
         for props_msgpack in props_msgpack_list {
             if let Ok(val) = medulla_types::msgpack::decode_property_value(props_msgpack) {
@@ -60,7 +60,7 @@ pub fn stored_relationship_labels(core: &GraphCore) -> BTreeSet<String> {
 /// Every stored node as `(node, type)`, on the same decode-or-skip contract.
 fn node_type_facts(core: &GraphCore) -> Vec<(String, String)> {
     let mut facts = Vec::new();
-    for entry in core.node_properties.iter() {
+    for entry in core.live().node_properties.iter() {
         let (node_id, props_msgpack) = (entry.key(), entry.value());
         if let Ok(val) = medulla_types::msgpack::decode_property_value(props_msgpack) {
             if let Some(t) = val.get("type").and_then(|v| v.as_str()) {
@@ -105,7 +105,8 @@ fn update_node_properties(
     edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) {
     core.record_prior_image(node_id);
-    let Some(mut props_msgpack) = core.node_properties.get_mut(node_id) else {
+    let live = core.live();
+    let Some(mut props_msgpack) = live.node_properties.get_mut(node_id) else {
         return;
     };
     let Ok(mut val) = medulla_types::msgpack::decode_property_value(props_msgpack.as_slice())
@@ -164,7 +165,8 @@ pub fn bind_inference_schema_digests(
             });
             continue;
         }
-        let Some(mut rows) = core
+        let live = core.live();
+        let Some(mut rows) = live
             .edge_properties
             .get_mut(&(subject.clone(), object.clone()))
         else {
@@ -243,6 +245,7 @@ fn pair_already_connected(
     };
     topology_connected
         || core
+            .live()
             .edge_properties
             .get(&(src.to_string(), tgt.to_string()))
             .is_some_and(|props| !props.is_empty())
@@ -379,7 +382,8 @@ pub fn run_datalog_reasoning(
                 "inference_type": "rust_datalog"
             });
             if let Ok(props_msgpack) = rmp_serde::to_vec_named(&val) {
-                core.edge_properties
+                core.live()
+                    .edge_properties
                     .entry((src.clone(), tgt.clone()))
                     .or_default()
                     .push(std::sync::Arc::new(props_msgpack));
@@ -725,7 +729,8 @@ fn store_property_chain_provenance(
         "inference_premises": premises,
     });
     if let Ok(props_msgpack) = rmp_serde::to_vec_named(&value) {
-        core.edge_properties
+        core.live()
+            .edge_properties
             .entry((src.to_string(), tgt.to_string()))
             .or_default()
             .push(std::sync::Arc::new(props_msgpack));

@@ -13,6 +13,8 @@ use medulla_graph_core::row_markings::{
     missing_markings, piece_of, withhold_marked_rows, Piece, Withheld,
 };
 
+use medulla_semantic_index::unreadable::at_present;
+
 use crate::carrier::GraphReadAuthority;
 
 /// What a request sees of a row.
@@ -98,6 +100,8 @@ pub struct RowReads<'a> {
     pub(crate) core: &'a GraphCore,
     pub(crate) authority: &'a GraphReadAuthority,
     rights: crate::rights_rows::Rights,
+    /// The rights of now, for a request that reads an older image.
+    present: std::cell::OnceCell<Box<RowReads<'a>>>,
 }
 
 impl<'a> RowReads<'a> {
@@ -107,15 +111,48 @@ impl<'a> RowReads<'a> {
             core,
             authority,
             rights: Default::default(),
+            present: Default::default(),
         }
     }
 
     /// [`GraphReadAuthority::row_sight`].
     pub fn sight(&self, id: &str, blob: &[u8]) -> RowSight {
+        let sight = self.sight_in_image(id, blob, None);
+        if sight == RowSight::Hidden || !self.core.is_superseded() {
+            return sight;
+        }
+        // The request goes on with the image it began with. A right somebody lost since then
+        // counts all the same: the row is judged as it is now, and one that is gone as it was, by
+        // the rights of now.
+        let now = match at_present(|| self.core.stored_row(id)) {
+            StoredRow::Absent if medulla_graph_core::rls::gives_rights(id, blob) => {
+                return RowSight::Hidden
+            }
+            StoredRow::Absent => blob.to_vec(),
+            StoredRow::Unreadable => return RowSight::Hidden,
+            StoredRow::Row(row) => row,
+        };
+        let document =
+            piece_of(&now).and_then(|piece| self.core.get_node_properties(piece.document_id()?));
+        let reads = self
+            .present
+            .get_or_init(|| Box::new(Self::new(self.core, self.authority)));
+        let now = at_present(|| reads.sight_in_image(id, &now, document.as_deref()));
+        if now == RowSight::Full {
+            sight
+        } else {
+            now
+        }
+    }
+
+    /// [`Self::sight`] by one image. `gone` is the document of a text piece as an older image has
+    /// it, for when this one has it no more.
+    fn sight_in_image(&self, id: &str, blob: &[u8], gone: Option<&[u8]>) -> RowSight {
         let authority = self.authority;
         if let Some(piece) = piece_of(blob) {
             let open = piece.document_id().is_some_and(|document| {
-                self.core.get_node_properties(document).is_some_and(|row| {
+                let row = self.core.get_node_properties(document);
+                row.or_else(|| gone.map(<[u8]>::to_vec)).is_some_and(|row| {
                     piece.is_current(&row) && self.sight(document, &row) == RowSight::Full
                 })
             });

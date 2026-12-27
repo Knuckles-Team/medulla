@@ -14,21 +14,23 @@ impl GraphCore {
     /// indexed. The cache is invalidated by `mark_dirty()` after any write, so it never
     /// serves a consistent-stale view across a mutation.
     pub fn nodes_by_json_path(&self, path: &str, value: &str) -> Option<Vec<String>> {
+        let image = self.image();
         {
-            let guard = self.path_index.read();
+            let guard = image.path_index.read();
             if let Some(idx) = guard.as_ref() {
                 if let Some(by_value) = idx.by_value.get(path) {
                     return Some(by_value.get(value).cloned().unwrap_or_default());
                 }
             }
         }
-        let built_at = self.version();
-        let mut guard = self.path_index.write();
+        let built_at = image.version();
+        let mut guard = image.path_index.write();
         let idx = guard.get_or_insert_with(PathIndex::default);
-        let indexed = self.ensure_json_path_indexed(idx, path);
+        let indexed = self.ensure_json_path_indexed(&image, idx, path);
         // Stamp the (re)built path index at the pre-build version (W1.6/P7) so `mark_dirty`
         // preserves it across a CAS that could not feed any indexed path.
-        self.index_stamps
+        image
+            .index_stamps
             .path
             .fetch_max(built_at, std::sync::atomic::Ordering::AcqRel);
         indexed?;
@@ -45,19 +47,21 @@ impl GraphCore {
     /// existence and a selectivity estimate for the planner. Returns `None` when `path`
     /// is not (and cannot be) indexed under the bound (full-scan fallback).
     pub fn nodes_with_json_path(&self, path: &str) -> Option<Vec<String>> {
+        let image = self.image();
         {
-            let guard = self.path_index.read();
+            let guard = image.path_index.read();
             if let Some(idx) = guard.as_ref() {
                 if let Some(ids) = idx.present.get(path) {
                     return Some(ids.clone());
                 }
             }
         }
-        let built_at = self.version();
-        let mut guard = self.path_index.write();
+        let built_at = image.version();
+        let mut guard = image.path_index.write();
         let idx = guard.get_or_insert_with(PathIndex::default);
-        let indexed = self.ensure_json_path_indexed(idx, path);
-        self.index_stamps
+        let indexed = self.ensure_json_path_indexed(&image, idx, path);
+        image
+            .index_stamps
             .path
             .fetch_max(built_at, std::sync::atomic::Ordering::AcqRel);
         indexed?;
@@ -69,7 +73,12 @@ impl GraphCore {
     /// full and the path is not already present (caller full-scans). Pre-seeds any paths
     /// named in `MEDULLA_INDEXED_JSON_PATHS` on the first build.
     #[allow(clippy::map_entry)]
-    pub(super) fn ensure_json_path_indexed(&self, idx: &mut PathIndex, path: &str) -> Option<()> {
+    pub(super) fn ensure_json_path_indexed(
+        &self,
+        image: &Image,
+        idx: &mut PathIndex,
+        path: &str,
+    ) -> Option<()> {
         let cap = self.index_policy.max_json_paths;
         // Track whether we built anything, so a durable store (CONCEPT:MEDULLA-KG.storage.path-index-store) is
         // written through exactly once per demand-driven (re)build — not on a pure
@@ -80,7 +89,7 @@ impl GraphCore {
                 if idx.by_value.len() >= cap || idx.by_value.contains_key(&seed) {
                     continue;
                 }
-                let (by_value, present) = self.build_json_path_maps(&seed);
+                let (by_value, present) = self.build_json_path_maps(image, &seed);
                 idx.by_value.insert(seed.clone(), by_value);
                 idx.present.insert(seed, present);
                 changed = true;
@@ -90,23 +99,23 @@ impl GraphCore {
             // CONCEPT:MEDULLA-KG.storage.path-index-store — a rehydrated seed set (or an earlier same-guard build)
             // already covers `path`; persist the seed build if it happened, then hit.
             if changed {
-                self.persist_path_index(idx);
+                self.persist_path_index(image, idx);
             }
             return Some(());
         }
         if idx.by_value.len() >= cap {
             if changed {
-                self.persist_path_index(idx);
+                self.persist_path_index(image, idx);
             }
             return None;
         }
-        let (by_value, present) = self.build_json_path_maps(path);
+        let (by_value, present) = self.build_json_path_maps(image, path);
         idx.by_value.insert(path.to_string(), by_value);
         idx.present.insert(path.to_string(), present);
         // CONCEPT:MEDULLA-KG.storage.path-index-store — write the freshly (re)built index through to the durable
         // store so a restart rehydrates it instead of rescanning every node. A no-op
         // when no store is attached (the default), so the in-memory path is unchanged.
-        self.persist_path_index(idx);
+        self.persist_path_index(image, idx);
         Some(())
     }
 
@@ -133,6 +142,7 @@ impl GraphCore {
     /// query rebuilds-on-miss (and re-persists) — so rehydration never pins a stale
     /// view across a mutation.
     pub fn rehydrate_path_index(&self) -> usize {
+        let image = self.image();
         let Some(store) = self.path_index_store.read().clone() else {
             return 0;
         };
@@ -144,12 +154,13 @@ impl GraphCore {
         }
         let idx = PathIndex::from_persisted(&snap);
         let adopted = idx.by_value.len();
-        let mut guard = self.path_index.write();
+        let mut guard = image.path_index.write();
         // Stamp the rehydrated index at the current version (W1.6/P7) so the stamp-aware
         // `mark_dirty` treats it as current until the first write that could affect a path.
-        self.index_stamps
+        image
+            .index_stamps
             .path
-            .fetch_max(self.version(), std::sync::atomic::Ordering::AcqRel);
+            .fetch_max(image.version(), std::sync::atomic::Ordering::AcqRel);
         *guard = Some(idx);
         adopted
     }
@@ -159,11 +170,11 @@ impl GraphCore {
     /// attached (the default), so the fully-in-memory path is byte-for-byte unchanged.
     /// Best-effort: a persistence error is swallowed by the store impl (the index is
     /// always rebuildable on demand), so it can never fail the query that triggered it.
-    pub(super) fn persist_path_index(&self, idx: &PathIndex) {
+    pub(super) fn persist_path_index(&self, image: &Image, idx: &PathIndex) {
         let Some(store) = self.path_index_store.read().clone() else {
             return;
         };
-        let snap = idx.to_persisted(self.version());
+        let snap = idx.to_persisted(image.version());
         store.save(&snap);
     }
 
@@ -181,7 +192,8 @@ impl GraphCore {
     /// falls back to its default estimate) — the SAME bound the two count methods use,
     /// so the selectivity source never triggers a build the query itself wouldn't.
     pub fn json_path_selectivity(&self, path: &str, value: Option<&str>) -> Option<f64> {
-        let total = self.node_properties.len();
+        let image = self.image();
+        let total = image.node_properties.len();
         if total == 0 {
             return Some(0.0);
         }
@@ -197,6 +209,7 @@ impl GraphCore {
     /// existence `ids` set (CONCEPT:MEDULLA-KG.compute.json-deep-indexing). A malformed path yields empty maps.
     pub(super) fn build_json_path_maps(
         &self,
+        image: &Image,
         path: &str,
     ) -> (HashMap<String, Vec<String>>, Vec<String>) {
         let mut by_value: HashMap<String, Vec<String>> = HashMap::new();
@@ -204,7 +217,7 @@ impl GraphCore {
         let Some(segs) = crate::jsonpath::parse_path(path) else {
             return (by_value, present);
         };
-        for entry in self.node_properties.iter() {
+        for entry in image.node_properties.iter() {
             let Ok(val) = decode_property_value(entry.value().as_slice()) else {
                 continue;
             };

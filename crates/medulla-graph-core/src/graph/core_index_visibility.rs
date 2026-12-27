@@ -30,19 +30,21 @@ impl GraphCore {
     /// new case.
     #[cfg(feature = "security")]
     pub(super) fn visibility_index_set(&self, id: &str, blob: Option<&[u8]>, target_version: u64) {
-        let mut guard = self.visibility_index.write();
+        let image = self.image();
+        let mut guard = image.visibility_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
         let vis = match blob {
             Some(b) => crate::rls::row_visibility(b),
-            None => match self.node_properties.get(id) {
+            None => match image.node_properties.get(id) {
                 Some(props) => crate::rls::row_visibility(props.value().as_slice()),
                 None => crate::rls::RowVisibility::default_public(),
             },
         };
         index.insert(id.to_string(), vis);
-        self.index_stamps
+        image
+            .index_stamps
             .visibility
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -50,12 +52,14 @@ impl GraphCore {
     /// Unfile `id` from the WARM `visibility_index`. No-op when cold. Stamped.
     #[cfg(feature = "security")]
     pub(super) fn visibility_index_remove(&self, id: &str, target_version: u64) {
-        let mut guard = self.visibility_index.write();
+        let image = self.image();
+        let mut guard = image.visibility_index.write();
         let Some(index) = guard.as_mut() else {
             return;
         };
         index.remove(id);
-        self.index_stamps
+        image
+            .index_stamps
             .visibility
             .store(target_version, std::sync::atomic::Ordering::Release);
     }
@@ -76,18 +80,22 @@ impl GraphCore {
     /// rebuild here, not a re-decode — this is what makes the query immediately
     /// after a write cheap too, not just the query after that.
     #[cfg(feature = "security")]
-    pub(super) fn live_visibility_index(&self) -> HashMap<String, crate::rls::RowVisibility> {
+    pub(super) fn live_visibility_index(
+        &self,
+        image: &Image,
+    ) -> HashMap<String, crate::rls::RowVisibility> {
         {
-            let guard = self.visibility_index.read();
+            let guard = image.visibility_index.read();
             if let Some(idx) = guard.as_ref() {
                 return idx.clone();
             }
         }
-        let built_at = self.version();
-        let built = self.build_visibility_index();
+        let built_at = image.version();
+        let built = self.build_visibility_index(image);
         {
-            let mut guard = self.visibility_index.write();
-            self.index_stamps
+            let mut guard = image.visibility_index.write();
+            image
+                .index_stamps
                 .visibility
                 .store(built_at, std::sync::atomic::Ordering::Release);
             *guard = Some(built.clone());
@@ -103,7 +111,10 @@ impl GraphCore {
     /// [`Self::visibility_index_rebuilds`] rather than the pre-existing
     /// [`Self::index_rebuilds`] counter so the two signals are never conflated).
     #[cfg(feature = "security")]
-    pub(super) fn build_visibility_index(&self) -> HashMap<String, crate::rls::RowVisibility> {
+    pub(super) fn build_visibility_index(
+        &self,
+        image: &Image,
+    ) -> HashMap<String, crate::rls::RowVisibility> {
         let n = self
             .visibility_index_rebuilds
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -111,11 +122,12 @@ impl GraphCore {
         tracing::debug!(
             target: "medulla::index_rebuild",
             index = "visibility",
-            nodes = self.node_properties.len(),
+            nodes = image.node_properties.len(),
             total_rebuilds = n,
             "full RLS-visibility-index rebuild (cold cache); warm ingest maintains it incrementally"
         );
-        self.node_properties
+        image
+            .node_properties
             .iter()
             .map(|entry| {
                 (

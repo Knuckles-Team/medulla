@@ -14,6 +14,8 @@ pub mod index_identity;
 /// served request whose client has gone.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod interrupt;
+mod kept_images;
+pub use kept_images::replace as replace_image;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod semantic;
 #[cfg(feature = "ann")]

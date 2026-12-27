@@ -132,7 +132,7 @@ pub fn activate_with(
             })
         }),
     };
-    let outcome = build_off_lock(&core.semantic_store, name, rebuild, &hooks);
+    let outcome = build_off_lock(&core.semantic_store.store(), name, rebuild, &hooks);
     builds::unregister(name);
     match outcome {
         BuildOutcome::Built => {}

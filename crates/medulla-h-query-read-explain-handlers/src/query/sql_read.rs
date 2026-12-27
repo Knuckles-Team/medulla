@@ -359,7 +359,7 @@ impl CacheSlot {
                     until_ms: self.until_ms,
                 };
                 medulla_query_cache::result_cache::cache_dep_result(
-                    core.result_cache(),
+                    &core.result_cache(),
                     self.hash,
                     0,
                     self.version,
@@ -369,7 +369,7 @@ impl CacheSlot {
                 )
             }
             None => medulla_query_cache::result_cache::cache_result(
-                core.result_cache(),
+                &core.result_cache(),
                 self.hash,
                 self.version,
                 self.until_ms,

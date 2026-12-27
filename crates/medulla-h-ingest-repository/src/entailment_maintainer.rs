@@ -179,7 +179,8 @@ fn record_type_edge(core: &GraphCore, subject: &str, class: &str) -> usize {
     }
     match rmp_serde::to_vec_named(&serde_json::json!({ "relationship": RDF_TYPE })) {
         Ok(bytes) => {
-            core.edge_properties
+            core.live()
+                .edge_properties
                 .entry((subject.to_string(), class.to_string()))
                 .or_default()
                 .push(std::sync::Arc::new(bytes));
@@ -198,7 +199,8 @@ fn update_node_properties(
     edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) {
     core.record_prior_image(node_id);
-    let Some(mut props_msgpack) = core.node_properties.get_mut(node_id) else {
+    let live = core.live();
+    let Some(mut props_msgpack) = live.node_properties.get_mut(node_id) else {
         return;
     };
     let Ok(mut val) = medulla_types::msgpack::decode_property_value(props_msgpack.as_slice())

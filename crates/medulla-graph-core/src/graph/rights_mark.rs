@@ -104,12 +104,14 @@ impl GraphCore {
     /// The mark an answer is kept with. `None` when a policy of the graph decides who reads a
     /// row: it can depend on more than the rows.
     pub fn rights_mark(&self) -> Option<String> {
+        let image = self.image();
         if let Some(carried) = self.carried_rights.get() {
             return carried.clone();
         }
-        let mark = &self.rights_mark;
+        let mark = &image.rights_mark;
         let changes = mark.changes.load(Ordering::Acquire);
-        (!self.names_policy()).then(|| format!("{}:{changes}", mark.image))
+        // An answer over an image the graph shows no more is not kept, and none is taken.
+        (!self.names_policy() && !self.is_superseded()).then(|| format!("{}:{changes}", mark.image))
     }
 
     /// This image is a working copy: what is kept while a request uses it is kept under `mark`,
@@ -120,6 +122,7 @@ impl GraphCore {
 
     /// Look at the rows a writer names for `version` before they are published.
     pub(super) fn judge_rights(&self, change: &ChangeSet, version: u64) {
+        let image = self.live();
         let stored = |id: &str| self.node_props_value(id, None);
         let decode = |blob: &Vec<u8>| medulla_types::msgpack::decode_property_value(blob).ok();
         let added = change.added_nodes.iter().all(|node| {
@@ -139,9 +142,12 @@ impl GraphCore {
                     && stored(&node.id).is_some_and(|row| !is_a_rule(&row))
             });
         if !harmless {
-            self.rights_mark.changed();
+            image.rights_mark.changed();
         }
-        self.rights_mark.judged.fetch_max(version, Ordering::AcqRel);
+        image
+            .rights_mark
+            .judged
+            .fetch_max(version, Ordering::AcqRel);
     }
 }
 

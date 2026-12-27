@@ -1047,6 +1047,28 @@ mod raft_group_tests {
 
 // ── Materialized views (CONCEPT:MEDULLA-KG.storage.feature) ──────────────────────────────────────
 
+/// Bring the memory of the graph `graph_fname` to its stored rows, and answer their version;
+/// `None` when nothing is stored. Rows that somebody wrote while the stored ones were read can be
+/// missing in them, so they are read again (MEDULLA-DURABLE-KERNEL-R064.10).
+pub async fn show_stored_graph(
+    persistence: &dyn PersistenceBackend,
+    graph_fname: &str,
+    core: &medulla_graph_core::graph::GraphCore,
+) -> Result<Option<u64>, String> {
+    loop {
+        let since = core.writes_seen();
+        let stored = persistence
+            .read_authoritative_graph_snapshot(graph_fname)
+            .await?;
+        let Some((rows, version)) = stored else {
+            return Ok(None);
+        };
+        if core.install_read_snapshot(rows, version, &since)? {
+            return Ok(Some(version));
+        }
+    }
+}
+
 /// A named, incrementally-maintained materialized view of a distributed-compute result
 /// (CONCEPT:MEDULLA-KG.storage.feature). Persisted in the redb durable tier so it survives restart; the
 /// handler refreshes it incrementally on a delta. The definition (graphs + algo) is

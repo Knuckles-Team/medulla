@@ -370,6 +370,7 @@ impl<'a> StreamingRequest<'a> {
         let wait = Duration::from_millis(timeout_ms);
         if !wait.is_zero() {
             let _ = tokio::time::timeout(wait, notified).await;
+            medulla_server_api::request_scope::read_anew();
         }
         let batch = sanitize_watch(
             self.read_authority,
@@ -724,6 +725,7 @@ where
             return Ok((watermark, false));
         }
         let _ = tokio::time::timeout(Duration::from_millis(remaining), notified).await;
+        medulla_server_api::request_scope::read_anew();
     }
 }
 

@@ -125,7 +125,8 @@ fn handle_get_neighborhood(
         .collect();
     let mut edges = Vec::with_capacity(walked.edges.len());
     for edge in &walked.edges {
-        let Some(blobs) = core
+        let image = core.image();
+        let Some(blobs) = image
             .edge_properties
             .get(&(edge.source.clone(), edge.target.clone()))
         else {

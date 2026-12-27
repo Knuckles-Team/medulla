@@ -411,7 +411,7 @@ pub async fn handle_graphql(
             Ok(payload) => {
                 #[cfg(feature = "result-cache")]
                 medulla_query_cache::result_cache::cache_result(
-                    core.result_cache(),
+                    &core.result_cache(),
                     hash,
                     version,
                     until_ms,

@@ -755,9 +755,11 @@ impl IsolationLayer {
     /// through its verified authority, which knows both.
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
-        self.filter_rows(agent_id, view, None);
         let held = std::collections::BTreeSet::new();
-        medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
+        view.narrow_also_by_now(|view| {
+            self.filter_rows(agent_id, view, None);
+            medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
+        });
     }
 
     /// Remove from `view` the rows `agent_id`, who reads for `principal`, does not see. The caller

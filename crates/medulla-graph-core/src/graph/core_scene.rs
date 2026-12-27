@@ -87,9 +87,10 @@ impl GraphCore {
     /// CONCEPT:MEDULLA-KG.compute.scene-graph-primitives — the transform parent of scene object `id`: the target of its
     /// outgoing `CHILD_OF` edge, or `None` for a root object / absent node.
     pub fn scene_parent(&self, id: &str) -> Option<String> {
-        let idx = *self.topo.read().node_map.get(id)?;
+        let image = self.image();
+        let idx = *image.topo.read().node_map.get(id)?;
         let targets: Vec<String> = {
-            let topo = self.topo.read();
+            let topo = image.topo.read();
             topo.graph
                 .edges_directed(idx, petgraph::Direction::Outgoing)
                 .map(|e| topo.graph[e.target()].clone())
@@ -97,7 +98,7 @@ impl GraphCore {
         };
         targets
             .into_iter()
-            .find(|t| self.edge_has_relationship(id, t, "CHILD_OF"))
+            .find(|t| self.edge_has_relationship(&image, id, t, "CHILD_OF"))
     }
 
     /// CONCEPT:MEDULLA-KG.compute.scene-graph-primitives — the WORLD pose of scene object `id`: its local pose composed
@@ -159,7 +160,8 @@ impl GraphCore {
     /// CONCEPT:MEDULLA-KG.compute.scene-graph-primitives — every `(from, to)` pair connected by a spatial relationship
     /// edge carrying `rel` (e.g. `ON`/`IN`/`NEAR`/`SUPPORTS`). Sorted + deduped.
     pub fn objects_with_relation(&self, rel: &str) -> Vec<(String, String)> {
-        let mut out: Vec<(String, String)> = self
+        let image = self.image();
+        let mut out: Vec<(String, String)> = image
             .edge_properties
             .iter()
             .filter_map(|entry| {

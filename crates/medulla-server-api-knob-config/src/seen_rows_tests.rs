@@ -253,7 +253,7 @@ fn a_row_without_its_content_is_hidden_and_an_absent_one_is_absent() {
     let core = Arc::new(GraphCore::new());
     let marked = json!({"type": "Doc", "_markings": ["pii"]});
     core.add_node("doc".into(), blob(&marked));
-    core.node_properties.remove("doc");
+    core.image().node_properties.remove("doc");
     assert!(core.has_node("doc"));
 
     for (agent, engine) in [("alice", false), ("etl", true)] {
@@ -309,4 +309,77 @@ fn a_hidden_row_stays_hidden_while_the_graph_takes_over_its_rows() {
             });
         }
     });
+}
+
+/// A request that reads while the graph takes over other rows goes on with the rows it began
+/// with, and sees none that the rights of now keep from it. Alone and in the whole graph it sees
+/// the same rows, and the next request sees what the new rows say.
+// spec: MEDULLA-DURABLE-KERNEL-R064.10
+#[test]
+fn a_request_over_an_older_image_sees_no_row_the_rights_of_now_hide() {
+    use medulla_semantic_index::unreadable::Watched;
+    let (mut kept, mut lost) = (0, 0);
+    for seed in 0..120 {
+        let core = random_graph(seed);
+        core.serve();
+        let next = random_graph(seed + 1_000);
+        let was = GraphCore::from_snapshot(core.snapshot(), 1).unwrap();
+        let ids: BTreeSet<String> = core.node_ids().into_iter().collect();
+        let all: BTreeSet<String> = ids.iter().cloned().chain(next.node_ids()).collect();
+        for (agent, scopes) in [
+            ("alice", &["kg:read"][..]),
+            ("bob", &["kg:read", "marking:pii", "marking:gold"][..]),
+            ("alice/person", &["kg:read"][..]),
+        ] {
+            core.replace_snapshot(was.snapshot()).unwrap();
+            let before = authority(agent, scopes).hidden_rows(&core, "g");
+            let after = authority(agent, scopes).hidden_rows(&next, "g");
+            let request = async {
+                core.replace_snapshot(next.snapshot()).unwrap();
+                let whole = authority(agent, scopes).hidden_rows(&core, "g");
+                let reader = authority(agent, scopes);
+                let seen = SeenRows::of(Some(&reader), &core, "g").unwrap();
+                for id in &ids {
+                    let sees = seen.sees(id);
+                    assert_eq!(sees, !whole.contains(id), "seed {seed}, {agent}: {id}");
+                    if sees {
+                        assert!(
+                            !before.contains(id),
+                            "seed {seed}, {agent}: {id} was hidden"
+                        );
+                        assert!(!after.contains(id), "seed {seed}, {agent}: {id} is hidden");
+                        assert_eq!(seen.node_properties(id), was.get_node_properties(id));
+                        kept += 1;
+                    } else if !before.contains(id) {
+                        lost += 1;
+                    }
+                }
+                let view = reader.cached_filter_view(&core);
+                for id in &ids {
+                    if view.node_map.contains_key(id) {
+                        let hidden = !reader.row_exists(&core, id);
+                        assert!(!hidden, "seed {seed}, {agent}: {id} is in the view");
+                    }
+                }
+            };
+            let (refused, mut request) =
+                (false, std::pin::pin!(Watched::new(request).on_reading()));
+            let waker = std::task::Waker::noop();
+            let polled = std::future::Future::poll(
+                request.as_mut(),
+                &mut std::task::Context::from_waker(waker),
+            );
+            assert_eq!(polled, std::task::Poll::Ready(((), refused)));
+            let reader = authority(agent, scopes);
+            let seen = SeenRows::of(Some(&reader), &core, "g").unwrap();
+            for id in &all {
+                assert_eq!(
+                    seen.sees(id),
+                    !after.contains(id),
+                    "seed {seed}: {id} afterwards"
+                );
+            }
+        }
+    }
+    assert!(kept > 500 && lost > 200, "{kept} kept, {lost} lost");
 }

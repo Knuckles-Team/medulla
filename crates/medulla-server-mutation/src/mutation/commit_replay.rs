@@ -264,15 +264,13 @@ pub(super) async fn commit_mutation_body_replay_response(
     record: medulla_protocol_types::mutation_batch::MutationBatchRecord,
     prep: &CommitPrep,
 ) -> Response {
-    match persistence.read_authoritative_graph_snapshot(fname).await {
-        Ok(Some((snapshot, version))) => {
-            if let Err(error) = ctx.core.install_committed_snapshot(snapshot, version) {
-                return Response::err(
-                    ctx.req_id,
-                    format!("committed projection reconciliation failed: {error}"),
-                );
-            }
-        }
+    let shown = medulla_server_api::api::persistence::show_stored_graph(
+        persistence.as_ref(),
+        fname,
+        ctx.core,
+    );
+    match shown.await {
+        Ok(Some(_)) => {}
         Ok(None) => {
             return Response::err(
                 ctx.req_id,

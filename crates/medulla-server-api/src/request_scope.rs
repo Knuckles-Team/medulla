@@ -100,6 +100,18 @@ pub async fn watched_as<F: Future>(admitted: Admitted, request: F) -> (F::Output
     }
 }
 
+/// The running statement turned out to read only: it reads one image of every graph to its end
+/// (MEDULLA-DURABLE-KERNEL-R064.10).
+pub fn read_one_image() {
+    medulla_semantic_index::unreadable::read_one_image();
+}
+
+/// The running request waited for a change: what it reads from here on is as the graphs are now
+/// (MEDULLA-DURABLE-KERNEL-R064.10).
+pub fn read_anew() {
+    medulla_semantic_index::unreadable::read_anew();
+}
+
 /// Ask the rights of the running request for the last time, before it ends them itself.
 pub fn settle_rights() -> Result<(), String> {
     medulla_semantic_index::unreadable::settle_rights()

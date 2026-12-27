@@ -189,12 +189,13 @@ pub(super) async fn reconcile_txn_candidate(
         .ok_or_else(|| "committed transaction has no durable result".to_string())?;
     let result = decode_txn_result(bytes)?;
     validate_txn_commit_result(&result)?;
-    let (snapshot, version) = args
-        .persistence
-        .read_authoritative_graph_snapshot(&args.fname)
-        .await?
-        .ok_or_else(|| "committed transaction graph image is missing".to_string())?;
-    args.core.install_committed_snapshot(snapshot, version)?;
+    medulla_server_api::api::persistence::show_stored_graph(
+        args.persistence.as_ref(),
+        &args.fname,
+        &args.core,
+    )
+    .await?
+    .ok_or_else(|| "committed transaction graph image is missing".to_string())?;
 
     let Some((receipt, replayed, _)) = resume_txn_receipt(
         Some(args.persistence.clone()),

@@ -133,6 +133,7 @@ impl GraphCore {
         label: &str,
         updates: &serde_json::Map<String, serde_json::Value>,
     ) -> Option<(String, serde_json::Value)> {
+        let image = self.image();
         let id = {
             let unclaimable = self.unclaimable.read();
             self.pending_rows(label)
@@ -145,7 +146,7 @@ impl GraphCore {
             serde_json::Value::String("pending".to_string()),
         );
         if self.compare_and_set_fields(&id, &conditions, updates) {
-            let blob = self.node_properties.get(&id)?;
+            let blob = image.node_properties.get(&id)?;
             let val = decode_property_value(&blob).ok()?;
             Some((id, val))
         } else {
@@ -306,7 +307,7 @@ impl GraphCore {
         let mut txn = self.txn();
         let mut removed = 0usize;
         for id in ids {
-            if txn.node_properties.contains_key(id) {
+            if txn.image.node_properties.contains_key(id) {
                 txn.remove_node(id.clone());
                 removed += 1;
             }

@@ -135,8 +135,7 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         .find(|key| SHARING.contains(key) || OTHERS.contains(key))
 }
 
-/// The label of a link between two tenants, which widens what the first one reads.
-pub const TENANT_PARENT_LABEL: &str = "TenantParent";
+pub use medulla_graph_core::rls::TENANT_PARENT_LABEL;
 
 /// `method` as the rules here judge it: a create that leaves a stored row alone is the write of
 /// its row when the graph holds none, and no write otherwise.

@@ -355,7 +355,7 @@ mod graph_schema_restart_tests {
 
         let error = restore_graph_dump(&core, dump).unwrap_err();
         assert!(error.contains("SCHEMA_SOURCE_CONFLICT"), "{error}");
-        assert!(core.node_properties.contains_key("live"));
+        assert!(core.image().node_properties.contains_key("live"));
         assert_eq!(core.version(), before_version);
         assert_eq!(core.schema_sources(), before_sources);
     }

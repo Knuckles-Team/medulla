@@ -173,7 +173,7 @@ pub(super) fn load_material(graph: &str, core: &Arc<GraphCore>, material: GraphM
 pub(super) fn recount_memory_usage(core: &GraphCore) {
     use medulla_graph_core::graph::txn_nodes::MEMORY_USAGE_PREFIX;
     let decode = medulla_types::msgpack::decode_property_object;
-    let rows = &core.node_properties;
+    let rows = &core.image().node_properties;
     let mut counted: HashMap<String, usize> = rows
         .iter()
         .filter_map(|row| Some((row.key().strip_prefix(MEMORY_USAGE_PREFIX)?.to_string(), 0)))

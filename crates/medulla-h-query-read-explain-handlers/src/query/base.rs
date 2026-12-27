@@ -120,7 +120,7 @@ pub fn cache_and_respond(
     payload: ResultPayload,
 ) -> Response {
     medulla_query_cache::result_cache::cache_result(
-        core.result_cache(),
+        &core.result_cache(),
         hash,
         version,
         until_ms,

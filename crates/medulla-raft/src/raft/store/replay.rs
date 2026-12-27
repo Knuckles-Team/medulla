@@ -258,11 +258,14 @@ impl MedullaStore {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         persistence: &Arc<dyn PersistenceBackend>,
     ) -> Result<(), String> {
-        let (snapshot, version) = persistence
-            .read_authoritative_graph_snapshot(&req.graph_fname)
-            .await?
-            .ok_or_else(|| "committed replicated graph image is missing".to_string())?;
-        core.install_committed_snapshot(snapshot, version)
+        medulla_server_api::api::persistence::show_stored_graph(
+            persistence.as_ref(),
+            &req.graph_fname,
+            core,
+        )
+        .await?
+        .ok_or_else(|| "committed replicated graph image is missing".to_string())?;
+        Ok(())
     }
 
     /// The idempotent-replay record's mismatch-against-authority check

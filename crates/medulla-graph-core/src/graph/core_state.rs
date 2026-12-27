@@ -12,59 +12,34 @@ impl GraphCore {
     /// branching — keeping it in its own item leaves `new` a one-liner and keeps
     /// the construction readable as a single list of field defaults.
     pub(super) fn empty() -> Self {
+        Self::with_image(Image::empty())
+    }
+
+    /// A graph that shows `image`.
+    pub(super) fn with_image(image: Image) -> Self {
+        let images = image::Images::of(image);
         GraphCore {
-            topo: RwLock::new(Topology::default()),
-            node_properties: DashMap::new(),
-            edge_properties: DashMap::new(),
+            semantic_store: Vectors(Arc::clone(&images)),
+            images,
             ledger: Mutex::new(Vec::new()),
-            semantic_store: RwLock::new(medulla_semantic_index::semantic::SemanticStore::new()),
-            schema_sources: RwLock::new(Arc::new(GraphSchemaSources::default())),
             unclaimable: RwLock::default(),
             dirty: std::sync::atomic::AtomicBool::new(true),
-            version: std::sync::atomic::AtomicU64::new(0),
             changes: ChangeNotifier::default(),
-            ontology_index: RwLock::new(None),
-            label_index: RwLock::new(None),
-            node_id_index: RwLock::new(None),
-            edge_key_index: RwLock::new(None),
-            property_index: RwLock::new(None),
-            // CONCEPT:MEDULLA-KG.compute.json-deep-indexing — cold JSONPath path-index; built lazily on first use.
-            path_index: RwLock::new(None),
             // CONCEPT:MEDULLA-KG.storage.path-index-store — no durable path-index store until one is attached.
             path_index_store: RwLock::new(None),
             index_manager: crate::index::IndexManager::with_default_indexes(),
             read_through: RwLock::new(None),
-            node_bloom: RwLock::new(medulla_graph_durable_tier::bloom::NodeBloomFilter::default()),
-            bloom_complete: std::sync::atomic::AtomicBool::new(false),
             names_policy: std::sync::atomic::AtomicBool::new(false),
-            index_stamps: IndexStamps::default(),
             index_rebuilds: std::sync::atomic::AtomicU64::new(0),
-            #[cfg(feature = "result-cache")]
-            dep_clock: Arc::new(medulla_query_cache::dep_scope::DepClock::new()),
-            #[cfg(feature = "result-cache")]
-            result_cache: medulla_query_cache::result_cache::ResultCache::new(),
-            #[cfg(feature = "result-cache")]
-            graph_projections: Arc::new(
-                medulla_query_cache::projection_catalog::ProjectionCatalog::new(),
-            ),
-            #[cfg(feature = "security")]
-            rls_projection_cache: crate::rls_projection_cache::ProjectionCache::default(),
-            #[cfg(feature = "security")]
-            rls_view_cache: crate::rls_view_cache::FilteredViewCache::default(),
             kept_until_ms: None,
             hidden_units: 0,
             tenant_reach: None,
-            // perf/row-visibility-index — cold, like the other lazy node-derived
-            // indexes above; built on first use.
-            #[cfg(feature = "security")]
-            visibility_index: RwLock::new(None),
             #[cfg(feature = "security")]
             visibility_index_rebuilds: std::sync::atomic::AtomicU64::new(0),
             schema_refs: DashMap::new(),
             node_history: NodeHistory::default(),
             version_commits: VersionCommitLog::default(),
             write_log: super::write_watch::WriteLog::default(),
-            rights_mark: Arc::default(),
             carried_rights: std::sync::OnceLock::new(),
             ledger_dropped_total: std::sync::atomic::AtomicU64::new(0),
             evictions: std::sync::atomic::AtomicU64::new(0),
@@ -91,8 +66,12 @@ impl GraphCore {
     /// rests on `version()` keying (a write bumps the version, retiring every prior
     /// result). See `crate::result_cache`.
     #[cfg(feature = "result-cache")]
-    pub fn result_cache(&self) -> &medulla_query_cache::result_cache::ResultCache {
-        &self.result_cache
+    pub fn result_cache(&self) -> Arc<medulla_query_cache::result_cache::ResultCache> {
+        if self.is_superseded() {
+            // What is kept there was made before the rights of now.
+            return Arc::default();
+        }
+        Arc::clone(&self.image().result_cache)
     }
 
     /// The per-graph dependency clock backing dependency-scoped result-cache invalidation
@@ -102,8 +81,8 @@ impl GraphCore {
     /// set. Write paths feed it via `maintain_indexes` (fine dimensions) and `mark_dirty` (the
     /// coarse floor). See `crate::dep_scope`.
     #[cfg(feature = "result-cache")]
-    pub fn dep_clock(&self) -> &medulla_query_cache::dep_scope::DepClock {
-        &self.dep_clock
+    pub fn dep_clock(&self) -> Arc<medulla_query_cache::dep_scope::DepClock> {
+        Arc::clone(&self.image().dep_clock)
     }
 
     /// A validity probe over [`Self::dep_clock`] that also carries the live embedding-store
@@ -111,10 +90,12 @@ impl GraphCore {
     /// query may be vector-ranked; its [`crate::dep_scope::DepProbe::embedding_generation`] is
     /// also the stamp a freshly computed result records.
     #[cfg(feature = "result-cache")]
-    pub fn dep_probe(&self) -> medulla_query_cache::dep_scope::DepProbe<'_> {
-        medulla_query_cache::dep_scope::DepProbe::new(
-            &self.dep_clock,
-            Some(self.semantic_store.read().generation()),
+    pub fn dep_probe(&self) -> medulla_query_cache::dep_scope::DepProbe<'static> {
+        let image = self.image();
+        let generation = image.semantic_store.read().generation();
+        medulla_query_cache::dep_scope::DepProbe::shared(
+            Arc::clone(&image.dep_clock),
+            Some(generation),
         )
     }
 
@@ -127,8 +108,13 @@ impl GraphCore {
     /// `GraphCore`-holding callers (tests, admin/introspection surfaces). See
     /// `crate::projection_catalog`.
     #[cfg(feature = "result-cache")]
-    pub fn graph_projections(&self) -> &medulla_query_cache::projection_catalog::ProjectionCatalog {
-        &self.graph_projections
+    pub fn graph_projections(
+        &self,
+    ) -> Arc<medulla_query_cache::projection_catalog::ProjectionCatalog> {
+        if self.is_superseded() {
+            return Arc::default();
+        }
+        Arc::clone(&self.image().graph_projections)
     }
 
     /// Count of FULL node-derived index rebuilds since construction (W1.6/P7, the "rebuild count
@@ -153,7 +139,7 @@ impl GraphCore {
 
     /// Return the complete immutable point-in-time schema authority.
     pub fn schema_sources(&self) -> Arc<GraphSchemaSources> {
-        Arc::clone(&self.schema_sources.read())
+        Arc::clone(&self.image().schema_sources.read())
     }
 
     /// Install exact durable schema authority. Generic mutation surfaces never
@@ -161,8 +147,8 @@ impl GraphCore {
     /// publish it only after validation and durable commit.
     #[doc(hidden)]
     pub fn install_schema_sources(&self, sources: Arc<GraphSchemaSources>) {
-        let _topology = self.topo.write();
-        *self.schema_sources.write() = sources;
+        let (image, _topology) = self.images.write();
+        *image.schema_sources.write() = sources;
     }
 
     /// Register a SERVER-LAYER secondary index (text/temporal/derived-OWL,

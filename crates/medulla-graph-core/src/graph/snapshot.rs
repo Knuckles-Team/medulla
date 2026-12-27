@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+use dashmap::DashMap;
+use parking_lot::RwLock;
 use petgraph::visit::EdgeRef;
 
 #[cfg(feature = "result-cache")]
 use super::view::ProjectionScope;
-use super::{GraphCore, GraphView, Topology};
+use super::{GraphCore, GraphView, Image, Topology};
 use medulla_graph_schema_sources::{
     lift_v2_integrity_policy, GraphSchemaSources, LegacyIntegrityPolicy,
 };
@@ -150,17 +152,8 @@ impl GraphSnapshot {
 /// Keeping this preparation result explicit makes the restore boundary's
 /// validate/build-before-publish rule visible: `GraphCore::replace_snapshot`
 /// only acquires its writer barrier after this value has been constructed.
-struct PreparedGraphSnapshot {
-    topology: Topology,
-    node_properties: Vec<(String, Arc<Vec<u8>>)>,
-    edge_properties: HashMap<(String, String), Vec<Arc<Vec<u8>>>>,
-    ledger: Vec<String>,
-    semantic_store: medulla_semantic_index::semantic::SemanticStore,
-    schema_sources: Arc<GraphSchemaSources>,
-    node_bloom: medulla_graph_durable_tier::bloom::NodeBloomFilter,
-}
-
-fn prepare_graph_snapshot(snapshot: GraphSnapshot) -> Result<PreparedGraphSnapshot, String> {
+/// The rows of a snapshot as an image, and its log of changes.
+fn image_of(snapshot: GraphSnapshot) -> Result<(Image, Vec<String>), String> {
     snapshot.validate_schema()?;
     let GraphSnapshot {
         schema_version: _,
@@ -175,16 +168,22 @@ fn prepare_graph_snapshot(snapshot: GraphSnapshot) -> Result<PreparedGraphSnapsh
     // A duplicate node or dangling endpoint must leave the prior image intact;
     // clearing first turned a malformed restore into partial data loss.
     let mut topology = Topology::default();
-    let mut node_properties = Vec::with_capacity(nodes.len());
+    // A snapshot is by construction a COMPLETE point-in-time node set (unlike a
+    // bounded `MaterialPage`), so the bloom guard can be rebuilt fresh and
+    // trusted immediately (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard) — sized off this
+    // exact cardinality rather than the prior graph's.
+    let node_bloom = medulla_graph_durable_tier::bloom::NodeBloomFilter::new(nodes.len(), 0.01);
+    let node_properties = DashMap::with_capacity(nodes.len());
     for (node_id, properties) in nodes {
         if topology.node_map.contains_key(&node_id) {
             return Err(format!("snapshot contains duplicate node '{}'", node_id));
         }
         let index = topology.graph.add_node(node_id.clone());
         topology.node_map.insert(node_id.clone(), index);
-        node_properties.push((node_id, properties));
+        node_bloom.insert(&node_id);
+        node_properties.insert(node_id, properties);
     }
-    let mut edge_properties: HashMap<_, Vec<_>> = HashMap::new();
+    let edge_properties: DashMap<_, Vec<_>> = DashMap::new();
     for (source, target, properties) in edges {
         let source_index = topology
             .node_map
@@ -205,25 +204,23 @@ fn prepare_graph_snapshot(snapshot: GraphSnapshot) -> Result<PreparedGraphSnapsh
             .push(properties);
     }
 
-    // A snapshot is by construction a COMPLETE point-in-time node set (unlike a
-    // bounded `MaterialPage`), so the bloom guard can be rebuilt fresh and
-    // trusted immediately (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard) — sized off this
-    // exact cardinality rather than the prior graph's.
-    let node_bloom =
-        medulla_graph_durable_tier::bloom::NodeBloomFilter::new(node_properties.len(), 0.01);
-    for (node_id, _) in &node_properties {
-        node_bloom.insert(node_id);
-    }
-
-    Ok(PreparedGraphSnapshot {
-        topology,
+    let image = Image {
+        topo: Arc::new(RwLock::new(topology)),
         node_properties,
         edge_properties,
-        ledger,
-        semantic_store,
-        schema_sources,
-        node_bloom,
-    })
+        semantic_store: Arc::new(RwLock::new(semantic_store)),
+        schema_sources: RwLock::new(schema_sources),
+        node_bloom: RwLock::new(node_bloom),
+        ..Image::empty()
+    };
+    Ok((image, ledger))
+}
+
+/// How far a graph was written ([`GraphCore::writes_seen`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WritesSeen {
+    version: u64,
+    writes: u64,
 }
 
 impl GraphCore {
@@ -234,21 +231,23 @@ impl GraphCore {
     /// checkpoint takes it under a BRIEF lock and serializes OFF the lock.
     /// (CONCEPT:MEDULLA-KG.storage.nonblocking-checkpoint — non-blocking checkpoint, A1)
     pub fn snapshot(&self) -> GraphSnapshot {
+        let image = self.image();
         // Hold the topology read lock for the duration: every mutation goes through
         // a write txn (topo.write()), so a read guard excludes all writers and the
         // node/edge/ledger views below are a single consistent point-in-time.
-        let _topo = self.topo.read();
+        let _topo = image.topo.read();
+        let vectors = image.semantic_store.read();
         self.note_whole_copy();
         // Zero-copy (Phase C-A): clone the Arc POINTERS, not the property bytes —
         // turns the A1-residual ~3s lock-held deep clone of a 450MB graph into a
         // ~µs pointer copy, and removes the transient memory doubling.
         GraphSnapshot {
             schema_version: GRAPH_SNAPSHOT_SCHEMA_VERSION,
-            schema_sources: Arc::clone(&self.schema_sources.read()),
-            nodes: self.get_nodes_arc(),
-            edges: self.get_edges_arc(),
+            schema_sources: image.schema_sources(),
+            nodes: image.nodes(),
+            edges: image.edges(),
             ledger: self.ledger.lock().clone(),
-            semantic_store: self.semantic_store.read().clone(),
+            semantic_store: vectors.clone(),
         }
     }
 
@@ -258,12 +257,15 @@ impl GraphCore {
     /// the live core. The caller-supplied version is the authoritative OCC source
     /// version captured with the snapshot.
     pub fn from_snapshot(snapshot: GraphSnapshot, version: u64) -> Result<Self, String> {
-        let core = Self::new();
-        core.replace_snapshot(snapshot)?;
-        core.version
-            .store(version, std::sync::atomic::Ordering::Release);
+        let (mut image, ledger) = image_of(snapshot)?;
+        image.version = version.into();
+        image.bloom_complete = true.into();
+        let core = Self::with_image(image);
+        for row in &core.live().node_properties {
+            super::note_policy(&core.names_policy, row.value());
+        }
+        *core.ledger.lock() = ledger;
         core.node_history.reset(version);
-        core.version_commits.reset();
         core.dirty
             .store(false, std::sync::atomic::Ordering::Release);
         Ok(core)
@@ -280,13 +282,14 @@ impl GraphCore {
     /// plumbing from rewinding a live projection.
     #[doc(hidden)]
     pub fn adopt_materialized_version(&self, authoritative_version: u64) -> Result<(), String> {
+        let image = self.image();
         if authoritative_version == 0 {
             return Err(
                 "materialized version publication requires a committed non-zero version"
                     .to_string(),
             );
         }
-        self.version
+        image.version
             .compare_exchange(
                 0,
                 authoritative_version,
@@ -311,123 +314,100 @@ impl GraphCore {
     /// moved from the staged snapshot, avoiding a second graph-sized byte copy.
     /// Version/dirty publication is intentionally left to the commit gateway.
     pub fn replace_snapshot(&self, snapshot: GraphSnapshot) -> Result<(), String> {
-        let PreparedGraphSnapshot {
-            topology,
-            node_properties,
-            edge_properties,
-            ledger,
-            semantic_store,
-            schema_sources,
-            node_bloom,
-        } = prepare_graph_snapshot(snapshot)?;
-
-        // No fallible validation remains beyond this point.
-        self.publish_image(
-            (topology, node_bloom),
-            node_properties,
-            edge_properties,
-            (Some(ledger), semantic_store, schema_sources),
-        );
+        let (image, ledger) = image_of(snapshot)?;
+        self.publish_image(image, Some(ledger), None, None);
         Ok(())
     }
 
     /// Take over the rows of `filled`, a core of the same graph that a caller loaded page by page
     /// beside this one (MEDULLA-FEDERATED-QUERY-R747.6). Readers see the old rows until the one
     /// moment of the exchange, and no second copy of a row is made. The log of changes stays.
-    pub fn install_loaded_core(&self, filled: GraphCore, committed_version: u64) {
-        let nodes = filled.node_properties;
+    /// `since` is from before the first page was read: false, and nothing is changed, when
+    /// somebody wrote to the graph since.
+    pub fn install_loaded_core(
+        &self,
+        filled: GraphCore,
+        committed_version: u64,
+        since: &WritesSeen,
+    ) -> bool {
+        let image = filled.into_image();
+        let nodes = &image.node_properties;
         let node_bloom = medulla_graph_durable_tier::bloom::NodeBloomFilter::new(nodes.len(), 0.01);
-        for node in &nodes {
+        for node in nodes {
             node_bloom.insert(node.key());
         }
-        self.publish_image(
-            (filled.topo.into_inner(), node_bloom),
-            nodes,
-            filled.edge_properties,
-            (
-                None,
-                filled.semantic_store.into_inner(),
-                filled.schema_sources.into_inner(),
-            ),
-        );
+        *image.node_bloom.write() = node_bloom;
+        if !self.publish_image(image, None, Some(committed_version), Some(since)) {
+            return false;
+        }
         self.show_committed(committed_version);
+        true
     }
 
-    /// Publish a validated image under the topology writer barrier, then invalidate what was
-    /// derived from the old one.
+    /// What was written to the graph so far. Whoever reads the stored rows to install them takes
+    /// this first: rows somebody wrote since then can be missing in what was read.
+    pub fn writes_seen(&self) -> WritesSeen {
+        let (image, _topology) = self.images.write_rows();
+        WritesSeen {
+            version: image.version.load(std::sync::atomic::Ordering::Acquire),
+            writes: self.images.writes(),
+        }
+    }
+
+    /// Show a validated image in one step, at `version` or at the version shown now. What was
+    /// built from the rows is new with it, so nothing of the old image is left. False, and nothing
+    /// is changed, when somebody wrote to the graph after `since`.
     fn publish_image(
         &self,
-        (topology, node_bloom): (Topology, medulla_graph_durable_tier::bloom::NodeBloomFilter),
-        node_properties: impl IntoIterator<Item = (String, Arc<Vec<u8>>)>,
-        edge_properties: impl IntoIterator<Item = ((String, String), Vec<Arc<Vec<u8>>>)>,
-        (ledger, semantic_store, schema_sources): (
-            Option<Vec<String>>,
-            medulla_semantic_index::semantic::SemanticStore,
-            Arc<medulla_graph_schema_sources::GraphSchemaSources>,
-        ),
-    ) {
-        let mut topo = self.topo.write();
-        *topo = topology;
-        // The old image's history describes a different image.
-        self.node_history.reset(self.version());
-        self.version_commits.reset();
-        self.node_properties.clear();
-        for (node_id, properties) in node_properties {
-            super::note_policy(&self.names_policy, &properties);
-            self.node_properties.insert(node_id, properties);
+        image: Image,
+        ledger: Option<Vec<String>>,
+        version: Option<u64>,
+        since: Option<&WritesSeen>,
+    ) -> bool {
+        use std::sync::atomic::Ordering;
+        for row in &image.node_properties {
+            super::note_policy(&self.names_policy, row.value());
         }
-        *self.node_bloom.write() = node_bloom;
-        // The new filter knows the rows of the image. While rows are out of memory the image can
-        // lack them, and a miss must go on to the durable tier (MEDULLA-DURABLE-KERNEL-R064.4).
-        self.bloom_complete
-            .store(self.holds_every_row(), std::sync::atomic::Ordering::Release);
-        self.edge_properties.clear();
-        for (endpoints, properties) in edge_properties {
-            self.edge_properties.insert(endpoints, properties);
-        }
-        if let Some(ledger) = ledger {
-            *self.ledger.lock() = ledger;
-        }
-        *self.semantic_store.write() = semantic_store;
-        *self.schema_sources.write() = schema_sources;
-        drop(topo);
-        self.invalidate_indexes();
-        #[cfg(feature = "result-cache")]
-        {
-            self.result_cache.invalidate_all();
-            // The whole image was replaced; the dependency clock's old per-label/per-key versions
-            // are meaningless against the new graph and would otherwise spuriously invalidate
-            // future entries. Reset it (the cache's entries were just cleared, so nothing survives
-            // to revalidate) — W1.6/P7.
-            self.dep_clock.reset();
-        }
-        // U-142/U-143/U-145 (BUG-130): this whole-image replacement may publish at
-        // the SAME `version()` a caller (`prepare_snapshot_publish`/
-        // `install_committed_snapshot`) already reconciled to, so the per-actor RLS
-        // projection cache's (actor, version) key alone would not detect it. See
-        // `Self::invalidate_projection_cache`'s doc.
-        #[cfg(feature = "security")]
-        self.invalidate_projection_cache();
-        // perf/cold-query-floor-analysis (UNCOMPILED proposal): the filtered-view cache
-        // is subject to the exact same same-version whole-image race.
-        #[cfg(feature = "security")]
-        self.invalidate_filtered_view_cache();
+        image.share_with(&self.live());
+        self.images.show(image, |shown, next| {
+            let now = shown.version.load(Ordering::Acquire);
+            let writes = self.images.writes();
+            if since.is_some_and(|since| since.version != now || since.writes != writes) {
+                return false;
+            }
+            let version = version.unwrap_or(now);
+            *next.version.get_mut() = version;
+            // The filter knows the rows of the image. While rows are out of memory the image can
+            // lack them, and a miss must go on to the durable tier (MEDULLA-DURABLE-KERNEL-R064.4).
+            *next.bloom_complete.get_mut() = self.holds_every_row();
+            // The old image's history describes a different image.
+            self.node_history.reset(version);
+            self.version_commits.reset();
+            self.write_log.lost();
+            if let Some(ledger) = ledger {
+                *self.ledger.lock() = ledger;
+            }
+            true
+        })
     }
 
     /// Install a staged image at its pre-commit version. The server immediately
     /// calls `mark_dirty()` after this non-awaiting publication step, advancing to
-    /// the durable target version and emitting the normal change notification.
+    /// the durable target version and emitting the normal change notification. False, and nothing
+    /// is changed, when somebody wrote to the graph after `since`.
     pub fn prepare_snapshot_publish(
         &self,
         snapshot: GraphSnapshot,
         source_version: u64,
-    ) -> Result<(), String> {
-        self.replace_snapshot(snapshot)?;
-        self.version
-            .store(source_version, std::sync::atomic::Ordering::Release);
+        since: &WritesSeen,
+    ) -> Result<bool, String> {
+        let (image, ledger) = image_of(snapshot)?;
+        if !self.publish_image(image, Some(ledger), Some(source_version), Some(since)) {
+            return Ok(false);
+        }
         self.dirty
             .store(false, std::sync::atomic::Ordering::Release);
-        Ok(())
+        Ok(true)
     }
 
     /// Reconcile RAM after a retry discovers that durability committed before the
@@ -438,15 +418,31 @@ impl GraphCore {
         snapshot: GraphSnapshot,
         committed_version: u64,
     ) -> Result<(), String> {
-        self.replace_snapshot(snapshot)?;
+        let (image, ledger) = image_of(snapshot)?;
+        self.publish_image(image, Some(ledger), Some(committed_version), None);
         self.show_committed(committed_version);
         Ok(())
     }
 
-    /// Name the version of an image that was just installed and wake the subscribers once.
+    /// [`Self::install_committed_snapshot`] of rows that were read after `since`. False, and
+    /// nothing is changed, when somebody wrote to the graph since then: the rows are to be read
+    /// again (MEDULLA-DURABLE-KERNEL-R064.10).
+    pub fn install_read_snapshot(
+        &self,
+        snapshot: GraphSnapshot,
+        committed_version: u64,
+        since: &WritesSeen,
+    ) -> Result<bool, String> {
+        let (image, ledger) = image_of(snapshot)?;
+        let shown = self.publish_image(image, Some(ledger), Some(committed_version), Some(since));
+        if shown {
+            self.show_committed(committed_version);
+        }
+        Ok(shown)
+    }
+
+    /// Wake the subscribers once for an image that was just installed.
     fn show_committed(&self, committed_version: u64) {
-        self.version
-            .store(committed_version, std::sync::atomic::Ordering::Release);
         self.dirty.store(true, std::sync::atomic::Ordering::Release);
         self.changes.emit(committed_version);
     }
@@ -487,15 +483,16 @@ impl GraphCore {
 
     /// Extract a subgraph (read view) containing only the specified node IDs.
     pub fn get_subgraph(&self, node_ids: &[String]) -> GraphView {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         let mut view = GraphView {
-            schema_sources: self.schema_sources(),
+            schema_sources: image.schema_sources(),
             ..GraphView::default()
         };
         // Both halves run under the SAME held topology read guard, exactly as the
         // single-body version did — neither takes a lock of its own.
-        self.copy_subgraph_nodes(&topo, node_ids, &mut view);
-        self.copy_subgraph_edges(&topo, &mut view);
+        self.copy_subgraph_nodes(&image, &topo, node_ids, &mut view);
+        self.copy_subgraph_edges(&image, &topo, &mut view);
         view
     }
 
@@ -503,14 +500,20 @@ impl GraphCore {
     /// their properties and their point-in-time TBox membership.
     ///
     /// The caller holds the topology READ guard and passes it in as `topo`.
-    fn copy_subgraph_nodes(&self, topo: &Topology, node_ids: &[String], view: &mut GraphView) {
+    fn copy_subgraph_nodes(
+        &self,
+        image: &Image,
+        topo: &Topology,
+        node_ids: &[String],
+        view: &mut GraphView,
+    ) {
         for nid in node_ids {
             if !topo.node_map.contains_key(nid) || view.node_map.contains_key(nid) {
                 continue;
             }
             let new_idx = view.graph.add_node(nid.clone());
             view.node_map.insert(nid.clone(), new_idx);
-            if let Some(props) = self.node_properties.get(nid) {
+            if let Some(props) = image.node_properties.get(nid) {
                 view.node_properties.insert(nid.clone(), props.clone());
             }
             // BUG A3: point-in-time TBox membership for this induced
@@ -529,7 +532,7 @@ impl GraphCore {
     /// The caller holds the topology READ guard and passes it in as `topo`. The
     /// selected ids are materialised first so the per-pair copy can take `view`
     /// mutably.
-    fn copy_subgraph_edges(&self, topo: &Topology, view: &mut GraphView) {
+    fn copy_subgraph_edges(&self, image: &Image, topo: &Topology, view: &mut GraphView) {
         let mut seen_pairs = std::collections::HashSet::new();
         let sources: Vec<String> = view.node_map.keys().cloned().collect();
         for src in &sources {
@@ -546,14 +549,14 @@ impl GraphCore {
                 {
                     continue;
                 }
-                self.copy_subgraph_edge_pair(src, tgt, view);
+                self.copy_subgraph_edge_pair(image, src, tgt, view);
             }
         }
     }
 
     /// Copy every parallel edge blob between one selected `(src, tgt)` pair.
-    fn copy_subgraph_edge_pair(&self, src: &str, tgt: &str, view: &mut GraphView) {
-        let Some(props) = self
+    fn copy_subgraph_edge_pair(&self, image: &Image, src: &str, tgt: &str, view: &mut GraphView) {
+        let Some(props) = image
             .edge_properties
             .get(&(src.to_string(), tgt.to_string()))
         else {
@@ -583,13 +586,14 @@ impl GraphCore {
     /// that read only the graph shape (PageRank, betweenness, community detection,
     /// graph coloring, …).
     pub fn topology_snapshot(&self) -> GraphView {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         GraphView {
             graph: topo.graph.clone(),
             node_map: topo.node_map.clone(),
             node_properties: HashMap::new(),
             edge_properties: HashMap::new(),
-            schema_sources: self.schema_sources(),
+            schema_sources: image.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
             triple_index_memo: OnceLock::new(),
@@ -612,6 +616,7 @@ impl GraphCore {
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
             tenant_reach: self.tenant_reach.clone(),
+            present: None,
         }
     }
 
@@ -619,22 +624,23 @@ impl GraphCore {
     /// algorithms that also read node/edge property blobs: MST edge weights, VF2
     /// matching, similarity edges, lifecycle metrics.
     pub fn analysis_snapshot(&self) -> GraphView {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         self.note_whole_copy();
         GraphView {
             graph: topo.graph.clone(),
             node_map: topo.node_map.clone(),
-            node_properties: self
+            node_properties: image
                 .node_properties
                 .iter()
                 .map(|e| (e.key().clone(), e.value().clone()))
                 .collect(),
-            edge_properties: self
+            edge_properties: image
                 .edge_properties
                 .iter()
                 .map(|e| (e.key().clone(), e.value().clone()))
                 .collect(),
-            schema_sources: self.schema_sources(),
+            schema_sources: image.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
             triple_index_memo: OnceLock::new(),
@@ -650,12 +656,41 @@ impl GraphCore {
             // node above, consulted by `can_see_node`/`filter_view` — see
             // `GraphView::visibility_index`'s doc.
             #[cfg(feature = "security")]
-            visibility_index: self.live_visibility_index(),
+            visibility_index: self.live_visibility_index(&image),
             reader: String::new(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
             tenant_reach: self.tenant_reach.clone(),
+            present: self.present_view(&image),
         }
+    }
+
+    /// The rows of now that say what the rows of `older`, the image a request goes on reading, still
+    /// show: the same rows by their ids, and the rows that give rights. The rest of the graph stays
+    /// uncopied, since the request does not read it.
+    fn present_view(&self, older: &Image) -> Option<Arc<GraphView>> {
+        if !self.is_superseded() {
+            return None;
+        }
+        let image = medulla_semantic_index::unreadable::at_present(|| self.image());
+        let topo = image.topo.read();
+        let mut view = GraphView {
+            schema_node_ids: self.live_schema_node_ids(),
+            ..GraphView::default()
+        };
+        for id in topo.node_map.keys() {
+            let blob = image.node_properties.get(id).map(|blob| Arc::clone(&blob));
+            let gives_rights = |blob: &Arc<Vec<u8>>| crate::rls::gives_rights(id, blob);
+            if older.node_properties.contains_key(id) || blob.as_ref().is_some_and(gives_rights) {
+                let index = view.graph.add_node(id.clone());
+                view.node_map.insert(id.clone(), index);
+                // A row whose content does not come stays in the view without it, and is hidden.
+                if let Some(blob) = blob {
+                    view.node_properties.insert(id.clone(), blob);
+                }
+            }
+        }
+        Some(Arc::new(view))
     }
 
     /// The rows `wanted_node` and `wanted_edge` name, at one point in time and without the
@@ -666,15 +701,16 @@ impl GraphCore {
         wanted_node: impl Fn(&[u8]) -> bool,
         wanted_edge: impl Fn(&[u8]) -> bool,
     ) -> GraphView {
-        let _topology = self.topo.read();
+        let image = self.image();
+        let _topology = image.topo.read();
         GraphView {
-            node_properties: self
+            node_properties: image
                 .node_properties
                 .iter()
                 .filter(|row| wanted_node(row.value()))
                 .map(|row| (row.key().clone(), row.value().clone()))
                 .collect(),
-            edge_properties: self
+            edge_properties: image
                 .edge_properties
                 .iter()
                 .filter(|row| row.value().iter().any(|version| wanted_edge(version)))
@@ -693,23 +729,24 @@ impl GraphCore {
     /// consistent and a cache entry can never claim a version newer than its data.
     #[cfg(feature = "result-cache")]
     pub fn analysis_snapshot_versioned(&self) -> (GraphView, u64) {
-        let topo = self.topo.read();
+        let image = self.image();
+        let topo = image.topo.read();
         self.note_whole_copy();
-        let version = self.version();
+        let version = image.version();
         let view = GraphView {
             graph: topo.graph.clone(),
             node_map: topo.node_map.clone(),
-            node_properties: self
+            node_properties: image
                 .node_properties
                 .iter()
                 .map(|e| (e.key().clone(), e.value().clone()))
                 .collect(),
-            edge_properties: self
+            edge_properties: image
                 .edge_properties
                 .iter()
                 .map(|e| (e.key().clone(), e.value().clone()))
                 .collect(),
-            schema_sources: self.schema_sources(),
+            schema_sources: image.schema_sources(),
             plan_stats_memo: OnceLock::new(),
             label_index_memo: OnceLock::new(),
             triple_index_memo: OnceLock::new(),
@@ -719,9 +756,9 @@ impl GraphCore {
             // projection catalog + the dependency clock that validates it, stamped with the SAME
             // `version` just read atomically above. This is the ONE snapshot constructor that
             // populates it (see `ProjectionScope`'s doc for why the others deliberately don't).
-            projection_scope: Some(ProjectionScope {
-                catalog: Arc::clone(&self.graph_projections),
-                dep_clock: Arc::clone(&self.dep_clock),
+            projection_scope: (!self.is_superseded()).then(|| ProjectionScope {
+                catalog: Arc::clone(&image.graph_projections),
+                dep_clock: Arc::clone(&image.dep_clock),
                 version,
             }),
             // BUG A3: point-in-time TBox membership, consulted by `filter_view`.
@@ -729,11 +766,12 @@ impl GraphCore {
             // perf/row-visibility-index: same as `analysis_snapshot` — see
             // `GraphView::visibility_index`'s doc.
             #[cfg(feature = "security")]
-            visibility_index: self.live_visibility_index(),
+            visibility_index: self.live_visibility_index(&image),
             reader: String::new(),
             kept_until_ms: self.kept_until_ms,
             hidden_units: self.hidden_units,
             tenant_reach: self.tenant_reach.clone(),
+            present: self.present_view(&image),
         };
         (view, version)
     }

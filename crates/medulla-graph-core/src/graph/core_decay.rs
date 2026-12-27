@@ -77,9 +77,11 @@ impl GraphCore {
         // be concurrently removed while we re-insert its decayed properties (which
         // would resurrect it). Reads/other property updates still proceed.
         {
-            let _topo = self.topo.read();
-            node_prune = self.decay_all_nodes(now, default_half_life, floor, prune, &mut stats);
-            edge_prune = self.decay_all_edges(now, default_half_life, floor, prune, &mut stats);
+            let (image, _topo) = self.images.write_rows();
+            node_prune =
+                Self::decay_all_nodes(&image, now, default_half_life, floor, prune, &mut stats);
+            edge_prune =
+                Self::decay_all_edges(&image, now, default_half_life, floor, prune, &mut stats);
         }
 
         // ── Prune below floor (each removal takes its own write txn) ──
@@ -102,7 +104,7 @@ impl GraphCore {
     /// `node_properties`, never the topology, and must not take a lock itself.
     /// Returns the ids that fell below `floor` (empty unless `prune`).
     pub(super) fn decay_all_nodes(
-        &self,
+        image: &Image,
         now: u64,
         default_half_life: f64,
         floor: f64,
@@ -110,13 +112,13 @@ impl GraphCore {
         stats: &mut medulla_types::types::DecayStats,
     ) -> Vec<String> {
         let mut node_prune: Vec<String> = Vec::new();
-        let node_ids: Vec<String> = self
+        let node_ids: Vec<String> = image
             .node_properties
             .iter()
             .map(|e| e.key().clone())
             .collect();
         for nid in node_ids {
-            let Some(bytes) = self.node_properties.get(&nid).map(|r| r.value().clone()) else {
+            let Some(bytes) = image.node_properties.get(&nid).map(|r| r.value().clone()) else {
                 continue;
             };
             let Ok(mut val) = decode_property_value(&bytes) else {
@@ -130,7 +132,7 @@ impl GraphCore {
             if changed {
                 stats.nodes_decayed += 1;
                 if let Ok(reenc) = rmp_serde::to_vec_named(&val) {
-                    self.node_properties.insert(nid.clone(), Arc::new(reenc));
+                    image.node_properties.insert(nid.clone(), Arc::new(reenc));
                 }
             }
             if prune && new_conf < floor {
@@ -147,7 +149,7 @@ impl GraphCore {
     /// parallel-edge blobs. Returns the keys whose WEAKEST parallel edge fell
     /// below `floor` (empty unless `prune`).
     pub(super) fn decay_all_edges(
-        &self,
+        image: &Image,
         now: u64,
         default_half_life: f64,
         floor: f64,
@@ -155,14 +157,14 @@ impl GraphCore {
         stats: &mut medulla_types::types::DecayStats,
     ) -> Vec<(String, String)> {
         let mut edge_prune: Vec<(String, String)> = Vec::new();
-        let edge_keys: Vec<(String, String)> = self
+        let edge_keys: Vec<(String, String)> = image
             .edge_properties
             .iter()
             .map(|e| e.key().clone())
             .collect();
         for key in edge_keys {
             let mut min_conf = 1.0f64;
-            if let Some(mut blobs) = self.edge_properties.get_mut(&key) {
+            if let Some(mut blobs) = image.edge_properties.get_mut(&key) {
                 for b in blobs.iter_mut() {
                     let new_conf = Self::decay_edge_blob(b, now, default_half_life, stats);
                     if new_conf < min_conf {
@@ -209,10 +211,10 @@ impl GraphCore {
     /// clock restarts. Call when an agent actually reads/uses a fact. Returns
     /// the number of nodes touched.
     pub fn touch_nodes(&self, node_ids: &[String], now: u64) -> usize {
-        let _topo = self.topo.read();
+        let (image, _topo) = self.images.write_rows();
         let mut touched = 0usize;
         for nid in node_ids {
-            if let Some(bytes) = self.node_properties.get(nid).map(|a| (**a).clone()) {
+            if let Some(bytes) = image.node_properties.get(nid).map(|a| (**a).clone()) {
                 if let Ok(mut val) = decode_property_value(&bytes) {
                     // A sealed record (EH-558) has no forgetting clock to restart.
                     if let Some(obj) = val.as_object_mut().filter(|obj| !is_sealed_record_row(obj))
@@ -220,7 +222,7 @@ impl GraphCore {
                         obj.insert("last_access".to_string(), serde_json::json!(now));
                         obj.insert("confidence".to_string(), serde_json::json!(1.0_f64));
                         if let Ok(reenc) = rmp_serde::to_vec_named(&val) {
-                            self.node_properties.insert(nid.clone(), Arc::new(reenc));
+                            image.node_properties.insert(nid.clone(), Arc::new(reenc));
                             touched += 1;
                         }
                     }

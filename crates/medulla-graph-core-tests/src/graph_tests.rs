@@ -884,7 +884,7 @@ fn bloom_guard_skips_durable_read_for_never_inserted_key_once_complete() {
     // recorded it in the bloom), then dropped from RAM only — exactly what
     // eviction does, per `read_through_serves_evicted_node` above.
     core.add_node("cold".into(), props(serde_json::json!({"i": 2})));
-    core.node_properties.remove("cold");
+    core.image().node_properties.remove("cold");
 
     let store = Arc::new(CountingStore::default());
     store

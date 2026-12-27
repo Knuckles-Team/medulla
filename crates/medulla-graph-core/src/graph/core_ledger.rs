@@ -12,14 +12,14 @@ impl GraphCore {
     pub fn clear_noting(&self) -> u64 {
         // One write txn freezes structure; properties cleared under it so no reader
         // sees a half-cleared graph.
-        let mut topo = self.topo.write();
+        let (image, mut topo) = self.images.write();
         let noted = self.note_eviction();
         topo.graph.clear();
         topo.node_map.clear();
-        self.node_properties.clear();
-        self.edge_properties.clear();
+        image.node_properties.clear();
+        image.edge_properties.clear();
         self.ledger.lock().clear();
-        self.node_history.reset(self.version());
+        self.node_history.reset(image.version());
         self.version_commits.reset();
         *self.semantic_store.write() = medulla_semantic_index::semantic::SemanticStore::new();
         // Drop every cached query result (CONCEPT:MEDULLA-KG.coordination.distributed-cache-coherence): `clear` (and `hibernate`,
@@ -28,9 +28,9 @@ impl GraphCore {
         // unchanged version could serve a stale result.
         #[cfg(feature = "result-cache")]
         {
-            self.result_cache.invalidate_all();
+            image.result_cache.invalidate_all();
             // Wiping the graph also retires the dependency clock's per-dimension history (W1.6/P7).
-            self.dep_clock.reset();
+            image.dep_clock.reset();
         }
         // U-142/U-143/U-145 (BUG-130): same reasoning as `result_cache` above, applied
         // to the per-actor RLS projection cache — `clear`/`hibernate` wipe the image

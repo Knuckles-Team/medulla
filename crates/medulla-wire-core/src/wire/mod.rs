@@ -6598,6 +6598,9 @@ impl WireSession {
             Some(kind) => kind,
             None => medulla_sql_lang::sql::classify::classify(sql).map_err(user_err)?,
         };
+        if matches!(kind, StatementKind::Read) {
+            medulla_server_api::request_scope::read_one_image();
+        }
 
         // ── transaction control (CONCEPT:MEDULLA-KG.query.register-each-user-table / MEDULLA-049) — no graph access needed ──
         // BEGIN/COMMIT/ROLLBACK report a txn-status change so the wire reports the

@@ -58,13 +58,15 @@ async fn install_durable_image(
     core: &GraphCore,
     target: u64,
 ) -> Result<(), String> {
-    let (image, version) = context
-        .persistence
-        .read_authoritative_graph_snapshot(graph_fname)
-        .await?
-        .ok_or_else(|| "the graph has no durable image".to_string())?;
+    let version = medulla_server_api::api::persistence::show_stored_graph(
+        context.persistence.as_ref(),
+        graph_fname,
+        core,
+    )
+    .await?
+    .ok_or_else(|| "the graph has no durable image".to_string())?;
     if version < target {
         return Err(format!("the durable image is at version {version}"));
     }
-    core.install_committed_snapshot(image, version)
+    Ok(())
 }

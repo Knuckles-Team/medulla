@@ -222,10 +222,13 @@ fn dep_scoped_survives_disjoint_write() {
     let cache = core.result_cache();
 
     let v = core.version();
-    assert!(cache.get_dep(Q, 0, core.dep_clock()).is_none(), "cold miss");
+    assert!(
+        cache.get_dep(Q, 0, &core.dep_clock()).is_none(),
+        "cold miss"
+    );
     cache.put_dep(Q, 0, v, label_dep("A"), b"a-result".to_vec());
     assert_eq!(
-        cache.get_dep(Q, 0, core.dep_clock()).as_deref(),
+        cache.get_dep(Q, 0, &core.dep_clock()).as_deref(),
         Some(&b"a-result"[..]),
         "warm hit"
     );
@@ -233,7 +236,7 @@ fn dep_scoped_survives_disjoint_write() {
     // Disjoint write (label B): the A-query stays valid — the whole point of W1.6.
     commit_add(&core, "b0", json!({ "type": "B" }));
     assert_eq!(
-        cache.get_dep(Q, 0, core.dep_clock()).as_deref(),
+        cache.get_dep(Q, 0, &core.dep_clock()).as_deref(),
         Some(&b"a-result"[..]),
         "a disjoint write must NOT invalidate a dependency-scoped entry"
     );
@@ -246,7 +249,7 @@ fn dep_scoped_survives_disjoint_write() {
     core.maintain_indexes(&cs);
     core.mark_dirty();
     assert_eq!(
-        cache.get_dep(Q, 0, core.dep_clock()).as_deref(),
+        cache.get_dep(Q, 0, &core.dep_clock()).as_deref(),
         Some(&b"a-result"[..]),
         "an edge write must NOT invalidate a node-label query"
     );
@@ -259,12 +262,12 @@ fn dep_scoped_invalidated_by_overlapping_write() {
     let cache = core.result_cache();
     let v = core.version();
     cache.put_dep(Q, 0, v, label_dep("A"), b"a-result".to_vec());
-    assert!(cache.get_dep(Q, 0, core.dep_clock()).is_some());
+    assert!(cache.get_dep(Q, 0, &core.dep_clock()).is_some());
 
     // Overlapping write (a new A node): the A-query must be invalidated.
     commit_add(&core, "a1", json!({ "type": "A" }));
     assert!(
-        cache.get_dep(Q, 0, core.dep_clock()).is_none(),
+        cache.get_dep(Q, 0, &core.dep_clock()).is_none(),
         "a write to the query's own label must invalidate it"
     );
 }
@@ -279,7 +282,7 @@ fn dep_scoped_invalidated_by_captured_remove_of_own_label() {
     cache.put_dep(Q, 0, v, label_dep("A"), b"a-result".to_vec());
     commit_remove_captured(&core, "a1"); // removes an A node — must invalidate the A-query
     assert!(
-        cache.get_dep(Q, 0, core.dep_clock()).is_none(),
+        cache.get_dep(Q, 0, &core.dep_clock()).is_none(),
         "a captured remove of an A node must invalidate the A-query"
     );
 }
@@ -293,13 +296,13 @@ fn dep_scoped_floored_by_bypass_write() {
     let cache = core.result_cache();
     let v = core.version();
     cache.put_dep(Q, 0, v, label_dep("A"), b"a-result".to_vec());
-    assert!(cache.get_dep(Q, 0, core.dep_clock()).is_some());
+    assert!(cache.get_dep(Q, 0, &core.dep_clock()).is_some());
 
     // Bypass write (no maintain_indexes) — the replica path.
     core.add_node("z".into(), blob(&json!({ "type": "Z" })));
     core.mark_dirty();
     assert!(
-        cache.get_dep(Q, 0, core.dep_clock()).is_none(),
+        cache.get_dep(Q, 0, &core.dep_clock()).is_none(),
         "an un-attributable bypass write must floor the clock and invalidate every entry"
     );
 }
@@ -337,7 +340,7 @@ fn dep_scoped_differential_under_interleaved_writes() {
         // version and re-cache — exactly what the query handler does.
         let version = core.version();
         let truth = recompute(&core);
-        match cache.get_dep(Q, 0, core.dep_clock()) {
+        match cache.get_dep(Q, 0, &core.dep_clock()) {
             Some(cached) => {
                 served_from_cache += 1;
                 assert_eq!(
@@ -373,7 +376,7 @@ fn hit_rate_tracks_repeat_rate_not_write_rate() {
     let n = 50;
     for i in 0..n {
         commit_add(&core, &format!("b{i}"), json!({ "type": "B" })); // disjoint write
-        if cache.get_dep(Q, 0, core.dep_clock()).is_some() {
+        if cache.get_dep(Q, 0, &core.dep_clock()).is_some() {
             hits += 1;
         }
     }

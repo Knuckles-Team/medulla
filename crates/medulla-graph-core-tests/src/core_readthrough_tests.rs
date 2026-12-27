@@ -172,12 +172,12 @@ mod tests {
         assert!(store.calls.lock().unwrap().is_empty());
 
         assert_eq!(core.evict_resident_nodes(&["cold".to_owned()]), 1);
-        let resident_count = core.node_properties.len();
+        let resident_count = core.image().node_properties.len();
         assert_eq!(resident_count, 1);
         for _ in 0..3 {
             assert_eq!(core.get_node_properties("cold"), Some(vec![0, 255, 7]));
-            assert_eq!(core.node_properties.len(), resident_count);
-            assert!(!core.node_properties.contains_key("cold"));
+            assert_eq!(core.image().node_properties.len(), resident_count);
+            assert!(!core.image().node_properties.contains_key("cold"));
         }
 
         // An incomplete identity set cannot suppress a durable read for a node
@@ -186,17 +186,17 @@ mod tests {
             core.get_node_properties("not-yet-loaded"),
             Some(vec![9, 0, 128])
         );
-        assert_eq!(core.node_properties.len(), resident_count);
+        assert_eq!(core.image().node_properties.len(), resident_count);
         assert_eq!(core.get_node_properties("absent"), None);
         // Recovery now accounts for the remaining durable identity before
         // declaring the Bloom set complete; the projection stays evicted.
         core.add_node("not-yet-loaded".to_owned(), vec![9, 0, 128]);
         assert_eq!(core.evict_resident_nodes(&["not-yet-loaded".to_owned()]), 1);
-        assert_eq!(core.node_properties.len(), resident_count);
+        assert_eq!(core.image().node_properties.len(), resident_count);
         core.mark_bloom_complete();
         assert_eq!(core.get_node_properties("cold"), Some(vec![0, 255, 7]));
         assert_eq!(core.get_node_properties("absent"), None);
-        assert_eq!(core.node_properties.len(), resident_count);
+        assert_eq!(core.image().node_properties.len(), resident_count);
         assert_eq!(
             *store.calls.lock().unwrap(),
             ["cold", "cold", "cold", "not-yet-loaded", "absent", "cold"]

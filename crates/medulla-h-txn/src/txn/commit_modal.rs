@@ -412,12 +412,9 @@ async fn commit_cross_modal_durable(
         ResultPayload::Bool(value) => value,
         _ => return Err("committed cross-modal result has the wrong type".to_string()),
     };
-    let (snapshot, version) = args
-        .authority
-        .read_authoritative_graph_snapshot(args.fname)
+    medulla_server_api::api::persistence::show_stored_graph(args.authority, args.fname, args.core)
         .await?
         .ok_or_else(|| "committed cross-modal graph image is missing".to_string())?;
-    args.core.install_committed_snapshot(snapshot, version)?;
     #[cfg(feature = "tsdb")]
     project_committed_measurements(args.state, args.measurements).await?;
     Ok(Some(committed_bool))

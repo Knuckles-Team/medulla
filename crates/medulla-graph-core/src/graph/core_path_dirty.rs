@@ -24,7 +24,8 @@ impl GraphCore {
         changed_fields: &[String],
         target_version: u64,
     ) {
-        let mut index = self.path_index.write();
+        let image = self.image();
+        let mut index = image.path_index.write();
         if index.is_none() {
             return;
         }
@@ -37,7 +38,8 @@ impl GraphCore {
             // The CAS could not feed any indexed path — the warm path index stays valid. Stamp it
             // forward so `mark_dirty` recognizes it as current and preserves it (W1.6/P7); without
             // the stamp, the stamp-aware nuke would drop this deliberately-retained cache.
-            self.index_stamps
+            image
+                .index_stamps
                 .path
                 .store(target_version, std::sync::atomic::Ordering::Release);
         }

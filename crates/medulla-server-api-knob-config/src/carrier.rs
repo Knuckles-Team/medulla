@@ -326,11 +326,13 @@ impl CarrierAuthority {
             .then(|| crate::read_scope::tenant_reach(complete, tenant));
         let held = medulla_graph_core::rls::markings_of_scopes(self.scopes());
         move |view: &mut GraphView| {
-            isolation.filter_rows(&self.agent_id, view, Some(&self.read_principal()));
-            if let Some(reach) = reach.as_ref() {
-                crate::read_scope::narrow_to_tenants(view, tenant, reach);
-            }
-            medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
+            view.narrow_also_by_now(|view| {
+                isolation.filter_rows(&self.agent_id, view, Some(&self.read_principal()));
+                if let Some(reach) = reach.as_ref() {
+                    crate::read_scope::narrow_to_tenants(view, tenant, reach);
+                }
+                medulla_graph_core::row_markings::withhold_marked_rows(view, &held);
+            });
             view.reader = format!(
                 "{}\0{}\0{held:?}\0{}\0{}",
                 isolation.read_key(&self.agent_id),
@@ -791,21 +793,31 @@ impl GraphReadAuthority {
                     self.reach
                         .get_or_init(|| crate::read_scope::tenant_reach(view, tenant))
                 });
-            self.isolation
-                .filter_rows(&self.actor, view, self.read_principal().as_ref());
-            // The engine's own System principal reads every tenant; any other reader sees
-            // only its own tenant's rows and those its tenant tree reaches.
-            if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
-                crate::read_scope::narrow_to_tenants(view, carrier.log_owner().0, reach);
-            }
+            view.narrow_also_by_now(|view| self.narrow_rows(view, tenant_reach));
+            view.reader = self.view_cache_key();
+        }
+        #[cfg(not(feature = "security"))]
+        view.narrow_also_by_now(|view| self.withhold_marked_rows(view));
+    }
+
+    /// [`Self::filter_view`] by the rows of one image. The reader reaches the tenants
+    /// `tenant_reach`; `None` for the engine's own identity.
+    #[cfg(feature = "security")]
+    fn narrow_rows(
+        &self,
+        view: &mut GraphView,
+        tenant_reach: Option<&std::collections::BTreeSet<String>>,
+    ) {
+        self.isolation
+            .filter_rows(&self.actor, view, self.read_principal().as_ref());
+        // The engine's own System principal reads every tenant; any other reader sees
+        // only its own tenant's rows and those its tenant tree reaches.
+        if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
+            crate::read_scope::narrow_to_tenants(view, carrier.log_owner().0, reach);
         }
         // MEDULLA-IDENTITY-R944: the markings are asked last, for every row that is left. The
         // notice of a withheld row says neither whose the row is nor of which tenant.
         self.withhold_marked_rows(view);
-        #[cfg(feature = "security")]
-        {
-            view.reader = self.view_cache_key();
-        }
     }
 
     /// Remove from `view`, a view of `core` that other rules have narrowed, the rows of the
@@ -1178,19 +1190,23 @@ impl GraphReadAuthority {
     /// from the attached graph; without one a group admits nobody.
     #[cfg(feature = "security")]
     fn agent_admitted(&self, agent: &str, properties_msgpack: &[u8], is_schema: bool) -> bool {
-        self.isolation.admits_row(
-            agent,
-            properties_msgpack,
-            is_schema,
-            &mut || {
-                self.source.get().map_or_else(Arc::default, |core| {
-                    Arc::new(crate::rights_rows::source_groups(core, &|agent| {
-                        self.isolation.is_system(agent)
-                    }))
-                })
-            },
-            || false,
-        )
+        let admitted = || {
+            self.isolation.admits_row(
+                agent,
+                properties_msgpack,
+                is_schema,
+                &mut || {
+                    self.source.get().map_or_else(Arc::default, |core| {
+                        Arc::new(crate::rights_rows::source_groups(core, &|agent| {
+                            self.isolation.is_system(agent)
+                        }))
+                    })
+                },
+                || false,
+            )
+        };
+        let older = self.source.get().is_some_and(|core| core.is_superseded());
+        admitted() && (!older || medulla_semantic_index::unreadable::at_present(admitted))
     }
 
     /// The tenant leg of the point-read gate, the single-row sibling of the one in
@@ -1265,8 +1281,7 @@ impl GraphReadAuthority {
         let version = core.version();
         let mut view = core.analysis_snapshot();
         self.filter_view(&mut view);
-        let mut projected = GraphCore::new();
-        projected.version = std::sync::atomic::AtomicU64::new(version);
+        let mut projected = GraphCore::copy_of_version(version);
         projected.kept_until_ms = view.kept_until_ms;
         projected.hidden_units = view.hidden_units;
         projected.tenant_reach = view.tenant_reach.clone();

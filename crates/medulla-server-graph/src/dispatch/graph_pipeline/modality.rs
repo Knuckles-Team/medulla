@@ -208,17 +208,13 @@ pub async fn install_modality_committed_image(
     graph_fname: &str,
     result: ResultPayload,
 ) -> Response {
-    match ctx
-        .persistence
-        .read_authoritative_graph_snapshot(graph_fname)
-        .await
-    {
-        Ok(Some((snapshot, version))) => {
-            match ctx.core.install_committed_snapshot(snapshot, version) {
-                Ok(()) => Response::ok(ctx.req_id, result),
-                Err(error) => Response::err(ctx.req_id, error),
-            }
-        }
+    let shown = medulla_server_api::api::persistence::show_stored_graph(
+        ctx.persistence.as_ref(),
+        graph_fname,
+        ctx.core,
+    );
+    match shown.await {
+        Ok(Some(_)) => Response::ok(ctx.req_id, result),
         Ok(None) => Response::err(ctx.req_id, "committed modality image is missing"),
         Err(error) => Response::err(ctx.req_id, error),
     }

@@ -2,19 +2,20 @@ use super::*;
 
 impl GraphCore {
     pub fn invalidate_indexes(&self) {
+        let image = self.live();
         self.write_log.lost();
-        self.rights_mark.changed();
-        *self.label_index.write() = None;
-        *self.node_id_index.write() = None;
-        *self.property_index.write() = None;
-        *self.path_index.write() = None;
+        image.rights_mark.changed();
+        *image.label_index.write() = None;
+        *image.node_id_index.write() = None;
+        *image.property_index.write() = None;
+        *image.path_index.write() = None;
         // perf/row-visibility-index: a wholesale content replacement (e.g.
         // `replace_snapshot`) invalidates the visibility index exactly like the
         // other node-derived caches above — the warm map would otherwise keep
         // serving decisions for a now-superseded image.
         #[cfg(feature = "security")]
         {
-            *self.visibility_index.write() = None;
+            *image.visibility_index.write() = None;
         }
     }
 
@@ -24,7 +25,8 @@ impl GraphCore {
     /// "pure edge batch" path that deliberately skips the node-derived caches via
     /// [`Self::mark_dirty_preserving_indexes`].
     pub(super) fn invalidate_edge_key_index(&self) {
-        *self.edge_key_index.write() = None;
+        let image = self.live();
+        *image.edge_key_index.write() = None;
     }
 
     /// Incrementally maintain the lazy node-derived caches for a committed write batch
@@ -52,6 +54,7 @@ impl GraphCore {
         change: &crate::index::ChangeSet,
         target_version: u64,
     ) {
+        let image = self.live();
         self.write_log.note(change);
         self.judge_rights(change, target_version);
         // Edge dimensions (EH-393): the relationship types every added / removed / cascaded edge
@@ -109,7 +112,7 @@ impl GraphCore {
         }
 
         #[cfg(feature = "result-cache")]
-        self.dep_clock.note_footprint(&footprint, target_version);
+        image.dep_clock.note_footprint(&footprint, target_version);
     }
 
     /// The edge half of a batch's dependency footprint (EH-393). An added edge's types are read
@@ -120,10 +123,11 @@ impl GraphCore {
         &self,
         change: &crate::index::ChangeSet,
     ) -> medulla_query_cache::dep_scope::WriteFootprint {
+        let image = self.live();
         let mut rels = change.removed_edge_rels.clone();
         for edge in &change.added_edges {
             rels.merge(super::txn_edges::pair_edge_rels(
-                &self.edge_properties,
+                &image.edge_properties,
                 &edge.source,
                 &edge.target,
             ));
@@ -157,6 +161,7 @@ impl GraphCore {
         val: Option<&serde_json::Value>,
         target_version: u64,
     ) {
+        let image = self.live();
         // perf/row-visibility-index: unlike the label/property postings below,
         // `row_visibility` tolerates an undecodable blob internally (it returns
         // `RowVisibility::default_public()`, the SAME value `can_see_node` would
@@ -172,11 +177,11 @@ impl GraphCore {
             }
             None => {
                 // Cannot read the added node's content ⇒ cannot target its postings; drop.
-                *self.label_index.write() = None;
-                *self.property_index.write() = None;
+                *image.label_index.write() = None;
+                *image.property_index.write() = None;
             }
         }
-        *self.path_index.write() = None;
+        *image.path_index.write() = None;
     }
 
     /// The dependency-clock footprint of ONE added node.
@@ -245,6 +250,7 @@ impl GraphCore {
         captured: Option<&serde_json::Value>,
         target_version: u64,
     ) {
+        let image = self.live();
         // perf/row-visibility-index: a flat `id -> RowVisibility` map needs no
         // captured value to unfile — unlike the label/property postings (which
         // need to know WHICH postings to remove `id` from), removal here is a
@@ -253,7 +259,7 @@ impl GraphCore {
         self.visibility_index_remove(id, target_version);
         self.label_index_remove(id, captured, target_version);
         self.property_index_remove(id, captured, target_version);
-        *self.path_index.write() = None;
+        *image.path_index.write() = None;
     }
 
     /// The dependency-clock footprint of ONE removed node. An uncaptured removal

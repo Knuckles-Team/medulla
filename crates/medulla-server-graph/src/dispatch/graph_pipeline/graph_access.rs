@@ -312,11 +312,10 @@ pub async fn finalize_graph_op_response(
     // counts are O(1), so this adds no meaningful write-path cost.
     #[cfg(feature = "metrics")]
     if matches!(access, AccessLevel::Write) {
-        let topo = core.topo.read();
         medulla_kernel::metrics::process().set_graph_size(
             graph_name,
-            topo.graph.node_count() as i64,
-            topo.graph.edge_count() as i64,
+            core.node_count() as i64,
+            core.edge_count() as i64,
         );
     }
 

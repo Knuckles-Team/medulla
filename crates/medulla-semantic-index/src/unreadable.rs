@@ -13,11 +13,12 @@
 //! was admitted on ([`CommitRights`]), and a commit is refused when that no longer stands.
 
 use crate::commit_rights::{CommitRights, RightsAtCommit};
+use crate::kept_images::Kept;
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
 /// What a request that needs the vectors of such a graph answers.
@@ -79,6 +80,8 @@ struct Notes {
     committed: AtomicBool,
     rows: Arc<Rows>,
     rights: RightsAtCommit,
+    /// Of a request that only reads: the images it began with.
+    kept: OnceLock<Arc<Kept>>,
 }
 
 impl Notes {
@@ -92,6 +95,7 @@ impl Notes {
                 .map(|outer| Arc::clone(&outer.rows))
                 .unwrap_or_default(),
             rights: rights_at_commit(),
+            kept: outer.map(|outer| outer.kept.clone()).unwrap_or_default(),
             ..Self::default()
         })
     }
@@ -164,6 +168,39 @@ pub fn note_row(fault: RowFault) -> bool {
     };
     notes.rows.fault.fetch_max(fault as u8, Ordering::AcqRel);
     true
+}
+
+/// The image of the graph `graph` the running request reads, when the graph has another by now.
+pub fn kept_image(graph: u64) -> Option<Arc<dyn std::any::Any + Send + Sync>> {
+    SCOPE.with(|scope| scope.borrow().as_ref()?.kept.get()?.image(graph))
+}
+
+/// Run `work` on the graphs as they are now, also in a request that reads an older image.
+pub fn at_present<T>(work: impl FnOnce() -> T) -> T {
+    let present = current().map(|notes| {
+        Arc::new(Notes {
+            only_names: notes.only_names,
+            rows: Arc::clone(&notes.rows),
+            rights: notes.rights.clone(),
+            ..Notes::default()
+        })
+    });
+    within(present, work)
+}
+
+/// The running request waited for a change of a graph: it reads the graphs as they are now.
+pub fn read_anew() {
+    if let Some(kept) = current().and_then(|notes| notes.kept.get().cloned()) {
+        kept.let_go();
+    }
+}
+
+/// The running request turned out to read only: from here on it reads one image of every graph
+/// (MEDULLA-DURABLE-KERNEL-R064.10).
+pub fn read_one_image() {
+    if let Some(notes) = noting() {
+        notes.kept.get_or_init(Kept::begin);
+    }
 }
 
 /// Refuse a commit of the running work when it met a row it can not read.
@@ -326,23 +363,32 @@ impl<F: Future> Watched<F> {
     }
 
     fn on(mut self, rights: RightsAtCommit) -> Self {
-        let rows = self
-            .notes
-            .take()
+        let notes = self.notes.take();
+        let kept = notes
+            .as_ref()
+            .map(|notes| notes.kept.clone())
+            .unwrap_or_default();
+        let rows = notes
             .map(|notes| Arc::clone(&notes.rows))
             .unwrap_or_default();
         self.notes = Some(Arc::new(Notes {
             rows,
             rights,
+            kept,
             ..Notes::default()
         }));
         self
     }
 
-    /// Admit the request to read only: a commit of it is refused.
+    /// Admit the request to read only: a commit of it is refused. It reads one image of every
+    /// graph (MEDULLA-DURABLE-KERNEL-R064.10).
     #[must_use]
     pub fn on_reading(self) -> Self {
-        self.on(RightsAtCommit::reading())
+        let request = self.on(RightsAtCommit::reading());
+        if let Some(notes) = request.notes.as_ref() {
+            notes.kept.get_or_init(Kept::begin);
+        }
+        request
     }
 
     /// Admit the request to read in the turn of a writer, on `rights`: a commit of it is refused.

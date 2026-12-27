@@ -123,7 +123,8 @@ fn properties_of(
     core: &medulla_graph_core::graph::GraphCore,
     node_id: &str,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let blob = core.node_properties.get(node_id)?;
+    let image = core.image();
+    let blob = image.node_properties.get(node_id)?;
     match medulla_types::msgpack::decode_property_value(&blob) {
         Ok(serde_json::Value::Object(map)) => Some(map),
         _ => None,
@@ -142,6 +143,7 @@ impl RepositoryIndexReader for GraphIndexReader {
     fn current_revision(&self, tenant: &str, repository_id: &str) -> Option<String> {
         self.with_tenant_graph(tenant, |core| {
             let mut live: Vec<(String, String)> = core
+                .image()
                 .node_properties
                 .iter()
                 .filter(|entry| entry.key().starts_with(BRANCH_PREFIX))
