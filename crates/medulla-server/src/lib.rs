@@ -86,12 +86,13 @@ pub mod walkthrough_readers;
 /// Verified minimum stack for engine Tokio workers.
 ///
 /// Full multimodal/job publication dispatch can exceed Tokio's 2 MiB default in
-/// debug and instrumented builds. Keep one explicit product value shared by the
+/// debug and instrumented builds. A SQL statement keeps 4 MiB free below each of its
+/// steps, and goes on in a new part of the memory when a worker has less. Keep one explicit product value shared by the
 /// production runtime and exact integration runtimes; environment variables are
 /// not part of this safety contract.
-pub const ENGINE_WORKER_STACK_BYTES: usize = 4 * 1024 * 1024;
+pub const ENGINE_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
 
-const _: () = assert!(ENGINE_WORKER_STACK_BYTES >= 4 * 1024 * 1024);
+const _: () = assert!(ENGINE_WORKER_STACK_BYTES >= 8 * 1024 * 1024);
 
 /// Start the engine's async driver on an explicitly sized stack.
 ///
@@ -184,7 +185,7 @@ mod direct_wire_security_tests {
 
     #[test]
     fn engine_driver_uses_the_verified_stack_contract_and_joins_exactly() {
-        assert_eq!(ENGINE_WORKER_STACK_BYTES, 4 * 1024 * 1024);
+        assert_eq!(ENGINE_WORKER_STACK_BYTES, 8 * 1024 * 1024);
         let driver = spawn_engine_driver(|| 41_u64).unwrap();
         assert_eq!(join_engine_driver(driver).unwrap(), 41);
     }

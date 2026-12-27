@@ -10,8 +10,8 @@ use super::{admit, Piece};
 
 /// The stack that is free below each step into a statement or its plan. A step with less goes on
 /// in a new part of twice the size, so what a step calls that counts no stack of its own has all
-/// of this.
-const RESERVE: usize = 2 * 1024 * 1024;
+/// of this. A chain of 499 parts is copied and dropped on 1.6 MiB of it.
+const RESERVE: usize = 4 * 1024 * 1024;
 
 /// Set [`RESERVE`] for the process, before the first statement is read.
 fn keep_the_reserve() {
