@@ -93,8 +93,6 @@ pub struct RunHistoryEntry {
 pub const PACKAGE_RUN_PREFIX: &str = "package_run/";
 /// Key prefix of every package publication receipt.
 pub const PACKAGE_PUBLICATION_PREFIX: &str = "package_publication/";
-/// Most run rows one package's history reads.
-pub const MAX_PACKAGE_RUNS: usize = 4096;
 
 /// The key prefix of the runs recorded for one package digest.
 pub fn package_run_prefix(digest: &Digest256) -> String {
