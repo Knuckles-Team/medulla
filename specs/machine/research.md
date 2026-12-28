@@ -113,7 +113,7 @@ The workspace holds canonical JSON writers in `medulla-core` (`process_import`) 
 - Ontology files: `crates/medulla-core/ontology/machine-v1.ttl:1` and `crates/medulla-core/ontology/machine-v1.shapes.ttl:1`. Rows MEDULLA-MACHINE-R001.1 to MEDULLA-MACHINE-R004.3, MEDULLA-MACHINE-R010.
 - Lifecycle mirror: `crates/medulla-core/ontology/state-machines-v1.ttl:11287` holds the `MachineLifecycle` block. Row MEDULLA-MACHINE-R005.4.
 - Pattern source: `crates/medulla-mutation-types/src/capacity_lease.rs:363` (`CAPACITY_LEASE_MACHINE`) and `:514` (`apply`).
-- Retired terms: `crates/medulla-h-admin-content/src/namespace_migration.rs` (legacy rewrite) and `:244` (`RETIRED_TERMS`). Rows MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R003.3.
+- Retired terms: `crates/medulla-h-admin-schema/src/retired_terms.rs:14` (`RETIRED_TERMS`, with `rewrite_text` and `NAMESPACE_REWRITES`); the legacy rewrite stood in `crates/medulla-h-admin-content/src/namespace_migration.rs` until `b4cce7b3b8` deleted it with the steps for stores of an earlier format. Rows MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R003.3.
 - Telemetry binding: `crates/medulla-stream/src/telemetry/binding.rs:122` (`ResolutionPolicy::standard`) and `:138` (rule `otel.host`). Row MEDULLA-MACHINE-R001.4.
 - Identity: `crates/medulla-source-types-machine/src/machine/identity.rs` (`normalize_key`), `:210` (`select_key`), `:228` (`machine_iri`), `:243` (`machine_key_iri`). Rows MEDULLA-MACHINE-R002.1, MEDULLA-MACHINE-R002.2, MEDULLA-MACHINE-R002.4.
 - Lifecycle: `crates/medulla-source-types-machine/src/machine/lifecycle.rs` (table), `:127` (`holds`), `:227` (`apply`), `:250` (`derive_event`). Rows MEDULLA-MACHINE-R005.1 to MEDULLA-MACHINE-R005.3.
