@@ -64,6 +64,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
+- [x] T3734 MEDULLA-DURABLE-KERNEL-R034.2 The engine finishes a sealed write its caller did not see end, and the commit it finishes is the one its caller began
 - [x] T052 MEDULLA-DURABLE-KERNEL-R035.1 PgOperationalSurface and a fail-closed PgCompatibilityMatrix are typed
 - [x] T053 MEDULLA-DURABLE-KERNEL-R035.2 pg_dump and pg_restore round trip over the wire
 - [ ] T054 MEDULLA-DURABLE-KERNEL-R035.3 Session and lock catalog views are served read-only (L4 test over .1 and .2)
