@@ -295,6 +295,16 @@ place, and no export from 3.3.5 with an import into 3.3.6 that we have tested.
 - `STORE_FORMAT_TOO_OLD` stands for a store that says it has an earlier format, never for damage. A
   damaged store of 3.3.6 has another code: restore it from a backup, do not start with an empty directory.
 - A backup bundle of 3.3.5 or earlier is refused in the same way, and a restore from it changes nothing.
+  A bundle of an earlier store format is refused at restore with `STORE_FORMAT_TOO_OLD` and restores
+  nothing; the five migration files this line deleted were content steps or a relocated key helper, not
+  the bring-up machinery, which survives but is gated by the format number — bringing earlier bundles
+  up is deferred to 3.3.7 by owner decision. The five files: the four content passes deleted with the
+  abolition of content upgrade (`crates/medulla-h-admin-content/src/namespace_migration.rs`,
+  `crates/medulla-h-admin/src/connector_pack_projection/worker/importer_migration.rs`,
+  `crates/medulla-persistence-catalog-ledgers/src/connector_pack/importer_migration.rs`,
+  `crates/medulla-persistence-ops/src/store_upgrade/owner_record.rs`), and the one key helper relocated
+  into the surviving upgrade code (`crates/medulla-persistence-ops/src/store_upgrade/at_rest.rs`; its
+  `row_cipher` moved verbatim into `crates/medulla-persistence-shardops/src/store_copy_upgrade.rs`).
 - Later releases carry the format of 3.3.6 over (MEDULLA-DURABLE-KERNEL-R070.10).
 - An identity store copied from an earlier build can still hold its delegations inside the
   authorization image. The engine refuses to open it with `RBAC_DELEGATIONS_IN_IMAGE` and leaves it
