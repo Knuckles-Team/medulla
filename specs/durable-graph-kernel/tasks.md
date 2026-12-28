@@ -1596,6 +1596,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Release: 3.3.7.
   - Accept: `pytest tests/scheduler/test_source_sync_kind_served.py::test_one_tick_queues_one_sync_and_an_overlap_is_skipped -q`.
 - [ ] T3181 [US1] MEDULLA-DURABLE-KERNEL-R887.1 Store agent, task and delegation with the schedule.
+- [ ] T3370 [US1] MEDULLA-DURABLE-KERNEL-R887.2 Store a trigger and queue one task per delivery. Bound to crates/medulla-h-jobs/src/jobs/triggers.rs. Size: M, 1 PR, 6 hours
   - Files: `crates/medulla-jobs/src/schedule.rs`, `crates/medulla-h-jobs/src/jobs/schedules.rs`, `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
   - Outcome: The tests must also cover a window without a usable delegation.
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
