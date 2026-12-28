@@ -2708,3 +2708,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: a store with a policy evaluation of the release before gives the new code, the same record with one changed field gives `POLICY_RECORD_TAMPERED`, and a new evaluation of the same policy is accepted
   - Refusal triggers: POLICY_RECORD_EARLIER_FORM, POLICY_RECORD_TAMPERED.
   - Accept: `pytest tests/test_policy_record_forms.py::test_an_unchanged_record_of_an_earlier_release_is_not_called_changed -q`.
+- [ ] T3714 [US7] MEDULLA-DECISION-ENGINE-R915 Gate a promotion on a paired receipt.
+  - Files: `crates/medulla-decision-stats/src/decision/promotion.rs`, new: `tests/decide/test_promotion_receipt_served.py`.
+  - Outcome: The test must offer a better, an equal, a worse and a lucky candidate, and one that wins but loses another measure.
+  - Refusal triggers: PROMOTION_NOT_PROVEN, PROMOTION_REGRESSION, RECEIPT_KEY_MISMATCH.
+  - Accept: `pytest tests/decide/test_promotion_receipt_served.py::test_a_lucky_candidate_is_not_promoted -q`.
+- [ ] T3715 [US7] MEDULLA-DECISION-ENGINE-R916 Keep the judging tasks out of learning.
+  - Files: new: `crates/medulla-decision-stats/src/decision/judging_set.rs`, new: `tests/decide/test_judging_sets_served.py`.
+  - Outcome: The test must plant the same task, a renamed one and a near copy, and read a set without being its judge.
+  - Refusal triggers: JUDGING_TASK_IN_LEARNING, JUDGING_SET_SPENT.
+  - Accept: `pytest tests/decide/test_judging_sets_served.py::test_a_planted_copy_is_refused -q`.

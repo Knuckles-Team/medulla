@@ -112,3 +112,13 @@ lands last.
   - Out of scope: the registry entry kind (ARBORA-CAPACITY-R757), the transport and tensor client (SCION-CENTRALIZED-CAPABILITIES-R062), the endpoint service itself, and the served operation (ARBORA-OPS-R943).
   - Accept: `cargo test -p medulla-infer --features model-inference-endpoint --test endpoint` and `python3 -m pytest tests/test_model_endpoint_provider.py`.
   - Docs: `docs/architecture/model_serving.md` (new), `specs/model-serving/contracts/tensor-inference-endpoint.md`.
+- [ ] T008 [US2] MEDULLA-MODEL-SERVING-R008 Register adapters with their exact base model.
+  - Files: new: `crates/medulla-infer/src/adapter.rs`, new: `tests/test_model_adapter.py`.
+  - Outcome: The test must offer another base, an undeclared file, a file with code and an adapter of another tenant.
+  - Refusal triggers: ADAPTER_BASE_MISMATCH, MODEL_FORMAT_UNSUPPORTED, MODEL_DIGEST_MISMATCH.
+  - Accept: `pytest tests/test_model_adapter.py::test_an_adapter_of_another_base_is_refused -q`.
+- [ ] T009 [US2] MEDULLA-MODEL-SERVING-R009 Judge all dependants of a changed base model.
+  - Files: new: `crates/medulla-infer/src/dependants.rs`, new: `tests/test_base_model_change.py`.
+  - Outcome: The test must change the model under three skills of which one fails, and then go back.
+  - Refusal triggers: RECEIPT_KEY_MISMATCH, RELEASE_SET_INCOMPLETE.
+  - Accept: `pytest tests/test_base_model_change.py::test_a_skill_that_fails_on_the_new_model_stays_out -q`.

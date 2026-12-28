@@ -712,3 +712,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [x] T3547 MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person
 - [x] T3548 MEDULLA-IDENTITY-R943 A changed right acts on the next read
 - [x] T3549 MEDULLA-IDENTITY-R944 Every way to read or write a row asks one rule
+- [ ] T3734 [US6] MEDULLA-IDENTITY-R966 Bind learning to the consent of the owner.
+  - Files: new: `crates/medulla-decision-stats/src/decision/learning_consent.rs`, new: `tests/identity/test_learning_consent_served.py`.
+  - Outcome: The test must use two persons and two tenants, end a consent, delete a source and offer a marked health row.
+  - Refusal triggers: LEARNING_CONSENT_REQUIRED, ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_learning_consent_served.py::test_a_run_of_another_person_teaches_nothing -q`.
