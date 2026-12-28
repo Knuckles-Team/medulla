@@ -17,8 +17,6 @@ from medulla.client import EngineResponseError, SyncMedullaClient
 
 from .test_named_share_served import People
 
-ROW = "MEDULLA-IDENTITY-R962"
-
 
 @pytest.fixture
 def people() -> Iterator[People]:
@@ -65,7 +63,7 @@ def shown(client: SyncMedullaClient, node: str) -> bool:
     return said["by id"]
 
 
-@pytest.mark.spec(ROW)
+@pytest.mark.spec("MEDULLA-IDENTITY-R962")
 @pytest.mark.parametrize("share", ["private", "tenant"])
 def test_who_reads_the_catalog_node_is_who_reads_the_query(
     people: People, share: str
@@ -85,7 +83,7 @@ def test_who_reads_the_catalog_node_is_who_reads_the_query(
             put(people.clients["owner"], share, query.split(":")[1])
 
 
-@pytest.mark.spec(ROW)
+@pytest.mark.spec("MEDULLA-IDENTITY-R962")
 def test_each_version_has_the_share_it_was_published_with(people: People) -> None:
     owner, other = people.clients["owner"], people.clients["a"]
     name = f"mine-{uuid.uuid4().hex}"
