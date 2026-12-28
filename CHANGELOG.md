@@ -296,6 +296,79 @@ place, and no export from 3.3.5 with an import into 3.3.6 that we have tested.
   damaged store of 3.3.6 has another code: restore it from a backup, do not start with an empty directory.
 - A backup bundle of 3.3.5 or earlier is refused in the same way, and a restore from it changes nothing.
 - Later releases carry the format of 3.3.6 over (MEDULLA-DURABLE-KERNEL-R070.10).
+- An identity store copied from an earlier build can still hold its delegations inside the
+  authorization image. The engine refuses to open it with `RBAC_DELEGATIONS_IN_IMAGE` and leaves it
+  unchanged (MEDULLA-IDENTITY-R742.4). It stands beside the break above, which refuses every
+  directory of 3.3.5 or earlier in any case.
+
+## Security (3.3.6): the right to share, the right to administer and the login of an open connection
+
+- `ListPathGrants` refuses `ACCESS_DENIED` for a repository its caller may not read, where it
+  answered an empty list before; a listing that names no repository leaves out the grants on the
+  repositories the caller may not read. `SetPathGrant` needs the administrator capability, the
+  right a grant on the graph itself needs, for a grant and for a removal (MEDULLA-SCM-R007.2). A
+  client keyed on the old empty-list answer now sees a refusal.
+- Whether a request may administer is decided once at the request boundary, of both the token scope
+  and the stored capability. The refusal keeps the stable code `ACCESS_DENIED` and adds
+  `ADMIN_RIGHT_MISSING`, which names the half that is missing: the token has no administrator scope,
+  or the person has no administrator capability in the engine (MEDULLA-IDENTITY-R945). Clients
+  keying on the `ACCESS_DENIED` text see the new suffix after it. Health names the graphs its
+  caller may read, the readiness probe names none, and the resource page shows every graph only to
+  an administrator (MEDULLA-IDENTITY-R779.4, MEDULLA-OBSERVE-R007.8).
+- An open SQL or Bolt connection ends with its login. Each listener remembers the login a
+  connection signed in with and asks before every statement whether it still stands. A login that
+  was revoked, or whose principal was disabled, runs no statement and commits nothing more; a
+  connection that waits is told the reason and closed (MEDULLA-IDENTITY-R789.1). A long-lived SQL
+  client can be cut mid-use where it previously ran to completion.
+
+## Security (3.3.6): only the roles of named clients count
+
+The roles of every client in a token no longer count: the realm roles always count, and the roles
+of the clients `MEDULLA_OIDC_ROLE_CLIENTS` names. Without the setting, the roles of the client
+named like the audience count. A role held in another service opens nothing in the engine any
+more. A deployment whose role-holding client is not named like the audience sets
+`MEDULLA_OIDC_ROLE_CLIENTS`; docs/deployment.md documents it (MEDULLA-IDENTITY-R001.2).
+
+## Security (3.3.6): every graph a request names is asked at one door
+
+Many methods opened a graph a field named, and some the graph they were addressed to, without
+asking whether the caller has a share in it; a foreign graph and a graph nobody created were
+refused in different words, which told that the graph exists. The request boundary now asks once,
+before anything opens, reads or proposes, and a graph the caller may not read is refused in the
+words of a graph of others, whether it exists or not. Statements, change envelopes and decisions
+ask the right to the graphs inside them: a decision asks the right to every graph its free text
+names, and a graph nobody created is refused in the words of a graph of others unless the caller
+may create it. SQL, Bolt and GraphQL subscriptions ask the right to a graph before they open it,
+in the words of the request boundary; the code of their refusals stays. A path grant narrows the
+right to a graph and no longer replaces it (MEDULLA-IDENTITY-R779.3).
+
+## Changed (3.3.6): every query, statement and mining job has a limit of its size and its work
+
+A text is measured before a parser sees it: its length, how deeply it nests and how long its
+chains are; a finished tree is counted without recursion before it is planned. A query above a
+limit is refused `QUERY_TOO_COMPLEX`, which names the number, the limit and the setting. The
+dearer graph algorithms and the mining methods have a limit of steps and of memory from the
+configuration: the refusal is `ALGORITHM_LIMIT_EXCEEDED` and names both, and a mining job ends
+`work_limit_exceeded`. Requests are limited before the sign-in is checked
+(MEDULLA-FEDERATED-QUERY-R769, MEDULLA-FEDERATED-QUERY-R770, MEDULLA-IDENTITY-R760.44). The new
+settings `query.nesting_limit`, `query.chain_limit`, `mining.steps`, `mining.memory_bytes`,
+`graph.algorithm_rounds`, `graph.path_steps`, `graph.pattern_matches`, `graph.pattern_nodes`,
+`graph.pattern_steps`, `wire.sign_in_connections`, `wire.sign_in_timeout_ms`,
+`control_lease.question_max_secs` and `decision_log.rows_in_memory` bound them, each with a
+default and a bound; the contract table lists them all.
+
+## Changed (3.3.6): the engine finishes the commits a stop left half written
+
+A write over several graphs or stores, a transaction, a SPARQL update over several graphs, a SQL
+commit over rows and nodes or a curation proposal, is judged and sealed before its first part, and
+the seal names its caller. When the process stops between two parts, or a part is refused, the
+engine finishes exactly the sealed plan for that caller: at its next start, before any listener
+opens, and in a sweep while it runs. The caller needs to do nothing; a repeat gets the same answer.
+A write the engine cannot finish ends after its attempts: its receipt names the parts written and
+the parts missing, `AuditList` lists it under `receipt.refused`, and every repeat answers the same
+refusal. The settings `receipt.sweep_secs`, `receipt.page`, `receipt.attempts`,
+`receipt.attempt_secs` and `receipt.keep_unwritten_secs` bound the sweep
+(MEDULLA-DURABLE-KERNEL-R034.2).
 
 ---
 
@@ -1346,10 +1419,12 @@ error is not known until then: read before you send it again. See
 - A write that one of the graphs cannot take is refused before any graph is written.
 - If a commit stops after a graph was written, for example on a storage fault, the answer is
   `TRANSACTION_PARTIALLY_COMMITTED`. It names the graphs that were written and the one that refused.
-  Repeat `Commit` with the same transaction id and idempotency key, as the same caller, to write the
-  missing graphs. The plan of the transaction is stored: the repeat has no time limit, and it works
-  after the time limit of an open transaction and after a restart. The engine does not finish such a
-  transaction by itself, also not after a crash.
+  The engine finishes such a commit by itself now: at its next start, before any listener opens, and
+  in a sweep while it runs, exactly the sealed plan for the caller it was admitted for. The caller
+  needs to do nothing; a repeat of `Commit` with the same transaction id and idempotency key, as the
+  same caller, gets the same answer. The plan of the transaction is stored: the repeat has no time
+  limit, and it works after the time limit of an open transaction and after a restart
+  (MEDULLA-DURABLE-KERNEL-R034.2).
 - A SPARQL update over several graphs that is refused or compensated no longer writes the earlier
   content back into a graph that it had not written, or that another writer has changed since. In the
   second case the answer is `TRANSACTION_PARTIALLY_COMMITTED` and names the graph. Do not repeat the
