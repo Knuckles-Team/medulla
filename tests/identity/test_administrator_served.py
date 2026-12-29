@@ -51,7 +51,7 @@ def _connect(agent: str, scopes: list[str]) -> SyncMedullaClient:
 
 
 @pytest.fixture
-def person(dedicated_engine: Any) -> str:
+def person() -> str:
     """A registered person without the administrator capability."""
     name = f"service:person-{uuid.uuid4().hex[:8]}"
     register_commons_agents(name)
@@ -59,7 +59,7 @@ def person(dedicated_engine: Any) -> str:
 
 
 @pytest.fixture
-def system(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def system() -> Iterator[SyncMedullaClient]:
     opened = SyncMedullaClient.connect(verified_context=request_context())
     yield opened
     opened.close()

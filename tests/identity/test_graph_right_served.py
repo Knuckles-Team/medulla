@@ -58,7 +58,7 @@ def sent_as_written(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def stranger(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def stranger() -> Iterator[SyncMedullaClient]:
     """A client of a registered person that has a share in the commons only."""
     register_commons_agents(STRANGER)
     context = request_context(agent_id=STRANGER)
@@ -68,7 +68,7 @@ def stranger(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
 
 
 @pytest.fixture
-def writer(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def writer() -> Iterator[SyncMedullaClient]:
     """The same without the right to create a graph."""
     name = f"service:writer-{uuid.uuid4().hex[:8]}"
     register_commons_agents(name)
@@ -79,7 +79,7 @@ def writer(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
 
 
 @pytest.fixture
-def graph(dedicated_engine: Any) -> str:
+def graph() -> str:
     name = f"right-{uuid.uuid4().hex[:8]}"
     system = SyncMedullaClient.connect(verified_context=request_context())
     try:
@@ -128,14 +128,15 @@ def _paths(method: str) -> list[list[str]]:
 
 
 def _of_the_tenant(value: Any) -> Any:
-    """The request with the tenant of the tests in each field that names one, so no form is
-    refused for its tenant before the graph is looked at."""
+    """The request with the tenant of the tests in each field that names
+    one, so no form is refused for its tenant before the graph is looked at."""
     if isinstance(value, list):
         return [_of_the_tenant(entry) for entry in value]
     # A digest covers the tenant of an identity.
     if not isinstance(value, dict) or "identity_digest" in value:
         return value
-    # Who decides is the caller, or the request is refused before its graph is looked at.
+    # Who decides is the caller, or the request is refused before its graph
+    # is looked at.
     own = dict.fromkeys(("tenant", "tenant_ref", "tenant_id"), TEST_TENANT)
     own["approver"] = STRANGER
     return {
@@ -397,9 +398,7 @@ def test_a_method_the_door_asks_nothing_about_does_not_use_its_graph(
     assert not wrong, _told(wrong)
 
 
-def test_an_importer_without_a_right_to_the_graph_imports_its_pack(
-    dedicated_engine: Any, graph: str
-) -> None:
+def test_an_importer_without_a_right_to_the_graph_imports_its_pack(graph: str) -> None:
     """A pack belongs to the tenant: the graph of the request says nothing."""
 
     async def imported() -> dict[str, Any]:
