@@ -82,7 +82,7 @@ def engine_env() -> dict[str, str]:
 
 
 @pytest.fixture
-def governor(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def governor() -> Iterator[SyncMedullaClient]:
     """A person that governs decisions and has a share in the commons only."""
     name = f"service:governor-{uuid.uuid4().hex[:8]}"
     role = "suite:decision-governor"
@@ -108,7 +108,7 @@ def governor(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
 
 
 @pytest.fixture
-def owner(dedicated_engine: Any) -> Iterator[SyncMedullaClient]:
+def owner() -> Iterator[SyncMedullaClient]:
     opened = SyncMedullaClient.connect(verified_context=request_context())
     yield opened
     opened.close()
@@ -156,7 +156,7 @@ def template(owner: SyncMedullaClient) -> dict[str, Any]:
         **scope,
         "attempt_nonce": uuid.uuid4().hex * 2,
     }
-    end = {"node_id": "done", "kind": "end"}
+    end: dict[str, Any] = {"node_id": "done", "kind": "end"}
     end |= {"deps_contract": None, "output_contract": None}
     shape = {"entry_node": "done", "nodes": [end], "edges": [], "max_iterations": 1}
     drafted = {
