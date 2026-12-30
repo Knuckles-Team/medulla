@@ -85,6 +85,7 @@ indexmap = { version = "2.14.2", features = ["serde"] }
 itertools = { version = "0.13.0" }
 libc = { version = "0.2.191" }
 libm = { version = "0.2.16", features = ["force-soft-floats"] }
+lock_api = { version = "0.4.14", features = ["arc_lock"] }
 log = { version = "0.4.34", default-features = false, features = ["std"] }
 lz4_flex = { version = "0.13.1", default-features = false, features = ["frame"] }
 matrixmultiply = { version = "0.3.11", features = ["cgemm"] }
@@ -102,6 +103,7 @@ object = { version = "0.39.1", default-features = false, features = ["read", "un
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
+parking_lot = { version = "0.12.5", features = ["arc_lock"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
 percent-encoding = { version = "2.3.2" }
 petgraph = { version = "0.8.3", features = ["serde-1"] }
@@ -238,6 +240,7 @@ indexmap = { version = "2.14.2", features = ["serde"] }
 itertools = { version = "0.13.0" }
 libc = { version = "0.2.191" }
 libm = { version = "0.2.16", features = ["force-soft-floats"] }
+lock_api = { version = "0.4.14", features = ["arc_lock"] }
 log = { version = "0.4.34", default-features = false, features = ["std"] }
 lz4_flex = { version = "0.13.1", default-features = false, features = ["frame"] }
 matrixmultiply = { version = "0.3.11", features = ["cgemm"] }
@@ -255,6 +258,7 @@ object = { version = "0.39.1", default-features = false, features = ["read", "un
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
+parking_lot = { version = "0.12.5", features = ["arc_lock"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
 percent-encoding = { version = "2.3.2" }
 petgraph = { version = "0.8.3", features = ["serde-1"] }

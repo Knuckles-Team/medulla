@@ -100,7 +100,7 @@ pub const IMPACT_WATCH_LABEL: &str = "ImpactWatch";
 const SCHEDULE_LABEL: &str = "Schedule";
 const SCHEDULE_BODY: &str = "schedule_body";
 
-use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY};
+use medulla_graph_core::rls::{BROUGHT_IN_BY_KEY, ENGINE_RECORD_KEY, TENANT_PARENT_LABEL};
 
 /// The first key of `row` that decides who sees or owns a row: its owner, sharing, tenant of
 /// the owner, markings and source access, and the notices the read rules themselves write. A
@@ -134,8 +134,6 @@ pub fn row_rule_key(row: &serde_json::Map<String, serde_json::Value>) -> Option<
         .map(String::as_str)
         .find(|key| SHARING.contains(key) || OTHERS.contains(key))
 }
-
-pub use medulla_graph_core::rls::TENANT_PARENT_LABEL;
 
 /// `method` as the rules here judge it: a create that leaves a stored row alone is the write of
 /// its row when the graph holds none, and no write otherwise.

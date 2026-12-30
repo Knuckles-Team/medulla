@@ -97,7 +97,7 @@ const RIGHT_ROWS_KEPT: usize = 8;
 
 fn holds_rights(id: &str, row: &[u8]) -> bool {
     use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
-    use medulla_row_guards::authority_guard::TENANT_PARENT_LABEL;
+    use medulla_graph_core::rls::TENANT_PARENT_LABEL;
     id.starts_with(medulla_graph_core::rls::SOURCE_GROUP_NODE_PREFIX)
         || [ASSIGNMENT_LABEL, TENANT_PARENT_LABEL]
             .iter()

@@ -81,9 +81,8 @@ KEPT: dict[str, tuple[str, ...]] = {
         "medulla-sql/providers:CachedTables",
         "medulla-sql/providers:SqlCache",
     ),
-    "the rows that say who has a right, for the judge of the rows; no answer holds one": (
-        "medulla-h-sparql/stored_source:RIGHT_ROWS",
-    ),
+    "the rows that say who has a right, for the judge of the rows; "
+    "no answer holds one": ("medulla-h-sparql/stored_source:RIGHT_ROWS",),
     "blocks a caller stored itself, under its tenant and the digest of the block": (
         "medulla-kvcache/tiered:TieredCache",
         "medulla-wire-msg/mod:KvCacheStore",
@@ -95,6 +94,7 @@ KEPT: dict[str, tuple[str, ...]] = {
     ),
     "work of the engine itself: open stores, leases, schedules, hooks, counts": (
         "medulla-ann-codes/door:REGISTRY",
+        "medulla-semantic-index/kept_images:READERS",
         "medulla-semantic-index/unreadable:ENGINE_TASKS",
         "medulla-types-contract/readiness_report:CLOSED_GRAPHS",
         "medulla-types-contract/readiness_report:DAMAGED_RECORDS",

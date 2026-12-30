@@ -1042,10 +1042,10 @@ pub struct ProposalListRequest {
     #[serde(default)]
     pub kind: Option<ProposalKind>,
     /// The `next_cursor` of the previous page.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
     /// How many entries the page holds, at most and without a word 500.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
 }
 
