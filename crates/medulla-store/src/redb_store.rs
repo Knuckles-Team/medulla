@@ -157,8 +157,9 @@ pub use audit::{
 };
 #[cfg(feature = "security")]
 pub use operation_audit::{
-    audit_error_on_wire, audit_refusal_of_event, audit_writer_unavailable, operation_audit_append, operation_audit_list,
-    operation_audit_read, read_audit_chain_scope, AuditScope, OperationAuditEvent, ReadAuditChain,
+    audit_error_on_wire, audit_refusal_of_event, audit_writer_unavailable, operation_audit_append,
+    operation_audit_list, operation_audit_read, read_audit_chain_scope, AuditScope,
+    OperationAuditEvent, ReadAuditChain,
 };
 pub use shard::{Shard, ShardWrite};
 // ── Cross-shard 2PC durable rows (CONCEPT:MEDULLA-KG.storage.lane-n-increment) — pure, server-INDEPENDENT ──

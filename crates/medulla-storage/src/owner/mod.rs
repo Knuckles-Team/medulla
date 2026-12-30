@@ -2,8 +2,8 @@
 //! grants that bind one logical serving scope to one physical owner file.
 
 pub mod agent_library_upgrade;
-pub mod blob_shared;
 pub mod at_rest;
+pub mod blob_shared;
 pub mod contract;
 pub mod domain;
 pub mod grant;
