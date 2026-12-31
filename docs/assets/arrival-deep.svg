@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="deep-title deep-desc">
+  <title id="deep-title">The last four hops, engine by engine</title>
+  <desc id="deep-desc">The deep dive into the arrival: the owl reasoner deriving the reachability closure from token to secret to service to hostname to customer, the shacl shapes checking owner, rotation and revocation for every exposed secret, the prover proving the rotation order in Lean, and the decision outcomes sealing the verdict.</desc>
+  <style>
+    .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
+    .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    .body { fill: var(--foreground, #111111); font-weight: 400; text-anchor: start; }
+    .sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: start; }
+    .end { text-anchor: end; }
+    .chip { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    .chip-accent { stroke-width: 3; }
+    .chip-label { fill: var(--foreground, #111111); font-weight: 700; text-anchor: middle; }
+    .chip-sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: middle; }
+    .connector { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 3; }
+    .arrow { fill: var(--border, #c5cfc1); stroke: none; }
+    .caption { fill: var(--muted-foreground, #738170); font-weight: 600; text-anchor: middle; }
+    .band { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 2; stroke-dasharray: 10 7; }
+    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+  </style>
+  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
+  <text class="kicker" x="60" y="64" font-size="24">the arrival · the deep dive</text>
+  <text class="title" x="60" y="102" font-size="34">The last four hops, engine by engine</text>
+    <rect x="46" y="152" width="5" height="66" rx="2" style="fill: #04bd88"/>
+    <text class="head" x="64" y="168" font-size="16">Owl reasoner</text>
+    <text class="sub" x="64" y="190" font-size="13.5">OWL rules run over the graph and derive the reachability closure: token to secret to service to hostname to customer</text>
+    <rect x="46" y="228" width="5" height="66" rx="2" style="fill: #3e634f"/>
+    <text class="head" x="64" y="244" font-size="16">Shacl shapes</text>
+    <text class="sub" x="64" y="266" font-size="13.5">the rules every fact must satisfy: each exposed secret carries an owner, a rotation and a revocation</text>
+    <rect x="46" y="304" width="5" height="66" rx="2" style="fill: #2a5c75"/>
+    <text class="head" x="64" y="320" font-size="16">Prover</text>
+    <text class="sub" x="64" y="342" font-size="13.5">the check that proves a claim in Lean: the rotation order never leaves a running service without a valid credential</text>
+    <rect x="46" y="380" width="5" height="66" rx="2" style="fill: #963f37"/>
+    <text class="head" x="64" y="396" font-size="16">Decision outcomes</text>
+    <text class="sub" x="64" y="418" font-size="13.5">the sealed verdicts of the walk: what was reached, what failed, and what was decided</text>
+    <text class="head" x="60" y="494" font-size="15">the closure the owl reasoner derives</text>
+    <rect class="chip chip-accent" x="40" y="514" width="203" height="56" rx="12" style="stroke: #963f37"/>
+    <text class="chip-label" x="141" y="547" font-size="13">token</text>
+    <line class="connector" x1="247" y1="542" x2="263" y2="542"/>
+    <polygon class="arrow" points="273,542 261,536 261,548"/>
+    <rect class="chip" x="277" y="514" width="203" height="56" rx="12"/>
+    <text class="chip-label" x="378" y="547" font-size="13">secret</text>
+    <line class="connector" x1="484" y1="542" x2="500" y2="542"/>
+    <polygon class="arrow" points="510,542 498,536 498,548"/>
+    <rect class="chip" x="514" y="514" width="203" height="56" rx="12"/>
+    <text class="chip-label" x="615" y="547" font-size="13">service</text>
+    <line class="connector" x1="721" y1="542" x2="737" y2="542"/>
+    <polygon class="arrow" points="747,542 735,536 735,548"/>
+    <rect class="chip" x="751" y="514" width="203" height="56" rx="12"/>
+    <text class="chip-label" x="852" y="547" font-size="13">hostname</text>
+    <line class="connector" x1="958" y1="542" x2="974" y2="542"/>
+    <polygon class="arrow" points="984,542 972,536 972,548"/>
+    <rect class="chip" x="988" y="514" width="203" height="56" rx="12"/>
+    <text class="chip-label" x="1089" y="547" font-size="13">customer</text>
+    <text class="caption" x="660" y="806" font-size="16">the owl reasoner derives what the token reaches, the shacl shapes guard every secret, the prover proves the rotation safe</text>
+</svg>

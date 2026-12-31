@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="deep-title deep-desc">
+  <title id="deep-title">The audit chain, page by page</title>
+  <desc id="deep-desc">The deep dive into durable truth: atomic writes read back in one transaction, the hash-chained audit log with a sequence number and the previous hash, tamper-evidence a verify walk reports, provenance riding with every claim, and a fails-closed refusal of untrusted sources.</desc>
+  <style>
+    .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
+    .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    .body { fill: var(--foreground, #111111); font-weight: 400; text-anchor: start; }
+    .sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: start; }
+    .end { text-anchor: end; }
+    .chip { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    .chip-accent { stroke-width: 3; }
+    .chip-label { fill: var(--foreground, #111111); font-weight: 700; text-anchor: middle; }
+    .chip-sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: middle; }
+    .connector { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 3; }
+    .arrow { fill: var(--border, #c5cfc1); stroke: none; }
+    .caption { fill: var(--muted-foreground, #738170); font-weight: 600; text-anchor: middle; }
+    .band { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 2; stroke-dasharray: 10 7; }
+    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+  </style>
+  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
+  <text class="kicker" x="60" y="64" font-size="24">durable truth · the deep dive</text>
+  <text class="title" x="60" y="102" font-size="34">The audit chain, page by page</text>
+    <text class="head" x="60" y="146" font-size="15">the audit chain, page by page</text>
+    <rect class="chip" x="60" y="162" width="280" height="60" rx="12"/>
+    <text class="chip-label" x="200" y="188" font-size="13">seq 104</text>
+    <text class="chip-sub" x="200" y="207" font-size="11.5">cites seq 103 by its hash</text>
+    <line class="connector" x1="344" y1="192" x2="384" y2="192"/>
+    <polygon class="arrow" points="394,192 382,186 382,198"/>
+    <rect class="chip" x="394" y="162" width="280" height="60" rx="12"/>
+    <text class="chip-label" x="534" y="188" font-size="13">seq 105</text>
+    <text class="chip-sub" x="534" y="207" font-size="11.5">cites seq 104 by its hash</text>
+    <line class="connector" x1="678" y1="192" x2="718" y2="192"/>
+    <polygon class="arrow" points="728,192 716,186 716,198"/>
+    <rect class="chip" x="728" y="162" width="280" height="60" rx="12"/>
+    <text class="chip-label" x="868" y="188" font-size="13">seq 106</text>
+    <text class="chip-sub" x="868" y="207" font-size="11.5">cites seq 105 by its hash</text>
+    <line class="connector" x1="1002" y1="192" x2="1058" y2="192" stroke-dasharray="8 6"/>
+    <rect class="chip chip-accent" x="1062" y="162" width="198" height="60" rx="12" style="stroke: #963f37"/>
+    <text class="chip-label" x="1161" y="188" font-size="13">a break</text>
+    <text class="chip-sub" x="1161" y="207" font-size="11.5">verify stops at the first break</text>
+    <rect x="46" y="260" width="5" height="52" rx="2" style="fill: #2a5c75"/>
+    <text class="head" x="64" y="276" font-size="16">Atomic writes</text>
+    <text class="sub" x="64" y="298" font-size="13.5">every write commits atomically: you read your own writes back, in one transaction</text>
+    <rect x="46" y="322" width="5" height="52" rx="2" style="fill: #3e634f"/>
+    <text class="head" x="64" y="338" font-size="16">Audit chain</text>
+    <text class="sub" x="64" y="360" font-size="13.5">every mutation rides a hash-chained log: a sequence number and the previous hash</text>
+    <rect x="46" y="384" width="5" height="52" rx="2" style="fill: #963f37"/>
+    <text class="head" x="64" y="400" font-size="16">Tamper-evident</text>
+    <text class="sub" x="64" y="422" font-size="13.5">a break in the chain shows and never hides; a verify walk reports OK or the first break</text>
+    <rect x="46" y="446" width="5" height="52" rx="2" style="fill: #78520a"/>
+    <text class="head" x="64" y="462" font-size="16">Provenance</text>
+    <text class="sub" x="64" y="484" font-size="13.5">the trail a fact keeps back to the source it came from, riding along with every claim</text>
+    <rect x="46" y="508" width="5" height="52" rx="2" style="fill: #04bd88"/>
+    <text class="head" x="64" y="524" font-size="16">Fails closed</text>
+    <text class="sub" x="64" y="546" font-size="13.5">a source that cannot be trusted refuses the read</text>
+    <text class="caption" x="660" y="806" font-size="16">the audit chain is a numbered page citing the page before it; provenance names the source; Medulla fails closed</text>
+</svg>
