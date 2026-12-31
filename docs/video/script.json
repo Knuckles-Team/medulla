@@ -1,19 +1,506 @@
 {
-  "topic": "Medulla — the durable knowledge engine",
+  "topic": "Medulla \u2014 the durable knowledge engine",
   "voice": "af_heart",
   "speed": 165,
   "sentences": [
-    {"beat": "hook", "source": "README.md", "text": "Medulla is a database that remembers why every fact is true.", "scene": {"kind": "title", "ref": "repo"}},
-    {"beat": "framing", "source": "README.md", "text": "It is a Rust-native engine for connected, evidence-rich data.", "scene": {"kind": "quote", "ref": "sentence"}},
-    {"beat": "what", "source": "README.md", "text": "Graph records, relational tables, RDF knowledge, vectors, time series, events and media live in one engine.", "scene": {"kind": "diagram", "ref": "docs/assets/engine-architecture.svg"}},
-    {"beat": "what", "source": "README.md", "text": "You query it with UQL, SQL, SPARQL, Cypher, GraphQL or a typed client.", "scene": {"kind": "code", "ref": "docs/interfaces/sparql.md#L33-L38"}},
-    {"beat": "evidence", "source": "README.md", "text": "Evidence carries a weight; the engine checks the bound and the proof receipt.", "scene": {"kind": "code", "ref": "crates/medulla-decision-statistical-types/src/claims.rs#L257-L271"}},
-    {"beat": "connect", "source": "README.md", "text": "In the canopy, medulla carries its own contract: spec families with their counts.", "scene": {"kind": "canopy", "ref": "canopy:medulla"}},
-    {"beat": "connect", "source": "README.md", "text": "The household walk: meals, money and calendars, joined hop by hop.", "scene": {"kind": "chain", "ref": "catalogue:UC-Q17"}},
-    {"beat": "use", "source": "README.md", "text": "The specs are the product: every row counted, the decision engine the deepest.", "scene": {"kind": "stat", "ref": "specs"}},
-    {"beat": "use", "source": "README.md", "text": "One walk proves the engine: a cable repair and a port week, vessels to forecast.", "scene": {"kind": "chain", "ref": "catalogue:UC-Q11"}},
-    {"beat": "start", "source": "README.md", "text": "Start with one install: pip install medulla, then import medulla.", "scene": {"kind": "terminal", "ref": "pip install medulla"}},
-    {"beat": "start", "source": "README.md", "text": "The platform wheel carries the native server, so the engine runs in-process.", "scene": {"kind": "terminal", "ref": "python -c \"from medulla.server_binary import resolve_server_binary; print(resolve_server_binary())\""}},
-    {"beat": "callback", "source": "README.md", "text": "One durable store. Many query surfaces. Every claim answerable.", "scene": {"kind": "endcard", "ref": "links"}}
+    {
+      "beat": "thesis",
+      "source": "README.md",
+      "text": "Medulla is the database that remembers why every fact is true.",
+      "scene": {
+        "kind": "title",
+        "ref": "repo"
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "README.md",
+      "text": "One engine carries many roles at once; this film walks them in order.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg"
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "README.md",
+      "text": "First role, a graph database: facts, edges and evidence live together, queried as one connected shape.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg",
+        "light": [
+          "Graph database"
+        ]
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "docs/interfaces/ontology.md",
+      "text": "Second, a reasoning engine: OWL and RDF rules derive what the data implies, and keep the derivation.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg",
+        "light": [
+          "Reasoning engine"
+        ]
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "docs/interfaces/memory.md",
+      "text": "Third, an agent memory store: episodes consolidate into semantic memory, retrieved with their provenance.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg",
+        "light": [
+          "Agent memory store"
+        ]
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "docs/interfaces/kvcache.md",
+      "text": "Fourth, a context engine: a tiered KV-block cache keyed by token-hash, shared across inference instances.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg",
+        "light": [
+          "Context engine"
+        ]
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "README.md",
+      "text": "And many more: vectors, time, provenance and multimodal records, all in one durable store.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg",
+        "light": [
+          "And many more"
+        ]
+      }
+    },
+    {
+      "beat": "roles",
+      "source": "README.md",
+      "text": "The roles share one store, so a fact reasoned, cached or remembered is the same fact wearing one hat.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg"
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "You learn one query language for all of it: UQL.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "UQL"
+        ]
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "UQL is a pure front-end: your question parses to the exact plan the structured API runs, with no new execution path.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "parse",
+          "plan"
+        ]
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "A query is a pipeline: a source seeds candidates, stages transform them, all in one RowSet currency.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "pipeline"
+        ]
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "The engine speaks SPARQL over RDF, SQL over rows and Cypher over property graphs natively; UQL stages compose them.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "SPARQL",
+          "SQL",
+          "Cypher"
+        ]
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "Every plan operator has a UQL spelling, proven by an executable contract that walks every variant.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "UQL",
+          "plan"
+        ]
+      }
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "And the answer arrives with provenance: the trail back to every source it came from.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg",
+        "light": [
+          "answer + provenance"
+        ]
+      }
+    },
+    {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "Medulla hosts OWL ontologies, maps them onto the property graph, and reasons over them in-engine.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg",
+        "light": [
+          "OWL/RDFS",
+          "property graph"
+        ]
+      }
+    },
+    {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "The EL and RL profiles run as a bounded fixpoint closure: subclass, inverse and transitivity, evaluated semi-naively.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg",
+        "light": [
+          "fixpoint closure"
+        ]
+      }
+    },
+    {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "Every derived fact carries confidence weighting, and Ebbinghaus time-decay keeps old derivations honest.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg",
+        "light": [
+          "derived facts"
+        ]
+      }
+    },
+    {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "Add an axiom and the closure extends incrementally: materialization keeps the derived truth current.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg",
+        "light": [
+          "incremental"
+        ]
+      }
+    },
+    {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "Then query the reason: SPARQL, REASON and SQL read the same closure, in pure Rust, in-engine.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg",
+        "light": [
+          "SPARQL \u00b7 REASON \u00b7 SQL"
+        ]
+      }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/kvcache.md",
+      "text": "For agents, Medulla is a context engine: a tiered KV-block cache that parallel inference instances share by token-hash.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg",
+        "light": [
+          "agent loop",
+          "KV cache"
+        ]
+      }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/kvcache.md",
+      "text": "The cache is tiered, GPU to CPU to engine: hot blocks stay warm, and an out-of-memory offloads to RAM or disk.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg",
+        "light": [
+          "KV cache"
+        ]
+      }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/kvcache.md",
+      "text": "Context optimization dedups by prefix: shared blocks are stored once and reused across every instance.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg",
+        "light": [
+          "context optimization"
+        ]
+      }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/memory.md",
+      "text": "Memory lives in the graph: episodes consolidate into semantic memory, with importance decay and reinforcement.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg",
+        "light": [
+          "memory graph"
+        ]
+      }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/memory.md",
+      "text": "An agent wakes able to say what it knew, when it knew it, and why it trusted it.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg",
+        "light": [
+          "agent loop",
+          "memory graph"
+        ]
+      }
+    },
+    {
+      "beat": "truth",
+      "source": "docs/north_star.md",
+      "text": "Every write commits atomically: you read your own writes back, in one transaction.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg",
+        "light": [
+          "write"
+        ]
+      }
+    },
+    {
+      "beat": "truth",
+      "source": "docs/concepts.md",
+      "text": "Every mutation rides a hash-chained audit log: a sequence number and the previous hash.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg",
+        "light": [
+          "audit chain"
+        ]
+      }
+    },
+    {
+      "beat": "truth",
+      "source": "docs/concepts.md",
+      "text": "The log is tamper-evident by construction: a break in the chain shows, it never hides.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg",
+        "light": [
+          "tamper-evident"
+        ]
+      }
+    },
+    {
+      "beat": "truth",
+      "source": "README.md",
+      "text": "Provenance rides along: every fact keeps its trail back to the source it came from.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg",
+        "light": [
+          "provenance"
+        ]
+      }
+    },
+    {
+      "beat": "truth",
+      "source": "docs/concepts.md",
+      "text": "Fail closed is the house rule: a source that cannot be trusted refuses the read.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg",
+        "light": [
+          "fails closed"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Where does Medulla sit? The runtime answers: people arrive through five doors.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "People"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Overstory, Tuig, Axil, Understory and messaging channels each reach the data through one door.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "Overstory",
+          "Tuig",
+          "Axil",
+          "Understory",
+          "Messaging"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Arbora composes and gates every call; Meristem drives agents and workflows above it.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "Arbora",
+          "Meristem"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "MCP, REST and A2A clients enter the same gateway; external agents never bypass it.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "MCP / REST / A2A clients"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Medulla sits beneath both: the durable knowledge, evidence and reasoning layer they stand on.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "Medulla"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Source systems plug in through Scion SDK, typed and governed, so origin is never a guess.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "Scion SDK",
+          "Source systems"
+        ]
+      }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "Arbora City, the 3D ecosystem city, reads through Arbora only, the same door as every client.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg",
+        "light": [
+          "Arbora City"
+        ]
+      }
+    },
+    {
+      "beat": "proof",
+      "source": "README.md",
+      "text": "The catalogue proves it: every question is a connected walk across the ecosystem.",
+      "scene": {
+        "kind": "chain",
+        "ref": "catalogue:UC-Q17"
+      }
+    },
+    {
+      "beat": "proof",
+      "source": "README.md",
+      "text": "Take the household walk: meals, money and the week, and watch the hops join on shared keys.",
+      "scene": {
+        "kind": "chain",
+        "ref": "catalogue:UC-Q17"
+      }
+    },
+    {
+      "beat": "proof",
+      "source": "README.md",
+      "text": "A missing join paints as a dashed gap, never a silent zero; the walk answers in one pass.",
+      "scene": {
+        "kind": "chain",
+        "ref": "catalogue:UC-Q17"
+      }
+    },
+    {
+      "beat": "contract",
+      "source": "README.md",
+      "text": "The shape of the system is a contract: spec rows own every behavior before code, across the fleet.",
+      "scene": {
+        "kind": "canopy",
+        "ref": "canopy:medulla"
+      }
+    },
+    {
+      "beat": "start",
+      "source": "README.md",
+      "text": "Starting is one line: pip install medulla, and the durable store is one import away.",
+      "scene": {
+        "kind": "terminal",
+        "ref": "pip install medulla"
+      }
+    },
+    {
+      "beat": "start2",
+      "source": "README.md",
+      "text": "Then import medulla, connect, and ask: the answer arrives with its provenance attached.",
+      "scene": {
+        "kind": "terminal",
+        "ref": "python -c \"import medulla; print('connected')\""
+      }
+    },
+    {
+      "beat": "close",
+      "source": "README.md",
+      "text": "Medulla: every fact, its evidence and its proof, in one durable store.",
+      "scene": {
+        "kind": "endcard",
+        "ref": "links"
+      }
+    }
   ]
 }

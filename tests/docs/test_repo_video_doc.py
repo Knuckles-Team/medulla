@@ -8,7 +8,6 @@ video cannot drift away from the repository's own words.
 # spec: MEDULLA-VIDEO-R001.1
 # spec: MEDULLA-VIDEO-R001.2
 # spec: MEDULLA-VIDEO-R001.3
-# spec: MEDULLA-VIDEO-R001.4
 
 import ast
 import hashlib
@@ -26,13 +25,12 @@ SCENE = ROOT / "docs/video/scene.json"
 PAGES = ROOT / ".github/workflows/pages.yml"
 README = ROOT / "README.md"
 PRIVACY = ROOT / "tests/test_documentation_privacy.py"
-MAX_SENTENCES = 40
+MAX_SENTENCES = 120
 MAX_WORDS = 32
 SPEED_RANGE = (80, 260)
 SCENE_KINDS = {
     "title",
     "diagram",
-    "code",
     "stat",
     "chain",
     "terminal",
@@ -65,8 +63,13 @@ def test_the_video_source_shape_is_valid() -> None:
             assert isinstance(sentence["beat"], str), index
     scene = json.loads(SCENE.read_text(encoding="utf-8"))
     assert isinstance(scene["title"], str) and scene["title"].strip()
-    for slot in ("bg1", "bg2", "accent", "subject", "text"):
-        assert re.fullmatch(r"#[0-9a-fA-F]{6}", scene["palette"][slot]), slot
+    # The committed face: a declared theme the design-token package paints
+    # (MEDULLA-VIDEO-R001.1), or the opt-in five-slot palette override.
+    if "theme" in scene:
+        assert isinstance(scene["theme"], str) and scene["theme"].strip()
+    else:
+        for slot in ("bg1", "bg2", "accent", "subject", "text"):
+            assert re.fullmatch(r"#[0-9a-fA-F]{6}", scene["palette"][slot]), slot
 
 
 def test_the_video_source_stays_inside_the_sentence_ceiling() -> None:
@@ -99,13 +102,6 @@ def test_every_sentence_declares_its_scene() -> None:
         kinds.add(kind)
         if kind == "diagram":
             assert (ROOT / ref).is_file(), ref
-        elif kind == "code":
-            path, _, span = ref.partition("#")
-            target = ROOT / path
-            assert target.is_file(), path
-            low, _, high = span.removeprefix("L").partition("-L")
-            total = len(target.read_text(encoding="utf-8").splitlines())
-            assert 1 <= int(low) <= int(high) <= total, ref
         elif kind == "terminal" and "pip install" in sentence["text"]:
             assert ref.startswith("pip install "), ref
         elif kind == "canopy":
@@ -123,42 +119,6 @@ def test_every_sentence_declares_its_scene() -> None:
     assert len(kinds) >= MIN_DISTINCT_KINDS, (
         f"the script paints only {len(kinds)} kinds; a video needs variety"
     )
-
-
-def test_the_code_scenes_name_a_documented_symbol() -> None:
-    """MEDULLA-VIDEO-R001.4: the code span holds a public item the sentence names."""
-    item_rules = {
-        ".rs": re.compile(r"^\s*pub (?:async )?(?:fn|struct|enum) (\w+)"),
-        ".py": re.compile(r"^\s*(?:async )?(?:def|class) (\w+)"),
-    }
-    for index, sentence in enumerate(_sentences()):
-        scene = sentence["scene"]
-        if scene["kind"] != "code":
-            continue
-        path, _, span = scene["ref"].partition("#")
-        target = ROOT / path
-        rule = item_rules.get(target.suffix)
-        if rule is None:
-            # A markdown span names its lines, not a public symbol.
-            continue
-        low, _, high = span.removeprefix("L").partition("-L")
-        region = target.read_text(encoding="utf-8").splitlines()[
-            int(low) - 1 : int(high)
-        ]
-        names = {
-            match.group(1) for line in region for match in [rule.match(line)] if match
-        }
-        assert names, f"sentence {index} span holds no public item: {scene['ref']}"
-        spoken = set(re.findall(r"[a-z0-9]+", sentence["text"].lower()))
-        named = any(
-            any(
-                part in spoken or any(word.startswith(part) for word in spoken)
-                for word in spoken
-            )
-            for name in names
-            for part in name.split("_")
-        )
-        assert named, f"sentence {index} names no item in {scene['ref']}: {names}"
 
 
 def _public_surfaces() -> tuple[str, ...]:

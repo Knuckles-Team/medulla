@@ -17,12 +17,14 @@
       <path class="arrow-head" d="M0 0 10 5 0 10Z"/>
     </marker>
     <style>
+      svg{background:#eef2f8}
       .planner-start{stop-color:#5b4cc4}.planner-end{stop-color:#174ea6}
       .store-start{stop-color:#087f6d}.store-end{stop-color:#147a9c}
       .panel{fill:#f4f7fb;stroke:#a8b9ce}.panel-blue{fill:#edf5ff;stroke:#7fa5d2}.panel-violet{fill:#f2efff;stroke:#9589d3}.panel-teal{fill:#edf9f6;stroke:#71aa9d}.panel-plum{fill:#f8f0fa;stroke:#ae87b5}.panel-slate{fill:#f2f5f9;stroke:#91a2b8}
       .chip-bg{fill:#e7eef8}.connector{fill:none;stroke:#58769b}.arrow-head{fill:#58769b}
       .eyebrow{font:700 14px ui-sans-serif,system-ui,sans-serif;letter-spacing:2.4px;fill:#174ea6}.title{font:700 34px ui-sans-serif,system-ui,sans-serif;fill:#15243a}.subtitle{font:400 16px ui-sans-serif,system-ui,sans-serif;fill:#40536d}.box-title{font:700 18px ui-sans-serif,system-ui,sans-serif;fill:#15243a}.copy{font:400 13px ui-sans-serif,system-ui,sans-serif;fill:#40536d}.chip{font:650 12px ui-sans-serif,system-ui,sans-serif;fill:#17375e}.on-accent{fill:#fff}
       @media(prefers-color-scheme:dark){
+        svg{background:#0f1726}
         .planner-start{stop-color:#7968e8}.planner-end{stop-color:#2c69ba}.store-start{stop-color:#149683}.store-end{stop-color:#258eaf}
         .panel{fill:#1c2838;stroke:#596d87}.panel-blue{fill:#172b43;stroke:#507aa7}.panel-violet{fill:#292445;stroke:#7468a7}.panel-teal{fill:#173631;stroke:#4f8f82}.panel-plum{fill:#34263c;stroke:#886992}.panel-slate{fill:#263142;stroke:#667a94}
         .chip-bg{fill:#26364b}.connector{stroke:#8da5c1}.arrow-head{fill:#8da5c1}

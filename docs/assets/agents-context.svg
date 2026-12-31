@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="agents-title agents-desc">
+  <title id="agents-title">Agents keep context cached, deduped and remembered</title>
+  <desc id="agents-desc">An agent loop reads a tiered KV-block cache shared across parallel inference instances by token-hash; context optimization dedups blocks by prefix so shared blocks are stored once; memory lives in a graph where episodes consolidate into semantic memory with importance decay and reinforcement.</desc>
+  <style>
+    .sheet { fill: var(--card, #1c2a22); stroke: var(--border, #405344); stroke-width: 2; }
+    .box { fill: var(--popover, #27372d); stroke: var(--border, #405344); stroke-width: 2.5; }
+    .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
+    .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
+    .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
+    .kicker { fill: var(--primary, #04bd88); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
+    .lagoon { stroke: var(--lagoon-solid, #2bd0c8); }
+    .mango { stroke: var(--mango-solid, #ffb938); }
+    .jungle { stroke: var(--jungle-solid, #4fd07b); }
+    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+  </style>
+  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
+  <text class="kicker" x="60" y="72" font-size="26">for agents</text>
+  <text class="title" x="60" y="112" font-size="38">Context cached, deduped, and remembered</text>
+  <g class="connections" data-backdrop="1">
+    <path class="flow" data-flow="1" d="M410 205 H470"/>
+    <path class="flow" data-flow="1" d="M410 340 H470"/>
+    <path class="flow" data-flow="1" d="M250 150 V118 H1070 V150"/>
+  </g>
+  <g data-node="agent loop">
+    <rect class="box" x="90" y="150" width="320" height="260" rx="16"/>
+    <text class="label" x="250" y="200" font-size="32">agent loop</text>
+    <text class="role" x="250" y="255" font-size="24">prompt → model</text>
+    <text class="role" x="250" y="295" font-size="24">→ tools → memory</text>
+    <text class="role" x="250" y="335" font-size="24">→ next turn</text>
+  </g>
+  <g data-node="KV cache">
+    <rect class="box lagoon" x="470" y="150" width="380" height="110" rx="14"/>
+    <text class="label" x="660" y="195" font-size="28">KV cache</text>
+    <text class="role" x="660" y="228" font-size="22">blocks keyed by token-hash</text>
+  </g>
+  <g data-node="context optimization">
+    <rect class="box mango" x="470" y="290" width="380" height="100" rx="14"/>
+    <text class="label" x="660" y="333" font-size="28">context optimization</text>
+    <text class="role" x="660" y="366" font-size="22">prefix dedup · stored once</text>
+  </g>
+  <g data-node="memory graph">
+    <rect class="box jungle" x="910" y="150" width="320" height="260" rx="16"/>
+    <text class="label" x="1070" y="200" font-size="32">memory graph</text>
+    <text class="role" x="1070" y="255" font-size="24">episodes · consolidated</text>
+    <text class="role" x="1070" y="295" font-size="24">importance decay</text>
+    <text class="role" x="1070" y="335" font-size="24">provenance kept</text>
+  </g>
+</svg>

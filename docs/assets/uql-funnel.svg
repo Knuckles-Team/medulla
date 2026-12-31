@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="uql-title uql-desc">
+  <title id="uql-title">UQL funnels one question through the plan and returns one proven answer</title>
+  <desc id="uql-desc">A UQL question parses to the exact plan the structured API runs; the pipeline transforms candidates in one RowSet currency while the engine speaks SPARQL over RDF, SQL over rows and Cypher over property graphs natively; every hop returns with its provenance attached.</desc>
+  <style>
+    .sheet { fill: var(--card, #1c2a22); stroke: var(--border, #405344); stroke-width: 2; }
+    .box { fill: var(--popover, #27372d); stroke: var(--border, #405344); stroke-width: 2.5; }
+    .gate { fill: var(--popover, #27372d); stroke: var(--primary, #04bd88); stroke-width: 3; }
+    .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
+    .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
+    .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
+    .kicker { fill: var(--primary, #04bd88); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
+    .bus { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
+    .glacier { stroke: var(--glacier-solid, #5bbcf0); }
+    .lagoon { stroke: var(--lagoon-solid, #2bd0c8); }
+    .dragon { stroke: var(--dragon-solid, #f26dae); }
+    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+  </style>
+  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
+  <text class="kicker" x="60" y="72" font-size="26">one query language</text>
+  <text class="title" x="60" y="112" font-size="38">UQL funnels one question through the plan</text>
+  <g class="connections" data-backdrop="1">
+    <path class="flow" data-flow="1" d="M660 220 V250"/>
+    <path class="flow" data-flow="1" d="M660 306 V336"/>
+    <path class="flow" data-flow="1" d="M660 392 V422"/>
+    <path class="flow" data-flow="1" d="M660 478 V510"/>
+    <path class="bus" d="M220 510 H1100"/>
+    <path class="flow" data-flow="1" d="M220 510 V540"/>
+    <path class="flow" data-flow="1" d="M660 510 V540"/>
+    <path class="flow" data-flow="1" d="M1100 510 V540"/>
+    <path class="flow" data-flow="1" d="M220 636 V680"/>
+    <path class="flow" data-flow="1" d="M660 636 V680"/>
+    <path class="flow" data-flow="1" d="M1100 636 V680"/>
+    <path class="bus" d="M220 680 H1100"/>
+    <path class="flow" data-flow="1" d="M660 680 V710"/>
+  </g>
+  <g data-node="UQL">
+    <rect class="gate" x="530" y="140" width="260" height="80" rx="16"/>
+    <text class="label" x="660" y="193" font-size="44" fill="var(--primary, #04bd88)">UQL</text>
+  </g>
+  <g data-node="parse">
+    <rect class="box" x="555" y="250" width="210" height="56" rx="12"/>
+    <text class="label" x="660" y="287" font-size="28">parse</text>
+  </g>
+  <g data-node="plan">
+    <rect class="box" x="555" y="336" width="210" height="56" rx="12"/>
+    <text class="label" x="660" y="373" font-size="28">plan</text>
+  </g>
+  <g data-node="pipeline">
+    <rect class="box" x="555" y="422" width="210" height="56" rx="12"/>
+    <text class="label" x="660" y="459" font-size="28">pipeline</text>
+  </g>
+  <g data-node="SPARQL">
+    <rect class="box glacier" x="90" y="540" width="260" height="96" rx="16"/>
+    <text class="label" x="220" y="583" font-size="32">SPARQL</text>
+    <text class="role" x="220" y="614" font-size="22">over RDF</text>
+  </g>
+  <g data-node="SQL">
+    <rect class="box lagoon" x="530" y="540" width="260" height="96" rx="16"/>
+    <text class="label" x="660" y="583" font-size="32">SQL</text>
+    <text class="role" x="660" y="614" font-size="22">over relational rows</text>
+  </g>
+  <g data-node="Cypher">
+    <rect class="box dragon" x="970" y="540" width="260" height="96" rx="16"/>
+    <text class="label" x="1100" y="583" font-size="32">Cypher</text>
+    <text class="role" x="1100" y="614" font-size="22">over property graphs</text>
+  </g>
+  <g data-node="answer + provenance">
+    <rect class="gate" x="460" y="710" width="400" height="90" rx="18"/>
+    <text class="label" x="660" y="752" font-size="34">answer + provenance</text>
+    <text class="role" x="660" y="782" font-size="22">the trail back to every source</text>
+  </g>
+</svg>
