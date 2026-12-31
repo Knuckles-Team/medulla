@@ -8,7 +8,7 @@
     .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
     .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
     .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
-    .kicker { fill: var(--primary, #04bd88); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
     .glacier { stroke: var(--glacier-solid, #5bbcf0); }
     .jungle { stroke: var(--jungle-solid, #4fd07b); }
@@ -33,29 +33,29 @@
     <text class="role" x="660" y="455" font-size="26">one engine, many roles</text>
   </g>
   <g data-node="Graph database">
-    <rect class="box glacier" x="100" y="110" width="320" height="110" rx="16"/>
-    <text class="label" x="260" y="163" font-size="32">Graph database</text>
+    <rect class="box glacier" x="60" y="110" width="400" height="110" rx="16"/>
+    <text class="label" x="260" y="163" font-size="30">Graph database</text>
     <text class="role" x="260" y="197" font-size="22">facts · edges · evidence</text>
   </g>
   <g data-node="Reasoning engine">
-    <rect class="box jungle" x="900" y="110" width="320" height="110" rx="16"/>
-    <text class="label" x="1060" y="163" font-size="32">Reasoning engine</text>
+    <rect class="box jungle" x="860" y="110" width="400" height="110" rx="16"/>
+    <text class="label" x="1060" y="163" font-size="30">Reasoning engine</text>
     <text class="role" x="1060" y="197" font-size="22">OWL · RDF derivation</text>
   </g>
   <g data-node="Agent memory store">
-    <rect class="box passion" x="100" y="620" width="320" height="110" rx="16"/>
-    <text class="label" x="260" y="673" font-size="32">Agent memory store</text>
+    <rect class="box passion" x="60" y="620" width="400" height="110" rx="16"/>
+    <text class="label" x="260" y="673" font-size="30">Agent memory store</text>
     <text class="role" x="260" y="707" font-size="22">episodes · consolidated</text>
   </g>
   <g data-node="Context engine">
-    <rect class="box lagoon" x="900" y="620" width="320" height="110" rx="16"/>
-    <text class="label" x="1060" y="673" font-size="32">Context engine</text>
+    <rect class="box lagoon" x="860" y="620" width="400" height="110" rx="16"/>
+    <text class="label" x="1060" y="673" font-size="30">Context engine</text>
     <text class="role" x="1060" y="707" font-size="22">KV blocks · token-hash</text>
   </g>
   <g data-node="One durable store">
     <rect class="box mango" x="460" y="690" width="400" height="100" rx="16"/>
     <text class="label" x="660" y="728" font-size="28">One durable store</text>
-    <text class="role" x="660" y="756" font-size="18">property graph · SQL · RDF/OWL · vectors</text>
-    <text class="role" x="660" y="778" font-size="18">time · provenance · multimodal records</text>
+    <text class="role" x="660" y="756" font-size="16">property graph · SQL · RDF/OWL · vectors</text>
+    <text class="role" x="660" y="778" font-size="16">time · provenance · multimodal records</text>
   </g>
 </svg>

@@ -8,7 +8,7 @@
     .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
     .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
     .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
-    .kicker { fill: var(--primary, #04bd88); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
     .bus { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
     .glacier { stroke: var(--glacier-solid, #5bbcf0); }
@@ -66,7 +66,7 @@
     <text class="role" x="1100" y="614" font-size="22">over property graphs</text>
   </g>
   <g data-node="answer + provenance">
-    <rect class="gate" x="460" y="710" width="400" height="90" rx="18"/>
+    <rect class="gate" x="440" y="710" width="440" height="90" rx="18"/>
     <text class="label" x="660" y="752" font-size="34">answer + provenance</text>
     <text class="role" x="660" y="782" font-size="22">the trail back to every source</text>
   </g>

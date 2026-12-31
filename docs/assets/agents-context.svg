@@ -7,7 +7,7 @@
     .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
     .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
     .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
-    .kicker { fill: var(--primary, #04bd88); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
     .lagoon { stroke: var(--lagoon-solid, #2bd0c8); }
     .mango { stroke: var(--mango-solid, #ffb938); }
