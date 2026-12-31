@@ -570,6 +570,88 @@
       "summary": true
     },
     {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "One question arrived through Arbora's door: a leaked deploy token. Its last four hops land on medulla's reasoning stack.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg",
+        "light": [
+          "17 hops walked"
+        ]
+      }
+    },
+    {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "The owl reasoner, which means OWL rules run over the graph, derives the reachability closure: token to secret to service to hostname to customer.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg",
+        "light": [
+          "owl reasoner"
+        ]
+      },
+      "terms": [
+        "owl reasoner"
+      ]
+    },
+    {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "The shacl shapes, which means the rules every fact must satisfy, check that each exposed secret carries an owner, a rotation and a revocation.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg",
+        "light": [
+          "shacl shapes"
+        ]
+      },
+      "terms": [
+        "shacl shapes"
+      ]
+    },
+    {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "The prover, which means the check that proves a claim in Lean, shows the rotation order never leaves a running service without a valid credential.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg",
+        "light": [
+          "prover"
+        ]
+      },
+      "terms": [
+        "prover"
+      ]
+    },
+    {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "The decision outcomes, simply the sealed verdicts of the walk, close the incident: what was reached, what failed, and what was decided.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg",
+        "light": [
+          "decision outcomes"
+        ]
+      },
+      "terms": [
+        "decision outcomes"
+      ]
+    },
+    {
+      "beat": "arrival",
+      "source": "docs/assets/arrival.svg",
+      "text": "In plain words, the owl reasoner derives what the token reaches, the shacl shapes guard every secret, the prover proves the rotation safe, and the decision outcomes seal the verdict.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/arrival.svg"
+      },
+      "summary": true
+    },
+    {
       "beat": "proof",
       "source": "README.md",
       "text": "The catalogue proves it: every question is a connected walk across the ecosystem.",
