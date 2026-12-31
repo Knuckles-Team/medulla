@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="roles-title roles-desc">
   <title id="roles-title">Medulla one engine, many roles</title>
-  <desc id="roles-desc">A single Medulla engine hub carries five roles: graph database, reasoning engine, agent memory store, context engine, and many more. The roles share one durable store.</desc>
+  <desc id="roles-desc">A single Medulla engine hub carries four roles — graph database, reasoning engine, agent memory store and context engine — over one durable store carrying property graph, SQL, RDF/OWL, vectors, time, provenance and multimodal records. The roles share one durable store.</desc>
   <style>
     .sheet { fill: var(--card, #1c2a22); stroke: var(--border, #405344); stroke-width: 2; }
     .hub { fill: var(--popover, #27372d); stroke: var(--primary, #04bd88); stroke-width: 3; }
@@ -52,9 +52,10 @@
     <text class="label" x="1060" y="673" font-size="32">Context engine</text>
     <text class="role" x="1060" y="707" font-size="22">KV blocks · token-hash</text>
   </g>
-  <g data-node="And many more">
-    <rect class="box mango" x="500" y="690" width="320" height="100" rx="16"/>
-    <text class="label" x="660" y="738" font-size="30">And many more</text>
-    <text class="role" x="660" y="770" font-size="22">vectors · time · provenance</text>
+  <g data-node="One durable store">
+    <rect class="box mango" x="460" y="690" width="400" height="100" rx="16"/>
+    <text class="label" x="660" y="728" font-size="28">One durable store</text>
+    <text class="role" x="660" y="756" font-size="18">property graph · SQL · RDF/OWL · vectors</text>
+    <text class="role" x="660" y="778" font-size="18">time · provenance · multimodal records</text>
   </g>
 </svg>

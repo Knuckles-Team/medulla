@@ -8,6 +8,7 @@ video cannot drift away from the repository's own words.
 # spec: MEDULLA-VIDEO-R001.1
 # spec: MEDULLA-VIDEO-R001.2
 # spec: MEDULLA-VIDEO-R001.3
+# spec: MEDULLA-VIDEO-R001.5
 
 import ast
 import hashlib
@@ -28,6 +29,15 @@ PRIVACY = ROOT / "tests/test_documentation_privacy.py"
 MAX_SENTENCES = 120
 MAX_WORDS = 32
 SPEED_RANGE = (80, 260)
+# The lazy terminators a committed source never carries (MEDULLA-VIDEO-R001.5,
+# mirroring the explainer-video skill's US-EXPLAINER-VIDEO-R044).
+LAZY_ENUMERATOR = re.compile(
+    r"\b(?:and many more|and more|etc\.?|among others|and so on)\b",
+    re.IGNORECASE,
+)
+# The plain-language cues that turn a term into knowledge at first use
+# (mirroring US-EXPLAINER-VIDEO-R046).
+PLAIN_CUES = ("means", "that is", "in other words", "simply", "in plain words")
 SCENE_KINDS = {
     "title",
     "diagram",
@@ -119,6 +129,70 @@ def test_every_sentence_declares_its_scene() -> None:
     assert len(kinds) >= MIN_DISTINCT_KINDS, (
         f"the script paints only {len(kinds)} kinds; a video needs variety"
     )
+
+
+def _diagram_acts(sentences: list[dict]) -> list[list[dict]]:
+    """The contiguous runs of sentences painting one diagram visual."""
+    acts: list[list[dict]] = []
+    current: list[dict] = []
+    current_ref: str | None = None
+    for sentence in sentences:
+        scene = sentence.get("scene") or {}
+        if scene.get("kind") != "diagram":
+            if current:
+                acts.append(current)
+            current = []
+            current_ref = None
+            continue
+        ref = str(scene.get("ref") or "")
+        if current and ref == current_ref:
+            current.append(sentence)
+        else:
+            if current:
+                acts.append(current)
+            current = [sentence]
+            current_ref = ref
+    if current:
+        acts.append(current)
+    return acts
+
+
+def test_the_committed_narration_is_complete_and_ramped() -> None:
+    """MEDULLA-VIDEO-R001.5: no lazy list, every act closes plainly, every
+    term gets its on-ramp — the committed source mirrors the explainer-video
+    skill's content gates (US-EXPLAINER-VIDEO-R044-R046)."""
+    sentences = _sentences()
+    for index, sentence in enumerate(sentences):
+        match = LAZY_ENUMERATOR.search(sentence["text"])
+        assert match is None, (
+            f"sentence {index} lists lazily with {match.group(0)!r}; "
+            "name every member of the set"
+        )
+    for number, act in enumerate(_diagram_acts(sentences)):
+        terms: list[str] = []
+        for sentence in act:
+            for term in sentence.get("terms") or []:
+                if term not in terms:
+                    terms.append(term)
+        last = act[-1]
+        assert last.get("summary"), f"act {number} ends without its summary sentence"
+        spoken = str(last.get("text") or "").lower()
+        for term in terms:
+            assert term.lower() in spoken, (
+                f"act {number} summary does not restate {term!r}"
+            )
+            defined = any(
+                not sentence.get("summary")
+                and term.lower() in str(sentence.get("text") or "").lower()
+                and any(
+                    cue in str(sentence.get("text") or "").lower() for cue in PLAIN_CUES
+                )
+                for sentence in act
+            )
+            assert defined, (
+                f"act {number} introduces {term!r} without a plain-language "
+                "sentence defining it"
+            )
 
 
 def _public_surfaces() -> tuple[str, ...]:

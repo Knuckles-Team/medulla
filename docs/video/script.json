@@ -24,62 +24,77 @@
     {
       "beat": "roles",
       "source": "README.md",
-      "text": "First role, a graph database: facts, edges and evidence live together, queried as one connected shape.",
+      "text": "First role, a graph database, that is: facts, edges and evidence live together, queried as one connected shape.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/roles.svg",
         "light": [
           "Graph database"
         ]
-      }
+      },
+      "terms": [
+        "graph database"
+      ]
     },
     {
       "beat": "roles",
       "source": "docs/interfaces/ontology.md",
-      "text": "Second, a reasoning engine: OWL and RDF rules derive what the data implies, and keep the derivation.",
+      "text": "Second, a reasoning engine, which means OWL and RDF rules derive what the data implies and keep the derivation.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/roles.svg",
         "light": [
           "Reasoning engine"
         ]
-      }
+      },
+      "terms": [
+        "reasoning engine"
+      ]
     },
     {
       "beat": "roles",
       "source": "docs/interfaces/memory.md",
-      "text": "Third, an agent memory store: episodes consolidate into semantic memory, retrieved with their provenance.",
+      "text": "Third, an agent memory store, simply where episodes consolidate into semantic memory, retrieved with their provenance.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/roles.svg",
         "light": [
           "Agent memory store"
         ]
-      }
+      },
+      "terms": [
+        "agent memory store"
+      ]
     },
     {
       "beat": "roles",
       "source": "docs/interfaces/kvcache.md",
-      "text": "Fourth, a context engine: a tiered KV-block cache keyed by token-hash, shared across inference instances.",
+      "text": "Fourth, a context engine, which means a tiered KV-block cache keyed by token-hash, shared across inference instances.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/roles.svg",
         "light": [
           "Context engine"
         ]
-      }
+      },
+      "terms": [
+        "context engine"
+      ]
     },
     {
       "beat": "roles",
       "source": "README.md",
-      "text": "And many more: vectors, time, provenance and multimodal records, all in one durable store.",
+      "text": "One durable store means property graph, SQL, RDF/OWL, vectors, time, provenance and multimodal records living together.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/roles.svg",
         "light": [
-          "And many more"
+          "One durable store"
         ]
-      }
+      },
+      "terms": [
+        "one durable store"
+      ]
     },
     {
       "beat": "roles",
@@ -91,21 +106,34 @@
       }
     },
     {
+      "beat": "roles",
+      "source": "README.md",
+      "text": "In plain words, the graph database, reasoning engine, agent memory store and context engine share one durable store in one engine.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/roles.svg"
+      },
+      "summary": true
+    },
+    {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "You learn one query language for all of it: UQL.",
+      "text": "You learn one query language for all of it: UQL, which means Medulla's one human- and agent-writable question format.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg",
         "light": [
           "UQL"
         ]
-      }
+      },
+      "terms": [
+        "UQL"
+      ]
     },
     {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "UQL is a pure front-end: your question parses to the exact plan the structured API runs, with no new execution path.",
+      "text": "UQL is a pure front-end, which means your question parses to the exact plan the structured API runs, with no new execution path.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg",
@@ -113,7 +141,10 @@
           "parse",
           "plan"
         ]
-      }
+      },
+      "terms": [
+        "plan"
+      ]
     },
     {
       "beat": "uql",
@@ -157,14 +188,27 @@
     {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "And the answer arrives with provenance: the trail back to every source it came from.",
+      "text": "And the answer arrives with provenance, in plain words the trail back to every source it came from.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg",
         "light": [
           "answer + provenance"
         ]
-      }
+      },
+      "terms": [
+        "provenance"
+      ]
+    },
+    {
+      "beat": "uql",
+      "source": "docs/uql.md",
+      "text": "In plain words, UQL is one question language: it parses to a plan the engine already runs, and provenance rides home with the answer.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/uql-funnel.svg"
+      },
+      "summary": true
     },
     {
       "beat": "reasoning",
@@ -182,14 +226,17 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "The EL and RL profiles run as a bounded fixpoint closure: subclass, inverse and transitivity, evaluated semi-naively.",
+      "text": "The EL and RL profiles run as a bounded fixpoint closure, which means the rules repeat until nothing new can be derived: subclass, inverse and transitivity, evaluated semi-naively.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg",
         "light": [
           "fixpoint closure"
         ]
-      }
+      },
+      "terms": [
+        "fixpoint closure"
+      ]
     },
     {
       "beat": "reasoning",
@@ -206,14 +253,17 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "Add an axiom and the closure extends incrementally: materialization keeps the derived truth current.",
+      "text": "Add an axiom and the closure extends incrementally \u2014 materialization means the derived truth is written out and kept current, never stale.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg",
         "light": [
           "incremental"
         ]
-      }
+      },
+      "terms": [
+        "materialization"
+      ]
     },
     {
       "beat": "reasoning",
@@ -228,9 +278,19 @@
       }
     },
     {
+      "beat": "reasoning",
+      "source": "docs/interfaces/ontology.md",
+      "text": "In plain words, the fixpoint closure repeats the rules until every implied fact is derived, materialization keeps those facts current, and the reason is queryable.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/reasoning.svg"
+      },
+      "summary": true
+    },
+    {
       "beat": "agents",
       "source": "docs/interfaces/kvcache.md",
-      "text": "For agents, Medulla is a context engine: a tiered KV-block cache that parallel inference instances share by token-hash.",
+      "text": "For agents, Medulla is a context engine: its KV cache means the model's working notes, a tiered KV-block cache parallel inference instances share by token-hash.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/agents-context.svg",
@@ -238,7 +298,10 @@
           "agent loop",
           "KV cache"
         ]
-      }
+      },
+      "terms": [
+        "KV cache"
+      ]
     },
     {
       "beat": "agents",
@@ -255,26 +318,32 @@
     {
       "beat": "agents",
       "source": "docs/interfaces/kvcache.md",
-      "text": "Context optimization dedups by prefix: shared blocks are stored once and reused across every instance.",
+      "text": "Context optimization means dedup by prefix: shared blocks are stored once and reused across every instance.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/agents-context.svg",
         "light": [
           "context optimization"
         ]
-      }
+      },
+      "terms": [
+        "context optimization"
+      ]
     },
     {
       "beat": "agents",
       "source": "docs/interfaces/memory.md",
-      "text": "Memory lives in the graph: episodes consolidate into semantic memory, with importance decay and reinforcement.",
+      "text": "The memory graph means memory lives in the graph: episodes consolidate into semantic memory, with importance decay and reinforcement.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/agents-context.svg",
         "light": [
           "memory graph"
         ]
-      }
+      },
+      "terms": [
+        "memory graph"
+      ]
     },
     {
       "beat": "agents",
@@ -288,6 +357,16 @@
           "memory graph"
         ]
       }
+    },
+    {
+      "beat": "agents",
+      "source": "docs/interfaces/memory.md",
+      "text": "In plain words, the KV cache shares the model's working notes, context optimization stores shared blocks once, and the memory graph keeps what each agent knew and why.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/agents-context.svg"
+      },
+      "summary": true
     },
     {
       "beat": "truth",
@@ -304,50 +383,72 @@
     {
       "beat": "truth",
       "source": "docs/concepts.md",
-      "text": "Every mutation rides a hash-chained audit log: a sequence number and the previous hash.",
+      "text": "Every mutation rides the audit chain, which means a hash-chained audit log: a sequence number and the previous hash.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/truth-chain.svg",
         "light": [
           "audit chain"
         ]
-      }
+      },
+      "terms": [
+        "audit chain"
+      ]
     },
     {
       "beat": "truth",
       "source": "docs/concepts.md",
-      "text": "The log is tamper-evident by construction: a break in the chain shows, it never hides.",
+      "text": "The log is tamper-evident, in plain words: a break in the chain shows and never hides; a verify walk reports OK or the first break.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/truth-chain.svg",
         "light": [
           "tamper-evident"
         ]
-      }
+      },
+      "terms": [
+        "tamper-evident"
+      ]
     },
     {
       "beat": "truth",
       "source": "README.md",
-      "text": "Provenance rides along: every fact keeps its trail back to the source it came from.",
+      "text": "Provenance means the trail a fact keeps back to the source it came from, riding along with every claim.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/truth-chain.svg",
         "light": [
           "provenance"
         ]
-      }
+      },
+      "terms": [
+        "provenance"
+      ]
     },
     {
       "beat": "truth",
       "source": "docs/concepts.md",
-      "text": "Fail closed is the house rule: a source that cannot be trusted refuses the read.",
+      "text": "Medulla fails closed, which means a source that cannot be trusted refuses the read.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/truth-chain.svg",
         "light": [
           "fails closed"
         ]
-      }
+      },
+      "terms": [
+        "fails closed"
+      ]
+    },
+    {
+      "beat": "truth",
+      "source": "docs/concepts.md",
+      "text": "In plain words, the audit chain records every mutation with the previous hash, tamper-evident breaks show, provenance names the source, and Medulla fails closed.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/truth-chain.svg"
+      },
+      "summary": true
     },
     {
       "beat": "ecosystem",
@@ -380,7 +481,7 @@
     {
       "beat": "ecosystem",
       "source": "docs/assets/runtime-architecture.svg",
-      "text": "Arbora composes and gates every call; Meristem drives agents and workflows above it.",
+      "text": "Arbora means the governed gateway that composes and gates every call; Meristem means the agent control plane above it.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/runtime-architecture.svg",
@@ -388,7 +489,11 @@
           "Arbora",
           "Meristem"
         ]
-      }
+      },
+      "terms": [
+        "Arbora",
+        "Meristem"
+      ]
     },
     {
       "beat": "ecosystem",
@@ -417,7 +522,7 @@
     {
       "beat": "ecosystem",
       "source": "docs/assets/runtime-architecture.svg",
-      "text": "Source systems plug in through Scion SDK, typed and governed, so origin is never a guess.",
+      "text": "Source systems plug in through Scion SDK, which means typed and governed source integration, so origin is never a guess.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/runtime-architecture.svg",
@@ -425,7 +530,10 @@
           "Scion SDK",
           "Source systems"
         ]
-      }
+      },
+      "terms": [
+        "Scion SDK"
+      ]
     },
     {
       "beat": "ecosystem",
@@ -438,6 +546,16 @@
           "Arbora City"
         ]
       }
+    },
+    {
+      "beat": "ecosystem",
+      "source": "docs/assets/runtime-architecture.svg",
+      "text": "In plain words, Arbora is the one gated door for every call, Meristem runs the agents above it, and Scion SDK brings source systems in typed and governed.",
+      "scene": {
+        "kind": "diagram",
+        "ref": "docs/assets/runtime-architecture.svg"
+      },
+      "summary": true
     },
     {
       "beat": "proof",

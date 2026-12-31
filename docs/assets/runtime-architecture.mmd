@@ -9,7 +9,6 @@ flowchart LR
   Arbora["Arbora<br/>governed runtime gateway and composition host"]
   AU["Meristem<br/>agent control plane"]
   EG["Medulla<br/>durable multimodal knowledge and reasoning engine"]
-  Server["Medulla Stem (embedded)<br/>embedded native server runtime, included in Medulla image"]
   Sources["Source systems"]
   SDK["Scion SDK<br/>typed source integration"]
 
@@ -26,6 +25,5 @@ flowchart LR
   Messaging -->|hosted co-service| Arbora
   Arbora --> AU
   AU --> EG
-  EG -->|"Stem is embedded in Medulla"| Server
   Sources --> SDK
   SDK --> EG

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="diagram-title diagram-description">
   <title id="diagram-title">Arbora agent ecosystem runtime architecture</title>
-  <desc id="diagram-description">People use Overstory web UI, Tuig, Axil, the Understory mobile app, or messaging channels. Arbora City, a 3D ecosystem city, is embedded by Overstory and Axil and gets its data only through Arbora. MCP, REST, and A2A clients also enter through Arbora. Arbora is the governed gateway and composition host, Meristem is the agent control plane, and Medulla is the durable multimodal knowledge and reasoning engine. Source systems connect through Scion SDK. The Medulla package contains the Python client, contract, engine, numeric extensions, and the embedded Medulla Stem server runtime. Medulla Stem is part of the Medulla repository and image. The separate legacy server repository remains archived.</desc>
+  <desc id="diagram-description">People use Overstory web UI, Tuig, Axil, the Understory mobile app, or messaging channels. Arbora City, a 3D ecosystem city, is embedded by Overstory and Axil and gets its data only through Arbora. MCP, REST, and A2A clients also enter through Arbora. Arbora is the governed gateway and composition host, Meristem is the agent control plane, and Medulla is the durable multimodal knowledge and reasoning engine. Source systems connect through Scion SDK. The Medulla package contains the Python client, contract, engine and numeric extension modules.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker>
     <style>
@@ -20,8 +20,8 @@
   <rect class="bg" data-backdrop="1" width="1320" height="840" rx="24" fill="none"/>
     <g data-node="People"><rect class="box" x="35" y="35" width="170" height="55" rx="14"/><text class="label" x="120" y="69">People</text></g>
     <g data-node="Overstory"><rect class="entry" x="35" y="135" width="145" height="90" rx="16"/><text class="label" x="107" y="172">Overstory</text><text class="role" x="107" y="198">web UI</text></g>
-    <g data-node="Tuig"><rect class="entry" x="195" y="135" width="135" height="90" rx="16"/><text class="label" x="262" y="169">Tuig</text><text class="role" x="262" y="198">REST operations</text></g>
-    <g data-node="Axil"><rect class="entry" x="345" y="135" width="135" height="90" rx="16"/><text class="label" x="412" y="172">Axil</text><text class="role" x="412" y="198">desktop cockpit</text></g>
+    <g data-node="Tuig"><rect class="entry" x="345" y="135" width="135" height="90" rx="16"/><text class="label" x="412" y="169">Tuig</text><text class="role" x="412" y="198">REST operations</text></g>
+    <g data-node="Axil"><rect class="entry" x="195" y="135" width="135" height="90" rx="16"/><text class="label" x="262" y="172">Axil</text><text class="role" x="262" y="198">desktop cockpit</text></g>
     <g data-node="Understory"><rect class="entry" x="495" y="135" width="135" height="90" rx="16"/><text class="label" x="562" y="169">Understory</text><text class="role" x="562" y="194">mobile app</text><text class="small" x="562" y="214">on the go</text></g>
     <g data-node="Messaging"><rect class="entry" x="645" y="135" width="160" height="90" rx="16"/><text class="label" x="725" y="169">Messaging</text><text class="role" x="725" y="194">chat + voice channels</text><text class="small" x="725" y="214">hosted by Arbora</text></g>
     <g data-node="Arbora City"><rect class="entry" x="35" y="275" width="360" height="90" rx="16"/><text class="label" x="215" y="311">Arbora City</text><text class="role" x="215" y="335">3D ecosystem city</text><text class="small" x="215" y="354">embedded by Overstory and Axil</text></g>
@@ -31,14 +31,12 @@
     <g data-node="Medulla"><rect class="core" x="825" y="485" width="450" height="160" rx="18"/><text class="label" x="1050" y="528">Medulla</text><text class="role" x="1050" y="558">durable multimodal knowledge, evidence,</text><text class="role" x="1050" y="582">provenance, and reasoning engine</text><text class="small" x="1050" y="612">Medulla package: Python client, contract,</text><text class="small" x="1050" y="632">engine and numeric extension modules</text></g>
     <g data-node="Source systems"><rect class="box" x="35" y="520" width="220" height="90" rx="16"/><text class="label" x="145" y="557">Source systems</text><text class="role" x="145" y="583">governed external data</text></g>
     <g data-node="Scion SDK"><rect class="box" x="445" y="520" width="260" height="90" rx="16"/><text class="label" x="575" y="557">Scion SDK</text><text class="role" x="575" y="583">typed source integration</text></g>
-    <g data-node="Medulla Stem"><rect class="core" x="825" y="705" width="450" height="110" rx="18"/><text class="label" x="1050" y="743">Medulla Stem</text><text class="role" x="1050" y="771">embedded Medulla Stem runtime; native server</text><text class="role" x="1050" y="793">server executable, its subcommands, and its container image</text></g>
-    <text class="small" x="1120" y="680">Medulla embeds the Stem server runtime</text>
   <g class="connections" data-backdrop="1">
     <path class="bus" d="M107 90V100H725"/>
     <path class="arrow" d="M107 100V135"/><path class="arrow" d="M262 100V135"/><path class="arrow" d="M412 100V135"/><path class="arrow" d="M562 100V135"/><path class="arrow" d="M725 100V135"/>
-    <path class="arrow" d="M120 225V275"/><path class="arrow" d="M430 225V235H380V275"/>
+    <path class="arrow" d="M120 225V275"/><path class="arrow" d="M262 225V275"/>
     <path class="arrow" d="M780 180H825"/><path class="arrow" d="M780 285H825"/>
     <path class="arrow" d="M1050 305V335"/><path class="arrow" d="M1050 435V485"/>
-    <path class="arrow" d="M255 565H445"/><path class="arrow" d="M705 565H825"/><path class="arrow" d="M960 645V705"/>
+    <path class="arrow" d="M255 565H445"/><path class="arrow" d="M705 565H825"/>
   </g>
 </svg>
