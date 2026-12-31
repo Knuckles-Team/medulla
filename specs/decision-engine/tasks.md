@@ -726,6 +726,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T654 [US8] MEDULLA-DECISION-ENGINE-R617.8 Session membership and speaking participant
 - [ ] T655 [US8] MEDULLA-DECISION-ENGINE-R617.9 Served participant writes
 - [ ] T1192 [US8] MEDULLA-DECISION-ENGINE-R617.10 Only who brought a conversation in, or a member, adds a member
+- [ ] T3717 [US8] MEDULLA-DECISION-ENGINE-R617.11 A participant leaves a conversation, and its owner can remove a member
+- [ ] T3716 [US8] MEDULLA-DECISION-ENGINE-R617.12 A member invites the account of somebody else, and it joins only by its own consent
 - [ ] T656 [US7] MEDULLA-DECISION-ENGINE-R750.750 Model
 - [ ] T657 [US7] MEDULLA-DECISION-ENGINE-R750.751 Behaviour
 - [ ] T658 [US7] MEDULLA-DECISION-ENGINE-R750.752 Refusal
@@ -2608,3 +2610,88 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: No agent must read a memory kept for another one.
   - Refusal triggers: ACCESS_DENIED, PARAMETER_INVALID.
   - Accept: `pytest tests/memory/test_memory_for_one_agent_served.py -q`.
+- [ ] T1151 [US1] MEDULLA-DECISION-ENGINE-R912 Join the facts of an evaluation.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The five children must pass together.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_verdict_is_read_with_its_set_graders_and_cost -q`.
+- [ ] T1152 [US1] MEDULLA-DECISION-ENGINE-R912.1 Make a test set from runs.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must plant a secret, a double case and an overlap.
+  - Refusal triggers: EVAL_DATASET_PII_REFUSED, EVAL_DATASET_CONTAMINATED.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_set_refuses_secrets_doubles_and_overlap -q`.
+- [ ] T1153 [US1] MEDULLA-DECISION-ENGINE-R912.2 Record the differences of graders.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must store two verdicts, settle the difference, settle it again and let an agent try.
+  - Refusal triggers: DISAGREEMENT_UNKNOWN, DISAGREEMENT_ALREADY_RESOLVED.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_difference_is_settled_once_by_a_person -q`.
+- [ ] T1154 [US1] MEDULLA-DECISION-ENGINE-R912.3 Answer the cost of a solved task.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must grade three runs, one of them without usage records.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_run_without_usage_is_named -q`.
+- [ ] T1155 [US1] MEDULLA-DECISION-ENGINE-R912.4 Store a drift alert.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must run the check twice above the limit and once below.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_eval_facts.py::test_a_drift_gives_one_alert_and_one_event -q`.
+- [ ] T1156 [US1] MEDULLA-DECISION-ENGINE-R912.5 Judge an utterance.
+  - Files: new: `crates/medulla-decision-stats-records/src/decision/eval_facts.rs`, new: `tests/test_eval_facts.py`.
+  - Outcome: The test must ask for a named, an overlapping and an unnamed utterance with the model registry switched off.
+  - Refusal triggers: PARAMETER_INVALID.
+  - Accept: `pytest tests/test_eval_facts.py::test_an_utterance_is_judged_without_a_model -q`.
+- [ ] T1159 [US1] MEDULLA-DECISION-ENGINE-R039.5 Rank by record and results.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must ask without results, with too few and with enough, and find the easy kind without reasoning and the hard kind with it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_the_ground_changes_from_the_record_to_the_results -q`.
+- [ ] T1160 [US1] MEDULLA-DECISION-ENGINE-R039.6 Limit the trials.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must ask for reads and actions with trials on, off and above the limit.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_only_an_allowed_read_gets_a_trial_pair -q`.
+- [ ] T1163 [US1] MEDULLA-DECISION-ENGINE-R711.8 Mark the grader.
+  - Files: new: `crates/medulla-decision-policy-types/src/decision/reasoning_choice.rs`, new: `tests/decide/test_reasoning_choice_served.py`.
+  - Outcome: The test must grade with a second model, with the same model and with a check.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/decide/test_reasoning_choice_served.py::test_a_grade_by_the_same_model_is_marked_and_weighs_less -q`.
+- [ ] T1165 [US1] MEDULLA-DECISION-ENGINE-R700.10 Name what would refute it.
+  - Files: new: `tests/test_belief_refutation.py`.
+  - Outcome: The test must take away each named set in a copy and recompute, and ask for a claim with one premise, with two independent ones and with none.
+  - Refusal triggers: BELIEF_UNKNOWN.
+  - Accept: `pytest tests/test_belief_refutation.py::test_a_named_set_brings_the_claim_down -q`.
+- [ ] T1166 [US1] MEDULLA-DECISION-ENGINE-R016.1 Export the examples.
+  - Files: new: `tests/test_training_export.py`.
+  - Outcome: The test must export admitted, not evaluated, personal and excluded records and read the counts and the digest.
+  - Refusal triggers: EXPORT_RIGHT_MISSING.
+  - Accept: `pytest tests/test_training_export.py::test_only_proven_records_are_exported -q`.
+- [ ] T1167 [US1] MEDULLA-DECISION-ENGINE-R914 Run the model forward.
+  - Files: new: `tests/test_forward_run.py`.
+  - Outcome: The test must recover a known process from its records, compare the interval with fresh runs, and ask for an action that was never recorded.
+  - Refusal triggers: INSUFFICIENT_SUPPORT.
+  - Accept: `pytest tests/test_forward_run.py::test_a_step_without_support_ends_the_run -q`.
+- [ ] T1190 [US1] MEDULLA-DECISION-ENGINE-R154.7 Store the usage counter in the commit of each removal
+  - Files: new: `tests/test_memory_usage_counter.py`.
+  - Outcome: after a removal, a restart and a further write without opening the graph anew, the stored counter equals the sum of the records, a tenant at its limit can write again directly after a removal, and a cut commit leaves record and counter as they were
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_memory_usage_counter.py::test_the_counter_equals_the_stored_records_after_each_removal -q`.
+- [ ] T1192 [US1] MEDULLA-DECISION-ENGINE-R801.11 Keep a limit of model time in a role and serve the time used
+  - Files: `crates/medulla-identity-core-types/src/identity/access.rs`, `crates/medulla-h-decide/src/usage.rs`, `crates/medulla-persistence-catalog-ledgers/src/usage_ledger.rs`, new: `tests/test_model_time_limit.py`.
+  - Outcome: two people with several roles write records, and the state of each equals the sum of the own records in the window, a record that leaves the window no longer counts, a person without a limit is told so, and a read of another person without `usage:read` is refused
+  - Refusal triggers: ACCESS_DENIED.
+  - Accept: `pytest tests/test_model_time_limit.py::test_the_time_used_of_a_person_equals_the_records_of_the_window -q`.
+- [ ] T1193 [US1] MEDULLA-DECISION-ENGINE-R811.9 Give policy records of an earlier form a code of their own
+  - Files: `crates/medulla-server-graph-served-methods/src/dispatch/policy_evolution/store.rs`, `crates/medulla-decision-outcome-types/src/policy_evolution/records.rs`, `crates/medulla-types-contract/src/contract/server_error_code.rs`, new: `tests/test_policy_record_forms.py`.
+  - Outcome: a store with a policy evaluation of the release before gives the new code, the same record with one changed field gives `POLICY_RECORD_TAMPERED`, and a new evaluation of the same policy is accepted
+  - Refusal triggers: POLICY_RECORD_EARLIER_FORM, POLICY_RECORD_TAMPERED.
+  - Accept: `pytest tests/test_policy_record_forms.py::test_an_unchanged_record_of_an_earlier_release_is_not_called_changed -q`.
+- [ ] T3714 [US7] MEDULLA-DECISION-ENGINE-R915 Gate a promotion on a paired receipt.
+  - Files: `crates/medulla-decision-stats/src/decision/promotion.rs`, new: `tests/decide/test_promotion_receipt_served.py`.
+  - Outcome: The test must offer a better, an equal, a worse and a lucky candidate, and one that wins but loses another measure.
+  - Refusal triggers: PROMOTION_NOT_PROVEN, PROMOTION_REGRESSION, RECEIPT_KEY_MISMATCH.
+  - Accept: `pytest tests/decide/test_promotion_receipt_served.py::test_a_lucky_candidate_is_not_promoted -q`.
+- [ ] T3715 [US7] MEDULLA-DECISION-ENGINE-R916 Keep the judging tasks out of learning.
+  - Files: new: `crates/medulla-decision-stats/src/decision/judging_set.rs`, new: `tests/decide/test_judging_sets_served.py`.
+  - Outcome: The test must plant the same task, a renamed one and a near copy, and read a set without being its judge.
+  - Refusal triggers: JUDGING_TASK_IN_LEARNING, JUDGING_SET_SPENT.
+  - Accept: `pytest tests/decide/test_judging_sets_served.py::test_a_planted_copy_is_refused -q`.

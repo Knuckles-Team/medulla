@@ -139,6 +139,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T112 [US6] MEDULLA-IDENTITY-R761.1.3 A schedule records its owner's verified agent as the originator of its fired jobs (next train, after T111, before T110)
 - [ ] T113 [US6] MEDULLA-IDENTITY-R761.1.4 An originator whose current hold cannot be evaluated never runs (next train, after T110)
 - [ ] T109 [US6] MEDULLA-IDENTITY-R760.6 A create is stamped with its writer's owner and tenant, and a forged stamp is refused (current train)
+- [ ] T3735 [US6] MEDULLA-IDENTITY-R760.20 A derived row has the readers of the row it comes from
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T144 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System
@@ -712,3 +713,8 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [x] T3547 MEDULLA-IDENTITY-R023.18 Only a typed node write makes or changes the record of a person
 - [x] T3548 MEDULLA-IDENTITY-R943 A changed right acts on the next read
 - [x] T3549 MEDULLA-IDENTITY-R944 Every way to read or write a row asks one rule
+- [ ] T3734 [US6] MEDULLA-IDENTITY-R966 Bind learning to the consent of the owner.
+  - Files: new: `crates/medulla-decision-stats/src/decision/learning_consent.rs`, new: `tests/identity/test_learning_consent_served.py`.
+  - Outcome: The test must use two persons and two tenants, end a consent, delete a source and offer a marked health row.
+  - Refusal triggers: LEARNING_CONSENT_REQUIRED, ACCESS_DENIED.
+  - Accept: `pytest tests/identity/test_learning_consent_served.py::test_a_run_of_another_person_teaches_nothing -q`.

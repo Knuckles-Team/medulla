@@ -69,6 +69,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T122 [US4] MEDULLA-PLACEMENT-R751.762.1 The agent_run task kind enqueues a task for its consumer
 - [x] T062 [US4] MEDULLA-PLACEMENT-R751.753 Wiring and hot-path proof: tick loop of the executor.
 - [x] T063 [US4] MEDULLA-PLACEMENT-R751.754 Owned schedule record.
+- [ ] T135 [US4] MEDULLA-PLACEMENT-R751.765 Name days, months and a time zone in a schedule. Bound to crates/medulla-jobs/src/schedule.rs. Size: S, 1 PR, 3 hours
 - [x] T064 [US4] MEDULLA-PLACEMENT-R751.755 Per-schedule budget.
 - [x] T065 [US4] MEDULLA-PLACEMENT-R751.756 Pause and resume.
 - [x] T066 [US4] MEDULLA-PLACEMENT-R751.757 Skip, never queue.
