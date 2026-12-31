@@ -21,8 +21,8 @@
   <text class="kicker" x="60" y="72" font-size="26">medulla roles</text>
   <text class="title" x="60" y="112" font-size="38">One engine, many roles</text>
   <g class="connections" data-backdrop="1">
-    <path class="flow" data-flow="1" d="M560 330 L260 220"/>
-    <path class="flow" data-flow="1" d="M760 330 L1060 220"/>
+    <path class="flow" data-flow="1" d="M560 330 L260 250"/>
+    <path class="flow" data-flow="1" d="M760 330 L1060 250"/>
     <path class="flow" data-flow="1" d="M560 500 L260 620"/>
     <path class="flow" data-flow="1" d="M760 500 L1060 620"/>
     <path class="flow" data-flow="1" d="M660 500 V690"/>
@@ -33,14 +33,14 @@
     <text class="role" x="660" y="455" font-size="26">one engine, many roles</text>
   </g>
   <g data-node="Graph database">
-    <rect class="box glacier" x="60" y="110" width="400" height="110" rx="16"/>
-    <text class="label" x="260" y="163" font-size="30">Graph database</text>
-    <text class="role" x="260" y="197" font-size="22">facts · edges · evidence</text>
+    <rect class="box glacier" x="60" y="140" width="400" height="110" rx="16"/>
+    <text class="label" x="260" y="193" font-size="30">Graph database</text>
+    <text class="role" x="260" y="227" font-size="22">facts · edges · evidence</text>
   </g>
   <g data-node="Reasoning engine">
-    <rect class="box jungle" x="860" y="110" width="400" height="110" rx="16"/>
-    <text class="label" x="1060" y="163" font-size="30">Reasoning engine</text>
-    <text class="role" x="1060" y="197" font-size="22">OWL · RDF derivation</text>
+    <rect class="box jungle" x="860" y="140" width="400" height="110" rx="16"/>
+    <text class="label" x="1060" y="193" font-size="30">Reasoning engine</text>
+    <text class="role" x="1060" y="227" font-size="22">OWL · RDF derivation</text>
   </g>
   <g data-node="Agent memory store">
     <rect class="box passion" x="60" y="620" width="400" height="110" rx="16"/>
