@@ -2340,7 +2340,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // receipt that does not start due at attempt 1.
     (
         "CreateNodeIfAbsent",
-        &["RECEIPT_KEY_INVALID", "RECEIPT_STATE_INVALID"],
+        &[
+            "CLIENT_SESSION_PRINCIPAL_MISMATCH",
+            "RECEIPT_KEY_INVALID",
+            "RECEIPT_STATE_INVALID",
+            "WORKSTREAM_PRINCIPAL_MISMATCH",
+        ],
     ),
     // MEDULLA-FINANCE-PRIMITIVES-R011.5: the receipt transition's refusals (its machine's own
     // `TRANSITION_REFUSED` is added through `MACHINE_METHODS`).

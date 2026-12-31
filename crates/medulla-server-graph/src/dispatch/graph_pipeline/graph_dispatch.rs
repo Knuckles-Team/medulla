@@ -18,6 +18,8 @@ struct GraphDispatchCapture<'a> {
     tenant_scope: String,
     gateway_authz_ctx: Option<medulla_server_mutation::mutation::GatewayAuthzCtx>,
     core: Arc<medulla_graph_core::graph::GraphCore>,
+    /// Whether the verified caller is registered as a `System` identity.
+    system_caller: bool,
     materialization_manifest:
         Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
@@ -121,6 +123,7 @@ async fn capture_graph_dispatch<'a>(
         tenant_scope,
         gateway_authz_ctx,
         core: entry.core.clone(),
+        system_caller: s.isolation.is_system(verified_context.agent_id()),
         #[cfg(feature = "redb")]
         graph_incarnation_id: entry.incarnation_id.clone(),
         materialization_manifest: s.registry.materialization_handle(graph_name),
@@ -145,11 +148,13 @@ async fn capture_graph_dispatch<'a>(
     Ok(capture)
 }
 
-/// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
+/// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller, or a
+/// principal of the tenant when a `System` identity records it.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
     medulla_server_api_knob_config::client_session::admit_node_write(
         method,
         capture.verified_context,
+        capture.system_caller,
     )
     .err()
     .map(|code| Response::err(capture.req_id, code.as_str()))
