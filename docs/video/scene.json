@@ -1,5 +1,6 @@
 {
   "title": "Medulla",
   "tagline": "Every fact, its evidence and its proof, in one durable store.",
-  "theme": "dark"
+  "theme": "light",
+  "logo": "docs/assets/brands/medulla-logo-v1.png"
 }

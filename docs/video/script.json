@@ -149,13 +149,19 @@
     {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "A query is a pipeline: a source seeds candidates, stages transform them, all in one RowSet currency.",
+      "text": "A query is a pipeline: a source seeds candidates, stages transform them, all in one RowSet, which means one table of results every stage passes along.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg",
         "light": [
           "pipeline"
         ]
+      },
+      "terms": [
+        "RowSet"
+      ],
+      "note": {
+        "RowSet": "one table of results every stage passes along"
       }
     },
     {
@@ -188,7 +194,7 @@
     {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "And the answer arrives with provenance, in plain words the trail back to every source it came from.",
+      "text": "The answer arrives with provenance, in plain words the trail back to every source.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg",
@@ -203,7 +209,7 @@
     {
       "beat": "uql",
       "source": "docs/uql.md",
-      "text": "In plain words, UQL is one question language: it parses to a plan the engine already runs, and provenance rides home with the answer.",
+      "text": "In plain words, UQL is one question language: it parses to a plan the engine runs, stages pass results on as one RowSet, and provenance rides home.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/uql-funnel.svg"
@@ -241,13 +247,19 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "Every derived fact carries confidence weighting, and Ebbinghaus time-decay keeps old derivations honest.",
+      "text": "Every derived fact carries confidence weighting; Ebbinghaus time-decay, which means confidence fades with age unless revisited, keeps derivations honest.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg",
         "light": [
           "derived facts"
         ]
+      },
+      "terms": [
+        "Ebbinghaus time-decay"
+      ],
+      "note": {
+        "Ebbinghaus time-decay": "confidence that fades with age unless the fact is revisited"
       }
     },
     {
@@ -280,7 +292,7 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "In plain words, the fixpoint closure repeats the rules until every implied fact is derived, materialization keeps those facts current, and the reason is queryable.",
+      "text": "In plain words, the fixpoint closure repeats the rules until every implied fact is derived, materialization keeps those facts current, Ebbinghaus time-decay fades what is never revisited, and the reason is queryable.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg"
@@ -596,19 +608,10 @@
     {
       "beat": "start",
       "source": "README.md",
-      "text": "Starting is one line: pip install medulla, and the durable store is one import away.",
+      "text": "Starting is one line: pip install medulla, and from the first question to the last every answer arrives with its provenance attached.",
       "scene": {
         "kind": "terminal",
         "ref": "pip install medulla"
-      }
-    },
-    {
-      "beat": "start2",
-      "source": "README.md",
-      "text": "Then import medulla, connect, and ask: the answer arrives with its provenance attached.",
-      "scene": {
-        "kind": "terminal",
-        "ref": "python -c \"import medulla; print('connected')\""
       }
     },
     {
