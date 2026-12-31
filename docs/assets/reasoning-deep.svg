@@ -8,7 +8,6 @@
     .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
     .body { fill: var(--foreground, #111111); font-weight: 400; text-anchor: start; }
     .sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: start; }
-    .end { text-anchor: end; }
     .chip { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
     .chip-accent { stroke-width: 3; }
     .chip-label { fill: var(--foreground, #111111); font-weight: 700; text-anchor: middle; }
@@ -22,35 +21,34 @@
   <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
   <text class="kicker" x="60" y="64" font-size="24">the reason · the deep dive</text>
   <text class="title" x="60" y="102" font-size="34">Rules repeat until nothing new is derived</text>
-    <rect x="46" y="144" width="5" height="54" rx="2" style="fill: var(--glacier-solid, #5bbcf0)"/>
-    <text class="head" x="64" y="160" font-size="16">Mapping</text>
-    <text class="sub" x="64" y="182" font-size="13.5">Medulla hosts OWL ontologies, maps them onto the property graph, and reasons over them in-engine</text>
-    <rect x="46" y="208" width="5" height="54" rx="2" style="fill: var(--jungle-solid, #4fd07b)"/>
-    <text class="head" x="64" y="224" font-size="16">Fixpoint closure</text>
-    <text class="sub" x="64" y="246" font-size="13.5">the rules repeat until a full pass derives nothing new: a class's properties reach its members, relationships run both ways, and chains link end to end</text>
-    <rect x="46" y="272" width="5" height="54" rx="2" style="fill: var(--mango-solid, #ffb938)"/>
-    <text class="head" x="64" y="288" font-size="16">Confidence</text>
-    <text class="sub" x="64" y="310" font-size="13.5">every derived fact carries confidence weighting; Ebbinghaus time-decay fades it with age unless revisited</text>
-    <rect x="46" y="336" width="5" height="54" rx="2" style="fill: var(--passion-solid, #a98bff)"/>
-    <text class="head" x="64" y="352" font-size="16">Materialization</text>
-    <text class="sub" x="64" y="374" font-size="13.5">add an axiom and the closure extends incrementally: derived truth is written out and kept current, never stale</text>
-    <rect x="46" y="400" width="5" height="54" rx="2" style="fill: var(--lagoon-solid, #2bd0c8)"/>
-    <text class="head" x="64" y="416" font-size="16">Query</text>
-    <text class="sub" x="64" y="438" font-size="13.5">SPARQL, REASON and SQL read the same closure, in pure Rust, in-engine</text>
-    <text class="head" x="60" y="496" font-size="15">the loop that never stops deriving</text>
-    <rect class="chip" x="40" y="516" width="262" height="56" rx="12"/>
-    <text class="chip-label" x="171" y="549" font-size="13">rule</text>
-    <line class="connector" x1="306" y1="544" x2="322" y2="544"/>
-    <polygon class="arrow" points="332,544 320,538 320,550"/>
-    <rect class="chip" x="336" y="516" width="262" height="56" rx="12"/>
-    <text class="chip-label" x="467" y="549" font-size="13">a full pass</text>
-    <line class="connector" x1="602" y1="544" x2="618" y2="544"/>
-    <polygon class="arrow" points="628,544 616,538 616,550"/>
-    <rect class="chip" x="632" y="516" width="262" height="56" rx="12"/>
-    <text class="chip-label" x="763" y="549" font-size="13">derive</text>
-    <line class="connector" x1="898" y1="544" x2="914" y2="544"/>
-    <polygon class="arrow" points="924,544 912,538 912,550"/>
-    <rect class="chip" x="928" y="516" width="262" height="56" rx="12"/>
-    <text class="chip-label" x="1059" y="549" font-size="13">repeat until nothing new</text>
-    <text class="caption" x="660" y="806" font-size="16">the fixpoint closure repeats the rules until every implied fact is derived, materialization keeps those facts current</text>
+    <rect x="46" y="150" width="5" height="54" rx="2" style="fill: var(--glacier-solid, #5bbcf0)"/>
+    <text class="head" x="64" y="166" font-size="16">Mapping</text>
+    <text class="sub" x="64" y="188" font-size="13.5">OWL onto the property graph</text>
+    <rect x="46" y="214" width="5" height="54" rx="2" style="fill: var(--jungle-solid, #4fd07b)"/>
+    <text class="head" x="64" y="230" font-size="16">Fixpoint closure</text>
+    <text class="sub" x="64" y="252" font-size="13.5">a full pass derives nothing new</text>
+    <rect x="46" y="278" width="5" height="54" rx="2" style="fill: var(--mango-solid, #ffb938)"/>
+    <text class="head" x="64" y="294" font-size="16">Confidence</text>
+    <text class="sub" x="64" y="316" font-size="13.5">Ebbinghaus time-decay</text>
+    <rect x="46" y="342" width="5" height="54" rx="2" style="fill: var(--passion-solid, #a98bff)"/>
+    <text class="head" x="64" y="358" font-size="16">Materialization</text>
+    <text class="sub" x="64" y="380" font-size="13.5">written out · kept current</text>
+    <rect x="46" y="406" width="5" height="54" rx="2" style="fill: var(--lagoon-solid, #2bd0c8)"/>
+    <text class="head" x="64" y="422" font-size="16">Query</text>
+    <text class="sub" x="64" y="444" font-size="13.5">SPARQL · REASON · SQL — pure Rust</text>
+    <text class="head" x="60" y="500" font-size="15">the loop</text>
+    <rect class="chip" x="40" y="520" width="262" height="52" rx="12"/>
+    <text class="chip-label" x="171" y="551" font-size="13">rule</text>
+    <line class="connector" x1="306" y1="546" x2="322" y2="546"/>
+    <polygon class="arrow" points="332,546 320,540 320,552"/>
+    <rect class="chip" x="336" y="520" width="262" height="52" rx="12"/>
+    <text class="chip-label" x="467" y="551" font-size="13">a full pass</text>
+    <line class="connector" x1="602" y1="546" x2="618" y2="546"/>
+    <polygon class="arrow" points="628,546 616,540 616,552"/>
+    <rect class="chip" x="632" y="520" width="262" height="52" rx="12"/>
+    <text class="chip-label" x="763" y="551" font-size="13">derive</text>
+    <line class="connector" x1="898" y1="546" x2="914" y2="546"/>
+    <polygon class="arrow" points="924,546 912,540 912,552"/>
+    <rect class="chip" x="928" y="520" width="262" height="52" rx="12"/>
+    <text class="chip-label" x="1059" y="551" font-size="13">repeat</text>
 </svg>
