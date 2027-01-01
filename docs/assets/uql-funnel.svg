@@ -1,73 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="uql-title uql-desc">
-  <title id="uql-title">UQL funnels one question through the plan and returns one proven answer</title>
-  <desc id="uql-desc">A UQL question parses to the exact plan the structured API runs; the pipeline transforms candidates in one RowSet currency while the engine speaks SPARQL over RDF, SQL over rows and Cypher over property graphs natively; every hop returns with its provenance attached.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" id="ov-uql-funnel" viewBox="0 0 1680 765" role="img" aria-labelledby="ov-uql-funnel-title ov-uql-funnel-desc">
+  <title id="ov-uql-funnel-title">UQL funnels one question through the plan</title>
+  <desc id="ov-uql-funnel-desc">One query language for all of it: UQL funnels one question through the plan — parse, plan, pipeline — so SPARQL over RDF, SQL over relational rows and Cypher over property graphs answer through one door, and the answer arrives with provenance, the trail back to every source.</desc>
   <style>
-    .sheet { fill: var(--card, #1c2a22); stroke: var(--border, #405344); stroke-width: 2; }
-    .box { fill: var(--popover, #27372d); stroke: var(--border, #405344); stroke-width: 2.5; }
-    .gate { fill: var(--popover, #27372d); stroke: var(--primary, #04bd88); stroke-width: 3; }
-    .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
-    .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
-    .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
-    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-    .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
-    .bus { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
-    .glacier { stroke: var(--glacier-solid, #5bbcf0); }
-    .lagoon { stroke: var(--lagoon-solid, #2bd0c8); }
-    .dragon { stroke: var(--dragon-solid, #f26dae); }
-    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+    #ov-uql-funnel .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    #ov-uql-funnel .panel { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    #ov-uql-funnel .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    #ov-uql-funnel .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
+    #ov-uql-funnel .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    #ov-uql-funnel .p-label { fill: var(--foreground, #111111); font-weight: 700; text-anchor: middle; }
+    #ov-uql-funnel .p-sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: middle; }
+    #ov-uql-funnel .p-label-l { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    #ov-uql-funnel .p-sub-l { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: start; }
+    #ov-uql-funnel .connector { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 3; }
+    #ov-uql-funnel .arrow { fill: var(--border, #c5cfc1); stroke: none; }
+    #ov-uql-funnel .caption { fill: var(--muted-foreground, #738170); font-weight: 600; text-anchor: middle; }
+    #ov-uql-funnel text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
   </style>
-  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
-  <text class="kicker" x="60" y="72" font-size="26">one query language</text>
-  <text class="title" x="60" y="112" font-size="38">UQL funnels one question through the plan</text>
-  <g class="connections" data-backdrop="1">
-    <path class="flow" data-flow="1" d="M660 220 V250"/>
-    <path class="flow" data-flow="1" d="M660 306 V336"/>
-    <path class="flow" data-flow="1" d="M660 392 V422"/>
-    <path class="flow" data-flow="1" d="M660 478 V510"/>
-    <path class="bus" d="M220 510 H1100"/>
-    <path class="flow" data-flow="1" d="M220 510 V540"/>
-    <path class="flow" data-flow="1" d="M660 510 V540"/>
-    <path class="flow" data-flow="1" d="M1100 510 V540"/>
-    <path class="flow" data-flow="1" d="M220 636 V680"/>
-    <path class="flow" data-flow="1" d="M660 636 V680"/>
-    <path class="flow" data-flow="1" d="M1100 636 V680"/>
-    <path class="bus" d="M220 680 H1100"/>
-    <path class="flow" data-flow="1" d="M660 680 V710"/>
-  </g>
-  <g data-node="UQL">
-    <rect class="gate" x="530" y="140" width="260" height="80" rx="16"/>
-    <text class="label" x="660" y="193" font-size="44" fill="var(--primary, #04bd88)">UQL</text>
-  </g>
-  <g data-node="parse">
-    <rect class="box" x="555" y="250" width="210" height="56" rx="12"/>
-    <text class="label" x="660" y="287" font-size="28">parse</text>
-  </g>
-  <g data-node="plan">
-    <rect class="box" x="555" y="336" width="210" height="56" rx="12"/>
-    <text class="label" x="660" y="373" font-size="28">plan</text>
-  </g>
-  <g data-node="pipeline">
-    <rect class="box" x="555" y="422" width="210" height="56" rx="12"/>
-    <text class="label" x="660" y="459" font-size="28">pipeline</text>
-  </g>
-  <g data-node="SPARQL">
-    <rect class="box glacier" x="90" y="540" width="260" height="96" rx="16"/>
-    <text class="label" x="220" y="583" font-size="32">SPARQL</text>
-    <text class="role" x="220" y="614" font-size="22">over RDF</text>
-  </g>
-  <g data-node="SQL">
-    <rect class="box lagoon" x="530" y="540" width="260" height="96" rx="16"/>
-    <text class="label" x="660" y="583" font-size="32">SQL</text>
-    <text class="role" x="660" y="614" font-size="22">over relational rows</text>
-  </g>
-  <g data-node="Cypher">
-    <rect class="box dragon" x="970" y="540" width="260" height="96" rx="16"/>
-    <text class="label" x="1100" y="583" font-size="32">Cypher</text>
-    <text class="role" x="1100" y="614" font-size="22">over property graphs</text>
-  </g>
-  <g data-node="answer + provenance">
-    <rect class="gate" x="440" y="710" width="440" height="90" rx="18"/>
-    <text class="label" x="660" y="752" font-size="34">answer + provenance</text>
-    <text class="role" x="660" y="782" font-size="22">the trail back to every source</text>
-  </g>
+  <rect class="sheet" data-backdrop="1" x="4" y="4" width="1672" height="757" rx="16"/>
+    <g>
+      <rect class="panel" x="7" y="7" width="1666" height="76" rx="14"/>
+      <rect x="23" y="23" width="8" height="44" rx="4" style="fill: var(--lagoon-solid, #2bd0c8)"/>
+      <text class="kicker" x="51" y="40" font-size="15">one query language</text>
+      <text class="title" x="51" y="71" font-size="28">UQL funnels one question through the plan</text>
+    </g>
+    <g data-node="SPARQL">
+      <rect class="panel" x="7" y="84" width="555" height="260" rx="12"/>
+      <rect x="21" y="97" width="527" height="6" rx="3" style="fill: var(--glacier-solid, #5bbcf0)"/>
+      <text class="p-label" x="284" y="216" font-size="17.5">SPARQL</text>
+      <text class="p-sub" x="284" y="242" font-size="13.0">over RDF</text>
+    </g>
+    <g data-node="SQL">
+      <rect class="panel" x="563" y="84" width="555" height="260" rx="12"/>
+      <rect x="577" y="97" width="527" height="6" rx="3" style="fill: var(--lagoon-solid, #2bd0c8)"/>
+      <text class="p-label" x="840" y="216" font-size="17.5">SQL</text>
+      <text class="p-sub" x="840" y="242" font-size="13.0">over relational rows</text>
+    </g>
+    <g data-node="Cypher">
+      <rect class="panel" x="1119" y="84" width="555" height="260" rx="12"/>
+      <rect x="1133" y="97" width="527" height="6" rx="3" style="fill: var(--passion-solid, #a98bff)"/>
+      <text class="p-label" x="1396" y="216" font-size="17.5">Cypher</text>
+      <text class="p-sub" x="1396" y="242" font-size="13.0">over property graphs</text>
+    </g>
+    <g>
+      <rect class="panel" x="7" y="345" width="1666" height="217" rx="12"/>
+      <rect x="23" y="367" width="6" height="20" rx="3" style="fill: var(--jungle-solid, #4fd07b)"/>
+      <text class="kicker" x="41" y="383" font-size="15">UQL</text>
+    <g data-node="parse">
+      <text class="p-label" x="301" y="479" font-size="15">parse</text>
+    </g>
+    <g data-node="plan">
+      <text class="p-label" x="840" y="479" font-size="15">plan</text>
+    </g>
+    <g data-node="pipeline">
+      <text class="p-label" x="1379" y="479" font-size="15">pipeline</text>
+    </g>
+    </g>
+    <g data-node="answer + provenance">
+      <rect class="panel" x="7" y="563" width="1666" height="195" rx="12"/>
+      <rect x="21" y="576" width="1638" height="6" rx="3" style="fill: var(--mango-solid, #ffb938)"/>
+      <text class="p-label" x="840" y="662" font-size="17.5">answer + provenance</text>
+      <text class="p-sub" x="840" y="688" font-size="13.0">the trail back to every source</text>
+    </g>
 </svg>

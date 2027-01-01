@@ -1,50 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" role="img" aria-labelledby="truth-title truth-desc">
-  <title id="truth-title">Durable truth: atomic writes ride a hash-chained, tamper-evident audit log</title>
-  <desc id="truth-desc">Every write commits atomically and reads back in one transaction; every mutation rides a hash-chained audit log of sequence numbers and previous hashes, tamper-evident by construction; provenance keeps each fact's trail to its source; what cannot be trusted fails closed.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" id="ov-truth-chain" viewBox="0 0 1680 765" role="img" aria-labelledby="ov-truth-chain-title ov-truth-chain-desc">
+  <title id="ov-truth-chain-title">Writes ride a hash-chained audit log</title>
+  <desc id="ov-truth-chain-desc">Durable, provable truth: every write commits atomically; every mutation rides the audit chain, a sequence number and the previous hash; the log is tamper-evident, a break shows and never hides; provenance names the source a fact came from; and Medulla fails closed, an untrusted source refusing the read.</desc>
   <style>
-    .sheet { fill: var(--card, #1c2a22); stroke: var(--border, #405344); stroke-width: 2; }
-    .box { fill: var(--popover, #27372d); stroke: var(--border, #405344); stroke-width: 2.5; }
-    .gate { fill: var(--popover, #27372d); stroke: var(--berry-solid, #f47a7f); stroke-width: 3; }
-    .label { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: middle; }
-    .title { fill: var(--foreground, #f1f5eb); font-weight: 800; text-anchor: start; }
-    .role { fill: var(--muted-foreground, #aabaa5); text-anchor: middle; }
-    .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-    .flow { fill: none; stroke: var(--line-strong, #6fa1ac); stroke-width: 3; }
-    text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
+    #ov-truth-chain .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    #ov-truth-chain .panel { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
+    #ov-truth-chain .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    #ov-truth-chain .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
+    #ov-truth-chain .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    #ov-truth-chain .p-label { fill: var(--foreground, #111111); font-weight: 700; text-anchor: middle; }
+    #ov-truth-chain .p-sub { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: middle; }
+    #ov-truth-chain .p-label-l { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
+    #ov-truth-chain .p-sub-l { fill: var(--muted-foreground, #738170); font-weight: 400; text-anchor: start; }
+    #ov-truth-chain .connector { fill: none; stroke: var(--border, #c5cfc1); stroke-width: 3; }
+    #ov-truth-chain .arrow { fill: var(--border, #c5cfc1); stroke: none; }
+    #ov-truth-chain .caption { fill: var(--muted-foreground, #738170); font-weight: 600; text-anchor: middle; }
+    #ov-truth-chain text { font-family: "DejaVu Sans", "Verdana", sans-serif; }
   </style>
-  <rect class="sheet" data-backdrop="1" x="8" y="8" width="1304" height="824" rx="24"/>
-  <text class="kicker" x="60" y="72" font-size="26">durable provable truth</text>
-  <text class="title" x="60" y="112" font-size="38">Writes ride a hash-chained audit log</text>
-  <g class="connections" data-backdrop="1">
-    <path class="flow" data-flow="1" d="M330 225 H420"/>
-    <path class="flow" data-flow="1" d="M720 225 H810"/>
-    <path class="flow" data-flow="1" d="M210 280 V400"/>
-    <path class="flow" data-flow="1" d="M570 280 V340 H960 V400"/>
-    <path class="flow" data-flow="1" d="M960 280 V400"/>
-  </g>
-  <g data-node="write">
-    <rect class="box" x="90" y="170" width="240" height="110" rx="16"/>
-    <text class="label" x="210" y="218" font-size="30">write</text>
-    <text class="role" x="210" y="252" font-size="21">commits atomically</text>
-  </g>
-  <g data-node="audit chain">
-    <rect class="box" x="420" y="170" width="300" height="110" rx="16"/>
-    <text class="label" x="570" y="218" font-size="30">audit chain</text>
-    <text class="role" x="570" y="252" font-size="21">sequence + previous hash</text>
-  </g>
-  <g data-node="tamper-evident">
-    <rect class="box" x="810" y="170" width="300" height="110" rx="16"/>
-    <text class="label" x="960" y="218" font-size="30">tamper-evident</text>
-    <text class="role" x="960" y="252" font-size="21">a break shows, never hides</text>
-  </g>
-  <g data-node="provenance">
-    <rect class="box" x="90" y="400" width="240" height="100" rx="16"/>
-    <text class="label" x="210" y="445" font-size="28">provenance</text>
-    <text class="role" x="210" y="477" font-size="21">trail back to source</text>
-  </g>
-  <g data-node="fails closed">
-    <rect class="gate" x="810" y="400" width="300" height="110" rx="16"/>
-    <text class="label" x="960" y="448" font-size="30">fails closed</text>
-    <text class="role" x="960" y="482" font-size="21">untrusted refuses the read</text>
-  </g>
+  <rect class="sheet" data-backdrop="1" x="4" y="4" width="1672" height="757" rx="16"/>
+    <g>
+      <rect class="panel" x="7" y="7" width="1666" height="76" rx="14"/>
+      <rect x="23" y="23" width="8" height="44" rx="4" style="fill: #3e634f"/>
+      <text class="kicker" x="51" y="40" font-size="15">durable provable truth</text>
+      <text class="title" x="51" y="71" font-size="28">Writes ride a hash-chained audit log</text>
+    </g>
+    <g data-node="write">
+      <rect class="panel" x="7" y="84" width="332" height="674" rx="12"/>
+      <rect x="21" y="97" width="304" height="6" rx="3" style="fill: #2a5c75"/>
+      <text class="p-label" x="173" y="423" font-size="17.5">write</text>
+      <text class="p-sub" x="173" y="449" font-size="13.0">commits atomically</text>
+    </g>
+    <g data-node="audit chain">
+      <rect class="panel" x="340" y="84" width="332" height="674" rx="12"/>
+      <rect x="354" y="97" width="304" height="6" rx="3" style="fill: #3e634f"/>
+      <text class="p-label" x="506" y="423" font-size="17.5">audit chain</text>
+      <text class="p-sub" x="506" y="449" font-size="13.0">sequence + previous hash</text>
+    </g>
+    <g data-node="tamper-evident">
+      <rect class="panel" x="673" y="84" width="332" height="674" rx="12"/>
+      <rect x="687" y="97" width="304" height="6" rx="3" style="fill: #963f37"/>
+      <text class="p-label" x="839" y="423" font-size="17.5">tamper-evident</text>
+      <text class="p-sub" x="839" y="449" font-size="13.0">a break shows, never hides</text>
+    </g>
+    <g data-node="provenance">
+      <rect class="panel" x="1006" y="84" width="332" height="674" rx="12"/>
+      <rect x="1020" y="97" width="304" height="6" rx="3" style="fill: #78520a"/>
+      <text class="p-label" x="1172" y="423" font-size="17.5">provenance</text>
+      <text class="p-sub" x="1172" y="449" font-size="13.0">trail back to source</text>
+    </g>
+    <g data-node="fails closed">
+      <rect class="panel" x="1339" y="84" width="332" height="674" rx="12"/>
+      <rect x="1353" y="97" width="304" height="6" rx="3" style="fill: #04bd88"/>
+      <text class="p-label" x="1505" y="423" font-size="17.5">fails closed</text>
+      <text class="p-sub" x="1505" y="449" font-size="13.0">untrusted refuses the read</text>
+    </g>
 </svg>
