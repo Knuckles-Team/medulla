@@ -4,7 +4,7 @@
   <style>
     #deep-cached-deduped-and-remembered .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
     #deep-cached-deduped-and-remembered .panel { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
-    #deep-cached-deduped-and-remembered .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    #deep-cached-deduped-and-remembered .kicker { fill: var(--primary-foreground, #16251a); font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     #deep-cached-deduped-and-remembered .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
     #deep-cached-deduped-and-remembered .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
     #deep-cached-deduped-and-remembered .body { fill: var(--foreground, #111111); font-weight: 400; text-anchor: start; }

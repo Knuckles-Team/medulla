@@ -4,7 +4,7 @@
   <style>
     #deep-the-audit-chain-page-by-page .sheet { fill: var(--card, #f7f8f2); stroke: var(--border, #c5cfc1); stroke-width: 2; }
     #deep-the-audit-chain-page-by-page .panel { fill: var(--popover, #ffffff); stroke: var(--border, #c5cfc1); stroke-width: 2; }
-    #deep-the-audit-chain-page-by-page .kicker { fill: var(--primary-foreground, #16251a); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    #deep-the-audit-chain-page-by-page .kicker { fill: var(--primary-foreground, #16251a); font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
     #deep-the-audit-chain-page-by-page .title { fill: var(--foreground, #111111); font-weight: 800; text-anchor: start; }
     #deep-the-audit-chain-page-by-page .head { fill: var(--foreground, #111111); font-weight: 700; text-anchor: start; }
     #deep-the-audit-chain-page-by-page .body { fill: var(--foreground, #111111); font-weight: 400; text-anchor: start; }
