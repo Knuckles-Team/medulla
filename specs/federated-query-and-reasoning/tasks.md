@@ -1527,3 +1527,18 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Refusal triggers: ACCESS_DENIED for a caller without the right to the graph.
   - Release: 3.3.6.
   - Accept: `pytest tests/identity/test_kept_answers_served.py -q`.
+- [ ] T3742 [US1] MEDULLA-FEDERATED-QUERY-R957 SPARQL 1.2 is answered in full.
+  - Files: `crates/medulla-rdf/src/sparql/expression.rs`, `crates/medulla-rdf/src/mapping.rs`, `tests/sparql/test_sparql_12_served.py`.
+  - Outcome: The answer must be the one the standard names, or a refusal that names the form.
+  - Refusal triggers: INVALID_QUERY.
+  - Accept: `pytest tests/sparql/test_sparql_12_served.py -q`.
+- [ ] T3743 [US1] MEDULLA-FEDERATED-QUERY-R958 The public test suites of RDF, SPARQL, SHACL and OWL are run, and the result is published.
+  - Files: `scripts/run_public_suites.py`, `conformance/public_suites.toml`, `docs/capabilities.md`, `tests/test_public_suites.py`.
+  - Outcome: The page must show the numbers of this release.
+  - Refusal triggers: CONFORMANCE_REGRESSED.
+  - Accept: `pytest tests/test_public_suites.py -q`.
+- [ ] T3744 [US1] MEDULLA-FEDERATED-QUERY-R959 The documentation says which Cypher the engine speaks, measured with the open test suite.
+  - Files: `crates/medulla-cypher/src`, `docs/interfaces/cypher.md`, `conformance/public_suites.toml`, `tests/cypher/test_cypher_versions_served.py`.
+  - Outcome: A reader must know before the first query whether it will run.
+  - Refusal triggers: INVALID_QUERY, CONFORMANCE_REGRESSED.
+  - Accept: `pytest tests/cypher/test_cypher_versions_served.py -q`.

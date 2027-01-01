@@ -49,3 +49,8 @@ One task per row of `requirements.md`, producer first: the backend spec (R001) p
   - Out of scope: the tier machine (MEDULLA-OBJECT-STORAGE-BACKEND-R007), price lookup from a provider (prices are knobs only) and invoicing.
   - Docs: `docs/cost_model.md` (the cost formula and the default prices), `benches/README.md` (the baseline fill procedure).
   - Accept: `cargo test -p medulla-persistence --lib object_accounting_survives_restart` and `cargo bench -p medulla-persistence --bench object_store_cost`.
+- [ ] T3741 [US1] MEDULLA-OBJECT-STORAGE-BACKEND-R009 The released server can use an object store.
+  - Files: `crates/medulla-server/Cargo.toml`, `docs/deployment.md`, `docs/capabilities.md`, `tests/test_released_object_store.py`.
+  - Outcome: A file and a graph that were written must be read by a second server with an empty disk.
+  - Refusal triggers: STORAGE_BACKEND_UNKNOWN, STORAGE_UNAVAILABLE.
+  - Accept: `pytest tests/test_released_object_store.py -q`.

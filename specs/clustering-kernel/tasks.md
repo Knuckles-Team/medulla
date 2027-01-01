@@ -149,3 +149,8 @@ The spec itself lands first as PR 1.
   - Refusal triggers: GRAPH_REVISION_STALE.
   - Release: 3.3.7, before a replicated configuration is accepted.
   - Accept: `cargo test -p medulla-server-cluster-tests a_prepared_slice_keeps_its_rows_until_the_decision`.
+- [ ] T3740 [US1] MEDULLA-CLUSTER-R016 The released server starts, joins and repairs a cluster.
+  - Files: `crates/medulla-server/src/server_startup.rs`, `scripts/build_release_server.sh`, `docs/architecture/cluster_deployment.md`, `docs/capabilities.md`, `tests/cluster/test_released_cluster_served.py`.
+  - Outcome: Loss of one member of three must lose no acknowledged write.
+  - Refusal triggers: NOT_LEADER, STORAGE_UNAVAILABLE.
+  - Accept: `pytest tests/cluster/test_released_cluster_served.py -q`.

@@ -1400,3 +1400,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: `import medulla` must not load a service module or the models.
   - Accept: `pytest tests/test_lazy_client.py -q`.
 - [x] T3549 MEDULLA-CONTRACT-R053.8.1 The engine module is built for size
+- [ ] T3746 [US1] MEDULLA-CONTRACT-R122 The capability table says what the released server can do.
+  - Files: `scripts/check_capability_claims.py`, `docs/capabilities.md`, `docs/get-started.md`, `docs/benchmarks.md`, `docs/cost_model.md`, `tests/test_capability_claims.py`.
+  - Outcome: No page must offer something that the released server lacks without saying so.
+  - Refusal triggers: CAPABILITY_CLAIM_WRONG.
+  - Accept: `pytest tests/test_capability_claims.py -q`.

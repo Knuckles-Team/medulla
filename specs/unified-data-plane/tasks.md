@@ -545,3 +545,8 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T256 MEDULLA-UNIFIED-DATA-PLANE-R796.4 Every guarded RDF write resolves the freshness
 - [ ] T257 MEDULLA-UNIFIED-DATA-PLANE-R796.5 A shape over a derived class is judged only with that class in hand
 - [x] T258 MEDULLA-UNIFIED-DATA-PLANE-R942 A source written inside a query needs the right to register one
+- [ ] T3745 MEDULLA-UNIFIED-DATA-PLANE-R943 A row of an attached source can be judged for its reader.
+  - Files: `crates/medulla-source-types/src/foreign_source_catalog.rs`, `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs`, `crates/medulla-virtual-graph/src/obda.rs`, `tests/federation/test_source_row_rules_served.py`.
+  - Outcome: Two people with different rights must get their own rows from one source.
+  - Refusal triggers: SOURCE_ROW_RULE_INVALID, ACCESS_DENIED.
+  - Accept: `pytest tests/federation/test_source_row_rules_served.py -q`.
