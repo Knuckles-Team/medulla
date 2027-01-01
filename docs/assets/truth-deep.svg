@@ -26,6 +26,9 @@
       <text class="title" x="51" y="71" font-size="28">The audit chain, page by page</text>
     </g>
     <g>
+      <rect class="panel" x="7" y="84" width="1666" height="316" rx="12"/>
+    </g>
+    <g>
       <rect class="panel" x="7" y="84" width="398" height="316" rx="12"/>
       <rect x="21" y="97" width="370" height="6" rx="3" style="fill: #3e634f"/>
       <text class="p-label" x="206" y="244" font-size="17.5">seq 104</text>
