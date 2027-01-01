@@ -728,3 +728,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3545 MEDULLA-TYPED-PACKS-R106.21 The arguments of a prompt are the parameters of its template
 - [x] T3546 MEDULLA-TYPED-PACKS-R802.9 Only a scope that holds the target names its reviewers
 - [x] T3547 MEDULLA-TYPED-PACKS-R107.7 A held release is decided by the one change request it waits for
+- [ ] T3736 [US1] MEDULLA-TYPED-PACKS-R109.9 The stored class is the app. Size: L, 1 PR, 12 hours.
+- [ ] T3737 [US1] MEDULLA-TYPED-PACKS-R109.10 The life of an app is a declared state machine. Size: M, 1 PR, 6 hours.
+- [ ] T3738 [US1] MEDULLA-TYPED-PACKS-R109.11 Own records of an app are typed records of the graph. Size: L, 1 PR, 12 hours.
+- [ ] T3739 [US1] MEDULLA-TYPED-PACKS-R109.12 The life of a made tool is a declared state machine. Size: M, 1 PR, 6 hours.
