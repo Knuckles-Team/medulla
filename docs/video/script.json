@@ -243,7 +243,7 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "The fixpoint closure, which means the rules repeat until a full pass derives nothing new: a class's properties reach its members, relationships run both ways, and chains link end to end.",
+      "text": "The fixpoint closure, which means rules repeat until nothing new derives: properties reach members, relationships run both ways, chains link end to end.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg",
