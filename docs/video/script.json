@@ -307,7 +307,7 @@
     {
       "beat": "reasoning",
       "source": "docs/interfaces/ontology.md",
-      "text": "The result: the fixpoint closure repeats the rules until every implied fact is derived, materialization keeps those facts current, Ebbinghaus time-decay fades what is never revisited, and the reason is queryable.",
+      "text": "The result: the fixpoint closure repeats until every implied fact is derived, materialization keeps facts current, and Ebbinghaus time-decay fades what is never revisited.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/reasoning.svg"
@@ -480,7 +480,7 @@
     {
       "beat": "truth",
       "source": "docs/concepts.md",
-      "text": "The short version: the audit chain is a numbered page citing the page before it, tamper-evident \u2014 a tampered page snaps it in plain sight; provenance names the source; Medulla fails closed.",
+      "text": "The short version: the audit chain is a numbered page citing the page before it, tamper-evident: breaks snap in the open; provenance names sources; Medulla fails closed.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/truth-chain.svg"
@@ -566,7 +566,7 @@
     {
       "beat": "arrival",
       "source": "docs/assets/arrival.svg",
-      "text": "So the walk closes: the owl reasoner derives what the token reaches, the shacl shapes guard every secret, the prover proves the rotation safe, and the decision outcomes seal the verdict.",
+      "text": "So the walk closes: the owl reasoner derives the token's reach, shacl shapes guard every secret, the prover proves rotation safe, and decision outcomes seal the verdict.",
       "scene": {
         "kind": "diagram",
         "ref": "docs/assets/arrival.svg"
