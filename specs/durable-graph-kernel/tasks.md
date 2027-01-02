@@ -1807,3 +1807,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3748 [US1] MEDULLA-DURABLE-KERNEL-R921 Keep the audit records of a member.
 - [ ] T3749 [US1] MEDULLA-DURABLE-KERNEL-R927 Take the catalog out of the identity.
 - [ ] T3750 [US1] MEDULLA-DURABLE-KERNEL-R068.10 A transaction over several graphs carries every kind of part.
+- [ ] T3803 MEDULLA-DURABLE-KERNEL-R915 An owner searches the texts of their conversations by words and by meaning. Size: L, 2 PRs, 2 days.
