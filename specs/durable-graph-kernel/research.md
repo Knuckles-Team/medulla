@@ -765,3 +765,36 @@ Question: how does one act halt all work, when work is granted by two separate s
 - Rejected: a pause of each schedule and a cancellation of each run. New work can start between two of these steps, and nobody can tell later what the person had paused before.
 - The server runs as one server (`MEDULLA-DURABLE-KERNEL-R897`), so no order between servers is needed.
 - A refused renewal is the signal for a worker to end. Its last report stays possible, so that a finished effect is not lost.
+
+## Working memory of a model: keeping, handing over and editing state (R083.11 to R083.18)
+
+Sources read on 2027-01-02. The numbers are the authors' own and none was repeated here.
+
+- arXiv 2609.25053 (LatentPort, one author): hand-over of attention KV and the recurrent state from a Qwen3.5 4B model to its 9B
+  sibling without reading the prefix again. One direction, one pair of matching shape, 4K tokens teacher forced. Attention KV
+  alone left a large gap; the recurrent state and convolution history lowered it. The stated near-native gate failed and free
+  generation is not shown.
+- arXiv 2608.03893: a linear map between the KV caches of models of one family with equal head shape (Qwen3 14B to 32B and
+  others), fitted on a small calibration set; it keeps most of the accuracy on four of six pairs and fails on two.
+- arXiv 2609.00891 (CacheBridge): a compact mapper in a serving system, shorter time to first token with comparable task
+  success in the authors' agent workload.
+- arXiv 2608.30963: translation of KV state across sizes, tokenizers and families; within and across families with uneven
+  quality.
+- arXiv 2610.07722 (SteerScope): of the activation steering methods tested, none beat a plain prompt when side effects count.
+- arXiv 2603.18329 (FaithSteer-BENCH): steering that looks reliable in relaxed tests fails under fixed settings and small
+  changes of the instruction.
+- The claim of 37 percent fewer output tokens from editing working memory stands only on the project's own page. It is
+  unproven and no row depends on it.
+- vLLM: the KV connector interface (`KVConnectorBase_V1`) loads and saves KV per layer; its recent source also handles whole
+  recurrent state pages and window groups. Hidden states can be written out through an extraction method with an example
+  connector (`ExampleHiddenStatesConnector`), which writes one file per request; it is an example, not a serving path. The
+  interface offers no translation and no edit of a state.
+- The public configuration of Qwen4-35B-A3B has 40 layers: 30 with linear attention (a recurrent state and a convolution
+  history with a kernel of 4) and 10 with full attention. For such a model the blocks alone are not a complete state.
+
+Conclusions: keep text as the reference; treat each translator and edit as a measured artifact; compare an edit with a plain
+prompt and not only with nothing.
+
+State of R083.11 in the code: no checkpoint record, route or test exists. Present underneath are the block routes with the
+model version refusal, the durable block tiers, and an in-memory snapshot surface that pins blocks which are present. That
+surface has no end time, no model version, tokenizer or text length, skips absent blocks and does not survive a restart.

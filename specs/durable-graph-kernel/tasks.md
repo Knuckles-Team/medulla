@@ -1808,3 +1808,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3749 [US1] MEDULLA-DURABLE-KERNEL-R927 Take the catalog out of the identity.
 - [ ] T3750 [US1] MEDULLA-DURABLE-KERNEL-R068.10 A transaction over several graphs carries every kind of part.
 - [ ] T3803 MEDULLA-DURABLE-KERNEL-R915 An owner searches the texts of their conversations by words and by meaning. Size: L, 2 PRs, 2 days.
+- [ ] T3804 [US1] MEDULLA-DURABLE-KERNEL-R083.12 A kept state, and everything made from it, serves only people who may read all that it came from. Size: M, 1 PR, 6 hours.
+- [ ] T3805 [US1] MEDULLA-DURABLE-KERNEL-R083.13 A kept state names its typed parts and is taken up whole or not at all. Size: M, 1 PR, 6 hours.
+- [ ] T3806 [US1] MEDULLA-DURABLE-KERNEL-R083.14 The record of a run says which state, translator or learned edit took part. Size: M, 1 PR, 6 hours.
+- [ ] T3807 [US1] MEDULLA-DURABLE-KERNEL-R083.15 The way a context comes back is a decision with measured costs. Size: M, 1 PR, 6 hours.
+- [ ] T3808 [US1] MEDULLA-DURABLE-KERNEL-R083.16 A compact form of a state is served only after it passed against the full state. Size: M, 1 PR, 6 hours.
+- [ ] T3809 [US1] MEDULLA-DURABLE-KERNEL-R083.17 A state passes to another model only through a translator made for exactly that pair and direction. Size: M, 1 PR, 6 hours.
+- [ ] T3810 [US1] MEDULLA-DURABLE-KERNEL-R083.18 A learned edit goes live only after it beat both no edit and a plain prompt. Size: M, 1 PR, 6 hours.

@@ -1416,3 +1416,15 @@ Reuse inventory. The triple part reuses the canonical N-Quads of MEDULLA-TYPED-P
 Decisions. A bundle is not an archive of the store. The offline archive of R007.1 restores a whole store to a point in time. A bundle moves chosen graphs between tenants or deployments and re-runs target admission.
 
 Decisions. A latched storage fault ends the process (`R884`). Recovery needs a reopen and the engine never reopens in process. The request replay ledger gets a retention horizon and a size cap (`R885`), and a full ledger refuses without latching.
+
+### Kept state, hand-over and learned edits (R083.12 to R083.18)
+
+medulla stores, proves and decides; the inference runtime computes and applies. Facts stay in the graph, and a state or an
+edit is never a source for a fact.
+
+Order: rights (R083.12), typed parts (R083.13), run records (R083.14), the choice (R083.15), hand-over (R083.17) after the
+compact form (R083.16), learned edits (R083.18) last. All of it starts after the move to one code execution mode and the
+split of the crates.
+
+Trials on a served model need a change to its inference server. Only the owner of that server decides it, and no row counts
+on it being made.

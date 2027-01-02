@@ -118,6 +118,13 @@ An application writer needs declared durability classes, native point and struct
 - **FR-024**: The one stream log accepts a batch at an expected offset, reads a page at the cost of the page and drops named offsets, so a client keeps an ordered log without a second store. Rows: MEDULLA-DURABLE-KERNEL-R899, MEDULLA-DURABLE-KERNEL-R900, MEDULLA-DURABLE-KERNEL-R898. Proof: two-writer, restart and read-cost tests.
 - **FR-025**: The server program runs as one server and refuses a replicated configuration at the start. Rows: MEDULLA-DURABLE-KERNEL-R897. Proof: a started server program.
 - **FR-026**: A person can halt all work of their own person or of the tenant, and nothing starts after it. Rows: MEDULLA-DURABLE-KERNEL-R962. Proof: a loaded engine with a forced restart.
+- **FR-027**: A kept state, and everything made from it, serves only people who may read all that it came from. Rows: `MEDULLA-DURABLE-KERNEL-R083.12`.
+- **FR-028**: A kept state names its typed parts and is taken up whole or not at all. Rows: `MEDULLA-DURABLE-KERNEL-R083.13`.
+- **FR-029**: The record of a run says which state, translator or learned edit took part. Rows: `MEDULLA-DURABLE-KERNEL-R083.14`.
+- **FR-030**: The way a context comes back is a decision with measured costs. Rows: `MEDULLA-DURABLE-KERNEL-R083.15`.
+- **FR-031**: A compact form of a state is served only after it passed against the full state. Rows: `MEDULLA-DURABLE-KERNEL-R083.16`.
+- **FR-032**: A state passes to another model only through a translator made for exactly that pair and direction. Rows: `MEDULLA-DURABLE-KERNEL-R083.17`.
+- **FR-033**: A learned edit goes live only after it beat both no edit and a plain prompt. Rows: `MEDULLA-DURABLE-KERNEL-R083.18`.
 
 ## Success Criteria
 
