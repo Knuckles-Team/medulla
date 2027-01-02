@@ -96,6 +96,7 @@ A typed refusal such as `PARTIAL_MATERIALIZATION` reaches the client with its co
 - **FR-012**: A chaos test names the culprit in bounded time. Rows: `MEDULLA-OBSERVE-R012`.
 - **FR-013**: Release symbols are published and symbolization is one command. Rows: `MEDULLA-OBSERVE-R009.1`. Release symbol artifacts are rows R060 of the contract spec.
 - **FR-014**: A guide and a drift test cover the feature; every knob is registered. Rows: `MEDULLA-OBSERVE-R011`, `MEDULLA-OBSERVE-R013`.
+- **FR-015**: Usage events of an installation are stored, counted and removed after their time. Rows: `MEDULLA-OBSERVE-R018`.
 
 ## Success Criteria
 
@@ -153,3 +154,4 @@ Non-goals: the metrics and trace backends (the observability stores), served ope
 | FR-012 | `MEDULLA-OBSERVE-R012` | plan.md "Chaos proof" | T-012 |  |
 | FR-013 | `MEDULLA-OBSERVE-R009.1` | plan.md "Release symbols" | T-013 |  |
 | FR-014 | `MEDULLA-OBSERVE-R013` | plan.md "Build contract" | T-014 |  |
+| FR-015 | `MEDULLA-OBSERVE-R018` | [plan.md](plan.md) | T-268 | [test-spec.md](test-spec.md) |

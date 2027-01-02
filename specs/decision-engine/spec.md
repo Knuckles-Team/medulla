@@ -176,6 +176,8 @@ Independent test: the bound test of `MEDULLA-DECISION-ENGINE-R910.9` runs this s
 - **FR-029**: Series forecasts are recorded, scored per model and kind of series, and chosen on evidence, with calibrated quantiles or no forecast. Rows: `MEDULLA-DECISION-ENGINE-R910`, `MEDULLA-DECISION-ENGINE-R910.5`, `MEDULLA-DECISION-ENGINE-R910.6`.
 - **FR-030**: The question `network.rank` orders surviving network candidates and never widens the legal set. Rows: `MEDULLA-DECISION-ENGINE-R906`.
 - **FR-031**: A shape may require a current proof. An independent checker re-checks the exported proof in a bounded worker process. Rows: `MEDULLA-DECISION-ENGINE-R652.15`, `MEDULLA-DECISION-ENGINE-R652.16`, `MEDULLA-DECISION-ENGINE-R652.17`, `MEDULLA-DECISION-ENGINE-R652.18`, `MEDULLA-DECISION-ENGINE-R652.19`.
+- **FR-032**: Stored files have a quota that the engine enforces at the write. Rows: `MEDULLA-DECISION-ENGINE-R133.10`.
+- **FR-033**: A stored file can be deleted and its room is freed. Rows: `MEDULLA-DECISION-ENGINE-R133.11`.
 
 ## Success Criteria
 

@@ -130,6 +130,8 @@ Independent test: `MEDULLA-CQ-XSRC-R051.3`; through arbora's door, `ARBORA-ACCEP
 - **FR-008**: One UQL program answers the agent-claims question as one plan. Rows: `MEDULLA-CQ-XSRC-R009.1`, `MEDULLA-CQ-XSRC-R009.2`, `MEDULLA-CQ-XSRC-R009.3`, `MEDULLA-CQ-XSRC-R009.4`, `MEDULLA-CQ-XSRC-R009.5`.
 - **FR-009**: The impact report is served as a Medulla method and proven across connectors. Rows: `MEDULLA-CQ-XSRC-R011`, `MEDULLA-CQ-XSRC-R012.1`, `MEDULLA-CQ-XSRC-R012.2`.
 - **FR-010**: One question is answered only by entailment across a bound virtual graph and a connector's records, and explained to both sources. Rows: `MEDULLA-CQ-XSRC-R051.1`, `MEDULLA-CQ-XSRC-R051.2`, `MEDULLA-CQ-XSRC-R051.3`.
+- **FR-012**: One class answers everything that is to be done. Rows: MEDULLA-CQ-XSRC-R069.
+- **FR-013**: Outside schedules and messages have common classes of their own. Rows: `MEDULLA-CQ-XSRC-R070`.
 
 ## Success Criteria
 

@@ -2740,3 +2740,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: A code and a fixed sentence on a failed or cancelled iteration.
   - Refusal triggers: a code that is not known, or a reason with a success.
   - Accept: `cargo test -p medulla-source-types agent_goal`.
+- [ ] T3803 [US1] MEDULLA-DECISION-ENGINE-R133.10 Stored files have a quota that the engine enforces at the write. Size: M, 1 PR, 6 hours.
+- [ ] T3804 [US1] MEDULLA-DECISION-ENGINE-R133.11 A stored file can be deleted and its room is freed. Size: M, 1 PR, 6 hours.

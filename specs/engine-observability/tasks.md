@@ -168,3 +168,4 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
   - Refusal triggers: n/a: the row states no refusal.
   - Release: 3.3.7.
   - Accept: `pytest tests/test_start_phase_times.py::test_the_logged_phases_add_up_to_the_start_time -q`.
+- [ ] T268 [US1] MEDULLA-OBSERVE-R018 Usage events of an installation are stored, counted and removed after their time. Size: M, 1 PR, 6 hours.

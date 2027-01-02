@@ -412,3 +412,5 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
   - Security: the record holds a digest and no answer text.
   - Out of scope: the page that shows the pass rate (`PIPE-PAGES-R118`).
   - Accept: `cargo test --locked --test competency_run_record`.
+- [ ] T3804 [US1] MEDULLA-CQ-XSRC-R069 One class answers everything that is to be done.
+- [ ] T3805 [US1] MEDULLA-CQ-XSRC-R070 Outside schedules and messages have common classes of their own. Size: M, 1 PR, 6 hours.

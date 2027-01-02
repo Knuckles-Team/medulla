@@ -96,6 +96,7 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 
 ## Row test entries
 
+- `MEDULLA-OBSERVE-R018`: `tests/usage/test_usage_events_served.py::test_reports_count_events_and_retention_removes_them` (planned).
 - `MEDULLA-OBSERVE-R007.5`: `crates/medulla-observe/src/registry/warmups.rs::tests::a_snapshot_reads_each_provider_live_in_name_order` and `crates/medulla-observe/src/registry/warmups.rs::tests::registering_a_name_again_replaces_it` (L2) prove the Outcome.
   - Tests: those two tests.
   - Fixture: a `WarmupRegistry` with providers `a` (state `ready`) and `b` (state read from a shared mutex, first `filling`).
@@ -171,3 +172,4 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 | `MEDULLA-OBSERVE-R007.8` | n/a: the row takes no caller value | n/a: an empty registry names nothing | n/a: the report and the rights are read once for one answer | n/a: the call writes nothing | n/a: a repeat is judged again | MEDULLA-OBSERVE-R007.8 (a busy state lock names no graph) | MEDULLA-OBSERVE-R007.8 (a caller without the right learns the number and no name) | n/a: no stored form changes |
 | `MEDULLA-OBSERVE-R014` | n/a: the start takes no input | MEDULLA-OBSERVE-R014 (a store that does not open has a line with its reason) | MEDULLA-OBSERVE-R014 (stores that open at the same time are marked as parallel) | MEDULLA-OBSERVE-R014 (a start that ends early has written its lines) | MEDULLA-OBSERVE-R014 (each start writes its own lines) | MEDULLA-OBSERVE-R014 (a start after a clean stop stays under its limit) | MEDULLA-OBSERVE-R014 (the lines hold no record) | n/a: no stored form changes |
 | `MEDULLA-OBSERVE-R017` | MEDULLA-OBSERVE-R017 (a schedule that cannot be decoded is counted as waiting) | MEDULLA-OBSERVE-R017 (a store that does not answer leaves the value out) | MEDULLA-OBSERVE-R017 (a schedule that starts during the read may show once more) | n/a: nothing is written | n/a: a read | MEDULLA-OBSERVE-R017 (one read by due time and no walk over all schedules) | MEDULLA-OBSERVE-R017 (the value names no tenant and no person) | n/a: a new metric |
+| `MEDULLA-OBSERVE-R018` | MEDULLA-OBSERVE-R018 (an unknown field is refused) | n/a: not part of this row | n/a: not part of this row | n/a: not part of this row | n/a: not part of this row | MEDULLA-OBSERVE-R018 (the size of a batch is limited) | MEDULLA-OBSERVE-R018 (events of one tenant are not seen by another) | MEDULLA-OBSERVE-R018 (a new event kind does not change old counts) |
