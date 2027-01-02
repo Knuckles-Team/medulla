@@ -1761,7 +1761,6 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3627 [US1] MEDULLA-DURABLE-KERNEL-R945 Bound the change log in memory by bytes and keep rows in binary form
 - [ ] T3628 [US1] MEDULLA-DURABLE-KERNEL-R946 Store group channels and their messages
 - [ ] T3629 [US1] MEDULLA-DURABLE-KERNEL-R947 Store the definitions of continuous queries and triggers
-- [ ] T3630 MEDULLA-DURABLE-KERNEL-R949 Every operation that judges the stored state commits under the same hold of the write lane.
 - [ ] T3631 [US1] MEDULLA-DURABLE-KERNEL-R950 Give the result cache a generation.
 - [ ] T3632 [US1] MEDULLA-DURABLE-KERNEL-R951 One constant for each refusal text of a native row.
   - Files: `crates/medulla-jobs/src/work_halt.rs`.

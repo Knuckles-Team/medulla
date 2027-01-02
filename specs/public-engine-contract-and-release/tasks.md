@@ -1410,7 +1410,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3595 [US1] MEDULLA-CONTRACT-R109 Make the architecture check pass without judging vendored code.
 - [ ] T3596 [US1] MEDULLA-CONTRACT-R110 Add the list of refusal codes to the extension.
 - [ ] T3597 MEDULLA-CONTRACT-R115 The read and write code of a method is generated once, and the size of the server has a limit.
-- [ ] T3598 MEDULLA-CONTRACT-R119 A page of work items stops at its scan bound also over media rows.
 - [ ] T3599 [US1] MEDULLA-CONTRACT-R111 A release adds no duplicate code.
 - [ ] T3600 [US1] MEDULLA-CONTRACT-R112 The reviewed list of similar functions matches the code.
 - [ ] T3601 [US1] MEDULLA-CONTRACT-R113 Changed functions are within the complexity caps.

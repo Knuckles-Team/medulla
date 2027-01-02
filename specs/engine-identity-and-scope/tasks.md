@@ -625,7 +625,6 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Refusal triggers: WRITE_CONFLICT, ACCESS_DENIED, DELEGATION_INVALID, ENGINE_UNAVAILABLE.
   - Release: 3.3.6.
   - Accept: `cargo nextest run -p medulla-server-router kept_rights`.
-- [ ] T3495 [US1] MEDULLA-IDENTITY-R760.30 Ask the rights of a request where a store file opens its write
   - First step: list the work of the engine that opens a store file without a name, and name it.
   - Files: `crates/medulla-transaction/src/turn.rs`, `crates/medulla-transaction/src/admitted.rs`, `crates/medulla-transaction-tests/src/turn.rs`.
   - Outcome: no kind of store file takes a write of a request without a rule for its rights
@@ -732,7 +731,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T3552 [US1] MEDULLA-IDENTITY-R808 Publish the kinds of the answers.
 - [ ] T3553 [US1] MEDULLA-IDENTITY-R786 Add the source form of the share operation with a preview.
 - [ ] T3554 [US1] MEDULLA-IDENTITY-R792 List the unregistered markings of a graph.
-- [ ] T3555 [US1] MEDULLA-IDENTITY-R793 Open the rows made from a document to its readers.
 - [ ] T3556 [US1] MEDULLA-IDENTITY-R795 Keep a count of rows for each marking.
 - [ ] T3557 [US1] MEDULLA-IDENTITY-R967 Answer what holds for one call in one read
 - [ ] T3558 [US1] MEDULLA-IDENTITY-R946 Commit the audit entries that wait together in one commit
+- [ ] T3736 [US1] MEDULLA-IDENTITY-R760.30 Ask the rights of a request where a store file opens its write

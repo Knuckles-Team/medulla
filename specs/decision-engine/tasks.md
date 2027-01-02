@@ -2621,7 +2621,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3625 [US1] MEDULLA-DECISION-ENGINE-R912.3 Answer the cost of a solved task.
 - [ ] T3719 [US1] MEDULLA-DECISION-ENGINE-R912.4 Store a drift alert.
 - [ ] T3627 [US1] MEDULLA-DECISION-ENGINE-R912.5 Judge an utterance.
-- [ ] T3628 MEDULLA-DECISION-ENGINE-R085.2.1 A decision scores only the options that the ontology and the policy allow.
   - Files: `crates/medulla-h-decide-families/src/decide/family/workflow_plan.rs`, `crates/medulla-h-decide-families/src/decide/features/likeness.rs`, `crates/medulla-decision-program-types/src/decision/task_plan/workflow.rs`.
   - Outcome: A question that no workflow speaks of must abstain.
   - Refusal triggers: NO_WORKFLOW_FOR_QUESTION, WORKFLOW_TIE, PLAN_PARAMETER_CONFLICT.
