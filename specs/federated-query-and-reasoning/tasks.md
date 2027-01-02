@@ -1517,8 +1517,8 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Accept: `pytest tests/identity/test_http_person_reads_served.py -q`.
 - [x] T3537 [US1] MEDULLA-FEDERATED-QUERY-R043.4 Name the credentials of a source.
 - [ ] T3626 [US1] MEDULLA-FEDERATED-QUERY-R044.1 Show the plan.
-- [ ] T3627 [US1] MEDULLA-FEDERATED-QUERY-R058.10 Use the common choice.
-- [ ] T3628 [US1] MEDULLA-FEDERATED-QUERY-R058.11 Read only the own settings.
+- [ ] T3627 [US1] MEDULLA-FEDERATED-QUERY-R058.13 Use the common choice.
+- [ ] T3628 [US1] MEDULLA-FEDERATED-QUERY-R058.14 Read only the own settings.
 - [ ] T3629 [US1] MEDULLA-FEDERATED-QUERY-R758.4 keep the declared cells of a registered database in a UQL scan and join. Bound test: `crates/medulla-server-served-tests/src/tests.rs::a_join_of_two_registered_databases_answers_with_the_cells_of_both`. Size: M, 1 PR, 5 hours.
 - [ ] T3630 [US1] MEDULLA-FEDERATED-QUERY-R788 Counts can be released that say nothing about a single person (rollup).
 - [ ] T3631 [US1] MEDULLA-FEDERATED-QUERY-R788.1 A private count bounds the contribution, adds noise and shows only what is above a threshold.
