@@ -378,3 +378,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Outcome: The position must stay where the batches of its own identity left it.
   - Refusal triggers: ACCESS_DENIED.
   - Accept: `pytest tests/ingest/test_connector_binding_served.py`.
+- [ ] T3644 [US1] MEDULLA-INGEST-WORKER-R938 List new pieces for the worker of the semantic index in the commit of the document

@@ -2725,3 +2725,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: The test must plant the same task, a renamed one and a near copy, and read a set without being its judge.
   - Refusal triggers: JUDGING_TASK_IN_LEARNING, JUDGING_SET_SPENT.
   - Accept: `pytest tests/decide/test_judging_sets_served.py::test_a_planted_copy_is_refused -q`.
+- [ ] T3720 [US1] MEDULLA-DECISION-ENGINE-R909 extend the suite-run submit with `scoring` and `samples_k`; store one sample fact per (case, sample); compute per-task pass@k into the suite report from the stored facts.
+- [ ] T3721 [US1] MEDULLA-DECISION-ENGINE-R913 Bounded computer-use decisions are served `Decide` question kinds (rollup).
+- [ ] T3722 [US1] MEDULLA-DECISION-ENGINE-R913.2 The `StepDone` question kind: done, continue or retry from the compiled policy.
+- [ ] T3723 [US1] MEDULLA-DECISION-ENGINE-R913.3 The `Risky` question kind: the required action under the tenant risk policy.
+- [ ] T3724 [US1] MEDULLA-DECISION-ENGINE-R913.4 The `PlanStale` question kind: fresh or stale from the frame digests.
+- [ ] T3725 [US1] MEDULLA-DECISION-ENGINE-R913.5 The tenant risk policy entry and its newest-revision rule.
+- [ ] T3726 [US1] MEDULLA-DECISION-ENGINE-R913.6 The compiled policy cache pinned to the policy revision.
+- [ ] T3727 [US1] MEDULLA-DECISION-ENGINE-R913.7 The nightly cached-decision budget group `decide/computer_use`.

@@ -1555,3 +1555,14 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Outcome: A reader must know before the first query whether it will run.
   - Refusal triggers: INVALID_QUERY, CONFORMANCE_REGRESSED.
   - Accept: `pytest tests/cypher/test_cypher_versions_served.py -q`.
+- [ ] T3745 [US1] MEDULLA-FEDERATED-QUERY-R781 Name the series in the table record and judge its rights.
+- [ ] T3746 [US1] MEDULLA-FEDERATED-QUERY-R783 Store the table records with their tables.
+- [ ] T3747 [US1] MEDULLA-FEDERATED-QUERY-R784 Leave out only the types with a contradiction.
+- [ ] T3748 [US1] MEDULLA-FEDERATED-QUERY-R956 Rank the word search of the context by the text index and cite the text
+- [ ] T3749 [US1] MEDULLA-FEDERATED-QUERY-R960 Return a result from the text index and refuse on a fault
+- [ ] T3750 [US1] MEDULLA-FEDERATED-QUERY-R961 Index each text field and pairs of characters for scripts without spaces
+- [ ] T3751 [US1] MEDULLA-FEDERATED-QUERY-R772 A standing reasoner answer-equivalence eval (rollup).
+- [ ] T3752 [US1] MEDULLA-FEDERATED-QUERY-R772.1 commit the frozen query-set vector file and its digest; resolve one machine-checked reference receipt per query.
+- [ ] T3753 [US1] MEDULLA-FEDERATED-QUERY-R772.2 build equivalence_run: per-query comparison, mismatch naming, the run receipt through the evidence path; add EVAL_QUERY_SET_EMPTY.
+- [ ] T3754 [US1] MEDULLA-FEDERATED-QUERY-R772.3 wire the release qualification job to the run and archive its receipt with the release artifacts.
+- [ ] T3755 [US1] MEDULLA-FEDERATED-QUERY-R772.4 write the hot-path journey: the agreeing run, the recorded receipt and the flipped-reference failure.

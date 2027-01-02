@@ -735,3 +735,6 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T3557 [US1] MEDULLA-IDENTITY-R967 Answer what holds for one call in one read
 - [ ] T3558 [US1] MEDULLA-IDENTITY-R946 Commit the audit entries that wait together in one commit
 - [ ] T3736 [US1] MEDULLA-IDENTITY-R760.30 Ask the rights of a request where a store file opens its write
+- [ ] T3737 [US1] MEDULLA-IDENTITY-R760.21 A read of `SkillTelemetry`, `AnalyticsJob` and `DashboardAsset` needs the read right.
+- [ ] T3738 [US1] MEDULLA-IDENTITY-R794 Mark a list that can miss rows.
+- [ ] T3739 [US1] MEDULLA-IDENTITY-R731.1 A person ends their own session by its handle

@@ -1416,3 +1416,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3602 [US1] MEDULLA-CONTRACT-R114 The size and shape check of changed Rust files finishes and passes.
 - [ ] T3603 [US1] MEDULLA-CONTRACT-R106 Divide the wire models by domain.
 - [ ] T3604 [US1] MEDULLA-CONTRACT-R107 Recover any release.
+- [ ] T3747 [US1] MEDULLA-CONTRACT-R117 The symbol file of every platform belongs to the shipped server.
+- [ ] T3748 [US1] MEDULLA-CONTRACT-R118 A wheel holds no symbol file.

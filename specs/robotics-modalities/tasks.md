@@ -471,3 +471,4 @@ Producer first: the point-cloud modality (R001) lands before its index
   - Out of scope: the base profile (MEDULLA-ROBOTICS-MODALITIES-R010), the model runtime (MEDULLA-MODEL-SERVING-R001) and the tile index (R019.2).
   - Accept: `python3 -m pytest tests/test_robotics_profile.py -k "world_paths or latent_working_set"` and `cargo check -p medulla --features robot-profile`.
   - Docs: `specs/robotics-modalities/data-model.md`.
+- [ ] T026 [US1] MEDULLA-ROBOTICS-MODALITIES-R013.1 Land the half-precision, bfloat16 and 8-bit tensor element types with a versioned blob tag.

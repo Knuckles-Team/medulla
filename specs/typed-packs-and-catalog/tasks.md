@@ -742,3 +742,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3555 [US1] MEDULLA-TYPED-PACKS-R824.2 Name the unusable parts of an agent entry.
 - [ ] T3556 [US1] MEDULLA-TYPED-PACKS-R827 Label every core term.
 - [ ] T3557 MEDULLA-TYPED-PACKS-R090.1.1 A shipped vocabulary file is generated from its typed source.
+- [ ] T3741 [US1] MEDULLA-TYPED-PACKS-R041.3 Skip and name damaged components, and repair them by an import.
+- [ ] T3742 [US1] MEDULLA-TYPED-PACKS-R832 Take in the other parts of a pack whose ontology is refused
+- [ ] T3743 [US1] MEDULLA-TYPED-PACKS-R832.1 Leave out a broken skill and keep its earlier version

@@ -702,6 +702,8 @@ Keep unexecuted cases explicit.
 | `MEDULLA-CONTRACT-R114` | MEDULLA-CONTRACT-R114 (a finding fails the check) | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: the check reads source files only. | n/a: a repeat reads the same tree. | n/a: no limit is added. | MEDULLA-CONTRACT-R114 (the whole tree passes) | n/a: no stored data. |
 | `MEDULLA-CONTRACT-R106` | MEDULLA-CONTRACT-R106 (an unknown model name raises `AttributeError` with the name) | n/a: the models are files of the package | n/a: a second build of a class returns the same class | n/a: the import writes nothing | MEDULLA-CONTRACT-R106 (two threads that ask for one model get one class) | MEDULLA-CONTRACT-R106 (the number of built classes is checked, so a new eager import fails the test) | n/a: models hold no rights | n/a: the public names of the models stay the same |
 | `MEDULLA-CONTRACT-R107` | MEDULLA-CONTRACT-R107 (a tag without a commit is refused) | MEDULLA-CONTRACT-R107 (an index that does not answer stops the recovery) | MEDULLA-CONTRACT-R107 (one recovery runs at a time) | MEDULLA-CONTRACT-R107 (a cut recovery is repeated for the missing files) | MEDULLA-CONTRACT-R107 (a file that is served is not sent again) | MEDULLA-CONTRACT-R107 (the job has a time limit) | MEDULLA-CONTRACT-R107 (the publish right follows the release rules) | MEDULLA-CONTRACT-R107 (a tag from before the list of files is refused by name) |
+| `MEDULLA-CONTRACT-R117` | `MEDULLA-CONTRACT-R117` | n/a: no further system | n/a: one call at a time | `MEDULLA-CONTRACT-R117` | `MEDULLA-CONTRACT-R117` | n/a: local work | n/a: no person is involved | n/a: nothing is stored |
+| `MEDULLA-CONTRACT-R118` | `MEDULLA-CONTRACT-R118` | n/a: no further system | n/a: one call at a time | `MEDULLA-CONTRACT-R118` | `MEDULLA-CONTRACT-R118` | n/a: local work | n/a: no person is involved | n/a: nothing is stored |
 
 ## Row test entries
 
@@ -1008,3 +1010,5 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-CONTRACT-R106`: planned L1 `tests/test_client_import_cost.py::test_importing_one_model_builds_no_other_domain`.
 - `MEDULLA-CONTRACT-R107`: planned L1 `tests/test_release_recovery.py::test_the_workflow_names_no_version_and_builds_the_tag`.
 - `MEDULLA-CONTRACT-R122`: planned L2 `tests/test_capability_claims.py::test_an_entry_beyond_the_released_build_is_refused`.
+- `MEDULLA-CONTRACT-R117`: `tests/test_shipped_server_symbols.py::test_a_symbol_file_of_another_build_is_refused` (planned).
+- `MEDULLA-CONTRACT-R118`: `tests/test_release_candidate_set.py::test_a_wheel_with_a_symbol_file_is_refused` (planned).

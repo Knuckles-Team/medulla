@@ -567,3 +567,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T273 MEDULLA-UNIFIED-DATA-PLANE-R027.3.1.1 A needed Postgres feature works for the application that needed it.
 - [ ] T274 MEDULLA-UNIFIED-DATA-PLANE-R028.1.1 Known differences from Postgres are listed, and none disappears silently.
 - [ ] T275 MEDULLA-UNIFIED-DATA-PLANE-R028.2.1.1 The engine is compared with a real Postgres and the differences are found.
+- [ ] T3746 [US1] MEDULLA-UNIFIED-DATA-PLANE-R036.1 Let every deriving agent read a telemetry fact

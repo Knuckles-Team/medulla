@@ -1796,3 +1796,14 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3636 MEDULLA-DURABLE-KERNEL-R034.3 A request that writes in two transactions is finished whole after a kill.
 - [ ] T3738 [US1] MEDULLA-DURABLE-KERNEL-R962 One durable halt holds the work of a person or a tenant (rollup).
 - [ ] T3739 [US1] MEDULLA-DURABLE-KERNEL-R962.1 Store the halt record, its copies and its machine. Bound to crates/medulla-jobs/src/work_halt.rs. Size: L, 1 PR, 10 hours
+- [ ] T3740 [US1] MEDULLA-DURABLE-KERNEL-R006.15 Every protocol tells a caller to retry during a stop, and a stored write gets its answer.
+- [ ] T3741 [US1] MEDULLA-DURABLE-KERNEL-R068.9 Write the six kinds over several graphs.
+- [ ] T3742 [US1] MEDULLA-DURABLE-KERNEL-R862.8 Give the store a generation.
+- [ ] T3743 [US1] MEDULLA-DURABLE-KERNEL-R862.9 Copy every table to object storage.
+- [ ] T3744 [US1] MEDULLA-DURABLE-KERNEL-R917 Carry the ledger in the snapshot.
+- [ ] T3745 [US1] MEDULLA-DURABLE-KERNEL-R918 Join a split series.
+- [ ] T3746 [US1] MEDULLA-DURABLE-KERNEL-R919 Clean up stray rows.
+- [ ] T3747 [US1] MEDULLA-DURABLE-KERNEL-R920 Keep own records out of the version.
+- [ ] T3748 [US1] MEDULLA-DURABLE-KERNEL-R921 Keep the audit records of a member.
+- [ ] T3749 [US1] MEDULLA-DURABLE-KERNEL-R927 Take the catalog out of the identity.
+- [ ] T3750 [US1] MEDULLA-DURABLE-KERNEL-R068.10 A transaction over several graphs carries every kind of part.
