@@ -2733,3 +2733,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T3725 [US1] MEDULLA-DECISION-ENGINE-R913.5 The tenant risk policy entry and its newest-revision rule.
 - [ ] T3726 [US1] MEDULLA-DECISION-ENGINE-R913.6 The compiled policy cache pinned to the policy revision.
 - [ ] T3727 [US1] MEDULLA-DECISION-ENGINE-R913.7 The nightly cached-decision budget group `decide/computer_use`.
+- [ ] T3792 MEDULLA-DECISION-ENGINE-R901.1 An iteration of a goal records why it ended without success.
+  - Files: `crates/medulla-source-types/src/agent_goal.rs`.
+  - Outcome: A code and a fixed sentence on a failed or cancelled iteration.
+  - Refusal triggers: a code that is not known, or a reason with a success.
+  - Accept: `cargo test -p medulla-source-types agent_goal`.
