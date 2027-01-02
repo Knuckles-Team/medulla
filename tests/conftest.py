@@ -789,6 +789,17 @@ def _record_session_engine_cost(started: float) -> None:
     record["count"] += 1
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failure keeps what its servers wrote: their files go with the run."""
+    report = yield
+    if report.failed:
+        root = item.config._tmp_path_factory.getbasetemp()
+        if told := suite_results.server_output(root, call.start):
+            report.sections.append((suite_results.LOG_SECTION, told))
+    return report
+
+
 def _register_suite_recorder(config) -> None:
     """Record a part of the hosted suite (MEDULLA-SDLC-R033.4) when CI asks for it."""
 

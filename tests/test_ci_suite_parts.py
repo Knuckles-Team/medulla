@@ -91,6 +91,32 @@ def _run_part(root: Path, index: int, *options: str, suite: str = SUITE):
     )
 
 
+@pytest.mark.spec("MEDULLA-SDLC-R033.4")
+@pytest.mark.parametrize("options", [("-n", "1"), ()], ids=["worker", "alone"])
+def test_a_failure_keeps_what_its_server_wrote(tmp_path, options) -> None:
+    suite = """
+import pytest
+
+pytestmark = pytest.mark.no_engine
+
+
+def test_server_panics(tmp_path):
+    (tmp_path / "quiet.log").write_text("")
+    lines = ["thread 'w' panicked at src/a.rs:7:5:", "no row"] + ["later"] * 50
+    (tmp_path / "engine.log").write_text("\\n".join(lines))
+    assert False
+"""
+    _run_part(tmp_path / "run", 1, *options, suite=suite)
+    verdicts = tmp_path / "run/results/part-1" / suite_results.VERDICTS
+    (failed,) = [
+        told
+        for told in map(json.loads, verdicts.read_text().splitlines())
+        if told["outcome"] == "failed"
+    ]
+    assert "panicked at src/a.rs:7:5:\nno row\nlater" in failed["server"]
+    assert failed["server"].count("later") == suite_results.LOG_TAIL + 1
+
+
 @pytest.fixture(scope="module")
 def both(tmp_path_factory) -> tuple[Path, str]:
     """Two parts of one suite: one with workers as in CI, one without."""

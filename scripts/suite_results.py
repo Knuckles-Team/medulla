@@ -32,6 +32,9 @@ BAD = ("failed", "error")
 SHOWN = 20
 LINE_LIMIT = 400
 TEXT_LIMIT = 12_000
+LOG_SECTION = "server output"
+LOG_TAIL = 40
+LOG_MARKS = ("panicked", "ERROR")
 
 
 def _ends(text: str) -> str:
@@ -61,6 +64,32 @@ def verdict(report) -> str | None:
     if report.skipped:
         return "xfailed" if hasattr(report, "wasxfail") else "skipped"
     return "passed" if report.when == "call" else None
+
+
+def server_output(root: Path, since: float) -> str:
+    """What the servers under `root` wrote, of those that wrote after `since`.
+
+    Each log: the lines of a panic or an error, each with the next two, then the tail.
+    """
+
+    told = []
+    for log in sorted(root.rglob("*.log")):
+        try:
+            if log.stat().st_mtime < since:
+                continue
+            lines = log.read_text("utf-8", "replace").splitlines()
+        except OSError:
+            continue
+        end = max(0, len(lines) - LOG_TAIL)
+        marked = {
+            near
+            for at, line in enumerate(lines[:end])
+            if any(mark in line for mark in LOG_MARKS)
+            for near in range(at, min(at + 3, end))
+        }
+        body = "\n".join([*(lines[at] for at in sorted(marked)), *lines[end:]])
+        told.append(f"{log.relative_to(root)}:\n{body[-TEXT_LIMIT:]}")
+    return "\n".join(told)
 
 
 class Recorder:
@@ -125,6 +154,9 @@ class Recorder:
             record["reason"] = reason(report)
         if outcome in BAD:
             record["text"] = str(report.longrepr)[-TEXT_LIMIT:]
+            kept = dict(getattr(report, "sections", ()))
+            if LOG_SECTION in kept:
+                record["server"] = kept[LOG_SECTION]
             self._show(outcome, report.nodeid, record["reason"])
         self._write(record)
 
