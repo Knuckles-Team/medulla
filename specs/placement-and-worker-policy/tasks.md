@@ -272,3 +272,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
   - Accept: `cargo test -p medulla-h-jobs a_schedule_names_the_state_of_its_delegation`.
 - [x] T133 MEDULLA-PLACEMENT-R786.13 Finished leases never stop a new one
 - [ ] T134 MEDULLA-PLACEMENT-R786.14 One tenant does not use up the open leases of a shared graph
+- [ ] T135 [US4] MEDULLA-PLACEMENT-R751.765 Name days, months and a time zone in a schedule. Bound to crates/medulla-jobs/src/schedule.rs. Size: S, 1 PR, 3 hours

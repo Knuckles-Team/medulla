@@ -126,6 +126,11 @@ Test contract for the rows of `MEDULLA-LEAN-JUSTIFICATION`. Positive, negative, 
   - Asserts: after `record_check_result` the record holds three evidence items with ids `net-<16 hex>-shape_sound`, `-memory_bytes` and `-roundoff_bound`; `proof_standing` over them reads `Proven` only through the first; with the first claim absent it reads `Unproven`; recording the same result again adds no item; the checked and assumed items carry `network_claim` with their level and assumptions and weight 0
   - Negative: a `proved` claim with a failing receipt refuses `PROOF_RECEIPT_INVALID` and no item is written, not even the other two; a `network_claim` evidence on the `health` channel, with `supports` false or with weight 1 refuses `PROOF_RECEIPT_INVALID`
 - `MEDULLA-LEAN-JUSTIFICATION-R011.3`: `crates/medulla-prover/src/job.rs::tests::a_receipt_from_an_accepted_older_toolchain_is_recorded_and_flagged_not_pin` (L1, new): an accepted older receipt counts and is flagged not pin.
+- `MEDULLA-LEAN-JUSTIFICATION-R013`: planned L4 `tests/test_formal_grading.py::test_the_model_is_the_only_judge`.
+- `MEDULLA-LEAN-JUSTIFICATION-R013.1`: planned L3 `tests/test_formal_grading.py::test_an_illegal_step_fails_a_right_answer`.
+- `MEDULLA-LEAN-JUSTIFICATION-R013.2`: planned L3 `tests/test_formal_grading.py::test_a_planted_gap_is_one_mismatch`.
+- `MEDULLA-LEAN-JUSTIFICATION-R013.3`: planned L3 `tests/test_formal_grading.py::test_a_biased_judge_is_marked`.
+- `MEDULLA-LEAN-JUSTIFICATION-R013.4`: planned L3 `tests/test_formal_grading.py::test_a_proof_of_another_statement_fails`.
   - Tests: `crates/medulla-prover/src/job.rs::tests::a_receipt_from_an_accepted_older_toolchain_is_recorded_and_flagged_not_pin` (new: `crates/medulla-prover/src/job.rs`)
   - Fixture: digests `D1` (SHA-256 of `4.37.1`, the pin), `D0` (SHA-256 of `4.36.0`, an older accepted release) and `D9` (SHA-256 of `4.1.0`, unknown); the accept variable `D1,D0`; a second configuration with the accept variable `D0` alone
   - Asserts: `from_env(Some("D1,D0"), D1)` loads; `toolchain_accepted(D1)` is `Ok(true)`, `toolchain_accepted(D0)` is `Ok(false)`; with the variable unset the set is `{D1}`; evidence recorded with a `D0` receipt stores `toolchain_is_pin: Some(false)` and one with `D1` stores `Some(true)`; both count for standing

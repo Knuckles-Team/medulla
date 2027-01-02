@@ -551,6 +551,12 @@ Each row and the test that proves it, as its Verification cell states.
   - Asserts: the groups hold three, one and one; the unattributed changeset is named.
   - Negative: a release with no predecessor lists every verified row and says it is the first.
 - `MEDULLA-SDLC-R018.15`: `tests/sdlc/test_release_plan_served.py::test_open_rows_become_a_published_release` (L4, planned).
+- `MEDULLA-SDLC-R033`: planned L1 `tests/test_ci_shared_build.py::test_no_measuring_job_compiles`.
+- `MEDULLA-SDLC-R033.1`: planned L1 `tests/test_ci_shared_build.py::test_the_budget_jobs_share_one_build`.
+- `MEDULLA-SDLC-R033.2`: planned L1 `tests/test_ci_shared_build.py::test_each_cache_bench_is_a_part_of_its_own`.
+- `MEDULLA-SDLC-R033.3`: planned L1 `tests/test_ci_shared_build.py::test_every_binding_crate_has_a_part`.
+- `MEDULLA-SDLC-R033.4`: planned L1 `tests/test_ci_shared_build.py::test_the_shards_cover_each_test_once`.
+- `MEDULLA-SDLC-R033.5`: planned L1 `tests/test_ci_shared_build.py::test_the_facade_parts_cover_each_test_once`.
   - Fixture: two generated repositories with ten rows and one dependency between them.
   - Asserts: the order puts the provider first; readiness goes from four missing checks to none; the notes list the verified rows.
   - Negative: a publish record before the sign-off refuses `TRANSITION_REFUSED`; the proposer's own approval refuses `GOVERNED_SELF_APPROVAL`.

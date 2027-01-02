@@ -1724,3 +1724,40 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: a link in the place of the directory refuses the start.
   - Release: 3.3.6.
   - Accept: `pytest tests/test_ephemeral_files_served.py`.
+- [ ] T3594 [US4] MEDULLA-DURABLE-KERNEL-R004.8 A quiet stream is asked again after a write to it, not on a clock
+- [ ] T3595 [US4] MEDULLA-DURABLE-KERNEL-R004.9 The Agent Library projection commits a page of rows with one commit of the graph
+- [ ] T3597 [US1] MEDULLA-DURABLE-KERNEL-R068.2.1 Finish a transaction over several graphs after a crash.
+- [ ] T3598 [US1] MEDULLA-DURABLE-KERNEL-R070.5 Use one judgement.
+- [ ] T3599 [US1] MEDULLA-DURABLE-KERNEL-R083.11 Keep the state.
+- [ ] T3600 [US1] MEDULLA-DURABLE-KERNEL-R085.11 Wait for the claimed commit.
+- [ ] T3601 [US1] MEDULLA-DURABLE-KERNEL-R862.15 Run the file work of a restore on a blocking task
+- [ ] T3602 [US1] MEDULLA-DURABLE-KERNEL-R862.16 Remove the prepared copies after a restore and at the start
+- [ ] T3604 [US1] MEDULLA-DURABLE-KERNEL-R922 Check the linked cluster library.
+- [ ] T3605 [US1] MEDULLA-DURABLE-KERNEL-R923 Refuse the move of a stored graph.
+- [ ] T3606 [US1] MEDULLA-DURABLE-KERNEL-R923.1 Answer once whether a graph exists.
+- [ ] T3607 [US1] MEDULLA-DURABLE-KERNEL-R923.2 Describe the three calls.
+- [ ] T3608 [US1] MEDULLA-DURABLE-KERNEL-R924 Own the work folder.
+- [ ] T3609 [US1] MEDULLA-DURABLE-KERNEL-R926 Close with its children.
+- [ ] T3610 [US1] MEDULLA-DURABLE-KERNEL-R926.1 Carry the changed rows into the copy.
+- [ ] T3611 [US1] MEDULLA-DURABLE-KERNEL-R926.2 Build whole in every doubt and count it.
+- [ ] T3612 [US1] MEDULLA-DURABLE-KERNEL-R926.3 Compare the copies under random writes.
+- [ ] T3613 [US1] MEDULLA-DURABLE-KERNEL-R928 Keep the staged result.
+- [ ] T3614 [US1] MEDULLA-DURABLE-KERNEL-R929 Add the limit.
+- [ ] T3615 [US1] MEDULLA-DURABLE-KERNEL-R930 Use one publication step.
+- [ ] T3616 [US1] MEDULLA-DURABLE-KERNEL-R931 Refuse adding writes above the memory cap under pressure.
+- [ ] T3617 [US1] MEDULLA-DURABLE-KERNEL-R932 Give all readers one row access that knows stored rows.
+- [ ] T3618 [US1] MEDULLA-DURABLE-KERNEL-R933 Open catalog graphs in the delivery recovery.
+- [ ] T3619 [US1] MEDULLA-DURABLE-KERNEL-R934 Give background tasks their graphs from the catalog.
+- [ ] T3620 [US1] MEDULLA-DURABLE-KERNEL-R935 Use the shared open function in the five paths.
+- [ ] T3621 [US1] MEDULLA-DURABLE-KERNEL-R936 Rename the lookup and read its callers.
+- [ ] T3622 [US1] MEDULLA-DURABLE-KERNEL-R937 Undo a SPARQL update under the lock of its graphs.
+- [ ] T3623 [US1] MEDULLA-DURABLE-KERNEL-R940 Store the changes of the decay sweep.
+- [ ] T3624 [US1] MEDULLA-DURABLE-KERNEL-R941 Mark a graph whose memory may be ahead of its store.
+- [ ] T3625 [US1] MEDULLA-DURABLE-KERNEL-R942 End a claim before a damaged row.
+- [ ] T3626 [US1] MEDULLA-DURABLE-KERNEL-R944 Release a failed projection row with a growing delay.
+- [ ] T3627 [US1] MEDULLA-DURABLE-KERNEL-R945 Bound the change log in memory by bytes and keep rows in binary form
+- [ ] T3628 [US1] MEDULLA-DURABLE-KERNEL-R946 Store group channels and their messages
+- [ ] T3629 [US1] MEDULLA-DURABLE-KERNEL-R947 Store the definitions of continuous queries and triggers
+- [ ] T3630 MEDULLA-DURABLE-KERNEL-R949 Every operation that judges the stored state commits under the same hold of the write lane.
+- [ ] T3631 [US1] MEDULLA-DURABLE-KERNEL-R950 Give the result cache a generation.
+- [ ] T3632 [US1] MEDULLA-DURABLE-KERNEL-R951 One constant for each refusal text of a native row.

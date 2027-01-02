@@ -473,3 +473,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Outcome: The test must kill the engine at the move, take a set back while a run works, and offer a set with a revoked member.
   - Refusal triggers: RELEASE_SET_INCOMPLETE, RELEASE_SET_CONFLICT.
   - Accept: `pytest tests/decide/test_release_set_served.py::test_a_kill_leaves_the_old_or_the_new_set -q`.
+- [ ] T236 [US1] MEDULLA-ORCH-VOCAB-R821.20 Judge the factor in one place.
+- [ ] T237 [US1] MEDULLA-ORCH-VOCAB-R821.22 Register the kind for an object edit.
+- [ ] T238 [US1] MEDULLA-ORCH-VOCAB-R821.23 Use the one self approval rule at four places.

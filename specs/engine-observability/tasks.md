@@ -162,6 +162,7 @@ The paging rows (R873, R873.1, R873.2) are tasks T262 to T264 of the durable ker
   - Docs: `CHANGELOG.md`.
   - Accept: `cargo test -p medulla-types-contract --lib shown_to`.
 - [ ] T266 [US1] MEDULLA-OBSERVE-R014 Log the time of each start phase.
+- [ ] T267 [US1] MEDULLA-OBSERVE-R017 Publish the due time of the oldest waiting schedule.
   - Files: `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs`, `src/main.rs`, new: `tests/test_start_phase_times.py`.
   - Outcome: The test must compare the sum with a measured time.
   - Refusal triggers: n/a: the row states no refusal.

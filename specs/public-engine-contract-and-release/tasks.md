@@ -1405,3 +1405,15 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
   - Outcome: No page must offer something that the released server lacks without saying so.
   - Refusal triggers: CAPABILITY_CLAIM_WRONG.
   - Accept: `pytest tests/test_capability_claims.py -q`.
+- [ ] T3593 [US1] MEDULLA-CONTRACT-R077.4 Record time and memory of each crate in the release build
+- [ ] T3594 [US1] MEDULLA-CONTRACT-R087.1 Import every published pack into both engines and compare
+- [ ] T3595 [US1] MEDULLA-CONTRACT-R109 Make the architecture check pass without judging vendored code.
+- [ ] T3596 [US1] MEDULLA-CONTRACT-R110 Add the list of refusal codes to the extension.
+- [ ] T3597 MEDULLA-CONTRACT-R115 The read and write code of a method is generated once, and the size of the server has a limit.
+- [ ] T3598 MEDULLA-CONTRACT-R119 A page of work items stops at its scan bound also over media rows.
+- [ ] T3599 [US1] MEDULLA-CONTRACT-R111 A release adds no duplicate code.
+- [ ] T3600 [US1] MEDULLA-CONTRACT-R112 The reviewed list of similar functions matches the code.
+- [ ] T3601 [US1] MEDULLA-CONTRACT-R113 Changed functions are within the complexity caps.
+- [ ] T3602 [US1] MEDULLA-CONTRACT-R114 The size and shape check of changed Rust files finishes and passes.
+- [ ] T3603 [US1] MEDULLA-CONTRACT-R106 Divide the wire models by domain.
+- [ ] T3604 [US1] MEDULLA-CONTRACT-R107 Recover any release.

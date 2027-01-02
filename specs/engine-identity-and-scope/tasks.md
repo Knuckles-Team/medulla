@@ -718,3 +718,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
   - Outcome: The test must use two persons and two tenants, end a consent, delete a source and offer a marked health row.
   - Refusal triggers: LEARNING_CONSENT_REQUIRED, ACCESS_DENIED.
   - Accept: `pytest tests/identity/test_learning_consent_served.py::test_a_run_of_another_person_teaches_nothing -q`.
+- [ ] T3550 [US1] MEDULLA-IDENTITY-R610.7 Set the parent.
+- [ ] T3551 [US1] MEDULLA-IDENTITY-R741.3 Name the linked providers of a person.
+- [ ] T3552 [US1] MEDULLA-IDENTITY-R808 Publish the kinds of the answers.
+- [ ] T3553 [US1] MEDULLA-IDENTITY-R786 Add the source form of the share operation with a preview.
+- [ ] T3554 [US1] MEDULLA-IDENTITY-R792 List the unregistered markings of a graph.
+- [ ] T3555 [US1] MEDULLA-IDENTITY-R793 Open the rows made from a document to its readers.
+- [ ] T3556 [US1] MEDULLA-IDENTITY-R795 Keep a count of rows for each marking.
+- [ ] T3557 [US1] MEDULLA-IDENTITY-R967 Answer what holds for one call in one read
+- [ ] T3558 [US1] MEDULLA-IDENTITY-R946 Commit the audit entries that wait together in one commit
