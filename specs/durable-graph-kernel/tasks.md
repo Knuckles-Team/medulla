@@ -1767,31 +1767,33 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-jobs/src/work_halt.rs`.
   - Refusal triggers: TRANSITION_REFUSED, REVISION_CONFLICT.
   - Accept: `cargo test -p medulla-jobs a_restart_between_two_copies_ends_held`.
-- [ ] T3734 [US1] MEDULLA-DURABLE-KERNEL-R956.2 Check the halt in each grant of the jobs store. Bound to crates/medulla-jobs/src/work_halt.rs. Size: M, 1 PR, 8 hours
+- [ ] T3734 [US1] MEDULLA-DURABLE-KERNEL-R962.2 Check the halt in each grant of the jobs store. Bound to crates/medulla-jobs/src/work_halt.rs. Size: M, 1 PR, 8 hours
   - Files: `crates/medulla-jobs/src/work_halt.rs`.
   - Refusal triggers: WORK_HALTED.
   - Accept: `cargo test -p medulla-jobs no_claim_commits_after_the_raise`.
-- [ ] T3735 [US1] MEDULLA-DURABLE-KERNEL-R956.3 Check the halt copy in each grant of a graph shard. Bound to crates/medulla-work-store/src/redb_store/work_item/claim.rs. Size: L, 1 PR, 10 hours
+- [ ] T3735 [US1] MEDULLA-DURABLE-KERNEL-R962.3 Check the halt copy in each grant of a graph shard. Bound to crates/medulla-work-store/src/redb_store/work_item/claim.rs. Size: L, 1 PR, 10 hours
   - Files: `crates/medulla-work-store/src/redb_store/work_item/claim.rs`.
   - Refusal triggers: WORK_HALTED, WORK_HALT_UNKNOWN.
   - Accept: `cargo test -p medulla-work-store a_halt_refuses_claim_lease_and_effect_start`.
-- [ ] T3454 [US1] MEDULLA-DURABLE-KERNEL-R956.4 Skip windows and deliveries of a halted scope. Bound to crates/medulla-h-jobs/src/jobs/schedule_tick.rs. Size: M, 1 PR, 6 hours
+- [ ] T3454 [US1] MEDULLA-DURABLE-KERNEL-R962.4 Skip windows and deliveries of a halted scope. Bound to crates/medulla-h-jobs/src/jobs/schedule_tick.rs. Size: M, 1 PR, 6 hours
   - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
   - Refusal triggers: WORK_HALTED.
   - Accept: `cargo test -p medulla-h-jobs windows_during_a_halt_are_skipped_and_not_made_up`.
-- [ ] T3455 [US1] MEDULLA-DURABLE-KERNEL-R956.5 Serve raise, get, held and lift. Bound to tests/test_work_halt_served.py. Size: L, 1 PR, 12 hours
+- [ ] T3455 [US1] MEDULLA-DURABLE-KERNEL-R962.5 Serve raise, get, held and lift. Bound to tests/test_work_halt_served.py. Size: L, 1 PR, 12 hours
   - Files: `tests/test_work_halt_served.py`.
   - Refusal triggers: WORK_HALT_PERSON_REQUIRED, REVISION_CONFLICT, TRANSITION_REFUSED, ACCESS_DENIED.
   - Accept: `pytest tests/test_work_halt_served.py::test_a_lift_starts_only_the_chosen_entries`.
-- [ ] T3456 [US1] MEDULLA-DURABLE-KERNEL-R956.6 Write one outbox record per transition. Bound to crates/medulla-jobs/src/work_halt.rs. Size: S, 1 PR, 3 hours
+- [ ] T3456 [US1] MEDULLA-DURABLE-KERNEL-R962.6 Write one outbox record per transition. Bound to crates/medulla-jobs/src/work_halt.rs. Size: S, 1 PR, 3 hours
   - Files: `crates/medulla-jobs/src/work_halt.rs`.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `cargo test -p medulla-jobs each_transition_writes_one_outbox_record`.
-- [ ] T3457 [US1] MEDULLA-DURABLE-KERNEL-R956.7 Prove the halt under load and through a restart. Bound to tests/test_work_halt_served.py. Size: M, 1 PR, 8 hours
+- [ ] T3457 [US1] MEDULLA-DURABLE-KERNEL-R962.7 Prove the halt under load and through a restart. Bound to tests/test_work_halt_served.py. Size: M, 1 PR, 8 hours
   - Files: `tests/test_work_halt_served.py`.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/test_work_halt_served.py::test_a_loaded_engine_starts_nothing_after_a_raise`.
 - [ ] T3633 MEDULLA-DURABLE-KERNEL-R032.2 A lookup by primary key over the Postgres, MySQL or MSSQL protocol does not pay for planning a query.
 - [ ] T3634 MEDULLA-DURABLE-KERNEL-R037.1.1 Each listener decides by one rule whether a statement needs the query planner.
 - [ ] T3635 MEDULLA-DURABLE-KERNEL-R040.2 A pipeline of commands is admitted once and committed together.
-- [ ] T3636 MEDULLA-DURABLE-KERNEL-R034.2 A request that writes in two transactions is finished whole after a kill.
+- [ ] T3636 MEDULLA-DURABLE-KERNEL-R034.3 A request that writes in two transactions is finished whole after a kill.
+- [ ] T3738 [US1] MEDULLA-DURABLE-KERNEL-R962 One durable halt holds the work of a person or a tenant (rollup).
+- [ ] T3739 [US1] MEDULLA-DURABLE-KERNEL-R962.1 Store the halt record, its copies and its machine. Bound to crates/medulla-jobs/src/work_halt.rs. Size: L, 1 PR, 10 hours

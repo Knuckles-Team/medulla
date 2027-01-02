@@ -98,7 +98,7 @@ Row tables and their indexes, bodies with the one of the removing change, change
 
 ## State machine: work-halt
 
-Row: `MEDULLA-DURABLE-KERNEL-R956.1`. Owner: `WorkHaltMachine` in `crates/medulla-jobs/src/work_halt.rs` (planned). One stored field `state` in the jobs store. Each graph shard holds a copy.
+Row: `MEDULLA-DURABLE-KERNEL-R962.1`. Owner: `WorkHaltMachine` in `crates/medulla-jobs/src/work_halt.rs` (planned). One stored field `state` in the jobs store. Each graph shard holds a copy.
 
 | From | Event | To |
 |---|---|---|

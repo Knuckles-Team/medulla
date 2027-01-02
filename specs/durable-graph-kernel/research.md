@@ -755,7 +755,7 @@ Findings, stated as capabilities and techniques:
 - A checkout is a resource of capacity one. The same lease machine that holds a build slot holds it, with a priority that never spends a reserved floor, and a hold by a conductor is the same lease with a longer expiry that its holder releases by fence.
 
 Decisions. No new store, method or machine is added: one resource class, one counter on the cell and one denial variant carry the spend ceiling; one denial field carries the holder of a checkout.
-## Work halt (row MEDULLA-DURABLE-KERNEL-R956)
+## Work halt (row MEDULLA-DURABLE-KERNEL-R962)
 
 Question: how does one act halt all work, when work is granted by two separate stores?
 

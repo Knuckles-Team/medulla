@@ -475,6 +475,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
   - Refusal triggers: RELEASE_SET_INCOMPLETE, RELEASE_SET_CONFLICT.
   - Accept: `pytest tests/decide/test_release_set_served.py::test_a_kill_leaves_the_old_or_the_new_set -q`.
 - [ ] T239 [US1] MEDULLA-ORCH-VOCAB-R821.20 Judge the factor in one place.
-- [ ] T237 [US1] MEDULLA-ORCH-VOCAB-R821.22 Register the kind for an object edit.
+- [ ] T241 [US1] MEDULLA-ORCH-VOCAB-R821.22 Register the kind for an object edit.
 - [ ] T238 [US1] MEDULLA-ORCH-VOCAB-R821.23 Use the one self approval rule at four places.
 - [ ] T240 MEDULLA-ORCH-VOCAB-R751.750.1 Proposed specialists, outcomes of a group and the exchanges between agents can be written and read.
