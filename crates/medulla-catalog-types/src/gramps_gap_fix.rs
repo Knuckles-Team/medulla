@@ -96,7 +96,6 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn well_formed_fix_maps_to_the_p3_phase_exit() {
         let exit = valid()
@@ -106,7 +105,6 @@ mod tests {
         assert_eq!(exit.artifact_kind, "failing_then_passing_test");
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn refuses_empty_description() {
         let mut fix = valid();
@@ -117,7 +115,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn refuses_empty_failing_test_name() {
         let mut fix = valid();
@@ -128,7 +125,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn refuses_the_same_test_before_and_after() {
         let mut fix = valid();
@@ -139,7 +135,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn refuses_an_unreviewed_exit() {
         let err = valid().to_phase_exit("").unwrap_err();
@@ -149,7 +144,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.1
     #[test]
     fn fix_serializes_round_trip() {
         let fix = valid();

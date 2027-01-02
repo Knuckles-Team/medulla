@@ -550,3 +550,20 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
   - Outcome: Two people with different rights must get their own rows from one source.
   - Refusal triggers: SOURCE_ROW_RULE_INVALID, ACCESS_DENIED.
   - Accept: `pytest tests/federation/test_source_row_rules_served.py -q`.
+- [ ] T259 MEDULLA-UNIFIED-DATA-PLANE-R004.2 A person asks what an attached database holds and how its tables belong together.
+- [ ] T260 MEDULLA-UNIFIED-DATA-PLANE-R006.2 A question over a virtual graph does its joins, sums and limits in the source, and says so.
+- [ ] T261 MEDULLA-UNIFIED-DATA-PLANE-R011.2 A person gets data as fresh as they ask for and never stale without being told.
+- [ ] T262 MEDULLA-UNIFIED-DATA-PLANE-R015.2.3 A change in an attached SQLite file is noticed by its position.
+- [ ] T263 MEDULLA-UNIFIED-DATA-PLANE-R019.2.3 Registering a document source checks it and records the shape of its collections.
+- [ ] T264 MEDULLA-UNIFIED-DATA-PLANE-R014.2.4 An attached MySQL or MariaDB source is proved through the served query.
+- [ ] T265 MEDULLA-UNIFIED-DATA-PLANE-R019.3.3 A document source has a conformance result that a person can read.
+- [ ] T266 MEDULLA-UNIFIED-DATA-PLANE-R020.3.3 A warehouse or lake source has a conformance result that a person can read.
+- [ ] T267 MEDULLA-UNIFIED-DATA-PLANE-R022.3.3 A change stream is proved equal to its source on a real stream.
+- [ ] T268 MEDULLA-UNIFIED-DATA-PLANE-R023.4 A person sees which applications share one database platform and what each may do.
+- [ ] T269 MEDULLA-UNIFIED-DATA-PLANE-R026.2.3 The baseline and the first two phases of native hosting are run and recorded.
+- [ ] T270 MEDULLA-UNIFIED-DATA-PLANE-R026.3.1.1 A gap found by the hosting gate is closed only with a failing and then passing test.
+- [ ] T271 MEDULLA-UNIFIED-DATA-PLANE-R027.1.1 The list of Postgres features an application needs is filled from its real statements.
+- [ ] T272 MEDULLA-UNIFIED-DATA-PLANE-R027.2.1.1 A feature counts as needed only with a capture of the real application.
+- [ ] T273 MEDULLA-UNIFIED-DATA-PLANE-R027.3.1.1 A needed Postgres feature works for the application that needed it.
+- [ ] T274 MEDULLA-UNIFIED-DATA-PLANE-R028.1.1 Known differences from Postgres are listed, and none disappears silently.
+- [ ] T275 MEDULLA-UNIFIED-DATA-PLANE-R028.2.1.1 The engine is compared with a real Postgres and the differences are found.

@@ -476,3 +476,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
 - [ ] T239 [US1] MEDULLA-ORCH-VOCAB-R821.20 Judge the factor in one place.
 - [ ] T237 [US1] MEDULLA-ORCH-VOCAB-R821.22 Register the kind for an object edit.
 - [ ] T238 [US1] MEDULLA-ORCH-VOCAB-R821.23 Use the one self approval rule at four places.
+- [ ] T240 MEDULLA-ORCH-VOCAB-R751.750.1 Proposed specialists, outcomes of a group and the exchanges between agents can be written and read.

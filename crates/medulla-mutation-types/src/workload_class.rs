@@ -94,7 +94,6 @@ impl std::error::Error for UnclassifiedOperation {}
 mod tests {
     use super::*;
 
-    // spec: MEDULLA-DURABLE-KERNEL-R037.1
     #[test]
     fn point_and_structure_operations_bypass_the_sql_planner() {
         for kind in ["get", "set", "incrby", "cas", "del", "expire"] {
@@ -107,14 +106,12 @@ mod tests {
         assert!(WorkloadClass::Structure.bypasses_sql_planner());
     }
 
-    // spec: MEDULLA-DURABLE-KERNEL-R037.1
     #[test]
     fn sql_routes_to_the_planner() {
         assert_eq!(WorkloadClass::classify("sql"), Ok(WorkloadClass::Sql));
         assert!(!WorkloadClass::Sql.bypasses_sql_planner());
     }
 
-    // spec: MEDULLA-DURABLE-KERNEL-R037.1
     #[test]
     fn unrecognized_operation_kind_is_refused_not_defaulted() {
         for bad in ["GET", "scan", "", "select"] {

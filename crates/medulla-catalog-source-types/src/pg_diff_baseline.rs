@@ -138,7 +138,6 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn identical_baseline_reconciles() {
         let prior = baseline(&["timestamp_precision"]);
@@ -146,7 +145,6 @@ mod tests {
         assert_eq!(prior.reconcile(&current, &[]), Ok(()));
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn new_deviation_in_current_is_not_a_problem() {
         let prior = baseline(&["timestamp_precision"]);
@@ -154,7 +152,6 @@ mod tests {
         assert_eq!(prior.reconcile(&current, &[]), Ok(()));
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn dropped_deviation_without_resolution_is_refused() {
         let prior = baseline(&["timestamp_precision", "collation_order"]);
@@ -163,7 +160,6 @@ mod tests {
         assert_eq!(err.names, vec!["collation_order".to_string()]);
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn dropped_deviation_with_explicit_resolution_reconciles() {
         let prior = baseline(&["timestamp_precision", "collation_order"]);
@@ -174,7 +170,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn empty_current_against_nonempty_prior_is_refused() {
         let prior = baseline(&["a", "b"]);
@@ -183,7 +178,6 @@ mod tests {
         assert_eq!(err.names.len(), 2);
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.1
     #[test]
     fn deviation_serializes_round_trip() {
         let dev = deviation("regex_posix_class");
@@ -207,7 +201,6 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.2.1
     #[test]
     fn harness_merges_deviations_from_every_declared_source() {
         let regression = FakeEvaluator {
@@ -230,7 +223,6 @@ mod tests {
         assert!(current.deviations.contains_key("collation_order"));
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.2.1
     #[test]
     fn harness_refuses_when_an_evaluator_drops_a_prior_deviation_unaccounted() {
         let regression = FakeEvaluator {
@@ -242,7 +234,6 @@ mod tests {
         assert_eq!(err.names, vec!["timestamp_precision".to_string()]);
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R028.2.1
     #[test]
     fn harness_accepts_a_dropped_deviation_with_explicit_resolution() {
         let regression = FakeEvaluator {

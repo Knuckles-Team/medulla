@@ -190,7 +190,6 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.1
     #[test]
     fn unfixed_feature_with_no_proof_validates() {
         let record = FeatureFixRecord {
@@ -201,7 +200,6 @@ mod tests {
         assert!(!record.is_fixed());
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.1
     #[test]
     fn fixed_feature_with_complete_proof_validates() {
         let record = FeatureFixRecord {
@@ -212,7 +210,6 @@ mod tests {
         assert!(record.is_fixed());
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.1
     #[test]
     fn proof_with_empty_traffic_ref_is_refused() {
         let mut bad_proof = proof();
@@ -225,7 +222,6 @@ mod tests {
         assert!(!record.is_fixed());
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.1
     #[test]
     fn proof_with_empty_failing_test_ref_is_refused() {
         let mut bad_proof = proof();
@@ -237,7 +233,6 @@ mod tests {
         assert_eq!(record.validate(), Err(InvalidFeatureFix::IncompleteProof));
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.1
     #[test]
     fn record_serializes_round_trip() {
         let record = FeatureFixRecord {
@@ -259,7 +254,6 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.2.1
     #[test]
     fn capture_with_complete_proof_produces_a_valid_fixed_record() {
         let source = FakeCaptureSource {
@@ -269,7 +263,6 @@ mod tests {
         assert!(record.is_fixed());
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.2.1
     #[test]
     fn capture_with_no_traffic_yet_is_not_proven() {
         let source = FakeCaptureSource { proof: None };
@@ -277,7 +270,6 @@ mod tests {
         assert_eq!(err, CaptureProofError::NotProven);
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.2.1
     #[test]
     fn capture_with_incomplete_proof_is_refused() {
         let mut bad_proof = proof();
@@ -292,7 +284,6 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.3.1
     #[test]
     fn apply_proven_fix_invokes_apply_exactly_once_when_proven() {
         let record = FeatureFixRecord {
@@ -308,7 +299,6 @@ mod tests {
         assert_eq!(calls, 1);
     }
 
-    // spec: MEDULLA-UNIFIED-DATA-PLANE-R027.3.1
     #[test]
     fn apply_proven_fix_refuses_an_unproven_record_without_calling_apply() {
         let record = FeatureFixRecord {

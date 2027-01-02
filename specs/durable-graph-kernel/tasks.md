@@ -63,7 +63,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3129 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
-- [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
+- [ ] T3736 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
 - [x] T052 MEDULLA-DURABLE-KERNEL-R035.1 PgOperationalSurface and a fail-closed PgCompatibilityMatrix are typed
 - [x] T053 MEDULLA-DURABLE-KERNEL-R035.2 pg_dump and pg_restore round trip over the wire
 - [ ] T054 MEDULLA-DURABLE-KERNEL-R035.3 Session and lock catalog views are served read-only (L4 test over .1 and .2)
@@ -75,7 +75,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T057 MEDULLA-DURABLE-KERNEL-R035.6 A transaction-mode pooler sees no session state across transactions
 - [x] T058 [US6] MEDULLA-DURABLE-KERNEL-R038.1 DurabilityClass is a typed enum with a declared loss-window bound and a refusal for an unrecognized name
 - [x] T059 [US6] MEDULLA-DURABLE-KERNEL-R038.2 The write path's durability selection: write_plan/refuse_if_durable_log_write are the one entry point a write admission calls
-- [x] T060 [US6] MEDULLA-DURABLE-KERNEL-R037.1 WorkloadClass is a typed classifier with a refusal for an unrecognized operation kind
+- [ ] T3737 [US6] MEDULLA-DURABLE-KERNEL-R037.1 WorkloadClass is a typed classifier with a refusal for an unrecognized operation kind
 - [x] T061 [US6] MEDULLA-DURABLE-KERNEL-R037.2 route is the one dispatch entry point a wire listener calls to decide whether to allocate a DataFusion session
 - [ ] T063 [US6] MEDULLA-DURABLE-KERNEL-R039.2 Control-lease consumption checks expiry inside its transaction
 - [ ] T064 [US6] MEDULLA-DURABLE-KERNEL-R039.3 Call-envelope storage and consumption is atomic
@@ -1791,3 +1791,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `tests/test_work_halt_served.py`.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/test_work_halt_served.py::test_a_loaded_engine_starts_nothing_after_a_raise`.
+- [ ] T3633 MEDULLA-DURABLE-KERNEL-R032.2 A lookup by primary key over the Postgres, MySQL or MSSQL protocol does not pay for planning a query.
+- [ ] T3634 MEDULLA-DURABLE-KERNEL-R037.1.1 Each listener decides by one rule whether a statement needs the query planner.
+- [ ] T3635 MEDULLA-DURABLE-KERNEL-R040.2 A pipeline of commands is admitted once and committed together.
+- [ ] T3636 MEDULLA-DURABLE-KERNEL-R034.2 A request that writes in two transactions is finished whole after a kill.

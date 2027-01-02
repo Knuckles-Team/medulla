@@ -89,7 +89,6 @@ pub struct SocialInteraction {
 mod tests {
     use super::*;
 
-    // spec: MEDULLA-ORCH-VOCAB-R751.750
     #[test]
     fn records_round_trip_and_digest_is_order_free() {
         let a = TeamConfig::new("team:a", vec!["agent:x".into(), "agent:y".into()]);
