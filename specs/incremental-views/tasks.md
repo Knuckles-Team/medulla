@@ -133,3 +133,4 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
   - Docs: n/a: the model and the test carry their own header comments.
 - [x] T3485 MEDULLA-INCREMENTAL-VIEWS-R018.1 Rows that replace a graph wake the projection
 - [x] T3486 MEDULLA-INCREMENTAL-VIEWS-R018.2 Each creation of a graph has an incarnation of its own
+- [ ] T079 [US1] MEDULLA-INCREMENTAL-VIEWS-R018 A commit makes stale what was derived from the rows it changed, and nothing else

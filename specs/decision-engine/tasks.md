@@ -2593,7 +2593,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1176 [US1] MEDULLA-DECISION-ENGINE-R134.111.31 A question finds the registered workflow that answers it.
 - [ ] T3594 MEDULLA-DECISION-ENGINE-R651.16 An owner reads its own memory scopes.
 - [ ] T3595 MEDULLA-DECISION-ENGINE-R653.11 A person sees and controls the own loops.
-- [ ] T3600 [US6] MEDULLA-DECISION-ENGINE-R614.7 Topics are found, named, assigned and kept over time (rollup).
+- [ ] T3718 [US6] MEDULLA-DECISION-ENGINE-R614.7 Topics are found, named, assigned and kept over time (rollup).
 - [ ] T3601 [US6] MEDULLA-DECISION-ENGINE-R614.7.1 One stated audience decides what a topic run reads and who sees its result.
 - [ ] T3602 [US6] MEDULLA-DECISION-ENGINE-R614.7.10 The same steps run inside every topic and inside the group where none fits.
 - [ ] T3603 [US6] MEDULLA-DECISION-ENGINE-R614.7.11 A topic name is checked before anybody is served with it.

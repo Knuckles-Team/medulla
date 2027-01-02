@@ -755,3 +755,13 @@ Findings, stated as capabilities and techniques:
 - A checkout is a resource of capacity one. The same lease machine that holds a build slot holds it, with a priority that never spends a reserved floor, and a hold by a conductor is the same lease with a longer expiry that its holder releases by fence.
 
 Decisions. No new store, method or machine is added: one resource class, one counter on the cell and one denial variant carry the spend ceiling; one denial field carries the holder of a checkout.
+## Work halt (row MEDULLA-DURABLE-KERNEL-R956)
+
+Question: how does one act halt all work, when work is granted by two separate stores?
+
+- The jobs store grants jobs and tasks (`crates/medulla-jobs/src/store.rs`). The graph shard grants work items and capacity (`crates/medulla-work-store/src/redb_store/work_item/claim.rs`, `crates/medulla-resource-store/src/redb_store/capacity_lease.rs`). One transaction can not cover both.
+- Decision: each store holds a copy and checks it in the transaction that grants. The raise is reported as held only after the last copy is written. The first commit already refuses in the jobs store.
+- Rejected: one flag in memory. A restart loses it, and a grant can commit beside it.
+- Rejected: a pause of each schedule and a cancellation of each run. New work can start between two of these steps, and nobody can tell later what the person had paused before.
+- The server runs as one server (`MEDULLA-DURABLE-KERNEL-R897`), so no order between servers is needed.
+- A refused renewal is the signal for a worker to end. Its last report stays possible, so that a finished effect is not lost.

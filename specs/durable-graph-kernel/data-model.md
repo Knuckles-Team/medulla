@@ -95,3 +95,20 @@ Row tables and their indexes, bodies with the one of the removing change, change
 ### ErasureMachine
 
 - Row: `MEDULLA-DURABLE-KERNEL-R958.9`. States: `Requested`, `Removed`, `Cleared`, `Copies`, `Done`, in this order, and `Refused` from `Requested`. `Cleared` begins when the mark has passed the removing change. Persisted state: one field.
+
+## State machine: work-halt
+
+Row: `MEDULLA-DURABLE-KERNEL-R956.1`. Owner: `WorkHaltMachine` in `crates/medulla-jobs/src/work_halt.rs` (planned). One stored field `state` in the jobs store. Each graph shard holds a copy.
+
+| From | Event | To |
+|---|---|---|
+| `Free` | `raise` | `Raising` |
+| `Raising` | `copies_written` | `Held` |
+| `Held` | `lift` | `Lifting` |
+| `Lifting` | `entries_settled` | `Free` |
+| `Lifting` | `raise` | `Raising` |
+
+- Initial: `Free`.
+- Terminal: none; a halt can be raised again at any time.
+- Refusal: `TRANSITION_REFUSED`; the state stays as it was.
+- Illegal pairs: every pair that is not in the table. A `raise` in `Raising` or `Held` is no transition and returns the present record.

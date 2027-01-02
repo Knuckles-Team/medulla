@@ -137,6 +137,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T262 [US3] MEDULLA-DURABLE-KERNEL-R070.3 Persisted authority records keep the protocol id they were signed with
 - [ ] T263 [US3] MEDULLA-DURABLE-KERNEL-R070.4 Release gate: a store of the last 2.x release is refused and kept
 - [ ] T3340 [US3] MEDULLA-DURABLE-KERNEL-R070.6 Release gate: a store with every kind of record of the last release of the earlier format is refused and kept
+- [ ] T3731 [US3] MEDULLA-DURABLE-KERNEL-R070.9 A restored store always repeats the search for retired addresses
 - [ ] T099 MEDULLA-DURABLE-KERNEL-R072 Served task-queue methods over the durable job store
 - [ ] T297 MEDULLA-DURABLE-KERNEL-R072.1 Served TaskQueueRenew over the shared task-lease ownership check (Depends: R072)
 - [ ] T3341 MEDULLA-DURABLE-KERNEL-R072.2 Who queued a task reads its state and cancels it (Depends: R072)
@@ -338,6 +339,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Files: `crates/medulla-server/src/server_startup.rs`, `src/main.rs`, `crates/medulla-jobs/src/store.rs`
 - [x] T3305 [US3] MEDULLA-DURABLE-KERNEL-R862.10.2 The same move again finishes a move that was cut off
   - Files: `crates/medulla-persistence-shardops/src/online_reshard.rs`, `crates/medulla-persistence/src/redb_backend/backend_routing.rs`, `docs/operations/runbook.md`
+- [ ] T3190 [US3] MEDULLA-DURABLE-KERNEL-R862.10 Restore a backup of a running move.
 - [x] T3306 [US3] MEDULLA-DURABLE-KERNEL-R086.12 A call waits a short time for its own graph
   - Files: `crates/medulla-server-api/src/opening_wait.rs`, `crates/medulla-server-graph/src/dispatch/graph_pipeline/opening_wait.rs`, `crates/medulla-server/src/transport.rs`, `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`
 - [x] T231 MEDULLA-DURABLE-KERNEL-R863 SyncMemorySnapshot calls the memory-change admission gate
@@ -1602,6 +1604,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Refusal triggers: INVALID_SCHEDULE, SCHEDULE_NOT_OWNER.
   - Release: 3.3.7.
   - Accept: `cargo test -p medulla-h-jobs an_update_renews_and_a_delete_revokes_the_delegation`.
+- [ ] T3370 [US1] MEDULLA-DURABLE-KERNEL-R887.2 Store a trigger and queue one task per delivery. Bound to crates/medulla-h-jobs/src/jobs/triggers.rs. Size: M, 1 PR, 6 hours
 - [ ] T3202 [US1] MEDULLA-DURABLE-KERNEL-R082.12 Fix the order in the test.
   - Files: `crates/medulla-jobs/src/store.rs`.
   - Outcome: The test must fail ten times in ten runs without the rule and pass ten times in ten runs with it.
@@ -1726,8 +1729,8 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
   - Accept: `pytest tests/test_ephemeral_files_served.py`.
 - [ ] T3594 [US4] MEDULLA-DURABLE-KERNEL-R004.8 A quiet stream is asked again after a write to it, not on a clock
 - [ ] T3595 [US4] MEDULLA-DURABLE-KERNEL-R004.9 The Agent Library projection commits a page of rows with one commit of the graph
-- [ ] T3597 [US1] MEDULLA-DURABLE-KERNEL-R068.2.1 Finish a transaction over several graphs after a crash.
-- [ ] T3598 [US1] MEDULLA-DURABLE-KERNEL-R070.5 Use one judgement.
+- [ ] T3732 [US1] MEDULLA-DURABLE-KERNEL-R068.2.1 Finish a transaction over several graphs after a crash.
+- [ ] T3733 [US1] MEDULLA-DURABLE-KERNEL-R070.5 Use one judgement.
 - [ ] T3599 [US1] MEDULLA-DURABLE-KERNEL-R083.11 Keep the state.
 - [ ] T3600 [US1] MEDULLA-DURABLE-KERNEL-R085.11 Wait for the claimed commit.
 - [ ] T3601 [US1] MEDULLA-DURABLE-KERNEL-R862.15 Run the file work of a restore on a blocking task
@@ -1761,3 +1764,30 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T3630 MEDULLA-DURABLE-KERNEL-R949 Every operation that judges the stored state commits under the same hold of the write lane.
 - [ ] T3631 [US1] MEDULLA-DURABLE-KERNEL-R950 Give the result cache a generation.
 - [ ] T3632 [US1] MEDULLA-DURABLE-KERNEL-R951 One constant for each refusal text of a native row.
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: TRANSITION_REFUSED, REVISION_CONFLICT.
+  - Accept: `cargo test -p medulla-jobs a_restart_between_two_copies_ends_held`.
+- [ ] T3734 [US1] MEDULLA-DURABLE-KERNEL-R956.2 Check the halt in each grant of the jobs store. Bound to crates/medulla-jobs/src/work_halt.rs. Size: M, 1 PR, 8 hours
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: WORK_HALTED.
+  - Accept: `cargo test -p medulla-jobs no_claim_commits_after_the_raise`.
+- [ ] T3735 [US1] MEDULLA-DURABLE-KERNEL-R956.3 Check the halt copy in each grant of a graph shard. Bound to crates/medulla-work-store/src/redb_store/work_item/claim.rs. Size: L, 1 PR, 10 hours
+  - Files: `crates/medulla-work-store/src/redb_store/work_item/claim.rs`.
+  - Refusal triggers: WORK_HALTED, WORK_HALT_UNKNOWN.
+  - Accept: `cargo test -p medulla-work-store a_halt_refuses_claim_lease_and_effect_start`.
+- [ ] T3454 [US1] MEDULLA-DURABLE-KERNEL-R956.4 Skip windows and deliveries of a halted scope. Bound to crates/medulla-h-jobs/src/jobs/schedule_tick.rs. Size: M, 1 PR, 6 hours
+  - Files: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs`.
+  - Refusal triggers: WORK_HALTED.
+  - Accept: `cargo test -p medulla-h-jobs windows_during_a_halt_are_skipped_and_not_made_up`.
+- [ ] T3455 [US1] MEDULLA-DURABLE-KERNEL-R956.5 Serve raise, get, held and lift. Bound to tests/test_work_halt_served.py. Size: L, 1 PR, 12 hours
+  - Files: `tests/test_work_halt_served.py`.
+  - Refusal triggers: WORK_HALT_PERSON_REQUIRED, REVISION_CONFLICT, TRANSITION_REFUSED, ACCESS_DENIED.
+  - Accept: `pytest tests/test_work_halt_served.py::test_a_lift_starts_only_the_chosen_entries`.
+- [ ] T3456 [US1] MEDULLA-DURABLE-KERNEL-R956.6 Write one outbox record per transition. Bound to crates/medulla-jobs/src/work_halt.rs. Size: S, 1 PR, 3 hours
+  - Files: `crates/medulla-jobs/src/work_halt.rs`.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `cargo test -p medulla-jobs each_transition_writes_one_outbox_record`.
+- [ ] T3457 [US1] MEDULLA-DURABLE-KERNEL-R956.7 Prove the halt under load and through a restart. Bound to tests/test_work_halt_served.py. Size: M, 1 PR, 8 hours
+  - Files: `tests/test_work_halt_served.py`.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_work_halt_served.py::test_a_loaded_engine_starts_nothing_after_a_raise`.
