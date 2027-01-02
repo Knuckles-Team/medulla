@@ -452,13 +452,18 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
   - Outcome: The test must compare the parts with the workspace metadata.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/test_ci_shared_build.py::test_every_binding_crate_has_a_part -q`.
-- [ ] T172 [US1] MEDULLA-SDLC-R033.4 Cut the Python suite into shards.
-  - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
-  - Outcome: The test must cut a fixture suite and find each test in exactly one shard.
-  - Refusal triggers: n/a: the row states no refusal.
-  - Accept: `pytest tests/test_ci_shared_build.py::test_the_shards_cover_each_test_once -q`.
+- [x] T172 [US1] MEDULLA-SDLC-R033.4 Run the Python suite in parts and join their verdicts.
+  - Files: `.github/workflows/ci.yml`, `tests/conftest.py`, `scripts/suite_results.py`, `tests/test_ci_suite_parts.py`.
+  - Outcome: The test must run a fixture suite in two parts and find one verdict for each test.
+  - Refusal triggers: `SUITE_INCOMPLETE`: a part file is removed or changed before the join.
+  - Accept: `pytest tests/test_ci_suite_parts.py -q`.
 - [ ] T173 [US1] MEDULLA-SDLC-R033.5 Cut the full test of the facade into parts.
   - Files: `.github/workflows/ci.yml`, new: `tests/test_ci_shared_build.py`.
   - Outcome: The test must cut a fixture list and find each test in exactly one part.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/test_ci_shared_build.py::test_the_facade_parts_cover_each_test_once -q`.
+- [ ] T3399 [US1] MEDULLA-SDLC-R033.6 Cut the parts of the Python suite by recorded run times.
+  - Files: `.github/workflows/ci.yml`, `scripts/suite_results.py`, `tests/test_ci_suite_parts.py`.
+  - Outcome: The test must cut a fixture suite with uneven times into parts of about the same time.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_ci_suite_parts.py::test_the_parts_are_cut_by_recorded_times -q`.

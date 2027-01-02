@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+import suite_results
 from _postgres_server import allowed_endpoint, provisioned_postgres
 
 from medulla.client import SyncMedullaClient
@@ -90,7 +91,8 @@ WRITE_SEQUENCE: tuple[tuple[str, dict[str, object]], ...] = (
 
 #: What the token of a test person names besides ``*``. The global scope opens the
 #: actions of an administrator only to an administrator (MEDULLA-IDENTITY-R945); a token
-#: that names such an action holds it. A test of the administrator right states its scopes.
+#: that names such an action holds it. A test of the administrator right states its
+#: scopes.
 NAMED_ACTIONS = (
     "admin:backup",
     "admin:cluster",
@@ -634,10 +636,10 @@ def _build_features() -> frozenset[str] | None:
 def _select_by_feature(config, items) -> None:
     """Leave out the tests for a build that the tested binary is not.
 
-    A test marked `engine_feature("name")` proves what a build with the feature does, one
-    marked `engine_feature("name", present=False)` how a build without it refuses. Each
-    binary has exactly one of the two sides. Without a binary all of them stay, so that
-    a missing binary shows.
+    A test marked `engine_feature("name")` proves what a build with the feature does,
+    one marked `engine_feature("name", present=False)` how a build without it refuses.
+    Each binary has exactly one of the two sides. Without a binary all of them
+    stay, so that a missing binary shows.
     """
 
     marked = [item for item in items if item.get_closest_marker("engine_feature")]
@@ -656,36 +658,11 @@ def _select_by_feature(config, items) -> None:
     config.hook.pytest_deselected(items=left_out)
 
 
-def pytest_collection_modifyitems(config, items):
-    """Pull the shared engine in per test, not for the whole session.
+def _select_shard(config, items) -> None:
+    """Keep the tests of this shard. Taken from the environment of the collecting
+    process, so that a pytest run that a test starts is no shard itself."""
 
-    The engine fixture used to be session-autouse, so one engine-needing test in
-    a selection made the fixture start the engine for every selected test, and
-    when the engine could not start (no build host, no prebuilt binary) every
-    static `no_engine` test errored at setup with it. Now only the tests that are
-    not static request it; a static test that names the fixture itself still gets
-    it, exactly as before.
-
-    MEDULLA-CONTRACT-R083.4: with `MEDULLA_TEST_SHARD=i/n` set (and optionally
-    `MEDULLA_SHARD_DURATIONS` naming a recorded-durations file), the selection
-    keeps only the shard's tests: the deterministic plan of
-    `scripts/validate.py::shard_plan` (longest-processing-time over recorded
-    durations; without them, a stable round-robin split of the collected node
-    ids). Every test lands in exactly one shard across `n` hosts, and the
-    plan is stable across runs.
-    """
-
-    _select_by_feature(config, items)
-    for item in items:
-        names = getattr(item, "fixturenames", None)
-        if (
-            names is not None
-            and not _is_static_item(item)
-            and "start_medulla_server" not in names
-        ):
-            names.insert(0, "start_medulla_server")
-
-    shard = os.environ.get("MEDULLA_TEST_SHARD")
+    shard = os.environ.pop("MEDULLA_TEST_SHARD", None)
     if not shard:
         return
     durations: dict = {}
@@ -709,12 +686,49 @@ def pytest_collection_modifyitems(config, items):
     config.hook.pytest_deselected(items=deselected)
 
 
+def pytest_collection_modifyitems(config, items):
+    """Pull the shared engine in per test, not for the whole session.
+
+    The engine fixture used to be session-autouse, so one engine-needing test in
+    a selection made the fixture start the engine for every selected test, and
+    when the engine could not start (no build host, no prebuilt binary) every
+    static `no_engine` test errored at setup with it. Now only the tests that are
+    not static request it; a static test that names the fixture itself still gets
+    it, exactly as before.
+
+    MEDULLA-CONTRACT-R083.4: with `MEDULLA_TEST_SHARD=i/n` set (and optionally
+    `MEDULLA_SHARD_DURATIONS` naming a recorded-durations file), the selection
+    keeps only the shard's tests: the deterministic plan of
+    `scripts/validate.py::shard_plan` (longest-processing-time over recorded
+    durations; without them, a stable round-robin split of the collected node
+    ids). Every test lands in exactly one shard across `n` hosts, and the
+    plan is stable across runs.
+    """
+
+    recorder = config.pluginmanager.get_plugin(SUITE_RECORDER)
+    if recorder is not None:
+        recorder.collected(items)
+    _select_by_feature(config, items)
+    _select_shard(config, items)
+    if recorder is not None:
+        recorder.selected(items)
+    for item in items:
+        names = getattr(item, "fixturenames", None)
+        if (
+            names is not None
+            and not _is_static_item(item)
+            and "start_medulla_server" not in names
+        ):
+            names.insert(0, "start_medulla_server")
+
+
 # ---------------------------------------------------------------------------
 # MEDULLA-CONTRACT-R083.3 / R083.4 capture: the method log, the fixture
 # costs. Both are inert unless `scripts/validate.py full` sets their
 # directories, so a normal suite run pays nothing and changes nothing.
 # ---------------------------------------------------------------------------
 
+SUITE_RECORDER = "medulla-suite-recorder"
 _METHOD_LOG_HANDLE = None
 _CURRENT_NODEID: str | None = None
 _FIXTURE_COSTS: dict | None = None
@@ -775,10 +789,24 @@ def _record_session_engine_cost(started: float) -> None:
     record["count"] += 1
 
 
+def _register_suite_recorder(config) -> None:
+    """Record a part of the hosted suite (MEDULLA-SDLC-R033.4) when CI asks for it."""
+
+    directory = os.environ.get(suite_results.ENVIRONMENT)
+    if not directory:
+        return
+    shard = os.environ.get("MEDULLA_TEST_SHARD", "")
+    recorder = suite_results.Recorder(config, Path(directory), shard)
+    config.pluginmanager.register(recorder, SUITE_RECORDER)
+    if hasattr(config, "workerinput") or not config.getoption("numprocesses", None):
+        del os.environ[suite_results.ENVIRONMENT]
+
+
 def pytest_configure(config):
     """Install the capture hooks this run asked for (R083.3, R083.4)."""
 
     global _METHOD_LOG_HANDLE, _FIXTURE_COSTS
+    _register_suite_recorder(config)
     method_dir = os.environ.get("MEDULLA_METHOD_LOG_DIR")
     if method_dir:
         directory = Path(method_dir)

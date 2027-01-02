@@ -493,6 +493,7 @@ Each entry below is planned. The test file or function does not exist in the tre
 | `MEDULLA-SDLC-R033.3` | n/a: the job takes no input from outside | MEDULLA-SDLC-R033.3 (a missing build result fails the job with the name of the build) | n/a: the jobs only read the build result | MEDULLA-SDLC-R033.3 (a cancelled part leaves the run without a result and red) | MEDULLA-SDLC-R033.3 (a repeated part takes the same build result) | MEDULLA-SDLC-R033.3 (one part has the present limit) | n/a: the jobs get no new right | MEDULLA-SDLC-R033.3 (a build result of another commit is refused) |
 | `MEDULLA-SDLC-R033.4` | n/a: the job takes no input from outside | MEDULLA-SDLC-R033.4 (a missing build result fails the job with the name of the build) | n/a: the jobs only read the build result | MEDULLA-SDLC-R033.4 (a cancelled part leaves the run without a result and red) | MEDULLA-SDLC-R033.4 (a repeated part takes the same build result) | MEDULLA-SDLC-R033.4 (a shard that passes the limit fails the run and is named) | n/a: the jobs get no new right | MEDULLA-SDLC-R033.4 (a build result of another commit is refused) |
 | `MEDULLA-SDLC-R033.5` | n/a: the job takes no input from outside | MEDULLA-SDLC-R033.5 (a missing build result fails the job with the name of the build) | n/a: the jobs only read the build result | MEDULLA-SDLC-R033.5 (a cancelled part leaves the run without a result and red) | MEDULLA-SDLC-R033.5 (a repeated part takes the same build result) | MEDULLA-SDLC-R033.5 (a part that passes the limit fails the run and is named) | n/a: the jobs get no new right | MEDULLA-SDLC-R033.5 (a build result of another commit is refused) |
+| `MEDULLA-SDLC-R033.6` | n/a: the job takes no input from outside | MEDULLA-SDLC-R033.6 (a run without a record cuts by the number of tests) | n/a: the jobs only read the record | MEDULLA-SDLC-R033.6 (a cancelled run leaves no record) | MEDULLA-SDLC-R033.6 (the same record gives the same cut) | MEDULLA-SDLC-R033.6 (the longest part takes at most a quarter more time than the shortest) | n/a: the jobs get no new right | MEDULLA-SDLC-R033.6 (a test that the record does not name lands in one part) |
 
 ## Row test entries
 
@@ -555,8 +556,12 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-SDLC-R033.1`: planned L1 `tests/test_ci_shared_build.py::test_the_budget_jobs_share_one_build`.
 - `MEDULLA-SDLC-R033.2`: planned L1 `tests/test_ci_shared_build.py::test_each_cache_bench_is_a_part_of_its_own`.
 - `MEDULLA-SDLC-R033.3`: planned L1 `tests/test_ci_shared_build.py::test_every_binding_crate_has_a_part`.
-- `MEDULLA-SDLC-R033.4`: planned L1 `tests/test_ci_shared_build.py::test_the_shards_cover_each_test_once`.
+- `MEDULLA-SDLC-R033.4`: `tests/test_ci_suite_parts.py::test_the_joined_verdict_names_failures_and_tests_of_a_feature` (L1), `tests/test_ci_suite_parts.py::test_each_failure_is_named_when_it_happens` (L1), `tests/test_ci_suite_parts.py::test_the_workflow_joins_as_many_parts_as_it_runs` (L1).
+  - Fixture: a small suite with six passing tests, a failing one, a broken fixture, a skipped one and one for each side of an optional feature; it runs in two parts through the real `tests/conftest.py`, one with workers and one without.
+  - Asserts: the joined report names 2 failures, 0 incomplete parts, the feature test as passed and 1 test left out; each failure is in the log before the summary at the end; the workflow joins as many parts as it runs.
+  - Negative: a part without its end file, a missing part, a test in no part, in two parts or without a verdict, another collection, and a skipped feature test each refuse `SUITE_INCOMPLETE`.
 - `MEDULLA-SDLC-R033.5`: planned L1 `tests/test_ci_shared_build.py::test_the_facade_parts_cover_each_test_once`.
+- `MEDULLA-SDLC-R033.6`: planned L1 `tests/test_ci_suite_parts.py::test_the_parts_are_cut_by_recorded_times`.
   - Fixture: two generated repositories with ten rows and one dependency between them.
   - Asserts: the order puts the provider first; readiness goes from four missing checks to none; the notes list the verified rows.
   - Negative: a publish record before the sign-off refuses `TRANSITION_REFUSED`; the proposer's own approval refuses `GOVERNED_SELF_APPROVAL`.
@@ -564,5 +569,4 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-SDLC-R033.1`: planned L1 `tests/test_ci_shared_build.py::test_the_budget_jobs_share_one_build`.
 - `MEDULLA-SDLC-R033.2`: planned L1 `tests/test_ci_shared_build.py::test_each_cache_bench_is_a_part_of_its_own`.
 - `MEDULLA-SDLC-R033.3`: planned L1 `tests/test_ci_shared_build.py::test_every_binding_crate_has_a_part`.
-- `MEDULLA-SDLC-R033.4`: planned L1 `tests/test_ci_shared_build.py::test_the_shards_cover_each_test_once`.
 - `MEDULLA-SDLC-R033.5`: planned L1 `tests/test_ci_shared_build.py::test_the_facade_parts_cover_each_test_once`.

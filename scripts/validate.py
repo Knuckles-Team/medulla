@@ -392,25 +392,23 @@ def shard_plan(
     Longest-processing-time over the recorded per-test durations (ties broken
     by node id, so the plan is stable across runs and hosts), each test going
     to the shard with the smallest recorded load. A test the durations do not
-    name costs zero and still lands in the shard with the smallest load, so a
-    partial seed -- the slowest tests of an earlier run -- never drops a test:
-    every node of ``fallback_nodes`` (the collected node ids) lands in exactly
-    one shard. With no durations at all the plan is a stable split of the
-    sorted ``fallback_nodes``.
+    name costs zero, and these tests are dealt out in turn by node id, so every
+    shard gets the same number of them and a partial seed -- the slowest tests of
+    an earlier run -- never drops a test: every node of ``fallback_nodes`` (the
+    collected node ids) lands in exactly one shard.
     """
 
     if shard_refuses(index, total):
         raise ValueError(f"SHARD_OUT_OF_RANGE: {index}/{total}")
-    items = dict(durations)
-    for nodeid in fallback_nodes or ():
-        items.setdefault(nodeid, 0.0)
-    ordered = sorted(items.items(), key=lambda kv: (-kv[1], kv[0]))
+    ordered = sorted(durations.items(), key=lambda kv: (-kv[1], kv[0]))
     loads = [0.0] * total
     shards: list[list[str]] = [[] for _ in range(total)]
     for nodeid, seconds in ordered:
         least = min(range(total), key=lambda i: (loads[i], shards[i]))
         shards[least].append(nodeid)
         loads[least] += seconds
+    for turn, nodeid in enumerate(sorted(set(fallback_nodes or ()) - set(durations))):
+        shards[turn % total].append(nodeid)
     return sorted(shards[index - 1])
 
 
