@@ -175,6 +175,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
 - [ ] T197 [US9] MEDULLA-ORCH-VOCAB-R817.4 Served competency query
 - [ ] T198 MEDULLA-ORCH-VOCAB-R818 Query tool_call_page
 - [ ] T199 [US9] MEDULLA-ORCH-VOCAB-R819.1 AgentTemplate.list
+- [ ] T237 [US5] MEDULLA-ORCH-VOCAB-R826 The usage counts of each run in the session usage result
 - [ ] T200 [US9] MEDULLA-ORCH-VOCAB-R819.2 Instantiate refuses BINDING_WIDENS_TEMPLATE
 - [ ] T201 [US9] MEDULLA-ORCH-VOCAB-R820.1.1 A technique measure is RunMetrics with a technique, arm and configuration filter
 - [ ] T202 [US9] MEDULLA-ORCH-VOCAB-R820.2 RunMetrics answers carry accounting evidence and pages
